@@ -1,5 +1,5 @@
 import logging
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import SecretStr
@@ -12,8 +12,8 @@ PATH = "/api/v1/bot_in_the_loop/response"
 
 
 @pytest.fixture
-def upsert(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    mock = MagicMock()
+def upsert(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    mock = AsyncMock()
     monkeypatch.setattr(PathEntity, "upsert", mock)
     return mock
 
@@ -29,8 +29,9 @@ def _settings(**overrides: str) -> BotInTheLoopSettings:
     )
 
 
-def test_should_write_the_credentials_when_the_deployment_sets_them(upsert: MagicMock) -> None:
-    assert BotInTheLoopPathSeeder.seed(_settings(), PATH) is True
+@pytest.mark.asyncio
+async def test_should_write_the_credentials_when_the_deployment_sets_them(upsert: AsyncMock) -> None:
+    assert await BotInTheLoopPathSeeder.seed(_settings(), PATH) is True
 
     kwargs = upsert.call_args.kwargs
     assert kwargs["path"] == PATH
@@ -44,31 +45,39 @@ def test_should_write_the_credentials_when_the_deployment_sets_them(upsert: Magi
     )
 
 
-def test_should_pass_no_slack_token_when_experts_answer_in_teams_only(upsert: MagicMock) -> None:
-    BotInTheLoopPathSeeder.seed(_settings(SLACK_TOKEN=""), PATH)
+@pytest.mark.asyncio
+async def test_should_pass_no_slack_token_when_experts_answer_in_teams_only(upsert: AsyncMock) -> None:
+    await BotInTheLoopPathSeeder.seed(_settings(SLACK_TOKEN=""), PATH)
 
     assert upsert.call_args.kwargs["slack_token"] is None
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize("missing", ["APP_ID", "APP_PASSWORD", "TENANT_ID"])
-def test_should_leave_the_database_untouched_when_a_credential_is_missing(upsert: MagicMock, missing: str) -> None:
-    assert BotInTheLoopPathSeeder.seed(_settings(**{missing: ""}), PATH) is False
+async def test_should_leave_the_database_untouched_when_a_credential_is_missing(
+    upsert: AsyncMock, missing: str
+) -> None:
+    assert await BotInTheLoopPathSeeder.seed(_settings(**{missing: ""}), PATH) is False
 
-    upsert.assert_not_called()
+    upsert.assert_not_awaited()
 
 
-def test_should_warn_with_the_missing_variables_when_credentials_are_partly_set(
-    upsert: MagicMock, caplog: pytest.LogCaptureFixture
+@pytest.mark.asyncio
+async def test_should_warn_with_the_missing_variables_when_credentials_are_partly_set(
+    upsert: AsyncMock, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        BotInTheLoopPathSeeder.seed(_settings(APP_PASSWORD=""), PATH)
+        await BotInTheLoopPathSeeder.seed(_settings(APP_PASSWORD=""), PATH)
 
     assert "BOT_IN_THE_LOOP_APP_PASSWORD" in caplog.text
 
 
-def test_should_stay_silent_when_no_credential_is_set(upsert: MagicMock, caplog: pytest.LogCaptureFixture) -> None:
+@pytest.mark.asyncio
+async def test_should_stay_silent_when_no_credential_is_set(
+    upsert: AsyncMock, caplog: pytest.LogCaptureFixture
+) -> None:
     with caplog.at_level(logging.WARNING):
-        BotInTheLoopPathSeeder.seed(_settings(APP_ID="", APP_PASSWORD="", TENANT_ID="", SLACK_TOKEN=""), PATH)
+        await BotInTheLoopPathSeeder.seed(_settings(APP_ID="", APP_PASSWORD="", TENANT_ID="", SLACK_TOKEN=""), PATH)
 
     assert caplog.records == []
 
