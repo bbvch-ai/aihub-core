@@ -1839,11 +1839,9 @@ services:
     network_mode: host
     volumes:
       - ${VOLUME_ROOT:-./.docker-volumes}/open-webui:/app/backend/data:z
-      - ./configs/openwebui/disclaimer/loader.js:/app/build/static/loader.js:ro,z
-      - ./configs/openwebui/style/custom.css:/app/build/static/custom.css:ro,z
     configs:
-      - source: openwebui-disclaimer
-        target: /app/build/static/aihub-disclaimer.json
+      - source: openwebui-mods
+        target: /app/build/static/aihub-mods.json
     depends_on:
       otel-collector:
         condition: service_started
@@ -2235,6 +2233,6 @@ volumes:
   # License: Apache-2.0 — third-party (see LICENSE_REPORT.md)
   clickhouse-logs:
 configs:
-  openwebui-disclaimer:
+  openwebui-mods:
     content: |-
       {"parentOrigin": "http://localhost:3333"}
