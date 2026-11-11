@@ -8,8 +8,9 @@ the source. The package's `LICENSE` is the authoritative source for terms.
 
 ## Scope responsibility
 
-`sysadmin-{api,web}` is a self-contained product slice: it is supposed to be runnable WITHOUT `packages/api` /
-`packages/web` running side-by-side. The SDK composability rule is — pick the UI components you want from
+`sysadmin-{api,web}` owns its administration API and UI. Access capabilities, presets, default tenant rules and the
+access matrix proxy to `packages/api`, which owns the deployed platform catalog and resource connections.
+The SDK composability rule is — pick the UI components you want from
 `@swiss-ai-hub/web` (via Nuxt Layer extension), then mount the API controllers backing them on sysadmin-api. Expand the
 runner's lifespan if those controllers need more infra.
 
@@ -18,14 +19,15 @@ runner's lifespan if those controllers need more infra.
 Code that lives in this package (must require sysadmin role + be sysadmin-only):
 
 - Tenant lifecycle management (`TenantAdminController` — list / get / create / update / delete tenant metadata).
-  Metadata includes the localized `chat_disclaimer` (max 100 chars per language; shown under the OpenWebUI chat input,
-  see `infra/deployment/openwebui-disclaimer.md`); the update validates before writing any field.
 - The read-only tenant access matrix (`GET /admin/tenants/access-matrix`, sysadmin-web `/access-matrix`). The route
   lives on `TenantAdminController`, but the matrix is built on the main API
   (`AccessController.get_tenant_access_matrix`, sysadmin-only), because only it serves every controller and reaches the
   model gateway. `PlatformAccessProxy` forwards the caller's token with the `active` slug, the optional `tenant_ids`
   query and a 30 s timeout of its own; the 7-tenant limit is the main API's, whose 422 passes through. Mounted before
   `get_tenant()`, whose `/{tenant_id}` route would otherwise take `access-matrix`.
+- Open WebUI mod source/publication revisions (`OpenWebuiModController` — bounded ZIP upload, list, metadata,
+  download and host compatibility). Publication validates without execution. The catalog is global; versioned
+  tenant selections are stored with tenant metadata and reject conflicting replacements. Runtime activation is separate.
 
 Code that does NOT live here (lives in `packages/api`):
 
@@ -108,13 +110,14 @@ generated SDK would type tenant-scoped paths as `path?: never` even though the U
 
 - build an MCP server (sysadmin-api has no MCP need)
 
-**Lifespan:** MongoDB + NATS + Redis + AccessChangeHook (with an OpenWebuiProvisioner instance). Before connecting, it
-runs `validate_new_tenant_later_member_roles` from `initialize_db.py`: tenants created here store
-`AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES` from this container's own environment, which the api never sees. The
-closure in `create_app()` captures the inner FastAPI app and stores `app.state.nc` + `app.state.redis` so the standard
-FastAPI deps (`use_nats`, `use_redis`) resolve at request time. This is intentionally a *medium* lifespan — enough to
-satisfy every controller currently mounted (some declare `use_nats` / `use_redis` even if their hot path doesn't touch
-the clients, since FastAPI resolves dependencies eagerly), but it deliberately omits Milvus / S3 / WebSocket / discovery
+**Lifespan:** MongoDB + NATS + Redis + S3 + AccessChangeHook (with an OpenWebuiProvisioner instance). Before connecting,
+it runs `validate_new_tenant_later_member_roles` from `initialize_db.py`: tenants created here store
+`AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES` from this container's own environment, which the api never sees.
+The closure in `create_app()` captures the inner FastAPI app and stores `app.state.nc`, `app.state.redis` and
+`app.state.s3_client` so the standard FastAPI dependencies resolve at request time. S3 stores private Open WebUI mod
+archives, using the existing deployment credentials. This is intentionally a *medium* lifespan — enough to satisfy every
+controller currently mounted (some declare `use_nats` / `use_redis` even if their hot path doesn't touch the clients,
+since FastAPI resolves dependencies eagerly), but it deliberately omits Milvus / WebSocket / discovery
 services / RPC responders / event subscribers. Extend it if a future mounted controller needs one of those — match the
 source pattern in `packages/api/.../lifetime_manager.py`.
 

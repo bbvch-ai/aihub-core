@@ -1,4 +1,4 @@
-// Early adapters and bootstrap for the pinned Open WebUI host. See infra/deployment/openwebui-disclaimer.md.
+// Early adapters and bootstrap for the pinned Open WebUI host. See infra/deployment/openwebui.md.
 
 // A saved language code OpenWebUI ships no translation for, such as "de" from an earlier DEFAULT_LOCALE or a browser's
 // "de-CH", becomes en-US before OpenWebUI reads it. OpenWebUI 0.11.4 loaded no translation for one and showed raw
