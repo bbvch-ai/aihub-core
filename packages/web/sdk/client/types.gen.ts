@@ -39484,32 +39484,6 @@ export type GetTenantAccessMatrixResponses = {
 export type GetTenantAccessMatrixResponse =
   GetTenantAccessMatrixResponses[keyof GetTenantAccessMatrixResponses];
 
-export type GetChatDisclaimerData = {
-  body?: never;
-  path: {
-    /**
-     * Tenant Id
-     *
-     * Tenant identifier: a name, ObjectId, or 'active'
-     */
-    tenant_id: string;
-  };
-  query?: never;
-  url: "/{tenant_id}/openai/chat-disclaimer";
-};
-
-export type GetChatDisclaimerResponses = {
-  /**
-   * Response Get Chat Disclaimer
-   *
-   * Successful Response
-   */
-  200: string;
-};
-
-export type GetChatDisclaimerResponse =
-  GetChatDisclaimerResponses[keyof GetChatDisclaimerResponses];
-
 export type ResolveOpenwebuiModConfigurationData = {
   body: OpenWebuiModCompatibility;
   path: {
