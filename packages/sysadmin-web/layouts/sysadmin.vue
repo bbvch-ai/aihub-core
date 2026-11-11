@@ -28,6 +28,7 @@
         </nav>
       </div>
       <div class="flex items-center gap-2">
+        <Button :label="t('openwebui_mods.global.navigation')" icon="pi pi-cog" severity="secondary" size="small" @click="navigateTo(localePath('/openwebui'))" />
         <Button
           v-if="isLlmUsageAvailable"
           v-tooltip.bottom="{ value: t('tenant_admin.llm_usage.chf_note'), showDelay: 0 }"
