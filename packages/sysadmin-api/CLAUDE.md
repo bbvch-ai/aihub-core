@@ -25,9 +25,9 @@ Code that lives in this package (must require sysadmin role + be sysadmin-only):
   model gateway. `PlatformAccessProxy` forwards the caller's token with the `active` slug, the optional `tenant_ids`
   query and a 30 s timeout of its own; the 7-tenant limit is the main API's, whose 422 passes through. Mounted before
   `get_tenant()`, whose `/{tenant_id}` route would otherwise take `access-matrix`.
-- Open WebUI mod source/publication revisions (`OpenWebuiModController` — bounded ZIP upload, list, metadata,
-  download and host compatibility). Publication validates without execution. The catalog is global; versioned
-  tenant selections are stored with tenant metadata and reject conflicting replacements. Runtime activation is separate.
+- Open WebUI mod installation (`OpenWebuiModController` — bounded ZIP inspection, compilation and replacement).
+  Installation validates without executing uploaded code. The shared catalog holds one installed package per ID;
+  tenant settings store enablement and values, independently of package installation. Runtime activation is separate.
 
 Code that does NOT live here (lives in `packages/api`):
 
