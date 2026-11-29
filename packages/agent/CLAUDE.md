@@ -502,7 +502,7 @@ summary, the oldest results dropped only as a last resort; the request and the l
 `ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an event above
 its payload limit silently; then the oldest results are dropped until it fits. A gathering loop whose blueprint reads
 the calls themselves passes `hands_back_results=False`, so `gathered` stays empty (the Knowledge Extraction Agent).
-Examples: `playground/minimal_workflow/tool_loop_workflow/` and `UniversalAgent`. ADR
+Examples: `playground/minimal_workflow/tool_loop_workflow/`, `playground/minimal_workflow/agent_tools_workflow/` and `UniversalAgent`. ADR
 `2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
 
 **Inline citations**: every document an agent hands the model carries a short stable id (`CitationId` in core: `s` + six
@@ -850,7 +850,7 @@ config seeder needed.
   `precondition_workflow`, `bounded_loop`, `context_workflow`, `configured_workflow`, `custom_start_stop_events`,
   `discoverable_workflow`, `displaying_workflow`, `multi_locale_workflow`, `optional_workflow`,
   `organization_memory_workflow`, `semantic_workflow`, `user_memory_workflow`, `multistep_human_in_the_loop_workflow`,
-  `tool_loop_workflow`, `long_running_agent`, `llama_index_workflow`, `mcp_react_workflow`
+  `tool_loop_workflow`, `agent_tools_workflow`, `long_running_agent`, `llama_index_workflow`, `mcp_react_workflow`
 - `playground/performance/` — Load testing with PerformanceTestingAgent
 
 ## Testing
