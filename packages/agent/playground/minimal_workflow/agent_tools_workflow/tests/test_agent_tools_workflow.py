@@ -1,8 +1,9 @@
 """The assistant asks another agent through its tool loop, on real NATS and Valkey: the online agents come over the
 request the API answers, the asking user's roles decide which are offered, and the asked agent's answer, failure or
-silence is what the model reads next. The model is scripted: it asks the first agent it is offered for "21", then
-answers with what it was told."""
+silence is what the model reads next. The model is scripted: it calls the first tool it is offered with 21 (as a
+message, or as the structured agent's `number`), then answers with what it was told."""
 
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -11,6 +12,7 @@ import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.agents import AgentConfig, AgentRef
 from swiss_ai_hub.core.auth import TenantIdentity, UserIdentity
+from swiss_ai_hub.core.events import EventSpecs
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
     DelegatedProgressEvent,
@@ -19,10 +21,10 @@ from swiss_ai_hub.core.events.agent import (
     Message,
     ToolApprovalRequestEvent,
     ToolApprovalResponseEvent,
+    ToolLoopIterationEvent,
     ToolResultEvent,
     UserMessageEvent,
 )
-from swiss_ai_hub.core.events import EventSpecs
 from swiss_ai_hub.core.generative_ai import LiteLLMModelInfo, LLMConfig
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.persistence import RoleEntity
@@ -35,6 +37,10 @@ from playground.minimal_workflow.agent_in_the_loop_workflow.worker_agent.worker_
 from playground.minimal_workflow.agent_in_the_loop_workflow.worker_agent.worker_agent_config import WorkerAgentConfig
 from playground.minimal_workflow.agent_tools_workflow.agent_asking_assistant import AgentAskingAssistant
 from playground.minimal_workflow.agent_tools_workflow.agent_asking_assistant_config import AgentAskingAssistantConfig
+from playground.minimal_workflow.agent_tools_workflow.number_doubling_agent.number_doubling_agent import (
+    NumberDoublingAgent,
+)
+from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities import AgentToolChoice, AgentToolsConfig, ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.runners.agent_test_runner import AgentTestRunner
@@ -42,21 +48,28 @@ from swiss_ai_hub.agent.runners.agent_test_runner import AgentTestRunner
 MODEL = "text-generation/test"
 WORKER = AgentRef(agent_class="WorkerAgent", agent_id="worker_agent")
 WORKER_TOOL = "ask_agent__worker_agent"
+DOUBLER = AgentRef(agent_class="NumberDoublingAgent", agent_id="doubler")
+DOUBLER_TOOL = "ask_agent__doubler__double_number"
 WORKER_USERS = "worker-users"
+BLUEPRINTS: dict[str, type[Agent]] = {"WorkerAgent": WorkerAgent, "NumberDoublingAgent": NumberDoublingAgent}
 
 
 class ScriptedModel:
-    """Stands in for the loop's model turn and remembers which tools each turn was offered."""
+    """Stands in for the loop's model turn."""
 
     def __init__(self) -> None:
-        self.offered: list[list[str]] = []
+        self.number: Any = 21
 
     async def turn(self, messages: list[ChatMessage], tools: list[dict] | None, *_: Any, **__: Any) -> LLMEvent:
         names = [tool["function"]["name"] for tool in tools or []]
-        self.offered.append(names)
         told = [message.content for message in messages if message.role == MessageRole.TOOL]
         if names and not told:
-            call = {"id": "call-1", "type": "function", "function": {"name": names[0], "arguments": '{"message": "21"}'}}
+            arguments = {"number": self.number} if names[0] == DOUBLER_TOOL else {"message": str(self.number)}
+            call = {
+                "id": "call-1",
+                "type": "function",
+                "function": {"name": names[0], "arguments": json.dumps(arguments)},
+            }
             reply = Message(role="assistant", contents=[], tool_calls=[call])
         else:
             reply = Message.from_string(role="assistant", content=f"Told: {told[-1]}" if told else "No one to ask.")
@@ -78,7 +91,7 @@ def model(monkeypatch: pytest.MonkeyPatch) -> ScriptedModel:
 @pytest.fixture(autouse=True)
 def roles(monkeypatch: pytest.MonkeyPatch) -> None:
     """The one role this test knows lets its holder use the worker; the real access checker decides the rest."""
-    rules = {WORKER_USERS: {f"aihub.user.agent.{WORKER.agent_class}.{WORKER.agent_id}"}}
+    rules = {WORKER_USERS: {f"aihub.user.agent.{agent.agent_class}.{agent.agent_id}" for agent in (WORKER, DOUBLER)}}
     monkeypatch.setattr(
         RoleEntity,
         "get_access_rules_for_roles",
@@ -113,9 +126,19 @@ def _worker() -> AgentTestRunner:
     return AgentTestRunner(agent_type=WorkerAgent, agent_config=config)
 
 
+def _doubler() -> AgentTestRunner:
+    config = AgentConfig(
+        agent_id=DOUBLER.agent_id,
+        agent_class=DOUBLER.agent_class,
+        name=LocaleString(en="Doubler"),
+        description=LocaleString(en="Doubles a number"),
+    )
+    return AgentTestRunner(agent_type=NumberDoublingAgent, agent_config=config)
+
+
 @asynccontextmanager
 async def _online(assistant: AgentTestRunner, *agents: AgentRef) -> AsyncGenerator[None]:
-    """Answers the request for the online agents as the API would, listing the given ones as conversational."""
+    """Answers the request for the online agents as the API would, with the start events each blueprint announces."""
 
     async def listed(_request: ListCallableAgentsRequest, _subject: str) -> ListCallableAgentsResponse:
         return ListCallableAgentsResponse(
@@ -123,10 +146,12 @@ async def _online(assistant: AgentTestRunner, *agents: AgentRef) -> AsyncGenerat
                 CallableAgent(
                     agent_class=agent.agent_class,
                     agent_id=agent.agent_id,
-                    name=LocaleString(en="Worker"),
+                    name=LocaleString(en=agent.agent_id),
                     description=LocaleString(en="Doubles a number"),
-                    is_conversational=True,
-                    start_events=[EventSpecs.from_event_class(UserMessageEvent)],
+                    is_conversational=UserMessageEvent in BLUEPRINTS[agent.agent_class].get_start_events(),
+                    start_events=[
+                        EventSpecs.from_event_class(event) for event in BLUEPRINTS[agent.agent_class].get_start_events()
+                    ],
                 )
                 for agent in agents
             ]
@@ -150,6 +175,12 @@ def _message(user: UserIdentity) -> UserMessageEvent:
     return UserMessageEvent(user=user, messages=[ChatMessage(role=MessageRole.USER, content="Double 21 for me.")])
 
 
+def _offered(assistant: AgentTestRunner) -> list[str]:
+    """The tools this run's first turn was offered, read from its own events rather than the model's turns, which
+    may serve an earlier run's events the broker still delivers."""
+    return [tool.name for tool in assistant.get_event_of_class(ToolLoopIterationEvent).state.tools]
+
+
 def _answer(assistant: AgentTestRunner) -> str:
     return assistant.get_event_of_class(LLMStopEvent).answer_text()
 
@@ -163,7 +194,7 @@ async def test_the_model_asks_the_worker_and_answers_with_what_it_said(model: Sc
 
     progress = [event.event for event in assistant.observed_events if isinstance(event.event, DelegatedProgressEvent)]
     result = assistant.get_event_of_class(ToolResultEvent)
-    assert model.offered[0] == [WORKER_TOOL]
+    assert _offered(assistant) == [WORKER_TOOL]
     assert (result.name, result.is_error) == (WORKER_TOOL, False)
     assert _answer(assistant) == "Told: The doubled number is 42."
     assert {event.tool_call_id for event in progress} == {"call-1"}
@@ -176,7 +207,7 @@ async def test_a_user_whose_roles_do_not_reach_the_worker_is_never_offered_it(mo
         await assistant.send_event_from_topic(start_event=_message(_user()), topic=topic)
         await assistant.wait_for_event(LLMStopEvent, timeout=30)
 
-    assert model.offered == [[]]
+    assert _offered(assistant) == []
     assert not assistant.has_event_of_class(AgentInTheLoop.request)
     assert _answer(assistant) == "No one to ask."
 
@@ -189,7 +220,7 @@ async def test_a_profile_listing_other_agents_only_offers_none_of_the_worker(mod
         await assistant.send_event_from_topic(start_event=_message(_user(WORKER_USERS)), topic=topic)
         await assistant.wait_for_event(LLMStopEvent, timeout=30)
 
-    assert model.offered == [[]]
+    assert _offered(assistant) == []
 
 
 @pytest.mark.asyncio
@@ -224,3 +255,29 @@ async def test_a_worker_that_needs_approval_runs_once_the_user_approves(model: S
 
     assert request.name == WORKER_TOOL
     assert _answer(assistant) == "Told: The doubled number is 42."
+
+
+@pytest.mark.asyncio
+async def test_the_model_starts_a_structured_agent_with_typed_inputs_and_reads_its_typed_result(model: ScriptedModel):
+    doubler, assistant = _doubler(), _assistant(AgentToolsConfig())
+    async with doubler.test_run(), assistant.test_run() as topic, _online(assistant, DOUBLER):
+        await assistant.send_event_from_topic(start_event=_message(_user(WORKER_USERS)), topic=topic)
+        await assistant.wait_for_event(LLMStopEvent, timeout=30)
+
+    request = assistant.get_event_of_class(AgentInTheLoop.request)
+    assert _offered(assistant) == [DOUBLER_TOOL]
+    assert request.start_event.event_name == "DoubleNumberEvent"
+    assert _answer(assistant) == 'Told: {"result": 42}'
+
+
+@pytest.mark.asyncio
+async def test_inputs_that_do_not_fit_never_start_the_structured_agent(model: ScriptedModel):
+    model.number = "twenty-one"
+    assistant = _assistant(AgentToolsConfig())
+    async with assistant.test_run() as topic, _online(assistant, DOUBLER):
+        await assistant.send_event_from_topic(start_event=_message(_user(WORKER_USERS)), topic=topic)
+        await assistant.wait_for_event(LLMStopEvent, timeout=30)
+
+    result = assistant.get_event_of_class(ToolResultEvent)
+    assert not assistant.has_event_of_class(AgentInTheLoop.request)
+    assert result.is_error and "number" in result.content

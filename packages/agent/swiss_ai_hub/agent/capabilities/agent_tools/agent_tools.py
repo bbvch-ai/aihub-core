@@ -1,22 +1,24 @@
+import json
 import logging
 from typing import ClassVar
 
-from llama_index.core.base.llms.types import ChatMessage, MessageRole
-from pydantic import ValidationError
 from swiss_ai_hub.core.auth import UserIdentity
+from swiss_ai_hub.core.events import BaseEvent
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
     AgentInTheLoopRequestEvent,
+    StopEvent,
     ToolCallApprovedEvent,
     ToolDefinition,
     ToolResultEvent,
-    UserMessageEvent,
 )
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_arguments import AgentToolArguments
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
+from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_offer import AgentToolOffer
+from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_start import AgentToolStart
 from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import OfferedAgents
 from swiss_ai_hub.agent.capabilities.agent_tools.pending_agent_call import PendingAgentCall
 from swiss_ai_hub.agent.capabilities.agent_tools.pending_agent_calls import PendingAgentCalls
@@ -81,14 +83,14 @@ class AgentTools(Capability):
         chosen = OfferedAgents.choose(
             await context.callable_agents.online_agents(), config, context.access, context.topic, ASK_AGENT_TOOL
         )
-        await OfferedAgents.keep([offered for offered, _ in chosen], context.run_context)
+        await OfferedAgents.keep([offer.offered for offer in chosen], context.run_context)
         return [
             ToolDefinition(
-                name=offered.tool_name,
-                description=AgentTools._description(agent.name, agent.description, context.t),
-                parameters=AgentToolArguments.schema_for(context.t),
+                name=offer.offered.tool_name,
+                description=AgentTools._description(offer, context.t),
+                parameters=offer.offered.input_schema or AgentToolArguments.schema_for(context.t),
             )
-            for offered, agent in chosen
+            for offer in chosen
         ]
 
     @classmethod
@@ -96,12 +98,15 @@ class AgentTools(Capability):
         offered = await OfferedAgents.find(name, run_context)
         if offered is None:
             return cls.tool_options
-        summary = AgentLocaleString.from_i18n_path("agent.agent_tools.tool.approval_summary")
+        kind = "approval_summary_structured" if offered.is_structured else "approval_summary"
+        summary = AgentLocaleString.from_i18n_path(f"agent.agent_tools.tool.{kind}")
         return ToolOptions(
             label=offered.name,
             approval_summary=LocaleString(
                 **{
-                    locale: summary.in_locale(locale).replace("{agent}", offered.name.in_locale(locale))
+                    locale: summary.in_locale(locale)
+                    .replace("{agent}", offered.name.in_locale(locale))
+                    .replace("{event}", offered.event_name or "")
                     for locale in LocaleString.model_fields
                 }
             ),
@@ -128,17 +133,13 @@ class AgentTools(Capability):
         if offered is None or user is None or tool.agent_tools is None:
             return AgentTools._error(call, t("agent.agent_tools.result.not_offered"))
         try:
-            arguments = AgentToolArguments.model_validate(call.arguments)
-        except ValidationError as error:
-            return AgentTools._error(call, f"Invalid arguments: {error}")
+            start_event = AgentToolStart.for_call(offered, call.arguments, user, t.locale)
+        except ValueError as error:
+            return AgentTools._error(call, t("agent.agent_tools.result.invalid_arguments", problems=str(error)))
         request = AgentInTheLoop.invoke(
             agent_class=offered.agent_class,
             agent_id=offered.agent_id,
-            start_event=UserMessageEvent(
-                user=user,
-                locale=t.locale,
-                messages=[ChatMessage(role=MessageRole.USER, content=arguments.message)],
-            ),
+            start_event=start_event,
             share_thread_id=False,
             share_display_id=False,
             timeout_seconds=tool.agent_tools.timeout_seconds,
@@ -174,7 +175,7 @@ class AgentTools(Capability):
         call = await PendingAgentCalls.find(outcome.request_event_id, run_context)
         if outcome.is_aitl_response_event:
             stop = outcome.stop_event
-            answer = stop.answer_text() or stop.model_dump_json(serialize_as_any=True)
+            answer = stop.answer_text() or AgentTools._typed_result(stop)
             return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=answer)
         if outcome.is_in_the_loop_timeout_event:
             content = t("agent.agent_tools.result.no_answer", seconds=f"{outcome.timeout_seconds:g}")
@@ -188,13 +189,22 @@ class AgentTools(Capability):
         return bool(delegation) and delegation["depth"] >= max_depth
 
     @staticmethod
-    def _description(name: LocaleString, description: LocaleString, t: LocaleHandler) -> str:
+    def _description(offer: AgentToolOffer, t: LocaleHandler) -> str:
         text = t(
             "agent.agent_tools.tool.description",
-            agent=name.in_locale(t.locale),
-            purpose=description.in_locale(t.locale),
+            agent=offer.offered.name.in_locale(t.locale),
+            purpose=offer.description.in_locale(t.locale),
         )
+        if offer.offered.is_structured:
+            text += " " + t("agent.agent_tools.tool.structured", purpose=offer.purpose or offer.offered.event_name)
         return text[:DESCRIPTION_LIMIT]
+
+    @staticmethod
+    def _typed_result(stop: StopEvent) -> str:
+        """The stop event's own fields, without the envelope every event carries, which tells the model nothing."""
+        envelope = set(StopEvent.model_fields) | BaseEvent._api_server_fields
+        dumped = stop.model_dump(mode="json")
+        return json.dumps({name: value for name, value in dumped.items() if name not in envelope and name[0] != "_"})
 
     @staticmethod
     def _error(call: ToolCallApprovedEvent, content: str) -> ToolResultEvent:

@@ -5210,15 +5210,15 @@ export type CronStartEvent = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * Always None — scheduled runs are system-initiated and carry no execution identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The locale the scheduled run reports its display output in.
    */
   locale?: string;
-  /**
-   * Always None — scheduled runs are system-initiated and carry no execution identity.
-   */
-  user?: UserIdentity | null;
   /**
    * Scheduled For
    *
@@ -15942,15 +15942,15 @@ export type RagStartEvent = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The user's locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
-   */
-  user?: UserIdentity | null;
   /**
    * Messages
    *
@@ -18858,6 +18858,16 @@ export type StartEvent = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.
+   */
+  user?: UserIdentity | null;
+  /**
+   * Locale
+   *
+   * The locale the run answers in.
+   */
+  locale?: string;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -19127,15 +19137,15 @@ export type StoreUserMemoryRequestedEvent = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User the memories belong to.
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * Originating run's locale, so extraction prompts stay in the user's language.
    */
   locale?: string;
-  /**
-   * User the memories belong to.
-   */
-  user: UserIdentity;
   /**
    * Messages
    *
@@ -21904,15 +21914,15 @@ export type UserMessageEvent = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User who sent the message
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User who sent the message
-   */
-  user: UserIdentity;
   /**
    * Messages
    *
@@ -25221,15 +25231,15 @@ export type CronStartEventWritable = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * Always None — scheduled runs are system-initiated and carry no execution identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The locale the scheduled run reports its display output in.
    */
   locale?: string;
-  /**
-   * Always None — scheduled runs are system-initiated and carry no execution identity.
-   */
-  user?: UserIdentity | null;
   /**
    * Scheduled For
    *
@@ -31209,15 +31219,15 @@ export type RagStartEventWritable = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The user's locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
-   */
-  user?: UserIdentity | null;
   /**
    * Messages
    *
@@ -33567,6 +33577,16 @@ export type StartEventWritable = {
    * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
    */
   delegated_by?: AgentDelegation | null;
+  /**
+   * The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.
+   */
+  user?: UserIdentity | null;
+  /**
+   * Locale
+   *
+   * The locale the run answers in.
+   */
+  locale?: string;
   [key: string]: unknown;
 };
 
@@ -33785,15 +33805,15 @@ export type StoreUserMemoryRequestedEventWritable = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User the memories belong to.
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * Originating run's locale, so extraction prompts stay in the user's language.
    */
   locale?: string;
-  /**
-   * User the memories belong to.
-   */
-  user: UserIdentity;
   /**
    * Messages
    *
@@ -35319,15 +35339,15 @@ export type UserMessageEventWritable = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User who sent the message
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User who sent the message
-   */
-  user: UserIdentity;
   /**
    * Messages
    *

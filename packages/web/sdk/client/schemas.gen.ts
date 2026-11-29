@@ -7700,13 +7700,6 @@ export const CronStartEventSchema = {
       description:
         "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
-      description:
-        "The locale the scheduled run reports its display output in.",
-      default: "de",
-    },
     user: {
       anyOf: [
         {
@@ -7718,6 +7711,13 @@ export const CronStartEventSchema = {
       ],
       description:
         "Always None — scheduled runs are system-initiated and carry no execution identity.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The locale the scheduled run reports its display output in.",
+      default: "de",
     },
     scheduled_for: {
       type: "string",
@@ -23939,13 +23939,6 @@ export const RAGStartEventSchema = {
       description:
         "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
-      description:
-        "The user's locale, guiding language or regional adaptations.",
-      default: "de",
-    },
     user: {
       anyOf: [
         {
@@ -23957,6 +23950,13 @@ export const RAGStartEventSchema = {
       ],
       description:
         "User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The user's locale, guiding language or regional adaptations.",
+      default: "de",
     },
     messages: {
       items: {
@@ -28519,6 +28519,24 @@ export const StartEventSchema = {
       description:
         "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
+    user: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/UserIdentity",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description: "The locale the run answers in.",
+      default: "de",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -28893,16 +28911,16 @@ export const StoreUserMemoryRequestedEventSchema = {
       description:
         "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User the memories belong to.",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "Originating run's locale, so extraction prompts stay in the user's language.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User the memories belong to.",
     },
     messages: {
       items: {
@@ -32859,16 +32877,16 @@ export const UserMessageEventSchema = {
       description:
         "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User who sent the message",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User who sent the message",
     },
     messages: {
       items: {
@@ -37900,13 +37918,6 @@ export const CronStartEventWritableSchema = {
       description:
         "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
-      description:
-        "The locale the scheduled run reports its display output in.",
-      default: "de",
-    },
     user: {
       anyOf: [
         {
@@ -37918,6 +37929,13 @@ export const CronStartEventWritableSchema = {
       ],
       description:
         "Always None — scheduled runs are system-initiated and carry no execution identity.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The locale the scheduled run reports its display output in.",
+      default: "de",
     },
     scheduled_for: {
       type: "string",
@@ -47644,13 +47662,6 @@ export const RAGStartEventWritableSchema = {
       description:
         "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
-      description:
-        "The user's locale, guiding language or regional adaptations.",
-      default: "de",
-    },
     user: {
       anyOf: [
         {
@@ -47662,6 +47673,13 @@ export const RAGStartEventWritableSchema = {
       ],
       description:
         "User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The user's locale, guiding language or regional adaptations.",
+      default: "de",
     },
     messages: {
       items: {
@@ -51531,6 +51549,24 @@ export const StartEventWritableSchema = {
       description:
         "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
+    user: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/UserIdentity",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description: "The locale the run answers in.",
+      default: "de",
+    },
   },
   additionalProperties: true,
   type: "object",
@@ -51831,16 +51867,16 @@ export const StoreUserMemoryRequestedEventWritableSchema = {
       description:
         "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User the memories belong to.",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "Originating run's locale, so extraction prompts stay in the user's language.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User the memories belong to.",
     },
     messages: {
       items: {
@@ -54170,16 +54206,16 @@ export const UserMessageEventWritableSchema = {
       description:
         "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User who sent the message",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User who sent the message",
     },
     messages: {
       items: {

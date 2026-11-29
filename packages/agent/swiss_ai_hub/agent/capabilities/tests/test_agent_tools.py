@@ -6,10 +6,15 @@ from unittest.mock import MagicMock
 
 import pytest
 from swiss_ai_hub.core.agents import AgentConfig, AgentRef
+from swiss_ai_hub.core.events import EventSpecs
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
+    CronStartEvent,
     ExceptionEvent,
+    RAGStartEvent,
     RAGSuccessStopEvent,
+    StartEvent,
+    StopEvent,
     ToolCallApprovedEvent,
 )
 from swiss_ai_hub.core.i18n import LocaleString
@@ -78,13 +83,33 @@ class CallerAgent(Agent):
     tools = ToolLoop.over(AgentTools)
 
 
-def _agent(agent_class: str, agent_id: str, conversational: bool = True) -> CallableAgent:
+class ContractCheckEvent(StartEvent):
+    """Checks one contract for a clause."""
+
+    contract_number: int
+    clause: str = "liability"
+
+
+class ContractSummaryEvent(StartEvent):
+    """Summarises one contract."""
+
+    contract_number: int
+
+
+class ContractCheckedEvent(StopEvent):
+    clause_found: bool
+
+
+def _agent(
+    agent_class: str, agent_id: str, conversational: bool = True, start_events: list[EventSpecs] | None = None
+) -> CallableAgent:
     return CallableAgent(
         agent_class=agent_class,
         agent_id=agent_id,
         name=LocaleString(en=f"{agent_id} agent"),
         description=LocaleString(en=f"Answers questions about {agent_id}."),
         is_conversational=conversational,
+        start_events=start_events or [],
     )
 
 
@@ -92,6 +117,21 @@ LAW = _agent("RAGAgent", "law")
 HR = _agent("RAGAgent", "hr")
 IMAP = _agent("ImapAgent", "mailbox", conversational=False)
 SELF = _agent("UniversalAgent", "assistant")
+CONTRACTS = _agent(
+    "ContractAgent",
+    "contracts",
+    conversational=False,
+    start_events=[
+        EventSpecs.from_event_class(ContractCheckEvent),
+        EventSpecs.from_event_class(ContractSummaryEvent),
+        EventSpecs.from_event_class(CronStartEvent),
+    ],
+)
+SCHEDULED = _agent(
+    "ReportAgent", "nightly", conversational=False, start_events=[EventSpecs.from_event_class(CronStartEvent)]
+)
+FILES = _agent("FilesAgent", "files", conversational=False, start_events=[EventSpecs.from_event_class(RAGStartEvent)])
+CHECK_TOOL = "ask_agent__contracts__contract_check"
 
 
 def _config(**settings: Any) -> CallerConfig:
@@ -172,7 +212,7 @@ class TestOffered:
 
         chosen = OfferedAgents.choose(agents, AgentToolsConfig(), access, CALLER, "ask_agent")
 
-        names = [offered.tool_name for offered, _ in chosen]
+        names = [offer.offered.tool_name for offer in chosen]
         assert len(set(names)) == 2
         assert all(len(name) <= TOOL_NAME_LIMIT for name in names)
 
@@ -294,3 +334,91 @@ class TestAnswer:
         answer = AgentInTheLoop.response(stop_event=RAGSuccessStopEvent(answer="Yes."), request_event_id="other")
 
         assert not await answers_an_agent_call(answer, _Context())
+
+
+class TestStructured:
+    async def _offered(self, *agents: CallableAgent) -> tuple[_Context, list]:
+        run_context = _Context()
+        access = _Access(*((agent.agent_class, agent.agent_id) for agent in agents))
+        definitions = await AgentTools.tool_definitions(_tool_context(_config(), access, run_context, *agents))
+        return run_context, definitions
+
+    async def _call(self, arguments: dict[str, Any], tool_name: str = CHECK_TOOL, agent: CallableAgent = CONTRACTS):
+        run_context, _ = await self._offered(agent)
+        call = ToolCallApprovedEvent(tool_call_id="call-1", name=tool_name, arguments=arguments, kind="capability")
+        return await AgentTools.ask_agent_step(CallerAgent(), call, _config(), run_context, T, fake_user())
+
+    @pytest.mark.asyncio
+    async def test_each_start_event_is_a_tool_of_its_own_taking_its_published_inputs(self):
+        _, definitions = await self._offered(CONTRACTS)
+
+        assert [definition.name for definition in definitions] == [CHECK_TOOL, "ask_agent__contracts__contract_summary"]
+        check = definitions[0]
+        assert check.parameters["required"] == ["contract_number"]
+        assert {"event_id", "user", "locale", "delegated_by", "agent_config"}.isdisjoint(check.parameters["properties"])
+        assert "Checks one contract for a clause." in check.description
+
+    @pytest.mark.asyncio
+    async def test_an_agent_that_only_starts_on_a_schedule_or_takes_files_inline_is_never_offered(self):
+        _, definitions = await self._offered(SCHEDULED, FILES)
+
+        assert definitions == []
+
+    @pytest.mark.asyncio
+    async def test_inputs_that_do_not_fit_never_start_the_agent_and_name_the_fields(self):
+        wrong_type = await self._call({"contract_number": "seven"})
+        missing = await self._call({"clause": "termination"})
+
+        assert wrong_type.is_error and "contract_number" in wrong_type.content
+        assert missing.is_error and "contract_number" in missing.content
+
+    @pytest.mark.asyncio
+    async def test_valid_inputs_start_the_typed_event_for_the_asking_user_and_nothing_the_server_fills_in(self):
+        request = await self._call(
+            {
+                "contract_number": 7,
+                "event_id": "chosen-by-the-model",
+                "delegated_by": {"depth": 1},
+                "agent_config": {"agent_id": "other"},
+            }
+        )
+
+        event = request.start_event
+        assert isinstance(event, ContractCheckEvent)
+        assert (event.contract_number, event.clause) == (7, "liability")
+        assert event.user.id == fake_user().id
+        assert event.event_id != "chosen-by-the-model"
+        assert event.delegated_by is None and "agent_config" not in event.model_dump()
+
+    @pytest.mark.asyncio
+    async def test_an_event_class_the_asking_agent_lacks_is_sent_under_its_own_name(self):
+        remote = EventSpecs.from_event_class(ContractSummaryEvent).model_copy(update={"event_name": "RemoteOnlyEvent"})
+        agent = _agent("RemoteAgent", "remote", conversational=False, start_events=[remote])
+
+        request = await self._call({"contract_number": 3}, "ask_agent__remote__remote_only", agent)
+
+        assert request.start_event.event_name == "RemoteOnlyEvent"
+        assert request.start_event.model_dump()["contract_number"] == 3
+
+    @pytest.mark.asyncio
+    async def test_the_approval_names_the_agent_and_the_event_it_starts(self):
+        run_context, _ = await self._offered(CONTRACTS)
+
+        options = await CallerAgent.tools.options_in_run(CHECK_TOOL, run_context)
+
+        assert options.summary_in({"contract_number": 7}, "en") == "Start contracts agent with ContractCheckEvent"
+
+    @pytest.mark.asyncio
+    async def test_a_typed_result_without_answer_text_comes_back_as_its_json(self):
+        run_context, _ = await self._offered(CONTRACTS)
+        call = ToolCallApprovedEvent(
+            tool_call_id="call-1", name=CHECK_TOOL, arguments={"contract_number": 7}, kind="capability"
+        )
+        request = await AgentTools.ask_agent_step(CallerAgent(), call, _config(), run_context, T, fake_user())
+        answer = AgentInTheLoop.response(
+            stop_event=ContractCheckedEvent(clause_found=True), request_event_id=request.event_id
+        )
+
+        result = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+
+        assert (result.is_error, result.content) == (False, '{"clause_found": true}')

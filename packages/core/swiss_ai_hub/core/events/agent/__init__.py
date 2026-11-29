@@ -187,6 +187,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.user.inline_image_settings import InlineImageSettings
     from swiss_ai_hub.core.events.agent.user.knowledge_reference import KnowledgeReference
     from swiss_ai_hub.core.events.agent.user.response_schema import ResponseSchema
+    from swiss_ai_hub.core.events.agent.user.response_schema_validator import ResponseSchemaValidator
     from swiss_ai_hub.core.events.agent.user.response_schema_violation import ResponseSchemaViolation
     from swiss_ai_hub.core.events.agent.user.stored_image import StoredImage
     from swiss_ai_hub.core.events.agent.user.user_message_event import UserMessageEvent
@@ -337,6 +338,7 @@ __all__ = [
     "ToolResultEvent",
     "KnowledgeReference",
     "ResponseSchema",
+    "ResponseSchemaValidator",
     "ResponseSchemaViolation",
     "KnowledgeSearchedEvent",
     "SearchKnowledgeEvent",
@@ -491,6 +493,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "ToolResultEvent": "swiss_ai_hub.core.events.agent.tool_loop.tool_result_event",
     "KnowledgeReference": "swiss_ai_hub.core.events.agent.user.knowledge_reference",
     "ResponseSchema": "swiss_ai_hub.core.events.agent.user.response_schema",
+    "ResponseSchemaValidator": "swiss_ai_hub.core.events.agent.user.response_schema_validator",
     "ResponseSchemaViolation": "swiss_ai_hub.core.events.agent.user.response_schema_violation",
     "KnowledgeSearchedEvent": "swiss_ai_hub.core.events.agent.knowledge.knowledge_searched_event",
     "SearchKnowledgeEvent": "swiss_ai_hub.core.events.agent.knowledge.search_knowledge_event",
