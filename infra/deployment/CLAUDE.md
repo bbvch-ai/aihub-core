@@ -68,7 +68,14 @@ keeps the two-axis shape.
 Both files ship in every compose variant and in every release bundle, mounted side by side. The deployment chooses one
 at `docker compose up` via **`LITELLM_CONFIG_VARIANT`**, which compose interpolates into the litellm `command:`. Only
 the default chat model (`text-generation/gemma-4-31B-it`) differs between them — stoney-cloud with a 155648-token input
-limit on `stoney`, Infomaniak with 91824 on `infomaniak`. Every other model is identical.
+limit on `stoney`, Infomaniak with 91824 on `infomaniak`. Every other model is identical. A variant exists only because
+one model is served by both providers with different limits; it is not the way to hide a model.
+
+GLM 5.3 Flash and DeepSeek V4.1 Flash are served only by stoney-cloud, so both files list them with
+`STONEY_CLOUD_API_*`: one config can mix providers, each entry carries its own `api_base` and `api_key`. Who sees an
+unverified model is decided by access rules, not by the config: a tenant created since v0.321.0 gets a ceiling that
+lists models one by one, so a model added later stays hidden until a sysadmin grants it. Check the ceilings of tenants
+with a broad one (`aihub.admin.>`, `aihub.user.>`, `aihub.user.model.text-generation.>`) before such a model ships.
 
 **`max_input_tokens` is the provider's window minus `max_output_tokens`.** Both providers count input and output against
 one window, and every agent call requests the full `max_output_tokens`, so agents fitting prompts to the provider's
