@@ -359,14 +359,14 @@ the model:
   `CallableAgentsClient` (injected by the dispatcher; the API sends each class's start events once, as
   `CallableStartEvent`s that carry an input schema only when a model can fill the event in), filtered by
   `AccessChecker`, the profile's `only_listed`/`agents` and never the caller, and are kept in the run context by
-  `OfferedAgents`, at most `MAX_OFFERED_TOOLS` (40) with the listed agents first; none at `max_depth` (at most 5). A
-  typed start event of an agent the profile does not list defaults to `EVERY_CALL`, and a tool-loop rule on the whole
-  family meets each agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call is an
-  `AgentInTheLoop` delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`; the
-  answer text (a typed stop event's own fields as JSON when it has none), a fixed failure sentence (the callee's error
-  is logged, never shown to the model) or the timeout is the tool result. A start event's `Nats-TTL` is dropped once for
-  a stream an older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the caller as
-  `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
+  `OfferedAgents`, at most `MAX_OFFERED_TOOLS` (40) with the listed agents first; none at `AgentToolsConfig.max_depth`
+  (2, fixed). A typed start event of an agent the profile does not list defaults to `EVERY_CALL`, and a tool-loop rule
+  on the whole family meets each agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call
+  is an `AgentInTheLoop` delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`;
+  the answer text (a typed stop event's own fields as JSON when it has none), a fixed failure sentence (the callee's
+  error is logged, never shown to the model) or the timeout is the tool result. A start event's `Nats-TTL` is dropped
+  once for a stream an older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the
+  caller as `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
   `2026_11_27_agents_called_as_tools_through_tool_families`.
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of

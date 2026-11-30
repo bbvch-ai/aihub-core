@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, ClassVar
 
 from pydantic import Field
 from swiss_ai_hub.core.agents import AgentRef
@@ -10,11 +10,14 @@ from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_choice import AgentT
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 
 MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS = 10, 900
-MAX_DEPTH = 5
 
 
 class AgentToolsConfig(Form):
     """Which agents a profile's model may call as tools, and how long it waits for one."""
+
+    max_depth: ClassVar[int] = 2
+    """How long a chain of agents calling agents may grow; an agent at the limit is offered none. The deployment's,
+    not a profile's: every profile in a chain checks only its own limit, so one raised limit would lift them all."""
 
     only_listed: Annotated[
         bool | Checkbox,
@@ -34,15 +37,6 @@ class AgentToolsConfig(Form):
         Ge(MIN_TIMEOUT_SECONDS),
         Le(MAX_TIMEOUT_SECONDS),
     ] = 180
-    max_depth: Annotated[
-        int,
-        Field(
-            description="How long a chain of agents calling agents may grow; an agent at the limit is offered none. "
-            "Bounded, since every profile in a chain checks only its own limit.",
-        ),
-        Ge(1),
-        Le(MAX_DEPTH),
-    ] = 2
 
     def choice_for(self, agent_class: str, agent_id: str) -> AgentToolChoice | None:
         return next(

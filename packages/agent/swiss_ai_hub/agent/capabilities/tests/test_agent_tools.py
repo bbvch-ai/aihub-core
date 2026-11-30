@@ -220,7 +220,7 @@ class TestOffered:
         run_context = _Context({"delegated_by": {"depth": 2}})
 
         definitions = await AgentTools.tool_definitions(
-            _tool_context(_config(max_depth=2), _Access(("RAGAgent", "law")), run_context, LAW)
+            _tool_context(_config(), _Access(("RAGAgent", "law")), run_context, LAW)
         )
 
         assert definitions == []

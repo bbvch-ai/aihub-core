@@ -29,7 +29,8 @@ deadlines; this builds on it.
   request/reply (`CallableAgentsClient` → `CallableAgentsResponder`, `aihub.rpc.callable_agents.agent`), keeps the ones
   the run's `AccessChecker` allows, the profile admits (`AgentToolsConfig.only_listed`/`agents`) and that are not the
   caller, and records them in the run context (`OfferedAgents`). Calls resolve their agent from that record only, so the
-  model cannot reach anything it was not offered. A run at `max_depth` of a delegation chain is offered none.
+  model cannot reach anything it was not offered. A run at `AgentToolsConfig.max_depth` (2) of a delegation chain is
+  offered none; the limit is the deployment's, not a profile's, since each profile in a chain checks only its own.
 - **Structured agents.** A conversational agent is one tool, `ask_agent__{profile}`, taking a message. Every other start
   event an agent announces is a tool of its own, `ask_agent__{profile}__{event}`, whose parameters are the event's
   `api_input_schema`: the schema the API's start endpoints use, which already leaves out what a server fills in (event
