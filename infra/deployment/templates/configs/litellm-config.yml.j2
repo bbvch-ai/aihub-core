@@ -239,9 +239,8 @@ model_list:
       input_cost_per_token: 0.0000004
       output_cost_per_token: 0.0000032
 
-{#- Only the variants whose deployments hold stoney credentials list these: every call from one without them would
-    fail. infomaniak-stoney keeps gemma on Infomaniak and adds them. #}
-{%- if variant in ['stoney', 'infomaniak-stoney'] %}
+  # Served only by stoney-cloud, so both variants list them with the stoney credentials. Until they are verified, a
+  # tenant's access ceiling keeps them from its users (new tenants' ceilings list models one by one).
   - model_name: text-generation/GLM-5.3-Flash
     litellm_params:
       model: openai/zai-org/GLM-5.3-Flash
@@ -309,7 +308,6 @@ model_list:
       # writes cost the same as plain input.
       input_cost_per_token: 0.00000047
       output_cost_per_token: 0.00000195
-{%- endif %}
 {%- endif %}
 
   # ===================================================================

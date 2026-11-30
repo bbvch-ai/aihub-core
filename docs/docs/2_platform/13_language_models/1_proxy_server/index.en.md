@@ -85,11 +85,13 @@ a provider rejects it, list it in the model's `additional_drop_params`, as the c
 
 ### Notes on the stoney-cloud models
 
-GLM 5.3 Flash and DeepSeek V4.1 Flash are served by stoney-cloud. Only deployments with `LITELLM_CONFIG_VARIANT` set to
-`stoney` or `infomaniak-stoney` list them, and those need `STONEY_CLOUD_API_BASE_URL` and `STONEY_CLOUD_API_KEY`;
-`infomaniak-stoney` keeps every other model on Infomaniak. The default `infomaniak` does not list them. Both have a
-524288-token window for input and output together (458752 + 65536 in the configuration), call tools and return
-structured output. Their prices are in [Cost control](../../14_cost_control/). Measured on 2026-11-27:
+GLM 5.3 Flash and DeepSeek V4.1 Flash are served by stoney-cloud, on both provider variants, so calls to them need
+`STONEY_CLOUD_API_BASE_URL` and `STONEY_CLOUD_API_KEY`. Users see them only where the tenant's access ceiling and their
+role allow it: a tenant created since v0.321.0 lists its models one by one, so it does not get these two until a
+sysadmin grants them. A tenant whose ceiling is broad (`aihub.admin.>`, `aihub.user.>` or
+`aihub.user.model.text-generation.>`) gets them at once. Both have a 524288-token window for input and output together
+(458752 + 65536 in the configuration), call tools and return structured output. Their prices are in
+[Cost control](../../14_cost_control/). Measured on 2026-11-27:
 
 **GLM 5.3 Flash**
 
