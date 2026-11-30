@@ -76,8 +76,15 @@ Points that are easy to miss:
 - **Combining `AIHubModelUser` with a scoped role.** `AIHubModelUser` holds `aihub.user.service.agent`, so adding
   `AIHubAgentUser` shows the assistants. `AIHubKnowledgeUser` and `AIHubProcessUser` on top of `AIHubModelUser` still
   need `aihub.user.service.knowledge` and `aihub.user.service.process`, which neither role holds.
-- **My Account still lists "AI Assistants" for model users.** The list of apps there does not check access; opening an
-  assistant from it is refused.
+- **The Knowledge Base and AI Assistants apps are for administrators.** The Admin UI offers Knowledge Base only to users
+  who hold the knowledge service rule and a knowledge admin rule (`aihub.admin.knowledge` or a rule below it), and AI
+  Assistants only to holders of an assistant admin rule. `AIHubUser`, `AIHubTenantUser` and `AIHubKnowledgeUser` use
+  knowledge databases in the chat (the `#` picker and the Sources panel) and through assistants, but do not browse them
+  in the Admin UI. `AIHubKnowledgeAdmin` holds no service rule, so it opens the app only together with a role such as
+  `AIHubTenantUser` or `AIHubUser`.
+- **My Account lists services, not the apps the Admin UI offers.** Its list shows, as plain labels, every service the
+  user's rules reach. Model users therefore see "AI Assistants", and `AIHubTenantUser` holders also see "Knowledge
+  Base", although the Admin UI offers neither app to them.
 - **`AIHubTenantUser` reaches only what the tenant's ceiling allows.** Its assistant and knowledge rules are wildcards,
   but a tenant's ceiling normally names only the assistants and knowledge databases the tenant created itself, so that
   is all its holders see. See [Access Control](../../16_multi_tenancy/4_access_control/).

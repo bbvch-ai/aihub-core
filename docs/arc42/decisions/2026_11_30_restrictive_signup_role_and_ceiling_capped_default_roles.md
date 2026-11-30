@@ -121,6 +121,9 @@ Every multi-tenant deployment would fail to start on upgrade until each tenant h
 - Bot users on the new default reach models but are refused assistants until an admin grants them.
 - Exposures reachable through `service.event` that `AIHubUser` already had remain for the new default; the direct
   parsing endpoint is closed to it.
+- The Admin UI offers Knowledge Base only to knowledge admins, as it has offered AI Assistants only to assistant admins
+  since #1873. `AIHubTenantUser`, `AIHubKnowledgeUser` and `AIHubUser` use knowledge in the chat and through assistants
+  and no longer browse it in the Admin UI.
 - The explicit service lists do not follow controllers added later, which `AIHubUser` (`aihub.user.>`) reaches at once;
   a future release that needs them must bring its own migration. On tenants with only the standard blueprints,
   `AIHubTenantUser` and `AIHubUser` behave almost the same; the difference shows where a sysadmin granted more.

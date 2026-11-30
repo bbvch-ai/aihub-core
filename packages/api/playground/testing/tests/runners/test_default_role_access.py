@@ -195,6 +195,35 @@ class TestTenantUser:
         assert not _checker("AIHubTenantUser", FRESH_TENANT_CEILING).has_access_to_knowledge_database("other")
 
 
+class TestKnowledgeAppVisibility:
+    """The Admin UI offers the Knowledge Base app only to holders of a knowledge admin rule."""
+
+    @CEILINGS
+    @pytest.mark.parametrize("role_name", ["AIHubModelUser", "AIHubTenantUser", "AIHubKnowledgeUser", "AIHubUser"])
+    def test_is_hidden_from_regular_roles(self, role_name: str, ceiling: list[str]):
+        assert not _checker(role_name, ceiling).has_access(KnowledgeController.suite_visibility_permission)
+
+    @CEILINGS
+    @pytest.mark.parametrize("role_name", ["AIHubKnowledgeAdmin", "AIHubAdmin"])
+    def test_is_offered_to_admin_roles(self, role_name: str, ceiling: list[str]):
+        assert _checker(role_name, ceiling).has_access(KnowledgeController.suite_visibility_permission)
+
+    @CEILINGS
+    def test_tenant_user_with_knowledge_admin_passes_the_service_gate_and_the_visibility_rule(self, ceiling: list[str]):
+        checker = AccessChecker(
+            user_access_rules=[*_rules("AIHubTenantUser"), *_rules("AIHubKnowledgeAdmin")],
+            tenant_access_rules=ceiling,
+        )
+
+        assert checker.has_access_to_service(_service(KnowledgeController))
+        assert checker.has_access(KnowledgeController.suite_visibility_permission)
+
+    @CEILINGS
+    def test_knowledge_admin_alone_fails_the_service_gate(self, ceiling: list[str]):
+        """AIHubKnowledgeAdmin holds no user rule, so it opens the app only together with a role holding the gate."""
+        assert not _checker("AIHubKnowledgeAdmin", ceiling).has_access_to_service(_service(KnowledgeController))
+
+
 class TestOpenWebuiGroupGrants:
     """Each role's `aihub:{tenant}:{role}` group sees in OpenWebUI exactly what its members could open."""
 
