@@ -3304,6 +3304,87 @@ export const BotInTheLoopTimeoutEventSchema = {
     "Nobody answered the question a `BotInTheLoopRequestEvent` posted to Slack or Teams in time.",
 } as const;
 
+export const BrandingDTOSchema = {
+  properties: {
+    app_title: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "App Title",
+      description: "Browser tab title and the logo's alternative text",
+    },
+    primary_color: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Primary Color",
+      description: "Hex colour (#rrggbb) of buttons and links",
+    },
+    accent_color: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Accent Color",
+      description: "Hex colour (#rrggbb) of selected list and menu items",
+    },
+    font_family: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Font Family",
+      description: "Font tried before the platform fonts",
+    },
+    logo_image_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Logo Image Id",
+      description: "Logo, served at /branding/images/{image_id}",
+    },
+    favicon_image_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Favicon Image Id",
+      description: "Favicon, served at /branding/images/{image_id}",
+    },
+  },
+  type: "object",
+  title: "BrandingDTO",
+  description:
+    "A tenant's branding. A null field means the platform default, which the UI supplies itself.",
+} as const;
+
 export const BucketMetadataFiltersSchema = {
   properties: {
     bucket_name: {

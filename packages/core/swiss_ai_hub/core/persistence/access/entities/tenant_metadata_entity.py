@@ -5,6 +5,7 @@ from typing import Any, Self
 from mongoengine import DateTimeField, Document, IntField, ListField, NotUniqueError, StringField, signals
 
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
+from swiss_ai_hub.core.persistence.branding.tenant_branding_entity import TenantBrandingEntity
 
 
 class TenantMetadataEntity(Document):
@@ -289,7 +290,7 @@ class TenantMetadataEntity(Document):
     @classmethod
     @trace_fn
     def cascade_delete_tenant_data(cls, tenant_id: str) -> None:
-        """Deletes tenant settings, roles and memberships.
+        """Deletes tenant settings, roles, memberships and branding.
 
         Must run only after ``delete_tenant_metadata`` has confirmed the row-delete
         does not violate the last-tenant invariant — this cascade is irreversible
@@ -302,3 +303,4 @@ class TenantMetadataEntity(Document):
 
         UserTenantRoleEntity.objects(tenant_id=tenant_id).delete()
         RoleEntity.objects(tenant_id=tenant_id).delete()
+        TenantBrandingEntity.delete_for_tenant(tenant_id)
