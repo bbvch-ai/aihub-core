@@ -29,7 +29,12 @@ from swiss_ai_hub.core.generative_ai import LiteLLMModelInfo, LLMConfig
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.persistence import RoleEntity
 from swiss_ai_hub.core.responder import NCResponder
-from swiss_ai_hub.core.rpc import CallableAgent, ListCallableAgentsRequest, ListCallableAgentsResponse
+from swiss_ai_hub.core.rpc import (
+    CallableAgent,
+    CallableStartEvent,
+    ListCallableAgentsRequest,
+    ListCallableAgentsResponse,
+)
 from swiss_ai_hub.core.testing.auth_utils import fake_user
 from swiss_ai_hub.core.topic_managers import AgentTopicManager
 
@@ -149,12 +154,16 @@ async def _online(assistant: AgentTestRunner, *agents: AgentRef) -> AsyncGenerat
                     name=LocaleString(en=agent.agent_id),
                     description=LocaleString(en="Doubles a number"),
                     is_conversational=UserMessageEvent in BLUEPRINTS[agent.agent_class].get_start_events(),
-                    start_events=[
-                        EventSpecs.from_event_class(event) for event in BLUEPRINTS[agent.agent_class].get_start_events()
-                    ],
                 )
                 for agent in agents
-            ]
+            ],
+            start_events={
+                agent.agent_class: [
+                    CallableStartEvent.from_specs(EventSpecs.from_event_class(event))
+                    for event in BLUEPRINTS[agent.agent_class].get_start_events()
+                ]
+                for agent in agents
+            },
         )
 
     responder = NCResponder(

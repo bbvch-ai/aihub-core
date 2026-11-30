@@ -14,7 +14,7 @@ result:
     %{problems}. Correct them and call it again.'
   no_answer: The agent did not answer within %{seconds} s. Answer without it, and
     say so.
-  failed: 'The agent failed: %{message}. Answer without it, and say so.'
+  failed: The agent failed and gave no answer. Answer without it, and say so.
 steps:
   ask_as_tool:
     name: Ask Another Agent

@@ -5,7 +5,12 @@ from nats.aio.client import Client as NATS
 from swiss_ai_hub.core.persistence.agents import AgentClassEntity
 from swiss_ai_hub.core.persistence.agents.agent_config_entity_document import AgentConfigEntityDocument
 from swiss_ai_hub.core.responder import NCResponder
-from swiss_ai_hub.core.rpc import CallableAgent, ListCallableAgentsRequest, ListCallableAgentsResponse
+from swiss_ai_hub.core.rpc import (
+    CallableAgent,
+    CallableStartEvent,
+    ListCallableAgentsRequest,
+    ListCallableAgentsResponse,
+)
 from swiss_ai_hub.core.topic_managers import AgentTopicManager
 
 logger = logging.getLogger(__name__)
@@ -38,15 +43,20 @@ class CallableAgentsResponder:
 
     @staticmethod
     async def _handle_request(request: ListCallableAgentsRequest, subject: str) -> ListCallableAgentsResponse:
-        return ListCallableAgentsResponse(agents=await CallableAgentsResponder.online_agents())
+        return await CallableAgentsResponder.online_agents()
 
     @staticmethod
-    async def online_agents() -> list[CallableAgent]:
+    async def online_agents() -> ListCallableAgentsResponse:
+        """Each class's start events once, not per profile: a class with many profiles repeated them all."""
         threshold = await AgentClassEntity.online_threshold()
-        agents = []
+        agents: list[CallableAgent] = []
+        start_events: dict[str, list[CallableStartEvent]] = {}
         for class_entity in await AgentClassEntity.get_all():
             if not class_entity.is_online_since(threshold):
                 continue
+            start_events[class_entity.agent_class] = [
+                CallableStartEvent.from_specs(spec.to_specs()) for spec in class_entity.start_events
+            ]
             for config in await AgentConfigEntityDocument.find_for_name(agent_class=class_entity.agent_class):
                 agents.append(
                     CallableAgent(
@@ -55,7 +65,6 @@ class CallableAgentsResponder:
                         name=config.name,
                         description=config.description,
                         is_conversational=class_entity.is_conversational,
-                        start_events=[spec.to_specs() for spec in class_entity.start_events],
                     )
                 )
-        return agents
+        return ListCallableAgentsResponse(agents=agents, start_events=start_events)

@@ -180,7 +180,14 @@ class AgentTools(Capability):
         if outcome.is_in_the_loop_timeout_event:
             content = t("agent.agent_tools.result.no_answer", seconds=f"{outcome.timeout_seconds:g}")
         else:
-            content = t("agent.agent_tools.result.failed", message=outcome.exception_event.message)
+            # The callee's own error text may name hosts or internals the model would repeat to the user.
+            logger.warning(
+                "[agent-tools] %s failed for call %s: %s",
+                call.tool_name,
+                call.tool_call_id,
+                outcome.exception_event.message,
+            )
+            content = t("agent.agent_tools.result.failed")
         return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=content, is_error=True)
 
     @staticmethod

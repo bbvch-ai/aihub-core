@@ -28,4 +28,4 @@ class CallableAgentsClient:
 
     async def online_agents(self) -> list[CallableAgent]:
         response = await self._requester.request(ListCallableAgentsRequest(), subject=self._subject)
-        return response.agents
+        return response.with_start_events()

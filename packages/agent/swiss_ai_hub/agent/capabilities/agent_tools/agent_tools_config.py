@@ -10,6 +10,7 @@ from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_choice import AgentT
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 
 MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS = 10, 900
+MAX_DEPTH = 5
 
 
 class AgentToolsConfig(Form):
@@ -36,9 +37,11 @@ class AgentToolsConfig(Form):
     max_depth: Annotated[
         int,
         Field(
-            description="How long a chain of agents calling agents may grow; an agent at the limit is offered none.",
-            ge=1,
+            description="How long a chain of agents calling agents may grow; an agent at the limit is offered none. "
+            "Bounded, since every profile in a chain checks only its own limit.",
         ),
+        Ge(1),
+        Le(MAX_DEPTH),
     ] = 2
 
     def choice_for(self, agent_class: str, agent_id: str) -> AgentToolChoice | None:

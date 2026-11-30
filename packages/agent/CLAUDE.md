@@ -356,12 +356,14 @@ the model:
   agent announces (not `CronStartEvent`, nor an event converting its API input such as inline files), whose parameters
   are the event's `api_input_schema`; `AgentToolStart` checks the model's arguments against it
   (`ResponseSchemaValidator`), keeps only the inputs it names and rebuilds the event by name. The agents come from
-  `CallableAgentsClient` (injected by the dispatcher), filtered by `AccessChecker`, the profile's `only_listed`/`agents`
-  and never the caller, and are kept in the run context by `OfferedAgents`; none at `max_depth`. A call is an
-  `AgentInTheLoop` delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`; the
-  answer text (a typed stop event's own fields as JSON when it has none), failure or timeout is the tool result. The
-  delegated run's steps reach the caller as `DelegatedProgressEvent`s, and a HITL request in it ends it with an
-  exception. ADR `2026_11_27_agents_called_as_tools_through_tool_families`.
+  `CallableAgentsClient` (injected by the dispatcher; the API sends each class's start events once, as
+  `CallableStartEvent`s that carry an input schema only when a model can fill the event in), filtered by
+  `AccessChecker`, the profile's `only_listed`/`agents` and never the caller, and are kept in the run context by
+  `OfferedAgents`, at most `MAX_OFFERED_TOOLS` (40) with the listed agents first; none at `max_depth` (at most 5). A
+  call is an `AgentInTheLoop` delegation with the user, its own thread and display, `timeout_seconds` and the
+  `tool_call_id`; the answer text (a typed stop event's own fields as JSON when it has none), failure or timeout is the
+  tool result. The delegated run's steps reach the caller as `DelegatedProgressEvent`s, and a HITL request in it ends it
+  with an exception. ADR `2026_11_27_agents_called_as_tools_through_tool_families`.
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
   ending the run. `@ToolOptions.of(...)` on the function sets its label, approval summary, default approval, whether
@@ -766,9 +768,8 @@ constructing NATS subjects at each specificity level. See `packages/core/swiss_a
   subject; a step declaring it takes the fallback path, and the first of answer and timeout wins: the loser is dropped
   before it is stored, so the run's history never holds both, and the winner's redelivery passes again. A deadline is
   rounded up to the whole second and at most `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent
-  streams' 30-day message age). A delegated run's
-  dispatcher answers its caller from `StartEvent.delegated_by` through JetStream when it ends. ADR
-  `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`
+  streams' 30-day message age). A delegated run's dispatcher answers its caller from `StartEvent.delegated_by` through
+  JetStream when it ends. ADR `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`
 - Custom events: inherit from `ControlEvent`, define payload fields
 
 **`UserMessageEvent` is a chat UI contract.** It is the entry point every chat interface (OpenWebUI, Teams, Slack,

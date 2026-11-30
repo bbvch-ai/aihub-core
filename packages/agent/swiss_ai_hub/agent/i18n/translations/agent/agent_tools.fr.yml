@@ -13,7 +13,7 @@ result:
   invalid_arguments: "L'agent n'a pas été lancé, les arguments ne correspondent pas\
     \ à ses entrées : %{problems}. Corrigez-les et appelez-le à nouveau."
   no_answer: L'agent n'a pas répondu en %{seconds} s. Répondez sans lui et dites-le.
-  failed: "L'agent a échoué : %{message}. Répondez sans lui et dites-le."
+  failed: L'agent a échoué sans répondre. Répondez sans lui et dites-le.
 steps:
   ask_as_tool:
     name: Demander à un autre agent

@@ -14,7 +14,7 @@ result:
     zu seinen Eingaben: %{problems}. Korrigiere sie und rufe ihn erneut auf.'
   no_answer: Der Agent hat nicht innerhalb von %{seconds} s geantwortet. Antworte
     ohne ihn und sage das.
-  failed: 'Der Agent ist gescheitert: %{message}. Antworte ohne ihn und sage das.'
+  failed: Der Agent ist ohne Antwort gescheitert. Antworte ohne ihn und sage das.
 steps:
   ask_as_tool:
     name: Anderen Agenten fragen

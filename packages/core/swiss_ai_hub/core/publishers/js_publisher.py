@@ -5,11 +5,14 @@ from typing import Annotated
 
 from nats.errors import MaxPayloadError
 from nats.js import JetStreamContext
+from nats.js.errors import BadRequestError
 
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.smart_tracer import get_tracer
 from swiss_ai_hub.core.publishers.abstract_publisher import AbstractPublisher, TEvent
 from swiss_ai_hub.core.streams.stream_manager import StreamManager
 from swiss_ai_hub.core.tracing.nats_message_headers import NATSMessageHeaders
+
+MESSAGE_TTL_DISABLED = 10166
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +124,11 @@ class JSPublisher(AbstractPublisher[TEvent]):
                         span.set_attribute("messaging.payload_bytes", len(serialized_event.encode()))
                         raise
                     except Exception as e:
+                        if JSPublisher._refuses_message_ttl(e) and "Nats-TTL" in headers:
+                            # A stream created by an older SDK refuses message TTLs; the message still has to arrive.
+                            logger.warning(f"{self.name}: the stream of {subject} allows no message TTL, sent without")
+                            del headers["Nats-TTL"]
+                            continue
                         logger.exception(
                             f"{self.name} NATS error while publishing event {event.event_name} "
                             f"to subject {subject}: {e}"
@@ -143,3 +151,7 @@ class JSPublisher(AbstractPublisher[TEvent]):
                 span.record_exception(e)
                 logger.exception(f"{self.name} failed to publish {event.event_name} to {subject}: {e}")
                 raise
+
+    @staticmethod
+    def _refuses_message_ttl(error: Exception) -> bool:
+        return isinstance(error, BadRequestError) and error.err_code == MESSAGE_TTL_DISABLED

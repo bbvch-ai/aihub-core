@@ -53,6 +53,15 @@ deadlines; this builds on it.
 
 ## Consequences
 
+- The API sends each online class's start events once, as `CallableStartEvent`s that carry an input schema only for an
+  event a model can fill in. Sent per profile with both schemas, a catalogue of 20 classes with 25 profiles each passed
+  the broker's 1 MB payload limit, and no agent would have been offered at all.
+- At most 40 agent tools are offered, the profile's listed agents first, and a warning is logged when some are left out:
+  every tool's schema is in each prompt, and providers refuse more than 128 tools in one request.
+- A callee's error text never reaches the model, which could repeat hostnames or internals to the user; it is logged,
+  and the model is told only that the agent failed.
+- A start event sent to a stream that an older SDK created without message TTLs is sent again at once without one,
+  rather than retried until the call fails.
 - The API answers the catalogue for the whole deployment; the asking agent filters it by the user, as it does for
   knowledge. Every call is persisted as its `AgentInTheLoopRequestEvent` (caller, callee, user and tenant) and logged.
 - A delegated run's start event may expire while the run still works past the caller's deadline; its answer is then

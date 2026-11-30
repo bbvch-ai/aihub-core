@@ -19,7 +19,7 @@ from swiss_ai_hub.core.events.agent import (
 )
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
-from swiss_ai_hub.core.rpc import CallableAgent
+from swiss_ai_hub.core.rpc import CallableAgent, CallableStartEvent
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
@@ -28,7 +28,7 @@ from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_choice import AgentT
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools import AgentTools, answers_an_agent_call
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config import AgentToolsConfig
-from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import TOOL_NAME_LIMIT, OfferedAgents
+from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import MAX_OFFERED_TOOLS, TOOL_NAME_LIMIT, OfferedAgents
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_availability import ToolAvailability
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
@@ -103,13 +103,14 @@ class ContractCheckedEvent(StopEvent):
 def _agent(
     agent_class: str, agent_id: str, conversational: bool = True, start_events: list[EventSpecs] | None = None
 ) -> CallableAgent:
+    """Start events as the API sends them, reduced by `CallableStartEvent.from_specs`."""
     return CallableAgent(
         agent_class=agent_class,
         agent_id=agent_id,
         name=LocaleString(en=f"{agent_id} agent"),
         description=LocaleString(en=f"Answers questions about {agent_id}."),
         is_conversational=conversational,
-        start_events=start_events or [],
+        start_events=[CallableStartEvent.from_specs(spec) for spec in start_events or []],
     )
 
 
@@ -181,6 +182,19 @@ class TestOffered:
         definitions = await AgentTools.tool_definitions(_tool_context(config, access, _Context(), LAW, HR))
 
         assert [definition.name for definition in definitions] == ["ask_agent__hr"]
+
+    @pytest.mark.asyncio
+    async def test_a_large_catalogue_is_cut_with_the_listed_agents_kept(self):
+        """Every tool's schema is in each prompt, and providers refuse more than 128 tools in one request."""
+        many = [_agent("RAGAgent", f"a{number:02d}") for number in range(MAX_OFFERED_TOOLS + 5)]
+        access = _Access(*((agent.agent_class, agent.agent_id) for agent in many))
+        last = AgentRef(agent_class="RAGAgent", agent_id=many[-1].agent_id)
+        config = _config(agents=[AgentToolChoice(agent=last)])
+
+        definitions = await AgentTools.tool_definitions(_tool_context(config, access, _Context(), *many))
+
+        assert len(definitions) == MAX_OFFERED_TOOLS
+        assert definitions[0].name == f"ask_agent__{many[-1].agent_id}"
 
     @pytest.mark.asyncio
     async def test_a_profile_without_the_setting_or_a_run_without_a_user_offers_none(self):
@@ -319,14 +333,15 @@ class TestAnswer:
     async def test_a_failure_or_a_timeout_comes_back_as_an_error_and_the_run_continues(self):
         run_context, request_event_id = await self._pending()
         failure = AgentInTheLoop.exception(
-            exception_event=ExceptionEvent(message="boom"), request_event_id=request_event_id
+            exception_event=ExceptionEvent(message="boom at db-internal:27017"), request_event_id=request_event_id
         )
         timeout = AgentInTheLoop.timeout(request_event_id=request_event_id, timeout_seconds=30)
 
         failed = await AgentTools.agent_answered_step(CallerAgent(), failure, run_context, T)
         silent = await AgentTools.agent_answered_step(CallerAgent(), timeout, run_context, T)
 
-        assert failed.is_error and "boom" in failed.content
+        assert failed.is_error and failed.content == T("agent.agent_tools.result.failed")
+        assert "db-internal" not in failed.content
         assert silent.is_error and "30" in silent.content
 
     @pytest.mark.asyncio
