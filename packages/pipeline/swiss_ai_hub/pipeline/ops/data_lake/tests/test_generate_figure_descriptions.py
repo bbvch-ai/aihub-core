@@ -52,7 +52,7 @@ def _describe(text: str, descriptions: list[str] | None = None) -> tuple[RefDocD
         patch(f"{_MODULE}.build_vision_model"),
         patch(
             f"{_MODULE}.generate_description",
-            side_effect=descriptions or ["first description", "second description"],
+            side_effect=descriptions if descriptions is not None else ["first description", "second description"],
         ) as generate_description,
         build_op_context(partition_key=_PARTITION, resources={"data_lake_file_system": file_system}) as context,
     ):
@@ -76,7 +76,7 @@ class TestFigureContext:
             "<figure>![second description](s3://contracts/__figures__/2.png)</figure>"
         )
 
-    def test_a_blank_line_between_figures_does_not_leak_the_previous_description(self):
+    def test_a_blank_line_between_figures_gives_no_context(self):
         _, contexts = _describe(_F1 + "\n\n" + _F2)
 
         assert contexts[1][0] == ""

@@ -30,8 +30,8 @@ def generate_figure_descriptions(
 
     Described with the knowledge database's own vision model (its text model unless it chose one), and only if the
     database asks for figure descriptions at all. A figure's context stops at the neighbouring figure, at a tag holding
-    one, or at a page break, so the model reads the text that belongs to this figure and never another figure's
-    description.
+    one, or at any HTML comment (the loaders' page breaks and slide markers), and never leaves the figure's parent
+    element, so the model reads the text that belongs to this figure and never another figure's description.
     """
     bucket = bucket_from_partition_key(context.partition_key)
     if not ingestor_config_for_bucket(bucket).with_figure_descriptions:
