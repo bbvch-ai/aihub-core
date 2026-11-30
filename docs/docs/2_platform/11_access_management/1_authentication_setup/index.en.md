@@ -57,9 +57,10 @@ controller) are mounted globally without a tenant prefix.
 
 Tenant resolution is handled inside `AuthHandler.build_identity()` and `AuthHandler._resolve_tenant_by_id()`. The latter
 consults `KeycloakAdminService.tenant_exists()` first — Keycloak is the authority on whether a tenant exists — and only
-then checks `UserTenantRoleEntity` membership. The membership check is skipped entirely for sysadmins (see "Sysadmin
-access" below). Controllers do not call these resolvers directly; they are wired into `user_with_permission()` and
-`sys_admin_user()`.
+then checks that the user is a member of the tenant's Keycloak group. The membership check applies to every user,
+sysadmins included: the seeded superuser passes because it is added to every new tenant's group, while any
+other sysadmin must be added to the group first. Controllers do not call these resolvers directly; they are wired into
+`user_with_permission()` and `sys_admin_user()`.
 
 **Tenant Path Parameter**: All API requests must include the `{tenant_id}` in the URL path. Two formats are supported:
 

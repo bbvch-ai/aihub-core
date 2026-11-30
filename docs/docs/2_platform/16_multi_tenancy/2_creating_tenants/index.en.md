@@ -150,8 +150,9 @@ Keycloak groups yet — go back to Step 1.) The **Configure Tenant** dialog atta
 
 ![The Configure Tenant dialog with the unconfigured Keycloak group in the Keycloak Tenant ID dropdown](../../../../media/platform/creating_tenants/04_configure_tenant_dialog.png)
 
-Click **Save**. The platform seeds the tenant's default roles, adds the current sysadmin to the tenant, and writes the
-metadata. The tenant immediately becomes **Active** and is selectable by its members.
+Click **Save**. The platform seeds the tenant's default roles, adds the seeded superuser (`SUPERUSER_EMAIL`) to the
+tenant's Keycloak group, and writes the metadata. The tenant immediately becomes **Active** and is selectable by its
+members.
 
 ![The newly created tenant shown as Active in the Tenants list](../../../../media/platform/creating_tenants/05_tenant_active.png)
 
@@ -240,8 +241,11 @@ AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubModelUser'
 ```
 
 The first member of each tenant receives the admin roles, ensuring someone can administer it immediately. Later members
-receive the regular roles. See [Default Roles and New-User Role Assignment](../../11_access_management/3_default_roles/)
-for what each role grants and how to change them.
+receive the regular roles. The first member is whoever signs in to the tenant first, the superuser included: being added
+to the tenant's group at creation does not count. If the superuser or the wrong person signs in first, a sysadmin
+assigns `AIHubAdmin` to the intended admin on the tenant's **Users** tab. See
+[Default Roles and New-User Role Assignment](../../11_access_management/3_default_roles/) for what each role grants and
+how to change them.
 
 This automatic assignment only happens once per user. After that, explicitly add them to other tenants as needed.
 

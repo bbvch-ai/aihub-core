@@ -1,6 +1,6 @@
 ---
 title: Authentifizierung einrichten
-source_sha: dca7c8e873316f4b28b04b40976b84cd5827bf322e0e7fc37318541681dc0e10
+source_sha: 6238911b5fc160faedc6a01ce0fd69a145a632f4978565af4dd99668ff4a4802
 ---
 
 # Authentifizierung einrichten
@@ -62,9 +62,11 @@ gemountet.
 
 Die Mandantenauflösung wird innerhalb von `AuthHandler.build_identity()` und `AuthHandler._resolve_tenant_by_id()`
 gehandhabt. Letzteres konsultiert zuerst `KeycloakAdminService.tenant_exists()` – Keycloak ist die maßgebliche Instanz
-dafür, ob ein Mandant existiert – und prüft erst dann die `UserTenantRoleEntity`-Mitgliedschaft. Die
-Mitgliedschaftsprüfung wird für Sysadmins vollständig übersprungen (siehe "Sysadmin-Zugriff" unten). Controller rufen
-diese Resolver nicht direkt auf; sie sind in `user_with_permission()` und `sys_admin_user()` verdrahtet.
+dafür, ob ein Mandant existiert – und prüft erst dann, ob der Benutzer Mitglied der Keycloak-Gruppe des Mandanten ist.
+Die Mitgliedschaftsprüfung gilt für alle Benutzer, auch für Sysadmins: Der initialisierte Superuser besteht sie, weil er
+der Gruppe jedes neuen Mandanten hinzugefügt wird; jeder andere Sysadmin muss zuerst der Gruppe hinzugefügt werden.
+Controller rufen diese Resolver nicht direkt auf; sie sind in `user_with_permission()` und `sys_admin_user()`
+verdrahtet.
 
 **Mandanten-Pfadparameter**: Alle API-Anfragen müssen die `{tenant_id}` im URL-Pfad enthalten. Zwei Formate werden
 unterstützt:
