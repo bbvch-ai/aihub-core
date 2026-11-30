@@ -163,7 +163,7 @@ AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES="LLMWrappingAgent,FewShotAgent,RAGAgen
 
 # Roles given to a tenant's first member and to every later member
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
-AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubUser'
+AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubModelUser'
 ```
 
 The default roles and the signup settings are described in

@@ -1,6 +1,6 @@
 ---
 title: Authentifizierung einrichten
-source_sha: 348a6ccd33ab751297eb5e9bc89c2a387bb2d1a24c59ee553e099604f858c582
+source_sha: dca7c8e873316f4b28b04b40976b84cd5827bf322e0e7fc37318541681dc0e10
 ---
 
 # Authentifizierung einrichten
@@ -48,8 +48,10 @@ Benutzerprofildaten (Name, E-Mail) werden für OAuth2-Flows aus JWT-Claims geles
 Wahrheit für die Benutzeridentität.
 
 **Verhalten des ersten Benutzers**: Der erste Benutzer, der einem Mandanten beitritt, erhält automatisch Admin-Rollen.
-Nachfolgende Benutzer erhalten Standard-Benutzerrollen (konfigurierbar über `UserSignupSettings`). Dies gilt pro
-Mandant, nicht global, und wird in der `UserTenantRoleEntity` durchgesetzt, wenn eine neue Mitgliedschaft erstellt wird.
+Nachfolgende Benutzer erhalten die Registrierungsrolle, standardmäßig `AIHubModelUser`, die nur den Chat mit den
+Modellen des Mandanten erlaubt (konfigurierbar über `UserSignupSettings`; siehe
+[Standardrollen](/2_platform/11_access_management/3_default_roles/) (Englisch)). Dies gilt pro Mandant, nicht global,
+und wird in der `UserTenantRoleEntity` durchgesetzt, wenn eine neue Mitgliedschaft erstellt wird.
 
 ### 3. Mandantenkontext-Auflösung
 
@@ -116,8 +118,9 @@ Nur-Sysadmin-Endpunkte schützt.
 **RoleEntity**
 
 - Jede Rolle gehört zu genau einem Mandanten – `tenant_id` ist erforderlich
-- Der Standardrollensatz (`AIHubUser`, `AIHubAdmin`, `AIHubAgentUser` usw.) wird pro Mandant bei der Erstellung
-  initialisiert
+- Der Standardrollensatz (`AIHubUser`, `AIHubAdmin`, `AIHubModelUser`, `AIHubTenantUser`, `AIHubAgentUser` usw.) wird
+  pro Mandant bei der Erstellung initialisiert; was jede Rolle gewährt, steht unter
+  [Standardrollen](/2_platform/11_access_management/3_default_roles/) (Englisch)
 - Systemweite Rollen existieren nicht mehr; siehe ADR `2026_04_14_tenant_scoped_roles.md`
 
 **Benutzerprofildaten**
@@ -221,9 +224,8 @@ AIHUB_STARTUP_TENANT_NAME="Swiss AI Hub"
 AIHUB_STARTUP_TENANT_DESCRIPTION="This tenant was auto-created on startup of the Swiss AI Hub."
 AIHUB_STARTUP_TENANT_ACCESS_RULES="aihub.admin.>"
 
-# Rollenzuweisung bei Benutzeranmeldung
-AIHUB_USER_SIGNUP_DEFAULT_ROLES="AIHubUser"
-AIHUB_USER_SIGNUP_REGULAR_USER_ROLES="AIHubUser"
+# Rollenzuweisung bei Benutzeranmeldung (siehe Standardrollen und Rollenzuweisung für neue Benutzer)
+AIHUB_USER_SIGNUP_REGULAR_USER_ROLES="AIHubModelUser"
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES="AIHubAdmin,AIHubUser"
 
 # OAuth2-Konfiguration

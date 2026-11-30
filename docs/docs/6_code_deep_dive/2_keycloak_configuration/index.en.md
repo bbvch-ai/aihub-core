@@ -91,8 +91,8 @@ deploy touches it. Do these steps in this order, **before the writer's first API
    | `aihub.user.service.knowledge`           | Every knowledge endpoint checks the service first. Without it, `initiate` is refused with 403.    |
    | `aihub.admin.knowledge.<db>.<namespace>` | `initiate` and `validate` require admin rights on the namespace. Use `<db>.>` for all namespaces. |
 
-   Do not use `AIHubKnowledgeAdmin` for this. It can also create and delete databases. The signup role `AIHubUser`
-   (`aihub.user.>`) is not enough either, because it holds no admin rule.
+   Do not use `AIHubKnowledgeAdmin` for this. It can also create and delete databases. `AIHubUser` (`aihub.user.>`),
+   `AIHubTenantUser` and the signup role `AIHubModelUser` are not enough either, because none holds an admin rule.
 
    The writer only needs more if it creates the database itself. That also takes `aihub.admin.knowledge` and access to
    the embedding model (`aihub.user.model.embedding.*`), so it is simpler to have an admin create the database.

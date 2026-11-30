@@ -1,6 +1,6 @@
 ---
 title: Benutzer und Rollen verwalten
-source_sha: fe3d8314b3fd0d0e11968bc40f4bcb72c64732f1a20b876c6360b139271f75ce
+source_sha: cdc8228cfbf2a8d6f8431254caa1ff6ed436339e7b7cdbe0bf2e8ed04c803f63
 ---
 
 # Benutzer und Rollen verwalten
@@ -17,8 +17,10 @@ Wenn sich jemand zum ersten Mal anmeldet:
 
 1. Ihr Identitätsanbieter überprüft, wer sie sind
 2. Die Plattform liest ihre Identität (Name, E-Mail) von Keycloak – es wird kein lokaler Benutzerdatensatz erstellt
-3. Sie treten automatisch dem Standard-Mandanten mit Standard-Benutzerrollen bei
-4. Sie sehen die Agents und Ressourcen des Standard-Mandanten
+3. Sie treten automatisch dem Standard-Mandanten mit der Registrierungsrolle bei, standardmäßig `AIHubModelUser` (siehe
+   [Standardrollen](/2_platform/11_access_management/3_default_roles/) (Englisch))
+4. Sie können mit den Modellen des Mandanten chatten; Agents, Wissensdatenbanken und Prozesse erscheinen, sobald ein
+   Administrator sie freigibt
 
 **Wichtig**: Die Plattform importiert keine Rollen von Ihrem Identitätsanbieter. Sie importiert nur
 Identitätsinformationen (wer Sie sind, nicht was Sie tun können).

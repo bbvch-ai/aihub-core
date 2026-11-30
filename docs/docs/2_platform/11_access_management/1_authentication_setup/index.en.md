@@ -45,8 +45,9 @@ User profile data (name, email) is read from JWT claims for OAuth2 flows or fetc
 bearer tokens. There is no local user record — Keycloak is the single source of truth for user identity.
 
 **First User Behavior**: The first user to join a tenant automatically receives admin roles. Subsequent users receive
-standard user roles (configurable via `UserSignupSettings`). This applies per-tenant, not globally, and is enforced in
-`UserTenantRoleEntity` when a new membership is created.
+the signup role, by default `AIHubModelUser`, which allows only chatting with the tenant's models (configurable via
+`UserSignupSettings`; see [Default Roles](../3_default_roles/)). This applies per-tenant, not globally, and is enforced
+in `UserTenantRoleEntity` when a new membership is created.
 
 ### 3. Tenant Context Resolution
 
@@ -108,8 +109,8 @@ endpoints.
 **RoleEntity**
 
 - Every role belongs to exactly one tenant — `tenant_id` is required
-- The default role set (`AIHubUser`, `AIHubAdmin`, `AIHubAgentUser`, etc.) is seeded per tenant at creation time; see
-  [Default Roles](../3_default_roles/) for what each grants
+- The default role set (`AIHubUser`, `AIHubAdmin`, `AIHubModelUser`, `AIHubTenantUser`, `AIHubAgentUser`, etc.) is
+  seeded per tenant at creation time; see [Default Roles](../3_default_roles/) for what each grants
 - System-wide roles no longer exist; see ADR `2026_04_14_tenant_scoped_roles.md`
 
 **User profile data**
@@ -214,7 +215,7 @@ AIHUB_STARTUP_TENANT_DESCRIPTION="This tenant was auto-created on startup of the
 AIHUB_STARTUP_TENANT_ACCESS_RULES="aihub.admin.>"
 
 # User Signup Role Assignment (see Default Roles and New-User Role Assignment)
-AIHUB_USER_SIGNUP_REGULAR_USER_ROLES="AIHubUser"
+AIHUB_USER_SIGNUP_REGULAR_USER_ROLES="AIHubModelUser"
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES="AIHubAdmin,AIHubUser"
 
 # OAuth2 Configuration

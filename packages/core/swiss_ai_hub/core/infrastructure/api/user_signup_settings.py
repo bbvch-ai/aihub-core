@@ -19,11 +19,12 @@ class UserSignupSettings(EnvironmentSettings):
         str,
         Field(
             description=(
-                "Comma-separated list of roles assigned to regular users (not the first user). "
-                "These users typically have standard platform access."
+                "Comma-separated list of roles assigned to every later member of a tenant (not its first member). "
+                "The default role mainly allows chatting with the tenant's models; see the default roles page. "
+                "Admins grant more."
             ),
         ),
-    ] = "AIHubUser"
+    ] = "AIHubModelUser"
 
     FIRST_ADMIN_USER_ROLES: Annotated[
         str,

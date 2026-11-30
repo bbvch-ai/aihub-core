@@ -1,6 +1,6 @@
 ---
 title: Umgebungsvariablen
-source_sha: c802e96d60e24d2732fe2cf4b92c6b772a69544f200e0ac55edfc49d6faac5af
+source_sha: 2f1a356f89fecc21ea0dd926267ba981c559334fe1e2c63603ec7c1b553da9fd
 description: Referenz aller Umgebungsvariablen, die vom Swiss AI Hub Deployment verwendet werden
 ---
 
@@ -37,8 +37,8 @@ Diese Variablen werden als `${VAR}` (ohne einen `${VAR:-default}` Fallback) irge
 | `AIHUB_STARTUP_TENANT_DESCRIPTION` | `StartupTenantSettings.DESCRIPTION` | `api` | Beschreibung des Startup-Mandanten. |
 | `AIHUB_STARTUP_TENANT_ID` | `StartupTenantSettings.ID` | `api`, `keycloak` | Eindeutiger Bezeichner für den Startup-Mandanten. Wird auch als Keycloak-Gruppenname verwendet. |
 | `AIHUB_STARTUP_TENANT_NAME` | `StartupTenantSettings.NAME` | `api` | Anzeigename des Startup-Mandanten. |
-| `AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES` | `UserSignupSettings.FIRST_ADMIN_USER_ROLES` | `api` | Kommagetrennte Liste der Rollen, die dem allerersten Benutzer zugewiesen werden. Dieser Benutzer ist typischerweise der anfängliche Plattformadministrator. |
-| `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` | `UserSignupSettings.REGULAR_USER_ROLES` | `api` | Kommagetrennte Liste der Rollen, die regulären Benutzern (nicht dem ersten Benutzer) zugewiesen werden. Diese Benutzer haben typischerweise Standardzugriff auf die Plattform. |
+| `AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES` | `UserSignupSettings.FIRST_ADMIN_USER_ROLES` | `api`, `sysadmin-api` | Kommagetrennte Liste der Rollen, die dem allerersten Benutzer zugewiesen werden. Dieser Benutzer ist typischerweise der anfängliche Plattformadministrator. |
+| `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` | `UserSignupSettings.REGULAR_USER_ROLES` | `api`, `sysadmin-api` | Kommagetrennte Liste der Rollen, die jedem späteren Mitglied eines Mandanten (nicht seinem ersten Mitglied) zugewiesen werden. Die Standardrolle erlaubt vor allem den Chat mit den Modellen des Mandanten; siehe die Seite zu den Standardrollen. Administratoren gewähren mehr. |
 | `AIHUB_VERSION` | `AIHubSettings.VERSION` | `api`, `bot`, `default_rag_pipeline`, `document_ingestion_pipeline`, `email_classification_agent`, `expert_asking_agent`, `expert_rag_agent`, `few_shot_agent`, `imap_agent`, `llm_wrapping_agent`, `memory_writer_agent`, `namespace_selection_agent`, `rag_agent`, `retrieval_agent`, `shared_rag_pipeline`, `sysadmin-api` | Version der App |
 | `AUTH_OPEN_WEBUI_SIGNING_SECRET` | `AuthSettings.OPEN_WEBUI_SIGNING_SECRET` | `api`, `open-webui`, `sysadmin-api` | OpenWebUI Signing Secret |
 | `BACKUP_MINIMUM_KEEP` | `BackupSettings.MINIMUM_KEEP` | `backup-code` | |

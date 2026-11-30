@@ -72,8 +72,9 @@ kein Deploy anfasst. Die Schritte in dieser Reihenfolge ausführen, **vor dem er
    | `aihub.user.service.knowledge`           | Jeder Knowledge-Endpunkt prüft zuerst den Dienst. Ohne diese Regel lehnt `initiate` mit 403 ab.        |
    | `aihub.admin.knowledge.<db>.<namespace>` | `initiate` und `validate` verlangen Admin-Rechte auf dem Namespace. `<db>.>` gilt für alle Namespaces. |
 
-   Nicht `AIHubKnowledgeAdmin` verwenden: Diese Rolle kann auch Datenbanken anlegen und löschen. Die Signup-Rolle
-   `AIHubUser` (`aihub.user.>`) reicht ebenfalls nicht, weil sie keine Admin-Regel enthält.
+   Nicht `AIHubKnowledgeAdmin` verwenden: Diese Rolle kann auch Datenbanken anlegen und löschen. `AIHubUser`
+   (`aihub.user.>`), `AIHubTenantUser` und die Signup-Rolle `AIHubModelUser` reichen ebenfalls nicht, weil keine von
+   ihnen eine Admin-Regel enthält.
 
    Mehr braucht der Schreiber nur, wenn er die Datenbank selbst anlegt. Dafür braucht er zusätzlich
    `aihub.admin.knowledge` und Zugriff auf das Embedding-Modell (`aihub.user.model.embedding.*`). Einfacher ist es, die

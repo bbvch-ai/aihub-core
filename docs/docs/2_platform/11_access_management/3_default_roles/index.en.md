@@ -41,6 +41,14 @@ Each role grants one or more access rules in the `aihub.[user|admin].<resource>`
 | `AIHubProcessUser`    | `aihub.user.process.>`                             | Use every process, and nothing else                                       |
 | `AIHubProcessAdmin`   | `aihub.admin.process`, `aihub.admin.process.>`     | Administer every process and create new ones, and nothing else            |
 
+Two more roles are meant for regular users. `AIHubModelUser` is what every later member of a tenant receives by default;
+`AIHubTenantUser` is for administrators to assign.
+
+| Role              | Access rules                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | What it allows                                                                                                                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AIHubModelUser`  | `aihub.user.service.openai`, `aihub.user.service.i18n`, `aihub.user.service.token`, `aihub.user.service.file`, `aihub.user.service.myaccount`, `aihub.user.service.notification`, `aihub.user.service.suite`, `aihub.user.service.translation`, `aihub.user.service.event`, `aihub.user.service.agent`, `aihub.user.model.text-generation.>`, `aihub.user.model.embedding.>`, `aihub.user.model.image-generation.>`, `aihub.user.model.reranker.>`                                                                                                                                                                                                                                                                                                                                                                                                   | Chat with the models the tenant allows and manage own API tokens. No assistants, knowledge databases, processes or memories.                                                                                 |
+| `AIHubTenantUser` | `aihub.user.service.openai`, `aihub.user.service.parsing`, `aihub.user.service.i18n`, `aihub.user.service.token`, `aihub.user.service.file`, `aihub.user.service.knowledge`, `aihub.user.service.myaccount`, `aihub.user.service.notification`, `aihub.user.service.suite`, `aihub.user.service.translation`, `aihub.user.service.event`, `aihub.user.service.agent`, `aihub.user.service.thread`, `aihub.user.service.dataset`, `aihub.user.service.model`, `aihub.user.service.userknowledge`, `aihub.user.service.organizationmemory`, `aihub.user.service.usermemory`, `aihub.user.service.process`, `aihub.user.agent.LLMWrappingAgent.>`, `aihub.user.agent.FewShotAgent.>`, `aihub.user.agent.RAGAgent.>`, `aihub.user.model.>`, `aihub.user.knowledge.>`, `aihub.user.process.>`, `aihub.user.memory.user`, `aihub.user.memory.organization` | Use the tenant's Instructed, Teachable and Document Intelligence assistants, its knowledge databases, processes and every model it allows. Other assistant types stay hidden even where the tenant has them. |
+
 Points that are easy to miss:
 
 - **User and admin access are separate.** `aihub.admin.>` does not include `aihub.user.>`. An administrator who should
@@ -53,6 +61,29 @@ Points that are easy to miss:
   [Access Control](../../16_multi_tenancy/4_access_control/).
 - **Roles belong to one tenant.** Each tenant has its own copy of these roles. Editing `AIHubUser` in one tenant does
   not change it anywhere else.
+- **Service rules are checked first.** Every page and API call first checks a service rule
+  (`aihub.user.service.<service>`), then the rule for the resource itself. To give an `AIHubModelUser` holder more, add
+  both the resource rule and the service rule it sits behind, or assign `AIHubTenantUser` or `AIHubUser` instead. For
+  example, to let model users chat with one assistant, add `aihub.user.agent.<Class>.<assistant id>`. That is enough to
+  chat with an Instructed, Teachable or Document Intelligence assistant. Add `aihub.user.service.thread` as well only
+  for the Sources, Traces and Memories side panels, or for a Knowledge Extraction or Universal assistant, which ask
+  questions in the chat that the user answers. If the assistant uses memory, also add `aihub.user.service.usermemory`
+  and `aihub.user.memory.user` so users can see and manage what it remembers.
+- **`AIHubModelUser` holds no memory or parsing rules on purpose.** Plain chats with a model never use the platform's
+  memories, and the organization memory rules would let every new member edit and delete the whole tenant's organization
+  memories. File uploads in OpenWebUI go through the parsing endpoint with the platform's service token, so they work
+  without `aihub.user.service.parsing`.
+- **Combining `AIHubModelUser` with a scoped role.** `AIHubModelUser` holds `aihub.user.service.agent`, so adding
+  `AIHubAgentUser` shows the assistants. `AIHubKnowledgeUser` and `AIHubProcessUser` on top of `AIHubModelUser` still
+  need `aihub.user.service.knowledge` and `aihub.user.service.process`, which neither role holds.
+- **My Account still lists "AI Assistants" for model users.** The list of apps there does not check access; opening an
+  assistant from it is refused.
+- **`AIHubTenantUser` reaches only what the tenant's ceiling allows.** Its assistant and knowledge rules are wildcards,
+  but a tenant's ceiling normally names only the assistants and knowledge databases the tenant created itself, so that
+  is all its holders see. See [Access Control](../../16_multi_tenancy/4_access_control/).
+- **Model rules name capabilities, not models.** `AIHubModelUser` and `AIHubTenantUser` grant model capabilities such as
+  `text-generation`; the tenant's ceiling decides which models that means. Adding or renaming a model needs no role
+  edit.
 
 ### When the roles are created
 
@@ -68,6 +99,11 @@ update for existing roles, and its release notes say so.
 
 If you delete a default role in the startup tenant, the next API start creates it again.
 
+This release also creates `AIHubModelUser` and `AIHubTenantUser` in **every existing tenant** that lacks them, each time
+the API starts, but only while `AIHUB_CREATE_DEFAULT_ROLES` is on. It never changes a role that already exists, even one
+you created yourself under one of these names, and it does not change any user's roles. While this update is part of the
+platform (one release), deleting either role in any tenant is undone on the next API start.
+
 ## What new users receive
 
 A user becomes a member of a tenant the first time they make a request with that tenant in their login token. At that
@@ -78,6 +114,10 @@ moment the platform gives them roles:
 
 "First" is counted per tenant, not per platform: every new tenant has its own first member. On initial setup this is
 usually the seeded superuser.
+
+By default, later members receive `AIHubModelUser`: they can chat with the tenant's models, but see no assistants,
+knowledge databases or processes until an administrator grants more. Upgraded deployments keep whatever their `.env`,
+Helm values or vault set; if that is `AIHubUser`, new members keep receiving it.
 
 Roles are given **once**, when the membership is created. Changing these settings later does not change the roles of
 existing members. To change an existing member's roles, use
@@ -92,21 +132,30 @@ comma-separated list of role names:
 # Roles assigned to the very first user (typically admin). Comma-separated.
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
 # Roles assigned to regular users when they sign up (comma-separated)
+AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubModelUser'
+```
+
+The values shown are the defaults. To give regular users everything, as before:
+
+```bash
 AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubUser'
 ```
 
-The values shown are the defaults. For example, to let regular users only chat with assistants:
+To give them the standard assistants and the knowledge databases:
 
 ```bash
-AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubAgentUser'
+AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubTenantUser'
 ```
 
-Recreate the `api` container afterwards so it reads the new values.
+Recreate the `api` and `sysadmin-api` containers afterwards so they read the new values. Both give new members their
+roles, depending on which one a user reaches first.
 
 **Every role you name must exist in the startup tenant.** The API checks this when it starts and refuses to start
 otherwise, with an error that begins `Configured signup roles do not exist in the startup tenant`. Other tenants are
-**not** checked: if a role is missing there, users joining that tenant get a role that grants nothing. When you name
-custom roles, create them in every tenant.
+**not** checked: a role missing there is silently dropped, so users joining that tenant can end up with no role at all,
+and that is never repaired by itself. When you name custom roles, create them in every tenant. For `AIHubModelUser` and
+`AIHubTenantUser`, the update described under [When the roles are created](#when-the-roles-are-created) does this for
+you.
 
 ## Turning off the default roles
 
@@ -116,10 +165,10 @@ set it to `False` on **both** services in your generated compose file. If only o
 tenants created later are treated differently.
 
 Turning it off does **not** delete roles that already exist. The updates a release brings for existing default roles
-still run.
+still run; creating the new default roles in existing tenants does not.
 
 **Do not turn it off on a fresh installation while the signup variables still name the default roles.** No tenant would
-have `AIHubUser` or `AIHubAdmin`, so the startup check fails and the API does not start. Instead:
+have `AIHubUser`, `AIHubAdmin` or `AIHubModelUser`, so the startup check fails and the API does not start. Instead:
 
 1. Start the platform once with the default roles enabled.
 2. Create your own roles in the admin interface.

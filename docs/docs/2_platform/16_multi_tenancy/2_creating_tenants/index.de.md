@@ -1,6 +1,6 @@
 ---
 title: Einrichten von Mandanten
-source_sha: 207f6ca847ea8e9f50200219865b470dfafbac25c767f3f831d400ef10706269
+source_sha: a0665d77ba7dc4ac6f0ef99e5f851ecfa08329059de08a18c5541b2037fcf642
 ---
 
 # Einrichten von Mandanten
@@ -243,17 +243,17 @@ Benutzer können zu mehreren Mandanten gehören. Jemand könnte sein:
 ## Startverhalten des Mandanten
 
 Wenn sich jemand zum ersten Mal anmeldet, tritt er automatisch dem Startup-Mandanten (dem, den die Plattform beim ersten
-Start initialisiert hat – siehe `AIHUB_STARTUP_TENANT_*`) mit Standard-Benutzerrollen bei. Konfigurieren Sie dieses
-Verhalten mit Umgebungsvariablen:
+Start initialisiert hat – siehe `AIHUB_STARTUP_TENANT_*`) mit den Registrierungsrollen bei (standardmäßig
+`AIHubModelUser`: nur Chat mit den Modellen des Mandanten). Konfigurieren Sie die Rollen mit Umgebungsvariablen:
 
 ```bash
-AIHUB_USER_SIGNUP_DEFAULT_TENANT="default"
-AIHUB_USER_SIGNUP_DEFAULT_ROLES="AIHubUser"
-FIRST_AIHUB_USER_SIGNUP_DEFAULT_ROLES="AIHubAdmin"
+AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
+AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubModelUser'
 ```
 
-Die erste Person, die sich anmeldet, erhält Admin-Rollen, wodurch sichergestellt wird, dass jemand die Plattform sofort
-administrieren kann. Nachfolgende Benutzer erhalten Standardrollen.
+Das erste Mitglied jedes Mandanten erhält die Admin-Rollen, damit jemand den Mandanten sofort administrieren kann.
+Spätere Mitglieder erhalten die regulären Rollen. Siehe
+[Standardrollen und Rollenzuweisung für neue Benutzer](/2_platform/11_access_management/3_default_roles/) (Englisch).
 
 Diese automatische Zuweisung erfolgt nur einmal pro Benutzer. Danach fügen Sie sie bei Bedarf explizit zu anderen
 Mandanten hinzu.

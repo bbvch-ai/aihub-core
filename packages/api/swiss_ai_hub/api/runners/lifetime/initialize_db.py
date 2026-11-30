@@ -10,7 +10,6 @@ from datetime import UTC, datetime, timedelta
 
 from keycloak import KeycloakGetError
 from mongoengine import DoesNotExist
-from pydantic import BaseModel
 from redis.asyncio import Redis
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.auth.realm_roles import SYS_ADMIN_ROLE
@@ -24,12 +23,14 @@ from swiss_ai_hub.core.persistence.rag.datalake.entities import BucketEntity, In
 
 from swiss_ai_hub.api.i18n.api_locale_handler import ApiLocaleHandler
 from swiss_ai_hub.api.routes.access.default_tenant_access_rules_service import DefaultTenantAccessRulesService
+from swiss_ai_hub.api.runners.lifetime.default_role_definition import DefaultRoleDefinition
 from swiss_ai_hub.api.runners.lifetime.empty_namespace_scope_migration import EmptyNamespaceScopeMigration
 from swiss_ai_hub.api.runners.lifetime.knowledge_root_rule_migration import KnowledgeRootRuleMigration
 from swiss_ai_hub.api.runners.lifetime.legacy_organization_memory_tenant_migration import (
     LegacyOrganizationMemoryTenantMigration,
 )
 from swiss_ai_hub.api.runners.lifetime.llm_request_timeout_migration import LLMRequestTimeoutMigration
+from swiss_ai_hub.api.runners.lifetime.new_default_roles_migration import NewDefaultRolesMigration
 from swiss_ai_hub.api.runners.lifetime.oversized_input_limit_migration import OversizedInputLimitMigration
 from swiss_ai_hub.api.runners.lifetime.plaintext_agent_secret_migration import PlaintextAgentSecretMigration
 from swiss_ai_hub.api.runners.lifetime.pre_pair_knowledge_collection_migration import (
@@ -39,12 +40,6 @@ from swiss_ai_hub.api.runners.lifetime.process_root_rule_migration import Proces
 from swiss_ai_hub.api.runners.lifetime.stale_role_name_migration import StaleRoleNameMigration
 
 logger = logging.getLogger(__name__)
-
-
-class _DefaultRoleDefinition(BaseModel):
-    name: str
-    description: str
-    access_rules: list[str]
 
 
 async def _backfill_existing_users_into_startup_group(tenant_id: str) -> None:
@@ -63,33 +58,93 @@ async def _backfill_existing_users_into_startup_group(tenant_id: str) -> None:
 
 # A changed definition reaches only roles created after the change: seeding never edits a stored role. Roles that
 # already exist need a transitional migration of their own, as `KnowledgeRootRuleMigration` is.
-_DEFAULT_ROLE_DEFINITIONS: list[_DefaultRoleDefinition] = [
-    _DefaultRoleDefinition(
+_DEFAULT_ROLE_DEFINITIONS: list[DefaultRoleDefinition] = [
+    DefaultRoleDefinition(
         name="AIHubUser",
         description="Grants global user access to AI-Hub",
         access_rules=["aihub.user.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubAdmin",
         description="Grants global administrative access to AI-Hub",
         access_rules=["aihub.admin.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
+        name="AIHubModelUser",
+        description=(
+            "Grants chat with the tenant's models and the services around it, but no assistants, knowledge databases "
+            "or processes"
+        ),
+        access_rules=[
+            "aihub.user.service.openai",
+            "aihub.user.service.i18n",
+            "aihub.user.service.token",
+            "aihub.user.service.file",
+            "aihub.user.service.myaccount",
+            "aihub.user.service.notification",
+            "aihub.user.service.suite",
+            "aihub.user.service.translation",
+            "aihub.user.service.event",
+            "aihub.user.service.agent",
+            "aihub.user.model.text-generation.>",
+            "aihub.user.model.embedding.>",
+            "aihub.user.model.image-generation.>",
+            "aihub.user.model.reranker.>",
+        ],
+    ),
+    DefaultRoleDefinition(
+        name="AIHubTenantUser",
+        description=(
+            "Grants use of the standard assistant types (Instructed, Teachable and Document Intelligence assistants), "
+            "knowledge databases, processes and models; unlike AIHubUser, no other assistant types such as Universal, "
+            "Retrieval, MCP, expert or mail agents"
+        ),
+        access_rules=[
+            "aihub.user.service.openai",
+            "aihub.user.service.parsing",
+            "aihub.user.service.i18n",
+            "aihub.user.service.token",
+            "aihub.user.service.file",
+            "aihub.user.service.knowledge",
+            "aihub.user.service.myaccount",
+            "aihub.user.service.notification",
+            "aihub.user.service.suite",
+            "aihub.user.service.translation",
+            "aihub.user.service.event",
+            "aihub.user.service.agent",
+            "aihub.user.service.thread",
+            "aihub.user.service.dataset",
+            "aihub.user.service.model",
+            "aihub.user.service.userknowledge",
+            "aihub.user.service.organizationmemory",
+            "aihub.user.service.usermemory",
+            "aihub.user.service.process",
+            "aihub.user.agent.LLMWrappingAgent.>",
+            "aihub.user.agent.FewShotAgent.>",
+            "aihub.user.agent.RAGAgent.>",
+            "aihub.user.model.>",
+            "aihub.user.knowledge.>",
+            "aihub.user.process.>",
+            "aihub.user.memory.user",
+            "aihub.user.memory.organization",
+        ],
+    ),
+    DefaultRoleDefinition(
         name="AIHubAgentUser",
         description="Grants access to all agents but to nothing else",
         access_rules=["aihub.user.agent.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubAgentAdmin",
         description="Grants admin access to all agents but to nothing else",
         access_rules=["aihub.admin.agent.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubKnowledgeUser",
         description="Grants access to all knowledge databases but to nothing else",
         access_rules=["aihub.user.knowledge.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubKnowledgeAdmin",
         description="Grants admin access to all knowledge databases but to nothing else",
         # Both forms are needed: ``knowledge.>`` covers every existing database, while the bare
@@ -97,12 +152,12 @@ _DEFAULT_ROLE_DEFINITIONS: list[_DefaultRoleDefinition] = [
         # yet cannot be named by a rule.
         access_rules=["aihub.admin.knowledge", "aihub.admin.knowledge.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubProcessUser",
         description="Grants access to all processes but to nothing else",
         access_rules=["aihub.user.process.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubProcessAdmin",
         description="Grants admin access to all processes but to nothing else",
         access_rules=["aihub.admin.process", "aihub.admin.process.>"],
@@ -413,6 +468,28 @@ def add_knowledge_root_rule() -> None:
     migrated = KnowledgeRootRuleMigration.run()
     if migrated:
         logger.info(f"Added the knowledge root rule next to the knowledge wildcard in: {', '.join(migrated)}")
+
+
+_ROLES_NEW_IN_THIS_RELEASE = frozenset({"AIHubModelUser", "AIHubTenantUser"})
+
+
+# Transitional: AIHubModelUser (the signup default since #1708) and AIHubTenantUser joined the default roles, which
+# seeding adds only to the startup tenant on start and to tenants sysadmin-api provisions. Without this, members
+# joining any other tenant would be given a role that does not exist there and end up with none. While it exists, a
+# deleted copy of either role returns on the next start, so delete it and `NewDefaultRolesMigration` one release
+# after it ships. Replicas starting together may race on the unique (tenant, name) role index; the loser fails its
+# start and finds the role on the next one.
+def create_new_default_roles_in_every_tenant() -> None:
+    """Creates the default roles added in this release in every tenant that lacks them."""
+    if not AIHubSettings().CREATE_DEFAULT_ROLES:
+        logger.info("CREATE_DEFAULT_ROLES disabled; not creating the new default roles in existing tenants")
+        return
+    definitions = [
+        definition for definition in _DEFAULT_ROLE_DEFINITIONS if definition.name in _ROLES_NEW_IN_THIS_RELEASE
+    ]
+    created = NewDefaultRolesMigration.run(definitions)
+    if created:
+        logger.info(f"Created new default roles in: {'; '.join(created)}")
 
 
 # Transitional: deleting a role now removes its name from every user, but names left by deletions before that would

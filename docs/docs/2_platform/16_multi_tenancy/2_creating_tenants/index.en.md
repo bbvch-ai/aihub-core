@@ -231,11 +231,12 @@ Users can belong to multiple tenants. Someone might be:
 ## Startup tenant behavior
 
 When someone logs in for the first time, they automatically join the startup tenant (the one the platform seeded on
-first boot — see `AIHUB_STARTUP_TENANT_*`) with standard user roles. Configure the roles with environment variables:
+first boot — see `AIHUB_STARTUP_TENANT_*`) with the signup roles (by default `AIHubModelUser`: chat with the tenant's
+models only). Configure the roles with environment variables:
 
 ```bash
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
-AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubUser'
+AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubModelUser'
 ```
 
 The first member of each tenant receives the admin roles, ensuring someone can administer it immediately. Later members
