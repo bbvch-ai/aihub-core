@@ -22,3 +22,21 @@ steps:
   answer_tool_call:
     name: Restituire la risposta dell'agente
     description: Restituisce la risposta dell'agente al ciclo di strumenti del modello
+config:
+  agent:
+    label: Agente
+    help: Un profilo di agente che il modello può interpellare.
+  approval:
+    label: Approvazione
+  only_listed:
+    label: Solo gli agenti elencati
+    help: Offre solo gli agenti elencati qui. Altrimenti il modello può interpellare
+      ogni agente a cui l'utente ha accesso.
+  default_approval:
+    label: Approvazione per gli altri agenti
+    help: Quando una chiamata a un agente non elencato qui richiede l'approvazione
+      dell'utente.
+  timeout_seconds:
+    label: Attendere una risposta (secondi)
+    help: Quanto a lungo il modello attende un agente. Dopo, viene informato che l'agente
+      non ha risposto e prosegue senza.

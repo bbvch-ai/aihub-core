@@ -22,3 +22,20 @@ steps:
   answer_tool_call:
     name: Return the Agent's Answer
     description: Hands the agent's answer back to the model's tool loop
+config:
+  agent:
+    label: Agent
+    help: An agent profile the model may ask.
+  approval:
+    label: Approval
+  only_listed:
+    label: Only the Agents Listed
+    help: Offer only the agents listed here. Otherwise the model may ask every agent
+      the user has access to.
+  default_approval:
+    label: Approval for Other Agents
+    help: When a call to an agent not listed here needs the user's approval.
+  timeout_seconds:
+    label: Wait for an Answer (Seconds)
+    help: How long the model waits for an agent. After that it is told the agent did
+      not answer and continues without it.

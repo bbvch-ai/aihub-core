@@ -24,3 +24,21 @@ steps:
     name: Antwort des Agenten zurückgeben
     description: Gibt die Antwort des Agenten an die Werkzeugschleife des Modells
       zurück
+config:
+  agent:
+    label: Agent
+    help: Ein Agentenprofil, das das Modell fragen darf.
+  approval:
+    label: Freigabe
+  only_listed:
+    label: Nur die aufgeführten Agenten
+    help: Bietet nur die hier aufgeführten Agenten an. Sonst darf das Modell jeden
+      Agenten fragen, auf den die Person Zugriff hat.
+  default_approval:
+    label: Freigabe für andere Agenten
+    help: Wann ein Aufruf eines hier nicht aufgeführten Agenten die Freigabe der Person
+      braucht.
+  timeout_seconds:
+    label: Auf eine Antwort warten (Sekunden)
+    help: Wie lange das Modell auf einen Agenten wartet. Danach erfährt es, dass der
+      Agent nicht geantwortet hat, und fährt ohne ihn fort.

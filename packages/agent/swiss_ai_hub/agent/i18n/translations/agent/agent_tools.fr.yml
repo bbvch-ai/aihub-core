@@ -21,3 +21,20 @@ steps:
   answer_tool_call:
     name: Rendre la réponse de l'agent
     description: Rend la réponse de l'agent à la boucle d'outils du modèle
+config:
+  agent:
+    label: Agent
+    help: Un profil d'agent que le modèle peut interroger.
+  approval:
+    label: Approbation
+  only_listed:
+    label: Seulement les agents listés
+    help: Ne propose que les agents listés ici. Sinon, le modèle peut interroger tout
+      agent auquel l'utilisateur a accès.
+  default_approval:
+    label: Approbation pour les autres agents
+    help: Quand un appel à un agent non listé ici nécessite l'approbation de l'utilisateur.
+  timeout_seconds:
+    label: Attendre une réponse (secondes)
+    help: Combien de temps le modèle attend un agent. Ensuite, il apprend que l'agent
+      n'a pas répondu et continue sans lui.

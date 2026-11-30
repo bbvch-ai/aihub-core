@@ -51,6 +51,10 @@ deadlines; this builds on it.
 - **A start nobody picked up by the deadline expires** (`Nats-TTL` on the start event; agent streams allow message
   TTLs), so an agent coming back online later does not run it for nobody. This replaces pinging before a call (#587,
   closed).
+- **The Universal Agent offers it behind a profile setting** (`agent_tools`, a toggle group that starts off): every
+  agent the asking user may use, or only those listed, each with an approval policy of its own and a default for the
+  rest. A profile without the setting offers no agents, so stored profiles are unchanged. Other blueprints adopt it by
+  adding `AgentToolFields` and `AgentTools` to their tool set.
 
 ## Consequences
 

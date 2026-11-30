@@ -1,4 +1,4 @@
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
 from pydantic import Field
 from swiss_ai_hub.core.agents import AgentRef
@@ -8,6 +8,8 @@ from swiss_ai_hub.core.form.form import Form
 
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_choice import AgentToolChoice
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApprovalRule
+from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
 MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS = 10, 900
 
@@ -37,6 +39,27 @@ class AgentToolsConfig(Form):
         Ge(MIN_TIMEOUT_SECONDS),
         Le(MAX_TIMEOUT_SECONDS),
     ] = 180
+
+    @classmethod
+    def as_form(cls) -> Self:
+        return cls(
+            only_listed=Checkbox(
+                label=AgentLocaleString.from_i18n_path("agent.agent_tools.config.only_listed.label"),
+                help=AgentLocaleString.from_i18n_path("agent.agent_tools.config.only_listed.help"),
+            ),
+            agents=[AgentToolChoice.as_form()],
+            default_approval=ToolApprovalRule.policy_input(
+                AgentLocaleString.from_i18n_path("agent.agent_tools.config.default_approval.label"),
+                AgentLocaleString.from_i18n_path("agent.agent_tools.config.default_approval.help"),
+            ),
+            timeout_seconds=InputNumber(
+                label=AgentLocaleString.from_i18n_path("agent.agent_tools.config.timeout_seconds.label"),
+                help=AgentLocaleString.from_i18n_path("agent.agent_tools.config.timeout_seconds.help"),
+                min=MIN_TIMEOUT_SECONDS,
+                max=MAX_TIMEOUT_SECONDS,
+                step=10,
+            ),
+        )
 
     def choice_for(self, agent_class: str, agent_id: str) -> AgentToolChoice | None:
         return next(
