@@ -98,7 +98,12 @@ def test_a_copied_passage_matches_when_either_contains_the_other(
         ("document_recipient", "Luc Perret", "Monsieur Luc Perret", AttributeOutcome.CORRECT),
         ("document_recipient", "Madame Claire Favre", "Mme Claire Favre", AttributeOutcome.CORRECT),
         ("document_issuer", "Mr. John Smith", "John Smith", AttributeOutcome.CORRECT),
-        ("document_participants", ["Frau Anna Keller", "Bob Lee"], ["Bob Lee", "Anna Keller"], AttributeOutcome.CORRECT),
+        (
+            "document_participants",
+            ["Frau Anna Keller", "Bob Lee"],
+            ["Bob Lee", "Anna Keller"],
+            AttributeOutcome.CORRECT,
+        ),
         ("document_recipient", "Herr Jonas Wyss", "Herr Luc Perret", AttributeOutcome.WRONG),
         ("document_recipient", "Herrmann AG", "Herrmann AG", AttributeOutcome.CORRECT),
         ("document_recipient", "Herrmann AG", "Mann AG", AttributeOutcome.WRONG),
