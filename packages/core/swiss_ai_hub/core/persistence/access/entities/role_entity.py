@@ -203,7 +203,8 @@ class RoleEntity(Document):
 
         Matched by token prefix rather than exact rule because an admin can write any shape into a role
         (``.>``, ``.*``, a single namespace), and any one left behind would grant a later resource of the
-        same name. Saves row by row so ``AccessChangeHook`` re-syncs OpenWebUI. Returns the roles changed.
+        same name. Saves row by row so ``AccessChangeHook`` re-syncs OpenWebUI. A role that fails to save is
+        logged and skipped, so one bad row cannot leave the rules in every role after it. Returns the roles changed.
         """
         if not resource_rules:
             return 0
@@ -212,7 +213,13 @@ class RoleEntity(Document):
         changed_roles = 0
         for role in cls.objects(__raw__={"access_rules": {"$regex": pattern.pattern}}):
             role.access_rules = [rule for rule in role.access_rules if not pattern.match(rule)]
-            role.save()
+            try:
+                role.save()
+            except Exception:
+                logger.exception(
+                    f"Could not revoke {resource_rules} from role '{role.name}' in tenant {role.tenant_id}"
+                )
+                continue
             changed_roles += 1
         return changed_roles
 

@@ -124,6 +124,18 @@ class TestRevokeAccessRulesUnderFromAllRoles:
         assert changed == 0
         assert RoleEntity.objects.get(name="Readers", tenant_id="t1").access_rules == kept
 
+    def test_a_role_that_fails_to_save_does_not_stop_the_others(self) -> None:
+        rule = "aihub.user.knowledge.kb_a11"
+        RoleEntity.create_tenant_role("Broken", "desc", [rule], "t1")
+        RoleEntity.create_tenant_role("Readers", "desc", [rule], "t2")
+        RoleEntity.objects(name="Broken").update(unset__description=True)
+
+        changed = RoleEntity.revoke_access_rules_under_from_all_roles([rule])
+
+        assert changed == 1
+        assert RoleEntity.objects.get(name="Readers", tenant_id="t2").access_rules == []
+        assert RoleEntity.objects.get(name="Broken", tenant_id="t1").access_rules == [rule]
+
     def test_is_noop_for_an_empty_rule_list(self) -> None:
         RoleEntity.create_tenant_role("Readers", "desc", ["aihub.user.knowledge.kb_a11"], "t1")
 
