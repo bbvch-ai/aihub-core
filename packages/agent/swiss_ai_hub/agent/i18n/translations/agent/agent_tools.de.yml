@@ -3,42 +3,45 @@ tool:
   label: Einen Agenten fragen
   approval_summary: '{agent} fragen: {message}'
   approval_summary_structured: '{agent} mit {event} starten'
-  message: 'Die Anfrage an den Agenten, vollständig und für sich verständlich: Der
-    Agent sieht dieses Gespräch nicht, nenne also jedes Detail, das er braucht.'
+  message: 'Die Anfrage an den Agenten, vollständig und für sich verständlich: Der Agent sieht
+    dieses Gespräch nicht, nenne also jedes Detail, das er braucht.'
   description: Frage den Agenten %{agent}. %{purpose}
-  structured: 'Startet ihn mit seinen eigenen Eingaben, genau so ausgefüllt, wie die
-    Parameter sie beschreiben: %{purpose}'
+  structured: 'Startet ihn mit seinen eigenen Eingaben, genau so ausgefüllt, wie die Parameter
+    sie beschreiben: %{purpose}'
 result:
   not_offered: Dieser Agent ist in diesem Gespräch nicht verfügbar.
-  invalid_arguments: 'Der Agent wurde nicht gestartet, die Argumente passen nicht
-    zu seinen Eingaben: %{problems}. Korrigiere sie und rufe ihn erneut auf.'
-  no_answer: Der Agent hat nicht innerhalb von %{seconds} s geantwortet. Antworte
-    ohne ihn und sage das.
+  invalid_arguments: 'Der Agent wurde nicht gestartet, die Argumente passen nicht zu seinen
+    Eingaben: %{problems}. Korrigiere sie und rufe ihn erneut auf.'
+  no_answer: Der Agent hat nicht innerhalb von %{seconds} s geantwortet. Antworte ohne ihn
+    und sage das.
   failed: Der Agent ist ohne Antwort gescheitert. Antworte ohne ihn und sage das.
 steps:
   ask_as_tool:
     name: Anderen Agenten fragen
-    description: Startet den Agenten, den das Modell gewählt hat, für den fragenden
-      Benutzer
+    description: Startet den Agenten, den das Modell gewählt hat, für den fragenden Benutzer
   answer_tool_call:
     name: Antwort des Agenten zurückgeben
-    description: Gibt die Antwort des Agenten an die Werkzeugschleife des Modells
-      zurück
+    description: Gibt die Antwort des Agenten an die Werkzeugschleife des Modells zurück
 config:
   agent:
     label: Agent
-    help: Ein Agentenprofil, das das Modell fragen darf.
+    help: Ein Agentenprofil, das das Modell fragen darf. Der Assistent selbst wird nie angeboten.
   approval:
     label: Freigabe
+    help: Gilt auch, wenn dieser Agent mit eigenen Eingaben gestartet wird. Eine strengere
+      Freigaberegel der Tool-Schleife für «Einen Agenten fragen» gilt stattdessen.
   only_listed:
     label: Nur die aufgeführten Agenten
-    help: Bietet nur die hier aufgeführten Agenten an. Sonst darf das Modell jeden
-      Agenten fragen, auf den die Person Zugriff hat.
+    help: Bietet nur die hier aufgeführten Agenten an. Sonst darf das Modell jeden Agenten
+      fragen, auf den die Person Zugriff hat.
   default_approval:
     label: Freigabe für andere Agenten
-    help: Wann ein Aufruf eines hier nicht aufgeführten Agenten die Freigabe der Person
-      braucht.
+    help: Wann ein Aufruf eines hier nicht aufgeführten Agenten die Freigabe der Person braucht.
+      Einen solchen Agenten mit eigenen Eingaben zu starten, fragt immer nach, und eine strengere
+      Freigaberegel der Tool-Schleife für «Einen Agenten fragen» gilt stattdessen.
   timeout_seconds:
     label: Auf eine Antwort warten (Sekunden)
-    help: Wie lange das Modell auf einen Agenten wartet. Danach erfährt es, dass der
-      Agent nicht geantwortet hat, und fährt ohne ihn fort.
+    help: Wie lange das Modell auf einen Agenten wartet. Danach erfährt es, dass der Agent
+      nicht geantwortet hat, und fährt ohne ihn fort.
+  agents_help: Agenten mit eigener Freigabe. Mit «Nur die aufgeführten Agenten» die einzigen,
+    die angeboten werden.

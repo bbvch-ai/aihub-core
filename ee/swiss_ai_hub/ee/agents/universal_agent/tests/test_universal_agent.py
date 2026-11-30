@@ -260,3 +260,27 @@ def test_a_profile_naming_its_agents_and_their_approval_is_stored_and_submitted_
     assert not stored.agent_tools.admits("RAGAgent", "hr")
     assert stored.agent_tools.approval_for("RAGAgent", "law") == "every_call"
     assert "agent_tools" in schema["properties"]
+
+
+def test_the_setting_offers_an_agent_picker_per_row_and_every_approval_policy():
+    from swiss_ai_hub.agent.capabilities import ToolApprovalPolicy
+    from swiss_ai_hub.core.form import AgentSelector, Select
+
+    group = {element.name: element for element in UniversalAgentConfig.as_form().to_formkit_form()}["agent_tools"]
+    elements = {element.name: element for element in group.children}
+    row = {element.name: element for element in elements["agents"].children}
+    policies = [policy.value for policy in ToolApprovalPolicy]
+
+    assert isinstance(row["agent"], AgentSelector)
+    assert [option["value"] for option in row["approval"].options] == policies
+    assert isinstance(elements["default_approval"], Select)
+    assert [option["value"] for option in elements["default_approval"].options] == policies
+
+
+def test_how_long_a_chain_of_agents_may_grow_is_not_the_profile_s_to_raise():
+    form = UniversalAgentConfig.as_form()
+    group = {element.name: element for element in form.to_formkit_form()}["agent_tools"]
+    schema = form.to_configurable_submission_model().model_json_schema()
+
+    assert "max_depth" not in {element.name for element in group.children}
+    assert "max_depth" not in str(schema)
