@@ -1198,6 +1198,7 @@ export const AgentInTheLoopRequestEventSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -11881,6 +11882,7 @@ export const HumanInTheLoopChatRequestEventSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -12131,6 +12133,7 @@ export const HumanInTheLoopConfirmationRequestEventSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -12311,6 +12314,7 @@ export const HumanInTheLoopInputRequestEventSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -12491,6 +12495,7 @@ export const HumanInTheLoopQuestionsRequestEventSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -12606,6 +12611,7 @@ export const HumanInTheLoopRequestEventSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -30623,6 +30629,7 @@ export const ToolApprovalRequestEventSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -34407,6 +34414,7 @@ export const AgentInTheLoopRequestEventWritableSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -39847,6 +39855,7 @@ export const HumanInTheLoopChatRequestEventWritableSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -39993,6 +40002,7 @@ export const HumanInTheLoopConfirmationRequestEventWritableSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -40139,6 +40149,7 @@ export const HumanInTheLoopInputRequestEventWritableSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -40285,6 +40296,7 @@ export const HumanInTheLoopQuestionsRequestEventWritableSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -40377,6 +40389,7 @@ export const HumanInTheLoopRequestEventWritableSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {
@@ -53017,6 +53030,7 @@ export const ToolApprovalRequestEventWritableSchema = {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
           exclusiveMinimum: 0,
         },
         {

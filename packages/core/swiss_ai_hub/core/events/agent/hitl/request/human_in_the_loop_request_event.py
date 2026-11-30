@@ -45,6 +45,7 @@ class HumanInTheLoopRequestEvent(ControlAndDisplayEvent):
         float | None,
         Field(
             gt=0,
+            le=HumanInTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS,
             description="How long to wait for the person's answer before the run receives a "
             "`HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
         ),

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, ClassVar
 
 from pydantic import Field
 
@@ -13,6 +13,10 @@ class InTheLoopTimeoutEvent(ControlAndDisplayEvent):
     next to the response takes the fallback path, even when the process that asked has restarted since. Whichever of
     answer and timeout arrives first settles the request; the other one triggers nothing.
     """
+
+    MAX_TIMEOUT_SECONDS: ClassVar[int] = 28 * 24 * 3600
+    """The longest deadline a request may set: agent streams keep a message for 30 days, so a later schedule would
+    be gone before it fires and the run would wait forever."""
 
     request_event_id: Annotated[str, Field(description="`event_id` of the request that went unanswered.")]
     timeout_seconds: Annotated[float, Field(description="How long the run waited before giving up.")]

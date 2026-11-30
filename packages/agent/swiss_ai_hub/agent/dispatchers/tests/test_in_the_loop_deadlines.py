@@ -2,13 +2,16 @@
 timeout arrives first, cancelled by the answer."""
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
     HumanInTheLoop,
     HumanInTheLoopConfirmationResponseEvent,
+    HumanInTheLoopTimeoutEvent,
     StartEvent,
     StopEvent,
 )
@@ -119,3 +122,34 @@ async def test_answers_to_requests_without_a_deadline_pass_as_before():
     assert await deadlines.settles(answer, run_context)
     assert await deadlines.settles(answer, run_context)
     assert await deadlines.settles(StopEvent(), run_context)
+
+
+@pytest.mark.asyncio
+async def test_the_winners_redelivery_passes_again():
+    """A purge that failed, or a crash before the winner's steps ran, redelivers it; it must not lose to itself."""
+    deadlines, _ = _deadlines()
+    run_context = _RunContext()
+    request = HumanInTheLoop.confirmation.invoke("Go?", timeout_seconds=60)
+    await deadlines.arm(request, THREAD, run_context)
+    answer = HumanInTheLoopConfirmationResponseEvent(response=True, request_event=request)
+
+    assert await deadlines.settles(answer, run_context)
+    assert await deadlines.settles(answer, run_context)
+    assert await deadlines.settles(request.timed_out(), run_context) is False
+
+
+@pytest.mark.parametrize(
+    ("moment", "expected"),
+    [
+        (datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC), datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)),
+        (datetime(2026, 1, 1, 12, 0, 0, 1, tzinfo=UTC), datetime(2026, 1, 1, 12, 0, 1, tzinfo=UTC)),
+        (datetime(2026, 1, 1, 12, 0, 0, 999_999, tzinfo=UTC), datetime(2026, 1, 1, 12, 0, 1, tzinfo=UTC)),
+    ],
+)
+def test_a_deadline_is_never_scheduled_before_its_moment(moment: datetime, expected: datetime):
+    assert InTheLoopDeadlines._whole_second_after(moment) == expected
+
+
+def test_a_deadline_longer_than_the_stream_keeps_messages_is_refused():
+    with pytest.raises(ValidationError):
+        HumanInTheLoop.confirmation.invoke("Go?", timeout_seconds=HumanInTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS + 1)

@@ -138,6 +138,8 @@ class AgentDispatcher(BaseDispatcher):
     ):
         """
         Called whenever a new event arrives. This method:
+        - Drops the answer or timeout of an in-the-loop request settled already, before it is stored, so a step
+          reading the run's history never sees both.
         - Stores the event.
         - Manages the run's open-telemetry trace.
         - Handles run lifecycle changes (Start, Stop, Exception).
@@ -145,6 +147,8 @@ class AgentDispatcher(BaseDispatcher):
         """
         run_context = RunContext.for_topic(self.redis, topic)
         if not await self._answered_by_run_user(event, run_context, topic):
+            return
+        if not await self.in_the_loop_deadlines.settles(event, run_context):
             return
 
         await super().handle_event(event, topic)
@@ -186,8 +190,6 @@ class AgentDispatcher(BaseDispatcher):
             agent_id=run_agent_config.agent_id,
         )
 
-        if not await self.in_the_loop_deadlines.settles(event, run_context):
-            return
         if event.is_in_the_loop_timeout_event:
             await self._display_fired_timeout(event, instance_topic)
 

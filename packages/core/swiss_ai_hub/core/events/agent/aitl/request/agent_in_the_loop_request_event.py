@@ -59,6 +59,7 @@ class AgentInTheLoopRequestEvent(DisplayEvent, ControlEvent):
         float | None,
         Field(
             gt=0,
+            le=AgentInTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS,
             description="How long to wait for the delegated agent before the run receives an "
             "`AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which "
             "suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.",

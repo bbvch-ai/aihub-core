@@ -749,7 +749,10 @@ constructing NATS subjects at each specificity level. See `packages/core/swiss_a
 - `AgentInTheLoopRequestEvent` / `ResponseEvent` — agent-to-agent delegation
 - `X.timeout` (`HumanInTheLoopTimeoutEvent`, `AgentInTheLoopTimeoutEvent`, `BotInTheLoopTimeoutEvent`) — a request with
   `timeout_seconds` gets its timeout event scheduled as a NATS message (`InTheLoopDeadlines`) onto the run's own control
-  subject; a step declaring it takes the fallback path, and the first of answer and timeout wins. A delegated run's
+  subject; a step declaring it takes the fallback path, and the first of answer and timeout wins: the loser is dropped
+  before it is stored, so the run's history never holds both, and the winner's redelivery passes again. A deadline is
+  rounded up to the whole second and at most `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent
+  streams' 30-day message age). A delegated run's
   dispatcher answers its caller from `StartEvent.delegated_by` through JetStream when it ends. ADR
   `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`
 - Custom events: inherit from `ControlEvent`, define payload fields

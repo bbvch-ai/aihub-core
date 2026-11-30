@@ -1,5 +1,4 @@
 import logging
-import math
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, cast
 
@@ -50,7 +49,7 @@ class InTheLoopDeadlines:
         if request.timeout_seconds is None:
             return
         timeout = request.timed_out()
-        deadline = datetime.now(UTC) + timedelta(seconds=math.ceil(request.timeout_seconds))
+        deadline = InTheLoopDeadlines._whole_second_after(datetime.now(UTC) + timedelta(seconds=request.timeout_seconds))
         deadline_subject = self.topic_manager.get_subject_for_in_the_loop_deadline(request.event_id)
         target = thread_topic_manager.get_subject_for_control_event_in_thread(timeout.event_name, timeout.event_id)
         await run_context.set(self._DEADLINE_KEY.format(request_event_id=request.event_id), deadline_subject)
@@ -73,7 +72,8 @@ class InTheLoopDeadlines:
 
         A request without a deadline is never tracked here, so its answers pass as they always did. The winner
         cancels the pending timeout; a timeout that fired anyway, or a backup restore replaying an overdue one, finds
-        the request settled and is dropped.
+        the request settled and is dropped. The winner is recorded by its event id, so its own redelivery (after a
+        failed purge or a crash before its steps ran) passes again instead of being taken for the loser.
         """
         request_event_id = self.request_answered_by(event)
         if request_event_id is None:
@@ -81,12 +81,21 @@ class InTheLoopDeadlines:
         deadline_subject = await run_context.get(self._DEADLINE_KEY.format(request_event_id=request_event_id))
         if deadline_subject is None:
             return True
-        if not await run_context.set_if_absent(self._SETTLED_KEY.format(request_event_id=request_event_id), True):
+        settled_key = self._SETTLED_KEY.format(request_event_id=request_event_id)
+        if not await run_context.set_if_absent(settled_key, event.event_id):
+            if await run_context.get(settled_key) == event.event_id:
+                return True
             logger.info(f"Dropped {event.event_name}: request {request_event_id} was settled already")
             return False
         if not event.is_in_the_loop_timeout_event:
             await self.js.purge_stream(self.topic_manager.get_stream()[0], subject=deadline_subject)
         return True
+
+    @staticmethod
+    def _whole_second_after(moment: datetime) -> datetime:
+        """The schedule takes whole seconds; rounding down would let a deadline fire up to a second early."""
+        whole = moment.replace(microsecond=0)
+        return whole if whole == moment else whole + timedelta(seconds=1)
 
     @staticmethod
     def request_answered_by(event: BaseEvent) -> str | None:

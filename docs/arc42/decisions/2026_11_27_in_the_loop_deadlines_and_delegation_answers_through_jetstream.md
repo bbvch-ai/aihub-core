@@ -52,6 +52,12 @@ supported line.
 
 ## Consequences
 
+- The settle check runs before an event is stored, so the loser of answer and timeout never enters the run's history.
+  The winner is recorded by its event id: its redelivery after a failed purge or a crash passes again.
+- A deadline is rounded up to the whole second the schedule takes, from the dispatcher's clock, and fired on the NATS
+  server's; clock skew between them moves it by that much. It may lie at most 28 days ahead, inside the agent streams'
+  30-day message age, since a schedule removed with its stream's old messages would never fire.
+- A delegated run whose caller's timeout won keeps running and its answer is dropped; cancelling it is left open.
 - Downgrading NATS below 2.12 takes the agent streams offline; snapshot the NATS volume before rolling out.
 - After a backup restore, overdue schedules fire at once; the requests they belong to are settled or gone, so they are
   dropped.

@@ -158,6 +158,7 @@ class BotInTheLoopRequestEvent(ControlEvent):
         float | None,
         Field(
             gt=0,
+            le=BotInTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS,
             description="How long to wait for an answer in the channel before the run receives a "
             "`BotInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
         ),
