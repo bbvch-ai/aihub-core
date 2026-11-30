@@ -148,6 +148,8 @@ import type {
   GetAuthProviderResponse,
   GetAuthProvidersData,
   GetAuthProvidersResponse,
+  GetBrandingImageData,
+  GetBrandingImageError,
   GetChatDisclaimerData,
   GetChatDisclaimerResponse,
   GetDatabasesData,
@@ -157,6 +159,8 @@ import type {
   GetDatasetResponse,
   GetDatasetsData,
   GetDatasetsResponse,
+  GetDefaultBrandingData,
+  GetDefaultBrandingResponse,
   GetDefaultTenantRulesData,
   GetDefaultTenantRulesResponse,
   GetDocumentByIdData,
@@ -271,6 +275,9 @@ import type {
   GetTenantAuthProviderData,
   GetTenantAuthProviderError,
   GetTenantAuthProviderResponse,
+  GetTenantBrandingData,
+  GetTenantBrandingError,
+  GetTenantBrandingResponse,
   GetThreadData,
   GetThreadError,
   GetThreadResponse,
@@ -517,6 +524,77 @@ export const getTenantAuthProvider = <
     GetTenantAuthProviderError,
     DefaultT
   >({ url: "/auth-providers/tenants/{tenant_id}", ...options });
+
+/**
+ * Get Default Branding
+ *
+ * The instance's own branding, shown on the login page.
+ */
+export const getDefaultBranding = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetDefaultBrandingResponse = GetDefaultBrandingResponse,
+>(
+  options: Options<
+    TComposable,
+    GetDefaultBrandingData,
+    GetDefaultBrandingResponse,
+    DefaultT
+  >,
+) =>
+  (options.client ?? client).get<
+    TComposable,
+    GetDefaultBrandingResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({ url: "/branding/default", ...options });
+
+/**
+ * Get Tenant Branding
+ *
+ * The branding of a tenant the caller belongs to.
+ */
+export const getTenantBranding = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetTenantBrandingResponse = GetTenantBrandingResponse,
+>(
+  options: Options<
+    TComposable,
+    GetTenantBrandingData,
+    GetTenantBrandingResponse,
+    DefaultT
+  >,
+) =>
+  (options.client ?? client).get<
+    TComposable,
+    GetTenantBrandingResponse | DefaultT,
+    GetTenantBrandingError,
+    DefaultT
+  >({
+    security: [
+      { scheme: "bearer", type: "http" },
+      { scheme: "bearer", type: "http" },
+    ],
+    url: "/branding/tenants/{tenant_id}",
+    ...options,
+  });
+
+/**
+ * Get Branding Image
+ *
+ * A logo or favicon, cacheable for good because a new upload gets a new id.
+ */
+export const getBrandingImage = <
+  TComposable extends Composable = "$fetch",
+  DefaultT = undefined,
+>(
+  options: Options<TComposable, GetBrandingImageData, unknown, DefaultT>,
+) =>
+  (options.client ?? client).get<
+    TComposable,
+    unknown | DefaultT,
+    GetBrandingImageError,
+    DefaultT
+  >({ url: "/branding/images/{image_id}", ...options });
 
 /**
  * Get Suite

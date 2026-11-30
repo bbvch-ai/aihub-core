@@ -217,6 +217,110 @@ export const AuthProviderResponseSchema = {
   description: "Represents a single identity provider available for login.",
 } as const;
 
+export const Body_upload_tenant_branding_imageSchema = {
+  properties: {
+    file: {
+      type: "string",
+      contentMediaType: "application/octet-stream",
+      title: "File",
+      description:
+        "Logo: PNG, JPEG or WebP up to 512 KB. Favicon: PNG or ICO up to 128 KB.",
+    },
+  },
+  type: "object",
+  required: ["file"],
+  title: "Body_upload_tenant_branding_image",
+} as const;
+
+export const BrandingDTOSchema = {
+  properties: {
+    app_title: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "App Title",
+      description: "Browser tab title and the logo's alternative text",
+    },
+    primary_color: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Primary Color",
+      description: "Hex colour (#rrggbb) of buttons and links",
+    },
+    accent_color: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Accent Color",
+      description: "Hex colour (#rrggbb) of selected list and menu items",
+    },
+    font_family: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Font Family",
+      description: "Font tried before the platform fonts",
+    },
+    logo_image_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Logo Image Id",
+      description: "Logo, served at /branding/images/{image_id}",
+    },
+    favicon_image_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Favicon Image Id",
+      description: "Favicon, served at /branding/images/{image_id}",
+    },
+  },
+  type: "object",
+  title: "BrandingDTO",
+  description:
+    "A tenant's branding. A null field means the platform default, which the UI supplies itself.",
+} as const;
+
+export const BrandingImageSlotSchema = {
+  type: "string",
+  enum: ["logo", "favicon"],
+  title: "BrandingImageSlot",
+  description:
+    "An image a tenant can brand.\n\nOnly raster formats are accepted: the images are served from the app's own origin, where an SVG opened\ndirectly would run its scripts.",
+} as const;
+
 export const CapabilitySchema = {
   properties: {
     key: {
@@ -1042,6 +1146,72 @@ export const UpdateRoleRequestSchema = {
   title: "UpdateRoleRequest",
   description:
     "Request model for updating an existing role. All fields are optional.",
+} as const;
+
+export const UpdateTenantBrandingRequestSchema = {
+  properties: {
+    app_title: {
+      anyOf: [
+        {
+          type: "string",
+          maxLength: 60,
+          minLength: 1,
+          description:
+            "Shown in the browser tab and as the logo's alternative text.",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "App Title",
+    },
+    primary_color: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^#[0-9a-fA-F]{6}$",
+          description:
+            "Hex colour (#rrggbb) of buttons, links and the active navigation item.",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Primary Color",
+    },
+    accent_color: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^#[0-9a-fA-F]{6}$",
+          description:
+            "Hex colour (#rrggbb) of selected items in lists and menus and of the login page panel.",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Accent Color",
+    },
+    font_family: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^[A-Za-z0-9][A-Za-z0-9 \\-]{0,63}$",
+          description:
+            "Name of a font installed on the users' devices, tried before the platform fonts. Letters, digits, spaces and hyphens only.",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Font Family",
+    },
+  },
+  type: "object",
+  title: "UpdateTenantBrandingRequest",
+  description:
+    "Changes a tenant's title, colours or font. Omit a field to keep it; send null to return it to the default.",
 } as const;
 
 export const UpdateTenantMetadataRequestSchema = {

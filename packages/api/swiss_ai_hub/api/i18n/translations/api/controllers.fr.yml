@@ -2,6 +2,9 @@
 auth_provider:
   name: Authentification
   description: Fournisseurs d'identité disponibles pour la connexion
+branding:
+  name: Image de marque
+  description: Logo, couleurs et titre sous lesquels un tenant présente le hub
 agent:
   name: Assistants IA
   description: Parcourez et interagissez avec les assistants IA

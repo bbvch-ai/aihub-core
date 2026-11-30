@@ -2,3 +2,7 @@
 tenant_admin:
   name: Amministrazione tenant
   description: Crea, modifica ed elimina i tenant (solo amministratori di sistema)
+tenant_branding_admin:
+  name: Branding del tenant
+  description: Impostare logo, favicon, colori, carattere e titolo di un tenant (solo
+    amministratori di sistema)

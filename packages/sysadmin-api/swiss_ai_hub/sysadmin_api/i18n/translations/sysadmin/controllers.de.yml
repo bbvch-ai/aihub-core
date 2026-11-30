@@ -2,3 +2,7 @@
 tenant_admin:
   name: Tenant-Verwaltung
   description: Tenants erstellen, bearbeiten und löschen (nur Systemadministratoren)
+tenant_branding_admin:
+  name: Tenant-Branding
+  description: Logo, Favicon, Farben, Schrift und Titel eines Tenants festlegen (nur
+    Systemadministratoren)
