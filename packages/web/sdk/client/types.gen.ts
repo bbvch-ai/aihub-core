@@ -35500,6 +35500,23 @@ export type GetDefaultBrandingResponses = {
 export type GetDefaultBrandingResponse =
   GetDefaultBrandingResponses[keyof GetDefaultBrandingResponses];
 
+export type GetKeycloakStylesheetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/branding/default/keycloak.css";
+};
+
+export type GetKeycloakStylesheetResponses = {
+  /**
+   * Successful Response
+   */
+  200: Blob | File;
+};
+
+export type GetKeycloakStylesheetResponse =
+  GetKeycloakStylesheetResponses[keyof GetKeycloakStylesheetResponses];
+
 export type GetTenantBrandingData = {
   body?: never;
   path: {

@@ -11,14 +11,14 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
 
 ## Was sich anpassen lässt
 
-| Einstellung | Wo sie erscheint                                                            | Standard                          |
-| ----------- | --------------------------------------------------------------------------- | --------------------------------- |
-| App-Titel   | Browser-Tab, Alternativtext des Logos, Begrüssung auf der Anmeldeseite      | Swiss AI Hub                      |
-| Logo        | Kopfleiste der Verwaltungsoberfläche, Anmeldeseite                          | Das AI-Hub-Logo                   |
-| Favicon     | Browser-Tab                                                                 | Das AI-Hub-Symbol                 |
-| Primärfarbe | Schaltflächen, Links, der aktive Navigationspunkt                           | Schwarz (dunkler Modus: Weiss)    |
-| Akzentfarbe | Ausgewählte Einträge in Listen und Menüs, die linke Fläche der Anmeldeseite | Schwarz                           |
-| Schrift     | Alle Texte der Oberfläche                                                   | Die Systemschriften der Plattform |
+| Einstellung | Wo sie erscheint                                                                                                                | Standard                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| App-Titel   | Browser-Tab, Alternativtext des Logos, Begrüssung auf der Anmeldeseite                                                          | Swiss AI Hub                      |
+| Logo        | Kopfleiste der Verwaltungsoberfläche, Anmeldeseite, Anmeldeseite von Keycloak                                                   | Das AI-Hub-Logo                   |
+| Favicon     | Browser-Tab                                                                                                                     | Das AI-Hub-Symbol                 |
+| Primärfarbe | Schaltflächen, Links, der aktive Navigationspunkt, die Schaltfläche «Sign In» bei Keycloak                                      | Schwarz (dunkler Modus: Weiss)    |
+| Akzentfarbe | Ausgewählte Einträge in Listen und Menüs, die linke Fläche der Anmeldeseite, der Streifen über dem Anmeldeformular von Keycloak | Schwarz                           |
+| Schrift     | Alle Texte der Oberfläche                                                                                                       | Die Systemschriften der Plattform |
 
 - **Farben** sind Hex-Werte wie `#0055aa`. Die Oberfläche leitet daraus hellere und dunklere Töne für Hover-Zustände und
   den dunklen Modus ab und wählt darauf weisse oder schwarze Schrift, je nachdem, was besser lesbar ist.
@@ -38,13 +38,21 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
   Kunden ist das dessen Marke, auf einer geteilten Instanz die Marke des Betreibers, nie die eines Kunden. Ein
   Tenant-Anmeldelink schickt seine Benutzer direkt zu ihrem Identitätsanbieter; sie sehen die Anmeldeseite gar nicht.
 - **Sobald die Instanz selbst ein Branding hat**, verlinkt die Anmeldeseite nicht mehr auf bbv.
+- **Die Anmeldeseite von Keycloak**, das Formular für Benutzername und Passwort, zeigt ebenfalls das Branding der
+  Instanz: ihr Logo, die Primärfarbe auf der Schaltfläche «Sign In» und die Akzentfarbe als Streifen über dem Formular.
+  Keycloak kann das Branding nicht lesen; die Seite lädt es deshalb als Stylesheet vom Hub
+  (`/api/v1/branding/default/keycloak.css`), und eine Änderung erscheint dort innerhalb einer Minute. Ist der Hub nicht
+  erreichbar, behält die Seite das Standardaussehen. Ihr Browser-Tab zeigt unabhängig vom Branding nur «Sign in», weil
+  Keycloak den Titel des Tabs aus seinem Realm nimmt. Dafür braucht es das eigene Keycloak-Theme des AI Hub, das
+  Docker-Compose-Installationen einbinden; Kubernetes-Installationen liefern es noch nicht mit.
 
 ## Was sich nicht anpassen lässt
 
 - **Der Chat.** Der Chat läuft in OpenWebUI. Dessen Lizenz schränkt ein Rebranding ein, und Name und Logo gelten für die
   ganze Instanz, nicht pro Tenant.
-- **Die Seiten und E-Mails von Keycloak.** Die Seite für Benutzername und Passwort, Einladungen und E-Mails zum
-  Zurücksetzen des Passworts kommen von Keycloak, das für alle Tenants einen Realm verwendet.
+- **Die E-Mails von Keycloak und sein übriges Aussehen.** Einladungen und E-Mails zum Zurücksetzen des Passworts kommen
+  von Keycloak, das für alle Tenants einen Realm verwendet; das Branding eines einzelnen Tenants erreicht Keycloak daher
+  nie. Die Anmeldeseite von Keycloak übernimmt nur Logo und Farben der Instanz, nicht Titel, Schrift oder Favicon.
 - **Die Systemadministrations-Oberfläche.** Sie gehört der Plattform, nicht einem Tenant, und behält das
   Standardaussehen.
 

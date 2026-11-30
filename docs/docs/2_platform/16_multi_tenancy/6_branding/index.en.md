@@ -11,14 +11,14 @@ default, so no tenant has to configure anything.
 
 ## What can be branded
 
-| Setting        | Where it shows                                                               | Default                     |
-| -------------- | ---------------------------------------------------------------------------- | --------------------------- |
-| App title      | Browser tab, the logo's alternative text, the welcome line on the login page | Swiss AI Hub                |
-| Logo           | Top bar of the admin interface, login page                                   | The AI Hub logo             |
-| Favicon        | Browser tab                                                                  | The AI Hub icon             |
-| Primary colour | Buttons, links, the active navigation item                                   | Black (dark mode: white)    |
-| Accent colour  | Selected items in lists and menus, the left panel of the login page          | Black                       |
-| Font           | All text of the interface                                                    | The platform's system fonts |
+| Setting        | Where it shows                                                                                             | Default                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------- |
+| App title      | Browser tab, the logo's alternative text, the welcome line on the login page                               | Swiss AI Hub                |
+| Logo           | Top bar of the admin interface, login page, Keycloak's sign-in page                                        | The AI Hub logo             |
+| Favicon        | Browser tab                                                                                                | The AI Hub icon             |
+| Primary colour | Buttons, links, the active navigation item, the Sign in button on Keycloak's sign-in page                  | Black (dark mode: white)    |
+| Accent colour  | Selected items in lists and menus, the left panel of the login page, the stripe on Keycloak's sign-in form | Black                       |
+| Font           | All text of the interface                                                                                  | The platform's system fonts |
 
 - **Colours** are hex values such as `#0055aa`. The interface derives lighter and darker shades from them for hover
   states and dark mode, and picks white or black text on top, whichever reads better.
@@ -36,13 +36,20 @@ default, so no tenant has to configure anything.
   that is the customer's brand. On a shared instance it is the operator's brand, never one of the customers'. A tenant
   login link sends its users straight to their identity provider, so they do not see the login page at all.
 - **Once the instance itself is branded**, the login page no longer links to bbv.
+- **Keycloak's sign-in page**, the username and password form, shows the instance's branding as well: its logo, the
+  primary colour on the Sign in button and the accent colour as a stripe on top of the form. Keycloak cannot read the
+  branding, so the page loads it from the hub as a stylesheet (`/api/v1/branding/default/keycloak.css`), and a change
+  shows there within a minute. If the hub cannot be reached, the page keeps the default look. Its browser tab says only
+  "Sign in", whatever the branding, because Keycloak takes the tab title from its realm. All of this needs the AI Hub's
+  own Keycloak theme, which Docker Compose deployments mount; Kubernetes deployments do not ship it yet.
 
 ## What cannot be branded
 
 - **The chat.** The chat runs in OpenWebUI, whose licence restricts rebranding and whose name and logo are set once per
   instance, not per tenant.
-- **Keycloak's pages and emails.** The username and password page, invitations and password reset mails come from
-  Keycloak, which uses one realm for all tenants.
+- **Keycloak's emails and the rest of its look.** Invitations and password reset mails come from Keycloak, which uses
+  one realm for all tenants, so a tenant's own branding never reaches Keycloak. Its sign-in page takes only the
+  instance's logo and colours, not its title, font or favicon.
 - **The system administration interface.** It belongs to the platform, not to a tenant, and keeps the default look.
 
 ## Setting the branding
