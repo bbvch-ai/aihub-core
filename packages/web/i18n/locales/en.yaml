@@ -795,7 +795,7 @@ auth:
     title: Login
     description: Please log in to access the application
     tagline: Experience the future of artificial intelligence
-    welcome: Welcome to the AI Hub of {companyName}
+    welcome: Welcome to {appTitle}
     welcomeProvider: Welcome to the AI Hub — sign in with {provider}
     pleaseLogin: Please log in
     pleaseLoginWith: Please log in with {provider}
@@ -804,7 +804,6 @@ auth:
     adminLogin: Administrator login
     loginWith: Login with {provider}
     customSolutions: Custom AI solutions for your company
-    logoAlt: Logo of company
 timerange:
   1h: 1 Hour
   24h: 1 Day

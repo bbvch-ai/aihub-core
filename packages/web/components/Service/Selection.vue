@@ -2,6 +2,7 @@
   <Button
     aria-label="Menu"
     variant="text"
+    :class="NEUTRAL_TEXT_BUTTON_CLASSES"
     @click="toggle"
   >
     <template #icon>

@@ -806,7 +806,7 @@ auth:
     title: Connexion
     description: Veuillez vous connecter pour accéder à l'application
     tagline: Découvrez l'avenir de l'intelligence artificielle
-    welcome: Bienvenue sur le AI Hub de {companyName}
+    welcome: Bienvenue sur {appTitle}
     welcomeProvider: Bienvenue sur le AI Hub — connexion avec {provider}
     pleaseLogin: Veuillez vous connecter
     pleaseLoginWith: Veuillez vous connecter avec {provider}
@@ -815,7 +815,6 @@ auth:
     adminLogin: Connexion administrateur
     loginWith: Se connecter avec {provider}
     customSolutions: Solutions d'IA personnalisées pour votre entreprise
-    logoAlt: Logo de l'entreprise
 timerange:
   1h: 1 Heure
   24h: 1 Jour

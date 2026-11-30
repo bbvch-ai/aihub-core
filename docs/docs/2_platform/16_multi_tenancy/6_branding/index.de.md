@@ -1,0 +1,78 @@
+---
+title: Tenant-Branding
+description: Wie ein Tenant den AI Hub mit eigenem Logo, Favicon, eigenen Farben, eigener Schrift und eigenem Titel zeigt, was die Standardwerte sind und was sich nicht anpassen lässt.
+---
+
+# Tenant-Branding
+
+Jeder Tenant kann den AI Hub unter seiner eigenen Marke zeigen. Ein Systemadministrator legt das Branding pro Tenant
+fest, und alle Mitglieder des Tenants sehen es, sobald sie den Tenant öffnen. Ein Tenant ohne Branding sieht genau so
+aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten.
+
+## Was sich anpassen lässt
+
+| Einstellung | Wo sie erscheint                                                            | Standard                          |
+| ----------- | --------------------------------------------------------------------------- | --------------------------------- |
+| App-Titel   | Browser-Tab, Alternativtext des Logos, Begrüssung auf der Anmeldeseite      | Swiss AI Hub                      |
+| Logo        | Kopfleiste der Verwaltungsoberfläche, Anmeldeseite                          | Das AI-Hub-Logo                   |
+| Favicon     | Browser-Tab                                                                 | Das AI-Hub-Symbol                 |
+| Primärfarbe | Schaltflächen, Links, der aktive Navigationspunkt                           | Schwarz (dunkler Modus: Weiss)    |
+| Akzentfarbe | Ausgewählte Einträge in Listen und Menüs, die linke Fläche der Anmeldeseite | Schwarz                           |
+| Schrift     | Alle Texte der Oberfläche                                                   | Die Systemschriften der Plattform |
+
+- **Farben** sind Hex-Werte wie `#0055aa`. Die Oberfläche leitet daraus hellere und dunklere Töne für Hover-Zustände und
+  den dunklen Modus ab und wählt darauf weisse oder schwarze Schrift, je nachdem, was besser lesbar ist.
+- **Die Schrift** ist nur ein Name, zum Beispiel `Source Sans 3`. Sie wird verwendet, wo sie auf dem Gerät installiert
+  ist, was bei einer Firmenschrift auf verwalteten Geräten üblich ist; sonst übernehmen die Schriften der Plattform.
+  Schriftdateien lassen sich nicht hochladen, und Schriften werden nie von einem externen Dienst geladen.
+- **Das Logo** ist eine PNG-, JPEG- oder WebP-Datei von höchstens 512 KB, **das Favicon** eine PNG- oder ICO-Datei von
+  höchstens 128 KB. SVG-Dateien werden abgelehnt, weil ein SVG, das von der Adresse des Hubs geöffnet wird, Skripte
+  ausführen könnte.
+
+## Welches Branding eine Seite zeigt
+
+- **Innerhalb eines Tenants** zeigt jede Seite das Branding dieses Tenants. Ein Wechsel des Tenants wechselt auch das
+  Branding, ohne Neuladen.
+- **Vor der Anmeldung** (Anmeldeseite, Tenant-Auswahl) ist noch kein Tenant bekannt. Diese Seiten zeigen daher das
+  Branding der Instanz selbst: das des Start-Tenants (`AIHUB_STARTUP_TENANT_ID`). Auf einer Instanz für einen einzelnen
+  Kunden ist das dessen Marke, auf einer geteilten Instanz die Marke des Betreibers, nie die eines Kunden. Ein
+  Tenant-Anmeldelink schickt seine Benutzer direkt zu ihrem Identitätsanbieter; sie sehen die Anmeldeseite gar nicht.
+- **Sobald die Instanz selbst ein Branding hat**, verlinkt die Anmeldeseite nicht mehr auf bbv.
+
+## Was sich nicht anpassen lässt
+
+- **Der Chat.** Der Chat läuft in OpenWebUI. Dessen Lizenz schränkt ein Rebranding ein, und Name und Logo gelten für die
+  ganze Instanz, nicht pro Tenant.
+- **Die Seiten und E-Mails von Keycloak.** Die Seite für Benutzername und Passwort, Einladungen und E-Mails zum
+  Zurücksetzen des Passworts kommen von Keycloak, das für alle Tenants einen Realm verwendet.
+- **Die Systemadministrations-Oberfläche.** Sie gehört der Plattform, nicht einem Tenant, und behält das
+  Standardaussehen.
+
+## Branding festlegen
+
+Bis die Systemadministrations-Oberfläche eine Seite dafür hat (#1003), legt ein Systemadministrator das Branding über
+die Systemadministrations-API unter `https://sysadmin.<domain>/api/v1` fest, mit dem Bearer-Token eines Kontos, das die
+Rolle `AIHubSysAdmin` hat.
+
+Titel, Farben und Schrift setzen. Weggelassene Felder behalten ihren Wert, ein Feld mit `null` kehrt zum Standard
+zurück:
+
+```bash
+curl -X PATCH "https://sysadmin.<domain>/api/v1/admin/tenants/<tenant-id>/branding" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"app_title": "Acme AI", "primary_color": "#0055aa", "accent_color": "#ffb000", "font_family": null}'
+```
+
+Logo oder Favicon hochladen, oder entfernen, damit wieder der Standard erscheint:
+
+```bash
+curl -X PUT "https://sysadmin.<domain>/api/v1/admin/tenants/<tenant-id>/branding/logo" \
+  -H "Authorization: Bearer $TOKEN" -F "file=@acme-logo.png"
+
+curl -X DELETE "https://sysadmin.<domain>/api/v1/admin/tenants/<tenant-id>/branding/favicon" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Jeder Aufruf antwortet mit dem ganzen Branding des Tenants. Mitglieder sehen eine Änderung, sobald ihre Oberfläche das
+Branding neu lädt, spätestens nach fünf Minuten. Wird ein Tenant gelöscht, werden auch sein Branding und seine Bilder
+gelöscht.
