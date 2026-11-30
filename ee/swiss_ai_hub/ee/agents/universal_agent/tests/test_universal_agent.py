@@ -271,6 +271,7 @@ def test_the_setting_offers_an_agent_picker_per_row_and_every_approval_policy():
     row = {element.name: element for element in elements["agents"].children}
     policies = [policy.value for policy in ToolApprovalPolicy]
 
+    assert elements["agents"].label == "Agents to Ask"
     assert isinstance(row["agent"], AgentSelector)
     assert [option["value"] for option in row["approval"].options] == policies
     assert isinstance(elements["default_approval"], Select)

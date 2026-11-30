@@ -27,7 +27,10 @@ class AgentToolsConfig(Form):
     ] = False
     agents: Annotated[
         list[AgentToolChoice],
-        Field(description="Agents with an approval policy of their own, and with `only_listed` the only ones offered."),
+        Field(
+            description="Agents with an approval policy of their own, and with `only_listed` the only ones offered.",
+            title="Agents to Ask",
+        ),
     ] = []
     default_approval: Annotated[
         ToolApprovalPolicy | Select,
