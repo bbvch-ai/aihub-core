@@ -345,7 +345,7 @@ class KnowledgeService:
     def _revoke_knowledge_access(
         rules: Annotated[list[str], "User and admin rules to revoke from every tenant"],
         role_names: Annotated[list[str], "Per-resource admin roles to delete"],
-        resource_rules: Annotated[list[str], "User and admin rules of the deleted resource, revoked with their subtree"],
+        resource_rules: Annotated[list[str], "Deleted resource's user and admin rules, revoked with their subtree"],
     ) -> None:
         """Removes the grants a create made, and any an admin added to a role, so a deleted resource leaves
         no inert rules behind.
