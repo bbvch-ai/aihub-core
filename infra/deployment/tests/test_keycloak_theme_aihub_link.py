@@ -68,7 +68,34 @@ def test_theme_files_are_published_into_the_mounted_theme_directory() -> None:
 
     assert ("templates/configs/keycloak-theme-info.ftl", "configs/keycloak/themes/aihub/login", "info.ftl") in copies
     assert (
+        "templates/configs/keycloak-theme-theme-resources.ftl",
+        "configs/keycloak/themes/aihub/login",
+        "theme-resources.ftl",
+    ) in copies
+    assert (
         "templates/configs/keycloak-theme-messages_en.properties",
         "configs/keycloak/themes/aihub/login/messages",
         "messages_en.properties",
     ) in copies
+
+
+def test_every_page_links_the_instance_branding_after_the_theme_styles() -> None:
+    """Keycloak cannot read the branding, so the page fetches it from AI Hub, at the same address as the link."""
+    resources = (THEME_TEMPLATES / "keycloak-theme-theme-resources.ftl").read_text(encoding="utf-8")
+    render_styles = resources.split("<#macro renderStyles", 1)[1].split("</#macro>", 1)[0]
+
+    assert '<#assign aihubUrl = properties["aihubUrl." + realmName]!properties.aihubUrl!"">' in render_styles
+    assert render_styles.index("<#list resources") < render_styles.index("/api/v1/branding/default/keycloak.css")
+
+
+def test_an_unset_ai_hub_address_links_no_stylesheet() -> None:
+    """Keycloak leaves an unset ``${env.AIHUB_FRONTEND_ORIGIN}`` in place, which must not become a request."""
+    resources = (THEME_TEMPLATES / "keycloak-theme-theme-resources.ftl").read_text(encoding="utf-8")
+
+    assert '&& aihubUrl?starts_with("http")>' in resources
+
+
+def test_tab_title_names_no_brand() -> None:
+    messages = (THEME_TEMPLATES / "keycloak-theme-messages_en.properties").read_text(encoding="utf-8")
+
+    assert "loginTitle=Sign in" in messages.splitlines()

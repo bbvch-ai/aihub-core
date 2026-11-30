@@ -49,6 +49,7 @@ def client(tenants) -> TestClient:
     (
         BrandingController(auth=authenticate)
         .get_default_branding()
+        .get_keycloak_stylesheet()
         .get_tenant_branding()
         .get_branding_image()
         .mount(app, SimpleNamespace())
@@ -102,3 +103,47 @@ def test_image_is_served_with_its_type_and_immutable_caching(client, tenants):
 
 def test_unknown_image_is_not_found(client):
     assert client.get("/branding/images/does-not-exist").status_code == 404
+
+
+def test_keycloak_stylesheet_of_an_unbranded_instance_is_empty(client):
+    response = client.get("/branding/default/keycloak.css")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/css")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.text == ""
+
+
+def test_keycloak_stylesheet_carries_the_instance_logo_and_colours(client, tenants):
+    TenantBrandingEntity.update_values(
+        tenants.startup, TenantBrandingValues(primary_color="#0055aa", accent_color="#f59e0b")
+    )
+    branding = TenantBrandingEntity.replace_image(tenants.startup, BrandingImageSlot.LOGO, PNG, "image/png")
+
+    stylesheet = client.get("/branding/default/keycloak.css").text
+
+    assert f'url("../images/{branding.logo_image_id}")' in stylesheet
+    assert "background-color: #3075ba !important; color: #ffffff !important;" in stylesheet
+    assert "border-top: 4px solid #f59e0b;" in stylesheet
+
+
+def test_keycloak_stylesheet_keeps_labels_readable_on_a_light_primary(client, tenants):
+    TenantBrandingEntity.update_values(tenants.startup, TenantBrandingValues(primary_color="#ffd54f"))
+
+    assert "color: #0d0d0d !important;" in client.get("/branding/default/keycloak.css").text
+
+
+def test_keycloak_stylesheet_ignores_other_tenants(client, tenants):
+    TenantBrandingEntity.update_values(tenants.member, TenantBrandingValues(primary_color="#123abc"))
+
+    assert client.get("/branding/default/keycloak.css").text == ""
+
+
+def test_keycloak_stylesheet_lightens_the_primary_as_the_ui_does_in_dark_mode(client, tenants):
+    """Keycloak's sign-in page is always dark, so a near-black brand colour must not vanish on its card."""
+    TenantBrandingEntity.update_values(tenants.startup, TenantBrandingValues(primary_color="#111827"))
+
+    stylesheet = client.get("/branding/default/keycloak.css").text
+
+    assert "background-color: #3e4450 !important;" in stylesheet
+    assert "background-color: #6b7079 !important;" in stylesheet
