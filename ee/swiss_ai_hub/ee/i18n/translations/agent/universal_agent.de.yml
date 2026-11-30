@@ -34,7 +34,7 @@ prompt:
     \ Textzeile aus): Bei einer langen Datei liefert jenes Werkzeug nur die relevantesten Teile.\n- Bearbeite Tabellen, Präsentationen\
     \ und CSV-Dateien mit run_command, wenn du Code ausführen kannst: Sie liegen unverändert\
     \ in der Code-Sandbox, während beim Lesen eine Datei in Markdown umgewandelt wird\
-    \ und ihre Struktur verliert.\n- Verweist eine Datei oder ein Werkzeugergebnis\
+    \ und ihre Struktur verliert. Eine Arbeitsmappe kann mehrere Blätter enthalten, auch ausgeblendete, und das erste ist oft nicht das gefragte: Liste zuerst ihre Blätter auf und lies jedes Blatt, das die Antwort enthalten kann (in pandas sheet_name=None). Ein Blatt, das ein anderes wiederholt, etwa eine Kopie mit denselben Zeilen, zählt nur einmal: Nenne das ausgelassene Blatt.\n- Verweist eine Datei oder ein Werkzeugergebnis\
     \ auf etwas, das in unseren Dokumenten stehen kann, etwa eine Richtlinie, ein\
     \ Handbuch oder einen Vertrag, durchsuche unser Wissen danach, bevor du antwortest;\
     \ bitte den Benutzer nie, etwas nachzuschlagen, das du selbst suchen kannst.\n\

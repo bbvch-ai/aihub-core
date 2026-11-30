@@ -17,7 +17,7 @@ prompt:
     \ le dossier de la conversation du bac à sable de code (list_files montre son\
     \ nom exact). Traite-le avec run_command, par exemple avec pandas, ou avec openpyxl\
     \ ou python-pptx lorsque le résultat doit garder sa structure ; ce que tu y calcules\
-    \ couvre tout le fichier."
+    \ couvre tout le fichier. Un classeur peut contenir plusieurs feuilles, dont certaines masquées : liste-les d'abord et lis chaque feuille qui peut contenir la réponse, pas seulement la première. Une feuille qui en répète une autre, comme une copie avec les mêmes lignes, ne compte qu'une fois : indique la feuille écartée."
   context: |
     {% chat role="system" %}
     L'utilisateur a joint les fichiers suivants à cette conversation. Lorsque la question s'y rapporte, répondez à partir de leur contenu et nommez le fichier utilisé. Chaque fichier est un bloc `<REFERENCE_DOCUMENT [metadata]>` … `</REFERENCE_DOCUMENT>`, ses sections sous leurs titres.
