@@ -31,7 +31,7 @@ prompt:
     \ with code in run_command (pdfplumber keeps each table row on one line of text): for a long file that tool\
     \ returns only its most relevant parts.\n- Work on spreadsheets, presentations and CSV files with\
     \ run_command when you can run code: they lie unchanged in the code sandbox, while\
-    \ reading turns a file into Markdown and loses its structure.\n- When a file or\
+    \ reading turns a file into Markdown and loses its structure. A workbook can hold several sheets, some of them hidden, and the first is often not the one asked about: list its sheets first and read every sheet that can hold the answer (in pandas, sheet_name=None). A sheet that repeats another, such as a copy with the same rows, counts only once: say which sheet you left out.\n- When a file or\
     \ a tool result refers to something our documents may hold, such as a policy,\
     \ a handbook or a contract, search our knowledge for it before answering; never\
     \ ask the user to look up something you could search yourself.\n- Call several\
