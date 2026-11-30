@@ -196,6 +196,8 @@ import type {
   GetIncidentFormResponse,
   GetIngestorsData,
   GetIngestorsResponse,
+  GetKeycloakStylesheetData,
+  GetKeycloakStylesheetResponse,
   GetLitellmModelData,
   GetLitellmModelError,
   GetLitellmModelResponse,
@@ -566,6 +568,30 @@ export const getDefaultBranding = <
     unknown,
     DefaultT
   >({ url: "/branding/default", ...options });
+
+/**
+ * Get Keycloak Stylesheet
+ *
+ * The instance's branding as a stylesheet, linked by the hub's theme for Keycloak's sign-in page.
+ */
+export const getKeycloakStylesheet = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetKeycloakStylesheetResponse =
+    GetKeycloakStylesheetResponse,
+>(
+  options: Options<
+    TComposable,
+    GetKeycloakStylesheetData,
+    GetKeycloakStylesheetResponse,
+    DefaultT
+  >,
+) =>
+  (options.client ?? client).get<
+    TComposable,
+    GetKeycloakStylesheetResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({ url: "/branding/default/keycloak.css", ...options });
 
 /**
  * Get Tenant Branding
