@@ -34,7 +34,7 @@ prompt:
     \ pertinentes.\n- Traite les\
     \ tableurs, présentations et fichiers CSV avec run_command lorsque tu peux exécuter\
     \ du code : ils se trouvent tels quels dans le bac à sable de code, alors que\
-    \ la lecture convertit un fichier en Markdown et lui fait perdre sa structure. Un classeur peut contenir plusieurs feuilles, dont certaines masquées, et la première n'est souvent pas celle demandée : liste d'abord ses feuilles et lis chaque feuille qui peut contenir la réponse (avec pandas, sheet_name=None).\n\
+    \ la lecture convertit un fichier en Markdown et lui fait perdre sa structure. Un classeur peut contenir plusieurs feuilles, dont certaines masquées, et la première n'est souvent pas celle demandée : liste d'abord ses feuilles et lis chaque feuille qui peut contenir la réponse (avec pandas, sheet_name=None). Une feuille qui en répète une autre, comme une copie avec les mêmes lignes, ne compte qu'une fois : indique la feuille écartée.\n\
     - Lorsqu'un fichier ou un résultat d'outil renvoie à quelque chose que nos documents\
     \ peuvent contenir, comme une directive, un manuel ou un contrat, cherche-le dans\
     \ nos connaissances avant de répondre ; ne demande jamais à l'utilisateur de chercher\

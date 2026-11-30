@@ -17,7 +17,7 @@ prompt:
     \ della conversazione della sandbox del codice (list_files mostra il suo nome\
     \ esatto). Lavoralo con run_command, ad esempio con pandas, oppure con openpyxl\
     \ o python-pptx quando il risultato deve conservarne la struttura; ciò che calcoli\
-    \ lì copre l'intero file. Una cartella di lavoro può contenere più fogli, anche nascosti: elencali prima e leggi ogni foglio che può contenere la risposta, non solo il primo."
+    \ lì copre l'intero file. Una cartella di lavoro può contenere più fogli, anche nascosti: elencali prima e leggi ogni foglio che può contenere la risposta, non solo il primo. Un foglio che ne ripete un altro, come una copia con le stesse righe, conta una sola volta: indica il foglio escluso."
   context: |
     {% chat role="system" %}
     L'utente ha allegato i seguenti file a questa conversazione. Quando la domanda vi si riferisce, rispondi dal loro contenuto e indica il file usato. Ogni file è un blocco `<REFERENCE_DOCUMENT [metadata]>` … `</REFERENCE_DOCUMENT>`, con le sezioni sotto i rispettivi titoli.
