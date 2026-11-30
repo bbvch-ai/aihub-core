@@ -1,7 +1,7 @@
 <template>
   <AuthLoginPanel>
     <template #heading>
-      {{ t('auth.login.welcome', { companyName }) }}
+      {{ t('auth.login.welcome', { appTitle }) }}
     </template>
     <template #message>
       <template v-if="!isLoading">
@@ -60,5 +60,6 @@ const { welcomePage, authProviders, isLoading } = useAuthProviders()
 // username/password account gets in, not only administrators.
 const offersKeycloakLogin = computed(() => authProviders.value?.some(idp => idp.alias === '') ?? false)
 
-const companyName = 'bbv Software Services AG'
+const { defaultBranding } = useDefaultBranding()
+const { appTitle } = useResolvedBranding(defaultBranding)
 </script>
