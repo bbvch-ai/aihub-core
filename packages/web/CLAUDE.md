@@ -27,6 +27,7 @@ packages/web/
 │   ├── agent/               # useAgentInstances, useAgentClasses, mutations
 │   ├── thread/              # useThreads, useThreadEvents (WebSocket real-time)
 │   ├── tenant/              # useTenant — reads tenant id from either route shape (`[tenant]` or `[tenant_id]`)
+│   ├── branding/            # useTenantBranding, useDefaultBranding, useResolvedBranding, useApplyBranding (see Branding)
 │   ├── tenant-admin/        # useTenantAdminList, useConfigureTenant, useUpdateTenant, useDeleteTenant, useUnconfiguredTenantIds
 │   ├── form/                # useFormKitTransform (backend schema → FormKit nodes)
 │   ├── userFiles/           # useUserFiles, useUserFileContent, useUploadUserFiles, useCreateUserFolder, useMoveUserFile, useDeleteUserFile (My Files; components in `components/UserFiles/`)
@@ -287,6 +288,25 @@ registration. Don't add manual imports for them.
 
 Class-based: `.dark` on `<html>`. Both Tailwind (`darkMode: ['class']`) and PrimeVue theme (`darkModeSelector: '.dark'`)
 use this. Use `dark:` Tailwind prefix for dark-mode styles.
+
+## Branding
+
+A tenant's colours, font, title, logo and favicon are applied at runtime by `useApplyBranding` (ADR
+`2026_11_30_tenant_branding_as_runtime_theme_preset`). `layouts/default.vue` applies the route tenant's branding, or the
+instance's own (`useDefaultBranding`) where no tenant is in the route; `Auth/LoginPanel.vue` always applies the
+instance's own, since no tenant is known before login. Rules that follow:
+
+- **Colours go through the preset.** `utils/brandingPreset.ts` turns them into a `usePreset(AIHubPreset, overrides)`
+  call, and `tailwindcss-primeui` carries the primary palette to Tailwind's `primary-*` classes. Use `primary`/`surface`
+  tokens or classes for anything that should follow the brand; a hard-coded colour will not.
+- **Text buttons follow the brand.** A `variant="text"` button with the default severity takes the primary colour for
+  its icon, hover and press, and that colour is near-black only while a tenant is unbranded. Where it must stay neutral,
+  add `NEUTRAL_TEXT_BUTTON_CLASSES` (`utils/neutralTextButton.ts`), as every button of the navigation rail and top bar
+  does except the active app.
+- **The theme is global.** `useApplyBranding` restores `AIHubPreset` when its component goes away, so call it from a
+  layout-level component, never from a page that can sit next to another caller.
+- **Fonts** come from the `--aihub-font-family` variable in `assets/css/main.css`; do not set `font-family` elsewhere.
+- **Logo and favicon** come from `useResolvedBranding`, which falls back to `assets/images/logo.png` and `favicon.png`.
 
 ## Sysadmin Layout
 

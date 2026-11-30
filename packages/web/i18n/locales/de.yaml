@@ -766,7 +766,7 @@ auth:
     title: Anmelden
     description: Bitte melden Sie sich an, um auf die Anwendung zuzugreifen
     tagline: Erleben Sie die Zukunft der künstlichen Intelligenz
-    welcome: Willkommen im AI Hub von {companyName}
+    welcome: Willkommen bei {appTitle}
     welcomeProvider: Willkommen im AI Hub — Anmeldung mit {provider}
     pleaseLogin: Bitte melden Sie sich an
     pleaseLoginWith: Bitte melden Sie sich mit {provider} an
@@ -775,7 +775,6 @@ auth:
     adminLogin: Anmeldung für Administratoren
     loginWith: Anmelden mit {provider}
     customSolutions: Massgeschneiderte KI-Lösungen für Ihr Unternehmen
-    logoAlt: Logo des Unternehmens
 timerange:
   1h: 1 Stunde
   24h: 1 Tag
