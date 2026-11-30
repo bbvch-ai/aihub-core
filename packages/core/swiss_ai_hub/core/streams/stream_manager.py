@@ -84,4 +84,7 @@ class StreamManager:
         await self.js.update_stream(config)
 
     def __repr__(self):
-        return f"JSManager(stream_name={self.stream_name}, stream_subject={self.stream_subject})"
+        return (
+            f"StreamManager(stream_name={self.stream_name}, stream_subject={self.stream_subject}, "
+            f"extra_subjects={self.extra_subjects}, allow_msg_schedules={self.allow_msg_schedules})"
+        )

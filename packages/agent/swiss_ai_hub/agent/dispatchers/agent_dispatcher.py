@@ -399,6 +399,7 @@ class AgentDispatcher(BaseDispatcher):
             return
 
         await self._answer_delegating_run(event, run_context)
+        await self.in_the_loop_deadlines.cancel_open(run_context)
         await run_context.delete_all()
         await self.event_store.delete_all(execution_context_id)
         await self.step_store.delete_all(execution_context_id)
@@ -868,4 +869,4 @@ class AgentDispatcher(BaseDispatcher):
         subject = target_topic.to_subject()
         logger.debug(f"Publishing to Agent in the Loop to subject {subject}")
         await self.js_publisher.publish_event(start_event, subject, RunAnonymisation.delegation_headers())
-        await self.agent_run_tracer.end_aitl_wrapper_span(aitl_wrapper_span, success=True, target_topic=target_topic)
+        self.agent_run_tracer.close_aitl_wrapper_span(aitl_wrapper_span)

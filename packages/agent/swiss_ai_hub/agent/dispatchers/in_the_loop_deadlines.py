@@ -49,7 +49,9 @@ class InTheLoopDeadlines:
         if request.timeout_seconds is None:
             return
         timeout = request.timed_out()
-        deadline = InTheLoopDeadlines._whole_second_after(datetime.now(UTC) + timedelta(seconds=request.timeout_seconds))
+        deadline = InTheLoopDeadlines._whole_second_after(
+            datetime.now(UTC) + timedelta(seconds=request.timeout_seconds)
+        )
         deadline_subject = self.topic_manager.get_subject_for_in_the_loop_deadline(request.event_id)
         target = thread_topic_manager.get_subject_for_control_event_in_thread(timeout.event_name, timeout.event_id)
         await run_context.set(self._DEADLINE_KEY.format(request_event_id=request.event_id), deadline_subject)
@@ -90,6 +92,18 @@ class InTheLoopDeadlines:
         if not event.is_in_the_loop_timeout_event:
             await self.js.purge_stream(self.topic_manager.get_stream()[0], subject=deadline_subject)
         return True
+
+    async def cancel_open(self, run_context: RunContext) -> None:
+        """
+        Purges the deadlines a run leaves open when it ends: unanswered, a fired timeout would only be dropped, but it
+        would sit in the stream until then.
+        """
+        stored = await run_context.get_all()
+        deadline_prefix = self._DEADLINE_KEY.split("{")[0]
+        settled_prefix = self._SETTLED_KEY.split("{")[0]
+        for key, deadline_subject in stored.items():
+            if key.startswith(deadline_prefix) and settled_prefix + key.removeprefix(deadline_prefix) not in stored:
+                await self.js.purge_stream(self.topic_manager.get_stream()[0], subject=deadline_subject)
 
     @staticmethod
     def _whole_second_after(moment: datetime) -> datetime:

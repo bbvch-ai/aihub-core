@@ -30,6 +30,9 @@ class _RunContext:
     async def set(self, key: str, value: Any) -> None:
         self.values[key] = value
 
+    async def get_all(self) -> dict[str, Any]:
+        return dict(self.values)
+
     async def set_if_absent(self, key: str, value: Any) -> bool:
         if key in self.values:
             return False
@@ -153,3 +156,19 @@ def test_a_deadline_is_never_scheduled_before_its_moment(moment: datetime, expec
 def test_a_deadline_longer_than_the_stream_keeps_messages_is_refused():
     with pytest.raises(ValidationError):
         HumanInTheLoop.confirmation.invoke("Go?", timeout_seconds=HumanInTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS + 1)
+
+
+@pytest.mark.asyncio
+async def test_a_run_ending_with_a_question_open_cancels_its_deadline_and_no_other():
+    deadlines, js = _deadlines()
+    run_context = _RunContext()
+    answered = HumanInTheLoop.confirmation.invoke("Go?", timeout_seconds=60)
+    open_question = HumanInTheLoop.confirmation.invoke("Still there?", timeout_seconds=60)
+    await deadlines.arm(answered, THREAD, run_context)
+    await deadlines.arm(open_question, THREAD, run_context)
+    await deadlines.settles(HumanInTheLoopConfirmationResponseEvent(response=True, request_event=answered), run_context)
+    js.purged.clear()
+
+    await deadlines.cancel_open(run_context)
+
+    assert js.purged == [("agent_LoopAgent_stream", f"agent_deadline.LoopAgent.{open_question.event_id}")]

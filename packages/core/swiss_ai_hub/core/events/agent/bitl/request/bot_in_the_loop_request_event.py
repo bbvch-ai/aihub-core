@@ -165,5 +165,7 @@ class BotInTheLoopRequestEvent(ControlEvent):
     ] = None
 
     def timed_out(self) -> BotInTheLoopTimeoutEvent:
-        """What the run receives at this request's deadline; only meaningful when `timeout_seconds` is set."""
-        return BotInTheLoopTimeoutEvent(request_event_id=self.event_id, timeout_seconds=self.timeout_seconds or 0)
+        """What the run receives at this request's deadline."""
+        if self.timeout_seconds is None:
+            raise ValueError(f"{self.event_name} {self.event_id} has no timeout, so it never times out")
+        return BotInTheLoopTimeoutEvent(request_event_id=self.event_id, timeout_seconds=self.timeout_seconds)

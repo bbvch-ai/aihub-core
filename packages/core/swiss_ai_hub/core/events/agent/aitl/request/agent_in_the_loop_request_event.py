@@ -85,5 +85,7 @@ class AgentInTheLoopRequestEvent(DisplayEvent, ControlEvent):
         return self._exception
 
     def timed_out(self) -> AgentInTheLoopTimeoutEvent:
-        """What the run receives at this request's deadline; only meaningful when `timeout_seconds` is set."""
-        return AgentInTheLoopTimeoutEvent(request_event_id=self.event_id, timeout_seconds=self.timeout_seconds or 0)
+        """What the run receives at this request's deadline."""
+        if self.timeout_seconds is None:
+            raise ValueError(f"{self.event_name} {self.event_id} has no timeout, so it never times out")
+        return AgentInTheLoopTimeoutEvent(request_event_id=self.event_id, timeout_seconds=self.timeout_seconds)

@@ -43,9 +43,12 @@ class StartEvent(ControlAndDisplayEvent):
         serializes with `json.dumps` and reads back with `json.loads`. Python mode left the two halves
         inconsistent: a field of any type JSON cannot represent — a `datetime`, say — dumped fine here
         and then raised `TypeError` inside the store, killing the run before a single step executed.
-        JSON mode is what the read path already returns, so it aligns them.
+        JSON mode is what the read path already returns, so it aligns them. `delegated_by` is left out: the
+        dispatcher stores it itself, before the config is fetched, so a run failing on its config still answers.
         """
-        non_private = {k: v for k, v in self.model_dump(mode="json").items() if not k.startswith("_")}
+        non_private = {
+            k: v for k, v in self.model_dump(mode="json", exclude={"delegated_by"}).items() if not k.startswith("_")
+        }
         del non_private["event_id"]
         del non_private["created_at"]
         return non_private

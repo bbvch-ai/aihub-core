@@ -5,7 +5,7 @@ guardrails the dispatcher puts in place around a step and on a delegation, not N
 """
 
 from contextlib import asynccontextmanager
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
@@ -98,7 +98,7 @@ def dispatcher() -> AgentDispatcher:
         trace_step_start=span,
         trace_step_stop=AsyncMock(),
         start_aitl_wrapper_span=AsyncMock(),
-        end_aitl_wrapper_span=AsyncMock(),
+        close_aitl_wrapper_span=MagicMock(),
     )
     dispatcher._build_method_kwargs = AsyncMock(return_value=EventsAndKwargs(events=[], kwargs={"event": StartEvent()}))
     dispatcher.js_publisher = Mock(publish_event=AsyncMock())

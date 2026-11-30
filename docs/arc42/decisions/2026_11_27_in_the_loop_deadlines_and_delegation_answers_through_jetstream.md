@@ -58,6 +58,11 @@ supported line.
   server's; clock skew between them moves it by that much. It may lie at most 28 days ahead, inside the agent streams'
   30-day message age, since a schedule removed with its stream's old messages would never fire.
 - A delegated run whose caller's timeout won keeps running and its answer is dropped; cancelling it is left open.
+- A run that ends with a question still open purges that question's schedule at teardown, so it does not sit in the
+  stream until its deadline.
+- The caller's `AITL -> …` trace span ends when the start is handed over and claims no outcome: the answer arrives
+  through JetStream, possibly at another replica, and the delegated run's step spans, parented under it, carry how it
+  ended. `AgentDelegation.depth` is recorded but not enforced here; whoever delegates bounds its own chain.
 - Downgrading NATS below 2.12 takes the agent streams offline; snapshot the NATS volume before rolling out.
 - After a backup restore, overdue schedules fire at once; the requests they belong to are settled or gone, so they are
   dropped.

@@ -10,7 +10,8 @@ class AgentDelegation(BaseModel):
     Who started a run through `AgentInTheLoop`, carried on the delegated run's start event.
 
     The delegated run's dispatcher answers the caller from it when the run stops or fails, through JetStream, so the
-    answer survives a restart of either side. It also bounds chains of delegations by their depth.
+    answer survives a restart of either side. Its `depth` lets a caller stop a chain of delegations from growing;
+    nothing here enforces a limit, so a step that delegates by hand bounds its own chain.
     """
 
     caller: Annotated[AgentInstanceTopic, Field(description="The delegating run, where the answer is published.")]
