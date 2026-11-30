@@ -28,9 +28,13 @@ based on part of the file.
 ::: tip Zip and 7z archives
 You can attach a `.zip` or `.7z` archive, but only the [Universal Agent](../../5_agents/13_universal_agent/) reads it,
 and only with Code Interpreter switched on: it unpacks the archive in your code sandbox and opens the files your
-question needs. It lists an archive before unpacking it and does not unpack one whose files add up to more than 500 MB.
-Without Code Interpreter, or with any other agent, the archive is attached but its contents are not read, and the agent
-says so.
+question needs. Without Code Interpreter, or with any other agent, the archive is attached but its contents are not
+read, and the agent says so.
+
+The agent is told to list an archive before unpacking it, to leave one of more than 500 MB packed, and never to run a
+script from it. These are instructions to the model, not limits: in testing it has unpacked a larger archive and has
+followed a README that told it to run a script. What stops a command is your confirmation, which every command needs
+unless an administrator turned it off for the profile. Read the command before you approve it.
 :::
 
 ::: tip Point an agent at company knowledge with #

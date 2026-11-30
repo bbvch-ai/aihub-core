@@ -80,6 +80,13 @@ found and says that it stopped early. Any tool can be set to need the user's app
 per answer, or once per conversation. The approval question shows the call's input exactly as the model wrote it; a long
 command scrolls in its own box.
 
+::: warning Keep approvals on for running commands
+Running a command, typing into one, writing a file and editing one need approval on every call by default. Relaxing that
+for a profile lets the model run whatever an attached file tells it to: a README inside an attached zip that asked for a
+script to be run was followed in testing, although the agent's instructions forbid it. The approval is the safeguard;
+the instructions are not.
+:::
+
 ## What it does *not* do
 
 - **It is not a fixed workflow.** The model decides which tools to use, so two similar questions may take different
