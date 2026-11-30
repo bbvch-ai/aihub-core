@@ -18,6 +18,9 @@ from swiss_ai_hub.core.generative_ai import (
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answers import ExtractionRequestAnswers
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_plain_answer import (
+    ExtractionRequestPlainAnswer,
+)
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import ExtractionTable
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
@@ -73,6 +76,50 @@ def test_the_selection_carries_the_named_types_and_readable_values() -> None:
         types=[DocumentType.CONTRACT],
         conditions=[DocumentAttributeCondition(attribute=DocumentAttribute.PARTIES, contains="Hooli")],
     )
+
+
+def test_an_unknown_type_or_attribute_is_dropped_not_the_whole_reading() -> None:
+    answer = {
+        "is_table_request": True,
+        "confirms_sample": False,
+        "locations": [],
+        "fields": "contract number",
+        "document_condition": "contracts with Hooli from supplier Initech",
+        "document_types": ["contract", "memo"],
+        "attribute_conditions": [
+            {"attribute": "document_parties", "contains": "Hooli"},
+            {"attribute": "document_supplier", "contains": "Initech"},
+        ],
+        "instructions": None,
+        "calculation": None,
+        "document_kind": None,
+        "row_terms": None,
+        "document_terms": None,
+    }
+
+    reading = ExtractionRequestAnswer.model_validate(answer)
+
+    assert reading.document_types == [DocumentType.CONTRACT]
+    assert [condition.attribute for condition in reading.attribute_conditions] == [DocumentAttribute.PARTIES]
+    assert reading.document_condition == "contracts with Hooli from supplier Initech"
+
+
+def test_a_reading_naming_only_unknown_types_and_attributes_selects_as_before() -> None:
+    reading = ExtractionRequestPlainAnswer.model_validate(
+        {
+            "is_table_request": True,
+            "confirms_sample": False,
+            "locations": [],
+            "fields": "contract number",
+            "document_types": ["memo"],
+            "attribute_conditions": [{"attribute": "document_supplier", "contains": "Initech"}],
+            "instructions": None,
+            "calculation": None,
+            "document_kind": None,
+        }
+    )
+
+    assert reading.metadata_filter is None
 
 
 def test_the_form_shows_the_filter_with_the_users_condition() -> None:

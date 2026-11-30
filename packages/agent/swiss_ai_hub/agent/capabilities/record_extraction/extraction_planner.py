@@ -244,7 +244,6 @@ class ExtractionPlanner:
             if condition
             else t(f"{_SUMMARY}.interpretation", columns=columns, kept=kept),
             *SelectionFacets.lines(documents, t, counted=not selected.truncated),
-            *(ExtractionTable.metadata_lines(selected.metadata, t) if selected.metadata is not None else []),
         ]
         notices.append(
             t(f"{_SUMMARY}.options_narrow")

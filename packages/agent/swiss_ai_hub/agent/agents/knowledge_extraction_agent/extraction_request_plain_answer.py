@@ -1,8 +1,9 @@
 import logging
 from typing import Annotated, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from swiss_ai_hub.core.generative_ai import (
+    DocumentAttribute,
     DocumentAttributeCondition,
     DocumentMetadataFilter,
     DocumentType,
@@ -110,6 +111,39 @@ class ExtractionRequestPlainAnswer(BaseModel):
             "line items'; no amounts, dates or thresholds. Null when the request does not say."
         ),
     ]
+
+    @field_validator("document_types", mode="before")
+    @classmethod
+    def known_types_only(cls, names: object) -> object:
+        """A type the catalog does not hold (a retired one the facets name, one the model made up) is dropped rather
+        than failing the whole reading: the condition stays in document_condition in words, so the judge reads it."""
+        if not isinstance(names, list):
+            return names
+        unknown = [name for name in names if isinstance(name, str) and name not in DocumentType]
+        if unknown:
+            logger.warning("[knowledge-extraction] unknown document types %r dropped", unknown)
+        return [name for name in names if name not in unknown]
+
+    @field_validator("attribute_conditions", mode="before")
+    @classmethod
+    def known_attributes_only(cls, conditions: object) -> object:
+        """A condition on an attribute the catalog does not hold is dropped like an unreadable bound, for the same
+        reason as an unknown type."""
+        if not isinstance(conditions, list):
+            return conditions
+        unknown = [
+            condition
+            for condition in conditions
+            if isinstance(condition, dict)
+            and isinstance(attribute := condition.get("attribute"), str)
+            and attribute not in DocumentAttribute
+        ]
+        if unknown:
+            logger.warning(
+                "[knowledge-extraction] conditions on unknown attributes %r dropped",
+                [condition["attribute"] for condition in unknown],
+            )
+        return [condition for condition in conditions if condition not in unknown]
 
     @property
     def path_date_range(self) -> PathDateRange | None:

@@ -145,6 +145,36 @@ def test_a_period_attribute_overlapping_the_range_matches() -> None:
     assert running_in_2025.verdict(_document("contract", period_start="2025-04-01")) is MATCH
 
 
+@pytest.mark.parametrize(
+    ("stored", "verdict"),
+    [
+        ({"period_start": "2024-06-01"}, UNKNOWN),
+        ({"period_start": "2025-04-01"}, MATCH),
+        ({"period_start": "2026-02-01"}, EXCLUDED),
+        ({"period_end": "2026-03-31"}, UNKNOWN),
+        ({"period_end": "2025-09-30"}, MATCH),
+        ({"period_end": "2024-12-31"}, EXCLUDED),
+        ({}, UNKNOWN),
+    ],
+)
+def test_a_period_with_one_end_is_excluded_only_when_that_end_puts_it_outside(
+    stored: dict[str, str], verdict: DocumentMetadataVerdict
+) -> None:
+    running_in_2025 = DocumentMetadataFilter(
+        conditions=[_condition(DocumentAttribute.PERIOD, at_least="2025-01-01", at_most="2025-12-31")]
+    )
+
+    assert running_in_2025.verdict(_document("contract", **stored)) is verdict
+
+
+def test_a_period_with_one_end_against_an_open_range() -> None:
+    from_2025 = DocumentMetadataFilter(conditions=[_condition(DocumentAttribute.PERIOD, at_least="2025-01-01")])
+
+    assert from_2025.verdict(_document("contract", period_start="2024-06-01")) is UNKNOWN
+    assert from_2025.verdict(_document("contract", period_end="2024-06-30")) is EXCLUDED
+    assert from_2025.verdict(_document("contract", period_end="2025-06-30")) is MATCH
+
+
 def test_the_request_period_applies_to_the_document_date() -> None:
     offers = DocumentMetadataFilter(types=[DocumentType.OFFER])
     year_2025 = PathDateRange(start=date(2025, 1, 1), end=date(2025, 12, 31))

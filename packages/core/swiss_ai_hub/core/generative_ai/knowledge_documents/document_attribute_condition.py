@@ -98,7 +98,7 @@ class DocumentAttributeCondition(BaseModel):
             case AttributeValueType.DATE:
                 return self._date_verdict(self._stored_date(values, definition))
             case AttributeValueType.PERIOD:
-                return self._date_verdict(self._stored_period(values, definition))
+                return self._period_verdict(values, definition)
             case AttributeValueType.AMOUNT:
                 return self._amount_verdict(values.get(definition.key), values)
             case _:
@@ -204,12 +204,23 @@ class DocumentAttributeCondition(BaseModel):
         last = date(year, month, calendar.monthrange(year, month)[1])
         return NormalizedDate(start=first, end=last, precision=stated)
 
-    @staticmethod
-    def _stored_period(values: _StoredValues, definition: DocumentAttributeDefinition) -> NormalizedDate | None:
-        """A stored period; one that states only one end is read as that day, so it is never taken as open-ended."""
+    def _period_verdict(
+        self, values: _StoredValues, definition: DocumentAttributeDefinition
+    ) -> DocumentMetadataVerdict:
+        """A period stating one end only ("ab Juni 2024", a term "auf unbestimmte Zeit") may reach any way past it, so
+        it matches when that end lies in the range and is excluded only when that end alone puts it outside: a start
+        after the range, an end before it. Otherwise it is unknown, and the judge reads the condition in words."""
         start, end = values.get(definition.start_key), values.get(definition.end_key)
         first = date.fromisoformat(start) if isinstance(start, str) else None
         last = date.fromisoformat(end) if isinstance(end, str) else None
-        if first is None and last is None:
-            return None
-        return NormalizedDate(start=first or last, end=last or first, precision=DatePrecision.DAY)
+        if first is not None and last is not None:
+            return self._date_verdict(NormalizedDate(start=first, end=last, precision=DatePrecision.DAY))
+        known = first or last
+        if known is None:
+            return DocumentMetadataVerdict.UNKNOWN
+        day = NormalizedDate(start=known, end=known, precision=DatePrecision.DAY)
+        if self._date_verdict(day) is DocumentMetadataVerdict.MATCH:
+            return DocumentMetadataVerdict.MATCH
+        starts_after = first is not None and self.at_most is not None and first > date.fromisoformat(self.at_most)
+        ends_before = last is not None and self.at_least is not None and last < date.fromisoformat(self.at_least)
+        return DocumentMetadataVerdict.EXCLUDED if starts_after or ends_before else DocumentMetadataVerdict.UNKNOWN
