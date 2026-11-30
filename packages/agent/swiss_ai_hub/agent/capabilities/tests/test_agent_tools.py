@@ -30,10 +30,13 @@ from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools import AgentTools, 
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config import AgentToolsConfig
 from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import MAX_OFFERED_TOOLS, TOOL_NAME_LIMIT, OfferedAgents
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApprovalRule
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_approvals import ToolApprovals
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_availability import ToolAvailability
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 
 T = LocaleHandler("en")
 CALLER = AgentInstanceTopic(
@@ -57,6 +60,9 @@ class _Context:
 
     async def set(self, key: str, value: Any) -> None:
         self.values[key] = value
+
+    async def pop(self, key: str, default: Any = None) -> Any:
+        return self.values.pop(key, default)
 
 
 class _Access:
@@ -270,6 +276,49 @@ class TestFamilyInTheLoop:
         assert allowed is False
 
 
+class TestApproval:
+    @pytest.mark.parametrize(
+        ("family_rule", "member_default", "expected"),
+        [
+            ("never", "every_call", "every_call"),
+            ("every_call", "never", "every_call"),
+            ("once_per_thread", "once_per_run", "once_per_run"),
+        ],
+    )
+    def test_a_rule_on_the_family_never_loosens_a_member_s_own_policy(self, family_rule, member_default, expected):
+        config = ToolLoopConfig(approvals=[ToolApprovalRule(tool="ask_agent", policy=family_rule)])
+        options = ToolOptions(label=LocaleString(en="Law"), default_approval=member_default)
+
+        assert ToolApprovals.policy("ask_agent__law", options, config, family="ask_agent") == expected
+
+    def test_a_rule_naming_the_member_itself_still_decides(self):
+        config = ToolLoopConfig(approvals=[ToolApprovalRule(tool="ask_agent__law", policy="never")])
+        options = ToolOptions(label=LocaleString(en="Law"), default_approval="every_call")
+
+        assert ToolApprovals.policy("ask_agent__law", options, config, family="ask_agent") == "never"
+
+    def test_an_unlisted_agent_s_typed_start_events_ask_on_every_call_and_its_chat_does_not(self):
+        access = _Access(("ContractAgent", "contracts"))
+        chatting = CONTRACTS.model_copy(update={"is_conversational": True})
+
+        offers = OfferedAgents.choose([chatting], AgentToolsConfig(), access, CALLER, "ask_agent")
+
+        assert {offer.offered.tool_name: offer.offered.approval for offer in offers} == {
+            "ask_agent__contracts": "never",
+            "ask_agent__contracts__contract_check": "every_call",
+            "ask_agent__contracts__contract_summary": "every_call",
+        }
+
+    def test_listing_the_agent_lets_its_own_policy_cover_its_typed_start_events(self):
+        access = _Access(("ContractAgent", "contracts"))
+        contracts = AgentRef(agent_class="ContractAgent", agent_id="contracts")
+        config = AgentToolsConfig(agents=[AgentToolChoice(agent=contracts, approval="never")])
+
+        offers = OfferedAgents.choose([CONTRACTS], config, access, CALLER, "ask_agent")
+
+        assert {offer.offered.approval for offer in offers} == {"never"}
+
+
 class TestCall:
     @pytest.mark.asyncio
     async def test_a_call_starts_the_offered_agent_for_the_asking_user_on_its_own_thread(self):
@@ -331,18 +380,30 @@ class TestAnswer:
 
     @pytest.mark.asyncio
     async def test_a_failure_or_a_timeout_comes_back_as_an_error_and_the_run_continues(self):
-        run_context, request_event_id = await self._pending()
+        failing_context, failing_request = await self._pending()
+        silent_context, silent_request = await self._pending()
         failure = AgentInTheLoop.exception(
-            exception_event=ExceptionEvent(message="boom at db-internal:27017"), request_event_id=request_event_id
+            exception_event=ExceptionEvent(message="boom at db-internal:27017"), request_event_id=failing_request
         )
-        timeout = AgentInTheLoop.timeout(request_event_id=request_event_id, timeout_seconds=30)
+        timeout = AgentInTheLoop.timeout(request_event_id=silent_request, timeout_seconds=30)
 
-        failed = await AgentTools.agent_answered_step(CallerAgent(), failure, run_context, T)
-        silent = await AgentTools.agent_answered_step(CallerAgent(), timeout, run_context, T)
+        failed = await AgentTools.agent_answered_step(CallerAgent(), failure, failing_context, T)
+        silent = await AgentTools.agent_answered_step(CallerAgent(), timeout, silent_context, T)
 
         assert failed.is_error and failed.content == T("agent.agent_tools.result.failed")
         assert "db-internal" not in failed.content
         assert silent.is_error and "30" in silent.content
+
+    @pytest.mark.asyncio
+    async def test_a_second_answer_to_the_same_call_finds_nothing_to_answer(self):
+        run_context, request_event_id = await self._pending()
+        answer = AgentInTheLoop.response(
+            stop_event=RAGSuccessStopEvent(answer="Yes."), request_event_id=request_event_id
+        )
+
+        await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+
+        assert not await answers_an_agent_call(answer, run_context)
 
     @pytest.mark.asyncio
     async def test_answers_to_other_delegations_are_left_alone(self):

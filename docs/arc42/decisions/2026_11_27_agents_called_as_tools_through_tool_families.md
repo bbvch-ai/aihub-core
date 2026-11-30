@@ -62,6 +62,15 @@ deadlines; this builds on it.
   and the model is told only that the agent failed.
 - A start event sent to a stream that an older SDK created without message TTLs is sent again at once without one,
   rather than retried until the call fails.
+- The start event's TTL also removes it from the callee's stream while a run that did start may still be working past
+  the deadline. A callee replica starting in that window cannot replay it, and that run never finishes; its run context
+  expires after 30 days. Accepted: the caller already answered with a timeout, so no user waits on it.
+- Approval: a tool-loop rule naming one agent's tool decides for it. A rule on the whole `ask_agent` family meets the
+  agent's own policy and the stricter applies, so neither the tool-loop approvals nor the agent setting can quietly
+  loosen what the other asks for. A typed start event of an agent the profile does not list asks on every call: such
+  events tend to act on things, and the asking model reads pages and files that could steer it into them.
+- Every run lists the online profiles once over NATS (one MongoDB query per online class). A short cache in
+  `CallableAgentsClient` is the place to add if that ever shows up in a profile.
 - The API answers the catalogue for the whole deployment; the asking agent filters it by the user, as it does for
   knowledge. Every call is persisted as its `AgentInTheLoopRequestEvent` (caller, callee, user and tenant) and logged.
 - A delegated run's start event may expire while the run still works past the caller's deadline; its answer is then

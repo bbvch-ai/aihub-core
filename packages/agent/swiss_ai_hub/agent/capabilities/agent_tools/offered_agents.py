@@ -51,8 +51,7 @@ class OfferedAgents:
         )
         for agent in listed_first:
             if OfferedAgents._may_offer(agent, config, access, caller):
-                approval = config.approval_for(agent.agent_class, agent.agent_id)
-                chosen.extend(OfferedAgents._offers_of(agent, approval, family, taken))
+                chosen.extend(OfferedAgents._offers_of(agent, config, family, taken))
         if len(chosen) > MAX_OFFERED_TOOLS:
             logger.warning(
                 "[agent-tools] %s agent tools available, offering the first %s; list the agents on the profile to "
@@ -64,9 +63,16 @@ class OfferedAgents:
 
     @staticmethod
     def _offers_of(
-        agent: CallableAgent, approval: ToolApprovalPolicy, family: str, taken: set[str]
+        agent: CallableAgent, config: AgentToolsConfig, family: str, taken: set[str]
     ) -> list[AgentToolOffer]:
-        """A conversational agent's message tool, then one tool per start event a model can fill in."""
+        """
+        A conversational agent's message tool, then one tool per start event a model can fill in. A typed start event
+        of an agent the profile does not list asks the user on every call: such events tend to act on things (move
+        mail, file a draft), and the asking model reads untrusted pages and files that could steer it into them.
+        """
+        approval = config.approval_for(agent.agent_class, agent.agent_id)
+        listed = config.choice_for(agent.agent_class, agent.agent_id) is not None
+        typed_approval = approval if listed else ToolApprovalPolicy.EVERY_CALL
         offers: list[AgentToolOffer] = []
         common = {
             "agent_class": agent.agent_class,
@@ -84,7 +90,7 @@ class OfferedAgents:
                 event_name=spec.event_name,
                 event_parents=spec.event_parents,
                 input_schema=spec.input_schema,
-                **common,
+                **(common | {"approval": typed_approval}),
             )
             offers.append(AgentToolOffer(offered=offered, description=agent.description, purpose=spec.purpose))
         return offers

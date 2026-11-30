@@ -54,6 +54,7 @@ MODEL = "text-generation/test"
 WORKER = AgentRef(agent_class="WorkerAgent", agent_id="worker_agent")
 WORKER_TOOL = "ask_agent__worker_agent"
 DOUBLER = AgentRef(agent_class="NumberDoublingAgent", agent_id="doubler")
+DOUBLER_LISTED = AgentToolsConfig(agents=[AgentToolChoice(agent=DOUBLER, approval=ToolApprovalPolicy.NEVER)])
 DOUBLER_TOOL = "ask_agent__doubler__double_number"
 WORKER_USERS = "worker-users"
 BLUEPRINTS: dict[str, type[Agent]] = {"WorkerAgent": WorkerAgent, "NumberDoublingAgent": NumberDoublingAgent}
@@ -268,7 +269,7 @@ async def test_a_worker_that_needs_approval_runs_once_the_user_approves(model: S
 
 @pytest.mark.asyncio
 async def test_the_model_starts_a_structured_agent_with_typed_inputs_and_reads_its_typed_result(model: ScriptedModel):
-    doubler, assistant = _doubler(), _assistant(AgentToolsConfig())
+    doubler, assistant = _doubler(), _assistant(DOUBLER_LISTED)
     async with doubler.test_run(), assistant.test_run() as topic, _online(assistant, DOUBLER):
         await assistant.send_event_from_topic(start_event=_message(_user(WORKER_USERS)), topic=topic)
         await assistant.wait_for_event(LLMStopEvent, timeout=30)
@@ -280,9 +281,19 @@ async def test_the_model_starts_a_structured_agent_with_typed_inputs_and_reads_i
 
 
 @pytest.mark.asyncio
+async def test_a_typed_start_event_of_an_unlisted_agent_waits_for_the_user_s_approval(model: ScriptedModel):
+    assistant = _assistant(AgentToolsConfig())
+    async with assistant.test_run() as topic, _online(assistant, DOUBLER):
+        await assistant.send_event_from_topic(start_event=_message(_user(WORKER_USERS)), topic=topic)
+        await assistant.wait_for_event(ToolApprovalRequestEvent, timeout=30)
+
+    assert not assistant.has_event_of_class(AgentInTheLoop.request)
+
+
+@pytest.mark.asyncio
 async def test_inputs_that_do_not_fit_never_start_the_structured_agent(model: ScriptedModel):
     model.number = "twenty-one"
-    assistant = _assistant(AgentToolsConfig())
+    assistant = _assistant(DOUBLER_LISTED)
     async with assistant.test_run() as topic, _online(assistant, DOUBLER):
         await assistant.send_event_from_topic(start_event=_message(_user(WORKER_USERS)), topic=topic)
         await assistant.wait_for_event(LLMStopEvent, timeout=30)

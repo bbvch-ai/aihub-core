@@ -15,3 +15,9 @@ class PendingAgentCalls:
     async def find(request_event_id: str, run_context: RunContext) -> PendingAgentCall | None:
         call = await run_context.get(PendingAgentCalls._KEY.format(request_event_id=request_event_id))
         return PendingAgentCall.model_validate(call) if call else None
+
+    @staticmethod
+    async def take(request_event_id: str, run_context: RunContext) -> PendingAgentCall | None:
+        """Removes the call it returns, so a second answer to the same request finds nothing to answer."""
+        call = await run_context.pop(PendingAgentCalls._KEY.format(request_event_id=request_event_id))
+        return PendingAgentCall.model_validate(call) if call else None

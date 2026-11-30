@@ -7,6 +7,7 @@ from swiss_ai_hub.core.events import BaseEvent
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
     AgentInTheLoopRequestEvent,
+    ControlEvent,
     StopEvent,
     ToolCallApprovedEvent,
     ToolDefinition,
@@ -61,7 +62,7 @@ class AgentTools(Capability):
     `max_depth` delegations.
     """
 
-    calls: ClassVar[dict] = {}
+    calls: ClassVar[dict[type[ControlEvent], tuple[type[ControlEvent], ...]]] = {}
     tool_name: ClassVar[str] = ASK_AGENT_TOOL
     tool_family: ClassVar[bool] = True
     tool_config: ClassVar[type[AgentToolFields]] = AgentToolFields
@@ -172,7 +173,7 @@ class AgentTools(Capability):
         t: LocaleHandler,
     ) -> ToolResultEvent:
         """Hand the agent's answer, failure or silence back to the model as the tool call's result."""
-        call = await PendingAgentCalls.find(outcome.request_event_id, run_context)
+        call = await PendingAgentCalls.take(outcome.request_event_id, run_context)
         if outcome.is_aitl_response_event:
             stop = outcome.stop_event
             answer = stop.answer_text() or AgentTools._typed_result(stop)

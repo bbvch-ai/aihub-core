@@ -14,10 +14,19 @@ class ToolApprovals:
     def policy(
         name: str, options: ToolOptions, config: ToolLoopConfig, family: str | None = None
     ) -> ToolApprovalPolicy:
-        """The profile's rule for the tool or its family, else the tool's default; a tool approved per call never lets
-        an approval carry over."""
-        rule = config.approval_rule_for(name) or (config.approval_rule_for(family) if family else None)
-        policy = ToolApprovalPolicy(rule.policy) if rule else options.default_approval
+        """
+        The profile's rule for the tool, else the tool's default; a tool approved per call never lets an approval
+        carry over. A rule on a whole family meets a member's own default, set where the member is configured, and
+        the stricter of the two applies: neither place can quietly undo what the other asks for.
+        """
+        rule = config.approval_rule_for(name)
+        family_rule = config.approval_rule_for(family) if family and not rule else None
+        if rule:
+            policy = ToolApprovalPolicy(rule.policy)
+        elif family_rule:
+            policy = ToolApprovalPolicy(family_rule.policy).stricter(options.default_approval)
+        else:
+            policy = ToolApprovalPolicy(options.default_approval)
         if options.approve_every_call and policy in {
             ToolApprovalPolicy.ONCE_PER_RUN,
             ToolApprovalPolicy.ONCE_PER_THREAD,

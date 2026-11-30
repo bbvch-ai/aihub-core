@@ -44,6 +44,9 @@ class ListCallableAgentsRequest(BaseModel):
     """Request for the agent profiles that are online, for an agent offering them to its model as tools."""
 
 
+_ANNOTATIONS = frozenset({"title", "description", "default", "examples"})
+
+
 class CallableStartEvent(BaseModel):
     """
     A start event an online agent accepts, reduced to what an asking agent needs to offer it as a tool.
@@ -85,10 +88,27 @@ class CallableStartEvent(BaseModel):
 
     @staticmethod
     def _converts_its_input(spec: EventSpecs) -> bool:
-        """An input field shaped differently from the event's own field is one the API converts on the way in."""
+        """
+        An input field shaped differently from the event's own field is one the API converts on the way in. Shape
+        only: a title, description, default or example differing between the two models is no conversion.
+        """
         sent = spec.api_input_schema.get("properties", {})
         kept = spec.event_schema.get("properties", {})
-        return any(kept.get(name) != field for name, field in sent.items())
+        shape = CallableStartEvent._shape
+        return any(shape(kept.get(name)) != shape(field) for name, field in sent.items())
+
+    @staticmethod
+    def _shape(schema: Any, names_fields: bool = False) -> Any:
+        """The schema without annotations; the keys of a `properties` map are field names, so all of them stay."""
+        if isinstance(schema, dict):
+            return {
+                key: CallableStartEvent._shape(value, names_fields=key == "properties" and not names_fields)
+                for key, value in schema.items()
+                if names_fields or key not in _ANNOTATIONS
+            }
+        if isinstance(schema, list):
+            return [CallableStartEvent._shape(item) for item in schema]
+        return schema
 
 
 class CallableAgent(BaseModel):
