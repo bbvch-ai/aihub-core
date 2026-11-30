@@ -17,7 +17,7 @@ prompt:
     Gesprächsordner der Code-Sandbox (list_files zeigt ihren genauen Namen). Bearbeite
     sie mit run_command, zum Beispiel mit pandas, oder mit openpyxl oder python-pptx,
     wenn das Ergebnis ihre Struktur behalten muss; was du dort berechnest, umfasst
-    die ganze Datei.'
+    die ganze Datei. Eine Arbeitsmappe kann mehrere Blätter enthalten, auch ausgeblendete: Liste sie zuerst auf und lies jedes Blatt, das die Antwort enthalten kann, nicht nur das erste.'
   context: |
     {% chat role="system" %}
     Die Benutzerin oder der Benutzer hat diesem Gespräch die folgenden Dateien angehängt. Wenn sich die Frage darauf bezieht, antworten Sie aus ihrem Inhalt und nennen Sie die verwendete Datei. Jede Datei ist ein Block `<REFERENCE_DOCUMENT [metadata]>` … `</REFERENCE_DOCUMENT>`, ihre Abschnitte stehen unter ihren Überschriften.

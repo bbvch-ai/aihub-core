@@ -34,7 +34,7 @@ prompt:
     \ pertinenti.\n- Lavora fogli\
     \ di calcolo, presentazioni e file CSV con run_command quando puoi eseguire codice:\
     \ si trovano invariati nella sandbox del codice, mentre la lettura converte un\
-    \ file in Markdown e ne perde la struttura.\n- Quando un file o il risultato di\
+    \ file in Markdown e ne perde la struttura. Una cartella di lavoro può contenere più fogli, anche nascosti, e il primo spesso non è quello richiesto: elenca prima i suoi fogli e leggi ogni foglio che può contenere la risposta (in pandas, sheet_name=None).\n- Quando un file o il risultato di\
     \ uno strumento rimanda a qualcosa che i nostri documenti possono contenere, come\
     \ una direttiva, un manuale o un contratto, cercalo nella nostra conoscenza prima\
     \ di rispondere; non chiedere mai all'utente di cercare qualcosa che puoi cercare\
