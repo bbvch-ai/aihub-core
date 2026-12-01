@@ -6,22 +6,33 @@ import type { MaybeRefOrGetter } from 'vue'
 
 const FONT_VARIABLE = '--aihub-font-family'
 
+// The theme and the font variable are global, so whether a branding coloured them, and which call applied last, is
+// global too.
+let themeIsBranded = false
+let latestApplication = 0
+
 /**
- * Puts a branding on the whole page: theme colours, font, tab title and favicon. The theme is global, so the
- * platform look comes back when the calling component goes away; otherwise leaving a branded tenant's layout
- * for the login page would keep its colours. An unbranded branding never touches the theme at all.
+ * Puts a branding on the whole page: theme colours, font, tab title and favicon. The platform look comes back when
+ * the calling component goes away, otherwise leaving a branded tenant's layout for the login page would keep its
+ * colours, but only if no later call has applied its own: a screen that replaces another (the error page replaces
+ * the whole app) sets up before the one it replaces goes away. An unbranded branding never touches the theme.
  */
 export function useApplyBranding(branding: MaybeRefOrGetter<BrandingDto | undefined>) {
   const resolved = useResolvedBranding(branding)
-  let themed = false
+  const lastApplied = useLastAppliedBranding()
+  const application = ++latestApplication
+
+  watch(() => toValue(branding), (value) => {
+    lastApplied.value = value
+  }, { immediate: true })
 
   watch(
     () => [toValue(branding)?.primary_color, toValue(branding)?.accent_color] as const,
     ([primaryColor, accentColor]) => {
       const hasColors = Boolean(primaryColor || accentColor)
-      if (!hasColors && !themed) return
+      if (!hasColors && !themeIsBranded) return
       usePreset(AIHubPreset, brandingPresetOverrides({ primary_color: primaryColor, accent_color: accentColor }))
-      themed = hasColors
+      themeIsBranded = hasColors
     },
     { immediate: true },
   )
@@ -42,7 +53,9 @@ export function useApplyBranding(branding: MaybeRefOrGetter<BrandingDto | undefi
   })
 
   onScopeDispose(() => {
-    if (themed) usePreset(AIHubPreset)
+    if (application !== latestApplication) return
+    if (themeIsBranded) usePreset(AIHubPreset)
+    themeIsBranded = false
     document.documentElement.style.removeProperty(FONT_VARIABLE)
   })
 
