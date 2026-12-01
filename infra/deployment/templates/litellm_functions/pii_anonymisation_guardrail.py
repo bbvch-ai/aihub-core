@@ -1,15 +1,15 @@
 """LiteLLM guardrail: anonymise chat requests through the Presidio analyzer, restore the answer while it streams.
 
-Before the call, every text part of every message (system, user, assistant, tool results) and every string value in the
-tool-call arguments of earlier assistant turns goes to the analyzer, and the detected spans are replaced by numbered
-placeholders (`<PERSON_1>`), one per distinct value, with overlapping spans merged first so no placeholder is ever
-broken. The arguments matter because the client sends them back with the values this guardrail restored, and they stay
-valid JSON. When anything was masked, a fixed note on the system message tells the model the placeholders stand for real
-values: without it, a model now and then asks the user for "the actual name" or shortens a placeholder it then cannot
-restore. The model only sees placeholders. On the way back the placeholders are
-restored in the answer text, the reasoning text and the tool-call arguments, streamed or not; while streaming only a
-possible placeholder prefix (a few characters) is held back, so the answer keeps streaming. LiteLLM's built-in Presidio
-guardrail cannot do this: it buffers a streamed answer and numbers overlapping spans separately.
+Before the call, every text part of every message (system, user, assistant, tool results) and every string, key or
+value, in the tool-call arguments of earlier assistant turns goes to the analyzer, and the detected spans are replaced
+by numbered placeholders (`<PERSON_1>`), one per distinct value, with overlapping spans merged first so no placeholder
+is ever broken. The arguments matter because the client sends them back with the values this guardrail restored, and
+they stay valid JSON. When anything was masked, a fixed note on the system message tells the model the placeholders
+stand for real values: without it, a model now and then asks the user for "the actual name" or shortens a placeholder it
+then cannot restore. The model only sees placeholders. On the way back the placeholders are restored in the answer text,
+the reasoning text and the tool-call arguments, streamed or not; while streaming only a possible placeholder prefix (a
+few characters) is held back, so the answer keeps streaming. LiteLLM's built-in Presidio guardrail cannot do this: it
+buffers a streamed answer and numbers overlapping spans separately.
 
 It runs on every call that requests it by name (an agent profile with "Anonymise personal data" on), whatever the
 model. With PII_ANONYMISE_EXTERNAL_MODELS=true it also runs on every call to a model whose
@@ -345,32 +345,34 @@ class PiiAnonymisationGuardrail(CustomGuardrail):
             return None
 
     @classmethod
-    def string_leaves(cls, value: Any) -> list[str]:
+    def strings_in(cls, value: Any) -> list[str]:
         if isinstance(value, str):
             return [value] if value else []
-        items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else []
-        return [leaf for item in items for leaf in cls.string_leaves(item)]
+        if isinstance(value, dict):
+            return [text for key, item in value.items() for text in [*cls.strings_in(key), *cls.strings_in(item)]]
+        return [text for item in value for text in cls.strings_in(item)] if isinstance(value, list) else []
 
     @classmethod
-    def map_string_leaves(cls, value: Any, replace: Any) -> Any:
-        """Keys stay as they are: they come from the tool's schema, not from the conversation."""
+    def map_strings(cls, value: Any, replace: Any) -> Any:
+        """Keys too: most come from the tool's schema, but some tools key by a name or an address
+        ({"Reto Wyss": 92})."""
         if isinstance(value, str):
             return replace(value) if value else value
         if isinstance(value, dict):
-            return {key: cls.map_string_leaves(item, replace) for key, item in value.items()}
+            return {cls.map_strings(key, replace): cls.map_strings(item, replace) for key, item in value.items()}
         if isinstance(value, list):
-            return [cls.map_string_leaves(item, replace) for item in value]
+            return [cls.map_strings(item, replace) for item in value]
         return value
 
     @classmethod
     def argument_texts(cls, arguments: str | dict | list) -> list[str]:
-        """Each string value of JSON arguments on its own, so a span never crosses a quote and the analyzer reads the
-        unescaped value; arguments that are not JSON count as one text. Some clients send the arguments as an object
-        instead of the JSON string the API defines, and those are masked the same way."""
+        """Each string of JSON arguments, key or value, on its own, so a span never crosses a quote and the analyzer
+        reads the unescaped text; arguments that are not JSON count as one text. Some clients send the arguments as an
+        object instead of the JSON string the API defines, and those are masked the same way."""
         if not isinstance(arguments, str):
-            return cls.string_leaves(arguments)
+            return cls.strings_in(arguments)
         parsed = cls.parsed_arguments(arguments)
-        return [arguments] if parsed is None else cls.string_leaves(parsed)
+        return [arguments] if parsed is None else cls.strings_in(parsed)
 
     @classmethod
     def texts_of(cls, message: dict) -> list[str]:
@@ -380,17 +382,18 @@ class PiiAnonymisationGuardrail(CustomGuardrail):
             texts = [content]
         elif isinstance(content, list):
             texts = [p["text"] for p in content if isinstance(p, dict) and p.get("type") == "text" and p.get("text")]
-        return texts + [text for function in cls.functions_of(message) for text in cls.argument_texts(function["arguments"])]
+        arguments = [function["arguments"] for function in cls.functions_of(message)]
+        return texts + [text for argument in arguments for text in cls.argument_texts(argument)]
 
     @classmethod
     def mask_arguments(cls, arguments: str | dict | list, masker: PlaceholderMasker,
                        spans: dict[str, list[dict]]) -> str | dict | list:
         if not isinstance(arguments, str):
-            return cls.map_string_leaves(arguments, lambda text: masker.mask(text, spans[text]))
+            return cls.map_strings(arguments, lambda text: masker.mask(text, spans[text]))
         parsed = cls.parsed_arguments(arguments)
         if parsed is None:
             return masker.mask(arguments, spans[arguments]) if arguments else arguments
-        masked = cls.map_string_leaves(parsed, lambda text: masker.mask(text, spans[text]))
+        masked = cls.map_strings(parsed, lambda text: masker.mask(text, spans[text]))
         return json.dumps(masked, ensure_ascii=False)
 
     @classmethod

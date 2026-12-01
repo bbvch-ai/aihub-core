@@ -26,9 +26,9 @@ für einen anderen Wert wiederverwendet.
 
 Ein Guardrail im LiteLLM-Gateway (`pii-anonymisation`) verarbeitet jede Chat-Anfrage:
 
-1. Jeder Text der Konversation (System-Prompt, Fragen, frühere Antworten, Tool-Ergebnisse, RAG-Kontext) und jeder
-   Zeichenkettenwert in den Tool-Call-Argumenten früherer Antworten geht an den selbst gehosteten Presidio Analyzer, der
-   die Personendaten findet. Dafür verlässt kein Text das Deployment.
+1. Jeder Text der Konversation (System-Prompt, Fragen, frühere Antworten, Tool-Ergebnisse, RAG-Kontext) und jeder Text
+   in den Tool-Call-Argumenten früherer Antworten, Schlüssel eingeschlossen, geht an den selbst gehosteten Presidio
+   Analyzer, der die Personendaten findet. Dafür verlässt kein Text das Deployment.
 2. Jeder Wert wird durch einen nummerierten Platzhalter ersetzt, im Text und in den Tool-Call-Argumenten durch
    denselben. Überlappende Erkennungen werden zuerst zusammengeführt, sodass ein Platzhalter nie zerbricht, und die
    Argumente bleiben gültiges JSON.

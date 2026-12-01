@@ -24,8 +24,8 @@ are already in a question (text a user anonymised by hand) are left as they are 
 A guardrail in the LiteLLM gateway (`pii-anonymisation`) handles every chat request:
 
 1. Every text of the conversation (system prompt, questions, earlier answers, tool results, RAG context) and every
-   string value in the tool-call arguments of earlier answers goes to the self-hosted Presidio analyzer, which finds the
-   personal data. No text leaves the deployment for this.
+   string in the tool-call arguments of earlier answers, keys included, goes to the self-hosted Presidio analyzer, which
+   finds the personal data. No text leaves the deployment for this.
 2. Each value is replaced by a numbered placeholder, the same one in the text and in the tool-call arguments.
    Overlapping detections are merged first, so a placeholder is never broken, and the arguments stay valid JSON.
 3. When anything was replaced, a fixed note at the end of the system prompt tells the model that the placeholders stand

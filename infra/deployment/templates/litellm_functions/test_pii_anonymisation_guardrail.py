@@ -337,7 +337,7 @@ def test_should_mask_an_escaped_value_in_tool_call_arguments_and_restore_it_as_v
     assert json.loads(result.choices[0].message.tool_calls[0].function.arguments) == {"name": 'O"Brien Sean'}
 
 
-def test_should_mask_nested_values_and_keep_keys_and_non_strings() -> None:
+def test_should_mask_nested_values_and_keys_and_keep_non_strings() -> None:
     guardrail = make_guardrail()
     arguments = {"patients": [{"name": "Reto Wyss", "age": 41}, {"name": "Anna Muster", "active": True}],
                  "Reto Wyss": None}
@@ -345,7 +345,7 @@ def test_should_mask_nested_values_and_keep_keys_and_non_strings() -> None:
     data = run(mask(guardrail, history_request(tool_call_turn(json.dumps(arguments)))))
 
     assert json.loads(sent_arguments(data)) == {
-        "patients": [{"name": "<PERSON_1>", "age": 41}, {"name": "<PERSON_2>", "active": True}], "Reto Wyss": None}
+        "patients": [{"name": "<PERSON_1>", "age": 41}, {"name": "<PERSON_2>", "active": True}], "<PERSON_1>": None}
 
 
 def test_should_mask_tool_call_arguments_sent_as_an_object() -> None:
@@ -356,6 +356,16 @@ def test_should_mask_tool_call_arguments_sent_as_an_object() -> None:
     data = run(mask(guardrail, history_request(turn)))
 
     assert sent_messages(data)[1]["tool_calls"][0]["function"]["arguments"] == {"name": "<PERSON_1>", "limit": 5}
+
+
+def test_should_mask_a_name_used_as_a_key_and_restore_it_in_a_new_call() -> None:
+    guardrail = make_guardrail()
+    data = run(mask(guardrail, history_request(tool_call_turn(json.dumps({"scores": {"Anna Muster": 92}})))))
+
+    result = run(guardrail.async_post_call_success_hook(data, None, response(tool_arguments=sent_arguments(data))))
+
+    assert json.loads(sent_arguments(data)) == {"scores": {"<PERSON_1>": 92}}
+    assert json.loads(result.choices[0].message.tool_calls[0].function.arguments) == {"scores": {"Anna Muster": 92}}
 
 
 def test_should_mask_tool_call_arguments_that_are_not_json_as_text() -> None:
