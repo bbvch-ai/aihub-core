@@ -25,9 +25,10 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
 - **Die Schrift** ist nur ein Name, zum Beispiel `Source Sans 3`. Sie wird verwendet, wo sie auf dem Gerät installiert
   ist, was bei einer Firmenschrift auf verwalteten Geräten üblich ist; sonst übernehmen die Schriften der Plattform.
   Schriftdateien lassen sich nicht hochladen, und Schriften werden nie von einem externen Dienst geladen.
-- **Das Logo** ist eine PNG-, JPEG- oder WebP-Datei von höchstens 512 KB, **das Favicon** eine PNG- oder ICO-Datei von
-  höchstens 128 KB. SVG-Dateien werden abgelehnt, weil ein SVG, das von der Adresse des Hubs geöffnet wird, Skripte
-  ausführen könnte.
+- **Das Logo** erscheint im hellen und im dunklen Modus gleich; es sollte daher auf beiden Hintergründen lesbar sein,
+  etwa mit einer eigenen Hintergrundfarbe. Es ist eine PNG-, JPEG- oder WebP-Datei von höchstens 512 KB, **das Favicon**
+  eine PNG- oder ICO-Datei von höchstens 128 KB. SVG-Dateien werden abgelehnt, weil ein SVG, das von der Adresse des
+  Hubs geöffnet wird, Skripte ausführen könnte.
 
 ## Welches Branding eine Seite zeigt
 
@@ -37,6 +38,8 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
   Branding der Instanz selbst: das des Start-Tenants (`AIHUB_STARTUP_TENANT_ID`). Auf einer Instanz für einen einzelnen
   Kunden ist das dessen Marke, auf einer geteilten Instanz die Marke des Betreibers, nie die eines Kunden. Ein
   Tenant-Anmeldelink schickt seine Benutzer direkt zu ihrem Identitätsanbieter; sie sehen die Anmeldeseite gar nicht.
+- **Fehlerseiten**, etwa für eine Adresse, die es nicht gibt, behalten das Branding der Seite, von der man kam;
+  innerhalb eines Tenants zeigen sie also dessen Branding. Eine direkt geöffnete Adresse zeigt das Branding der Instanz.
 - **Sobald die Instanz selbst ein Branding hat**, verlinkt die Anmeldeseite nicht mehr auf bbv.
 - **Die Anmeldeseite von Keycloak**, das Formular für Benutzername und Passwort, zeigt ebenfalls das Branding der
   Instanz: ihr Logo, die Primärfarbe auf der Schaltfläche «Sign In» und die Akzentfarbe als Streifen über dem Formular.
@@ -82,5 +85,5 @@ curl -X DELETE "https://sysadmin.<domain>/api/v1/admin/tenants/<tenant-id>/brand
 ```
 
 Jeder Aufruf antwortet mit dem ganzen Branding des Tenants. Mitglieder sehen eine Änderung, sobald ihre Oberfläche das
-Branding neu lädt, spätestens nach fünf Minuten. Wird ein Tenant gelöscht, werden auch sein Branding und seine Bilder
-gelöscht.
+Branding neu lädt, spätestens nach fünf Minuten. Ein Browser-Tab, der das alte Branding schon gezeigt hat, zeigt es noch
+einen Moment, bevor das neue es ersetzt. Wird ein Tenant gelöscht, werden auch sein Branding und seine Bilder gelöscht.

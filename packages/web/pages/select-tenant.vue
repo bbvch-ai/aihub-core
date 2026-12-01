@@ -64,6 +64,10 @@ import type { TenantMembershipDto } from '@core/sdk/client'
 
 definePageMeta({ layout: 'anonymous' })
 
+// No tenant is chosen yet, so the page shows the instance's own branding, as the login page does.
+const { defaultBranding } = useDefaultBranding()
+useApplyBranding(defaultBranding)
+
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { tenants, tenantsAreLoading, isSysAdmin } = useTenantMemberships()

@@ -8,7 +8,16 @@ export const useTenantBranding = defineQuery(() => {
     key: () => ['tenant', tenantId.value ?? '', 'branding'],
     enabled: useTenantReady(),
     staleTime: minutesToMilliseconds(5),
-    query: async () => await getTenantBranding({ composable: '$fetch', path: { tenant_id: tenantId.value! } }),
+    query: async () => {
+      // Read once: the route may have moved to another tenant by the time the answer arrives.
+      const requestedTenantId = tenantId.value!
+      const branding = await getTenantBranding({ composable: '$fetch', path: { tenant_id: requestedTenantId } })
+      cacheBranding(`tenant:${requestedTenantId}`, branding)
+      return branding
+    },
+    // Until the fresh copy arrives, the tenant's last known branding, or else the one already showing: falling back
+    // to the platform look would flash it on every reload and tenant switch.
+    placeholderData: previousData => readCachedBranding(`tenant:${tenantId.value}`) ?? previousData,
   })
   return { tenantBranding }
 })
