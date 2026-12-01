@@ -334,7 +334,8 @@ class PiiAnonymisationGuardrail(CustomGuardrail):
         client sends them back as history with the values the guardrail restored, so they are masked like text."""
         calls = [call.get("function") for call in message.get("tool_calls") or [] if isinstance(call, dict)]
         calls.append(message.get("function_call"))
-        return [function for function in calls if isinstance(function, dict) and isinstance(function.get("arguments"), str)]
+        return [function for function in calls
+                if isinstance(function, dict) and isinstance(function.get("arguments"), str | dict | list)]
 
     @staticmethod
     def parsed_arguments(arguments: str) -> Any | None:
@@ -362,9 +363,12 @@ class PiiAnonymisationGuardrail(CustomGuardrail):
         return value
 
     @classmethod
-    def argument_texts(cls, arguments: str) -> list[str]:
+    def argument_texts(cls, arguments: str | dict | list) -> list[str]:
         """Each string value of JSON arguments on its own, so a span never crosses a quote and the analyzer reads the
-        unescaped value; arguments that are not JSON count as one text."""
+        unescaped value; arguments that are not JSON count as one text. Some clients send the arguments as an object
+        instead of the JSON string the API defines, and those are masked the same way."""
+        if not isinstance(arguments, str):
+            return cls.string_leaves(arguments)
         parsed = cls.parsed_arguments(arguments)
         return [arguments] if parsed is None else cls.string_leaves(parsed)
 
@@ -379,7 +383,10 @@ class PiiAnonymisationGuardrail(CustomGuardrail):
         return texts + [text for function in cls.functions_of(message) for text in cls.argument_texts(function["arguments"])]
 
     @classmethod
-    def mask_arguments(cls, arguments: str, masker: PlaceholderMasker, spans: dict[str, list[dict]]) -> str:
+    def mask_arguments(cls, arguments: str | dict | list, masker: PlaceholderMasker,
+                       spans: dict[str, list[dict]]) -> str | dict | list:
+        if not isinstance(arguments, str):
+            return cls.map_string_leaves(arguments, lambda text: masker.mask(text, spans[text]))
         parsed = cls.parsed_arguments(arguments)
         if parsed is None:
             return masker.mask(arguments, spans[arguments]) if arguments else arguments

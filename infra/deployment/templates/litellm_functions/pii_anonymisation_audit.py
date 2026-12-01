@@ -47,6 +47,13 @@ class AnonymisationAudit:
         return provider.get_tracer(__name__)
 
     @staticmethod
+    def masked_arguments(function: dict) -> str | dict | list:
+        """Only the shapes the guardrail masks: anything else may still hold the user's values, so it stays out of
+        the trace."""
+        arguments = function.get("arguments")
+        return arguments if isinstance(arguments, str | dict | list) else "<arguments omitted>"
+
+    @staticmethod
     def sent_messages(messages: list[dict]) -> str:
         """The text parts and tool-call arguments of the messages as sent, without images, cut to MAX_INPUT_CHARS."""
         sent = []
@@ -55,9 +62,12 @@ class AnonymisationAudit:
             if isinstance(content, list):
                 content = "\n".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
             entry = {"role": message.get("role"), "content": content}
-            for field in ("tool_calls", "function_call"):
-                if message.get(field):
-                    entry[field] = message[field]
+            calls = [call.get("function") for call in message.get("tool_calls") or [] if isinstance(call, dict)]
+            calls.append(message.get("function_call"))
+            functions = [{"name": function.get("name"), "arguments": AnonymisationAudit.masked_arguments(function)}
+                         for function in calls if isinstance(function, dict)]
+            if functions:
+                entry["function_calls"] = functions
             sent.append(entry)
         return json.dumps(sent, ensure_ascii=False)[:MAX_INPUT_CHARS]
 

@@ -348,6 +348,16 @@ def test_should_mask_nested_values_and_keep_keys_and_non_strings() -> None:
         "patients": [{"name": "<PERSON_1>", "age": 41}, {"name": "<PERSON_2>", "active": True}], "Reto Wyss": None}
 
 
+def test_should_mask_tool_call_arguments_sent_as_an_object() -> None:
+    guardrail = make_guardrail()
+    turn = tool_call_turn("")
+    turn["tool_calls"][0]["function"]["arguments"] = {"name": "Reto Wyss", "limit": 5}
+
+    data = run(mask(guardrail, history_request(turn)))
+
+    assert sent_messages(data)[1]["tool_calls"][0]["function"]["arguments"] == {"name": "<PERSON_1>", "limit": 5}
+
+
 def test_should_mask_tool_call_arguments_that_are_not_json_as_text() -> None:
     guardrail = make_guardrail()
 
