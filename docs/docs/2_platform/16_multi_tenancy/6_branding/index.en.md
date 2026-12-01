@@ -25,8 +25,9 @@ default, so no tenant has to configure anything.
 - **The font** is a name only, for example `Source Sans 3`. It is used where the font is installed on the user's device,
   which is common for a company font on managed machines, and the platform fonts take over elsewhere. Font files cannot
   be uploaded, and fonts are never loaded from an external service.
-- **The logo** is a PNG, JPEG or WebP file of at most 512 KB. **The favicon** is a PNG or ICO file of at most 128 KB.
-  SVG files are refused, because an SVG opened from the hub's own address could run scripts.
+- **The logo** shows in light and dark mode alike, so pick one that reads on both backgrounds, for example one with its
+  own background colour. It is a PNG, JPEG or WebP file of at most 512 KB. **The favicon** is a PNG or ICO file of at
+  most 128 KB. SVG files are refused, because an SVG opened from the hub's own address could run scripts.
 
 ## Which branding a page shows
 
@@ -35,6 +36,8 @@ default, so no tenant has to configure anything.
   branding: the branding of the startup tenant (`AIHUB_STARTUP_TENANT_ID`). On an instance that runs a single customer,
   that is the customer's brand. On a shared instance it is the operator's brand, never one of the customers'. A tenant
   login link sends its users straight to their identity provider, so they do not see the login page at all.
+- **Error pages**, such as an address that does not exist, keep the branding of the page the user came from, so inside a
+  tenant they show that tenant's. An address opened directly shows the instance's own branding.
 - **Once the instance itself is branded**, the login page no longer links to bbv.
 - **Keycloak's sign-in page**, the username and password form, shows the instance's branding as well: its logo, the
   primary colour on the Sign in button and the accent colour as a stripe on top of the form. Keycloak cannot read the
@@ -78,4 +81,5 @@ curl -X DELETE "https://sysadmin.<domain>/api/v1/admin/tenants/<tenant-id>/brand
 ```
 
 Every call answers with the tenant's whole branding. Members see a change the next time their interface reloads the
-branding, at the latest after five minutes. Deleting a tenant deletes its branding and images.
+branding, at the latest after five minutes. A browser tab that already showed the old branding shows it for a moment
+before the new one replaces it. Deleting a tenant deletes its branding and images.

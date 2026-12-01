@@ -88,6 +88,7 @@ http_error:
     502: Une erreur de serveur s'est produite. Veuillez réessayer.
     503: Notre service est temporairement indisponible.
     504: Un serveur ne répond pas. Veuillez réessayer.
+  back_to_start: Retour à la page d'accueil
 user:
   title: Utilisateurs
   logout: Déconnexion

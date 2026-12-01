@@ -88,6 +88,7 @@ http_error:
     502: Si è verificato un errore del server. Riprova.
     503: Il nostro servizio è temporaneamente non disponibile.
     504: Un server non risponde. Riprova.
+  back_to_start: Torna alla pagina iniziale
 user:
   title: Utenti
   logout: Esci
