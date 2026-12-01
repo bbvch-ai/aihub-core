@@ -48,13 +48,17 @@ class AnonymisationAudit:
 
     @staticmethod
     def sent_messages(messages: list[dict]) -> str:
-        """The text parts of the messages as sent, without images, cut to MAX_INPUT_CHARS."""
+        """The text parts and tool-call arguments of the messages as sent, without images, cut to MAX_INPUT_CHARS."""
         sent = []
         for message in messages:
             content = message.get("content")
             if isinstance(content, list):
                 content = "\n".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
-            sent.append({"role": message.get("role"), "content": content})
+            entry = {"role": message.get("role"), "content": content}
+            for field in ("tool_calls", "function_call"):
+                if message.get(field):
+                    entry[field] = message[field]
+            sent.append(entry)
         return json.dumps(sent, ensure_ascii=False)[:MAX_INPUT_CHARS]
 
     @staticmethod

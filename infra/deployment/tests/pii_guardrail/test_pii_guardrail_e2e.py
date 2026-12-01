@@ -271,6 +271,128 @@ def test_should_restore_tool_call_arguments_when_streamed() -> None:
     assert json.loads(arguments) == {"query": 'Suche "Reto Wyss", AHV 756.1234.5678.97'}
 
 
+def chat_history(model: str, messages: list[dict], **extra) -> httpx.Response:
+    body = {"model": model, "messages": messages, **extra}
+    return httpx.post(
+        f"{PROXY}/v1/chat/completions", json=body, headers={"Authorization": f"Bearer {MASTER_KEY}"}, timeout=300
+    )
+
+
+TOOL_ARGUMENTS = {"name": "Anna Muster", "email": "anna.muster@example.ch"}
+
+
+def sent_with_role(role: str) -> dict:
+    return next(message for message in received()[-1] if message["role"] == role)
+
+
+def assistant_tool_call_history(assistant: dict) -> list[dict]:
+    return [
+        {"role": "user", "content": "Find the patient."},
+        assistant,
+        {"role": "tool", "tool_call_id": "call-1", "content": '{"found": true}'},
+        {"role": "user", "content": "Summarise what you found."},
+    ]
+
+
+def test_should_mask_tool_call_arguments_in_the_history() -> None:
+    assistant = {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {
+                "id": "call-1",
+                "type": "function",
+                "function": {"name": "lookup_patient", "arguments": json.dumps(TOOL_ARGUMENTS)},
+            }
+        ],
+    }
+
+    chat_history("echo-external", assistant_tool_call_history(assistant), tools=tools()).raise_for_status()
+
+    sent = sent_with_role("assistant")["tool_calls"][0]["function"]["arguments"]
+    print(f"\nPROVIDER RECEIVED ARGUMENTS: {sent}")
+    assert [value for value in TOOL_ARGUMENTS.values() if value in sent] == []
+    assert {key: bool(TOKEN.fullmatch(value)) for key, value in json.loads(sent).items()} == {
+        "name": True,
+        "email": True,
+    }
+
+
+def test_should_mask_legacy_function_call_arguments_in_the_history() -> None:
+    assistant = {
+        "role": "assistant",
+        "content": None,
+        "function_call": {"name": "lookup_patient", "arguments": json.dumps(TOOL_ARGUMENTS)},
+    }
+    messages = [
+        *assistant_tool_call_history(assistant)[:2],
+        {"role": "function", "name": "lookup_patient", "content": '{"found": true}'},
+        {"role": "user", "content": "Summarise what you found."},
+    ]
+
+    chat_history("echo-external", messages).raise_for_status()
+
+    seen = json.dumps(received()[-1], ensure_ascii=False)
+    print(f"\nPROVIDER RECEIVED: {seen}")
+    assert [value for value in TOOL_ARGUMENTS.values() if value in seen] == []
+
+
+def test_should_use_the_same_placeholder_for_a_value_in_the_text_and_in_tool_call_arguments() -> None:
+    assistant = {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {
+                "id": "call-1",
+                "type": "function",
+                "function": {"name": "lookup_patient", "arguments": json.dumps({"query": "Anna Muster"})},
+            }
+        ],
+    }
+    messages = assistant_tool_call_history(assistant)
+    messages[0]["content"] = "Find the patient Anna Muster."
+
+    chat_history("echo-external", messages, tools=tools()).raise_for_status()
+
+    in_text = TOKEN.findall(sent_with_role("user")["content"])
+    in_arguments = json.loads(sent_with_role("assistant")["tool_calls"][0]["function"]["arguments"])["query"]
+    assert in_text == [in_arguments]
+
+
+def test_should_send_placeholders_only_on_the_turn_after_a_tool_call() -> None:
+    first_turn = [{"role": "user", "content": 'Suche "Reto Wyss", AHV 756.1234.5678.97'}]
+    message = chat_history("echo-external", first_turn, tools=tools()).json()["choices"][0]["message"]
+    restored = json.loads(message["tool_calls"][0]["function"]["arguments"])
+    second_turn = [
+        *first_turn,
+        {"role": "assistant", "content": None, "tool_calls": message["tool_calls"]},
+        {"role": "tool", "tool_call_id": message["tool_calls"][0]["id"], "content": '{"found": true}'},
+        {"role": "user", "content": "Danke."},
+    ]
+
+    chat_history("echo-external", second_turn).raise_for_status()
+
+    seen = json.dumps(received()[-1], ensure_ascii=False)
+    print(f"\nCLIENT GOT ARGUMENTS: {restored}\nPROVIDER RECEIVED:   {seen}")
+    assert restored == {"query": 'Suche "Reto Wyss", AHV 756.1234.5678.97'}
+    assert [value for value in ["Reto Wyss", "756.1234.5678.97"] if value in seen] == []
+
+
+def test_should_tell_the_model_what_the_placeholders_are() -> None:
+    chat("echo-external", PROMPT).raise_for_status()
+
+    system = sent_with_role("system")["content"]
+    print(f"\nPROVIDER RECEIVED SYSTEM: {system}")
+    assert "<PERSON_n>" in system
+    assert not TOKEN.search(system)
+
+
+def test_should_not_tell_the_model_about_placeholders_when_nothing_was_masked() -> None:
+    chat("echo-external", "Wie spät ist es?").raise_for_status()
+
+    assert [message["role"] for message in received()[-1]] == ["user"]
+
+
 def test_should_not_anonymise_when_model_is_local() -> None:
     answer = chat("echo-local", PROMPT).json()["choices"][0]["message"]["content"]
 

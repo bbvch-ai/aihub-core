@@ -87,6 +87,16 @@ async def mask(guardrail, data: dict) -> dict:
     return await guardrail.async_pre_call_hook(None, None, data, "acompletion")
 
 
+def sent_messages(data: dict) -> list[dict]:
+    """The messages as sent, without the placeholder note, which has tests of its own."""
+    note = guardrail_module.PLACEHOLDER_NOTE
+    messages = [message for message in data["messages"] if message.get("content") != note]
+    for message in messages:
+        if isinstance(message.get("content"), str):
+            message["content"] = message["content"].removesuffix(f"\n\n{note}")
+    return messages
+
+
 def request(content, **extra) -> dict:
     return {"model": "external-model", "messages": [{"role": "user", "content": content}], "litellm_call_id": "call-1",
             **extra}
@@ -136,7 +146,7 @@ def test_should_send_placeholders_only_when_request_has_pii() -> None:
     guardrail = make_guardrail()
     data = run(mask(guardrail, request("Patient Reto Wyss, AHV 756.1234.5678.97, IBAN CH93 0076 2011 6238 5295 7")))
 
-    sent = data["messages"][0]["content"]
+    sent = sent_messages(data)[0]["content"]
 
     assert sent == "Patient <PERSON_1>, AHV <NATIONAL_ID_2>, IBAN <IBAN_CODE_3>"
     assert not any(value in sent for value in KNOWN_PII)
@@ -159,7 +169,7 @@ def test_should_restore_every_message_role_with_one_map_per_request() -> None:
 
     run(mask(guardrail, data))
 
-    assert [m["content"] for m in data["messages"]] == ["Kunde: <PERSON_1>", "Ruf <PERSON_1> an", "Gerne, <PERSON_2>",
+    assert [m["content"] for m in sent_messages(data)] == ["Kunde: <PERSON_1>", "Ruf <PERSON_1> an", "Gerne, <PERSON_2>",
                                                         "AHV <NATIONAL_ID_3>"]
 
 
@@ -168,7 +178,7 @@ def test_should_mask_text_parts_only_when_message_has_image() -> None:
     image = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
     data = run(mask(guardrail, request([{"type": "text", "text": "Das ist Reto Wyss"}, image])))
 
-    assert data["messages"][0]["content"] == [{"type": "text", "text": "Das ist <PERSON_1>"}, image]
+    assert sent_messages(data)[0]["content"] == [{"type": "text", "text": "Das ist <PERSON_1>"}, image]
 
 
 # ---------------------------------------------------------------- streaming
@@ -243,7 +253,7 @@ def test_should_never_break_a_placeholder_when_detections_overlap() -> None:
     guardrail = make_guardrail()
     data = run(mask(guardrail, request("Adresse: Seefeldstrasse 18, 8008 Zürich")))
 
-    assert data["messages"][0]["content"] == "Adresse: <CH_ADDRESS_1>"
+    assert sent_messages(data)[0]["content"] == "Adresse: <CH_ADDRESS_1>"
     result = run(guardrail.async_post_call_success_hook(data, None, response("Wohnt an <CH_ADDRESS_1>.")))
     assert result.choices[0].message.content == "Wohnt an Seefeldstrasse 18, 8008 Zürich."
 
@@ -252,7 +262,7 @@ def test_should_keep_hand_made_placeholder_and_give_new_person_another_one() -> 
     guardrail = make_guardrail()
     data = run(mask(guardrail, request("Brief an <PERSON_1>, Kopie an Reto Wyss")))
 
-    sent = data["messages"][0]["content"]
+    sent = sent_messages(data)[0]["content"]
     result = run(guardrail.async_post_call_success_hook(data, None, response("<PERSON_1> und <PERSON_2>")))
 
     assert sent == "Brief an <PERSON_1>, Kopie an <PERSON_2>"
@@ -269,7 +279,144 @@ def test_should_not_detect_inside_a_hand_made_placeholder() -> None:
     guardrail.analyze = analyze
     data = run(mask(guardrail, request("Brief an <PERSON_1>")))
 
-    assert data["messages"][0]["content"] == "Brief an <PERSON_1>"
+    assert sent_messages(data)[0]["content"] == "Brief an <PERSON_1>"
+
+
+# ---------------------------------------------------------------- tool calls in the history
+
+def tool_call_turn(arguments: str) -> dict:
+    return {"role": "assistant", "content": None,
+            "tool_calls": [{"id": "t1", "type": "function", "function": {"name": "lookup", "arguments": arguments}}]}
+
+
+def history_request(*messages: dict) -> dict:
+    return {"model": "external-model", "litellm_call_id": "call-1",
+            "messages": [{"role": "user", "content": "Find the patient"}, *messages]}
+
+
+def sent_arguments(data: dict, index: int = 1) -> str:
+    return sent_messages(data)[index]["tool_calls"][0]["function"]["arguments"]
+
+
+def test_should_mask_tool_call_arguments_in_the_history_as_valid_json() -> None:
+    guardrail = make_guardrail()
+    data = run(mask(guardrail, history_request(
+        tool_call_turn(json.dumps({"name": "Reto Wyss", "ahv": "756.1234.5678.97", "limit": 5})))))
+
+    assert json.loads(sent_arguments(data)) == {"name": "<PERSON_1>", "ahv": "<NATIONAL_ID_2>", "limit": 5}
+
+
+def test_should_mask_legacy_function_call_arguments_in_the_history() -> None:
+    guardrail = make_guardrail()
+    turn = {"role": "assistant", "content": None,
+            "function_call": {"name": "lookup", "arguments": json.dumps({"name": "Reto Wyss"})}}
+
+    data = run(mask(guardrail, history_request(turn)))
+
+    assert json.loads(sent_messages(data)[1]["function_call"]["arguments"]) == {"name": "<PERSON_1>"}
+
+
+def test_should_give_a_value_the_same_placeholder_in_the_text_and_in_tool_call_arguments() -> None:
+    guardrail = make_guardrail()
+    data = history_request(tool_call_turn(json.dumps({"name": "Reto Wyss"})))
+    data["messages"][0]["content"] = "Find Reto Wyss"
+
+    run(mask(guardrail, data))
+
+    assert sent_messages(data)[0]["content"] == "Find <PERSON_1>"
+    assert json.loads(sent_arguments(data)) == {"name": "<PERSON_1>"}
+
+
+def test_should_mask_an_escaped_value_in_tool_call_arguments_and_restore_it_as_valid_json() -> None:
+    guardrail = make_guardrail()
+    data = run(mask(guardrail, history_request(tool_call_turn(json.dumps({"name": 'O"Brien Sean'})))))
+
+    result = run(guardrail.async_post_call_success_hook(data, None, response(tool_arguments=sent_arguments(data))))
+
+    assert json.loads(sent_arguments(data)) == {"name": "<PERSON_1>"}
+    assert json.loads(result.choices[0].message.tool_calls[0].function.arguments) == {"name": 'O"Brien Sean'}
+
+
+def test_should_mask_nested_values_and_keep_keys_and_non_strings() -> None:
+    guardrail = make_guardrail()
+    arguments = {"patients": [{"name": "Reto Wyss", "age": 41}, {"name": "Anna Muster", "active": True}],
+                 "Reto Wyss": None}
+
+    data = run(mask(guardrail, history_request(tool_call_turn(json.dumps(arguments)))))
+
+    assert json.loads(sent_arguments(data)) == {
+        "patients": [{"name": "<PERSON_1>", "age": 41}, {"name": "<PERSON_2>", "active": True}], "Reto Wyss": None}
+
+
+def test_should_mask_tool_call_arguments_that_are_not_json_as_text() -> None:
+    guardrail = make_guardrail()
+
+    data = run(mask(guardrail, history_request(tool_call_turn('{"name": "Reto Wyss"'))))
+
+    assert sent_arguments(data) == '{"name": "<PERSON_1>"'
+
+
+def test_should_reserve_a_placeholder_already_in_tool_call_arguments() -> None:
+    guardrail = make_guardrail()
+    data = history_request(tool_call_turn(json.dumps({"name": "<PERSON_1>"})))
+    data["messages"][0]["content"] = "Kopie an Reto Wyss"
+
+    run(mask(guardrail, data))
+
+    assert sent_messages(data)[0]["content"] == "Kopie an <PERSON_2>"
+    assert json.loads(sent_arguments(data)) == {"name": "<PERSON_1>"}
+
+
+# ---------------------------------------------------------------- the note on placeholders
+
+def test_should_append_the_placeholder_note_to_the_system_message() -> None:
+    guardrail = make_guardrail()
+    data = {"model": "external-model", "litellm_call_id": "c", "messages": [
+        {"role": "system", "content": "Du bist ein Assistent."}, {"role": "user", "content": "Ruf Reto Wyss an"}]}
+
+    run(mask(guardrail, data))
+
+    assert data["messages"][0]["content"] == f"Du bist ein Assistent.\n\n{guardrail_module.PLACEHOLDER_NOTE}"
+    assert len(data["messages"]) == 2
+
+
+def test_should_append_the_placeholder_note_as_a_text_part_when_the_system_message_has_parts() -> None:
+    guardrail = make_guardrail()
+    data = {"model": "external-model", "litellm_call_id": "c", "messages": [
+        {"role": "system", "content": [{"type": "text", "text": "Du bist ein Assistent."}]},
+        {"role": "user", "content": "Ruf Reto Wyss an"}]}
+
+    run(mask(guardrail, data))
+
+    assert data["messages"][0]["content"][-1] == {"type": "text", "text": guardrail_module.PLACEHOLDER_NOTE}
+
+
+def test_should_send_the_placeholder_note_as_a_system_message_when_there_is_none() -> None:
+    guardrail = make_guardrail()
+
+    data = run(mask(guardrail, request("Ruf Reto Wyss an")))
+
+    assert data["messages"][0] == {"role": "system", "content": guardrail_module.PLACEHOLDER_NOTE}
+
+
+def test_should_add_the_placeholder_note_when_only_hand_made_placeholders_are_present() -> None:
+    guardrail = make_guardrail()
+
+    data = run(mask(guardrail, request("Brief an <PERSON_1>")))
+
+    assert data["messages"][0]["content"] == guardrail_module.PLACEHOLDER_NOTE
+
+
+def test_should_not_add_the_placeholder_note_when_there_is_no_personal_data() -> None:
+    guardrail = make_guardrail()
+
+    data = run(mask(guardrail, request("Wie spät ist es?")))
+
+    assert data["messages"] == [{"role": "user", "content": "Wie spät ist es?"}]
+
+
+def test_should_never_restore_inside_the_placeholder_note() -> None:
+    assert guardrail_module.TOKEN.search(guardrail_module.PLACEHOLDER_NOTE) is None
 
 
 # ---------------------------------------------------------------- which calls are anonymised

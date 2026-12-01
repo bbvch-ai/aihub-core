@@ -1,8 +1,12 @@
 """LiteLLM guardrail: anonymise chat requests through the Presidio analyzer, restore the answer while it streams.
 
-Before the call, every text part of every message (system, user, assistant, tool results) goes to the analyzer and the
-detected spans are replaced by numbered placeholders (`<PERSON_1>`), one per distinct value, with overlapping spans
-merged first so no placeholder is ever broken. The model only sees placeholders. On the way back the placeholders are
+Before the call, every text part of every message (system, user, assistant, tool results) and every string value in the
+tool-call arguments of earlier assistant turns goes to the analyzer, and the detected spans are replaced by numbered
+placeholders (`<PERSON_1>`), one per distinct value, with overlapping spans merged first so no placeholder is ever
+broken. The arguments matter because the client sends them back with the values this guardrail restored, and they stay
+valid JSON. When anything was masked, a fixed note on the system message tells the model the placeholders stand for real
+values: without it, a model now and then asks the user for "the actual name" or shortens a placeholder it then cannot
+restore. The model only sees placeholders. On the way back the placeholders are
 restored in the answer text, the reasoning text and the tool-call arguments, streamed or not; while streaming only a
 possible placeholder prefix (a few characters) is held back, so the answer keeps streaming. LiteLLM's built-in Presidio
 guardrail cannot do this: it buffers a streamed answer and numbers overlapping spans separately.
@@ -81,6 +85,15 @@ PARALLEL_ANALYSES_PER_CALL = 4
 NUMBERED_LABEL_SUFFIX = r"(?:\s*(?:Nr\.?|No\.?|n°)?\s*\d{1,4}[a-z]?)?"
 # Maps of calls that never reached a response hook (client gone mid-stream) are dropped after this.
 MAP_TTL_SECONDS = 1800
+SYSTEM_ROLES = {"system", "developer"}
+# Without it a model now and then takes <PERSON_1> for an unfilled template and asks the user for "the actual name"
+# (Kimi-K2.6: 1 call in 20). Fixed text, so a provider's prompt cache keeps matching from one call to the next; its
+# examples end in "n", not a digit, so the restorer never mistakes them for placeholders.
+PLACEHOLDER_NOTE = (
+    "Personal data in this conversation has been replaced by placeholders such as <PERSON_n> or <EMAIL_ADDRESS_n>. "
+    "Each one stands for a real value that was provided, and it is restored in your answer. Use the placeholders "
+    "exactly as written, in your text and in tool arguments, and do not ask for the values behind them."
+)
 
 
 class AnonymisationUnavailableError(Exception):
@@ -316,17 +329,67 @@ class PiiAnonymisationGuardrail(CustomGuardrail):
             raise
 
     @staticmethod
-    def texts_of(message: dict) -> list[str]:
-        content = message.get("content")
-        if isinstance(content, str):
-            return [content]
-        if isinstance(content, list):
-            return [p["text"] for p in content if isinstance(p, dict) and p.get("type") == "text" and p.get("text")]
-        return []
+    def functions_of(message: dict) -> list[dict]:
+        """The function parts of an assistant turn that carry arguments: tool calls and the legacy function_call. The
+        client sends them back as history with the values the guardrail restored, so they are masked like text."""
+        calls = [call.get("function") for call in message.get("tool_calls") or [] if isinstance(call, dict)]
+        calls.append(message.get("function_call"))
+        return [function for function in calls if isinstance(function, dict) and isinstance(function.get("arguments"), str)]
 
     @staticmethod
-    def mask_message(message: dict, masker: PlaceholderMasker, spans: dict[str, list[dict]]) -> None:
-        """Masks in message order whatever order the analyses finished in, so placeholder numbers stay stable."""
+    def parsed_arguments(arguments: str) -> Any | None:
+        try:
+            return json.loads(arguments)
+        except ValueError:
+            return None
+
+    @classmethod
+    def string_leaves(cls, value: Any) -> list[str]:
+        if isinstance(value, str):
+            return [value] if value else []
+        items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else []
+        return [leaf for item in items for leaf in cls.string_leaves(item)]
+
+    @classmethod
+    def map_string_leaves(cls, value: Any, replace: Any) -> Any:
+        """Keys stay as they are: they come from the tool's schema, not from the conversation."""
+        if isinstance(value, str):
+            return replace(value) if value else value
+        if isinstance(value, dict):
+            return {key: cls.map_string_leaves(item, replace) for key, item in value.items()}
+        if isinstance(value, list):
+            return [cls.map_string_leaves(item, replace) for item in value]
+        return value
+
+    @classmethod
+    def argument_texts(cls, arguments: str) -> list[str]:
+        """Each string value of JSON arguments on its own, so a span never crosses a quote and the analyzer reads the
+        unescaped value; arguments that are not JSON count as one text."""
+        parsed = cls.parsed_arguments(arguments)
+        return [arguments] if parsed is None else cls.string_leaves(parsed)
+
+    @classmethod
+    def texts_of(cls, message: dict) -> list[str]:
+        content = message.get("content")
+        texts = []
+        if isinstance(content, str):
+            texts = [content]
+        elif isinstance(content, list):
+            texts = [p["text"] for p in content if isinstance(p, dict) and p.get("type") == "text" and p.get("text")]
+        return texts + [text for function in cls.functions_of(message) for text in cls.argument_texts(function["arguments"])]
+
+    @classmethod
+    def mask_arguments(cls, arguments: str, masker: PlaceholderMasker, spans: dict[str, list[dict]]) -> str:
+        parsed = cls.parsed_arguments(arguments)
+        if parsed is None:
+            return masker.mask(arguments, spans[arguments]) if arguments else arguments
+        masked = cls.map_string_leaves(parsed, lambda text: masker.mask(text, spans[text]))
+        return json.dumps(masked, ensure_ascii=False)
+
+    @classmethod
+    def mask_message(cls, message: dict, masker: PlaceholderMasker, spans: dict[str, list[dict]]) -> None:
+        """Masks in message order, the content before the arguments, whatever order the analyses finished in, so
+        placeholder numbers stay stable from one call of a conversation to the next."""
         content = message.get("content")
         if isinstance(content, str) and content:
             message["content"] = masker.mask(content, spans[content])
@@ -334,6 +397,21 @@ class PiiAnonymisationGuardrail(CustomGuardrail):
             for part in content:
                 if isinstance(part, dict) and part.get("type") == "text" and part.get("text"):
                     part["text"] = masker.mask(part["text"], spans[part["text"]])
+        for function in cls.functions_of(message):
+            function["arguments"] = cls.mask_arguments(function["arguments"], masker, spans)
+
+    @staticmethod
+    def add_placeholder_note(messages: list[dict]) -> None:
+        """Appended to the leading system message, after the client's own instructions, or sent as one when there is
+        none; it is added after masking, so the analyzer never reads it."""
+        first = messages[0] if messages else {}
+        content = first.get("content")
+        if first.get("role") not in SYSTEM_ROLES or not isinstance(content, str | list):
+            messages.insert(0, {"role": "system", "content": PLACEHOLDER_NOTE})
+        elif isinstance(content, list):
+            content.append({"type": "text", "text": PLACEHOLDER_NOTE})
+        else:
+            first["content"] = f"{content}\n\n{PLACEHOLDER_NOTE}" if content else PLACEHOLDER_NOTE
 
     async def async_pre_call_hook(self, user_api_key_dict: Any, cache: Any, data: dict, call_type: str) -> dict:
         if call_type not in CHAT_CALL_TYPES:
@@ -351,6 +429,8 @@ class PiiAnonymisationGuardrail(CustomGuardrail):
             raise
         for message in messages:
             self.mask_message(message, masker, spans)
+        if masker.tokens or reserved:
+            self.add_placeholder_note(messages)
         self.audit.record(data, masker.tokens, reason, started_ns)
         response_format = data.get("response_format") or {}
         json_output = isinstance(response_format, dict) and response_format.get("type") in JSON_RESPONSE_FORMATS

@@ -26,11 +26,16 @@ für einen anderen Wert wiederverwendet.
 
 Ein Guardrail im LiteLLM-Gateway (`pii-anonymisation`) verarbeitet jede Chat-Anfrage:
 
-1. Jeder Text der Konversation (System-Prompt, Fragen, frühere Antworten, Tool-Ergebnisse, RAG-Kontext) geht an den
-   selbst gehosteten Presidio Analyzer, der die Personendaten findet. Dafür verlässt kein Text das Deployment.
-2. Jeder Wert wird durch einen nummerierten Platzhalter ersetzt. Überlappende Erkennungen werden zuerst zusammengeführt,
-   sodass ein Platzhalter nie zerbricht.
-3. Die Antwort wird beim Eintreffen wiederhergestellt: im Text, im Reasoning des Modells und in Tool-Call-Argumenten
+1. Jeder Text der Konversation (System-Prompt, Fragen, frühere Antworten, Tool-Ergebnisse, RAG-Kontext) und jeder
+   Zeichenkettenwert in den Tool-Call-Argumenten früherer Antworten geht an den selbst gehosteten Presidio Analyzer, der
+   die Personendaten findet. Dafür verlässt kein Text das Deployment.
+2. Jeder Wert wird durch einen nummerierten Platzhalter ersetzt, im Text und in den Tool-Call-Argumenten durch
+   denselben. Überlappende Erkennungen werden zuerst zusammengeführt, sodass ein Platzhalter nie zerbricht, und die
+   Argumente bleiben gültiges JSON.
+3. Wurde etwas ersetzt, sagt ein fester Hinweis am Ende des System-Prompts dem Modell, dass die Platzhalter für echte
+   Werte stehen und genau so zu verwenden sind. Ohne ihn fragt ein Modell ab und zu nach dem «richtigen Namen» oder
+   kürzt einen Platzhalter (`<EMAIL_2>` statt `<EMAIL_ADDRESS_2>`), der sich dann nicht wiederherstellen lässt.
+4. Die Antwort wird beim Eintreffen wiederhergestellt: im Text, im Reasoning des Modells und in Tool-Call-Argumenten
    (die gültiges JSON bleiben). Beim Streaming wird nur ein möglicher Platzhalter-Anfang von wenigen Zeichen
    zurückgehalten.
 
@@ -186,8 +191,8 @@ CPUs ist auf Server-Hardware noch nicht gemessen.
 
 ## Grenzen
 
-- Das Modell muss Platzhalter genau so zurückschreiben, wie es sie erhalten hat. Ein Modell, das sie verändert
-  (`<Person_1>`), lässt sie in der Antwort stehen.
+- Das Modell muss Platzhalter genau so zurückschreiben, wie es sie erhalten hat. Der Hinweis im System-Prompt verlangt
+  das, aber ein Modell, das sie trotzdem verändert (`<Person_1>`), lässt sie in der Antwort stehen.
 - Die Analyse verlängert jede Anfrage: um einige hundert Millisekunden bei einer Frage, um etwa 50 Sekunden auf der CPU
   bei einem Prompt mit 20'000 Tokens wie einem langen Mail-Verlauf.
 - Die Muster für Fallnummern, Versichertenkarten, Ausweise und Geburtsdaten wurden anhand synthetischer Testdaten
