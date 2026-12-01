@@ -5,6 +5,8 @@ from swiss_ai_hub.bot.routes.bot_in_the_loop.bot_in_the_loop_settings import Bot
 
 logger = logging.getLogger(__name__)
 
+AZURE_CREDENTIAL_COUNT = 3
+
 
 class BotInTheLoopPathSeeder:
     """
@@ -14,7 +16,14 @@ class BotInTheLoopPathSeeder:
 
     @staticmethod
     def seed(settings: BotInTheLoopSettings, path: str) -> bool:
-        if not settings.is_configured:
+        missing = settings.missing_credentials
+        if missing:
+            if len(missing) < AZURE_CREDENTIAL_COUNT:
+                logger.warning(
+                    "Bot-in-the-loop credentials only partly set, %s left unchanged; missing: %s",
+                    path,
+                    ", ".join(missing),
+                )
             return False
         credentials = Credentials(
             APP_TYPE="SingleTenant",
@@ -28,6 +37,6 @@ class BotInTheLoopPathSeeder:
             "Bot-in-the-loop credentials for %s taken from the deployment (app %s, Slack token %s)",
             path,
             settings.APP_ID,
-            "set" if slack_token else "not set",
+            "set" if slack_token else "kept as stored",
         )
         return True

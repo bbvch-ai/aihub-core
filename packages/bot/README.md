@@ -111,7 +111,7 @@ channel:
    local development). For bot-in-the-loop (`/api/v1/bot_in_the_loop/response`) the deployment can set it instead: with
    `BOT_IN_THE_LOOP_APP_ID`, `BOT_IN_THE_LOOP_APP_PASSWORD` and `BOT_IN_THE_LOOP_TENANT_ID` set (plus
    `BOT_IN_THE_LOOP_SLACK_TOKEN` for Slack), the bot writes them into that entry at startup. Left empty, the entry is
-   not touched.
+   not touched; an empty Slack token keeps the stored one, and a partial setup is logged as a warning.
 
 `RoutesService.get_adapter(path)` then loads the credentials and builds a cached Bot Framework adapter per endpoint.
 Every activity route goes through `RoutesService.process_activity()`, which validates the Azure Bot Service JWT against

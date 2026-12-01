@@ -21,5 +21,14 @@ class BotInTheLoopSettings(EnvironmentSettings):
     ] = SecretStr("")
 
     @property
+    def missing_credentials(self) -> list[str]:
+        values = {
+            "BOT_IN_THE_LOOP_APP_ID": self.APP_ID,
+            "BOT_IN_THE_LOOP_APP_PASSWORD": self.APP_PASSWORD.get_secret_value(),
+            "BOT_IN_THE_LOOP_TENANT_ID": self.TENANT_ID,
+        }
+        return [name for name, value in values.items() if not value]
+
+    @property
     def is_configured(self) -> bool:
-        return bool(self.APP_ID and self.APP_PASSWORD.get_secret_value() and self.TENANT_ID)
+        return not self.missing_credentials

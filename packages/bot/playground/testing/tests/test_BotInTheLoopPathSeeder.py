@@ -1,3 +1,4 @@
+import logging
 from unittest.mock import MagicMock
 
 import pytest
@@ -28,7 +29,7 @@ def _settings(**overrides: str) -> BotInTheLoopSettings:
     )
 
 
-def test_should_write_the_credentials_when_the_deployment_sets_them(upsert: MagicMock):
+def test_should_write_the_credentials_when_the_deployment_sets_them(upsert: MagicMock) -> None:
     assert BotInTheLoopPathSeeder.seed(_settings(), PATH) is True
 
     kwargs = upsert.call_args.kwargs
@@ -43,20 +44,36 @@ def test_should_write_the_credentials_when_the_deployment_sets_them(upsert: Magi
     )
 
 
-def test_should_store_no_slack_token_when_experts_answer_in_teams_only(upsert: MagicMock):
+def test_should_pass_no_slack_token_when_experts_answer_in_teams_only(upsert: MagicMock) -> None:
     BotInTheLoopPathSeeder.seed(_settings(SLACK_TOKEN=""), PATH)
 
     assert upsert.call_args.kwargs["slack_token"] is None
 
 
 @pytest.mark.parametrize("missing", ["APP_ID", "APP_PASSWORD", "TENANT_ID"])
-def test_should_leave_the_database_untouched_when_a_credential_is_missing(upsert: MagicMock, missing: str):
+def test_should_leave_the_database_untouched_when_a_credential_is_missing(upsert: MagicMock, missing: str) -> None:
     assert BotInTheLoopPathSeeder.seed(_settings(**{missing: ""}), PATH) is False
 
     upsert.assert_not_called()
 
 
-def test_should_read_the_credentials_from_the_environment(monkeypatch: pytest.MonkeyPatch):
+def test_should_warn_with_the_missing_variables_when_credentials_are_partly_set(
+    upsert: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        BotInTheLoopPathSeeder.seed(_settings(APP_PASSWORD=""), PATH)
+
+    assert "BOT_IN_THE_LOOP_APP_PASSWORD" in caplog.text
+
+
+def test_should_stay_silent_when_no_credential_is_set(upsert: MagicMock, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        BotInTheLoopPathSeeder.seed(_settings(APP_ID="", APP_PASSWORD="", TENANT_ID="", SLACK_TOKEN=""), PATH)
+
+    assert caplog.records == []
+
+
+def test_should_read_the_credentials_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BOT_IN_THE_LOOP_APP_ID", "app-id")
     monkeypatch.setenv("BOT_IN_THE_LOOP_APP_PASSWORD", "secret")
     monkeypatch.setenv("BOT_IN_THE_LOOP_TENANT_ID", "tenant-id")
