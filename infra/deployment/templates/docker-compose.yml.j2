@@ -5709,6 +5709,13 @@ services:
       OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID}
       OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET}
       OAUTH_AUTHORITY_URL: https://auth.${DOMAIN}/realms/aihub
+
+      # Azure Bot credentials for bot-in-the-loop (expert questions in Teams/Slack).
+      # When set, the bot writes them into its bot_paths entry at startup; empty leaves the entry as it is.
+      BOT_IN_THE_LOOP_APP_ID: ${BOT_IN_THE_LOOP_APP_ID}
+      BOT_IN_THE_LOOP_APP_PASSWORD: ${BOT_IN_THE_LOOP_APP_PASSWORD}
+      BOT_IN_THE_LOOP_TENANT_ID: ${BOT_IN_THE_LOOP_TENANT_ID}
+      BOT_IN_THE_LOOP_SLACK_TOKEN: ${BOT_IN_THE_LOOP_SLACK_TOKEN}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8001/api/v1/health"]
       interval: 30s

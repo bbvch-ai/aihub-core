@@ -51,6 +51,10 @@ These variables are referenced as `${VAR}` (without a `${VAR:-default}` fallback
 | `BACKUP_POSTGRES_SUBPROCESS_TIMEOUT_SECONDS` | `BackupSettings.POSTGRES_SUBPROCESS_TIMEOUT_SECONDS` | `backup-code` |  |
 | `BACKUP_RETENTION_DAYS` | `BackupSettings.RETENTION_DAYS` | `backup-code` |  |
 | `BACKUP_S3_BUCKET` | `BackupSettings.S3_BUCKET` | `backup-code` |  |
+| `BOT_IN_THE_LOOP_APP_ID` | `BotInTheLoopSettings.APP_ID` | `bot` | Application (client) ID of the Azure Bot's Entra app registration. |
+| `BOT_IN_THE_LOOP_APP_PASSWORD` | `BotInTheLoopSettings.APP_PASSWORD` | `bot` | Client secret of that app registration. |
+| `BOT_IN_THE_LOOP_SLACK_TOKEN` | `BotInTheLoopSettings.SLACK_TOKEN` | `bot` | Bot User OAuth Token (xoxb-...) of the Slack app; empty when experts answer in Teams only. |
+| `BOT_IN_THE_LOOP_TENANT_ID` | `BotInTheLoopSettings.TENANT_ID` | `bot` | Entra tenant the single-tenant app registration belongs to. |
 | `DAGSTER_CLEANUP_BATCH_LIMIT` |  | `backup-code` |  |
 | `DAGSTER_DB` |  | `backup-code` |  |
 | `DAGSTER_DEBUG_LOG_RETENTION_DAYS` |  | `backup-code` |  |

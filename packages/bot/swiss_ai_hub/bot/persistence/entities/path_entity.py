@@ -44,6 +44,10 @@ class PathEntity(Document):
         return doc.system_message if doc else None
 
     @classmethod
+    def upsert(cls, path: str, credentials: Credentials, slack_token: str | None) -> None:
+        cls.objects(path=path).update_one(upsert=True, set__credentials=credentials, set__slack_token=slack_token)
+
+    @classmethod
     def get_slack_token_by_path(cls, path: str) -> str | None:
         doc = cls.objects().filter(path=path).first()
         return doc.slack_token if doc else None
