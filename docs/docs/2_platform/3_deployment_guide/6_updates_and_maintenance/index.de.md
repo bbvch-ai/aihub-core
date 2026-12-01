@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: 2202aa64f574104efe6be234b24cd3b84b65e12a16168604db859e6fa4781a50
+source_sha: 8a3cf4fb06d432dfb18c696a99082ad062f287ab88e0b0e55330bcc5c33ebb90
 ---
 
 # Updates und Wartung
@@ -207,7 +207,8 @@ LiteLLM zählte. Die ersten Nächte bauen daher einen Rückstand ab, höchstens 
 in der der Job nicht fertig wurde, protokolliert die Warnung `Spend log cleanup run finished: outcome=budget_exhausted`
 (oder `outcome=batch_cap_reached`), und die nächste Nacht setzt fort. Eine Nacht, in der LiteLLM um 02:00 Uhr nicht
 läuft, wird übersprungen, und der nächste Lauf löscht alles, was in der Zwischenzeit abgelaufen ist. So schätzen Sie,
-wie viele Nächte der Rückstand braucht:
+wie viele Nächte der Rückstand braucht; ersetzen Sie dabei `90`, den Standardwert, durch die Aufbewahrungsdauer Ihres
+Deployments:
 
 ```bash
 docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm -tA' <<'SQL'

@@ -1,6 +1,6 @@
 ---
 title: Datenaufbewahrungsrichtlinien
-source_sha: cb3596b90aeb64ca38a2c42c2dd74c709ae4b468fd3ff749dccd96aab3110acf
+source_sha: 9468bf67169e7b402007c825c1babd896f83603cc91680af89077f08b2dab219
 ---
 
 ## Strategie zur Datenaufbewahrung
@@ -42,7 +42,7 @@ Zeitangaben und Status. Der Text von Prompts und Antworten wird nur gespeichert,
 jede Nacht um 02:00 Uhr (UTC, sofern der Container nicht `TZ` setzt) die Zeilen, die älter als
 `LITELLM_SPEND_LOG_RETENTION_DAYS` sind (standardmässig 90 Tage). Eine Nacht, in der LiteLLM zu dieser Zeit nicht läuft,
 wird übersprungen, und der nächste Lauf löscht alles, was in der Zwischenzeit abgelaufen ist. `0` löscht bei jedem Lauf
-jede Zeile, und kein Wert bewahrt Zeilen für immer auf; setzen Sie stattdessen eine grosse Zahl. Die täglichen
+jede Zeile, und keine Zahl bewahrt Zeilen für immer auf; setzen Sie stattdessen eine grosse Zahl. Die täglichen
 Nutzungssummen von LiteLLM, die seine Nutzungsansichten und die Kostenberichte lesen, enthalten keinen Prompt-Text und
 werden unbegrenzt aufbewahrt. Zeilen, die vor dem Upgrade auf diese Einstellungen geschrieben wurden, behalten ihren
 Text, bis sie ablaufen, und Backups halten Kopien während `BACKUP_RETENTION_DAYS`. Langfuse-Traces bewahren Prompts

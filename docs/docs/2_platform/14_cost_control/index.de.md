@@ -128,8 +128,6 @@ Am 2026-11-17 mit den Preislisten der Provider abgeglichen. Preise pro Million T
 | ----------------------------------------------- | ---------------- | ------------------ | ------- | ---------------------------------------------------------------------------------- |
 | `text-generation/gemma-4-31B-it`                | Infomaniak       | 0.20               | 0.40    | Preisseite von Infomaniak; stimmt überein                                          |
 | `text-generation/gemma-4-31B-it` (stoney)       | stoney           | 0.25               | 1.00    | Aus dem Nutzungsbericht von stoney ermittelt, der keine öffentliche Preisliste hat |
-| `text-generation/GLM-5.3-Flash`                 | stoney           | 0.30               | 1.50    | Aus dem Nutzungsbericht von stoney vom 2026-11-27 ermittelt                        |
-| `text-generation/DeepSeek-V4.1-Flash`           | stoney           | 0.47               | 1.95    | Aus dem Nutzungsbericht von stoney vom 2026-11-27 ermittelt                        |
 | `text-generation/GLM-5.3-Flash`                 | stoney           | 0.30               | 1.50    | Am 2026-11-27 aus dem Nutzungsbericht von stoney ermittelt                         |
 | `text-generation/DeepSeek-V4.1-Flash`           | stoney           | 0.47               | 1.95    | Am 2026-11-27 aus dem Nutzungsbericht von stoney ermittelt                         |
 | `text-generation/Ministral-3-14B-Instruct-2512` | Infomaniak       | 0.30               | 0.40    | Preisseite von Infomaniak; stimmt überein                                          |

@@ -36,7 +36,7 @@ tokens, the model, the user and tenant ids, request tags, the client IP address,
 and responses is stored only where `LITELLM_STORE_PROMPTS_IN_SPEND_LOGS=true`, which is off by default. A job inside
 LiteLLM deletes the rows older than `LITELLM_SPEND_LOG_RETENTION_DAYS` (default 90 days) every night at 02:00 (UTC
 unless the container sets `TZ`). A night when LiteLLM is not running at that time is skipped, and the next run deletes
-everything that expired meanwhile. `0` deletes every row at each run, and no value keeps rows forever; set a large
+everything that expired meanwhile. `0` deletes every row at each run, and no number keeps rows forever; set a large
 number instead. LiteLLM's daily usage totals, which its usage views and the cost reports read, hold no prompt text and
 are kept indefinitely. Rows written before the upgrade that introduced these settings keep their text until they expire,
 and backups hold copies for `BACKUP_RETENTION_DAYS`. Langfuse traces keep prompts separately (see

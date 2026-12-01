@@ -72,9 +72,9 @@ customers deploy the same files.
 - LiteLLM's UI **Logs** page shows no request or response, and only the rows within the retention.
 - Rows written before the upgrade keep their text until they expire, and backups hold copies for `BACKUP_RETENTION_DAYS`
   (#2287). The updates-and-maintenance guide gives an optional SQL that empties them sooner.
-- On the first nights after the upgrade an existing deployment deletes every row older than 90 days, which it never
-  deleted before. A large backlog takes several nights, at about 500,000 rows each. Operators who need longer must set
-  `LITELLM_SPEND_LOG_RETENTION_DAYS` before upgrading.
+- On the first nights after the upgrade an existing deployment deletes every row older than its retention (90 days by
+  default), which it never deleted before. A large backlog takes several nights, at about 500,000 rows each. Operators
+  who need longer must set `LITELLM_SPEND_LOG_RETENTION_DAYS` before upgrading.
 - A night LiteLLM is down at 02:00 is skipped: its scheduler keeps jobs in memory, and the one-hour misfire grace only
   covers a blocked event loop. Nothing is lost, because each run computes its cutoff when it starts, so the next night
   deletes everything older than the retention.
@@ -83,7 +83,7 @@ customers deploy the same files.
 - A wrong value fails silently. An empty value or a non-number stops the cleanup with a warning only when the job runs
   (`Invalid maximum_spend_logs_retention_period value`). LiteLLM reads only the leading number and unit, so a unit
   changes the meaning: `90d` (rendered `90dd`) is still 90 days, but `90h` keeps 90 hours and `90m` 90 minutes. `0`
-  deletes every row at each run. There is no value that keeps rows forever.
+  deletes every row at each run. No number keeps rows forever; set a large number instead.
 - Each deployment must set both keys: aihub-playbook's `validate_env` refuses a VM whose environment lacks a key that
   `.env.prod` has. Kubernetes has no compose interpolation, so the chart must pass `LITELLM_SPEND_LOG_RETENTION_PERIOD`
   with its unit; without the variables a pod keeps no prompts and schedules no cleanup.

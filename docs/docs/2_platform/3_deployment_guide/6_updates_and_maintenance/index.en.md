@@ -194,7 +194,8 @@ Before this release the cleanup almost never ran, because it counted 30 days fro
 nights clear a backlog, at most about 500,000 rows per night. A night the job could not finish logs a warning
 `Spend log cleanup run finished: outcome=budget_exhausted` (or `outcome=batch_cap_reached`), and the next night
 continues. A night LiteLLM is not running at 02:00 is skipped, and the next run deletes everything that expired
-meanwhile. To estimate how many nights the backlog takes:
+meanwhile. To estimate how many nights the backlog takes, run this query with your deployment's retention in place of
+`90`, the default:
 
 ```bash
 docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm -tA' <<'SQL'
