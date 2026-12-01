@@ -212,24 +212,7 @@ With `LITELLM_LOG=INFO` set on the `litellm` service, LiteLLM also logs
 once a night's run deleted everything that had expired. Without it, only the warnings above appear.
 
 Rows written before the upgrade keep their prompts and answers until they are older than the retention, and backups hold
-copies for `BACKUP_RETENTION_DAYS`. To empty them sooner, run this batch until it reports `UPDATE 0`; it keeps every row
-and its cost, and removes only the text:
-
-```bash
-docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm' <<'SQL'
-with batch as (
-  select request_id from "LiteLLM_SpendLogs"
-  where proxy_server_request <> '{}'::jsonb or response <> '{}'::jsonb or messages <> '{}'::jsonb
-  limit 10000
-)
-update "LiteLLM_SpendLogs" s
-set proxy_server_request = '{}', response = '{}', messages = '{}'
-from batch where s.request_id = batch.request_id;
-SQL
-```
-
-Then run `VACUUM "LiteLLM_SpendLogs";` the same way. Postgres reuses the space of deleted and emptied rows but does not
-return it to the disk.
+copies for `BACKUP_RETENTION_DAYS`. Postgres reuses the space of deleted rows but does not return it to the disk.
 
 ### OpenWebUI 0.12.5
 

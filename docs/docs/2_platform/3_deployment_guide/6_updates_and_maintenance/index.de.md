@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: 8a3cf4fb06d432dfb18c696a99082ad062f287ab88e0b0e55330bcc5c33ebb90
+source_sha: d67fc2c04176d6c488f46d8cdc516315d59496ee75679be3eb23df6cb93a69f2
 ---
 
 # Updates und Wartung
@@ -226,24 +226,8 @@ Ist `LITELLM_LOG=INFO` für den Service `litellm` gesetzt, protokolliert LiteLLM
 Lauf einer Nacht alles Abgelaufene gelöscht hat. Ohne diese Einstellung erscheinen nur die oben genannten Warnungen.
 
 Zeilen, die vor dem Upgrade geschrieben wurden, behalten ihre Prompts und Antworten, bis sie älter als die
-Aufbewahrungsdauer sind, und Backups halten Kopien während `BACKUP_RETENTION_DAYS`. Um sie früher zu leeren, führen Sie
-diesen Batch aus, bis er `UPDATE 0` meldet; er behält jede Zeile und ihre Kosten und entfernt nur den Text:
-
-```bash
-docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm' <<'SQL'
-with batch as (
-  select request_id from "LiteLLM_SpendLogs"
-  where proxy_server_request <> '{}'::jsonb or response <> '{}'::jsonb or messages <> '{}'::jsonb
-  limit 10000
-)
-update "LiteLLM_SpendLogs" s
-set proxy_server_request = '{}', response = '{}', messages = '{}'
-from batch where s.request_id = batch.request_id;
-SQL
-```
-
-Führen Sie danach auf die gleiche Weise `VACUUM "LiteLLM_SpendLogs";` aus. Postgres verwendet den Platz gelöschter und
-geleerter Zeilen wieder, gibt ihn aber nicht an die Festplatte zurück.
+Aufbewahrungsdauer sind, und Backups halten Kopien während `BACKUP_RETENTION_DAYS`. Postgres verwendet den Platz
+gelöschter Zeilen wieder, gibt ihn aber nicht an die Festplatte zurück.
 
 ### OpenWebUI 0.12.5
 

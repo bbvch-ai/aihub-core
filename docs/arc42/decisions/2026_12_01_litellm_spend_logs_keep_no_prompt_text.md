@@ -71,7 +71,7 @@ customers deploy the same files.
 
 - LiteLLM's UI **Logs** page shows no request or response, and only the rows within the retention.
 - Rows written before the upgrade keep their text until they expire, and backups hold copies for `BACKUP_RETENTION_DAYS`
-  (#2287). The updates-and-maintenance guide gives an optional SQL that empties them sooner.
+  (#2287).
 - On the first nights after the upgrade an existing deployment deletes every row older than its retention (90 days by
   default), which it never deleted before. A large backlog takes several nights, at about 500,000 rows each. Operators
   who need longer must set `LITELLM_SPEND_LOG_RETENTION_DAYS` before upgrading.
