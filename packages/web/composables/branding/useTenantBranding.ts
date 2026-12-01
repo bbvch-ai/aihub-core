@@ -1,8 +1,14 @@
 import { getTenantBranding } from '@core/sdk/client'
 import { minutesToMilliseconds } from 'date-fns'
 
-/** The branding of the tenant in the route. Only members may read it, so it is never asked for before login. */
-export const useTenantBranding = defineQuery(() => {
+/**
+ * The branding of the tenant in the route. Only members may read it, so it is never asked for before login.
+ *
+ * Not a `defineQuery`: that runs outside any component, where `useRoute()` is the route on screen, while a layout that
+ * replaces the error page already gets the route it is heading to. Keyed on the screen's route, the layout read the
+ * no-tenant entry, holding whichever branding the query showed before, until the page arrived.
+ */
+export function useTenantBranding() {
   const { tenantId } = useTenant()
   const { data: tenantBranding } = useQuery({
     key: () => ['tenant', tenantId.value ?? '', 'branding'],
@@ -20,4 +26,4 @@ export const useTenantBranding = defineQuery(() => {
     placeholderData: previousData => readCachedBranding(`tenant:${tenantId.value}`) ?? previousData,
   })
   return { tenantBranding }
-})
+}

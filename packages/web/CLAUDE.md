@@ -323,6 +323,8 @@ no tenant is known there. `error.vue` replaces the whole app and keeps the brand
 - **No flash between brands.** `useTenantBranding` and `useDefaultBranding` keep each branding they fetch in session
   storage (`utils/brandingCache.ts`) and return it as `placeholderData` while the fresh copy loads. Key the entry by the
   tenant the request asked for, not by the route when the answer arrives: a tenant switch can land in between.
+  `useTenantBranding` is a plain composable, not a `defineQuery`, so its key follows the layout's own route: while the
+  layout replaces the error page, that route is already the next page's, and the one on screen has no tenant yet.
 
 ## Sysadmin Layout
 
