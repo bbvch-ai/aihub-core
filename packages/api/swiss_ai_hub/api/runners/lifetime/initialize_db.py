@@ -30,7 +30,6 @@ from swiss_ai_hub.api.runners.lifetime.legacy_organization_memory_tenant_migrati
     LegacyOrganizationMemoryTenantMigration,
 )
 from swiss_ai_hub.api.runners.lifetime.llm_request_timeout_migration import LLMRequestTimeoutMigration
-from swiss_ai_hub.api.runners.lifetime.new_default_roles_migration import NewDefaultRolesMigration
 from swiss_ai_hub.api.runners.lifetime.oversized_input_limit_migration import OversizedInputLimitMigration
 from swiss_ai_hub.api.runners.lifetime.plaintext_agent_secret_migration import PlaintextAgentSecretMigration
 from swiss_ai_hub.api.runners.lifetime.pre_pair_knowledge_collection_migration import (
@@ -175,6 +174,8 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
     default group so all new users are automatically members. Also seeds the
     tenant's default role set (idempotent, gated by ``CREATE_DEFAULT_ROLES``).
     """
+    # Before anything is stored: a first boot writes these roles onto the startup tenant for good.
+    _validate_new_tenant_later_member_roles()
     settings = StartupTenantSettings()
 
     existing_tenant = TenantMetadataEntity.get_startup_tenant_metadata()
@@ -196,6 +197,7 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
         name=settings.NAME,
         description=settings.DESCRIPTION,
         access_rules=access_rules,
+        later_member_roles=UserSignupSettings().later_member_roles_for_new_tenant(AIHubSettings().CREATE_DEFAULT_ROLES),
     )
     logger.info(f"Successfully created startup tenant '{tenant.name}' (id={tenant.id})")
 
@@ -255,22 +257,37 @@ async def finalize_role_setup(redis: Redis) -> None:
 
 
 async def _validate_signup_roles() -> None:
+    """Checks that the roles the startup tenant hands out exist there."""
     settings = UserSignupSettings()
-    all_configured_roles = set(settings.regular_user_roles_list + settings.first_admin_user_roles_list)
-
     startup_tenant = TenantMetadataEntity.get_startup_tenant_metadata()
     tenant_id = str(startup_tenant.id) if startup_tenant else ""
+    stored = startup_tenant.later_member_roles if startup_tenant else None
+    all_configured_roles = set(settings.later_member_roles_for(stored) + settings.first_admin_user_roles_list)
 
     existing_roles = set(RoleEntity.filter_existing_roles(list(all_configured_roles), tenant_id))
     missing_roles = all_configured_roles - existing_roles
-
     if missing_roles:
+        later_source = (
+            "the roles the startup tenant stored for later members when it was created"
+            if stored is not None
+            else "AIHUB_USER_SIGNUP_REGULAR_USER_ROLES"
+        )
         raise RuntimeError(
             f"Configured signup roles do not exist in the startup tenant: {sorted(missing_roles)}. "
-            f"Check AIHUB_USER_SIGNUP_REGULAR_USER_ROLES and AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES settings."
+            f"Check AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES and {later_source}."
         )
-
     logger.info(f"All configured signup roles validated: {sorted(all_configured_roles)}")
+
+
+def _validate_new_tenant_later_member_roles() -> None:
+    """A new tenant holds only the seeded default roles, so the roles it stores for later members must be among them."""
+    seeded = {definition.name for definition in _DEFAULT_ROLE_DEFINITIONS}
+    stored = UserSignupSettings().later_member_roles_for_new_tenant(AIHubSettings().CREATE_DEFAULT_ROLES)
+    unseeded = sorted(set(stored or []) - seeded)
+    if unseeded:
+        raise RuntimeError(
+            f"AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES names roles new tenants are not seeded with: {unseeded}"
+        )
 
 
 _SUPERUSER_TOKEN_NAME = "superuser-static-token"
@@ -468,28 +485,6 @@ def add_knowledge_root_rule() -> None:
     migrated = KnowledgeRootRuleMigration.run()
     if migrated:
         logger.info(f"Added the knowledge root rule next to the knowledge wildcard in: {', '.join(migrated)}")
-
-
-_ROLES_NEW_IN_THIS_RELEASE = frozenset({"AIHubModelUser", "AIHubTenantUser"})
-
-
-# Transitional: AIHubModelUser (the signup default since #1708) and AIHubTenantUser joined the default roles, which
-# seeding adds only to the startup tenant on start and to tenants sysadmin-api provisions. Without this, members
-# joining any other tenant would be given a role that does not exist there and end up with none. While it exists, a
-# deleted copy of either role returns on the next start, so delete it and `NewDefaultRolesMigration` one release
-# after it ships. Replicas starting together may race on the unique (tenant, name) role index; the loser fails its
-# start and finds the role on the next one.
-def create_new_default_roles_in_every_tenant() -> None:
-    """Creates the default roles added in this release in every tenant that lacks them."""
-    if not AIHubSettings().CREATE_DEFAULT_ROLES:
-        logger.info("CREATE_DEFAULT_ROLES disabled; not creating the new default roles in existing tenants")
-        return
-    definitions = [
-        definition for definition in _DEFAULT_ROLE_DEFINITIONS if definition.name in _ROLES_NEW_IN_THIS_RELEASE
-    ]
-    created = NewDefaultRolesMigration.run(definitions)
-    if created:
-        logger.info(f"Created new default roles in: {'; '.join(created)}")
 
 
 # Transitional: deleting a role now removes its name from every user, but names left by deletions before that would

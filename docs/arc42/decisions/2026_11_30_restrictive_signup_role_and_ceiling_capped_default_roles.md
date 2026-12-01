@@ -1,4 +1,4 @@
-# A Restrictive Signup Role, and Default Roles Capped by the Tenant Ceiling
+# Narrower Signup Roles, and Default Roles Capped by the Tenant Ceiling
 
 ## Context
 
@@ -26,9 +26,15 @@ which leaves that member with no role at all, and that is never repaired.
 
 ## Decision Drivers
 
-- **Least privilege at signup.** A new user starts with chat and nothing else until an admin grants more.
-- **No change for existing users.** No stored role and no role assignment is rewritten.
-- **A per-deployment choice.** Operators who want the old behaviour keep it by setting one variable.
+- **Less than everything at signup.** A new user no longer receives `aihub.user.>`, and a deployment can choose a role
+  that allows chat and nothing else until an admin grants more.
+- **A usable workplace at signup.** A new member can work with the tenant's standard assistants and knowledge without
+  waiting for an admin.
+- **No change for existing tenants.** A member joining a tenant that exists today receives what they would have received
+  before the upgrade, and no stored role or role assignment is rewritten.
+- **A per-deployment choice.** `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` keeps existing tenants as they are. Operators who
+  want the old behaviour for new tenants too set `AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES` (`AIHubUser`, or
+  empty) by hand-editing their generated compose file; on k8s that is not possible yet.
 - **Works on every model roster.** GPU and CPU deployments serve different model names.
 - **No role edits when models change.** Adding or renaming a model must not require touching roles in every tenant.
 
@@ -36,7 +42,7 @@ which leaves that member with no role at all, and that is never repaired.
 
 ### Two new seeded roles
 
-- **`AIHubModelUser`** (the signup default, 14 rules): the service gates chat needs (`openai`, `i18n`, `token`, `file`,
+- **`AIHubModelUser`** (the stricter option, 14 rules): the service gates chat needs (`openai`, `i18n`, `token`, `file`,
   `myaccount`, `notification`, `suite`, `translation`, `event`, `agent`) and the model capabilities `text-generation`,
   `embedding`, `image-generation` and `reranker`. It holds no agent, knowledge, process, memory or parsing rule.
   `service.agent` is included so that an admin who grants one assistant instance on this role does not also have to add
@@ -45,13 +51,13 @@ which leaves that member with no role at all, and that is never repaired.
   Extraction or Universal assistants, which ask questions in the chat. For an assistant that uses memory, the admin adds
   `aihub.user.service.usermemory` and `aihub.user.memory.user` so users can see and manage those memories.
 - **No memory or parsing rules, on purpose.** Plain model chats never write or read platform memories, so memory pages
-  would stay empty, and the organization memory rules would let every new member edit, delete and delete-all the
-  tenant's organization memories. OpenWebUI sends uploaded files to the parsing endpoint with the platform's service
-  token, so uploads work without `aihub.user.service.parsing`; the rule would only open the direct endpoint.
-- **`AIHubTenantUser`** (assigned by admins): the service gates of every tenant-scoped controller except `user`, `role`
-  and `access`, the standard blueprints `LLMWrappingAgent`, `FewShotAgent` and `RAGAgent` as `agent.<Class>.>`, and
-  `model.>`, `knowledge.>`, `process.>` and the memory rules. Other assistant types stay hidden even where a sysadmin
-  added them to the tenant's ceiling.
+  would stay empty, and the organization memory rules would let every holder edit, delete and delete-all the tenant's
+  organization memories. OpenWebUI sends uploaded files to the parsing endpoint with the platform's service token, so
+  uploads work without `aihub.user.service.parsing`; the rule would only open the direct endpoint.
+- **`AIHubTenantUser`** (what later members of new tenants receive): the service gates of every tenant-scoped controller
+  except `user`, `role` and `access`, the standard blueprints `LLMWrappingAgent`, `FewShotAgent` and `RAGAgent` as
+  `agent.<Class>.>`, and `model.>`, `knowledge.>`, `process.>` and the memory rules. Other assistant types stay hidden
+  even where a sysadmin added them to the tenant's ceiling.
 
 `AIHubUser` and `AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES` (`AIHubAdmin,AIHubUser`) are unchanged.
 
@@ -62,19 +68,52 @@ instances: a capability the deployment does not serve grants nothing, and on a c
 `agent.RAGAgent.>` reaches only the RAG instances the tenant was granted when it created them (wider ceilings: see
 Trade-offs).
 
-### The default changes in code and in `.env`
+### New tenants give later members `AIHubTenantUser`; existing tenants keep `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`
 
-`UserSignupSettings.REGULAR_USER_ROLES`, `.env.dev` and `.env.prod` become `AIHubModelUser`. The compose template passes
-both `AIHUB_USER_SIGNUP_*` variables to `sysadmin-api` too: it authenticates through the same `KeycloakAuthHandler` and
-creates memberships for users whose first request reaches it, so without them it would hand out the code default
-whatever the deployment configured.
+The team chose the Standard role, `AIHubTenantUser`, for new tenants so that their new members get a usable workplace:
+the standard assistants, knowledge databases, processes and models the tenant's ceiling allows. Tenants that exist when
+a deployment upgrades keep handing out what they handed out before.
 
-### A one-release migration for existing tenants
+- **Stored on the tenant, once.** `TenantMetadataEntity.later_member_roles` is written only when a tenant is created:
+  the startup tenant on first boot, and sysadmin-api's configure and the create branch of provision. Its value comes
+  from `AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES` (`UserSignupSettings.NEW_TENANT_LATER_MEMBER_ROLES`, code
+  default `AIHubTenantUser`) through `UserSignupSettings.later_member_roles_for_new_tenant`. No API, DTO or update path
+  changes it afterwards; re-provisioning an existing tenant leaves it alone.
+- **Absent means "older tenant".** Every tenant created before this release has no such field. The field defaults to
+  `None`, not `ListField`'s `[]`, so a save of another field never writes it, and a stored empty list still counts as a
+  stored value.
+- **Not written while `CREATE_DEFAULT_ROLES` is off.** A new tenant then holds none of the default roles, and storing
+  their names would also override custom roles an operator created under the names in `REGULAR_USER_ROLES`. Such tenants
+  behave as before.
+- **Resolver order.** The first member of a tenant gets `FIRST_ADMIN_USER_ROLES`; a later member gets the tenant's
+  stored roles, or `REGULAR_USER_ROLES` when it stored none or has no metadata
+  (`UserSignupSettings.later_member_roles_for`, called from `KeycloakAuthHandler._resolve_roles_for_new_member`).
+- **`REGULAR_USER_ROLES` stays `AIHubUser`.** `AIHubModelUser` is the stricter option for instances that want chat-only
+  signups.
+- **Startup validation of both.** The API checks that the first-admin roles and the roles the startup tenant's later
+  members receive (stored, or `REGULAR_USER_ROLES`) exist in the startup tenant, and that
+  `NEW_TENANT_LATER_MEMBER_ROLES` names only seeded default roles, since a new tenant holds no others.
 
-`NewDefaultRolesMigration` runs on every API start, after the startup tenant is seeded and before the OpenWebUI
-provisioning. It creates `AIHubModelUser` and `AIHubTenantUser` in every tenant that lacks them, never edits a stored
-role, never touches a user's roles, and is skipped when `CREATE_DEFAULT_ROLES` is off. It is deleted one release after
-it ships.
+A Keycloak tenant group that existed before the upgrade without tenant metadata counts as new when a system
+administrator configures it or the LCDM Hub provisions it afterwards. Members who joined it while it was unconfigured
+keep the roles they received then.
+
+### `REGULAR_USER_ROLES` unchanged; the new setting in code only
+
+`UserSignupSettings.REGULAR_USER_ROLES`, `.env.dev` and `.env.prod` stay `AIHubUser`. `NEW_TENANT_LATER_MEMBER_ROLES`
+has its default in code only. A new key in `.env.prod` fails VM deploys (`validate_env`) until every vault has it, and a
+`${VAR}` in the compose template makes `.env.prod` require it (`make check-env`). Operators override it in the
+`environment:` of both `api` and `sysadmin-api` in their generated compose file.
+
+The compose template passes both `AIHUB_USER_SIGNUP_*` variables to `sysadmin-api` too: it authenticates through the
+same `KeycloakAuthHandler` and creates memberships for users whose first request reaches it, so without them it would
+hand out the code default whatever the deployment configured.
+
+### No data migration
+
+Existing tenants get `AIHubModelUser` and `AIHubTenantUser` only where seeding already runs or an admin creates them:
+the startup tenant (seeded on every start) and a tenant re-pushed through `POST /admin/tenants/provision`, which
+re-seeds.
 
 ## Considered Alternatives
 
@@ -102,25 +141,62 @@ not see or configure.
 
 Every multi-tenant deployment would fail to start on upgrade until each tenant held the new role.
 
+### Rejected: changing the deployment-wide default with a migration that creates the roles in every tenant
+
+What every existing tenant hands out would change on upgrade, and while the migration existed, roles an admin deleted
+would come back on every start.
+
+### Rejected: deciding by `created_at`
+
+A hidden cutoff in code, not adjustable per tenant, and wrong for restored or re-pushed tenants.
+
+### Rejected: exposing the new setting in `.env.prod` and compose now
+
+Every VM's `validate_env` would fail until all vaults carry the key. Making it configurable through `.env.prod`, the
+vaults, the compose template and the Helm chart is a follow-up that needs one coordinated release.
+
 ## Consequences
 
 ### Positive
 
-- New users chat with the tenant's models and see no assistants, knowledge databases or processes (AC 1, 2). The first
-  member is still admin (AC 4), `AIHubUser` stays assignable (AC 3), no existing assignment changes (AC 5), and the
-  signup role is one variable per deployment (AC 6).
+- New members of new tenants get the standard assistants, knowledge databases, processes and models the tenant's ceiling
+  allows, and no other assistant types. Fresh installations and every new tenant give a usable workplace.
+- AC 5 holds for tenants, not only for users: an existing tenant hands out the same role after the upgrade as before.
+- Where `AIHubModelUser` is configured, members get what #1708 asked for: chat with the tenant's models and no
+  assistants, knowledge databases or processes (AC 1, 2). That is `REGULAR_USER_ROLES` for existing tenants and
+  `NEW_TENANT_LATER_MEMBER_ROLES` for new ones. The first member is still admin (AC 4), `AIHubUser` stays assignable (AC
+  3), and the signup roles are set per deployment (AC 6).
 - No role maintenance when models are added, renamed or removed.
 - OpenWebUI groups follow automatically: every stored role gets its `aihub:{tenant}:{role}` group with the model and
   assistant rows its rules reach.
 
 ### Trade-offs
 
-- k8s and VM deployments set `AIHubUser` explicitly, so they keep it until an operator opts in. The k8s sysadmin-api
-  ConfigMap must pass both signup variables before or with the chart's core version bump.
-- While the migration exists, a deleted `AIHubModelUser` or `AIHubTenantUser` returns on the next start in every tenant.
-- Bot users on the new default reach models but are refused assistants until an admin grants them.
-- Exposures reachable through `service.event` that `AIHubUser` already had remain for the new default; the direct
-  parsing endpoint is closed to it.
+- `REGULAR_USER_ROLES` no longer decides the role in tenants created from now on, including the startup tenant of a
+  fresh installation. An upgraded deployment that customised it keeps its value for the tenants it already has; new
+  tenants give `AIHubTenantUser` unless the new variable is set (compose: by hand on both services; k8s: not
+  configurable until the follow-up).
+- The stored value is not visible in sysadmin-web and cannot be changed through the API; changing it for one tenant
+  takes a database edit.
+- A deleted `AIHubTenantUser` in a new tenant other than the startup tenant leaves its later members with no role, as
+  any missing signup role does today. The startup tenant gets it back on the next start while `CREATE_DEFAULT_ROLES` is
+  on; with it off, the startup check fails and names the stored roles.
+- On a startup tenant that stored its roles, a typo in `REGULAR_USER_ROLES` is no longer caught at startup.
+- Switching `REGULAR_USER_ROLES` to one of the new roles on an upgraded multi-tenant deployment requires that role in
+  every older tenant.
+- k8s: the chart passes `REGULAR_USER_ROLES` (`AIHubUser`) and not the new variable, so existing tenants keep
+  `AIHubUser` and new tenants get `AIHubTenantUser`. The code default of `REGULAR_USER_ROLES` is `AIHubUser` again, so a
+  sysadmin-api ConfigMap without the signup variables only matters for a deployment that customised them; passing both
+  there (aihub-k8s#119) is still recommended for parity with the api ConfigMap.
+- Tenants pushed in by the LCDM Hub are new tenants too: their later members get `AIHubTenantUser` instead of
+  `AIHubUser`.
+- New members of new tenants see knowledge databases and the standard assistants by default; AC 1 and 2 of #1708 need an
+  operator to choose `AIHubModelUser`.
+- `AIHubTenantUser` holds the organization memory rules, so every later member of a new tenant can edit and delete the
+  tenant's organization memories.
+- Bot users on `AIHubModelUser` reach models but are refused assistants until an admin grants them.
+- Exposures reachable through `service.event` that `AIHubUser` already had remain for both new roles; the direct parsing
+  endpoint is closed to `AIHubModelUser` only.
 - The Admin UI offers Knowledge Base only to knowledge admins, as it has offered AI Assistants only to assistant admins
   since #1873. `AIHubTenantUser`, `AIHubKnowledgeUser` and `AIHubUser` use knowledge in the chat and through assistants
   and no longer browse it in the Admin UI.
@@ -132,8 +208,8 @@ Every multi-tenant deployment would fail to start on upgrade until each tenant h
   the deployment, as `AIHubUser` already does today. Only a ceiling that names the tenant's own resources confines the
   role.
 - A tenant that already holds a custom role under one of the new names keeps it, and new members receive that role.
-- `AIHUB_CREATE_DEFAULT_ROLES=False` together with the new default stops the API at startup, because `AIHubModelUser`
-  does not exist in the startup tenant.
+- `AIHUB_CREATE_DEFAULT_ROLES=False` on a fresh installation stops the API at startup while the signup variables name
+  default roles, because `AIHubUser` and `AIHubAdmin` do not exist in the startup tenant, as before.
 
 ### Related Decisions
 
@@ -144,5 +220,5 @@ Every multi-tenant deployment would fail to start on upgrade until each tenant h
   `AIHubTenantUser` reaches.
 - `2026_06_16_runtime_derived_access_capability_catalog`: the service gates the roles hold are the ones the catalog
   derives from each controller.
-- `2026_11_03_bot_users_identified_only_by_their_channel`: bots check model and agent access per user, so the new
-  default limits bot users too.
+- `2026_11_03_bot_users_identified_only_by_their_channel`: bots check model and agent access per user, so the signup
+  role limits bot users too.

@@ -92,14 +92,15 @@ deploy touches it. Do these steps in this order, **before the writer's first API
    | `aihub.admin.knowledge.<db>.<namespace>` | `initiate` and `validate` require admin rights on the namespace. Use `<db>.>` for all namespaces. |
 
    Do not use `AIHubKnowledgeAdmin` for this. It can also create and delete databases. `AIHubUser` (`aihub.user.>`),
-   `AIHubTenantUser` and the signup role `AIHubModelUser` are not enough either, because none holds an admin rule.
+   `AIHubTenantUser` and `AIHubModelUser` are not enough either, because none holds an admin rule.
 
    The writer only needs more if it creates the database itself. That also takes `aihub.admin.knowledge` and access to
    the embedding model (`aihub.user.model.embedding.*`), so it is simpler to have an admin create the database.
 
 2. **Assign the upload role** to the client's service-account user (`service-account-<client id>`) in that tenant, in
    the tenant's user administration. If the user has no roles in the tenant when it first calls, the API gives it the
-   signup roles (`AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`), or the admin roles
+   roles its tenant gives later members: those the tenant stored when it was created (by default `AIHubTenantUser`) if
+   it was created since this release, otherwise `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`; or the admin roles
    (`AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES`) if it is the tenant's first member. Assigning the role first prevents
    both.
 

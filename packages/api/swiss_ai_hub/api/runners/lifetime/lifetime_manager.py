@@ -46,7 +46,6 @@ from swiss_ai_hub.api.runners.lifetime.initialize_db import (
     adopt_legacy_organization_memories,
     carry_over_bucket_model_columns,
     carry_over_pre_pair_knowledge_collections,
-    create_new_default_roles_in_every_tenant,
     encrypt_plaintext_agent_secrets,
     finalize_role_setup,
     initialize_knowledge_buckets,
@@ -301,8 +300,6 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         await initialize_startup_tenant()
         add_process_root_rule()
         add_knowledge_root_rule()
-        # Before the OpenWebUI provisioning below, so every tenant's new default roles get their groups on this start.
-        create_new_default_roles_in_every_tenant()
         await finalize_role_setup(redis)
         await initialize_knowledge_buckets()
         await carry_over_bucket_model_columns()

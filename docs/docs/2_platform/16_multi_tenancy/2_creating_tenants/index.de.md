@@ -1,6 +1,6 @@
 ---
 title: Einrichten von Mandanten
-source_sha: 59c2af028acd83fca30c5490d957e11562068fc795b09ad5fe56ac11623e2891
+source_sha: d549a67948d2cb982553d91be624c1ac5b1bfaabe76408e531be0374e5d951e6
 ---
 
 # Einrichten von Mandanten
@@ -161,8 +161,9 @@ konfigurieren** hängt Metadaten an Ihre Keycloak-Gruppe an:
 ![Der Dialog „Mandanten konfigurieren“ mit der nicht konfigurierten Keycloak-Gruppe im Dropdown „Keycloak Mandanten-ID“](../../../../media/platform/creating_tenants/04_configure_tenant_dialog.png)
 
 Klicken Sie auf **Speichern**. Die Plattform initialisiert die Standardrollen des Mandanten, fügt den initialisierten
-Superuser (`SUPERUSER_EMAIL`) der Keycloak-Gruppe des Mandanten hinzu und schreibt die Metadaten. Der Mandant wird
-sofort **Aktiv** und ist für seine Mitglieder auswählbar.
+Superuser (`SUPERUSER_EMAIL`) der Keycloak-Gruppe des Mandanten hinzu und schreibt die Metadaten, die festhalten, welche
+Rollen spätere Mitglieder erhalten (`AIHubTenantUser`). Der Mandant wird sofort **Aktiv** und ist für seine Mitglieder
+auswählbar.
 
 ![Der neu erstellte Mandant wird in der Mandantenliste als „Aktiv“ angezeigt](../../../../media/platform/creating_tenants/05_tenant_active.png)
 
@@ -243,19 +244,22 @@ Benutzer können zu mehreren Mandanten gehören. Jemand könnte sein:
 ## Startverhalten des Mandanten
 
 Wenn sich jemand zum ersten Mal anmeldet, tritt er automatisch dem Startup-Mandanten (dem, den die Plattform beim ersten
-Start initialisiert hat – siehe `AIHUB_STARTUP_TENANT_*`) mit den Registrierungsrollen bei (standardmäßig
-`AIHubModelUser`: nur Chat mit den Modellen des Mandanten). Konfigurieren Sie die Rollen mit Umgebungsvariablen:
+Start initialisiert hat – siehe `AIHUB_STARTUP_TENANT_*`) mit den Registrierungsrollen bei. Auf Installationen, die ab
+diesem Release eingerichtet werden, gibt der Startup-Mandant späteren Mitgliedern `AIHubTenantUser` (die
+Standard-Assistenten, Wissensdatenbanken, Prozesse und Modelle des Mandanten); auf älteren Installationen gibt er ihnen
+`AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`. Konfigurieren Sie die Rollen mit Umgebungsvariablen:
 
 ```bash
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
-AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubModelUser'
+AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubUser'
 ```
 
 Das erste Mitglied jedes Mandanten erhält die Admin-Rollen, damit jemand den Mandanten sofort administrieren kann.
-Spätere Mitglieder erhalten die regulären Rollen. Das erste Mitglied ist, wer sich zuerst beim Mandanten anmeldet, auch
-der Superuser: Dass er beim Erstellen der Gruppe des Mandanten hinzugefügt wird, zählt nicht. Meldet sich der Superuser
-oder die falsche Person zuerst an, weist ein Systemadministrator der vorgesehenen Person auf der Registerkarte
-**Benutzer** des Mandanten die Rolle `AIHubAdmin` zu. Siehe
+Spätere Mitglieder erhalten die Rollen, die der Mandant bei seiner Erstellung gespeichert hat (`AIHubTenantUser`), in
+einem Mandanten, der vor diesem Release erstellt wurde, dagegen die regulären Rollen. Das erste Mitglied ist, wer sich
+zuerst beim Mandanten anmeldet, auch der Superuser: Dass er beim Erstellen der Gruppe des Mandanten hinzugefügt wird,
+zählt nicht. Meldet sich der Superuser oder die falsche Person zuerst an, weist ein Systemadministrator der vorgesehenen
+Person auf der Registerkarte **Benutzer** des Mandanten die Rolle `AIHubAdmin` zu. Siehe
 [Standardrollen und Rollenzuweisung für neue Benutzer](/2_platform/11_access_management/3_default_roles/) (Englisch).
 
 Diese automatische Zuweisung erfolgt nur einmal pro Benutzer. Danach fügen Sie sie bei Bedarf explizit zu anderen

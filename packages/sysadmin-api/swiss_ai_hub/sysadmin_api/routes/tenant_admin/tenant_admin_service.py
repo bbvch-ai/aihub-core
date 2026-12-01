@@ -3,6 +3,7 @@ from keycloak import KeycloakGetError
 from swiss_ai_hub.api.runners.lifetime.initialize_db import initialize_default_roles_for_tenant
 from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
+from swiss_ai_hub.core.infrastructure import AIHubSettings, UserSignupSettings
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 
@@ -19,9 +20,9 @@ class TenantAdminService:
 
     Tenants live in two places: Keycloak (group under ``/tenants/``) owns existence
     and user membership; MongoDB ``TenantMetadataEntity`` owns display metadata
-    (name, description, access rules, chat disclaimer). A tenant is only accessible to end users
-    when it exists in both. Sysadmins can see orphaned metadata (MongoDB only)
-    and delete it, but cannot edit it.
+    (name, description, access rules, chat disclaimer, roles for later members). A tenant
+    is only accessible to end users when it exists in both. Sysadmins can see orphaned
+    metadata (MongoDB only) and delete it, but cannot edit it.
     """
 
     @staticmethod
@@ -109,6 +110,9 @@ class TenantAdminService:
             description=data.description,
             access_rules=[AccessChecker.normalize_model_access_rule(rule) for rule in data.access_rules or []],
             lcdm_tenant_id=data.lcdm_tenant_id,
+            later_member_roles=UserSignupSettings().later_member_roles_for_new_tenant(
+                AIHubSettings().CREATE_DEFAULT_ROLES
+            ),
         )
         return TenantResponse.from_entity(entity, state=TenantState.ACTIVE)
 
@@ -162,6 +166,9 @@ class TenantAdminService:
                 description=data.description,
                 access_rules=normalized_rules,
                 lcdm_tenant_id=data.lcdm_tenant_id,
+                later_member_roles=UserSignupSettings().later_member_roles_for_new_tenant(
+                    AIHubSettings().CREATE_DEFAULT_ROLES
+                ),
             )
         return TenantResponse.from_entity(entity, state=TenantState.ACTIVE)
 
@@ -234,6 +241,7 @@ class TenantAdminService:
             "access_rules": list(tenant.access_rules),
             "chat_disclaimer": tenant.chat_disclaimer.to_locale_string() if tenant.chat_disclaimer else None,
             "lcdm_tenant_id": tenant.lcdm_tenant_id,
+            "later_member_roles": list(tenant.later_member_roles) if tenant.later_member_roles is not None else None,
         }
 
         if not TenantMetadataEntity.delete_tenant_metadata(tenant_id):

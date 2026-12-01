@@ -1,6 +1,6 @@
 ---
 title: Technische Referenz - Zugriffssteuerung
-source_sha: 79526f0339e2a850fddd6b2ea46081d4068205e949dd36422655791d8d7f4e78
+source_sha: 5b41ad5a2dac011cfad52bd8ccb66f2bf27fd0512d2cbba387e6797f90eef3f1
 ---
 
 # Technische Referenz: Zugriffssteuerung
@@ -164,9 +164,10 @@ AIHUB_STARTUP_TENANT_NAME="Swiss AI Hub"
 AIHUB_STARTUP_TENANT_ACCESS_RULES=""
 AIHUB_TENANT_DEFAULT_ACCESS_EXCLUDED_MODELS="text-generation/Apertus-70B-Instruct-2509"
 
-# Rollen für das erste Mitglied eines Mandanten und für jedes spätere Mitglied
+# Rollen für das erste Mitglied eines Mandanten und für spätere Mitglieder von Mandanten, die vor diesem Release erstellt wurden
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
-AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubModelUser'
+# Spätere Mitglieder von Mandanten, die ab jetzt erstellt werden, erhalten AIHubTenantUser (siehe Standardrollen)
+AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubUser'
 ```
 
 Die Standardrollen und die Registrierungseinstellungen sind unter

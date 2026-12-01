@@ -1,6 +1,6 @@
 ---
 title: Umgebungsvariablen
-source_sha: 2f1a356f89fecc21ea0dd926267ba981c559334fe1e2c63603ec7c1b553da9fd
+source_sha: 87282c48be8f7c0bf23e2e714c6b787077e6bdc0d25780a4a4711b4af50ca224
 description: Referenz aller Umgebungsvariablen, die vom Swiss AI Hub Deployment verwendet werden
 ---
 
@@ -38,7 +38,7 @@ Diese Variablen werden als `${VAR}` (ohne einen `${VAR:-default}` Fallback) irge
 | `AIHUB_STARTUP_TENANT_ID` | `StartupTenantSettings.ID` | `api`, `keycloak` | Eindeutiger Bezeichner für den Startup-Mandanten. Wird auch als Keycloak-Gruppenname verwendet. |
 | `AIHUB_STARTUP_TENANT_NAME` | `StartupTenantSettings.NAME` | `api` | Anzeigename des Startup-Mandanten. |
 | `AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES` | `UserSignupSettings.FIRST_ADMIN_USER_ROLES` | `api`, `sysadmin-api` | Kommagetrennte Liste der Rollen, die dem allerersten Benutzer zugewiesen werden. Dieser Benutzer ist typischerweise der anfängliche Plattformadministrator. |
-| `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` | `UserSignupSettings.REGULAR_USER_ROLES` | `api`, `sysadmin-api` | Kommagetrennte Liste der Rollen, die jedem späteren Mitglied eines Mandanten (nicht seinem ersten Mitglied) zugewiesen werden. Die Standardrolle erlaubt vor allem den Chat mit den Modellen des Mandanten; siehe die Seite zu den Standardrollen. Administratoren gewähren mehr. |
+| `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` | `UserSignupSettings.REGULAR_USER_ROLES` | `api`, `sysadmin-api` | Kommagetrennte Liste der Rollen, die jedem späteren Mitglied (nicht dem ersten) eines Mandanten zugewiesen werden, der keine eigenen Rollen für spätere Mitglieder speichert: jedem Mandanten, der erstellt wurde, bevor es AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES gab oder während die Standardrollen ausgeschaltet waren oder diese Variable leer war, und jedem Mandanten ohne Metadaten. Siehe die Seite zu den Standardrollen. |
 | `AIHUB_VERSION` | `AIHubSettings.VERSION` | `api`, `bot`, `default_rag_pipeline`, `document_ingestion_pipeline`, `email_classification_agent`, `expert_asking_agent`, `expert_rag_agent`, `few_shot_agent`, `imap_agent`, `llm_wrapping_agent`, `memory_writer_agent`, `namespace_selection_agent`, `rag_agent`, `retrieval_agent`, `shared_rag_pipeline`, `sysadmin-api` | Version der App |
 | `AUTH_OPEN_WEBUI_SIGNING_SECRET` | `AuthSettings.OPEN_WEBUI_SIGNING_SECRET` | `api`, `open-webui`, `sysadmin-api` | OpenWebUI Signing Secret |
 | `BACKUP_MINIMUM_KEEP` | `BackupSettings.MINIMUM_KEEP` | `backup-code` | |
@@ -213,6 +213,7 @@ Diese Variablen haben sinnvolle Standardwerte (oder werden Containern von Docker
 | `AIHUB_INTERNAL_API_BASE_URL` | `AIHubSettings.INTERNAL_API_BASE_URL` | `'http://api:8000'` | `sysadmin-api` | Interne Basis-URL der Hauptplattform-API (ohne Pfad), verwendet für Server-zu-Server-Aufrufe, wie z. B. die Proxy-Funktion der SysAdmin-Ebene für den Zugriffs-Fähigkeitskatalog. Vorhersehbar pro Deployment: der Docker-Service-Name in Compose, localhost in der lokalen Entwicklung. |
 | `AIHUB_MONGO_MAIN_DB_NAME` | `AIHubSettings.MONGO_MAIN_DB_NAME` | `'aihub'` | | Name der MongoDB-Datenbank, die zum Speichern von Daten verwendet wird |
 | `AIHUB_OPENAI_API_BASE_URL` | `AIHubSettings.OPENAI_API_BASE_URL` | `'http://api:8000/api/v1/active/openai'` | `api` | Basis-URL des OpenAI-kompatiblen Endpunkts von AI-Hub, verwendet für die Langfuse LLM-Verbindung |
+| `AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES` | `UserSignupSettings.NEW_TENANT_LATER_MEMBER_ROLES` | `'AIHubTenantUser'` |  | Kommagetrennte Liste der Rollen, die ein Mandant bei seiner Erstellung für seine späteren Mitglieder (nicht das erste) speichert. Wird nur bei der Erstellung gelesen und nur, solange AIHUB_CREATE_DEFAULT_ROLES eingeschaltet ist; eine Änderung lässt bestehende Mandanten unverändert. Leer lässt neue Mandanten bei AIHUB_USER_SIGNUP_REGULAR_USER_ROLES. |
 | `AUTH_ENABLE_API_ACCESS` | `AuthSettings.ENABLE_API_ACCESS` | `Wahr` | `api`, `sysadmin-api` | API-Zugriff aktivieren |
 | `AZURE_DOCUMENT_INTELLIGENCE_API_VERSION` | `AzureDocumentIntelligenceSettings.API_VERSION` | `'2024-11-30'` | | |
 | `AZURE_DOCUMENT_INTELLIGENCE_EXTENSIONS` | `AzureDocumentIntelligenceSettings.EXTENSIONS` | `['pdf', 'docx', 'xlsx', 'pptx', 'html']` | | Unterstützte Dateierweiterungen für die Dokumentenverarbeitung |
