@@ -170,6 +170,66 @@ docker compose exec seaweedfs-master sh -c 'echo volume.growth.resume | weed she
 
 Snapshot all `seaweedfs-*` volumes and etcd together before upgrading SeaweedFS, and restore them together.
 
+### LiteLLM spend log retention
+
+LiteLLM's spend log keeps no prompt or response text by default, and deletes its per-request rows after a number of days
+each deployment sets. Add both keys to your `.env` before `docker compose up -d`:
+
+- `LITELLM_STORE_PROMPTS_IN_SPEND_LOGS='false'`. Set `true` only if your data processing agreement covers storing the
+  text of prompts and answers.
+- `LITELLM_SPEND_LOG_RETENTION_DAYS='90'`, in whole days and without a unit. Choose the number your data processing
+  agreement names. Deployments that need the per-request rows for longer must set it before upgrading.
+
+A wrong retention value does not stop LiteLLM from starting. An empty value or one that is not a number turns the
+cleanup off, and LiteLLM only logs a warning when the job runs. LiteLLM reads only the leading number and unit, so a
+unit changes the meaning: `90d` is still 90 days, but `90h` keeps 90 hours. After the first night, check that the value
+was accepted; no output means it was:
+
+```bash
+docker compose logs litellm 2>&1 | grep "Invalid maximum_spend_logs_retention_period"
+```
+
+The job runs every night at 02:00 (UTC unless the container sets `TZ`) and deletes every row older than the retention.
+Before this release the cleanup almost never ran, because it counted 30 days from each LiteLLM restart, so the first
+nights clear a backlog, at most about 500,000 rows per night. A night the job could not finish logs a warning
+`Spend log cleanup run finished: outcome=budget_exhausted` (or `outcome=batch_cap_reached`), and the next night
+continues. A night LiteLLM is not running at 02:00 is skipped, and the next run deletes everything that expired
+meanwhile. To estimate how many nights the backlog takes:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm -tA' <<'SQL'
+select count(*) as rows_to_delete, ceil(count(*) / 500000.0) as nights
+from "LiteLLM_SpendLogs" where "startTime" < now() - interval '90 days';
+SQL
+```
+
+Deleted rows also leave the **Logs** page of the LiteLLM UI, which then shows only the days within the retention. The
+usage views and cost reports read LiteLLM's daily totals, which the job never deletes.
+
+With `LITELLM_LOG=INFO` set on the `litellm` service, LiteLLM also logs
+`Spend log cleanup scheduled with cron: 0 2 * * *` at startup and `Spend log cleanup run finished: outcome=completed`
+once a night's run deleted everything that had expired. Without it, only the warnings above appear.
+
+Rows written before the upgrade keep their prompts and answers until they are older than the retention, and backups hold
+copies for `BACKUP_RETENTION_DAYS`. To empty them sooner, run this batch until it reports `UPDATE 0`; it keeps every row
+and its cost, and removes only the text:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm' <<'SQL'
+with batch as (
+  select request_id from "LiteLLM_SpendLogs"
+  where proxy_server_request <> '{}'::jsonb or response <> '{}'::jsonb or messages <> '{}'::jsonb
+  limit 10000
+)
+update "LiteLLM_SpendLogs" s
+set proxy_server_request = '{}', response = '{}', messages = '{}'
+from batch where s.request_id = batch.request_id;
+SQL
+```
+
+Then run `VACUUM "LiteLLM_SpendLogs";` the same way. Postgres reuses the space of deleted and emptied rows but does not
+return it to the disk.
+
 ### OpenWebUI 0.12.5
 
 The release that moves OpenWebUI from 0.11.4 to 0.12.5 changes OpenWebUI's database on first start. An older OpenWebUI

@@ -1,6 +1,6 @@
 ---
 title: Kostenkontrolle
-source_sha: c414a365e36714dcd6efe19a491b149e55021963ef457522933ef896893947cf
+source_sha: f20d865c274ac10c869b20c0cac37ceccf73eb5d6feafcfc79f7d658f18e0f49
 ---
 
 # Kostenkontrolle
@@ -81,7 +81,8 @@ LiteLLM-Konfiguration ihres Charts, nach denselben Regeln.
 
 ### Wie jeder Aufruf bepreist wird
 
-LiteLLM bucht die Kosten jedes Aufrufs in seinem Spend Log, auf Basis der Usage, die der Provider zurückgibt:
+LiteLLM bucht die Kosten jedes Aufrufs in seinem Spend Log und seinen Tagessummen, auf Basis der Usage, die der Provider
+zurückgibt:
 
 | Aufruf                       | Gebuchte Kosten                                                                                           |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -103,17 +104,21 @@ erneut in den Token-Summen erscheinen. Ein Aufruf eines Modells, der fehlschläg
 
 ### Drei Beträge für dieselben Aufrufe
 
-| Betrag            | Wo er angezeigt wird                          | Tokens gezählt aus                                                                                                                         |
-| ----------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| LiteLLM Spend Log | Usage- und Customer-Usage-Ansicht von LiteLLM | Der Usage, die der Provider zurückgibt                                                                                                     |
-| Hub-Kostenevents  | Kosten pro Konversation, Admin UI             | Der Usage, die der Provider zurückgibt, oder einem lokalen Tokenizer, wenn keine vorhanden ist; bei Embeddings immer dem lokalen Tokenizer |
-| Langfuse          | Traces                                        | Der Usage im Trace, bepreist über Modelldefinitionen, die aus den Preisen von LiteLLM erstellt wurden                                      |
+| Betrag              | Wo er angezeigt wird                          | Tokens gezählt aus                                                                                                                         |
+| ------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| LiteLLM-Tagessummen | Usage- und Customer-Usage-Ansicht von LiteLLM | Der Usage, die der Provider zurückgibt                                                                                                     |
+| Hub-Kostenevents    | Kosten pro Konversation, Admin UI             | Der Usage, die der Provider zurückgibt, oder einem lokalen Tokenizer, wenn keine vorhanden ist; bei Embeddings immer dem lokalen Tokenizer |
+| Langfuse            | Traces                                        | Der Usage im Trace, bepreist über Modelldefinitionen, die aus den Preisen von LiteLLM erstellt wurden                                      |
 
-Der LiteLLM Spend Log ist der Betrag, der mit Rechnungen verglichen werden sollte: Er umfasst jeden Aufruf über den
-Proxy. Hub-Kostenevents umfassen nur Agent-Runs. Langfuse speichert die Kosten jeder Generation, wenn es sie erfasst:
-Findet die Hub API beim Start einen in LiteLLM geänderten Preis, ersetzt sie die Definition dieses Modells in Langfuse,
-und bereits erfasste Generationen behalten ihre Kosten. Modelle, die pro Sekunde Audio bepreist werden, etwa
-Transkription, werden in Langfuse nicht bepreist.
+Die Beträge von LiteLLM sind diejenigen, die mit Rechnungen verglichen werden sollten: Sie umfassen jeden Aufruf über
+den Proxy. Seine Nutzungsansichten und die Endpunkte `/…/daily/activity` lesen seine Tagessummen, die unbegrenzt
+aufbewahrt werden. Der Spend Log dahinter hält eine Zeile pro Aufruf, standardmässig ohne den Text von Prompt und
+Antwort, und nur während `LITELLM_SPEND_LOG_RETENTION_DAYS` (standardmässig 90 Tage, siehe
+[Datenaufbewahrungsrichtlinien](../21_compliance/1_data_retention/)): Gleichen Sie eine Rechnung innerhalb dieses
+Zeitraums Aufruf für Aufruf ab, danach anhand der Tagessummen. Hub-Kostenevents umfassen nur Agent-Runs. Langfuse
+speichert die Kosten jeder Generation, wenn es sie erfasst: Findet die Hub API beim Start einen in LiteLLM geänderten
+Preis, ersetzt sie die Definition dieses Modells in Langfuse, und bereits erfasste Generationen behalten ihre Kosten.
+Modelle, die pro Sekunde Audio bepreist werden, etwa Transkription, werden in Langfuse nicht bepreist.
 
 ### Preise der Docker-Compose-Deployments
 
@@ -123,6 +128,8 @@ Am 2026-11-17 mit den Preislisten der Provider abgeglichen. Preise pro Million T
 | ----------------------------------------------- | ---------------- | ------------------ | ------- | ---------------------------------------------------------------------------------- |
 | `text-generation/gemma-4-31B-it`                | Infomaniak       | 0.20               | 0.40    | Preisseite von Infomaniak; stimmt überein                                          |
 | `text-generation/gemma-4-31B-it` (stoney)       | stoney           | 0.25               | 1.00    | Aus dem Nutzungsbericht von stoney ermittelt, der keine öffentliche Preisliste hat |
+| `text-generation/GLM-5.3-Flash`                 | stoney           | 0.30               | 1.50    | Aus dem Nutzungsbericht von stoney vom 2026-11-27 ermittelt                        |
+| `text-generation/DeepSeek-V4.1-Flash`           | stoney           | 0.47               | 1.95    | Aus dem Nutzungsbericht von stoney vom 2026-11-27 ermittelt                        |
 | `text-generation/GLM-5.3-Flash`                 | stoney           | 0.30               | 1.50    | Am 2026-11-27 aus dem Nutzungsbericht von stoney ermittelt                         |
 | `text-generation/DeepSeek-V4.1-Flash`           | stoney           | 0.47               | 1.95    | Am 2026-11-27 aus dem Nutzungsbericht von stoney ermittelt                         |
 | `text-generation/Ministral-3-14B-Instruct-2512` | Infomaniak       | 0.30               | 0.40    | Preisseite von Infomaniak; stimmt überein                                          |
@@ -264,8 +271,9 @@ API-Replikate hinweg:
   deaktivierten Benutzers gesperrt. Wird der Benutzer wieder aktiviert, entsperrt der Hub die Schlüssel, die er gesperrt
   hat. Ein von Hand gesperrter Schlüssel bleibt gesperrt.
 - **Entfernte Benutzer.** Ein Benutzer, den Keycloak nicht mehr kennt, wird mitsamt seinen Schlüsseln aus LiteLLM
-  gelöscht. Seine Ausgaben bleiben in den Spend-Logs und Nutzungsansichten von LiteLLM erhalten. Vor dem Löschen fragt
-  der Hub Keycloak erneut nach diesem Benutzer, damit ein Ausfall oder eine unvollständige Liste niemanden löscht.
+  gelöscht. Seine Ausgaben bleiben in den Nutzungsansichten von LiteLLM erhalten, und in seinem Spend Log, bis diese
+  Zeilen ablaufen. Vor dem Löschen fragt der Hub Keycloak erneut nach diesem Benutzer, damit ein Ausfall oder eine
+  unvollständige Liste niemanden löscht.
 - **Benutzer, die der Hub nicht angelegt hat.** LiteLLM-Benutzer mit einer anderen Rolle als `internal_user_viewer`,
   etwa von Hand in der LiteLLM-Oberfläche angelegte, werden nie geändert. Kennt Keycloak sie nicht, erscheinen sie als
   Warnung im API-Log, damit ein Operator sie entfernen kann.

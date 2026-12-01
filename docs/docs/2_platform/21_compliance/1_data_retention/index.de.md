@@ -1,6 +1,6 @@
 ---
 title: Datenaufbewahrungsrichtlinien
-source_sha: 3bb00e650b15931284d766a3ca3282471e0816d5f60f3d645bbf6991d46b048d
+source_sha: cb3596b90aeb64ca38a2c42c2dd74c709ae4b468fd3ff749dccd96aab3110acf
 ---
 
 ## Strategie zur Datenaufbewahrung
@@ -34,3 +34,19 @@ temporäre Framework-Ereignisse; konfigurierbar pro Deployment über die Umgebun
 diesem Subsystem **niemals** bereinigt – sie bleiben für die Lebensdauer des Deployments verfügbar, es sei denn, sie
 werden explizit gelöscht. Weitere Details finden Sie unter
 [Backup und Wiederherstellung](../../3_deployment_guide/4_backup_and_recovery/#kontinuierliche-postgres-wartung).
+
+**Spend-Logs des LLM-Gateways (LiteLLM)**: LiteLLM schreibt für jeden Aufruf über das Gateway eine Zeile in seinen Spend
+Log: seine Kosten, die Tokens, das Modell, die Benutzer- und Tenant-IDs, Request-Tags, die IP-Adresse des Clients,
+Zeitangaben und Status. Der Text von Prompts und Antworten wird nur gespeichert, wo
+`LITELLM_STORE_PROMPTS_IN_SPEND_LOGS=true` gesetzt ist; standardmässig ist dies ausgeschaltet. Ein Job in LiteLLM löscht
+jede Nacht um 02:00 Uhr (UTC, sofern der Container nicht `TZ` setzt) die Zeilen, die älter als
+`LITELLM_SPEND_LOG_RETENTION_DAYS` sind (standardmässig 90 Tage). Eine Nacht, in der LiteLLM zu dieser Zeit nicht läuft,
+wird übersprungen, und der nächste Lauf löscht alles, was in der Zwischenzeit abgelaufen ist. `0` löscht bei jedem Lauf
+jede Zeile, und kein Wert bewahrt Zeilen für immer auf; setzen Sie stattdessen eine grosse Zahl. Die täglichen
+Nutzungssummen von LiteLLM, die seine Nutzungsansichten und die Kostenberichte lesen, enthalten keinen Prompt-Text und
+werden unbegrenzt aufbewahrt. Zeilen, die vor dem Upgrade auf diese Einstellungen geschrieben wurden, behalten ihren
+Text, bis sie ablaufen, und Backups halten Kopien während `BACKUP_RETENTION_DAYS`. Langfuse-Traces bewahren Prompts
+separat auf (siehe [Low-Level-Traces](../../12_auditing/2_low_level_traces/)). Die LiteLLM-eigene Variable
+`STORE_PROMPTS_IN_SPEND_LOGS` muss ungesetzt bleiben: Sie schaltet das Speichern von Prompts ein, unabhängig davon, was
+`LITELLM_STORE_PROMPTS_IN_SPEND_LOGS` sagt. Die Schritte für das Upgrade finden Sie unter
+[Updates und Wartung](../../3_deployment_guide/6_updates_and_maintenance/#aufbewahrung-des-litellm-spend-logs).
