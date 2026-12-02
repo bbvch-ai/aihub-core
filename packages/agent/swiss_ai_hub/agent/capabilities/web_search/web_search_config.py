@@ -65,8 +65,8 @@ class WebSearchConfig(Form):
     max_page_characters: Annotated[
         int | InputNumber,
         Field(
-            description="Longest page text passed to the model; longer pages are cut at a paragraph break. The pages of "
-            "one search share 40,000 characters, so reading many pages shortens each."
+            description="Longest page text passed to the model; longer pages are cut at a paragraph break. The pages "
+            "of one search share 40,000 characters, so reading many pages shortens each."
         ),
         Ge(MIN_PAGE_CHARACTERS),
         Le(MAX_PAGE_CHARACTERS),
