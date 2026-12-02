@@ -5,6 +5,7 @@ from mongoengine import DateTimeField, Document, EmbeddedDocumentField, IntField
 
 from swiss_ai_hub.core.i18n.locale_string import LocaleString
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
+from swiss_ai_hub.core.persistence.branding.tenant_branding_entity import TenantBrandingEntity
 from swiss_ai_hub.core.persistence.i18n.locale_string_entity import LocaleStringEntity
 
 
@@ -226,7 +227,7 @@ class TenantMetadataEntity(Document):
     @classmethod
     @trace_fn
     def cascade_delete_tenant_data(cls, tenant_id: str) -> None:
-        """Deletes tenant settings, roles and memberships.
+        """Deletes tenant settings, roles, memberships and branding.
 
         Must run only after ``delete_tenant_metadata`` has confirmed the row-delete
         does not violate the last-tenant invariant — this cascade is irreversible
@@ -239,3 +240,4 @@ class TenantMetadataEntity(Document):
 
         UserTenantRoleEntity.objects(tenant_id=tenant_id).delete()
         RoleEntity.objects(tenant_id=tenant_id).delete()
+        TenantBrandingEntity.delete_for_tenant(tenant_id)

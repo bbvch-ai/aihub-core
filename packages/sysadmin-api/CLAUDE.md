@@ -20,6 +20,9 @@ Code that lives in this package (must require sysadmin role + be sysadmin-only):
 - Tenant lifecycle management (`TenantAdminController` — list / get / create / update / delete tenant metadata).
   Metadata includes the localized `chat_disclaimer` (max 100 chars per language; shown under the OpenWebUI chat input,
   see `infra/deployment/openwebui-disclaimer.md`); the update validates before writing any field.
+- Tenant branding (`TenantBrandingAdminController` — `GET`/`PATCH /admin/tenants/{tenant_id}/branding`,
+  `PUT`/`DELETE …/branding/{logo|favicon}`). Branding is its own entity, never written through `TenantMetadataEntity`
+  (whose saves re-sync OpenWebUI). See ADR `2026_11_30_tenant_branding_as_runtime_theme_preset`.
 
 Code that does NOT live here (lives in `packages/api`):
 
@@ -38,6 +41,7 @@ so sysadmin-web's inherited `@swiss-ai-hub/web` composables resolve same-origin 
 | `UserController`                             | `useUsers`, `useUser`                                                |
 | `RoleController`                             | `useRoles`, `useCreateRole`, `useUpdateRole`, `useDeleteRole`        |
 | `AuthProviderController`                     | `useAuthProviders` on inherited `/auth/login`                        |
+| `BrandingController` default + images only   | `useDefaultBranding` on inherited `/auth/login`, branding images     |
 
 The controllers' own permission templates (`user_with_permission(aihub.admin.service.X)`) plus the sysadmin
 short-circuit (ADR `2026_04_15_sysadmin_implicit_admin_access`) keep the auth model coherent — sysadmins implicitly hold

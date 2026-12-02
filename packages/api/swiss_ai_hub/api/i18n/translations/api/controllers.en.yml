@@ -2,6 +2,9 @@
 auth_provider:
   name: Authentication
   description: Identity providers available for login
+branding:
+  name: Branding
+  description: Logo, colours and title a tenant presents the hub with
 agent:
   name: AI Assistants
   description: Browse and interact with AI assistants

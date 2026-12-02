@@ -11,6 +11,8 @@ if TYPE_CHECKING:
     from swiss_ai_hub.api.routes.access.dto.access_preset_dto import AccessPresetDTO
     from swiss_ai_hub.api.routes.agent.agent_controller import AgentController
     from swiss_ai_hub.api.routes.auth_provider.auth_provider_controller import AuthProviderController
+    from swiss_ai_hub.api.routes.branding.branding_controller import BrandingController
+    from swiss_ai_hub.api.routes.branding.dto.branding_dto import BrandingDTO
     from swiss_ai_hub.api.routes.event.event_controller import EventController
     from swiss_ai_hub.api.routes.health.api_health_controller import ApiHealthController
     from swiss_ai_hub.api.routes.knowledge.knowledge_controller import KnowledgeController
@@ -41,6 +43,8 @@ __all__ = [
     "ApiRunner",
     "ApiTestRunner",
     "AuthProviderController",
+    "BrandingController",
+    "BrandingDTO",
     "EventController",
     "KnowledgeController",
     "ModelCreationService",
@@ -67,6 +71,8 @@ _LAZY_IMPORTS: dict[str, str] = {
     "ApiRunner": "swiss_ai_hub.api.runners.api_runner",
     "ApiTestRunner": "swiss_ai_hub.api.runners.api_test_runner",
     "AuthProviderController": "swiss_ai_hub.api.routes.auth_provider.auth_provider_controller",
+    "BrandingController": "swiss_ai_hub.api.routes.branding.branding_controller",
+    "BrandingDTO": "swiss_ai_hub.api.routes.branding.dto.branding_dto",
     "EventController": "swiss_ai_hub.api.routes.event.event_controller",
     "KnowledgeController": "swiss_ai_hub.api.routes.knowledge.knowledge_controller",
     "ModelCreationService": "swiss_ai_hub.api.services.model_creation_service",

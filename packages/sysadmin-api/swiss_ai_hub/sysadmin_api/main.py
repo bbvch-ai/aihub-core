@@ -8,6 +8,7 @@ AihubInstrumentor().instrument()
 
 from swiss_ai_hub.api import (
     AuthProviderController,
+    BrandingController,
     MyAccountController,
     MyTenantController,
     RoleController,
@@ -17,7 +18,12 @@ from swiss_ai_hub.core.auth import TokenAndOauth2Handler
 from swiss_ai_hub.core.infrastructure import enable_logging
 from swiss_ai_hub.core.routes import HealthController
 
-from swiss_ai_hub.sysadmin_api import SysadminAccessController, SysadminApiRunner, TenantAdminController
+from swiss_ai_hub.sysadmin_api import (
+    SysadminAccessController,
+    SysadminApiRunner,
+    TenantAdminController,
+    TenantBrandingAdminController,
+)
 
 enable_logging()
 
@@ -39,6 +45,11 @@ runner.mount(
     .provision_tenant()
     .update_tenant_metadata()
     .delete_tenant_metadata(),
+    TenantBrandingAdminController(auth=auth)
+    .get_tenant_branding()
+    .update_tenant_branding()
+    .upload_tenant_branding_image()
+    .delete_tenant_branding_image(),
     # Controllers from packages/api re-mounted here so sysadmin-web's inherited
     # @swiss-ai-hub/web composables resolve same-origin against sysadmin-api,
     # letting the sysadmin plane run as a self-contained product slice (no main
@@ -60,6 +71,8 @@ runner.mount(
     # plane does not have — SysadminAccessController overrides the endpoints to proxy them to the main API.
     SysadminAccessController(auth=auth).get_access_capabilities().get_access_presets(),
     AuthProviderController(auth=auth).get_auth_providers().get_auth_provider(),
+    # The inherited login page shows the instance's branding, and the branding page shows uploaded images.
+    BrandingController(auth=auth).get_default_branding().get_branding_image(),
 )
 
 app = runner.create_app()
