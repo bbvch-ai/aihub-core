@@ -55,12 +55,14 @@ class EmbeddingLLMParameter(Form):
                 label=LocaleString.from_i18n_path("lib.embedding.config.max_retries.label"),
                 help=LocaleString.from_i18n_path("lib.embedding.config.max_retries.help"),
                 min=0,
+                max=10,
                 step=1,
             ),
             timeout=InputNumber(
                 label=LocaleString.from_i18n_path("lib.embedding.config.timeout.label"),
                 help=LocaleString.from_i18n_path("lib.embedding.config.timeout.help"),
                 min=0,
+                max=3600,
                 step=5,
             ),
             encoding_format=Select(
@@ -77,6 +79,7 @@ class EmbeddingLLMParameter(Form):
                 label=LocaleString.from_i18n_path("lib.embedding.config.dimensions.label"),
                 help=LocaleString.from_i18n_path("lib.embedding.config.dimensions.help"),
                 min=1,
+                max=8192,
                 step=1,
             ),
         )

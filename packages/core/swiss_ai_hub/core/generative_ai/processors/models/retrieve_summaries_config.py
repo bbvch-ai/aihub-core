@@ -27,6 +27,7 @@ class RetrieveSummariesConfig(Form):
                 label=LocaleString.from_i18n_path("lib.processor.retrieve_summaries.max_parent_levels.label"),
                 help=LocaleString.from_i18n_path("lib.processor.retrieve_summaries.max_parent_levels.help"),
                 min=1,
+                max=10,
                 step=1,
             ),
         )
