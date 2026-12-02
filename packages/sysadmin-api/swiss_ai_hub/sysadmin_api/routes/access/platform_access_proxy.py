@@ -1,6 +1,11 @@
 import httpx
 from fastapi import HTTPException, Request, status
-from swiss_ai_hub.api import AccessCapabilitiesRequest, AccessCapabilitiesResponse, AccessPresetDTO
+from swiss_ai_hub.api import (
+    AccessCapabilitiesRequest,
+    AccessCapabilitiesResponse,
+    AccessMatrixResponse,
+    AccessPresetDTO,
+)
 
 # Forwarded so the *main API* re-authenticates the caller and resolves the same locale — `lang`/`locale`/
 # `accept-language` are the hints its I18nMiddleware reads; nothing else (no cookies, host) is passed on.
@@ -8,6 +13,9 @@ _FORWARDED_HEADERS = ("authorization", "lang", "locale", "accept-language")
 # Bound the server-to-server hop so a slow or hung main API surfaces as an error instead of
 # blocking the sysadmin worker until the client gives up.
 _TIMEOUT = httpx.Timeout(10.0)
+# The matrix enumerates every resource of the instance, knowledge document counts included, across all tenants,
+# so it gets more time than the catalogue calls.
+_MATRIX_TIMEOUT = httpx.Timeout(30.0)
 
 
 class PlatformAccessProxy:
@@ -59,6 +67,20 @@ class PlatformAccessProxy:
                 )
                 response.raise_for_status()
                 return [str(rule) for rule in response.json()]
+        except httpx.HTTPError as error:
+            raise PlatformAccessProxy._gateway_error(error) from error
+
+    @staticmethod
+    async def fetch_tenant_access_matrix(base_url: str, tenant_id: str, request: Request) -> AccessMatrixResponse:
+        """Built on the main API because only it serves every controller and reaches the model gateway."""
+        try:
+            async with httpx.AsyncClient(base_url=base_url, timeout=_MATRIX_TIMEOUT) as client:
+                response = await client.get(
+                    f"/api/v1/{tenant_id}/access/tenant-matrix",
+                    headers=PlatformAccessProxy._forward_headers(request),
+                )
+                response.raise_for_status()
+                return AccessMatrixResponse.model_validate(response.json())
         except httpx.HTTPError as error:
             raise PlatformAccessProxy._gateway_error(error) from error
 

@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 from fastapi import HTTPException
-from swiss_ai_hub.api import AccessCapabilitiesRequest
+from swiss_ai_hub.api import AccessCapabilitiesRequest, AccessMatrixResponse
 
-from swiss_ai_hub.sysadmin_api.routes.access.platform_access_proxy import PlatformAccessProxy
+from swiss_ai_hub.sysadmin_api.routes.access.platform_access_proxy import _MATRIX_TIMEOUT, PlatformAccessProxy
 
 _CLIENT = "swiss_ai_hub.sysadmin_api.routes.access.platform_access_proxy.httpx.AsyncClient"
 
@@ -99,3 +99,42 @@ async def test_fetch_presets_maps_network_failure_to_502():
         await PlatformAccessProxy.fetch_presets("http://api:8000", "active", _request({}))
 
     assert raised.value.status_code == 502
+
+
+_MATRIX = {
+    "tenants": [{"id": "acme", "name": "Acme"}],
+    "rows": [
+        {
+            "key": "service:agent",
+            "type": "service",
+            "label": "AI Assistants",
+            "technical_name": "agent",
+            "rule": "aihub.user.service.agent",
+            "cells": {"acme": {"level": "user", "rule_level": "user", "closed_gates": []}},
+        }
+    ],
+    "unavailable_types": ["model"],
+}
+
+
+@pytest.mark.asyncio
+async def test_fetch_tenant_access_matrix_proxies_to_main_api():
+    context, client = _mock_client(_MATRIX)
+    request = _request({"authorization": "Bearer xyz", "lang": "de"})
+
+    with patch(_CLIENT, return_value=context):
+        result = await PlatformAccessProxy.fetch_tenant_access_matrix("http://api:8000", "active", request)
+
+    assert client.get.call_args.args[0] == "/api/v1/active/access/tenant-matrix"
+    assert client.get.call_args.kwargs["headers"] == {"authorization": "Bearer xyz", "lang": "de"}
+    assert result == AccessMatrixResponse.model_validate(_MATRIX)
+
+
+@pytest.mark.asyncio
+async def test_fetch_tenant_access_matrix_uses_its_own_timeout():
+    context, _ = _mock_client(_MATRIX)
+
+    with patch(_CLIENT, return_value=context) as async_client:
+        await PlatformAccessProxy.fetch_tenant_access_matrix("http://api:8000", "active", _request({}))
+
+    assert async_client.call_args.kwargs["timeout"] == _MATRIX_TIMEOUT

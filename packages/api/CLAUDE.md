@@ -251,6 +251,20 @@ appears when an `aihub.admin.service.X` endpoint exists. The permission-string g
 (sysadmin-api) that can't build the catalog locally subclasses `AccessController` and overrides the endpoints to proxy
 them to the main API.
 
+**Tenant access matrix** (#2289): `AccessController.get_tenant_access_matrix` (`GET /access/tenant-matrix`,
+sysadmin-only, proxied by sysadmin-api) shows every active tenant's effective level (none/user/admin) on every resource.
+The agent, process and knowledge enumeration is shared with the catalogue through `AccessResourceEnumerator`.
+`AccessMatrixResourceCatalog` builds the rows: service gates and their resource-wide capabilities, agent classes (admin
+= the concrete class rule, user = anything beneath it), agent/process instances, knowledge databases (the concrete
+database rule only) and namespaces, models (capped at user); process classes and model capabilities are headers
+without cells. Each row lists `user_gates` (any one open grants use) and an `admin_gate`: agent instance
+`agent`+`openai` (openai only for conversational agents), namespace `knowledge`+`file`, model `openai` only, the rest
+their own service. Gates whose controller is not mounted are dropped. `AccessMatrixEvaluator` (pure, takes any
+`{subject_id: AccessChecker}`, the building block for the per-user matrix #2290): the admin gate open keeps the rule
+level; only a user gate open caps it at user; no gate open empties the cell and names the closed gates. Not shown: the
+bot and OpenWebUI's own visibility/knowledge sync check resource rules without any service gate. Ignores
+`Controller.additionally_required_permission` (no production mount sets it).
+
 ## Dynamic Endpoint Registration
 
 The API doesn't hardcode agent or process endpoints. Discovery services dynamically register/deregister FastAPI routes
