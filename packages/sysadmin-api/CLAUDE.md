@@ -21,10 +21,10 @@ Code that lives in this package (must require sysadmin role + be sysadmin-only):
   Metadata includes the localized `chat_disclaimer` (max 100 chars per language; shown under the OpenWebUI chat input,
   see `infra/deployment/openwebui-disclaimer.md`); the update validates before writing any field.
 - The read-only tenant access matrix (`GET /admin/tenants/access-matrix`, sysadmin-web `/access-matrix`). The route
-  lives on `TenantAdminController`, but the matrix is built on the main API (`AccessController.get_tenant_access_matrix`,
-  sysadmin-only), because only it serves every controller and reaches the model gateway. `PlatformAccessProxy` forwards
-  the caller's token with the `active` slug and a 30 s timeout of its own. Mounted before `get_tenant()`, whose
-  `/{tenant_id}` route would otherwise take `access-matrix`.
+  lives on `TenantAdminController`, but the matrix is built on the main API
+  (`AccessController.get_tenant_access_matrix`, sysadmin-only), because only it serves every controller and reaches the
+  model gateway. `PlatformAccessProxy` forwards the caller's token with the `active` slug and a 30 s timeout of its own.
+  Mounted before `get_tenant()`, whose `/{tenant_id}` route would otherwise take `access-matrix`.
 
 Code that does NOT live here (lives in `packages/api`):
 

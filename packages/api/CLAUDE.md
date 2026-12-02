@@ -256,10 +256,10 @@ sysadmin-only, proxied by sysadmin-api) shows every active tenant's effective le
 The agent, process and knowledge enumeration is shared with the catalogue through `AccessResourceEnumerator`.
 `AccessMatrixResourceCatalog` builds the rows: service gates and their resource-wide capabilities, agent classes (admin
 = the concrete class rule, user = anything beneath it), agent/process instances, knowledge databases (the concrete
-database rule only) and namespaces, models (capped at user); process classes and model capabilities are headers
-without cells. Each row lists `user_gates` (any one open grants use) and an `admin_gate`: agent instance
-`agent`+`openai` (openai only for conversational agents), namespace `knowledge`+`file`, model `openai` only, the rest
-their own service. Gates whose controller is not mounted are dropped. `AccessMatrixEvaluator` (pure, takes any
+database rule only) and namespaces, models (capped at user); process classes and model capabilities are headers without
+cells. Each row lists `user_gates` (any one open grants use) and an `admin_gate`: agent instance `agent`+`openai`
+(openai only for conversational agents), namespace `knowledge`+`file`, model `openai` only, the rest their own service.
+Gates whose controller is not mounted are dropped. `AccessMatrixEvaluator` (pure, takes any
 `{subject_id: AccessChecker}`, the building block for the per-user matrix #2290): the admin gate open keeps the rule
 level; only a user gate open caps it at user; no gate open empties the cell and names the closed gates. Not shown: the
 bot and OpenWebUI's own visibility/knowledge sync check resource rules without any service gate. Ignores
