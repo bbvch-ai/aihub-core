@@ -16,7 +16,6 @@ def test_backup_definitions_has_all_backup_assets() -> None:
     assert "backup/session" in all_keys
     assert "backup/postgres" in all_keys
     assert "backup/milvus" in all_keys
-    assert "backup/neo4j" in all_keys
     assert "backup/clickhouse" in all_keys
     assert "backup/valkey" in all_keys
     assert "backup/nats" in all_keys
@@ -38,7 +37,6 @@ def test_restore_definitions_has_all_assets() -> None:
     assert "restore/session" in all_keys
     assert "restore/postgres" in all_keys
     assert "restore/milvus" in all_keys
-    assert "restore/neo4j" in all_keys
     assert "restore/clickhouse" in all_keys
     assert "restore/valkey" in all_keys
     assert "restore/nats" in all_keys
@@ -59,7 +57,6 @@ def test_backup_service_assets_depend_on_session() -> None:
     service_keys = [
         "backup/postgres",
         "backup/milvus",
-        "backup/neo4j",
         "backup/clickhouse",
         "backup/valkey",
         "backup/nats",
@@ -84,7 +81,6 @@ def test_backup_finalize_depends_on_all_services() -> None:
     assert "backup/session" in parent_strings
     assert "backup/postgres" in parent_strings
     assert "backup/milvus" in parent_strings
-    assert "backup/neo4j" in parent_strings
     assert "backup/clickhouse" in parent_strings
     assert "backup/valkey" in parent_strings
     assert "backup/nats" in parent_strings
@@ -97,7 +93,6 @@ def test_restore_service_assets_depend_on_session() -> None:
     service_keys = [
         "restore/postgres",
         "restore/milvus",
-        "restore/neo4j",
         "restore/clickhouse",
         "restore/valkey",
         "restore/nats",
@@ -122,7 +117,6 @@ def test_restore_finalize_depends_on_all_services() -> None:
     assert "restore/session" in parent_strings
     assert "restore/postgres" in parent_strings
     assert "restore/milvus" in parent_strings
-    assert "restore/neo4j" in parent_strings
     assert "restore/clickhouse" in parent_strings
     assert "restore/valkey" in parent_strings
     assert "restore/nats" in parent_strings

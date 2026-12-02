@@ -871,47 +871,6 @@ services:
       - data
 
   # ===================================================================
-  # Neo4j Stack (Graph Database)
-  # ===================================================================
-  # Neo4j provides graph database capabilities for relationship-based
-  # data modeling and querying.
-  # ===================================================================
-
-  {{ service_license('neo4j') }}
-  neo4j:
-    container_name: neo4j
-    image: {{ global.registry_prefix }}{{ image_tags.neo4j }}
-    restart: always
-    {%- if stage == 'dev' %}
-    ports:
-      - "7474:7474"
-      - "7687:7687"
-    {%- endif %}
-    volumes:
-      - {{ global.volume_root }}/neo4j/logs:/logs{{ selinux_rw }}
-      - {{ global.volume_root }}/neo4j/config:/config{{ selinux_rw }}
-      - {{ global.volume_root }}/neo4j/data:/data{{ selinux_rw }}
-      - {{ global.volume_root }}/neo4j/plugins:/plugins{{ selinux_rw }}
-    environment:
-      NEO4J_AUTH: ${NEO4J_USERNAME}/${NEO4J_PASSWORD}
-      # CVE-2026-114938 (Java4Shell): Neo4j bundles the same affected OpenJDK and Base64-decodes the HTTP Basic
-      # header before authenticating. The image entrypoint appends this setting, keeping its default JVM flags.
-      NEO4J_server_jvm_additional: "-XX:-UseBASE64Intrinsics"
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:7474"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 40s
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: 2
-    networks:
-      - data  # Graph database for Mem0 memory storage
-
-  # ===================================================================
   # Langfuse Stack (LLM Observability & Evaluation)
   # ===================================================================
   # Langfuse provides tracing, evaluation, and observability for LLM apps.
@@ -1625,8 +1584,6 @@ services:
         condition: service_healthy
       seaweedfs-s3:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       clickhouse:
         condition: service_healthy
       milvus-standalone:
@@ -1664,7 +1621,6 @@ services:
       BACKUP_MILVUS_HOST: {{ MILVUS_HOST }}
       BACKUP_MILVUS_PORT: "{{ MILVUS_PORT }}"
       BACKUP_MILVUS_ROOT_PASSWORD: ${MILVUS_ROOT_PASSWORD}
-      BACKUP_NEO4J_CONTAINER: neo4j
       BACKUP_CLICKHOUSE_HOST: clickhouse
       BACKUP_CLICKHOUSE_USER: clickhouse
       BACKUP_LANGFUSE_CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD}
@@ -3269,8 +3225,6 @@ services:
         condition: service_started
       milvus-standalone:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       mineru-api:
         condition: service_healthy
       openwebui-init:
@@ -3415,11 +3369,6 @@ services:
       DISCOVERY_ROUND_TIMEOUT_SECONDS: ${DISCOVERY_ROUND_TIMEOUT_SECONDS}
       DISCOVERY_MISSED_ROUNDS_BEFORE_OFFLINE: ${DISCOVERY_MISSED_ROUNDS_BEFORE_OFFLINE}
       DISCOVERY_MAX_SILENCE_SECONDS: ${DISCOVERY_MAX_SILENCE_SECONDS}
-
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
 
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
@@ -3857,11 +3806,6 @@ services:
       MILVUS_DIMENSION: ${MILVUS_DIMENSION}
       MILVUS_ROOT_PASSWORD: ${MILVUS_ROOT_PASSWORD}
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -3959,11 +3903,6 @@ services:
       MILVUS_DIMENSION: ${MILVUS_DIMENSION}
       MILVUS_ROOT_PASSWORD: ${MILVUS_ROOT_PASSWORD}
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -4039,11 +3978,6 @@ services:
       MILVUS_URL: {{ MILVUS_ENDPOINT }}
       MILVUS_DIMENSION: ${MILVUS_DIMENSION}
       MILVUS_ROOT_PASSWORD: ${MILVUS_ROOT_PASSWORD}
-
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
 
       # S3 Storage (attached files, parse cache)
       S3_STORAGE_ENDPOINT: {{ S3_STORAGE_ENDPOINT }}
@@ -4259,11 +4193,6 @@ services:
       REDIS_URL: {{ REDIS_ENDPOINT }}
       REDIS_TOKEN: ${REDIS_TOKEN}
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -4365,11 +4294,6 @@ services:
       REDIS_URL: {{ REDIS_ENDPOINT }}
       REDIS_TOKEN: ${REDIS_TOKEN}
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -4466,11 +4390,6 @@ services:
       REDIS_URL: {{ REDIS_ENDPOINT }}
       REDIS_TOKEN: ${REDIS_TOKEN}
 
-      # Neo4j (organization memory graph store)
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -4538,11 +4457,6 @@ services:
 
       # Mongo DB
       MONGO_CONNECTION_STRING: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@ferretdb:27017/
-
-      # Neo4j (organization memory graph store)
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
 
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
@@ -4722,11 +4636,6 @@ services:
       REDIS_URL: {{ REDIS_ENDPOINT }}
       REDIS_TOKEN: ${REDIS_TOKEN}
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -4869,11 +4778,6 @@ services:
 
       # Mongo DB
       MONGO_CONNECTION_STRING: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@ferretdb:27017/
-
-      # Neo4j (mem0 constructs Neo4j settings even when the user-memory graph is disabled)
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
 
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
@@ -5356,11 +5260,6 @@ services:
       S3_STORAGE_URL_SIGNING_SECRET: ${S3_STORAGE_URL_SIGNING_SECRET}
       ANONYMOUS_FILE_ACCESS_SERVICE_STORAGE_BACKEND: s3
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -5669,8 +5568,6 @@ services:
         condition: service_started
       traefik:
         condition: service_started
-      neo4j:
-          condition: service_healthy
     {%- if stage in ['dev', 'local', 'build'] %}
     ports:
       - "8001:8001"
@@ -5679,9 +5576,6 @@ services:
       NATS_ENDPOINT: {{ NATS_ENDPOINT }}
       NATS_TOKEN: ${NATS_TOKEN}
       MONGO_CONNECTION_STRING: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@ferretdb:27017/
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
       MEM0_RERANKING_MODEL_NAME: ${MEM0_RERANKING_MODEL_NAME}

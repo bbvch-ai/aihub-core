@@ -39,7 +39,6 @@ def backup_definitions() -> Definitions:
     service_keys = {
         "PostgreSQL": AssetKey(["backup", "postgres"]),
         "Milvus": AssetKey(["backup", "milvus"]),
-        "Neo4j": AssetKey(["backup", "neo4j"]),
         "ClickHouse": AssetKey(["backup", "clickhouse"]),
         "Valkey": AssetKey(["backup", "valkey"]),
         "NATS": AssetKey(["backup", "nats"]),
@@ -57,7 +56,6 @@ def backup_definitions() -> Definitions:
     restore_service_keys = {
         "PostgreSQL": AssetKey(["restore", "postgres"]),
         "Milvus": AssetKey(["restore", "milvus"]),
-        "Neo4j": AssetKey(["restore", "neo4j"]),
         "ClickHouse": AssetKey(["restore", "clickhouse"]),
         "Valkey": AssetKey(["restore", "valkey"]),
         "NATS": AssetKey(["restore", "nats"]),
