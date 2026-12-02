@@ -117,6 +117,9 @@ summary:
   metadata: '**Tipo e attributi:** %{matched} documenti corrispondono · %{excluded}
     esclusi · %{unknown} tenuti, il loro tipo o valore non è stato registrato'
   metadata_excluded: '**Esclusi per tipo o attributo:** %{files}'
+  metadata_set_aside: '**Tipo e attributi:** i tipi e i valori registrati avrebbero
+    escluso tutti i %{excluded} documenti, quindi ogni documento è stato letto e verificato
+    secondo la condizione'
 facets:
   folders: '**Per cartella:** %{entries}'
   years: '**Per anno nel percorso:** %{entries}'

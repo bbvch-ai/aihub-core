@@ -4,12 +4,14 @@ import pytest
 
 from swiss_ai_hub.core.generative_ai.document.classification.document_attribute import DocumentAttribute
 from swiss_ai_hub.core.generative_ai.document.classification.document_type import DocumentType
+from swiss_ai_hub.core.generative_ai.document.classification.document_type_catalog import DocumentTypeCatalog
 from swiss_ai_hub.core.generative_ai.knowledge_documents.document_attribute_condition import (
     DocumentAttributeCondition,
 )
 from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_counts import DocumentMetadataCounts
 from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_filter import DocumentMetadataFilter
 from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_verdict import DocumentMetadataVerdict
+from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_listing import KnowledgeDocumentListing
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_summary import KnowledgeDocumentSummary
 from swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_range import PathDateRange
 from swiss_ai_hub.core.generative_ai.retrievers.bucket_namespace_pair import BucketNamespacePair
@@ -123,6 +125,59 @@ def test_text_that_only_resembles_the_wanted_one_is_unknown() -> None:
 
     assert hooli.verdict(_document("invoice", parties=["Hooi AG", "Pied Piper GmbH"])) is UNKNOWN
     assert hooli.verdict(_document("invoice", parties=["Initech SA"])) is EXCLUDED
+
+
+def test_a_filter_that_leaves_out_every_document_is_set_aside() -> None:
+    listing = KnowledgeDocumentListing.from_summaries(
+        [_document("invoice", path="a.pdf", parties=["Initech SA"]), _document("letter", path="b.pdf")]
+    )
+    hooli_invoices = DocumentMetadataFilter(
+        types=[DocumentType.INVOICE], conditions=[_condition(DocumentAttribute.PARTIES, contains="Hooli")]
+    )
+
+    kept, counts = listing.with_metadata(hooli_invoices)
+
+    assert [document.path for document in kept.documents] == ["a.pdf", "b.pdf"]
+    assert counts.set_aside and counts.excluded == 2
+
+
+def test_a_filter_that_keeps_one_document_is_applied() -> None:
+    listing = KnowledgeDocumentListing.from_summaries(
+        [_document("invoice", path="a.pdf"), _document("letter", path="b.pdf")]
+    )
+
+    kept, counts = listing.with_metadata(DocumentMetadataFilter(types=[DocumentType.INVOICE]))
+
+    assert [document.path for document in kept.documents] == ["a.pdf"]
+    assert not counts.set_aside
+
+
+def test_a_condition_knows_whether_a_text_states_its_value() -> None:
+    hooli = _condition(DocumentAttribute.PARTIES, contains="Hooli")
+    over_1000 = _condition(DocumentAttribute.TOTAL_AMOUNT, at_least="1000")
+
+    assert hooli.stated_in("lines from Hooli AG")
+    assert not hooli.stated_in("lines from Initech")
+    assert not hooli.stated_in(None)
+    assert over_1000.stated_in("positions over 1'000 EUR")
+    assert not over_1000.stated_in("positions over 100 EUR")
+
+
+@pytest.mark.parametrize(
+    ("document_type", "message", "named"),
+    [
+        (DocumentType.INVOICE, "List every invoice", True),
+        (DocumentType.INVOICE, "Alle Rechnungen von 2025", True),
+        (DocumentType.ACCOUNT_STATEMENT, "Lines from Hooli on the statements", True),
+        (DocumentType.CREDIT_NOTE, "Only credit notes, please", True),
+        (DocumentType.CONTRACT, "List every payment term or termination clause in any document", False),
+        (DocumentType.OFFER, "Nur Angebote: Angebotsnummer, Betrag", True),
+    ],
+)
+def test_the_catalog_knows_whether_a_message_names_a_type(
+    document_type: DocumentType, message: str, named: bool
+) -> None:
+    assert DocumentTypeCatalog.named_in(document_type, message) is named
 
 
 def test_text_alternatives_and_punctuation() -> None:

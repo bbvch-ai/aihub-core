@@ -26,6 +26,7 @@ type _StoredValues = dict[str, str | float | list[str] | None]
 
 SIMILAR_TEXT_RATIO = 0.8
 _WORD = re.compile(r"\w+")
+_NUMBER = re.compile(r"\d[\d'’.,]*")
 
 
 class DocumentAttributeCondition(BaseModel):
@@ -81,6 +82,21 @@ class DocumentAttributeCondition(BaseModel):
                     if text
                     else None
                 )
+
+    def stated_in(self, text: Annotated[str | None, "Words of the request, e.g. its row condition"]) -> bool:
+        """Whether the text names this condition's value: one of its texts at the start of a word, or one of its amount
+        bounds. Dates are not looked for, since a request words them in too many ways."""
+        if not text:
+            return False
+        if self.contains is not None:
+            words = " " + DocumentAttributeCondition._words(text)
+            wanted = [DocumentAttributeCondition._words(part) for part in self.contains.split("|")]
+            return any(re.search(rf"(?<!\w){re.escape(part)}", words) for part in wanted if part)
+        if self.definition.value_type is not AttributeValueType.AMOUNT:
+            return False
+        bounds = {float(bound) for bound in (self.at_least, self.at_most) if bound is not None}
+        stated = {AmountTextParser.parse(number) for number in _NUMBER.findall(text)}
+        return bool(bounds & stated)
 
     def verdict(self, document: KnowledgeDocumentSummary) -> DocumentMetadataVerdict:
         """A type the attribute does not apply to stored no value for it, so the document is unknown, like an empty

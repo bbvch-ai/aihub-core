@@ -2298,10 +2298,16 @@ class TestMetadataFilter:
 
     @pytest.mark.asyncio
     async def test_the_confirmed_whole_scope_extraction_filters_by_type_and_value(self):
-        request, _, _ = await _discover(_typed_reading())
+        request, _, _ = await _discover(_typed_reading(), message="Hardware in the contracts with Hooli")
 
         assert request.selection.metadata_filter == HOOLI_CONTRACTS
         assert request.document_condition == "contracts with Hooli"
+
+    @pytest.mark.asyncio
+    async def test_a_type_the_message_does_not_name_is_dropped(self):
+        request, _, _ = await _discover(_typed_reading(), message="Hooli hardware")
+
+        assert request.selection.metadata_filter == HOOLI_CONTRACTS.model_copy(update={"types": []})
 
     @pytest.mark.asyncio
     async def test_the_confirmed_filter_is_set_on_the_discovered_selection(self):

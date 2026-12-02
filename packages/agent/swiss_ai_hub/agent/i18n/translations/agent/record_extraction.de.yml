@@ -118,6 +118,9 @@ summary:
   metadata: '**Typ und Attribute:** %{matched} Dokumente passen · %{excluded} ausgelassen
     · %{unknown} behalten, ihr Typ oder Wert wurde nicht erfasst'
   metadata_excluded: '**Wegen Typ oder Attribut ausgelassen:** %{files}'
+  metadata_set_aside: '**Typ und Attribute:** Die erfassten Typen und Werte hätten
+    alle %{excluded} Dokumente ausgeschlossen, daher wurde jedes Dokument gelesen und
+    stattdessen an der Bedingung geprüft'
 facets:
   folders: '**Nach Ordner:** %{entries}'
   years: '**Nach Jahr im Pfad:** %{entries}'

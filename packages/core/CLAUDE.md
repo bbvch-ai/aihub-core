@@ -761,7 +761,10 @@ are walked with `next_offset` until it is None. Each `KnowledgeContentMatch` car
   like it (`SIMILAR_TEXT_RATIO`, "Hooi AG" for "Hooli") is unknown rather than excluded; dates and amounts by range (a stored date covers its precision's span; a period with one
   end is excluded only when that end puts it outside), and the selection's period is matched against `document_date`
   too, unknown where the type has none. The result's `metadata` (`DocumentMetadataCounts`) counts matched, excluded and
-  unknown documents, with left-out paths bounded like `path_dates`'.
+  unknown documents, with left-out paths bounded like `path_dates`'. A filter that would leave out every document is
+  set aside (`set_aside`): every document is kept and the judge decides. `DocumentTypeCatalog.named_in` tells whether a
+  message names a type (its name, the name's last word or a cue word, at a word start), and
+  `DocumentAttributeCondition.stated_in` whether a text states a condition's value (text or amount bound).
 - **Dates in paths** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`).
   `PathDateParser.parse(path, today)` gives the period a path dates its document in, or None, and never narrows on
   doubt. Per segment (the extension stripped from the last, each `DateTextParser.normalized`): ISO and compact days

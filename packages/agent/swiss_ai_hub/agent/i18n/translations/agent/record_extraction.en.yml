@@ -111,6 +111,9 @@ summary:
   metadata: '**Type and attributes:** %{matched} documents match · %{excluded} left
     out · %{unknown} kept, their type or value was not recorded'
   metadata_excluded: '**Left out by type or attribute:** %{files}'
+  metadata_set_aside: '**Type and attributes:** the recorded types and values ruled
+    out all %{excluded} documents, so every document was read and checked against
+    the condition instead'
 facets:
   folders: '**By folder:** %{entries}'
   years: '**By year in the path:** %{entries}'

@@ -20,6 +20,13 @@ class DocumentMetadataCounts(BaseModel):
     excluded: Annotated[int, Field(ge=0, description="Documents left out, their type or a value fails it.")] = 0
     unknown: Annotated[int, Field(ge=0, description="Documents kept, unclassified or with an empty value.")] = 0
     excluded_examples: Annotated[list[str], Field(description="Some of the left-out paths, in listing order.")] = []
+    set_aside: Annotated[
+        bool,
+        Field(
+            description="Whether the filter left out every document and was set aside, so every document is read "
+            "and judged instead."
+        ),
+    ] = False
 
     @property
     def total(self) -> int:

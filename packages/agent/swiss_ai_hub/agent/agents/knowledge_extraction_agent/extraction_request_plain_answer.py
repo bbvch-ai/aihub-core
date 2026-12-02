@@ -7,6 +7,7 @@ from swiss_ai_hub.core.generative_ai import (
     DocumentAttributeCondition,
     DocumentMetadataFilter,
     DocumentType,
+    DocumentTypeCatalog,
     KnowledgeDocumentCriteria,
     KnowledgeDocumentSelection,
     PathDateRange,
@@ -164,6 +165,29 @@ class ExtractionRequestPlainAnswer(BaseModel):
             any_of=criteria or [KnowledgeDocumentCriteria()],
             path_date_range=self.path_date_range,
             metadata_filter=self.metadata_filter,
+        )
+
+    def with_metadata_the_user_named(self, message: Annotated[str, "What the user wrote, every turn of it"]) -> Self:
+        """Only the types the user named and the conditions on whole documents. The reading model adds a type the
+        request never names ("any document" read as contracts) and turns a row condition into one on the document
+        ("lines from Hooli on the statements" read as parties containing Hooli); either leaves out right documents."""
+        types = [name for name in self.document_types if DocumentTypeCatalog.named_in(name, message)]
+        conditions = [condition for condition in self.attribute_conditions if not self._only_for_rows(condition)]
+        if types == self.document_types and conditions == self.attribute_conditions:
+            return self
+        logger.info(
+            "[knowledge-extraction] types %s and conditions on %s dropped: not named in the request, or only for rows",
+            [name for name in self.document_types if name not in types],
+            [condition.attribute for condition in self.attribute_conditions if condition not in conditions],
+        )
+        return self.model_copy(update={"document_types": types, "attribute_conditions": conditions})
+
+    def _only_for_rows(self, condition: DocumentAttributeCondition) -> bool:
+        readable = condition.readable()
+        return (
+            readable is not None
+            and readable.stated_in(self.instructions)
+            and not readable.stated_in(self.document_condition)
         )
 
     def without_period_folders(self, message: Annotated[str, "What the user wrote, every turn of it"]) -> Self:

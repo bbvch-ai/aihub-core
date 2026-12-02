@@ -75,8 +75,13 @@ class KnowledgeDocumentListing(BaseModel):
             PathDateRange | None, "The request's period, matched against each document's own date"
         ] = None,
     ) -> tuple[Self, DocumentMetadataCounts]:
-        """The documents a metadata filter keeps (every one it does not exclude), in order, with the counts."""
+        """The documents a metadata filter keeps (every one it does not exclude), in order, with the counts. A filter
+        that leaves out every document is set aside rather than answering "nothing matches": the stored values or the
+        model's reading of the request are wrong far more often than a request asks for nothing, and the judge still
+        reads the filter in words."""
         outcomes = [(document, metadata_filter.verdict(document, period)) for document in self.documents]
         kept = [document for document, verdict in outcomes if verdict is not DocumentMetadataVerdict.EXCLUDED]
         counts = DocumentMetadataCounts.collect([(document.path, verdict) for document, verdict in outcomes])
+        if self.documents and not kept:
+            return self, counts.model_copy(update={"set_aside": True})
         return self.model_copy(update={"documents": kept}), counts

@@ -252,8 +252,11 @@ class ExtractionTable:
 
     @staticmethod
     def metadata_lines(counts: DocumentMetadataCounts, t: LocaleHandler) -> list[str]:
-        """How the type and attribute filter sorted the documents, and the first paths it left out."""
+        """How the type and attribute filter sorted the documents, and the first paths it left out; when it left out
+        every one and was set aside, only that, since nothing was left out after all."""
         key = SUMMARY_KEY
+        if counts.set_aside:
+            return [t(f"{key}.metadata_set_aside", excluded=counts.excluded)]
         lines: list[str] = []
         if counts.total > 0:
             lines.append(t(f"{key}.metadata", matched=counts.matched, excluded=counts.excluded, unknown=counts.unknown))
