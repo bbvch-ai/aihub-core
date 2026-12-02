@@ -88,6 +88,238 @@ export const AccessLevelSchema = {
   description: "Defines the possible outcomes of a permission check.",
 } as const;
 
+export const AccessMatrixCellSchema = {
+  properties: {
+    level: {
+      $ref: "#/components/schemas/AccessMatrixLevel",
+      description: "Effective level, after the service gates.",
+    },
+    rule_level: {
+      $ref: "#/components/schemas/AccessMatrixLevel",
+      description:
+        "What the rules grant, capped at the row's maximum, before the gates.",
+    },
+    closed_gates: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Closed Gates",
+      description:
+        "Service names whose closed gate lowered `level` below `rule_level`.",
+      default: [],
+    },
+  },
+  type: "object",
+  required: ["level", "rule_level"],
+  title: "AccessMatrixCell",
+  description: "One subject's access to one resource.",
+} as const;
+
+export const AccessMatrixLevelSchema = {
+  type: "string",
+  enum: ["none", "user", "admin"],
+  title: "AccessMatrixLevel",
+  description:
+    "A cell's access level as a string, because ``AccessLevel`` is an int enum and would reach the generated\nTypeScript client as bare numbers.",
+} as const;
+
+export const AccessMatrixResourceTypeSchema = {
+  type: "string",
+  enum: ["service", "agent", "process", "knowledge", "model"],
+  title: "AccessMatrixResourceType",
+  description:
+    "The row groups of the access matrix, declared in the order the page shows them.",
+} as const;
+
+export const AccessMatrixResponseSchema = {
+  properties: {
+    tenants: {
+      items: {
+        $ref: "#/components/schemas/AccessMatrixTenant",
+      },
+      type: "array",
+      title: "Tenants",
+      description: "Active tenants, sorted by name.",
+    },
+    rows: {
+      items: {
+        $ref: "#/components/schemas/AccessMatrixRow",
+      },
+      type: "array",
+      title: "Rows",
+      description:
+        "In type order; each parent directly followed by its children, sorted by label.",
+    },
+    unavailable_types: {
+      items: {
+        $ref: "#/components/schemas/AccessMatrixResourceType",
+      },
+      type: "array",
+      title: "Unavailable Types",
+      description:
+        "Resource types that could not be enumerated, so their rows are missing.",
+      default: [],
+    },
+  },
+  type: "object",
+  required: ["tenants", "rows"],
+  title: "AccessMatrixResponse",
+  description:
+    "Every active tenant's effective access to every resource of the deployment.",
+} as const;
+
+export const AccessMatrixRowSchema = {
+  properties: {
+    key: {
+      type: "string",
+      title: "Key",
+      description:
+        "Stable row id: `<type>:<name>` for a top-level row, `<type>:<parent>:<name>` for a child (`service:<name>:<template>`, `agent:<class>:<id>`, `knowledge:<db>:<ns>`, `model:<cap>:<name>`).",
+    },
+    type: {
+      $ref: "#/components/schemas/AccessMatrixResourceType",
+      description: "The group the row belongs to.",
+    },
+    label: {
+      type: "string",
+      title: "Label",
+      description: "Localised display name.",
+    },
+    technical_name: {
+      type: "string",
+      title: "Technical Name",
+      description:
+        "Service name, class, id, database, namespace, or `capability/model`.",
+    },
+    icon: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Icon",
+      description: "Iconify icon, if the resource has one.",
+    },
+    parent_key: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Parent Key",
+      description: "Key of the parent row; null for top-level rows.",
+    },
+    depth: {
+      type: "integer",
+      title: "Depth",
+      description: "0 for top-level rows, 1 for their children.",
+      default: 0,
+    },
+    rule: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Rule",
+      description:
+        "The user-form permission this row checks. Null for a header row (no rule exists at that level) or for a resource whose identifier cannot be named in a rule.",
+    },
+    visibility_rule: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Visibility Rule",
+      description:
+        "An existence query that lifts no access to user access. Only agent classes have one: a class is shown to a tenant that holds any rule beneath it.",
+    },
+    user_gates: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "User Gates",
+      description:
+        "Services through which the resource can be used; any one open grants use. Empty: none.",
+      default: [],
+    },
+    admin_gate: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Admin Gate",
+      description:
+        "The service whose routes administer the resource; null when there is none.",
+    },
+    max_level: {
+      $ref: "#/components/schemas/AccessMatrixLevel",
+      description:
+        "The highest level the row can show, because no route of it acts on admin access.",
+      default: "admin",
+    },
+    unaddressable: {
+      type: "boolean",
+      title: "Unaddressable",
+      description:
+        "The identifier (or its parent's) cannot be named in an access rule, so no cell is shown.",
+      default: false,
+    },
+    cells: {
+      additionalProperties: {
+        $ref: "#/components/schemas/AccessMatrixCell",
+      },
+      type: "object",
+      title: "Cells",
+      description:
+        "Keyed by subject id (tenant id). Empty for header rows and unaddressable rows.",
+    },
+  },
+  type: "object",
+  required: ["key", "type", "label", "technical_name", "cells"],
+  title: "AccessMatrixRow",
+  description:
+    "A resource with its evaluated cells. A subclass rather than a wrapper so the generated client type stays\nflat.",
+} as const;
+
+export const AccessMatrixTenantSchema = {
+  properties: {
+    id: {
+      type: "string",
+      title: "Id",
+      description: "Tenant id (slug), the key of each row's cells.",
+    },
+    name: {
+      type: "string",
+      title: "Name",
+      description: "Tenant display name.",
+    },
+  },
+  type: "object",
+  required: ["id", "name"],
+  title: "AccessMatrixTenant",
+  description: "A column of the access matrix.",
+} as const;
+
 export const AccessPresetDTOSchema = {
   properties: {
     rule: {

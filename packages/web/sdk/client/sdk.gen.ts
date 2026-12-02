@@ -268,6 +268,8 @@ import type {
   GetSummaryNodesForDocumentResponse,
   GetSupportedFileTypesData,
   GetSupportedFileTypesResponse,
+  GetTenantAccessMatrixData,
+  GetTenantAccessMatrixResponse,
   GetTenantAuthProviderData,
   GetTenantAuthProviderError,
   GetTenantAuthProviderResponse,
@@ -2593,6 +2595,37 @@ export const getDefaultTenantRules = <
       { scheme: "bearer", type: "http" },
     ],
     url: "/{tenant_id}/access/default-tenant-rules",
+    ...options,
+  });
+
+/**
+ * Tenant Access Matrix
+ *
+ * Returns every active tenant's effective access level (none, user or admin) to every service, agent, process, knowledge database and model of this instance.
+ */
+export const getTenantAccessMatrix = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetTenantAccessMatrixResponse =
+    GetTenantAccessMatrixResponse,
+>(
+  options: Options<
+    TComposable,
+    GetTenantAccessMatrixData,
+    GetTenantAccessMatrixResponse,
+    DefaultT
+  >,
+) =>
+  (options.client ?? client).get<
+    TComposable,
+    GetTenantAccessMatrixResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({
+    security: [
+      { scheme: "bearer", type: "http" },
+      { scheme: "bearer", type: "http" },
+    ],
+    url: "/{tenant_id}/access/tenant-matrix",
     ...options,
   });
 

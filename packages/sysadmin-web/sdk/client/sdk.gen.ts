@@ -54,6 +54,8 @@ import type {
   GetRoleResponse,
   GetRolesData,
   GetRolesResponse,
+  GetTenantAccessMatrixData,
+  GetTenantAccessMatrixResponse,
   GetTenantData,
   GetTenantError,
   GetTenantResponse,
@@ -239,6 +241,37 @@ export const getDefaultAccessRules = <
       { scheme: "bearer", type: "http" },
     ],
     url: "/admin/tenants/default-access-rules",
+    ...options,
+  });
+
+/**
+ * Get Tenant Access Matrix
+ *
+ * Every active tenant's effective access (none, user or admin) to every resource of the instance.
+ */
+export const getTenantAccessMatrix = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetTenantAccessMatrixResponse =
+    GetTenantAccessMatrixResponse,
+>(
+  options: Options<
+    TComposable,
+    GetTenantAccessMatrixData,
+    GetTenantAccessMatrixResponse,
+    DefaultT
+  >,
+) =>
+  (options.client ?? client).get<
+    TComposable,
+    GetTenantAccessMatrixResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({
+    security: [
+      { scheme: "bearer", type: "http" },
+      { scheme: "bearer", type: "http" },
+    ],
+    url: "/admin/tenants/access-matrix",
     ...options,
   });
 

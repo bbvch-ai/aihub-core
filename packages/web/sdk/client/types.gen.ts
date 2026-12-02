@@ -83,6 +83,207 @@ export const AccessLevel = {
 export type AccessLevel = (typeof AccessLevel)[keyof typeof AccessLevel];
 
 /**
+ * AccessMatrixCell
+ *
+ * One subject's access to one resource.
+ */
+export type AccessMatrixCell = {
+  /**
+   * Effective level, after the service gates.
+   */
+  level: AccessMatrixLevel;
+  /**
+   * What the rules grant, capped at the row's maximum, before the gates.
+   */
+  rule_level: AccessMatrixLevel;
+  /**
+   * Closed Gates
+   *
+   * Service names whose closed gate lowered `level` below `rule_level`.
+   */
+  closed_gates?: Array<string>;
+};
+
+/**
+ * AccessMatrixLevel
+ *
+ * A cell's access level as a string, because ``AccessLevel`` is an int enum and would reach the generated
+ * TypeScript client as bare numbers.
+ */
+export const AccessMatrixLevel = {
+  NONE: "none",
+  USER: "user",
+  ADMIN: "admin",
+} as const;
+
+/**
+ * AccessMatrixLevel
+ *
+ * A cell's access level as a string, because ``AccessLevel`` is an int enum and would reach the generated
+ * TypeScript client as bare numbers.
+ */
+export type AccessMatrixLevel =
+  (typeof AccessMatrixLevel)[keyof typeof AccessMatrixLevel];
+
+/**
+ * AccessMatrixResourceType
+ *
+ * The row groups of the access matrix, declared in the order the page shows them.
+ */
+export const AccessMatrixResourceType = {
+  SERVICE: "service",
+  AGENT: "agent",
+  PROCESS: "process",
+  KNOWLEDGE: "knowledge",
+  MODEL: "model",
+} as const;
+
+/**
+ * AccessMatrixResourceType
+ *
+ * The row groups of the access matrix, declared in the order the page shows them.
+ */
+export type AccessMatrixResourceType =
+  (typeof AccessMatrixResourceType)[keyof typeof AccessMatrixResourceType];
+
+/**
+ * AccessMatrixResponse
+ *
+ * Every active tenant's effective access to every resource of the deployment.
+ */
+export type AccessMatrixResponse = {
+  /**
+   * Tenants
+   *
+   * Active tenants, sorted by name.
+   */
+  tenants: Array<AccessMatrixTenant>;
+  /**
+   * Rows
+   *
+   * In type order; each parent directly followed by its children, sorted by label.
+   */
+  rows: Array<AccessMatrixRow>;
+  /**
+   * Unavailable Types
+   *
+   * Resource types that could not be enumerated, so their rows are missing.
+   */
+  unavailable_types?: Array<AccessMatrixResourceType>;
+};
+
+/**
+ * AccessMatrixRow
+ *
+ * A resource with its evaluated cells. A subclass rather than a wrapper so the generated client type stays
+ * flat.
+ */
+export type AccessMatrixRow = {
+  /**
+   * Key
+   *
+   * Stable row id: `<type>:<name>` for a top-level row, `<type>:<parent>:<name>` for a child (`service:<name>:<template>`, `agent:<class>:<id>`, `knowledge:<db>:<ns>`, `model:<cap>:<name>`).
+   */
+  key: string;
+  /**
+   * The group the row belongs to.
+   */
+  type: AccessMatrixResourceType;
+  /**
+   * Label
+   *
+   * Localised display name.
+   */
+  label: string;
+  /**
+   * Technical Name
+   *
+   * Service name, class, id, database, namespace, or `capability/model`.
+   */
+  technical_name: string;
+  /**
+   * Icon
+   *
+   * Iconify icon, if the resource has one.
+   */
+  icon?: string | null;
+  /**
+   * Parent Key
+   *
+   * Key of the parent row; null for top-level rows.
+   */
+  parent_key?: string | null;
+  /**
+   * Depth
+   *
+   * 0 for top-level rows, 1 for their children.
+   */
+  depth?: number;
+  /**
+   * Rule
+   *
+   * The user-form permission this row checks. Null for a header row (no rule exists at that level) or for a resource whose identifier cannot be named in a rule.
+   */
+  rule?: string | null;
+  /**
+   * Visibility Rule
+   *
+   * An existence query that lifts no access to user access. Only agent classes have one: a class is shown to a tenant that holds any rule beneath it.
+   */
+  visibility_rule?: string | null;
+  /**
+   * User Gates
+   *
+   * Services through which the resource can be used; any one open grants use. Empty: none.
+   */
+  user_gates?: Array<string>;
+  /**
+   * Admin Gate
+   *
+   * The service whose routes administer the resource; null when there is none.
+   */
+  admin_gate?: string | null;
+  /**
+   * The highest level the row can show, because no route of it acts on admin access.
+   */
+  max_level?: AccessMatrixLevel;
+  /**
+   * Unaddressable
+   *
+   * The identifier (or its parent's) cannot be named in an access rule, so no cell is shown.
+   */
+  unaddressable?: boolean;
+  /**
+   * Cells
+   *
+   * Keyed by subject id (tenant id). Empty for header rows and unaddressable rows.
+   */
+  cells: {
+    [key: string]: AccessMatrixCell;
+  };
+};
+
+/**
+ * AccessMatrixTenant
+ *
+ * A column of the access matrix.
+ */
+export type AccessMatrixTenant = {
+  /**
+   * Id
+   *
+   * Tenant id (slug), the key of each row's cells.
+   */
+  id: string;
+  /**
+   * Name
+   *
+   * Tenant display name.
+   */
+  name: string;
+};
+
+/**
  * AccessPresetDTO
  */
 export type AccessPresetDto = {
@@ -38252,6 +38453,30 @@ export type GetDefaultTenantRulesResponses = {
 
 export type GetDefaultTenantRulesResponse =
   GetDefaultTenantRulesResponses[keyof GetDefaultTenantRulesResponses];
+
+export type GetTenantAccessMatrixData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/access/tenant-matrix";
+};
+
+export type GetTenantAccessMatrixResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessMatrixResponse;
+};
+
+export type GetTenantAccessMatrixResponse =
+  GetTenantAccessMatrixResponses[keyof GetTenantAccessMatrixResponses];
 
 export type GetChatDisclaimerData = {
   body?: never;
