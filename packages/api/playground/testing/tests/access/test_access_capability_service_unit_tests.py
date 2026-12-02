@@ -11,9 +11,9 @@ from swiss_ai_hub.api.decorators.access_catalog import ACCESS_CATALOG_ENTRY_ATTR
 from swiss_ai_hub.api.routes.access.access_capability_service import (
     _CLASS_SUBTREE_POLICIES,
     AccessCapabilityService,
-    _CapabilityCatalogBuilder,
 )
 from swiss_ai_hub.api.routes.access.access_preset_service import AccessPresetService
+from swiss_ai_hub.api.routes.access.access_resource_enumerator import AccessResourceEnumerator
 
 _AGENT = "swiss_ai_hub.api.routes.agent.agent_service.AgentService"
 _PROCESS = "swiss_ai_hub.api.routes.process.process_service.ProcessService"
@@ -637,6 +637,4 @@ async def test_the_two_families_disagree_about_their_subtree_in_one_catalog():
 
 def test_every_subtree_policy_names_a_resolvable_family():
     """A typo in either table would silently drop a family back to carrying no wildcard at all."""
-    builder = _CapabilityCatalogBuilder.__new__(_CapabilityCatalogBuilder)
-
-    assert set(_CLASS_SUBTREE_POLICIES) <= set(builder._resource_resolvers())
+    assert set(_CLASS_SUBTREE_POLICIES) <= set(AccessResourceEnumerator.resolvers())

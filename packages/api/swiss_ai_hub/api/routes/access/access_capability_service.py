@@ -1,5 +1,4 @@
 import logging
-from collections.abc import Awaitable, Callable
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, NamedTuple
 
@@ -11,6 +10,9 @@ from swiss_ai_hub.core.routes.tenant_scoped_controller import TenantScopedContro
 
 from swiss_ai_hub.api.decorators.access_catalog import ACCESS_CATALOG_ENTRY_ATTRIBUTE, AccessCatalogEntryMeta
 from swiss_ai_hub.api.i18n.api_locale_string import ApiLocaleString
+from swiss_ai_hub.api.routes.access.access_resource_enumerator import AccessResourceEnumerator
+from swiss_ai_hub.api.routes.access.access_resource_node import AccessResourceNode
+from swiss_ai_hub.api.routes.access.access_resource_tree import AccessResourceTree
 from swiss_ai_hub.api.routes.access.dto.access_capabilities_dto import (
     AccessCapabilitiesResponse,
     Capability,
@@ -57,10 +59,10 @@ class _SubtreePolicy(StrEnum):
     GRANTED = "granted"
 
 
-# Keyed by service name, exactly like ``_resource_resolvers``, and deliberately a table rather than a branch:
-# a family absent here gets no wildcard companion at all, which is already true of every instance-level,
-# resource-wide and service-gate row. ``process`` is absent because it has no class-level guard: creating an
-# instance is guarded on the bare process root, so the policy would be inert for it anyway.
+# Keyed by service name, exactly like ``AccessResourceEnumerator.resolvers``, and deliberately a table rather
+# than a branch: a family absent here gets no wildcard companion at all, which is already true of every
+# instance-level, resource-wide and service-gate row. ``process`` is absent because it has no class-level
+# guard: creating an instance is guarded on the bare process root, so the policy would be inert for it anyway.
 _CLASS_SUBTREE_POLICIES: dict[str, _SubtreePolicy] = {
     "agent": _SubtreePolicy.REVOKED,
     "knowledge": _SubtreePolicy.GRANTED,
@@ -113,26 +115,6 @@ class _GuardTemplate(NamedTuple):
         return _Guard(self.raw.format(**path_param_values))
 
 
-class _ResourceNode(NamedTuple):
-    """One concrete resource a templated guard is expanded over — an agent or process class, a class
-    instance, a knowledge database or a namespace. ``value`` is substituted for the guard's path
-    parameter; ``label`` and ``icon`` drive the rendered group header."""
-
-    value: str
-    label: str
-    icon: str | None = None
-
-
-class _ResourceTree(NamedTuple):
-    """The enumerable resources of one service, in the two-level shape the capability tree mirrors:
-    top-level ``classes`` (agent/process classes, knowledge databases), their ``instances_by_class``
-    (instances, namespaces), and the guard's ``(class, instance)`` path-parameter names."""
-
-    classes: list[_ResourceNode]
-    instances_by_class: dict[str, list[_ResourceNode]]
-    param_names: tuple[str, str]
-
-
 class AccessCapabilityService:
     """Builds the human-readable capability catalog by introspecting each controller's routes at runtime.
 
@@ -166,6 +148,32 @@ class AccessCapabilityService:
         ] = None,
     ) -> AccessCapabilitiesResponse:
         return await _CapabilityCatalogBuilder(subject=subject, ceiling=ceiling, t=t).build(runner)
+
+    @staticmethod
+    def annotated_resource_guards(
+        controller: TenantScopedController,
+    ) -> tuple[set[str], dict[str, AccessCatalogEntryMeta]]:
+        """Every guard template of the controller, and the annotated ones that guard a resource rather than the
+        service itself. The service-level gates are rendered separately (and by the access matrix as its service
+        rows), so they are excluded. ``USER_PREFIX``/``ADMIN_PREFIX`` already end in a dot, so
+        ``f"{USER_PREFIX}?>"`` is ``"aihub.user.?>"``, the catch-all "any access" gate."""
+        service_name = controller.service_name
+        all_templates, annotated_guards = AccessCapabilityService._introspect(controller)
+        gate_templates = {
+            f"{AccessChecker.USER_PREFIX}?>",
+            f"{AccessChecker.ADMIN_PREFIX}?>",
+            AccessChecker.service_user_rule(service_name),
+            AccessChecker.service_admin_rule(service_name),
+        }
+        resource_guards = {
+            template: meta for template, meta in annotated_guards.items() if template not in gate_templates
+        }
+        return all_templates, resource_guards
+
+    @staticmethod
+    def prettify_capability(capability: str) -> str:
+        """Turns a LiteLLM capability segment (``text-generation``) into a group heading (``Text generation``)."""
+        return capability.replace("-", " ").replace("_", " ").capitalize()
 
     @staticmethod
     def _introspect(controller: TenantScopedController) -> tuple[set[str], dict[str, AccessCatalogEntryMeta]]:
@@ -268,21 +276,8 @@ class _CapabilityCatalogBuilder:
         """Builds one top-level group for a service: its service-level gate, any resource-wide capabilities
         (zero-parameter guards), and the nested class/instance tree for enumerable resources."""
         service_name = controller.service_name
-        all_templates, annotated_guards = AccessCapabilityService._introspect(controller)
-        # The service-level gates are rendered separately by `_service_gate_capabilities`, so exclude them
-        # from the per-resource guards below. `USER_PREFIX`/`ADMIN_PREFIX` already end in a dot
-        # (`"aihub.user."`), so `f"{USER_PREFIX}?>"` is `"aihub.user.?>"` — the catch-all "any access" gate.
-        gate_templates = {
-            f"{AccessChecker.USER_PREFIX}?>",
-            f"{AccessChecker.ADMIN_PREFIX}?>",
-            AccessChecker.service_user_rule(service_name),
-            AccessChecker.service_admin_rule(service_name),
-        }
-        resource_guards = {
-            _GuardTemplate(template): meta
-            for template, meta in annotated_guards.items()
-            if template not in gate_templates
-        }
+        all_templates, annotated_guards = AccessCapabilityService.annotated_resource_guards(controller)
+        resource_guards = {_GuardTemplate(template): meta for template, meta in annotated_guards.items()}
 
         capabilities = self._service_gate_capabilities(service_name, all_templates)
         # Resource-wide guards have no `{path_param}` to substitute (e.g. "list everything"), so they render
@@ -400,7 +395,7 @@ class _CapabilityCatalogBuilder:
         ``_capability_for_guard`` applies the ceiling and ``granted`` state exactly as for route-derived
         rows, so a model the ceiling cannot grant is hidden rather than shown disabled.
 
-        Unlike the ``_resource_resolvers`` services (agents, processes, knowledge), models are gated in the
+        Unlike the ``AccessResourceEnumerator`` services (agents, processes, knowledge), models are gated in the
         service layer and have no per-model route guard for that machinery to expand, so their rows are built
         here directly rather than by substituting a route template."""
         models_by_capability = await AccessCapabilityService.available_models_by_capability()
@@ -423,16 +418,11 @@ class _CapabilityCatalogBuilder:
                 groups.append(
                     CapabilityGroup(
                         key=f"model:{capability}",
-                        label=self._prettify_capability(capability),
+                        label=AccessCapabilityService.prettify_capability(capability),
                         capabilities=capabilities,
                     )
                 )
         return groups
-
-    @staticmethod
-    def _prettify_capability(capability: str) -> str:
-        """Turns a LiteLLM capability segment (``text-generation``) into a group heading (``Text generation``)."""
-        return capability.replace("-", " ").replace("_", " ").capitalize()
 
     @staticmethod
     def _prune(group: CapabilityGroup) -> bool:
@@ -446,70 +436,14 @@ class _CapabilityCatalogBuilder:
         """Expands the controller's ``{path_param}`` guards over the concrete resources of enumerable services
         (agents, processes, knowledge) into the class → instance group tree. Services without a resolver have
         no subtree."""
-        resolver = self._resource_resolvers().get(service_name)
+        resolver = AccessResourceEnumerator.resolvers().get(service_name)
         if resolver is None:
             return []
-        tree = await resolver()
+        tree = await resolver(self._t)
         return self._class_instance_groups(service_name, tree, resource_guards)
 
-    def _resource_resolvers(self) -> dict[str, Callable[[], Awaitable[_ResourceTree]]]:
-        """Maps a service to the loader that enumerates its resources. Adding a new enumerable service is a
-        new entry here plus its ``_*_resources`` method — no branching in ``_resource_groups``."""
-        return {
-            "agent": self._agent_resources,
-            "process": self._process_resources,
-            "knowledge": self._knowledge_resources,
-        }
-
-    async def _agent_resources(self) -> _ResourceTree:
-        # Imported here, not at module load, to break the import cycle (these services import API DTOs that
-        # transitively reach this module).
-        from swiss_ai_hub.api.routes.agent.agent_service import AgentService
-
-        classes = [
-            _ResourceNode(
-                agent_class.agent_class, self._t.extract(agent_class.name), getattr(agent_class, "icon", None)
-            )
-            for agent_class in await AgentService.get_agent_classes(self._t)
-        ]
-        instances_by_class: dict[str, list[_ResourceNode]] = {}
-        for instance in await AgentService.get_all_agent_instances(self._t):
-            instances_by_class.setdefault(instance.agent_class, []).append(
-                _ResourceNode(instance.agent_id, instance.name)
-            )
-        return _ResourceTree(classes, instances_by_class, ("agent_class", "agent_id"))
-
-    async def _process_resources(self) -> _ResourceTree:
-        from swiss_ai_hub.api.routes.process.process_service import ProcessService
-
-        classes = [
-            _ResourceNode(
-                process_class.process_class, self._t.extract(process_class.name), getattr(process_class, "icon", None)
-            )
-            for process_class in await ProcessService.get_process_classes(self._t)
-        ]
-        instances_by_class: dict[str, list[_ResourceNode]] = {}
-        for instance in await ProcessService.get_all_process_instances(self._t):
-            instances_by_class.setdefault(instance.process_class, []).append(
-                _ResourceNode(instance.process_id, instance.process_config.name)
-            )
-        return _ResourceTree(classes, instances_by_class, ("process_class", "process_id"))
-
-    async def _knowledge_resources(self) -> _ResourceTree:
-        from swiss_ai_hub.api.routes.knowledge.knowledge_service import KnowledgeService
-
-        databases: list[_ResourceNode] = []
-        namespaces_by_database: dict[str, list[_ResourceNode]] = {}
-        for database in KnowledgeService.get_databases(self._t):
-            databases.append(_ResourceNode(database.name, database.display_name or database.name))
-            namespaces_by_database[database.name] = [
-                _ResourceNode(namespace.name, namespace.display_name or namespace.name)
-                for namespace in database.namespaces
-            ]
-        return _ResourceTree(databases, namespaces_by_database, ("database", "namespace"))
-
     def _class_instance_groups(
-        self, service_name: str, tree: _ResourceTree, resource_guards: dict[_GuardTemplate, AccessCatalogEntryMeta]
+        self, service_name: str, tree: AccessResourceTree, resource_guards: dict[_GuardTemplate, AccessCatalogEntryMeta]
     ) -> list[CapabilityGroup]:
         """Builds the two-level class → instance tree. Class-level guards (one ``{param}``) become the class
         group's rows; instance-level guards (two) become each instance subgroup's rows."""
@@ -537,8 +471,8 @@ class _CapabilityCatalogBuilder:
     def _class_group(
         self,
         service_name: str,
-        class_node: _ResourceNode,
-        instance_nodes: list[_ResourceNode],
+        class_node: AccessResourceNode,
+        instance_nodes: list[AccessResourceNode],
         class_guards: list[tuple[_GuardTemplate, AccessCatalogEntryMeta]],
         instance_guards: list[tuple[_GuardTemplate, AccessCatalogEntryMeta]],
         class_param: str,
@@ -566,8 +500,8 @@ class _CapabilityCatalogBuilder:
     def _instance_group(
         self,
         service_name: str,
-        class_node: _ResourceNode,
-        instance_node: _ResourceNode,
+        class_node: AccessResourceNode,
+        instance_node: AccessResourceNode,
         instance_guards: list[tuple[_GuardTemplate, AccessCatalogEntryMeta]],
         class_param: str,
         instance_param: str,
