@@ -3,12 +3,14 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from swiss_ai_hub.core.secrets.secret_encryption_service import SecretEncryptionService
     from swiss_ai_hub.core.secrets.secret_path_transformer import SecretPathTransformer
+    from swiss_ai_hub.core.secrets.secret_redactor import SecretRedactor
 
-__all__ = ["SecretEncryptionService", "SecretPathTransformer"]
+__all__ = ["SecretEncryptionService", "SecretPathTransformer", "SecretRedactor"]
 
 _LAZY_IMPORTS = {
     "SecretEncryptionService": "swiss_ai_hub.core.secrets.secret_encryption_service",
     "SecretPathTransformer": "swiss_ai_hub.core.secrets.secret_path_transformer",
+    "SecretRedactor": "swiss_ai_hub.core.secrets.secret_redactor",
 }
 
 

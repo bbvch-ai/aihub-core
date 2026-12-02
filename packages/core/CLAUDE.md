@@ -88,7 +88,8 @@ packages/core/swiss_ai_hub/core/
 ├── infrastructure/encryption/       # ConfigEncryptionSettings: AIHUB_CONFIG_ENCRYPTION_KEY (Fernet), shared by API + runtimes; also keys scheduled-run thread ids
 ├── secrets/                         # Secret configuration fields: encrypted at rest, masked in responses
 │   ├── secret_encryption_service.py  # SecretEncryptionService: enc:v1: ciphertext, masks carrying an identity handle, submitted ciphertext refused, fail-closed
-│   └── secret_path_transformer.py    # SecretPathTransformer: apply a transform at dotted paths, fans out over repeaters
+│   ├── secret_path_transformer.py    # SecretPathTransformer: apply a transform at dotted paths, fans out over repeaters
+│   └── secret_redactor.py            # SecretRedactor: a run's decrypted secret values out of spans and logs (whole value below 8 chars)
 ├── i18n/                            # Internationalization
 │   ├── locale_string.py              # Multi-language container (de, en, fr, it)
 │   ├── locale_handler.py             # Runtime locale resolution with fallback chains

@@ -94,8 +94,12 @@ die neuen eine Maske liefern. Nach dem Upgrade:
 
 - Erneuern Sie die IMAP-, MCP- und Jira-Zugangsdaten. Exporte und Backups von vor dem Upgrade können sie noch im
   Klartext enthalten.
-- Schritt-Traces in Langfuse können die entschlüsselten Werte enthalten, mit denen ein Lauf gearbeitet hat, vor dem
-  Upgrade wie danach. Ihre Schwärzung ist eine separate Änderung.
+- Schritt-Traces in Langfuse, die vor dieser Schwärzung aufgezeichnet wurden, können die entschlüsselten Werte
+  enthalten, mit denen ein Lauf gearbeitet hat. Seither ersetzt der Agent die geheimen Werte eines Laufs in den Ein- und
+  Ausgaben der Schritt-Spans, in Fehlerstatus der Spans, in Fehlermeldungen von Schritten und in Logzeilen durch
+  `••••••••`. Ein Wert ab acht Zeichen wird überall ersetzt, wo er vorkommt, ein kürzerer nur dort, wo er den ganzen
+  Wert bildet, damit er keine fremden Wörter schwärzt. Validierungsfehler von Agent-Konfigurationen zitieren die
+  abgelehnten Werte nicht mehr.
 - Laden Sie jedes Profilformular neu, das während des Upgrades offen war. Das Speichern kann sonst mit der Aufforderung
   abgelehnt werden, das Formular erneut abzusenden.
 

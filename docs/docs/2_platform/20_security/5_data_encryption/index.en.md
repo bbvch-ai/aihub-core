@@ -82,8 +82,11 @@ return a mask. After the upgrade:
 
 - Rotate the IMAP, MCP and Jira credentials. Exports and backups made before the upgrade may still hold them in
   plaintext.
-- Step traces in Langfuse may hold the decrypted values a run used, before the upgrade and after it. Redacting them is a
-  separate change.
+- Step traces in Langfuse recorded before this redaction may hold the decrypted values a run used. Since then, the
+  agent replaces a run's secret values in step-span inputs and outputs, span error statuses, step-failure messages and
+  log lines with `••••••••`. A value of eight characters or more is replaced wherever it appears; a shorter one only
+  where it is the whole value, so it cannot blank out unrelated words. Validation errors of agent configs no longer
+  quote the values they rejected.
 - Reload any profile form left open during the upgrade. Saving it may be refused with a request to resubmit the form.
 
 # Data Encryption in Transit
