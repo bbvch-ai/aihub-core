@@ -142,6 +142,9 @@ import { capitalCase } from 'change-case'
 
 import type { DatabaseDto, NamespaceDto } from '@core/sdk/client'
 
+// Nuxt collects middleware from every matched record, so this guards the whole /service/knowledge subtree.
+definePageMeta({ middleware: 'suite-app', suiteAppPath: '/service/knowledge' })
+
 const route = useRoute()
 const router = useRouter()
 const tenantPath = useTenantPath()

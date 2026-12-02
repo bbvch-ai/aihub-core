@@ -18,6 +18,7 @@ def _fake_tenant(tenant_id: str = "my-tenant") -> MagicMock:
     tenant.access_rules = ["aihub.admin.>"]
     tenant.chat_disclaimer = LocaleStringEntity(en="Verify answers.")
     tenant.lcdm_tenant_id = None
+    tenant.later_member_roles = None
     tenant.created_at = datetime.now(UTC)
     tenant.updated_at = datetime.now(UTC)
     return tenant
@@ -149,6 +150,7 @@ async def test_delete_tenant_restores_row_and_raises_when_concurrent_delete_took
         access_rules=["aihub.admin.>"],
         chat_disclaimer=LocaleString(en="Verify answers."),
         lcdm_tenant_id=None,
+        later_member_roles=None,
     )
 
 
@@ -181,3 +183,29 @@ async def test_delete_tenant_snapshots_before_delete_so_restore_survives_entity_
     restored_rules = mocks["create"].call_args.kwargs["access_rules"]
     assert restored_rules == ["aihub.admin.>", "aihub.user.>"]
     assert mocks["create"].call_args.kwargs["chat_disclaimer"] == LocaleString(en="Verify answers.")
+
+
+@pytest.mark.asyncio
+async def test_delete_tenant_restores_a_copy_of_the_roles_for_later_members(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A restored tenant keeps the roles it stored at creation, so the race does not turn it into an older tenant."""
+    tenant = _fake_tenant()
+    tenant.later_member_roles = ["AIHubTenantUser"]
+    mocks = _stub_entity(
+        monkeypatch,
+        tenant=tenant,
+        counts=[2, 0],
+        delete_returns=[True],
+    )
+
+    def mutate_later_member_roles_on_delete(tenant_id: str) -> bool:
+        tenant.later_member_roles.clear()
+        return True
+
+    monkeypatch.setattr(TenantMetadataEntity, "delete_tenant_metadata", mutate_later_member_roles_on_delete)
+
+    with pytest.raises(HTTPException):
+        await TenantAdminService.delete_tenant_metadata("my-tenant")
+
+    assert mocks["create"].call_args.kwargs["later_member_roles"] == ["AIHubTenantUser"]

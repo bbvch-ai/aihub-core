@@ -25,6 +25,7 @@ def _create_mock_tenant() -> MagicMock:
     tenant.id = TEST_TENANT_ID
     tenant.name = TEST_TENANT_NAME
     tenant.access_rules = list(TEST_TENANT_ACCESS_RULES)
+    tenant.later_member_roles = None
     return tenant
 
 

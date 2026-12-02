@@ -56,6 +56,11 @@ class KnowledgeController(TenantScopedController):
     description = ApiLocaleString.from_i18n_path("api.controllers.knowledge.description")
     icon = "mage:book"
 
+    # Generalises this controller's admin guards (`aihub.admin.knowledge[.{database}[.{namespace}]]`): the app is a
+    # management surface, while regular users reach knowledge through its user-level routes from the chat and
+    # assistants.
+    suite_visibility_permission = f"{AccessChecker.ADMIN_PREFIX}knowledge.?>"
+
     _NOT_AUTHORIZED_TO_VIEW_DATABASE_DETAIL = "Not authorized to view this database"
 
     def __init__(

@@ -577,11 +577,11 @@ class RoleEntity(Document):
 ```
 
 **Key entities**: `RoleEntity` (access rules; every role belongs to exactly one tenant), `TenantMetadataEntity` (tenant
-display metadata — name, description, access rules; **NOT** the source of truth for tenant existence, Keycloak's
-`/tenants/<id>` group is — verify via `KeycloakAdminService.tenant_exists()`), `UserTenantRoleEntity` (tenant-scoped
-role assignments), `ThreadEntity` (conversations), `PersistedAgentEventEntity` / `PersistedProcessEventEntity` (event
-storage), `AgentConfigEntity` / `ProcessConfigEntity` (configs), `UserDashboardEntity` (dashboard config),
-`NotificationEntity`, `LocaleStringEntity`.
+display metadata — name, description, access rules, roles for later members; **NOT** the source of truth for tenant
+existence, Keycloak's `/tenants/<id>` group is — verify via `KeycloakAdminService.tenant_exists()`),
+`UserTenantRoleEntity` (tenant-scoped role assignments), `ThreadEntity` (conversations), `PersistedAgentEventEntity` /
+`PersistedProcessEventEntity` (event storage), `AgentConfigEntity` / `ProcessConfigEntity` (configs),
+`UserDashboardEntity` (dashboard config), `NotificationEntity`, `LocaleStringEntity`.
 
 **Open HITL requests are matched by id**: `PersistedAgentEventEntity.open_human_in_the_loop_requests_for_thread` returns
 the thread's requests no response names in `request_event.event_id`, oldest first; the request query reads control
