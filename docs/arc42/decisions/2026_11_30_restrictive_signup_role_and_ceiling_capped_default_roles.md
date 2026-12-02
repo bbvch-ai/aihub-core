@@ -185,9 +185,9 @@ vaults, the compose template and the Helm chart is a follow-up that needs one co
 - Switching `REGULAR_USER_ROLES` to one of the new roles on an upgraded multi-tenant deployment requires that role in
   every older tenant.
 - k8s: the chart passes `REGULAR_USER_ROLES` (`AIHubUser`) and not the new variable, so existing tenants keep
-  `AIHubUser` and new tenants get `AIHubTenantUser`. The code default of `REGULAR_USER_ROLES` is `AIHubUser` again, so a
-  sysadmin-api ConfigMap without the signup variables only matters for a deployment that customised them; passing both
-  there (aihub-k8s#119) is still recommended for parity with the api ConfigMap.
+  `AIHubUser` and new tenants get `AIHubTenantUser`. The chart passes the signup variables to the api ConfigMap only, so
+  sysadmin-api uses the code defaults, which equal the chart's. An instance that overrides `api.userSignup` gets its
+  override only for members whose first request reaches the api; that gap predates this decision.
 - Tenants pushed in by the LCDM Hub are new tenants too: their later members get `AIHubTenantUser` instead of
   `AIHubUser`.
 - New members of new tenants see knowledge databases and the standard assistants by default; AC 1 and 2 of #1708 need an
