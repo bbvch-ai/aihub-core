@@ -101,6 +101,10 @@ class JSPoller:
                     logger.exception(f"Failed to deserialize event from message: {e}")
                     await msg.nak()
 
+        except TimeoutError:
+            # An empty fetch ends in a timeout. nats-py raises it as nats.errors.TimeoutError,
+            # FetchTimeoutError or a bare asyncio.TimeoutError with empty text, all subclasses of
+            # TimeoutError, so the class is matched rather than the message.
+            return
         except Exception as e:
-            if "timeout" not in str(e).lower():
-                logger.exception(f"Error polling messages: {e}")
+            logger.exception(f"Error polling messages: {e!r}")
