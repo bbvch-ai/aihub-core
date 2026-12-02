@@ -14,6 +14,7 @@ from swiss_ai_hub.core.infrastructure.openwebui.openwebui_provisioner import (
     AIHUB_LLM_MODEL_PREFIX,
     AIHUB_MANAGED_META_KEY,
     FUNCTION_CALLING_MODEL_INFO_KEY,
+    GENERAL_PURPOSE_MODEL_INFO_KEY,
     OpenWebuiProvisioner,
 )
 
@@ -85,6 +86,40 @@ class TestGetAvailableLlmModels:
             models = await provisioner._get_available_llm_models()
 
         assert models == []
+
+    @pytest.mark.asyncio
+    async def test_skips_models_built_for_one_job(self, provisioner: OpenWebuiProvisioner) -> None:
+        """Only an explicit false excludes a model, so one added through the LiteLLM UI without the key stays."""
+        with _litellm_returning(
+            [
+                {
+                    "model_name": "text-generation/gemma-4-31B-it",
+                    "model_info": {"mode": "chat", GENERAL_PURPOSE_MODEL_INFO_KEY: True},
+                },
+                {
+                    "model_name": "text-generation/MinerU2.5-2509-1.2B",
+                    "model_info": {"mode": "chat", GENERAL_PURPOSE_MODEL_INFO_KEY: False},
+                },
+                {"model_name": "text-generation/Kimi-K2.6", "model_info": {"mode": "chat"}},
+            ]
+        ):
+            models = await provisioner._get_available_llm_models()
+
+        assert [m.litellm_name for m in models] == ["text-generation/gemma-4-31B-it", "text-generation/Kimi-K2.6"]
+
+    @pytest.mark.asyncio
+    async def test_keeps_model_whose_general_purpose_flag_is_null(self, provisioner: OpenWebuiProvisioner) -> None:
+        with _litellm_returning(
+            [
+                {
+                    "model_name": "text-generation/gemma-4-31B-it",
+                    "model_info": {"mode": "chat", GENERAL_PURPOSE_MODEL_INFO_KEY: None},
+                }
+            ]
+        ):
+            models = await provisioner._get_available_llm_models()
+
+        assert [m.litellm_name for m in models] == ["text-generation/gemma-4-31B-it"]
 
     @pytest.mark.asyncio
     async def test_reads_function_calling_from_model_info(self, provisioner: OpenWebuiProvisioner) -> None:

@@ -45,8 +45,11 @@ User profile data (name, email) is read from JWT claims for OAuth2 flows or fetc
 bearer tokens. There is no local user record — Keycloak is the single source of truth for user identity.
 
 **First User Behavior**: The first user to join a tenant automatically receives admin roles. Subsequent users receive
-standard user roles (configurable via `UserSignupSettings`). This applies per-tenant, not globally, and is enforced in
-`UserTenantRoleEntity` when a new membership is created.
+the roles the tenant stored when it was created, by default `AIHubTenantUser`, which allows the tenant's standard
+assistants, knowledge databases, processes and models; in tenants created before this release they receive
+`AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`, by default `AIHubUser` (configurable via `UserSignupSettings`; see
+[Default Roles](../3_default_roles/)). This applies per-tenant, not globally, and is enforced in `UserTenantRoleEntity`
+when a new membership is created.
 
 ### 3. Tenant Context Resolution
 
@@ -56,9 +59,10 @@ controller) are mounted globally without a tenant prefix.
 
 Tenant resolution is handled inside `AuthHandler.build_identity()` and `AuthHandler._resolve_tenant_by_id()`. The latter
 consults `KeycloakAdminService.tenant_exists()` first — Keycloak is the authority on whether a tenant exists — and only
-then checks `UserTenantRoleEntity` membership. The membership check is skipped entirely for sysadmins (see "Sysadmin
-access" below). Controllers do not call these resolvers directly; they are wired into `user_with_permission()` and
-`sys_admin_user()`.
+then checks that the user is a member of the tenant's Keycloak group. The membership check applies to every user,
+sysadmins included: the seeded superuser passes because it is added to every new tenant's group, while any other
+sysadmin must be added to the group first. Controllers do not call these resolvers directly; they are wired into
+`user_with_permission()` and `sys_admin_user()`.
 
 **Tenant Path Parameter**: All API requests must include the `{tenant_id}` in the URL path. Two formats are supported:
 
@@ -108,8 +112,8 @@ endpoints.
 **RoleEntity**
 
 - Every role belongs to exactly one tenant — `tenant_id` is required
-- The default role set (`AIHubUser`, `AIHubAdmin`, `AIHubAgentUser`, etc.) is seeded per tenant at creation time; see
-  [Default Roles](../3_default_roles/) for what each grants
+- The default role set (`AIHubUser`, `AIHubAdmin`, `AIHubModelUser`, `AIHubTenantUser`, `AIHubAgentUser`, etc.) is
+  seeded per tenant at creation time; see [Default Roles](../3_default_roles/) for what each grants
 - System-wide roles no longer exist; see ADR `2026_04_14_tenant_scoped_roles.md`
 
 **User profile data**

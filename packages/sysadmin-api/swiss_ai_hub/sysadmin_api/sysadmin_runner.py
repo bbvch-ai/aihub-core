@@ -9,6 +9,7 @@ from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Mount
 from swiss_ai_hub.api.i18n.middleware.i18n_middleware import I18nMiddleware
+from swiss_ai_hub.api.runners.lifetime.initialize_db import validate_new_tenant_later_member_roles
 from swiss_ai_hub.core.infrastructure import AIHubSettings, MongoSettings, NatsSettings, RedisSettings
 from swiss_ai_hub.core.infrastructure.openwebui.openwebui_provisioner import OpenWebuiProvisioner
 from swiss_ai_hub.core.persistence.access.access_change_hook import AccessChangeHook
@@ -123,6 +124,8 @@ class SysadminApiRunner:
             (``use_nats``, ``use_redis``) reach via ``request.app.state``.
             """
             print(AIHubSettings().startup_banner)
+            # Every tenant created here stores these roles for good, so a wrong name must stop the start.
+            validate_new_tenant_later_member_roles()
             logger.info("Sysadmin API starting: MongoDB + NATS + Redis")
             connect(
                 db=AIHubSettings().MONGO_MAIN_DB_NAME,

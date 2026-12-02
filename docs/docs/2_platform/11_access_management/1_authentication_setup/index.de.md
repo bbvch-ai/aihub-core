@@ -1,6 +1,6 @@
 ---
 title: Authentifizierung einrichten
-source_sha: 348a6ccd33ab751297eb5e9bc89c2a387bb2d1a24c59ee553e099604f858c582
+source_sha: 0b2520f436a6250fdee8f186b7c12acba5d8a09782e16081abf3588075f71b2b
 ---
 
 # Authentifizierung einrichten
@@ -48,8 +48,12 @@ Benutzerprofildaten (Name, E-Mail) werden für OAuth2-Flows aus JWT-Claims geles
 Wahrheit für die Benutzeridentität.
 
 **Verhalten des ersten Benutzers**: Der erste Benutzer, der einem Mandanten beitritt, erhält automatisch Admin-Rollen.
-Nachfolgende Benutzer erhalten Standard-Benutzerrollen (konfigurierbar über `UserSignupSettings`). Dies gilt pro
-Mandant, nicht global, und wird in der `UserTenantRoleEntity` durchgesetzt, wenn eine neue Mitgliedschaft erstellt wird.
+Nachfolgende Benutzer erhalten die Rollen, die der Mandant bei seiner Erstellung gespeichert hat, standardmäßig
+`AIHubTenantUser`, die die Standard-Assistenten, Wissensdatenbanken, Prozesse und Modelle des Mandanten freigibt; in
+Mandanten, die vor diesem Release erstellt wurden, erhalten sie `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`, standardmäßig
+`AIHubUser` (konfigurierbar über `UserSignupSettings`; siehe
+[Standardrollen](/2_platform/11_access_management/3_default_roles/) (Englisch)). Dies gilt pro Mandant, nicht global,
+und wird in der `UserTenantRoleEntity` durchgesetzt, wenn eine neue Mitgliedschaft erstellt wird.
 
 ### 3. Mandantenkontext-Auflösung
 
@@ -60,9 +64,11 @@ gemountet.
 
 Die Mandantenauflösung wird innerhalb von `AuthHandler.build_identity()` und `AuthHandler._resolve_tenant_by_id()`
 gehandhabt. Letzteres konsultiert zuerst `KeycloakAdminService.tenant_exists()` – Keycloak ist die maßgebliche Instanz
-dafür, ob ein Mandant existiert – und prüft erst dann die `UserTenantRoleEntity`-Mitgliedschaft. Die
-Mitgliedschaftsprüfung wird für Sysadmins vollständig übersprungen (siehe "Sysadmin-Zugriff" unten). Controller rufen
-diese Resolver nicht direkt auf; sie sind in `user_with_permission()` und `sys_admin_user()` verdrahtet.
+dafür, ob ein Mandant existiert – und prüft erst dann, ob der Benutzer Mitglied der Keycloak-Gruppe des Mandanten ist.
+Die Mitgliedschaftsprüfung gilt für alle Benutzer, auch für Sysadmins: Der initialisierte Superuser besteht sie, weil er
+der Gruppe jedes neuen Mandanten hinzugefügt wird; jeder andere Sysadmin muss zuerst der Gruppe hinzugefügt werden.
+Controller rufen diese Resolver nicht direkt auf; sie sind in `user_with_permission()` und `sys_admin_user()`
+verdrahtet.
 
 **Mandanten-Pfadparameter**: Alle API-Anfragen müssen die `{tenant_id}` im URL-Pfad enthalten. Zwei Formate werden
 unterstützt:
@@ -116,8 +122,9 @@ Nur-Sysadmin-Endpunkte schützt.
 **RoleEntity**
 
 - Jede Rolle gehört zu genau einem Mandanten – `tenant_id` ist erforderlich
-- Der Standardrollensatz (`AIHubUser`, `AIHubAdmin`, `AIHubAgentUser` usw.) wird pro Mandant bei der Erstellung
-  initialisiert
+- Der Standardrollensatz (`AIHubUser`, `AIHubAdmin`, `AIHubModelUser`, `AIHubTenantUser`, `AIHubAgentUser` usw.) wird
+  pro Mandant bei der Erstellung initialisiert; was jede Rolle gewährt, steht unter
+  [Standardrollen](/2_platform/11_access_management/3_default_roles/) (Englisch)
 - Systemweite Rollen existieren nicht mehr; siehe ADR `2026_04_14_tenant_scoped_roles.md`
 
 **Benutzerprofildaten**
@@ -221,8 +228,7 @@ AIHUB_STARTUP_TENANT_NAME="Swiss AI Hub"
 AIHUB_STARTUP_TENANT_DESCRIPTION="This tenant was auto-created on startup of the Swiss AI Hub."
 AIHUB_STARTUP_TENANT_ACCESS_RULES="aihub.admin.>"
 
-# Rollenzuweisung bei Benutzeranmeldung
-AIHUB_USER_SIGNUP_DEFAULT_ROLES="AIHubUser"
+# Rollenzuweisung bei Benutzeranmeldung (siehe Standardrollen und Rollenzuweisung für neue Benutzer)
 AIHUB_USER_SIGNUP_REGULAR_USER_ROLES="AIHubUser"
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES="AIHubAdmin,AIHubUser"
 
