@@ -236,6 +236,51 @@ user so internal services can call the API without a browser session.
 
 Use sparingly — sysadmin access exists for platform administration, not day-to-day operations.
 
+## Access matrix (sysadmin)
+
+The **Access matrix** page of Tenant Administration (`/access-matrix`) lists every resource of the instance against
+every active tenant. Each cell shows the tenant's effective access: **none**, **user** or **admin**, always with an icon
+and a label. The page is read-only; change access in the tenant's own settings. Only `AIHubSysAdmin` users can open it.
+
+Each tenant is evaluated on its own access rules, never as a sysadmin. Only active tenants become columns: a tenant
+without a Keycloak group (orphaned) or without metadata (unconfigured) is left out. New services, agents, processes,
+knowledge databases and models appear without any configuration, because the page reads them live.
+
+**What each row checks**
+
+| Row                                                                  | Rule checked                                                                                                                                         |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Service                                                              | `aihub.user.service.<name>`. Shows admin only if the service has routes for service administrators.                                                  |
+| Capability under a service (memory, own files, create a database...) | The route's own rule. A rule starting with `aihub.user.` never shows more than user.                                                                 |
+| Agent type                                                           | Admin when `aihub.admin.agent.<type>` matches (profiles may be created). Otherwise user when any rule beneath the type matches (the type is listed). |
+| Agent profile                                                        | `aihub.user.agent.<type>.<id>`                                                                                                                       |
+| Process type                                                         | No cells: access is granted per process. Creating processes is the "Create" row under Services → Processes.                                          |
+| Process                                                              | `aihub.user.process.<type>.<id>`                                                                                                                     |
+| Knowledge database                                                   | `aihub.user.knowledge.<database>` only. A tenant holding only some of its folders shows **none** here; the folder rows show what it holds.           |
+| Knowledge folder                                                     | `aihub.user.knowledge.<database>.<folder>`                                                                                                           |
+| Model capability                                                     | No cells: no rule covers a whole capability.                                                                                                         |
+| Model                                                                | `aihub.user.model.<capability>.<name>`. A model is either usable or not, so it never shows more than user.                                           |
+
+**Service gates.** Every route first checks the gate of its service, as yes or no, and then its own rule (see
+[Service-level permissions](#service-level-permissions)). The matrix follows that:
+
+- When every gate in front of a resource is closed, the cell shows **none**, with a lock naming the closed services.
+- An open gate never lowers the level. One exception: a gate in front of user routes only gives no more than **user**
+  while the service that administers the resource is closed. The lock then says what the rules would grant.
+- A resource can be reached through more than one service. Agent profiles that can chat are also reachable through
+  `openai` (the OpenAI-compatible chat API); knowledge folders through `file` (their source documents). Models count as
+  usable only through `openai`, the service that calls them. The `model` gate only filters the model pickers, and
+  choosing an embedding model for a knowledge database is part of the `knowledge` service.
+
+A row whose name cannot be written in an access rule (for example a folder name with a dot) is listed with a warning and
+no cells, because no tenant can be granted access to it. When the model gateway cannot be reached, the models are left
+out and the page says so; every other row is still correct.
+
+::: warning Paths the matrix cannot show
+The bot integrations (Teams, Slack) and OpenWebUI's own model and knowledge visibility check the resource rule without
+any service gate. A tenant whose cell shows a lock can therefore still reach the resource there.
+:::
+
 ## Validation rules
 
 ::: warning Access Rule Format Requirements
@@ -329,6 +374,7 @@ When troubleshooting, check these in order:
 4. **Role assignment**: Check the user has roles in that tenant
 5. **Role rules**: Review what those roles permit
 6. **Service access**: Verify service-level permission exists
+7. **Access matrix**: Compare the tenant's column with others in Tenant Administration → Access matrix
 
 The platform returns detailed error messages indicating which permission failed. Use this to identify the missing rule.
 :::
