@@ -11,10 +11,12 @@ from swiss_ai_hub.core.routes import TenantScopedController
 from swiss_ai_hub.api.i18n.api_locale_string import ApiLocaleString
 from swiss_ai_hub.api.i18n.dependencies.use_locale import use_locale
 from swiss_ai_hub.api.routes.access.access_capability_service import AccessCapabilityService
+from swiss_ai_hub.api.routes.access.access_matrix_service import AccessMatrixService
 from swiss_ai_hub.api.routes.access.access_preset_service import AccessPresetService
 from swiss_ai_hub.api.routes.access.default_tenant_access_rules_service import DefaultTenantAccessRulesService
 from swiss_ai_hub.api.routes.access.dto.access_capabilities_dto import AccessCapabilitiesResponse
 from swiss_ai_hub.api.routes.access.dto.access_capabilities_request import AccessCapabilitiesRequest
+from swiss_ai_hub.api.routes.access.dto.access_matrix_response import AccessMatrixResponse
 from swiss_ai_hub.api.routes.access.dto.access_preset_dto import AccessPresetDTO
 from swiss_ai_hub.api.routes.access.model_roster_unavailable_error import ModelRosterUnavailableError
 
@@ -110,5 +112,23 @@ class AccessController(TenantScopedController):
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(roster_error)
                 ) from roster_error
+
+        return self
+
+    def get_tenant_access_matrix(self, route: str = "/tenant-matrix") -> Self:
+        @self.router.get(
+            route,
+            summary="Tenant Access Matrix",
+            description="Returns every active tenant's effective access level (none, user or admin) to every "
+            "service, agent, process, knowledge database and model of this instance.",
+            tags=self.tags,
+        )
+        async def get_tenant_access_matrix(
+            _: Annotated[UserIdentity, Security(self.sys_admin_user())],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
+        ) -> AccessMatrixResponse:
+            # Sysadmin-only: the matrix exposes every tenant's rules and every resource across tenants, and the
+            # per-service admin gate its neighbours use is held by every tenant admin.
+            return await AccessMatrixService.build_tenant_matrix(self._runner, t)
 
         return self
