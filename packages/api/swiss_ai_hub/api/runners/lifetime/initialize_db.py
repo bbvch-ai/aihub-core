@@ -175,7 +175,7 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
     tenant's default role set (idempotent, gated by ``CREATE_DEFAULT_ROLES``).
     """
     # Before anything is stored: a first boot writes these roles onto the startup tenant for good.
-    _validate_new_tenant_later_member_roles()
+    validate_new_tenant_later_member_roles()
     settings = StartupTenantSettings()
 
     existing_tenant = TenantMetadataEntity.get_startup_tenant_metadata()
@@ -279,8 +279,11 @@ async def _validate_signup_roles() -> None:
     logger.info(f"All configured signup roles validated: {sorted(all_configured_roles)}")
 
 
-def _validate_new_tenant_later_member_roles() -> None:
-    """A new tenant holds only the seeded default roles, so the roles it stores for later members must be among them."""
+def validate_new_tenant_later_member_roles() -> None:
+    """A new tenant holds only the seeded default roles, so the roles it stores for later members must be among them.
+
+    sysadmin-api runs it too: it creates tenants from its own environment, which nothing else checks.
+    """
     seeded = {definition.name for definition in _DEFAULT_ROLE_DEFINITIONS}
     stored = UserSignupSettings().later_member_roles_for_new_tenant(AIHubSettings().CREATE_DEFAULT_ROLES)
     unseeded = sorted(set(stored or []) - seeded)

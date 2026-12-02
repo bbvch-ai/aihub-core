@@ -38,7 +38,7 @@ For the `.env.*` and compose template hits, check the diff actually touches `AIH
 | `_resolve_roles_for_new_member` / `_ensure_membership_for_tenant` in `keycloak_auth_handler.py`                      | "What new users receive"                                |
 | `TenantMetadataEntity.later_member_roles` (`tenant_metadata_entity.py`) and `later_member_roles_for`                 | "What new users receive"                                |
 | Callers of `later_member_roles_for_new_tenant`: `initialize_startup_tenant`, `tenant_admin_service.py`               | "What new users receive" (which tenants count as new)   |
-| `_validate_signup_roles` and `_validate_new_tenant_later_member_roles` in `initialize_db.py`                         | The startup-check paragraph and its quoted error text   |
+| `_validate_signup_roles`, `validate_new_tenant_later_member_roles` (`initialize_db.py`, `sysadmin_runner.py`)        | The startup-check paragraph and its quoted error text   |
 | `AIHubSettings.CREATE_DEFAULT_ROLES` + `AIHUB_CREATE_DEFAULT_ROLES` in `docker-compose.yml.j2`                       | "Turning off the default roles"                         |
 | `roles.realm` in `infra/configs/keycloak/aihub-realm.*.json`, `SYS_ADMIN_ROLE` in `core/auth/realm_roles.py`         | "Two kinds of roles"                                    |
 

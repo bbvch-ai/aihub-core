@@ -164,8 +164,9 @@ AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES='AIHubTenantUser'
 It is not in `.env`, and the Docker Compose template does not pass it. To change it, set it in the `environment:` of
 both the `api` and the `sysadmin-api` service in your generated compose file. The Helm chart does not pass it yet. It
 affects only tenants created afterwards, and it must name default roles, since a new tenant holds no others; while
-`AIHUB_CREATE_DEFAULT_ROLES` is on, the API refuses to start otherwise. Leave it empty to have new tenants follow
-`AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` as well.
+`AIHUB_CREATE_DEFAULT_ROLES` is on, the API and sysadmin-api each check their own value and refuse to start otherwise,
+with an error that begins `AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES names roles new tenants are not seeded with`.
+Leave it empty to have new tenants follow `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` as well.
 
 An upgraded deployment that set its own `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` keeps it for the tenants it already has.
 Tenants created after the upgrade give later members `AIHubTenantUser` unless you also set
