@@ -22,7 +22,10 @@ class KnowledgeConfig(Form):
     ] = RerankingModelConfig(model_name="reranker/bge")
     retrieve_k: Annotated[
         int | InputNumber,
-        Field(description="How many sections each searched database returns before the reranker picks the best."),
+        Field(
+            description="How many documents each searched database returns, up to two sections each, before the "
+            "reranker picks the best."
+        ),
         Ge(1),
     ] = 10
     tokens_per_section: Annotated[

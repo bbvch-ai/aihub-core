@@ -29,6 +29,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.capability import Capability
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_config import KnowledgeConfig
+from swiss_ai_hub.agent.capabilities.knowledge.knowledge_document_mentions import KnowledgeDocumentMentions
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields import KnowledgeFields
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_search_arguments import KnowledgeSearchArguments
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_fields import KnowledgeToolFields
@@ -42,6 +43,7 @@ from swiss_ai_hub.agent.workflow.decorators.step import step
 logger = logging.getLogger(__name__)
 
 SEARCH_KNOWLEDGE_TOOL = "search_knowledge"
+PASSAGES_PER_DOCUMENT = 2
 
 
 @precondition()
@@ -206,12 +208,39 @@ class Knowledge(Capability):
         t: LocaleHandler,
         user: UserIdentity | None,
     ) -> list[IngestedNode]:
-        """The best sections for the query; ordered by retrieval score when the reranker is unavailable.
-
-        The fallback keeps the turn answering from the referenced collections rather than failing on the ranking.
+        """The best sections for the query: first those of the documents the question names by file name, then the
+        best of the rest. The rest are searched at most `PASSAGES_PER_DOCUMENT` sections per document, so one long
+        document of near-identical pages cannot take every place and keep the other files from the reranker.
         """
-        retrievers = await asyncio.to_thread(ReferencedKnowledge.retrievers, references, config.retrieve_k)
-        nodes = await retrieve_from_all_sources(query, retrievers, t, user)
+        top_n = config.reranking_model.top_n
+        named = await KnowledgeDocumentMentions.in_question(references, query)
+        named_nodes: list[IngestedNode] = []
+        if named:
+            named_retrievers = await asyncio.to_thread(
+                ReferencedKnowledge.document_retrievers, named, config.retrieve_k
+            )
+            named_nodes = await Knowledge._ranked(
+                await retrieve_from_all_sources(query, named_retrievers, t, user), query, config, user
+            )
+        if len(named_nodes) >= top_n:
+            return named_nodes[:top_n]
+        retrievers = await asyncio.to_thread(
+            ReferencedKnowledge.retrievers, references, config.retrieve_k, PASSAGES_PER_DOCUMENT
+        )
+        named_ids = {document_id for _, document_id in named}
+        others = [
+            node
+            for node in await retrieve_from_all_sources(query, retrievers, t, user)
+            if node.document_id not in named_ids
+        ]
+        return [*named_nodes, *(await Knowledge._ranked(others, query, config, user))][:top_n]
+
+    @staticmethod
+    async def _ranked(
+        nodes: list[IngestedNode], query: str, config: KnowledgeConfig, user: UserIdentity | None
+    ) -> list[IngestedNode]:
+        """The reranker's best; by retrieval score when it is unavailable, so the turn still answers from the
+        referenced collections rather than failing on the ranking."""
         if not nodes:
             return []
         try:

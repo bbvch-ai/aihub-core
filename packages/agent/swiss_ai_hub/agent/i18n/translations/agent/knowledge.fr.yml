@@ -47,9 +47,9 @@ config:
     collections lisibles par l'utilisateur sont proposées. L'utilisateur ne reçoit
     que des résultats issus des collections qu'il peut lire.
   retrieve_k:
-    label: Sections par base
-    help: Combien de sections chaque base consultée renvoie avant que le reclassement
-      ne garde les meilleures.
+    label: Documents par base
+    help: Combien de documents chaque base consultée renvoie, avec au plus deux sections
+      chacun, avant que le reclassement ne garde les meilleures.
   every_readable_collection:
     label: Toutes les collections lisibles par l'utilisateur
     help: Le modèle peut consulter toutes les collections de connaissances que l'utilisateur

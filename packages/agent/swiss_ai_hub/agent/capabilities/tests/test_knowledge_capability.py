@@ -13,7 +13,8 @@ from swiss_ai_hub.core.generative_ai import IngestedNode
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
 from swiss_ai_hub.agent.agents.llm_wrapping_agent.llm_wrapping_agent import LLMWrappingAgent
-from swiss_ai_hub.agent.capabilities.knowledge.knowledge import Knowledge
+from swiss_ai_hub.agent.capabilities.knowledge.knowledge import PASSAGES_PER_DOCUMENT, Knowledge
+from swiss_ai_hub.agent.capabilities.knowledge.knowledge_config import KnowledgeConfig
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields import KnowledgeFields
 
 MODULE = "swiss_ai_hub.agent.capabilities.knowledge.knowledge"
@@ -54,6 +55,7 @@ async def _search(
     rerank = AsyncMock(side_effect=reranked) if isinstance(reranked, Exception) else AsyncMock(return_value=reranked)
     with (
         patch(f"{MODULE}.UserScopedRetrievers.namespaces_of", return_value=["policies", "reports"]),
+        patch(f"{MODULE}.KnowledgeDocumentMentions.in_question", new=AsyncMock(return_value=[])),
         patch(f"{MODULE}.ReferencedKnowledge.retrievers", return_value=["retriever"]),
         patch(f"{MODULE}.retrieve_from_all_sources", new=AsyncMock(return_value=nodes)) as retrieve,
         patch(f"{MODULE}.rerank_nodes", new=rerank),
@@ -154,3 +156,55 @@ async def test_nothing_found_tells_the_model_so():
 
     assert event.grounding_nodes == []
     assert "Nothing in the searched" in event.block[0].content
+
+
+async def _find_with_named(
+    named: list[tuple[KnowledgeReference, str]],
+    named_nodes: list[IngestedNode],
+    other_nodes: list[IngestedNode],
+) -> tuple[list[IngestedNode], MagicMock, AsyncMock]:
+    """The reranker keeps the order it is given, so the result shows what was searched and in which part."""
+    retrieved = {"named": named_nodes, "others": other_nodes}
+    with (
+        patch(f"{MODULE}.KnowledgeDocumentMentions.in_question", new=AsyncMock(return_value=named)),
+        patch(f"{MODULE}.ReferencedKnowledge.document_retrievers", return_value=["named"]),
+        patch(f"{MODULE}.ReferencedKnowledge.retrievers", return_value=["others"]) as retrievers,
+        patch(
+            f"{MODULE}.retrieve_from_all_sources",
+            new=AsyncMock(side_effect=lambda _query, configs, _t, _user: retrieved[configs[0]]),
+        ),
+        patch(
+            f"{MODULE}.rerank_nodes",
+            new=AsyncMock(side_effect=lambda nodes, _query, model, _user: nodes[: model.top_n]),
+        ) as rerank,
+    ):
+        found = await Knowledge._find([POLICIES], "read file handbook", KnowledgeConfig(), LocaleHandler("en"), None)
+    return found, retrievers, rerank
+
+
+@pytest.mark.asyncio
+async def test_the_search_keeps_each_document_to_a_few_sections():
+    _, retrievers, _ = await _find_with_named([], [], [])
+
+    retrievers.assert_called_once_with([POLICIES], KnowledgeConfig().retrieve_k, PASSAGES_PER_DOCUMENT)
+
+
+@pytest.mark.asyncio
+async def test_a_named_document_comes_first_and_the_search_fills_the_rest():
+    named = [_node("Handbook intro.", "handbook", 0.1), _node("Handbook leave.", "handbook", 0.05)]
+    others = [_node("Policy text.", "policy", 0.8), _node("Old handbook copy.", "handbook", 0.7)]
+
+    found, _, _ = await _find_with_named([(POLICIES, "handbook")], named, others)
+
+    assert [node.content for node in found] == ["Handbook intro.", "Handbook leave.", "Policy text."]
+
+
+@pytest.mark.asyncio
+async def test_a_named_document_filling_every_place_skips_the_wider_search():
+    top_n = KnowledgeConfig().reranking_model.top_n
+    named = [_node(f"Section {index}.", "handbook", 0.1) for index in range(top_n + 2)]
+
+    found, retrievers, _ = await _find_with_named([(POLICIES, "handbook")], named, [])
+
+    assert len(found) == top_n
+    retrievers.assert_not_called()

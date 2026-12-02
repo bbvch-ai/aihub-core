@@ -91,3 +91,32 @@ def test_a_database_without_a_stored_model_uses_the_deployment_default():
         ),
     ):
         assert ReferencedKnowledge.embedding_model_of("old") == "embedding/default"
+
+
+def test_retrievers_group_by_document_when_asked():
+    with patch.object(ReferencedKnowledge, "embedding_model_of", return_value="embedding/bge-m3"):
+        (grouped,) = ReferencedKnowledge.retrievers(
+            [_reference("hr", "policies")], retrieve_k=10, passages_per_document=2
+        )
+        (ungrouped,) = ReferencedKnowledge.retrievers([_reference("hr", "policies")], retrieve_k=10)
+
+    assert (grouped.passages_per_document, ungrouped.passages_per_document) == (2, None)
+
+
+def test_document_retrievers_search_only_the_named_documents_without_a_similarity_floor():
+    documents = [
+        (_reference("hr", "policies"), "doc-1"),
+        (_reference("legal", "contracts"), "doc-2"),
+        (_reference("hr", "policies"), "doc-3"),
+    ]
+
+    with patch.object(ReferencedKnowledge, "embedding_model_of", return_value="embedding/bge-m3"):
+        retrievers = ReferencedKnowledge.document_retrievers(documents, retrieve_k=10)
+
+    shapes = [
+        (r.config.vector_store.collection_name, r.config.vector_store.index_namespaces, r.document_ids)
+        for r in retrievers
+    ]
+    assert shapes == [("hr", ["policies"], ["doc-1", "doc-3"]), ("legal", ["contracts"], ["doc-2"])]
+    assert {r.config.min_similarity for r in retrievers} == {0.0}
+    assert {r.passages_per_document for r in retrievers} == {None}

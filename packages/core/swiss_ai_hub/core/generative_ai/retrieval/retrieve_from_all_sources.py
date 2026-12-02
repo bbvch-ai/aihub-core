@@ -20,7 +20,12 @@ async def retrieve_from_all_sources(
     Create knowledge retrievers and retrieve from all configured sources in parallel.
     """
     retrievers = [
-        KnowledgeRetriever(rc.config, additional_metadata_filters=rc.additional_metadata_filters)
+        KnowledgeRetriever(
+            rc.config,
+            additional_metadata_filters=rc.additional_metadata_filters,
+            passages_per_document=rc.passages_per_document,
+            document_ids=rc.document_ids,
+        )
         for rc in runtime_configs
     ]
 

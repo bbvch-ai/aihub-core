@@ -22,6 +22,20 @@ class RetrievalRuntimeConfig(BaseModel):
             description="Runtime metadata filters applied AND-wise to this retrieval.",
         ),
     ]
+    passages_per_document: Annotated[
+        int | None,
+        Field(
+            description=(
+                "At most this many results per document, with retrieve_k counting documents, so one long document "
+                "cannot fill every result; None does not group."
+            ),
+            ge=1,
+        ),
+    ] = None
+    document_ids: Annotated[
+        list[str] | None,
+        Field(description="Only these documents are searched; None does not restrict by document."),
+    ] = None
 
     @classmethod
     def from_config(cls, config: KnowledgeRetrieverConfig) -> Self:
