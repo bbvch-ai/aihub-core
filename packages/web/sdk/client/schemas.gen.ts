@@ -8882,7 +8882,7 @@ export const DocumentMetadataFilterSchema = {
   type: "object",
   title: "DocumentMetadataFilter",
   description:
-    "The documents a request wants by the type and attributes ingestion classified them with (#2348).\n\nMatched by code against the stored values, never by a model, and never narrowing on doubt: a document that was not\nclassified, or whose value is empty, is unknown and kept, so the extraction's document condition judges it. A\ndocument counts as a type when that is its primary or one of its secondary types.",
+    "The documents a request wants by the type and attributes ingestion classified them with (#2348).\n\nMatched by code against the stored values, never by a model, and never narrowing on doubt: a document that was not\nclassified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is\nunknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its\nsecondary types.",
 } as const;
 
 export const DocumentParsingMetadataSchema = {
