@@ -443,7 +443,8 @@ the model:
     reading adds `document_types` and `attribute_conditions`, written against the types in scope and their attributes
     (`SelectionFacets.document_types`, from the catalog); `ExtractionRequestPlainAnswer.metadata_filter` keeps the
     readable ones (a type or attribute name outside the catalog is dropped, never the reading) and `selection` carries
-    it. The condition stays in `document_condition` in words, so the judge still reads unknown documents. The form shows
+    it. `ExtractionRun.metadata_filter` carries it to the judge: when the reading wrote no `document_condition`, the
+    judge reads the filter in words (`DocumentConditionText.for_judge`), so unknown documents are never read unjudged. The form shows
     it under Document Condition (`DocumentConditionText.metadata`), dropping that part drops it, and
     `SelectedExtraction.of` sets the confirmed filter on a discovered selection. The selector's `DocumentMetadataCounts`
     ride on `ExtractionRun.metadata` into the summary (`summary.metadata`, `summary.metadata_excluded`), the sample's

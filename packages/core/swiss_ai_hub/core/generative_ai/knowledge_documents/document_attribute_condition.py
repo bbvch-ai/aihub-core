@@ -1,5 +1,7 @@
 import calendar
+import re
 from datetime import date
+from difflib import SequenceMatcher
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,6 +23,9 @@ from swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_range import 
 from swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_verdict import PathDateVerdict
 
 type _StoredValues = dict[str, str | float | list[str] | None]
+
+SIMILAR_TEXT_RATIO = 0.8
+_WORD = re.compile(r"\w+")
 
 
 class DocumentAttributeCondition(BaseModel):
@@ -77,21 +82,11 @@ class DocumentAttributeCondition(BaseModel):
                     else None
                 )
 
-    def verdict(
-        self,
-        document: KnowledgeDocumentSummary,
-        inapplicable: Annotated[
-            DocumentMetadataVerdict, "The verdict for a type the attribute does not apply to"
-        ] = DocumentMetadataVerdict.EXCLUDED,
-    ) -> DocumentMetadataVerdict:
-        """A type the attribute does not apply to never carries it, so by default it fails the condition; an empty
-        value on a type it applies to is unknown. When only a secondary type carries it, ingestion stored the primary
-        type's values alone, so the document is unknown rather than excluded."""
-        if document.document_type not in DocumentType:
+    def verdict(self, document: KnowledgeDocumentSummary) -> DocumentMetadataVerdict:
+        """A type the attribute does not apply to stored no value for it, so the document is unknown, like an empty
+        value: its type may be wrong, and whether a type fits the request is the type filter's to say."""
+        if document.document_type not in DocumentType or not self._applies_to(document.document_type):
             return DocumentMetadataVerdict.UNKNOWN
-        if not self._applies_to(document.document_type):
-            secondary = any(self._applies_to(name) for name in document.document_types)
-            return DocumentMetadataVerdict.UNKNOWN if secondary else inapplicable
         values = document.document_attributes
         definition = self.definition
         match definition.value_type:
@@ -179,14 +174,32 @@ class DocumentAttributeCondition(BaseModel):
         return DocumentMetadataVerdict.EXCLUDED if too_low or too_high else DocumentMetadataVerdict.MATCH
 
     def _text_verdict(self, stored: object) -> DocumentMetadataVerdict:
+        """Punctuation is ignored and `|` separates alternatives, as a model writes "ACME-2025-001|ACME-2025-003". A
+        value that only resembles the text is unknown, not excluded: ingestion reads names off scans and headings, so
+        "Hooli" may be stored as "Hooi AG", and the judge reads the document itself."""
         items = [stored] if isinstance(stored, str) else stored if isinstance(stored, list) else []
-        texts = [item.casefold() for item in items if isinstance(item, str) and item.strip()]
+        texts = [DocumentAttributeCondition._words(item) for item in items if isinstance(item, str)]
+        texts = [text for text in texts if text]
         if not texts:
             return DocumentMetadataVerdict.UNKNOWN
-        wanted = (self.contains or "").casefold()
-        return (
-            DocumentMetadataVerdict.MATCH if any(wanted in text for text in texts) else DocumentMetadataVerdict.EXCLUDED
-        )
+        alternatives = [DocumentAttributeCondition._words(part) for part in (self.contains or "").split("|")]
+        alternatives = [wanted for wanted in alternatives if wanted]
+        if any(wanted in text for wanted in alternatives for text in texts):
+            return DocumentMetadataVerdict.MATCH
+        if any(DocumentAttributeCondition._resembles(wanted, text) for wanted in alternatives for text in texts):
+            return DocumentMetadataVerdict.UNKNOWN
+        return DocumentMetadataVerdict.EXCLUDED
+
+    @staticmethod
+    def _words(text: str) -> str:
+        return " ".join(_WORD.findall(text.casefold()))
+
+    @staticmethod
+    def _resembles(wanted: str, text: str) -> bool:
+        """Whether some run of as many words in the text is spelled nearly like the wanted text."""
+        words, size = text.split(), len(wanted.split())
+        runs = [" ".join(words[start : start + size]) for start in range(max(1, len(words) - size + 1))]
+        return any(SequenceMatcher(None, wanted, run).ratio() >= SIMILAR_TEXT_RATIO for run in runs)
 
     @staticmethod
     def _stored_date(values: _StoredValues, definition: DocumentAttributeDefinition) -> NormalizedDate | None:

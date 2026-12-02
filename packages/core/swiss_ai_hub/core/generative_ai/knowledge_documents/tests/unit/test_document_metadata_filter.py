@@ -88,11 +88,51 @@ def test_text_matches_when_the_value_contains_it_case_ignored() -> None:
     assert hooli.verdict(_document("contract", parties=None)) is UNKNOWN
 
 
-def test_an_attribute_the_type_does_not_carry_excludes_the_document() -> None:
+def test_an_attribute_the_type_does_not_carry_leaves_the_document_unknown() -> None:
     issued = DocumentMetadataFilter(conditions=[_condition(DocumentAttribute.TOTAL_AMOUNT, at_least="1000")])
 
-    assert issued.verdict(_document("report")) is EXCLUDED
+    assert issued.verdict(_document("report")) is UNKNOWN
     assert issued.verdict(_document("invoice", total_amount=None)) is UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("wanted", "stored"),
+    [
+        (DocumentType.INVOICE, "credit_note"),
+        (DocumentType.INVOICE, "offer"),
+        (DocumentType.CREDIT_NOTE, "invoice"),
+        (DocumentType.CONTRACT, "policy"),
+        (DocumentType.CONTRACT, "service_level_agreement"),
+    ],
+)
+def test_a_type_next_to_a_wanted_one_is_unknown(wanted: DocumentType, stored: str) -> None:
+    assert DocumentMetadataFilter(types=[wanted]).verdict(_document(stored)) is UNKNOWN
+
+
+def test_a_related_type_without_the_attribute_is_not_excluded_by_it() -> None:
+    large_invoices = DocumentMetadataFilter(
+        types=[DocumentType.INVOICE], conditions=[_condition(DocumentAttribute.TOTAL_AMOUNT, at_least="1000")]
+    )
+
+    assert large_invoices.verdict(_document("credit_note", total_amount=4000.0)) is UNKNOWN
+    assert large_invoices.verdict(_document("letter", total_amount=4000.0)) is EXCLUDED
+
+
+def test_text_that_only_resembles_the_wanted_one_is_unknown() -> None:
+    hooli = DocumentMetadataFilter(conditions=[_condition(DocumentAttribute.PARTIES, contains="Hooli")])
+
+    assert hooli.verdict(_document("invoice", parties=["Hooi AG", "Pied Piper GmbH"])) is UNKNOWN
+    assert hooli.verdict(_document("invoice", parties=["Initech SA"])) is EXCLUDED
+
+
+def test_text_alternatives_and_punctuation() -> None:
+    numbers = DocumentMetadataFilter(
+        conditions=[_condition(DocumentAttribute.REFERENCE_NUMBER, contains="ACME-2025-001|ACME-2025-003")]
+    )
+
+    assert numbers.verdict(_document("invoice", reference_number="ACME-2025-003")) is MATCH
+    assert numbers.verdict(_document("invoice", reference_number="acme 2025 001")) is MATCH
+    assert numbers.verdict(_document("invoice", reference_number="INV-7731")) is EXCLUDED
 
 
 def test_amounts_match_a_range() -> None:

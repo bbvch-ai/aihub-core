@@ -755,8 +755,10 @@ are walked with `next_offset` until it is None. Each `KnowledgeContentMatch` car
   result is unchanged and `path_dates` is None. Its `metadata_filter` (`DocumentMetadataFilter`: `types` and
   `DocumentAttributeCondition`s, #2348, ADR `2026_11_26_documents_selected_by_ingested_type_and_attributes`) is applied
   next, by code against what classification stored (`KnowledgeDocumentListing.with_metadata`): an unclassified document
-  or an empty value is unknown and kept, an attribute the primary type does not carry excludes, text matches by
-  case-insensitive containment, dates and amounts by range (a stored date covers its precision's span; a period with one
+  or an empty value is unknown and kept, so is a type next to a wanted one (`_RELATED_TYPES`: invoice with credit note,
+  offer and receipt, offer with order, contract with policy and SLA) and an attribute the primary type does not carry;
+  text matches by containment ignoring case and punctuation, `|` separating alternatives, and a value spelled nearly
+  like it (`SIMILAR_TEXT_RATIO`, "Hooi AG" for "Hooli") is unknown rather than excluded; dates and amounts by range (a stored date covers its precision's span; a period with one
   end is excluded only when that end puts it outside), and the selection's period is matched against `document_date`
   too, unknown where the type has none. The result's `metadata` (`DocumentMetadataCounts`) counts matched, excluded and
   unknown documents, with left-out paths bounded like `path_dates`'.

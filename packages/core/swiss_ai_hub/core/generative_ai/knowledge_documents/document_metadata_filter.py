@@ -11,13 +11,26 @@ from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_verdi
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_summary import KnowledgeDocumentSummary
 from swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_range import PathDateRange
 
+_RELATED_TYPES: frozenset[frozenset[DocumentType]] = frozenset(
+    frozenset(pair)
+    for pair in (
+        (DocumentType.INVOICE, DocumentType.CREDIT_NOTE),
+        (DocumentType.INVOICE, DocumentType.OFFER),
+        (DocumentType.INVOICE, DocumentType.RECEIPT),
+        (DocumentType.OFFER, DocumentType.ORDER),
+        (DocumentType.CONTRACT, DocumentType.POLICY),
+        (DocumentType.CONTRACT, DocumentType.SERVICE_LEVEL_AGREEMENT),
+    )
+)
+
 
 class DocumentMetadataFilter(BaseModel):
     """The documents a request wants by the type and attributes ingestion classified them with (#2348).
 
     Matched by code against the stored values, never by a model, and never narrowing on doubt: a document that was not
-    classified, or whose value is empty, is unknown and kept, so the extraction's document condition judges it. A
-    document counts as a type when that is its primary or one of its secondary types.
+    classified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is
+    unknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its
+    secondary types.
     """
 
     types: Annotated[
@@ -58,11 +71,19 @@ class DocumentMetadataFilter(BaseModel):
                 at_least=period.start.isoformat() if period.start else None,
                 at_most=period.end.isoformat() if period.end else None,
             )
-            verdicts.append(dated.verdict(document, inapplicable=DocumentMetadataVerdict.UNKNOWN))
+            verdicts.append(dated.verdict(document))
         return DocumentMetadataVerdict.combined(verdicts)
 
     def _type_verdict(self, document: KnowledgeDocumentSummary) -> DocumentMetadataVerdict:
+        """A type next to a wanted one is unknown rather than excluded: classification mixes them up in practice (a
+        self-billed invoice stored as a credit note, a pro-forma invoice as an offer, general terms as a policy), so
+        the judge decides on the document itself."""
         if not self.types:
             return DocumentMetadataVerdict.MATCH
         types = {document.document_type, *document.document_types}
-        return DocumentMetadataVerdict.MATCH if types & set(self.types) else DocumentMetadataVerdict.EXCLUDED
+        if types & set(self.types):
+            return DocumentMetadataVerdict.MATCH
+        related = {pair for pair in _RELATED_TYPES if pair & set(self.types)}
+        if any(pair & types for pair in related):
+            return DocumentMetadataVerdict.UNKNOWN
+        return DocumentMetadataVerdict.EXCLUDED

@@ -292,6 +292,7 @@ class ExtractionPlanner:
             tool_call_id=request.tool_call_id,
             collections=request.collections,
             document_condition=request.document_condition,
+            metadata_filter=request.selection.metadata_filter if request.selection else None,
             period=request.selection.path_date_range if request.selection else None,
             path_dates=path_dates,
             metadata=metadata,

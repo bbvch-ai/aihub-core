@@ -16,11 +16,21 @@ class DocumentConditionText:
         t: LocaleHandler,
         metadata_filter: DocumentMetadataFilter | None = None,
     ) -> str | None:
-        """`metadata_filter` is shown only where the user confirms the request: the judge reads the condition in the
-        user's words, which already name what the filter compares."""
+        """`metadata_filter` is shown where the user confirms the request; the judge gets it through `for_judge`."""
         period = DocumentConditionText.period(date_range, t) if date_range is not None else None
         metadata = DocumentConditionText.metadata(metadata_filter, t) if metadata_filter is not None else None
         return "; ".join(part for part in (condition, period, metadata) if part) or None
+
+    @staticmethod
+    def for_judge(
+        condition: str | None,
+        date_range: PathDateRange | None,
+        metadata_filter: DocumentMetadataFilter | None,
+        t: LocaleHandler,
+    ) -> str | None:
+        """The user's words when the reading wrote them, else the filter in words: the reading model often states a
+        condition only as the filter, and a document the filter kept as unknown would otherwise be read unjudged."""
+        return DocumentConditionText.of(condition, date_range, t, None if condition else metadata_filter)
 
     @staticmethod
     def metadata(metadata_filter: DocumentMetadataFilter, t: LocaleHandler) -> str:

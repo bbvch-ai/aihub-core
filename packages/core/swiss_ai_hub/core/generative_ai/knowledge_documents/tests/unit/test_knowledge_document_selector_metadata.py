@@ -23,7 +23,7 @@ _DOCUMENTS = [
     ("2024/offer-a.pdf", "offer", "2024-11-03"),
     ("2025/offer-b.pdf", "offer", "2024-12-30"),
     ("2025/offer-c.pdf", "offer", "2025-02-14"),
-    ("2025/invoice-d.pdf", "invoice", "2025-03-01"),
+    ("2025/letter-d.pdf", "letter", "2025-03-01"),
     ("2025/unclassified-e.pdf", None, None),
     ("undated/offer-f.pdf", "offer", None),
 ]
@@ -85,7 +85,7 @@ async def test_a_type_keeps_its_documents_and_the_unclassified_ones() -> None:
     ]
     assert result.metadata is not None
     assert (result.metadata.matched, result.metadata.excluded, result.metadata.unknown) == (4, 1, 1)
-    assert result.metadata.excluded_examples == ["2025/invoice-d.pdf"]
+    assert result.metadata.excluded_examples == ["2025/letter-d.pdf"]
 
 
 @pytest.mark.asyncio
@@ -109,8 +109,8 @@ async def test_the_period_applies_to_the_path_and_then_to_the_document_date() ->
 @pytest.mark.asyncio
 async def test_the_limit_counts_what_the_filter_keeps() -> None:
     result = await KnowledgeDocumentSelector.resolve(
-        [_FINANCE], _selection(DocumentMetadataFilter(types=[DocumentType.INVOICE])), limit=1
+        [_FINANCE], _selection(DocumentMetadataFilter(types=[DocumentType.LETTER])), limit=1
     )
 
-    assert [document.path for document in result.documents] == ["2025/invoice-d.pdf"]
+    assert [document.path for document in result.documents] == ["2025/letter-d.pdf"]
     assert result.truncated
