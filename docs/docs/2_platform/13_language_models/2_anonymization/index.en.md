@@ -23,9 +23,12 @@ are already in a question (text a user anonymised by hand) are left as they are 
 
 A guardrail in the LiteLLM gateway (`pii-anonymisation`) handles every chat request:
 
-1. Every text of the conversation (system prompt, questions, earlier answers, tool results, RAG context) and every
-   string in the tool-call arguments of earlier answers, keys included, goes to the self-hosted Presidio analyzer, which
-   finds the personal data. No text leaves the deployment for this.
+1. Every text of the conversation (system prompt, questions, earlier answers and their reasoning, tool results, RAG
+   context) and the tool-call arguments of earlier answers go to the self-hosted Presidio analyzer, which finds the
+   personal data. No text leaves the deployment for this. Each argument value is analysed together with its field name
+   (`last_name: Muster`), because a surname alone is often not recognised. Field names themselves are masked only when
+   they are data, such as `{"Anna Muster": 92}`: names from the tool's schema and names written like code (`city`,
+   `last_name`) stay as they are.
 2. Each value is replaced by a numbered placeholder, the same one in the text and in the tool-call arguments.
    Overlapping detections are merged first, so a placeholder is never broken, and the arguments stay valid JSON.
 3. When anything was replaced, a fixed note at the end of the system prompt tells the model that the placeholders stand
@@ -219,6 +222,7 @@ also runs without a GPU: it then analyses on the CPU, as fast as the CPU image.
 
 - The model has to write placeholders back exactly as it received them. The note on the system prompt asks for that, but
   a model that still changes them (`<Person_1>`) leaves them in the answer.
+- A field name that holds personal data but is written like code (`{"anna_muster": 92}`) is not masked.
 - Analysis adds time to each request: a few hundred milliseconds for a question, about 50 seconds on CPU for a
   20,000-token prompt such as a long mail thread.
 - The patterns for record numbers, insurance cards, ID documents and birth dates were written against synthetic test

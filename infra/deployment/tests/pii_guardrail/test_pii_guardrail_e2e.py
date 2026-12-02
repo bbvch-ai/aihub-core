@@ -378,6 +378,46 @@ def test_should_send_placeholders_only_on_the_turn_after_a_tool_call() -> None:
     assert [value for value in ["Reto Wyss", "756.1234.5678.97"] if value in seen] == []
 
 
+def test_should_mask_a_name_split_into_fields_and_keep_the_field_names() -> None:
+    assistant = {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {
+                "id": "call-1",
+                "type": "function",
+                "function": {
+                    "name": "lookup_patient",
+                    "arguments": json.dumps({"first_name": "Anna", "last_name": "Muster", "city": "Bern"}),
+                },
+            }
+        ],
+    }
+
+    chat_history("echo-external", assistant_tool_call_history(assistant), tools=tools()).raise_for_status()
+
+    sent = json.loads(sent_with_role("assistant")["tool_calls"][0]["function"]["arguments"])
+    print(f"\nPROVIDER RECEIVED ARGUMENTS: {sent}")
+    assert list(sent) == ["first_name", "last_name", "city"]
+    assert all(TOKEN.fullmatch(value) for value in sent.values())
+
+
+def test_should_mask_the_reasoning_of_an_earlier_turn() -> None:
+    assistant = {
+        "role": "assistant",
+        "content": "Ich rufe an.",
+        "reasoning_content": "The user wants to call Reto Wyss, AHV 756.1234.5678.97.",
+    }
+
+    chat_history("echo-external", assistant_tool_call_history(assistant)[:2] + [
+        {"role": "user", "content": "Danke."}]).raise_for_status()
+
+    sent = sent_with_role("assistant")
+    print(f"\nPROVIDER RECEIVED ASSISTANT: {sent}")
+    assert "reasoning_content" in sent
+    assert [value for value in ["Reto Wyss", "756.1234.5678.97"] if value in json.dumps(sent, ensure_ascii=False)] == []
+
+
 def test_should_tell_the_model_what_the_placeholders_are() -> None:
     chat("echo-external", PROMPT).raise_for_status()
 

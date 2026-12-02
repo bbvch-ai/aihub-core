@@ -8,6 +8,7 @@ The live end-to-end tests through a LiteLLM proxy are in infra/deployment/tests/
 """
 
 import asyncio
+import copy
 import importlib.util
 import json
 import re
@@ -90,7 +91,7 @@ async def mask(guardrail, data: dict) -> dict:
 def sent_messages(data: dict) -> list[dict]:
     """The messages as sent, without the placeholder note, which has tests of its own."""
     note = guardrail_module.PLACEHOLDER_NOTE
-    messages = [message for message in data["messages"] if message.get("content") != note]
+    messages = [message for message in copy.deepcopy(data["messages"]) if message.get("content") != note]
     for message in messages:
         if isinstance(message.get("content"), str):
             message["content"] = message["content"].removesuffix(f"\n\n{note}")
@@ -368,6 +369,66 @@ def test_should_mask_a_name_used_as_a_key_and_restore_it_in_a_new_call() -> None
     assert json.loads(result.choices[0].message.tool_calls[0].function.arguments) == {"scores": {"Anna Muster": 92}}
 
 
+def test_should_keep_schema_keys_and_code_style_keys_that_the_analyzer_would_tag() -> None:
+    guardrail = make_guardrail()
+
+    async def analyze(text: str) -> list[dict]:
+        return [{"start": m.start(), "end": m.end(), "entity_type": "PERSON", "score": 0.9}
+                for m in re.finditer(r"last_name|Kunde|Reto Wyss", text)]
+
+    guardrail.analyze = analyze
+    turn = tool_call_turn(json.dumps({"last_name": "x", "Kunde": "y", "Reto Wyss": "z"}))
+    tools = [{"type": "function", "function": {"name": "lookup", "parameters": {
+        "type": "object", "properties": {"Kunde": {"type": "string"}}}}}]
+
+    data = run(mask(guardrail, history_request(turn) | {"tools": tools}))
+
+    assert json.loads(sent_arguments(data)) == {"last_name": "x", "Kunde": "y", "<PERSON_1>": "z"}
+
+
+def test_should_analyse_a_value_with_its_key_so_a_surname_alone_is_found() -> None:
+    guardrail = make_guardrail()
+
+    async def analyze(text: str) -> list[dict]:
+        match = re.search(r"(?<=last_name: )Muster", text)
+        return [{"start": match.start(), "end": match.end(), "entity_type": "PERSON", "score": 0.9}] if match else []
+
+    guardrail.analyze = analyze
+
+    data = run(mask(guardrail, history_request(tool_call_turn(json.dumps({"last_name": "Muster"})))))
+
+    assert json.loads(sent_arguments(data)) == {"last_name": "<PERSON_1>"}
+
+
+def test_should_send_arguments_without_personal_data_byte_for_byte() -> None:
+    guardrail = make_guardrail()
+    arguments = '{"limit":5,  "big": 1e400, "query" : "Wetter"}'
+
+    data = run(mask(guardrail, history_request(tool_call_turn(arguments))))
+
+    assert sent_arguments(data) == arguments
+
+
+def test_should_treat_null_arguments_as_json() -> None:
+    guardrail = make_guardrail()
+
+    data = run(mask(guardrail, history_request(tool_call_turn("null"))))
+
+    assert sent_arguments(data) == "null"
+    assert "null" not in [call["text"] for call in guardrail.analyzed]
+
+
+def test_should_mask_the_reasoning_of_an_earlier_turn() -> None:
+    guardrail = make_guardrail()
+    turn = tool_call_turn(json.dumps({"name": "Reto Wyss"})) | {
+        "reasoning_content": "The user wants to call Reto Wyss, AHV 756.1234.5678.97."}
+
+    data = run(mask(guardrail, history_request(turn)))
+
+    assert sent_messages(data)[1]["reasoning_content"] == "The user wants to call <PERSON_1>, AHV <NATIONAL_ID_2>."
+    assert json.loads(sent_arguments(data)) == {"name": "<PERSON_1>"}
+
+
 def test_should_mask_tool_call_arguments_that_are_not_json_as_text() -> None:
     guardrail = make_guardrail()
 
@@ -409,6 +470,28 @@ def test_should_append_the_placeholder_note_as_a_text_part_when_the_system_messa
     run(mask(guardrail, data))
 
     assert data["messages"][0]["content"][-1] == {"type": "text", "text": guardrail_module.PLACEHOLDER_NOTE}
+
+
+def test_should_fill_an_empty_system_message_with_the_placeholder_note_instead_of_adding_a_second() -> None:
+    guardrail = make_guardrail()
+    data = {"model": "external-model", "litellm_call_id": "c", "messages": [
+        {"role": "system", "content": None}, {"role": "user", "content": "Ruf Reto Wyss an"}]}
+
+    run(mask(guardrail, data))
+
+    assert [m["role"] for m in data["messages"]] == ["system", "user"]
+    assert data["messages"][0]["content"] == guardrail_module.PLACEHOLDER_NOTE
+
+
+def test_should_append_the_placeholder_note_to_a_developer_message() -> None:
+    guardrail = make_guardrail()
+    data = {"model": "external-model", "litellm_call_id": "c", "messages": [
+        {"role": "developer", "content": "Antworte kurz."}, {"role": "user", "content": "Ruf Reto Wyss an"}]}
+
+    run(mask(guardrail, data))
+
+    assert data["messages"][0] == {"role": "developer",
+                                   "content": f"Antworte kurz.\n\n{guardrail_module.PLACEHOLDER_NOTE}"}
 
 
 def test_should_send_the_placeholder_note_as_a_system_message_when_there_is_none() -> None:

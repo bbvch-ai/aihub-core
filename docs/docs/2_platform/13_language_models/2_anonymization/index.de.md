@@ -26,9 +26,12 @@ für einen anderen Wert wiederverwendet.
 
 Ein Guardrail im LiteLLM-Gateway (`pii-anonymisation`) verarbeitet jede Chat-Anfrage:
 
-1. Jeder Text der Konversation (System-Prompt, Fragen, frühere Antworten, Tool-Ergebnisse, RAG-Kontext) und jeder Text
-   in den Tool-Call-Argumenten früherer Antworten, Schlüssel eingeschlossen, geht an den selbst gehosteten Presidio
-   Analyzer, der die Personendaten findet. Dafür verlässt kein Text das Deployment.
+1. Jeder Text der Konversation (System-Prompt, Fragen, frühere Antworten und ihr Reasoning, Tool-Ergebnisse,
+   RAG-Kontext) und die Tool-Call-Argumente früherer Antworten gehen an den selbst gehosteten Presidio Analyzer, der die
+   Personendaten findet. Dafür verlässt kein Text das Deployment. Jeder Argumentwert wird zusammen mit seinem Feldnamen
+   analysiert (`last_name: Muster`), weil ein Nachname allein oft nicht erkannt wird. Feldnamen selbst werden nur
+   maskiert, wenn sie Daten sind, etwa `{"Anna Muster": 92}`: Namen aus dem Schema des Tools und Namen in
+   Code-Schreibweise (`city`, `last_name`) bleiben, wie sie sind.
 2. Jeder Wert wird durch einen nummerierten Platzhalter ersetzt, im Text und in den Tool-Call-Argumenten durch
    denselben. Überlappende Erkennungen werden zuerst zusammengeführt, sodass ein Platzhalter nie zerbricht, und die
    Argumente bleiben gültiges JSON.
@@ -193,6 +196,8 @@ CPUs ist auf Server-Hardware noch nicht gemessen.
 
 - Das Modell muss Platzhalter genau so zurückschreiben, wie es sie erhalten hat. Der Hinweis im System-Prompt verlangt
   das, aber ein Modell, das sie trotzdem verändert (`<Person_1>`), lässt sie in der Antwort stehen.
+- Ein Feldname, der Personendaten enthält, aber in Code-Schreibweise geschrieben ist (`{"anna_muster": 92}`), wird nicht
+  maskiert.
 - Die Analyse verlängert jede Anfrage: um einige hundert Millisekunden bei einer Frage, um etwa 50 Sekunden auf der CPU
   bei einem Prompt mit 20'000 Tokens wie einem langen Mail-Verlauf.
 - Die Muster für Fallnummern, Versichertenkarten, Ausweise und Geburtsdaten wurden anhand synthetischer Testdaten
