@@ -22,7 +22,8 @@ tenant_admin:
     users: Benutzer
   keycloak_unreachable: Keycloak ist nicht erreichbar — die Tenant-Liste ist möglicherweise
     unvollständig. Bitte erneut versuchen.
-  load_error: Die Daten dieses Tenants konnten nicht geladen werden. Bitte erneut versuchen.
+  load_error: Die Daten dieses Tenants konnten nicht geladen werden. Bitte erneut
+    versuchen.
   state:
     orphaned_label: Verwaist
     orphaned_tooltip: Dieser Tenant hat Metadaten, aber keine passende Keycloak-Gruppe.
@@ -75,6 +76,53 @@ tenant_admin:
   tenant_saved:
     summary: Tenant gespeichert
     detail: Tenant erfolgreich aktualisiert.
+  top_navigation:
+    tenants: Tenants
+    access_matrix: Zugriffsmatrix
+  access_matrix:
+    title: Zugriffsmatrix
+    description: 'Jede Ressource dieser Instanz gegenüber jedem aktiven Tenant. Jede
+      Zelle zeigt, was die Zugriffsregeln des Tenants gewähren, begrenzt durch die
+      Dienste, die der Tenant nutzen darf. Nur lesend: Zugriffe ändern Sie in den
+      Einstellungen des Tenants.'
+    legend:
+      none: Kein Zugriff
+      user: Benutzerzugriff
+      admin: Adminzugriff
+      limited: Die Regeln gewähren mehr, aber ein Dienst, den der Tenant nicht nutzen
+        darf, begrenzt es.
+    levels:
+      none: Keiner
+      user: Benutzer
+      admin: Admin
+    types:
+      service: Dienste
+      agent: KI-Assistenten
+      process: Prozesse
+      knowledge: Wissen
+      model: Modelle
+    filters:
+      types: Alle Typen
+      name_placeholder: Nach Name filtern
+      tenants: Tenants
+    open_tenant: Tenant öffnen
+    cell:
+      limited_by_service: 'Die Regeln gewähren {granted}, aber der Tenant darf nicht
+        nutzen: {services}'
+    row:
+      rule: 'Prüft: {rule}'
+      unaddressable_label: Keine Regel möglich
+      unaddressable_tooltip: Dieser Name lässt sich in keiner Zugriffsregel schreiben,
+        daher kann keinem Tenant Zugriff darauf gewährt werden.
+      no_class_rule: Zugriff wird pro Prozess gewährt, nicht pro Prozesstyp. Das Erstellen
+        von Prozessen steht unter Dienste.
+      database_rule: Diese Zeile prüft die Regel für die ganze Datenbank. Ein Tenant,
+        der nur einige ihrer Ordner hat, zeigt hier keinen Zugriff; siehe die Ordnerzeilen.
+    unavailable:
+      model: Das Modell-Gateway war nicht erreichbar, daher fehlen die Modelle in
+        der Matrix.
+    load_error: Die Zugriffsmatrix konnte nicht geladen werden. Bitte erneut versuchen.
+    no_tenants: Es gibt keine aktiven Tenants.
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

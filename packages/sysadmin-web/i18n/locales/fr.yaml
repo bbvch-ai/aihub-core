@@ -32,8 +32,8 @@ tenant_admin:
       ses rôles et utilisateurs ne peuvent donc pas être chargés.
     not_member_message: Votre compte n'est pas membre du groupe Keycloak /tenants/{tenantId},
       les rôles et utilisateurs de ce tenant ne peuvent donc pas être chargés. Demandez
-      à un administrateur Keycloak d'ajouter à ce groupe le compte avec lequel vous êtes
-      connecté.
+      à un administrateur Keycloak d'ajouter à ce groupe le compte avec lequel vous
+      êtes connecté.
   card:
     more_rules: +{count} autres
   configure:
@@ -75,6 +75,54 @@ tenant_admin:
   tenant_saved:
     summary: Tenant enregistré
     detail: Tenant mis à jour avec succès.
+  top_navigation:
+    tenants: Tenants
+    access_matrix: Matrice d'accès
+  access_matrix:
+    title: Matrice d'accès
+    description: "Chaque ressource de cette instance face à chaque tenant actif. Chaque\
+      \ cellule montre ce que les règles d'accès du tenant accordent, limité par les\
+      \ services que le tenant peut utiliser. Lecture seule : modifiez les accès dans\
+      \ les paramètres du tenant."
+    legend:
+      none: Aucun accès
+      user: Accès utilisateur
+      admin: Accès administrateur
+      limited: Les règles accordent davantage, mais un service que le tenant ne peut
+        pas utiliser le limite.
+    levels:
+      none: Aucun
+      user: Utilisateur
+      admin: Admin
+    types:
+      service: Services
+      agent: Assistants IA
+      process: Processus
+      knowledge: Connaissances
+      model: Modèles
+    filters:
+      types: Tous les types
+      name_placeholder: Filtrer par nom
+      tenants: Tenants
+    open_tenant: Ouvrir le tenant
+    cell:
+      limited_by_service: 'Les règles accordent {granted}, mais le tenant ne peut
+        pas utiliser : {services}'
+    row:
+      rule: 'Vérifie : {rule}'
+      unaddressable_label: Aucune règle possible
+      unaddressable_tooltip: Ce nom ne peut pas être écrit dans une règle d'accès,
+        aucun tenant ne peut donc y avoir accès.
+      no_class_rule: L'accès est accordé par processus, pas par type de processus.
+        La création de processus se trouve sous Services.
+      database_rule: Cette ligne vérifie la règle de toute la base de données. Un
+        tenant qui n'a que certains de ses dossiers n'affiche aucun accès ici ; voir
+        les lignes des dossiers.
+    unavailable:
+      model: La passerelle de modèles n'a pas pu être atteinte, les modèles manquent
+        donc dans la matrice.
+    load_error: La matrice d'accès n'a pas pu être chargée. Veuillez réessayer.
+    no_tenants: Il n'y a aucun tenant actif.
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

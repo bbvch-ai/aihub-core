@@ -28,12 +28,12 @@ tenant_admin:
     orphaned_tooltip: Questo tenant ha metadati ma nessun gruppo Keycloak corrispondente.
       Gli utenti non possono accedervi.
     not_member_label: Non membro
-    not_member_tooltip: Il tuo account non è nel gruppo Keycloak di questo tenant, quindi
-      i suoi ruoli e utenti non possono essere caricati.
+    not_member_tooltip: Il tuo account non è nel gruppo Keycloak di questo tenant,
+      quindi i suoi ruoli e utenti non possono essere caricati.
     not_member_message: Il tuo account non è membro del gruppo Keycloak /tenants/{tenantId},
       quindi i ruoli e gli utenti di questo tenant non possono essere caricati. Chiedi
-      a un amministratore Keycloak di aggiungere a questo gruppo l'account con cui hai
-      effettuato l'accesso.
+      a un amministratore Keycloak di aggiungere a questo gruppo l'account con cui
+      hai effettuato l'accesso.
   card:
     more_rules: +{count} altre
   configure:
@@ -75,6 +75,54 @@ tenant_admin:
   tenant_saved:
     summary: Tenant salvato
     detail: Tenant aggiornato con successo.
+  top_navigation:
+    tenants: Tenant
+    access_matrix: Matrice degli accessi
+  access_matrix:
+    title: Matrice degli accessi
+    description: 'Ogni risorsa di questa istanza rispetto a ogni tenant attivo. Ogni
+      cella mostra cosa concedono le regole di accesso del tenant, limitato dai servizi
+      che il tenant può usare. Sola lettura: modifica gli accessi nelle impostazioni
+      del tenant.'
+    legend:
+      none: Nessun accesso
+      user: Accesso utente
+      admin: Accesso amministratore
+      limited: Le regole concedono di più, ma un servizio che il tenant non può usare
+        lo limita.
+    levels:
+      none: Nessuno
+      user: Utente
+      admin: Admin
+    types:
+      service: Servizi
+      agent: Assistenti IA
+      process: Processi
+      knowledge: Conoscenza
+      model: Modelli
+    filters:
+      types: Tutti i tipi
+      name_placeholder: Filtra per nome
+      tenants: Tenant
+    open_tenant: Apri tenant
+    cell:
+      limited_by_service: 'Le regole concedono {granted}, ma il tenant non può usare:
+        {services}'
+    row:
+      rule: 'Verifica: {rule}'
+      unaddressable_label: Nessuna regola possibile
+      unaddressable_tooltip: Questo nome non può essere scritto in una regola di accesso,
+        quindi a nessun tenant può esserne concesso l'accesso.
+      no_class_rule: L'accesso è concesso per processo, non per tipo di processo.
+        La creazione di processi si trova in Servizi.
+      database_rule: Questa riga verifica la regola per l'intero database. Un tenant
+        che ha solo alcune delle sue cartelle non mostra alcun accesso qui; vedi le
+        righe delle cartelle.
+    unavailable:
+      model: Il gateway dei modelli non era raggiungibile, quindi i modelli mancano
+        nella matrice.
+    load_error: Impossibile caricare la matrice degli accessi. Riprova.
+    no_tenants: Non ci sono tenant attivi.
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your
