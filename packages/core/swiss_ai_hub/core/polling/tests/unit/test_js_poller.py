@@ -65,10 +65,15 @@ class TestEnsureConsumerExists:
         mock_js.add_consumer.assert_not_called()
 
 
-def _fetch_raising(mock_js: MagicMock, error: Exception) -> None:
-    subscription = MagicMock()
-    subscription.fetch = AsyncMock(side_effect=error)
-    mock_js.pull_subscribe = AsyncMock(return_value=subscription)
+POLLER_LOGGER = "swiss_ai_hub.core.polling.js_poller"
+
+
+@pytest.fixture
+def subscription(mock_js: MagicMock) -> MagicMock:
+    pull_subscription = MagicMock()
+    pull_subscription.fetch = AsyncMock()
+    mock_js.pull_subscribe = AsyncMock(return_value=pull_subscription)
+    return pull_subscription
 
 
 class TestPollFetchErrors:
@@ -79,30 +84,35 @@ class TestPollFetchErrors:
         ids=["bare_asyncio_timeout", "nats_timeout", "fetch_timeout"],
     )
     async def test_idle_fetch_timeout_is_not_logged(
-        self, poller: JSPoller, mock_js: MagicMock, timeout: Exception, caplog: pytest.LogCaptureFixture
+        self,
+        poller: JSPoller,
+        subscription: MagicMock,
+        timeout: Exception,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
         """nats-py's `_fetch_n` raises a bare asyncio.TimeoutError, whose text is empty, when the
         deadline runs out before its lingering pull (aihub-incidents#100); it must be as quiet as
-        the nats timeouts that print `nats: timeout`."""
-        _fetch_raising(mock_js, timeout)
+        the nats timeouts that print `nats: timeout`, at every level."""
+        subscription.fetch.side_effect = timeout
 
-        with caplog.at_level(logging.ERROR):
+        with caplog.at_level(logging.DEBUG, logger=POLLER_LOGGER):
             messages = [message async for message in poller.poll()]
 
         assert messages == []
-        assert caplog.records == []
+        assert [record for record in caplog.records if record.name == POLLER_LOGGER] == []
 
     @pytest.mark.asyncio
     async def test_other_fetch_errors_are_logged_with_their_class(
-        self, poller: JSPoller, mock_js: MagicMock, caplog: pytest.LogCaptureFixture
+        self, poller: JSPoller, subscription: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
         """A real failure such as a lost NATS connection must stay visible, named even when its
         text would be empty."""
-        _fetch_raising(mock_js, ConnectionClosedError())
+        subscription.fetch.side_effect = ConnectionClosedError()
 
-        with caplog.at_level(logging.ERROR):
+        with caplog.at_level(logging.DEBUG, logger=POLLER_LOGGER):
             messages = [message async for message in poller.poll()]
 
+        poller_records = [record for record in caplog.records if record.name == POLLER_LOGGER]
         assert messages == []
-        assert len(caplog.records) == 1
-        assert "ConnectionClosedError" in caplog.records[0].getMessage()
+        assert [record.levelno for record in poller_records] == [logging.ERROR]
+        assert "ConnectionClosedError" in poller_records[0].getMessage()

@@ -102,9 +102,7 @@ class JSPoller:
                     await msg.nak()
 
         except TimeoutError:
-            # An empty fetch ends in a timeout. nats-py raises it as nats.errors.TimeoutError,
-            # FetchTimeoutError or a bare asyncio.TimeoutError with empty text, all subclasses of
-            # TimeoutError, so the class is matched rather than the message.
+            # nats-py signals an empty fetch with a TimeoutError subclass, sometimes with empty text.
             return
         except Exception as e:
             logger.exception(f"Error polling messages: {e!r}")
