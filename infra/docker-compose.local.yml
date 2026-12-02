@@ -3389,6 +3389,7 @@ services:
       # Playwright (web fetch reads linked pages through it; agents have no internet access of their own)
       PLAYWRIGHT_WS_URL: ws://playwright:3000
       PLAYWRIGHT_PROXY_URL: http://browser-proxy:3128
+      SEARXNG_BASE_URL: http://searxng:8080
 
       # MinerU (document parsing)
       MINERU_API_BASE_URL: http://mineru-api:8000
@@ -4764,6 +4765,7 @@ services:
       - traefik.http.routers.bot.rule=Host(`bot.${DOMAIN}`)
       - traefik.http.routers.bot.entrypoints=websecure
       - traefik.http.routers.bot.tls=true
+      - traefik.http.routers.bot.tls.certresolver=letsencrypt
       - traefik.http.routers.bot.middlewares=security-headers@file
       - traefik.http.services.bot.loadbalancer.server.port=8001
     networks:
