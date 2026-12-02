@@ -16,7 +16,8 @@ which every deployment updated with our releases is, never deleted a row. The pr
 the database existed, which no data processing agreement states.
 
 Both settings were the same in every deployment: the LiteLLM configuration is rendered once per release, and all
-customers deploy the same files.
+customers deploy the same files. The exception is aihub-k8s: since 2026-08-14 its chart renders these settings from its
+own Helm values, with prompts off and `90d`, but it had the same 30-day interval.
 
 ## Decision Drivers
 
@@ -84,13 +85,13 @@ customers deploy the same files.
   (`Invalid maximum_spend_logs_retention_period value`). LiteLLM reads only the leading number and unit, so a unit
   changes the meaning: `90d` (rendered `90dd`) is still 90 days, but `90h` keeps 90 hours and `90m` 90 minutes. `0`
   deletes every row at each run. No number keeps rows forever; set a large number instead.
-- Each deployment must set both keys: aihub-playbook's `validate_env` refuses a VM whose environment lacks a key that
-  `.env.prod` has. Kubernetes has no compose interpolation, so the chart must pass `LITELLM_SPEND_LOG_RETENTION_PERIOD`
-  with its unit; without the variables a pod keeps no prompts and schedules no cleanup.
+- Each VM deployment must set both keys: aihub-playbook's `validate_env` refuses a VM whose environment lacks a key that
+  `.env.prod` has. aihub-k8s does not read these keys; its chart renders the same three settings from its own Helm
+  values.
 - With several LiteLLM replicas only one runs each cleanup: the job takes LiteLLM's Redis lock (`spend_log_cleanup`),
   which our `cache_params` Redis provides. The lock lasts 60 s against up to 300 s of work, so a replica that fires late
-  can start a second, overlapping run; it deletes the same expired rows and does no harm. Our compose runs one instance;
-  check the replica count in aihub-k8s.
+  can start a second, overlapping run; it deletes the same expired rows and does no harm. Our compose and aihub-k8s each
+  run one LiteLLM instance.
 - `maximum_spend_logs_cleanup_cron` is not among LiteLLM's typed settings, so a rename upstream would drop it without an
   error. Every LiteLLM upgrade checks the startup line `Spend log cleanup scheduled with cron: 0 2 * * *` (with
   `LITELLM_LOG=INFO`) and that a chat call's spend-log row holds no prompt (ADR
