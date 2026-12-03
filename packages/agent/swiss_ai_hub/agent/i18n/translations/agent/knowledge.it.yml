@@ -15,7 +15,7 @@ prompt:
     {% chat role="system" %}
     I seguenti documenti provengono dalle nostre raccolte di conoscenza. Rispondi basandoti su questi documenti quando riguardano la domanda. Ogni documento è un blocco `<REFERENCE_DOCUMENT [metadata]>` … `</REFERENCE_DOCUMENT>`, con le sezioni sotto i loro titoli.
     <referenced_knowledge>
-    {% for block in context_blocks %}{% if block.block_type == 'text' %}{{ block.text }}{% endif %}{% endfor %}
+    {% for block in context_blocks %}{% if block.block_type == 'text' %}{{ block.text }}{% endif %}{% if block.block_type == 'image' %}{{ block.url | string | image }}{% endif %}{% endfor %}
     </referenced_knowledge>
     {% endchat %}
   missing: "%{collections} non hanno potuto essere consultate, perché queste raccolte\

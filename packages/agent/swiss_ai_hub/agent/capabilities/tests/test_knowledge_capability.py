@@ -208,3 +208,19 @@ async def test_a_named_document_filling_every_place_skips_the_wider_search():
 
     assert len(found) == top_n
     retrievers.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_figure_found_by_the_search_reaches_the_block_as_an_image():
+    """The block is a system message, which llama-index sends as text only; `Conversation.fit` moves its images onto
+    the question (`ContextFigures`). A figure the template rendered as nothing never got there."""
+    figure = _node("![Savings Account card, 1.8% per year](s3://prdemo/demo/__figures__/figure_1.png)", "glossary", 0.9)
+    figure = figure.model_copy(update={"content_type": "figure"})
+    signed = "http://seaweedfs-s3:9000/prdemo/demo/__figures__/figure_1.png?X-Amz-Signature=x"
+
+    with patch("swiss_ai_hub.core.generative_ai.retrieval.combine_nodes_in_order.create_s3_service") as s3:
+        s3.return_value.generate_sas_url.return_value = signed
+        event, _ = await _search([POLICIES], _access({"policies"}), [figure], reranked=[figure])
+
+    images = [block for block in event.block[0].blocks if block.block_type == "image"]
+    assert [str(image.url) for image in images] == [signed]

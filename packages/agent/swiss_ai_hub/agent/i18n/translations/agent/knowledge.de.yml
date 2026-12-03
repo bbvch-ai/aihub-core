@@ -15,7 +15,7 @@ prompt:
     {% chat role="system" %}
     Die folgenden Dokumente stammen aus unseren Wissenssammlungen. Beantworte die Frage anhand dieser Dokumente, soweit sie dafür relevant sind. Jedes Dokument ist ein Block `<REFERENCE_DOCUMENT [metadata]>` … `</REFERENCE_DOCUMENT>`, seine Abschnitte stehen unter ihren Überschriften.
     <referenced_knowledge>
-    {% for block in context_blocks %}{% if block.block_type == 'text' %}{{ block.text }}{% endif %}{% endfor %}
+    {% for block in context_blocks %}{% if block.block_type == 'text' %}{{ block.text }}{% endif %}{% if block.block_type == 'image' %}{{ block.url | string | image }}{% endif %}{% endfor %}
     </referenced_knowledge>
     {% endchat %}
   missing: '%{collections} konnten nicht durchsucht werden, weil diese Sammlungen

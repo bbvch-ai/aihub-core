@@ -265,7 +265,9 @@ database, `PASSAGES_PER_DOCUMENT` sections each) and the deployment-fixed `token
 is searched with the embedding model it was indexed with (core's `ReferencedKnowledge`), grouped by document in Milvus so
 one long document of near-identical pages cannot take every place, the results reranked together and rendered with
 `combine_nodes_in_order`. Documents the question names by file name (`KnowledgeDocumentMentions`, e.g. "read file
-test 1") are searched on their own, without a similarity floor, and placed first; the rest fill the remaining places. Only collections the injected `AccessChecker` lets the asking user read are
+test 1") are searched on their own, without a similarity floor, and placed first; the rest fill the remaining places.
+The block is a system message and its template renders figures as images too: llama-index sends a system message as
+text only, and `Conversation.fit` moves those images onto the question (`ContextFigures`). Only collections the injected `AccessChecker` lets the asking user read are
 searched; the rest, and collections that no longer exist, are named in the block so the answer says so. The result is a
 `ControlAndDisplayEvent` whose `grounding_nodes` chat clients list as sources. Blueprints call it from
 `gather_context_step` and compose its block between the memories and the files, reserving
