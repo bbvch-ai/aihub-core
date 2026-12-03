@@ -106,3 +106,43 @@ class JSPoller:
             return
         except Exception as e:
             logger.exception(f"Error polling messages: {e!r}")
+
+    async def replay(
+        self,
+        batch_size: Annotated[int, "Number of messages to fetch per batch"] = 100,
+        timeout: Annotated[float, "Timeout in seconds for each fetch operation"] = 1.0,
+    ) -> AsyncIterator[PolledMessage]:
+        """
+        Yield every message the consumer has not delivered yet, then stop.
+
+        An empty fetch does not tell a drained stream from a server that was too slow to answer, so
+        the end is decided by the consumer's `num_pending` instead: stopping on the first empty fetch
+        would hand a caller a partial history without any error. Fetch errors other than a timeout
+        propagate for the same reason.
+        """
+        psub = await self.js.pull_subscribe(self.stream_subject, self.consumer_name)
+
+        try:
+            while True:
+                try:
+                    messages = await psub.fetch(batch=batch_size, timeout=timeout)
+                except TimeoutError:
+                    messages = []
+
+                for msg in messages:
+                    try:
+                        event = BaseEvent.deserialize_event(msg.data)
+                    except Exception as e:
+                        logger.exception(f"Failed to deserialize replayed event: {e!r}")
+                        continue
+                    yield PolledMessage(msg=msg, event=event)
+
+                if messages:
+                    continue
+
+                pending = (await psub.consumer_info()).num_pending
+                if pending == 0:
+                    return
+                logger.warning(f"Replay fetch from {self.stream_name} came back empty with {pending} events pending")
+        finally:
+            await psub.unsubscribe()

@@ -116,3 +116,62 @@ class TestPollFetchErrors:
         assert messages == []
         assert [record.levelno for record in poller_records] == [logging.ERROR]
         assert "ConnectionClosedError" in poller_records[0].getMessage()
+
+
+def message_with_sequence(sequence: int) -> MagicMock:
+    message = MagicMock()
+    message.metadata.sequence.stream = sequence
+    return message
+
+
+@pytest.fixture
+def replayed_event(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    event = MagicMock()
+    monkeypatch.setattr("swiss_ai_hub.core.polling.js_poller.BaseEvent.deserialize_event", lambda _data: event)
+    return event
+
+
+class TestReplay:
+    @pytest.mark.asyncio
+    async def test_a_timeout_with_events_pending_does_not_end_the_replay(
+        self, poller: JSPoller, subscription: MagicMock, replayed_event: MagicMock
+    ) -> None:
+        """A server too slow to answer within the fetch timeout looks exactly like a drained
+        stream; ending there would start the agent on a partial history without any error."""
+        subscription.fetch.side_effect = [
+            [message_with_sequence(1)],
+            NatsTimeoutError(),
+            [message_with_sequence(2)],
+            NatsTimeoutError(),
+        ]
+        subscription.consumer_info = AsyncMock(side_effect=[MagicMock(num_pending=1), MagicMock(num_pending=0)])
+        subscription.unsubscribe = AsyncMock()
+
+        sequences = [message.sequence async for message in poller.replay()]
+
+        assert sequences == [1, 2]
+
+    @pytest.mark.asyncio
+    async def test_reuses_one_subscription_and_unsubscribes_it(
+        self, poller: JSPoller, mock_js: MagicMock, subscription: MagicMock, replayed_event: MagicMock
+    ) -> None:
+        subscription.fetch.side_effect = [[message_with_sequence(1)], [message_with_sequence(2)], []]
+        subscription.consumer_info = AsyncMock(return_value=MagicMock(num_pending=0))
+        subscription.unsubscribe = AsyncMock()
+
+        [message async for message in poller.replay()]
+
+        mock_js.pull_subscribe.assert_awaited_once()
+        subscription.unsubscribe.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_other_fetch_errors_propagate_and_still_unsubscribe(
+        self, poller: JSPoller, subscription: MagicMock
+    ) -> None:
+        subscription.fetch.side_effect = ConnectionClosedError()
+        subscription.unsubscribe = AsyncMock()
+
+        with pytest.raises(ConnectionClosedError):
+            [message async for message in poller.replay()]
+
+        subscription.unsubscribe.assert_awaited_once()
