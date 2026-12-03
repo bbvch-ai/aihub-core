@@ -417,6 +417,14 @@ each collection (`<db>.<ns>`), so one collection can be handed to someone withou
 `aihub.admin.knowledge.>` covers every existing database and collection but not the bare `aihub.admin.knowledge` root,
 so a role that should create databases needs the root rule explicitly.
 
+In the table, *browse* means reading through the chat (the `#` picker and the Sources panel), assistants and the API.
+The Admin UI offers the **Knowledge Base** app only to users who hold the knowledge service rule
+(`aihub.user.service.knowledge`, part of `AIHubTenantUser` and `AIHubUser`) and at least one of the admin rules above,
+and its pages refuse everyone else, even when opened through a direct link. A person with user rules alone uses
+knowledge in the chat and through assistants. An admin of one database or collection without the bare
+`aihub.admin.knowledge` rule still sees the app, but gets two access-denied messages when it opens, because listing the
+ingestors and pipelines needs that root rule.
+
 Creating a resource grants access to it automatically, mirroring agent instances: the creator receives a per-resource
 admin role (`Knowledge<Db>Admin` or `Knowledge<Db><Ns>Admin`) and the tenant ceiling is raised to include the new rules
 unless a broader rule already covers them. A database is granted as `aihub.admin.knowledge.<db>` plus
@@ -444,10 +452,10 @@ That check only covers whoever saved the agent. With **Restrict to the user's ac
 expert RAG and namespace selection) also check every run against the person asking. They search only the configured
 collections that person may browse under the rules above. A "Search all namespaces" retriever stays whole only for
 someone who may browse the whole database; anyone else gets the collections they may read. The knowledge area and the
-agents apply the same rules, so an agent never answers from a collection the person cannot open themselves. When nothing
-of the agent's knowledge is readable, the agent says so rather than answering as if the documents held no answer. The
-setting is on for new agents and off for agents saved before it existed, so their behaviour does not change unannounced.
-Runs without a person, such as scheduled or mail-triggered ones, keep the agent's configured scope.
+agents apply the same rules, so an agent never answers from a collection the person may not read themselves. When
+nothing of the agent's knowledge is readable, the agent says so rather than answering as if the documents held no
+answer. The setting is on for new agents and off for agents saved before it existed, so their behaviour does not change
+unannounced. Runs without a person, such as scheduled or mail-triggered ones, keep the agent's configured scope.
 
 ### Knowledge databases and My Files
 

@@ -44,6 +44,14 @@ class PathEntity(Document):
         return doc.system_message if doc else None
 
     @classmethod
+    def upsert(cls, path: str, credentials: Credentials, slack_token: str | None) -> None:
+        """Without a Slack token the stored one is kept, so a token seeded by hand survives a Teams-only setup."""
+        updates = {"set__credentials": credentials}
+        if slack_token:
+            updates["set__slack_token"] = slack_token
+        cls.objects(path=path).update_one(upsert=True, **updates)
+
+    @classmethod
     def get_slack_token_by_path(cls, path: str) -> str | None:
         doc = cls.objects().filter(path=path).first()
         return doc.slack_token if doc else None

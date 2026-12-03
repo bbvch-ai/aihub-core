@@ -21,6 +21,14 @@ from swiss_ai_hub.core.dispatcher.stores.event.jet_stream_event_store import (
 from swiss_ai_hub.core.topic_managers.abstract_stream_topic_manager import AbstractStreamTopicManager
 
 
+def drained_subscription() -> MagicMock:
+    return MagicMock(
+        fetch=AsyncMock(return_value=[]),
+        consumer_info=AsyncMock(return_value=MagicMock(num_pending=0)),
+        unsubscribe=AsyncMock(),
+    )
+
+
 @pytest.fixture
 def mock_nc() -> MagicMock:
     return MagicMock()
@@ -57,7 +65,7 @@ class TestReplayConsumerCreation:
     ) -> None:
         """The server-side reap threshold is the primary defense against SIGKILL, which no
         client-side try/finally can catch -- it must always be set on the replay consumer."""
-        mock_js.pull_subscribe = AsyncMock(return_value=MagicMock(fetch=AsyncMock(return_value=[])))
+        mock_js.pull_subscribe = AsyncMock(return_value=drained_subscription())
 
         await event_store.start()
 
@@ -75,7 +83,7 @@ class TestSubscriptionConsumerCreation:
     ) -> None:
         """The live subscription consumer is durable and uuid-named, so a killed process strands it
         forever. The server-side threshold is what reclaims it when no `stop()` ever runs."""
-        mock_js.pull_subscribe = AsyncMock(return_value=MagicMock(fetch=AsyncMock(return_value=[])))
+        mock_js.pull_subscribe = AsyncMock(return_value=drained_subscription())
 
         await event_store.start()
 
@@ -91,7 +99,7 @@ class TestSubscriptionConsumerCleanup:
     ) -> None:
         """`unsubscribe()` only detaches this client; the durable stays registered on the server.
         Every start used to strand one -- the majority of consumers observed on live streams."""
-        mock_js.pull_subscribe = AsyncMock(return_value=MagicMock(fetch=AsyncMock(return_value=[])))
+        mock_js.pull_subscribe = AsyncMock(return_value=drained_subscription())
         await event_store.start()
         subscription = event_store.subscription
         mock_js.delete_consumer.reset_mock()
@@ -106,7 +114,7 @@ class TestSubscriptionConsumerCleanup:
         self, event_store: JetStreamEventStore, mock_js: MagicMock
     ) -> None:
         """Shutdown must not break if the delete fails; the inactive_threshold still reclaims it."""
-        mock_js.pull_subscribe = AsyncMock(return_value=MagicMock(fetch=AsyncMock(return_value=[])))
+        mock_js.pull_subscribe = AsyncMock(return_value=drained_subscription())
         await event_store.start()
         mock_js.delete_consumer = AsyncMock(side_effect=Exception("delete failed"))
 
@@ -121,7 +129,7 @@ class TestReplayConsumerCleanup:
     async def test_replay_consumer_is_deleted_after_a_successful_replay(
         self, event_store: JetStreamEventStore, mock_js: MagicMock
     ) -> None:
-        mock_js.pull_subscribe = AsyncMock(return_value=MagicMock(fetch=AsyncMock(return_value=[])))
+        mock_js.pull_subscribe = AsyncMock(return_value=drained_subscription())
 
         await event_store.start()
 

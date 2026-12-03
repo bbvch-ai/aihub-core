@@ -127,7 +127,6 @@
     "opentelemetry-sdk": "Apache-2.0",
     "opentelemetry-semantic-conventions": "Apache-2.0",
     "types-requests": "Apache-2.0",
-    "neo4j-graphrag": "Apache-2.0",
     "dagster-apprise": "Apache-2.0"
   },
   "reviewed_packages": [
@@ -348,12 +347,6 @@
       "license": "Apache-2.0",
       "status": "✅",
       "notes": "Permissive license"
-    },
-    {
-      "service": "neo4j",
-      "license": "GPL-3.0",
-      "status": "⚠️",
-      "notes": "Neo4j Community Edition is GPL-3.0. GPL has no network-copyleft (unlike AGPL), so running it as a network service does not propagate to our code. The Enterprise edition uses a different commercial license — do not switch."
     },
     {
       "service": "rclone",

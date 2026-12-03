@@ -237,9 +237,9 @@ The agent lands on the platform's networks, reaches every backing store by hostn
 just like a first-party agent. Reuse the platform's secrets (from its `.env`) for the `${…}` values, and match the
 actual network names of your deployment.
 
-> **Network reference.** `data` = NATS, Valkey, FerretDB, Milvus, Neo4j. `backend` = LiteLLM, OTEL collector, app
-> services. `storage` = SeaweedFS/S3. In production these three are `internal` (no outbound internet); if your agent
-> needs the public internet, also join `egress`.
+> **Network reference.** `data` = NATS, Valkey, FerretDB, Milvus. `backend` = LiteLLM, OTEL collector, app services.
+> `storage` = SeaweedFS/S3. In production these three are `internal` (no outbound internet); if your agent needs the
+> public internet, also join `egress`.
 
 ______________________________________________________________________
 

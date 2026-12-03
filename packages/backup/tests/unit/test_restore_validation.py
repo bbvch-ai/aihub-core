@@ -46,7 +46,6 @@ def test_validate_reports_specific_missing_services() -> None:
 
     error_msg = str(exc_info.value)
     assert "PostgreSQL (FerretDB)" in error_msg
-    assert "Neo4j" in error_msg
     assert "ClickHouse" in error_msg
     assert "Valkey" in error_msg
     assert "NATS JetStream" in error_msg

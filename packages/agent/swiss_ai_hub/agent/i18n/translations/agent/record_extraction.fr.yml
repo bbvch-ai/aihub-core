@@ -116,16 +116,29 @@ summary:
     sans date dans leur chemin'
   path_dates_years: 'Les chemins écartés sont datés de : %{years}.'
   path_dates_excluded: '**Écartés selon la date de leur chemin :** %{files}'
+  metadata: '**Type et attributs :** %{matched} documents correspondent · %{excluded}
+    écartés · %{unknown} gardés, leur type ou leur valeur n''a pas été enregistré'
+  metadata_excluded: '**Écartés selon leur type ou un attribut :** %{files}'
+  metadata_set_aside: '**Type et attributs :** les types et valeurs enregistrés auraient
+    écarté les %{excluded} documents, chaque document a donc été lu et vérifié selon
+    la condition'
 facets:
   folders: '**Par dossier :** %{entries}'
   years: '**Par année dans le chemin :** %{entries}'
+  types: '**Par type de document :** %{entries}'
   collections: '**Par collection :** %{entries}'
-  first: Ce sont les dossiers et années des %{total} premiers documents par chemin
-    ; il y en a d’autres.
+  first: Ce sont les dossiers, années et types de document des %{total} premiers documents
+    par chemin ; il y en a d’autres.
 period:
   between: daté entre le %{start} et le %{end}
   from: daté du %{start} ou après
   until: daté du %{end} ou avant
+metadata:
+  types: 'enregistré comme %{types}'
+  contains: '%{attribute} contient « %{text} »'
+  between: '%{attribute} de %{low} à %{high}'
+  at_least: '%{attribute} au moins %{low}'
+  at_most: '%{attribute} au plus %{high}'
 progress:
   skipped: '%{done} sur %{files} · %{path} : ignoré, %{reason}'
   skipped_unknown: ne remplit pas la condition sur le document
@@ -146,9 +159,10 @@ form:
   where:
     header: Emplacement
     question: "Quels documents dois-je lire ? J'ai compris : %{value}."
-    hint: Pour n'en lire qu'une partie, nomme un dossier, un fichier ou une année.
-    hint_with_documents: Pour n'en lire qu'une partie, nomme un dossier ou un fichier
-      ; une période va sous Condition sur le document.
+    hint: Pour n'en lire qu'une partie, nomme une collection, un dossier, un fichier ou une année.
+    hint_with_documents: Pour n'en lire qu'une partie, nomme une collection, un dossier
+      ou un fichier ; une période va sous Condition sur le document.
+    collections: 'Collections : %{collections}'
     folders: 'Dossiers : %{folders}'
     anything: Tous les documents
     anything_description: Lire chaque document du périmètre de cet agent

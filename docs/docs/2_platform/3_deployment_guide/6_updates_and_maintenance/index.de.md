@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: 02f6fd684c5ab37728988726923cd26c57e8dfe41db7e5fbb57ae0665f585d37
+source_sha: d67fc2c04176d6c488f46d8cdc516315d59496ee75679be3eb23df6cb93a69f2
 ---
 
 # Updates und Wartung
@@ -182,6 +182,109 @@ docker compose exec seaweedfs-master sh -c 'echo volume.growth.resume | weed she
 
 Erstellen Sie vor einem SeaweedFS-Upgrade einen gemeinsamen Snapshot aller `seaweedfs-*`-Volumes und von etcd, und
 stellen Sie sie gemeinsam wieder her.
+
+### Aufbewahrung des LiteLLM-Spend-Logs
+
+Der Spend Log von LiteLLM speichert standardmässig keinen Text von Prompts oder Antworten und löscht seine Zeilen pro
+Aufruf nach einer Anzahl Tage, die jedes Deployment festlegt. Ergänzen Sie beide Schlüssel in Ihrer `.env` vor
+`docker compose up -d`:
+
+- `LITELLM_STORE_PROMPTS_IN_SPEND_LOGS='false'`. Setzen Sie `true` nur, wenn Ihr Auftragsverarbeitungsvertrag das
+  Speichern des Texts von Prompts und Antworten abdeckt.
+- `LITELLM_SPEND_LOG_RETENTION_DAYS='90'`, in ganzen Tagen und ohne Einheit. Wählen Sie die Zahl, die Ihr
+  Auftragsverarbeitungsvertrag nennt. Deployments, die die Zeilen pro Aufruf länger benötigen, müssen den Wert vor dem
+  Upgrade setzen.
+
+Ein falscher Aufbewahrungswert hindert LiteLLM nicht am Start. Ein leerer Wert oder einer, der keine Zahl ist, schaltet
+die Bereinigung aus, und LiteLLM protokolliert nur eine Warnung, wenn der Job läuft. LiteLLM liest nur die führende Zahl
+und Einheit, daher ändert eine Einheit die Bedeutung: `90d` bleibt 90 Tage, aber `90h` bewahrt 90 Stunden auf. Prüfen
+Sie nach der ersten Nacht, ob der Wert akzeptiert wurde; keine Ausgabe bedeutet, dass er es wurde:
+
+```bash
+docker compose logs litellm 2>&1 | grep "Invalid maximum_spend_logs_retention_period"
+```
+
+Der Job läuft jede Nacht um 02:00 Uhr (UTC, sofern der Container nicht `TZ` setzt) und löscht jede Zeile, die älter als
+die Aufbewahrungsdauer ist. Vor diesem Release lief die Bereinigung fast nie, weil sie 30 Tage ab jedem Neustart von
+LiteLLM zählte. Die ersten Nächte bauen daher einen Rückstand ab, höchstens etwa 500.000 Zeilen pro Nacht. Eine Nacht,
+in der der Job nicht fertig wurde, protokolliert die Warnung `Spend log cleanup run finished: outcome=budget_exhausted`
+(oder `outcome=batch_cap_reached`), und die nächste Nacht setzt fort. Eine Nacht, in der LiteLLM um 02:00 Uhr nicht
+läuft, wird übersprungen, und der nächste Lauf löscht alles, was in der Zwischenzeit abgelaufen ist. So schätzen Sie,
+wie viele Nächte der Rückstand braucht; ersetzen Sie dabei `90`, den Standardwert, durch die Aufbewahrungsdauer Ihres
+Deployments:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm -tA' <<'SQL'
+select count(*) as rows_to_delete, ceil(count(*) / 500000.0) as nights
+from "LiteLLM_SpendLogs" where "startTime" < now() - interval '90 days';
+SQL
+```
+
+Gelöschte Zeilen verschwinden auch von der Seite **Logs** der LiteLLM-Oberfläche, die danach nur noch die Tage innerhalb
+der Aufbewahrungsdauer zeigt. Die Nutzungsansichten und Kostenberichte lesen die Tagessummen von LiteLLM, die der Job
+nie löscht.
+
+Ist `LITELLM_LOG=INFO` für den Service `litellm` gesetzt, protokolliert LiteLLM zusätzlich beim Start
+`Spend log cleanup scheduled with cron: 0 2 * * *` und `Spend log cleanup run finished: outcome=completed`, sobald der
+Lauf einer Nacht alles Abgelaufene gelöscht hat. Ohne diese Einstellung erscheinen nur die oben genannten Warnungen.
+
+Zeilen, die vor dem Upgrade geschrieben wurden, behalten ihre Prompts und Antworten, bis sie älter als die
+Aufbewahrungsdauer sind, und Backups halten Kopien während `BACKUP_RETENTION_DAYS`. Postgres verwendet den Platz
+gelöschter Zeilen wieder, gibt ihn aber nicht an die Festplatte zurück.
+
+### OpenWebUI 0.12.5
+
+Das Release, das OpenWebUI von 0.11.4 auf 0.12.5 aktualisiert, ändert beim ersten Start die Datenbank von OpenWebUI.
+Eine ältere OpenWebUI-Version kann danach nicht mehr mit ihr arbeiten, und eine Rückkehr zu 0.11.4 erfordert das
+Wiederherstellen der Datenbank. Vor `docker compose up -d`:
+
+1. Sichern Sie die Datenbank von OpenWebUI:
+
+   ```bash
+   docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc openwebui' > openwebui-before-0.12.5.dump
+   ```
+
+2. Listen Sie die eigenen Milvus-Collections von OpenWebUI auf. Collections ohne das Präfix `open_webui_` gehören zu den
+   Wissensdatenbanken und werden nicht angetastet.
+
+   ```bash
+   docker compose exec open-webui sh -c 'curl -s -X POST "$MILVUS_URI/v2/vectordb/collections/list" \
+     -H "Authorization: Bearer $MILVUS_TOKEN" -H "Content-Type: application/json" \
+     -d "{\"dbName\":\"$MILVUS_DB\"}"' | grep -o 'open_webui_[a-z0-9_]*'
+   ```
+
+   Beim ersten Start kopiert OpenWebUI jede davon in eine neue Collection und beendet den Start erst, wenn jede Kopie
+   fertig ist. Ist die Liste nicht leer, sichern Sie auch Milvus, und lassen Sie den ersten Start mit einem einzigen
+   OpenWebUI-Worker laufen: Jeder Worker startet die Kopie, und die acht Worker eines Produktions-Deployments könnten
+   gegenseitig ihre Kopien verwerfen. Legen Sie `openwebui-one-worker.yml` neben `docker-compose.yml` an:
+
+   ```yaml
+   services:
+     open-webui:
+       environment:
+         UVICORN_WORKERS: "1"
+   ```
+
+   Starten Sie dann OpenWebUI allein, warten Sie, bis es healthy ist, und fahren Sie mit dem vollständigen Update fort:
+
+   ```bash
+   docker compose pull
+   docker compose -f docker-compose.yml -f openwebui-one-worker.yml up -d --wait open-webui
+   docker compose up -d
+   ```
+
+`docker compose up -d` stoppt den alten OpenWebUI-Container, bevor es den neuen startet, was die Migrationen
+voraussetzen: Lassen Sie nie zwei OpenWebUI-Versionen gleichzeitig mit derselben Datenbank laufen.
+
+Nach dem Update:
+
+- Benutzer, die nie eine Sprache gewählt haben, starten jetzt auf Englisch, unabhängig von der Sprache ihres Browsers.
+  `openwebui-init` stellt eine von früheren Releases gespeicherte Standardsprache `de` auf `en-US` um. Benutzer wählen
+  ihre Sprache unter **Settings > General**.
+- Ein Browser, der den Chat in den Tagen vor dem Update geöffnet hat, kann noch das vorherige OpenWebUI aus seinem Cache
+  laden. Ein vollständiges Neuladen (`Ctrl+Shift+R`, oder `Cmd+Shift+R` unter macOS) lädt das neue. Ab 0.12.5 weist
+  OpenWebUI Browser an, bei jedem Besuch nach einer neueren Seite zu suchen, daher brauchen spätere Updates das nicht
+  mehr.
 
 ### Kundenseitige Code-Updates
 

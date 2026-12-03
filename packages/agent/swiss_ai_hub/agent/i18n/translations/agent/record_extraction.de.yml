@@ -115,16 +115,29 @@ summary:
     im Pfad'
   path_dates_years: 'Die ausgelassenen Pfade sind datiert auf: %{years}.'
   path_dates_excluded: '**Wegen des Datums im Pfad ausgelassen:** %{files}'
+  metadata: '**Typ und Attribute:** %{matched} Dokumente passen · %{excluded} ausgelassen
+    · %{unknown} behalten, ihr Typ oder Wert wurde nicht erfasst'
+  metadata_excluded: '**Wegen Typ oder Attribut ausgelassen:** %{files}'
+  metadata_set_aside: '**Typ und Attribute:** Die erfassten Typen und Werte hätten
+    alle %{excluded} Dokumente ausgeschlossen, daher wurde jedes Dokument gelesen und
+    stattdessen an der Bedingung geprüft'
 facets:
   folders: '**Nach Ordner:** %{entries}'
   years: '**Nach Jahr im Pfad:** %{entries}'
+  types: '**Nach Dokumenttyp:** %{entries}'
   collections: '**Nach Sammlung:** %{entries}'
-  first: Das sind die Ordner und Jahre der ersten %{total} Dokumente nach Pfad; es
-    gibt weitere.
+  first: Das sind die Ordner, Jahre und Dokumenttypen der ersten %{total} Dokumente
+    nach Pfad; es gibt weitere.
 period:
   between: datiert zwischen dem %{start} und dem %{end}
   from: datiert am oder nach dem %{start}
   until: datiert am oder vor dem %{end}
+metadata:
+  types: 'erfasst als %{types}'
+  contains: '%{attribute} enthält «%{text}»'
+  between: '%{attribute} von %{low} bis %{high}'
+  at_least: '%{attribute} mindestens %{low}'
+  at_most: '%{attribute} höchstens %{high}'
 progress:
   skipped: '%{done} von %{files} · %{path}: übersprungen, %{reason}'
   skipped_unknown: erfüllt die Dokumentbedingung nicht
@@ -144,9 +157,10 @@ form:
   where:
     header: Ablageort
     question: 'Welche Dokumente soll ich lesen? Verstanden habe ich: %{value}.'
-    hint: Um nur einen Teil zu lesen, nenne einen Ordner, eine Datei oder ein Jahr.
-    hint_with_documents: Um nur einen Teil zu lesen, nenne einen Ordner oder eine
-      Datei; ein Zeitraum gehört unter Dokumentbedingung.
+    hint: Um nur einen Teil zu lesen, nenne eine Sammlung, einen Ordner, eine Datei oder ein Jahr.
+    hint_with_documents: Um nur einen Teil zu lesen, nenne eine Sammlung, einen Ordner
+      oder eine Datei; ein Zeitraum gehört unter Dokumentbedingung.
+    collections: 'Sammlungen: %{collections}'
     folders: 'Ordner: %{folders}'
     anything: Alle Dokumente
     anything_description: Jedes Dokument im Bereich dieses Agenten lesen

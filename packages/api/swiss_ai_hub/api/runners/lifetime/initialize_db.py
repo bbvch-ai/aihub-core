@@ -10,7 +10,6 @@ from datetime import UTC, datetime, timedelta
 
 from keycloak import KeycloakGetError
 from mongoengine import DoesNotExist
-from pydantic import BaseModel
 from redis.asyncio import Redis
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.auth.realm_roles import SYS_ADMIN_ROLE
@@ -24,7 +23,9 @@ from swiss_ai_hub.core.persistence.rag.datalake.entities import BucketEntity, In
 
 from swiss_ai_hub.api.i18n.api_locale_handler import ApiLocaleHandler
 from swiss_ai_hub.api.routes.access.default_tenant_access_rules_service import DefaultTenantAccessRulesService
+from swiss_ai_hub.api.runners.lifetime.default_role_definition import DefaultRoleDefinition
 from swiss_ai_hub.api.runners.lifetime.empty_namespace_scope_migration import EmptyNamespaceScopeMigration
+from swiss_ai_hub.api.runners.lifetime.knowledge_root_rule_migration import KnowledgeRootRuleMigration
 from swiss_ai_hub.api.runners.lifetime.legacy_organization_memory_tenant_migration import (
     LegacyOrganizationMemoryTenantMigration,
 )
@@ -38,12 +39,6 @@ from swiss_ai_hub.api.runners.lifetime.process_root_rule_migration import Proces
 from swiss_ai_hub.api.runners.lifetime.stale_role_name_migration import StaleRoleNameMigration
 
 logger = logging.getLogger(__name__)
-
-
-class _DefaultRoleDefinition(BaseModel):
-    name: str
-    description: str
-    access_rules: list[str]
 
 
 async def _backfill_existing_users_into_startup_group(tenant_id: str) -> None:
@@ -60,33 +55,95 @@ async def _backfill_existing_users_into_startup_group(tenant_id: str) -> None:
         logger.info(f"Backfilled user '{user.username}' into startup tenant group")
 
 
-_DEFAULT_ROLE_DEFINITIONS: list[_DefaultRoleDefinition] = [
-    _DefaultRoleDefinition(
+# A changed definition reaches only roles created after the change: seeding never edits a stored role. Roles that
+# already exist need a transitional migration of their own, as `KnowledgeRootRuleMigration` is.
+_DEFAULT_ROLE_DEFINITIONS: list[DefaultRoleDefinition] = [
+    DefaultRoleDefinition(
         name="AIHubUser",
         description="Grants global user access to AI-Hub",
         access_rules=["aihub.user.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubAdmin",
         description="Grants global administrative access to AI-Hub",
         access_rules=["aihub.admin.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
+        name="AIHubModelUser",
+        description=(
+            "Grants chat with the tenant's models and the services around it, but no assistants, knowledge databases "
+            "or processes"
+        ),
+        access_rules=[
+            "aihub.user.service.openai",
+            "aihub.user.service.i18n",
+            "aihub.user.service.token",
+            "aihub.user.service.file",
+            "aihub.user.service.myaccount",
+            "aihub.user.service.notification",
+            "aihub.user.service.suite",
+            "aihub.user.service.translation",
+            "aihub.user.service.event",
+            "aihub.user.service.agent",
+            "aihub.user.model.text-generation.>",
+            "aihub.user.model.embedding.>",
+            "aihub.user.model.image-generation.>",
+            "aihub.user.model.reranker.>",
+        ],
+    ),
+    DefaultRoleDefinition(
+        name="AIHubTenantUser",
+        description=(
+            "Grants use of the standard assistant types (Instructed, Teachable and Document Intelligence assistants), "
+            "knowledge databases, processes and models; unlike AIHubUser, no other assistant types such as Universal, "
+            "Retrieval, MCP, expert or mail agents"
+        ),
+        access_rules=[
+            "aihub.user.service.openai",
+            "aihub.user.service.parsing",
+            "aihub.user.service.i18n",
+            "aihub.user.service.token",
+            "aihub.user.service.file",
+            "aihub.user.service.knowledge",
+            "aihub.user.service.myaccount",
+            "aihub.user.service.notification",
+            "aihub.user.service.suite",
+            "aihub.user.service.translation",
+            "aihub.user.service.event",
+            "aihub.user.service.agent",
+            "aihub.user.service.thread",
+            "aihub.user.service.dataset",
+            "aihub.user.service.model",
+            "aihub.user.service.userknowledge",
+            "aihub.user.service.organizationmemory",
+            "aihub.user.service.usermemory",
+            "aihub.user.service.process",
+            "aihub.user.agent.LLMWrappingAgent.>",
+            "aihub.user.agent.FewShotAgent.>",
+            "aihub.user.agent.RAGAgent.>",
+            "aihub.user.model.>",
+            "aihub.user.knowledge.>",
+            "aihub.user.process.>",
+            "aihub.user.memory.user",
+            "aihub.user.memory.organization",
+        ],
+    ),
+    DefaultRoleDefinition(
         name="AIHubAgentUser",
         description="Grants access to all agents but to nothing else",
         access_rules=["aihub.user.agent.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubAgentAdmin",
         description="Grants admin access to all agents but to nothing else",
         access_rules=["aihub.admin.agent.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubKnowledgeUser",
         description="Grants access to all knowledge databases but to nothing else",
         access_rules=["aihub.user.knowledge.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubKnowledgeAdmin",
         description="Grants admin access to all knowledge databases but to nothing else",
         # Both forms are needed: ``knowledge.>`` covers every existing database, while the bare
@@ -94,12 +151,12 @@ _DEFAULT_ROLE_DEFINITIONS: list[_DefaultRoleDefinition] = [
         # yet cannot be named by a rule.
         access_rules=["aihub.admin.knowledge", "aihub.admin.knowledge.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubProcessUser",
         description="Grants access to all processes but to nothing else",
         access_rules=["aihub.user.process.>"],
     ),
-    _DefaultRoleDefinition(
+    DefaultRoleDefinition(
         name="AIHubProcessAdmin",
         description="Grants admin access to all processes but to nothing else",
         access_rules=["aihub.admin.process", "aihub.admin.process.>"],
@@ -117,6 +174,8 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
     default group so all new users are automatically members. Also seeds the
     tenant's default role set (idempotent, gated by ``CREATE_DEFAULT_ROLES``).
     """
+    # Before anything is stored: a first boot writes these roles onto the startup tenant for good.
+    validate_new_tenant_later_member_roles()
     settings = StartupTenantSettings()
 
     existing_tenant = TenantMetadataEntity.get_startup_tenant_metadata()
@@ -138,6 +197,7 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
         name=settings.NAME,
         description=settings.DESCRIPTION,
         access_rules=access_rules,
+        later_member_roles=UserSignupSettings().later_member_roles_for_new_tenant(AIHubSettings().CREATE_DEFAULT_ROLES),
     )
     logger.info(f"Successfully created startup tenant '{tenant.name}' (id={tenant.id})")
 
@@ -156,31 +216,14 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
     return tenant
 
 
-def _reconcile_default_role_rules(existing: RoleEntity, role_def: _DefaultRoleDefinition, tenant_id: str) -> None:
-    """Adds access rules a default role definition gained since the role row was seeded.
-
-    Purely additive: rules an admin added by hand are kept, because the platform cannot tell a
-    deliberate customization from stale state. Without this, a deployment that seeded its roles
-    before a guard was introduced keeps a role that no longer grants what its name promises —
-    ``AIHubKnowledgeAdmin`` without the ``aihub.admin.knowledge`` root, for instance, cannot
-    create a database.
-    """
-    missing = [rule for rule in role_def.access_rules if rule not in existing.access_rules]
-    if not missing:
-        logger.info(f"Role '{role_def.name}' already exists for tenant '{tenant_id}', skipping creation")
-        return
-    existing.access_rules = list(existing.access_rules) + missing
-    existing.save()
-    logger.info(f"Added missing access rules {missing} to existing role '{role_def.name}' for tenant '{tenant_id}'")
-
-
 @no_trace
 async def initialize_default_roles_for_tenant(tenant_id: str) -> None:
     """
     Seed the default role set for a tenant. Idempotent.
 
-    Roles that already exist are reconciled additively, so a deployment seeded before a
-    definition gained a rule picks that rule up on the next startup.
+    A role that already exists is left exactly as stored. This runs on every API start and on every provisioning
+    push, and a rule missing from a stored role may be one an admin removed on purpose (aihub-core-private#401), so a
+    release that changes a definition updates the stored roles with its own transitional migration instead.
 
     Gated by ``AIHubSettings().CREATE_DEFAULT_ROLES``: when disabled, tenants
     start empty and an admin is expected to create roles manually.
@@ -190,9 +233,8 @@ async def initialize_default_roles_for_tenant(tenant_id: str) -> None:
         return
 
     for role_def in _DEFAULT_ROLE_DEFINITIONS:
-        existing = RoleEntity.objects(name=role_def.name, tenant_id=tenant_id).first()
-        if existing:
-            _reconcile_default_role_rules(existing, role_def, tenant_id)
+        if RoleEntity.objects(name=role_def.name, tenant_id=tenant_id).first():
+            logger.info(f"Role '{role_def.name}' already exists for tenant '{tenant_id}', skipping creation")
             continue
         try:
             RoleEntity.create_tenant_role(
@@ -215,22 +257,40 @@ async def finalize_role_setup(redis: Redis) -> None:
 
 
 async def _validate_signup_roles() -> None:
+    """Checks that the roles the startup tenant hands out exist there."""
     settings = UserSignupSettings()
-    all_configured_roles = set(settings.regular_user_roles_list + settings.first_admin_user_roles_list)
-
     startup_tenant = TenantMetadataEntity.get_startup_tenant_metadata()
     tenant_id = str(startup_tenant.id) if startup_tenant else ""
+    stored = startup_tenant.later_member_roles if startup_tenant else None
+    all_configured_roles = set(settings.later_member_roles_for(stored) + settings.first_admin_user_roles_list)
 
     existing_roles = set(RoleEntity.filter_existing_roles(list(all_configured_roles), tenant_id))
     missing_roles = all_configured_roles - existing_roles
-
     if missing_roles:
+        later_source = (
+            "the roles the startup tenant stored for later members when it was created"
+            if stored is not None
+            else "AIHUB_USER_SIGNUP_REGULAR_USER_ROLES"
+        )
         raise RuntimeError(
             f"Configured signup roles do not exist in the startup tenant: {sorted(missing_roles)}. "
-            f"Check AIHUB_USER_SIGNUP_REGULAR_USER_ROLES and AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES settings."
+            f"Check AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES and {later_source}."
         )
-
     logger.info(f"All configured signup roles validated: {sorted(all_configured_roles)}")
+
+
+def validate_new_tenant_later_member_roles() -> None:
+    """A new tenant holds only the seeded default roles, so the roles it stores for later members must be among them.
+
+    sysadmin-api runs it too: it creates tenants from its own environment, which nothing else checks.
+    """
+    seeded = {definition.name for definition in _DEFAULT_ROLE_DEFINITIONS}
+    stored = UserSignupSettings().later_member_roles_for_new_tenant(AIHubSettings().CREATE_DEFAULT_ROLES)
+    unseeded = sorted(set(stored or []) - seeded)
+    if unseeded:
+        raise RuntimeError(
+            f"AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES names roles new tenants are not seeded with: {unseeded}"
+        )
 
 
 _SUPERUSER_TOKEN_NAME = "superuser-static-token"
@@ -416,6 +476,18 @@ def add_process_root_rule() -> None:
     migrated = ProcessRootRuleMigration.run()
     if migrated:
         logger.info(f"Added the process root rule next to the process wildcard in: {', '.join(migrated)}")
+
+
+# Transitional: creating a knowledge database is guarded on the bare `aihub.admin.knowledge` root, which
+# `AIHubKnowledgeAdmin` roles seeded before v0.321.0 lack. This replaces the per-start reconcile that re-added every
+# default rule an admin had removed (aihub-core-private#401). It still puts the root back on a role that was seeded
+# before v0.321.0 and then had only the root removed, so delete it and `KnowledgeRootRuleMigration` one release after
+# it ships.
+def add_knowledge_root_rule() -> None:
+    """Adds the knowledge root rule to every knowledge admin role still exactly as seeded before v0.321.0."""
+    migrated = KnowledgeRootRuleMigration.run()
+    if migrated:
+        logger.info(f"Added the knowledge root rule next to the knowledge wildcard in: {', '.join(migrated)}")
 
 
 # Transitional: deleting a role now removes its name from every user, but names left by deletions before that would

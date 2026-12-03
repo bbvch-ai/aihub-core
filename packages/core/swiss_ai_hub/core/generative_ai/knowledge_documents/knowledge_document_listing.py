@@ -3,6 +3,9 @@ from typing import Annotated, Self
 from pydantic import BaseModel, Field, computed_field
 
 from swiss_ai_hub.core.generative_ai.document.classification.normalized_date import NormalizedDate
+from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_counts import DocumentMetadataCounts
+from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_filter import DocumentMetadataFilter
+from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_verdict import DocumentMetadataVerdict
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_summary import KnowledgeDocumentSummary
 from swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_counts import PathDateCounts
 from swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_parser import PathDateParser
@@ -36,6 +39,10 @@ class KnowledgeDocumentListing(BaseModel):
     def total(self) -> int:
         return len(self.documents)
 
+    def in_collection(self, name: str) -> Self:
+        """The documents of the collection named 'database/collection'; none for a name of no listed collection."""
+        return self.model_copy(update={"documents": [doc for doc in self.documents if doc.collection_name == name]})
+
     def matching_glob(self, pattern: str) -> Self:
         glob = PathGlob(pattern)
         return self.model_copy(update={"documents": [doc for doc in self.documents if glob.matches(doc.path)]})
@@ -60,3 +67,21 @@ class KnowledgeDocumentListing(BaseModel):
             if verdict is not PathDateVerdict.OUTSIDE:
                 kept.append(document)
         return self.model_copy(update={"documents": kept}), PathDateCounts.collect(outcomes, date_range)
+
+    def with_metadata(
+        self,
+        metadata_filter: DocumentMetadataFilter,
+        period: Annotated[
+            PathDateRange | None, "The request's period, matched against each document's own date"
+        ] = None,
+    ) -> tuple[Self, DocumentMetadataCounts]:
+        """The documents a metadata filter keeps (every one it does not exclude), in order, with the counts. A filter
+        that leaves out every document is set aside rather than answering "nothing matches": the stored values or the
+        model's reading of the request are wrong far more often than a request asks for nothing, and the judge still
+        reads the filter in words."""
+        outcomes = [(document, metadata_filter.verdict(document, period)) for document in self.documents]
+        kept = [document for document, verdict in outcomes if verdict is not DocumentMetadataVerdict.EXCLUDED]
+        counts = DocumentMetadataCounts.collect([(document.path, verdict) for document, verdict in outcomes])
+        if self.documents and not kept:
+            return self, counts.model_copy(update={"set_aside": True})
+        return self.model_copy(update={"documents": kept}), counts

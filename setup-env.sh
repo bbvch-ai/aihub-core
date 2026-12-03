@@ -62,8 +62,8 @@ fi
 # --- Secret generators ---
 # Every generator strips '\r' too: the openssl of Git Bash for Windows ends its output with CRLF.
 
-# 32 bytes → base64url (matches Python secrets.token_urlsafe(32)). Never starts with '-': CLIs
-# such as neo4j-admin set-initial-password would parse that password as an option and fail.
+# 32 bytes → base64url (matches Python secrets.token_urlsafe(32)). Never starts with '-': a CLI
+# that takes the password as an argument would parse it as an option and fail.
 gen_urlsafe_32() {
     local value
     value=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\r\n')

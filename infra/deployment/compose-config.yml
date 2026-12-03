@@ -32,7 +32,6 @@ image_tags:
   nats: nats:2.11.4
   valkey: valkey:8.0.5
   ferretdb: ferretdb:2.5.0
-  neo4j: neo4j:5.26.32-community-trixie
   litellm: litellm:v1.106.4
   mineru_api: mineru-api:v2.7.5
   mineru_vlm: mineru-vlm:v2.7.5

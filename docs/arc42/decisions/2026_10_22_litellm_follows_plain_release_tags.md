@@ -22,7 +22,9 @@ embedding caching, per-user keys and spend logs, and the model info fields the H
 - Every upgrade re-runs the guardrail's unit tests with the matching `litellm` package and its live tests through a real
   proxy (`infra/deployment/CLAUDE.md`), and the gateway smoke checks: chat, streamed chat, embeddings, reranking,
   transcription, RAG figure inlining, a per-user key with its spend log, and that ordinary messages are not rejected as
-  prompt injection.
+  prompt injection. Since ADR `2026_12_01_litellm_spend_logs_keep_no_prompt_text` they also check that the spend log of
+  a chat call holds no prompt or response, and that the spend-log cleanup is scheduled
+  (`maximum_spend_logs_cleanup_cron` is still honoured).
 - Rollback is the previous image tag. Migrations between `v1.83.10-stable` and `v1.106.2` only add tables, columns and
   indexes, and `v1.83.10-stable` starts and serves on the migrated database. A `pg_dump -Fc` of the `litellm` database
   taken before the upgrade is the fallback when an older version must also see the old schema.

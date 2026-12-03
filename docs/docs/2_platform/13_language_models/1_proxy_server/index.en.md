@@ -58,7 +58,9 @@ Model pickers in the Admin UI read three more keys from `model_info`:
   `MinerU2.5-2509-1.2B` sets it to `false`: it is served over the chat API, so its `mode` stays `chat`, but it cannot
   hold a conversation. `GET /models/mode/{mode}` leaves such models out unless the call sets
   `include_special_purpose=true`, and an agent or process profile or a knowledge database that names one is refused when
-  saved. A model without the key counts as general-purpose.
+  saved. OpenWebUI's model picker leaves it out for regular users too: the platform creates no OpenWebUI model entry for
+  it, so only OpenWebUI administrators still see it. The OpenAI-compatible `GET /openai/models` still lists it. A model
+  without the key counts as general-purpose.
 - **`supports_reasoning`:** whether the model can produce a thinking phase at all, next to the existing
   `supports_function_calling`, `supports_response_schema` and `supports_vision`. A picker that requires a capability
   treats a flag that is not set as unsupported.
@@ -82,6 +84,37 @@ selectable, but is left out of every picker that requires a capability it does n
 
 LiteLLM passes a request's `reasoning_effort` on to every model it does not know, whatever `supports_reasoning` says. If
 a provider rejects it, list it in the model's `additional_drop_params`, as the configuration does for Ministral.
+
+### Notes on the stoney-cloud models
+
+GLM 5.3 Flash and DeepSeek V4.1 Flash are served by stoney-cloud, on both provider variants, so calls to them need
+`STONEY_CLOUD_API_BASE_URL` and `STONEY_CLOUD_API_KEY`. Users see them only where the tenant's access ceiling and their
+role allow it: a tenant created since v0.321.0 lists its models one by one, so it does not get these two until a
+sysadmin grants them. A tenant whose ceiling is broad (`aihub.admin.>`, `aihub.user.>` or
+`aihub.user.model.text-generation.>`) gets them at once. Both have a 524288-token window for input and output together
+(458752 + 65536 in the configuration), call tools and return structured output. Their prices are in
+[Cost control](../../14_cost_control/). Measured on 2026-11-27:
+
+**GLM 5.3 Flash**
+
+- **It always thinks.** Its chat template has no switch to turn thinking off and reads only `low` and `high` from
+  `reasoning_effort`; without a value, or with any other, it thinks at maximum effort.
+- **Short helper steps are slower.** The steps that switch thinking off to get a short answer (guards, question
+  condensing, meta-question and mail language detection, titles, follow-ups, routing) think anyway. A one-label
+  classification took 3.4 to 3.9 s, against 0.8 to 0.9 s on Gemma 4 31B and DeepSeek V4.1 Flash, and a structured answer
+  5.4 s against 1.4 s. The answers stay correct; the thinking is billed as output. When an agent uses GLM as its main
+  model, pick another model as its task model where the profile offers one.
+- **`reasoning_effort: none` puts the thinking into the answer.** OpenWebUI users can set it in a chat's advanced
+  parameters, and API clients can send it. Use `low` to shorten the thinking instead. For the same reason the
+  configuration drops `chat_template_kwargs` for this model.
+
+**DeepSeek V4.1 Flash**
+
+- **No images.** stoney serves it without image input ("At most 0 image(s) may be provided in one prompt"), although the
+  model itself reads images. Pickers that require vision do not offer it.
+- **Thinking can be switched off**, and the answer stays clean, so the helper steps above run as fast as on Gemma.
+- **stoney caps `max_tokens` instead of refusing** a request that exceeds the window. The configured split keeps room
+  for the answer.
 
 ### Embedding and reranking models
 

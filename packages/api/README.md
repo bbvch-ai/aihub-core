@@ -229,8 +229,8 @@ docker compose -f docker-compose.my-api.yml up -d
 Reuse the platform's secrets (from its `.env`) for the `${…}` values, and match the actual network names of your
 deployment. Drop the `proxy` network and Traefik labels if you front the API with your own ingress instead.
 
-> **Network reference.** `proxy` = external ingress via Traefik. `data` = NATS, Valkey, FerretDB, Milvus, Neo4j.
-> `backend` = LiteLLM, OTEL collector. `storage` = SeaweedFS/S3.
+> **Network reference.** `proxy` = external ingress via Traefik. `data` = NATS, Valkey, FerretDB, Milvus. `backend` =
+> LiteLLM, OTEL collector. `storage` = SeaweedFS/S3.
 
 ______________________________________________________________________
 

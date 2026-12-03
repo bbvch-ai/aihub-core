@@ -4,14 +4,12 @@ from typing import Annotated
 from mem0.configs.base import MemoryConfig
 from mem0.configs.rerankers.config import RerankerConfig
 from mem0.embeddings.configs import EmbedderConfig
-from mem0.graphs.configs import GraphStoreConfig, Neo4jConfig
 from mem0.llms.configs import LlmConfig
 from mem0.vector_stores.configs import VectorStoreConfig
 from pydantic import Field
 
 from swiss_ai_hub.core.infrastructure.litellm.lite_llm_proxy_settings import LiteLLMProxySettings
 from swiss_ai_hub.core.infrastructure.milvus.milvus_settings import MilvusSettings
-from swiss_ai_hub.core.infrastructure.neo4j.neo4j_settings import Neo4jSettings
 from swiss_ai_hub.core.settings.environment_settings import EnvironmentSettings
 
 
@@ -41,29 +39,11 @@ class Mem0Settings(EnvironmentSettings):
         self,
         custom_fact_extraction_prompt: Annotated[str | None, "How LLM extracts facts from conversations"] = None,
         custom_update_memory_prompt: Annotated[str | None, "How LLM decides to ADD/UPDATE/DELETE memories"] = None,
-        enable_graph: Annotated[bool, "Include the Neo4j graph store. When False, mem0 skips the graph branch."] = True,
         llm_name: Annotated[str | None, "Per-agent extraction model; falls back to LLM_NAME when unset"] = None,
     ) -> MemoryConfig:
         litellm = LiteLLMProxySettings()
         milvus = MilvusSettings()
-        neo4j = Neo4jSettings()
         os.environ["CO_API_URL"] = litellm.BASE_URL
-        graph_store = (
-            GraphStoreConfig(
-                provider="neo4j",
-                config=Neo4jConfig(
-                    url=neo4j.URL,
-                    username=neo4j.USERNAME,
-                    password=neo4j.PASSWORD.get_secret_value(),
-                    base_label=False,
-                ),
-            )
-            if enable_graph
-            # Empty GraphStoreConfig → mem0 sets enable_graph=False and skips the graph branch (base.py: it
-            # keys enable_graph on graph_store.config being truthy). The field is non-Optional, so pass an
-            # empty config rather than None.
-            else GraphStoreConfig()
-        )
         return MemoryConfig(
             custom_fact_extraction_prompt=custom_fact_extraction_prompt,
             custom_update_memory_prompt=custom_update_memory_prompt,
@@ -108,5 +88,4 @@ class Mem0Settings(EnvironmentSettings):
                     "max_chunks_per_doc": None,
                 },
             ),
-            graph_store=graph_store,
         )

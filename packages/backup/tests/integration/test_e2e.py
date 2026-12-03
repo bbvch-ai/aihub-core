@@ -139,18 +139,6 @@ def _seed_postgres_ferretdb(client: docker.DockerClient, env: dict[str, str | No
     assert ec == 0, f"seed postgres-ferretdb failed: {out}"
 
 
-def _seed_neo4j(client: docker.DockerClient, env: dict[str, str | None]) -> None:
-    """Neo4j bolt takes time to start — retry until ready."""
-    cypher = "MERGE (n:E2ETest {id: 1}) SET n.name = 'e2e_backup_test', n.ts = datetime() RETURN n;"
-    cmd = ["cypher-shell", "-u", "neo4j", "-p", env["NEO4J_PASSWORD"] or "neo4j", "--non-interactive", cypher]
-    for attempt in range(12):
-        ec, out = _exec(client, "neo4j", cmd)
-        if ec == 0:
-            return
-        time.sleep(5)
-    assert False, f"seed neo4j failed after retries: {out}"
-
-
 def _seed_clickhouse(client: docker.DockerClient, env: dict[str, str | None]) -> None:
     sql = (
         "DROP TABLE IF EXISTS default.e2e_test; "
@@ -313,17 +301,6 @@ def _clean_postgres_ferretdb(client: docker.DockerClient, env: dict[str, str | N
     assert ec == 0, f"clean postgres-ferretdb failed: {out}"
 
 
-def _clean_neo4j(client: docker.DockerClient, env: dict[str, str | None]) -> None:
-    cypher = "MATCH (n:E2ETest) DETACH DELETE n;"
-    cmd = ["cypher-shell", "-u", "neo4j", "-p", env["NEO4J_PASSWORD"] or "neo4j", "--non-interactive", cypher]
-    for attempt in range(12):
-        ec, out = _exec(client, "neo4j", cmd)
-        if ec == 0:
-            return
-        time.sleep(5)
-    assert False, f"clean neo4j failed after retries: {out}"
-
-
 def _clean_clickhouse(client: docker.DockerClient, env: dict[str, str | None]) -> None:
     ec, out = _exec(
         client,
@@ -419,18 +396,6 @@ def _assert_absent_postgres_ferretdb(client: docker.DockerClient, env: dict[str,
     assert ec != 0, "e2e_test table still exists in postgres-ferretdb after mutation"
 
 
-def _assert_absent_neo4j(client: docker.DockerClient, env: dict[str, str | None]) -> None:
-    cypher = "MATCH (n:E2ETest) RETURN count(n) AS c;"
-    cmd = ["cypher-shell", "-u", "neo4j", "-p", env["NEO4J_PASSWORD"] or "neo4j", "--non-interactive", cypher]
-    for attempt in range(12):
-        ec, out = _exec(client, "neo4j", cmd)
-        if ec == 0:
-            assert "0" in out, f"E2ETest nodes still exist in neo4j after mutation: {out}"
-            return
-        time.sleep(5)
-    assert False, f"neo4j unreachable for absence check: {out}"
-
-
 def _assert_absent_clickhouse(client: docker.DockerClient, env: dict[str, str | None]) -> None:
     ec, _out = _exec(
         client,
@@ -520,18 +485,6 @@ def _verify_postgres_ferretdb(client: docker.DockerClient, env: dict[str, str | 
     )
     assert ec == 0, f"verify postgres-ferretdb failed: {out}"
     return [line.strip() for line in out.strip().splitlines() if line.strip()]
-
-
-def _verify_neo4j(client: docker.DockerClient, env: dict[str, str | None]) -> str:
-    """Neo4j needs time to start after offline restore — retry until bolt is ready."""
-    cypher = "MATCH (n:E2ETest {id: 1}) RETURN n.name AS name;"
-    cmd = ["cypher-shell", "-u", "neo4j", "-p", env["NEO4J_PASSWORD"] or "neo4j", "--non-interactive", cypher]
-    for attempt in range(12):
-        ec, out = _exec(client, "neo4j", cmd)
-        if ec == 0:
-            return out
-        time.sleep(5)
-    assert False, f"verify neo4j failed after retries: {out}"
 
 
 def _verify_clickhouse(client: docker.DockerClient, env: dict[str, str | None]) -> int:
@@ -696,7 +649,6 @@ def _cleanup_seed_data(client: docker.DockerClient, env: dict[str, str | None], 
         (_clean_postgres_main, (client, env)),
         (_clean_postgres_ferretdb, (client, env)),
         (_clean_mongo, (mongo_client,)),
-        (_clean_neo4j, (client, env)),
         (_clean_clickhouse, (client, env)),
         (_clean_valkey, (client, env)),
         (_clean_nats, (client, env)),
@@ -755,7 +707,7 @@ def s3_bucket() -> str:
     return "backups"
 
 
-_DATA_CONTAINERS = ("postgres", "postgres-ferretdb", "ferretdb", "neo4j", "clickhouse", "valkey", "nats", "milvus")
+_DATA_CONTAINERS = ("postgres", "postgres-ferretdb", "ferretdb", "clickhouse", "valkey", "nats", "milvus")
 
 
 def _ensure_containers_running(client: docker.DockerClient) -> None:
@@ -781,12 +733,11 @@ def seeded_services(
     env: dict[str, str | None],
     mongo_client: MongoClient,
 ) -> Generator[None]:
-    """Seed test data into all 8 services, clean up after module."""
+    """Seed test data into all 7 services, clean up after module."""
     _ensure_containers_running(docker_client)
     _seed_postgres_main(docker_client, env)
     _seed_postgres_ferretdb(docker_client, env)
     _seed_mongo(mongo_client)
-    _seed_neo4j(docker_client, env)
     _seed_clickhouse(docker_client, env)
     _seed_valkey(docker_client, env)
     _seed_nats(docker_client, env)
@@ -820,7 +771,6 @@ def mutated_services(
     _clean_postgres_main(docker_client, env)
     _clean_postgres_ferretdb(docker_client, env)
     _clean_mongo(mongo_client)
-    _clean_neo4j(docker_client, env)
     _clean_clickhouse(docker_client, env)
     _clean_valkey(docker_client, env)
     _clean_nats(docker_client, env)
@@ -829,7 +779,6 @@ def mutated_services(
     _assert_absent_postgres_main(docker_client, env)
     _assert_absent_postgres_ferretdb(docker_client, env)
     _assert_absent_mongo(mongo_client)
-    _assert_absent_neo4j(docker_client, env)
     _assert_absent_clickhouse(docker_client, env)
     _assert_absent_valkey(docker_client, env)
     _assert_absent_nats(docker_client, env)
@@ -875,9 +824,6 @@ class TestBackup:
 
     def test_s3_postgres_ferretdb(self, backup: BackupResult, s3_client: Any, s3_bucket: str) -> None:
         assert _s3_key_exists(s3_client, s3_bucket, f"{backup.timestamp}/postgres-ferretdb/globals.sql.gz")
-
-    def test_s3_neo4j(self, backup: BackupResult, s3_client: Any, s3_bucket: str) -> None:
-        assert _s3_key_exists(s3_client, s3_bucket, f"{backup.timestamp}/neo4j.dump")
 
     def test_s3_clickhouse(self, backup: BackupResult, s3_client: Any, s3_bucket: str) -> None:
         assert _s3_prefix_has_objects(s3_client, s3_bucket, f"{backup.timestamp}/clickhouse/backup_")
@@ -935,15 +881,6 @@ class TestFullRestore:
         docs = _verify_mongo(mongo_client)
         assert len(docs) == 3
         assert [d["name"] for d in docs] == ["mongo_test_1", "mongo_test_2", "mongo_test_3"]
-
-    def test_neo4j_data_after_restore(
-        self,
-        full_restore: RestoreResult,
-        docker_client: docker.DockerClient,
-        env: dict[str, str | None],
-    ) -> None:
-        output = _verify_neo4j(docker_client, env)
-        assert "e2e_backup_test" in output
 
     def test_clickhouse_data_after_restore(
         self,

@@ -11,15 +11,15 @@ with, what each grants, which roles new users receive, and how to turn seeding o
 that never mentions the page, so `/update-doc`'s name-matching sweep does not find it.
 
 `packages/api/playground/testing/tests/runners/test_default_roles_docs_drift.py` guards the **machine-checkable** part:
-the role table (names and rules) and the two signup defaults. Everything else on the page is prose this skill keeps true
-by hand.
+the role table (names and rules) and the three signup defaults (`REGULAR_USER_ROLES`, `FIRST_ADMIN_USER_ROLES`,
+`NEW_TENANT_LATER_MEMBER_ROLES`). Everything else on the page is prose this skill keeps true by hand.
 
 ## Step 0: Did anything role-related change?
 
 ```bash
 BASE=$(git merge-base HEAD origin/main)
 git diff --name-only "$BASE"...HEAD | grep -E \
-  "packages/api/swiss_ai_hub/api/runners/lifetime/initialize_db.py|packages/core/swiss_ai_hub/core/infrastructure/api/(user_signup_settings|ai_hub_settings).py|packages/core/swiss_ai_hub/core/auth/dependencies/keycloak_auth_handler/keycloak_auth_handler.py|packages/sysadmin-api/swiss_ai_hub/sysadmin_api/routes/tenant_admin/tenant_admin_service.py|^\.env\.(dev|prod)$|infra/deployment/templates/docker-compose.yml.j2|infra/configs/keycloak/aihub-realm" \
+  "packages/api/swiss_ai_hub/api/runners/lifetime/initialize_db.py|packages/core/swiss_ai_hub/core/infrastructure/api/(user_signup_settings|ai_hub_settings).py|packages/core/swiss_ai_hub/core/auth/dependencies/keycloak_auth_handler/keycloak_auth_handler.py|packages/core/swiss_ai_hub/core/persistence/access/entities/tenant_metadata_entity.py|packages/sysadmin-api/swiss_ai_hub/sysadmin_api/routes/tenant_admin/tenant_admin_service.py|^\.env\.(dev|prod)$|infra/deployment/templates/docker-compose.yml.j2|infra/configs/keycloak/aihub-realm" \
   || echo "no role-related change -- stop here"
 ```
 
@@ -31,12 +31,14 @@ For the `.env.*` and compose template hits, check the diff actually touches `AIH
 | Source of truth                                                                                                      | Page section                                            |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `_DEFAULT_ROLE_DEFINITIONS` in `packages/api/swiss_ai_hub/api/runners/lifetime/initialize_db.py`                     | "The default application roles" table                   |
-| `_reconcile_default_role_rules`, `initialize_default_roles_for_tenant` (same file)                                   | "When the roles are created"                            |
+| `initialize_default_roles_for_tenant` (same file), and any transitional migration that rewrites stored default roles | "When the roles are created"                            |
 | Callers of `initialize_default_roles_for_tenant` in `packages/sysadmin-api/.../tenant_admin/tenant_admin_service.py` | "When the roles are created" (which tenants get them)   |
 | `UserSignupSettings` in `packages/core/swiss_ai_hub/core/infrastructure/api/user_signup_settings.py`                 | "Changing which roles new users receive" code block     |
 | `.env.dev` / `.env.prod` `# User Signup Settings` block                                                              | Same code block: it quotes the `.env` comments verbatim |
 | `_resolve_roles_for_new_member` / `_ensure_membership_for_tenant` in `keycloak_auth_handler.py`                      | "What new users receive"                                |
-| `_validate_signup_roles` in `initialize_db.py`                                                                       | The startup-check paragraph and its quoted error text   |
+| `TenantMetadataEntity.later_member_roles` (`tenant_metadata_entity.py`) and `later_member_roles_for`                 | "What new users receive"                                |
+| Callers of `later_member_roles_for_new_tenant`: `initialize_startup_tenant`, `tenant_admin_service.py`               | "What new users receive" (which tenants count as new)   |
+| `_validate_signup_roles`, `validate_new_tenant_later_member_roles` (`initialize_db.py`, `sysadmin_runner.py`)        | The startup-check paragraph and its quoted error text   |
 | `AIHubSettings.CREATE_DEFAULT_ROLES` + `AIHUB_CREATE_DEFAULT_ROLES` in `docker-compose.yml.j2`                       | "Turning off the default roles"                         |
 | `roles.realm` in `infra/configs/keycloak/aihub-realm.*.json`, `SYS_ADMIN_ROLE` in `core/auth/realm_roles.py`         | "Two kinds of roles"                                    |
 
@@ -55,7 +57,8 @@ First cell: the backticked role name. Second: every access rule, each backticked
 also gets a bullet under "Points that are easy to miss". Write the "What it allows" cell for an operator, not as the
 rule restated.
 
-The signup defaults must stay as `VAR='value'` lines (single quotes, one per line), matching `.env.prod`.
+The signup defaults must stay as `VAR='value'` lines (single quotes, one per line). The first two match `.env.prod`;
+`AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES` is not in `.env`, so its line matches the code default.
 
 ## Step 3: Check the pages that repeat these facts
 
@@ -85,5 +88,11 @@ so and leave the German page for whoever has it — never hand-edit `index.de.md
   `sysadmin-api`; the page tells operators to change both, and must keep saying so while both seed roles.
 - **Claiming the startup check covers every tenant.** `_validate_signup_roles` only checks the startup tenant. If that
   changes, update the paragraph — do not generalize it in advance.
+- **Claiming the startup check always covers `REGULAR_USER_ROLES`.** It checks the roles the startup tenant's later
+  members receive: the roles it stored when it was created, if it stored any (a fresh installation's startup tenant),
+  and `REGULAR_USER_ROLES` only otherwise. `NEW_TENANT_LATER_MEMBER_ROLES` is checked against the seeded default roles,
+  not against any tenant.
+- **Saying `REGULAR_USER_ROLES` decides every later member's role.** It decides only for tenants that stored no roles of
+  their own (created before #1708, or without metadata); tenants created since use what they stored.
 - **Treating "first user" as platform-wide.** `_resolve_roles_for_new_member` counts members per tenant.
 - **Restating the rule grammar.** The `>`/`*` semantics live in `2_permissions`; link there.

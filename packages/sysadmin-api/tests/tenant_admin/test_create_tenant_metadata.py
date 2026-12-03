@@ -11,9 +11,8 @@ from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.create_tenant_metadata_request import CreateTenantMetadataRequest
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_admin_service import TenantAdminService
 
-INIT_ROLES_PATH = (
-    "swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_admin_service.initialize_default_roles_for_tenant"
-)
+SERVICE_PATH = "swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_admin_service"
+INIT_ROLES_PATH = f"{SERVICE_PATH}.initialize_default_roles_for_tenant"
 
 
 def _stub_metadata_lookups(monkeypatch: pytest.MonkeyPatch, by_id=None, by_name=None) -> None:
@@ -27,6 +26,18 @@ def _stub_keycloak_group_exists(monkeypatch: pytest.MonkeyPatch) -> None:
         "get_tenant_group",
         AsyncMock(return_value=KeycloakGroup(id="kc-group-id", name="my-tenant")),
     )
+
+
+def _fake_entity() -> MagicMock:
+    entity = MagicMock()
+    entity.id = "my-tenant"
+    entity.name = "My Tenant"
+    entity.description = "desc"
+    entity.access_rules = []
+    entity.chat_disclaimer = None
+    entity.created_at = datetime.now(UTC)
+    entity.updated_at = datetime.now(UTC)
+    return entity
 
 
 def _make_request() -> CreateTenantMetadataRequest:
@@ -305,3 +316,20 @@ async def test_configure_tenant_normalizes_dotted_model_rule(monkeypatch: pytest
     await TenantAdminService.create_tenant_metadata(request)
 
     assert create_calls[0]["access_rules"] == ["aihub.user.model.text-generation.Kimi-K2_6"]
+
+
+@pytest.mark.asyncio
+async def test_configure_tenant_stores_roles_for_later_members(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A tenant configured now stores the roles its later members receive, so changing the default spares it."""
+    _stub_keycloak_group_exists(monkeypatch)
+    _stub_metadata_lookups(monkeypatch)
+    monkeypatch.delenv("AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES", raising=False)
+    monkeypatch.setattr(f"{SERVICE_PATH}.AIHubSettings", lambda: MagicMock(CREATE_DEFAULT_ROLES=True))
+    monkeypatch.setattr(INIT_ROLES_PATH, AsyncMock(return_value=None))
+    monkeypatch.setattr(KeycloakAdminService, "assign_superuser_to_tenant", AsyncMock(return_value=None))
+    create_mock = MagicMock(return_value=_fake_entity())
+    monkeypatch.setattr(TenantMetadataEntity, "create_tenant_metadata", create_mock)
+
+    await TenantAdminService.create_tenant_metadata(_make_request())
+
+    assert create_mock.call_args.kwargs["later_member_roles"] == ["AIHubTenantUser"]

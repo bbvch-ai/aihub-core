@@ -313,9 +313,10 @@ in.
 ### Default platform roles
 
 Day-to-day permissions come from **platform roles** (`AIHubUser`, `AIHubAdmin`, `AIHubAgentUser`, …), which are
-tenant-scoped and managed inside the platform — not in Keycloak and not from the IdP. Which roles a new user receives is
-controlled by `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` and `AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES`, and each tenant is
-seeded with its default role set at creation. See
+tenant-scoped and managed inside the platform — not in Keycloak and not from the IdP. A tenant's first member receives
+`AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES`. Later members receive the roles the tenant stored when it was created (from
+`AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES`) or, in older tenants, `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`. Each
+tenant is seeded with its default role set at creation. See
 [Default Roles and New-User Role Assignment](../../11_access_management/3_default_roles/) and
 [Permissions](../../11_access_management/2_permissions/).
 

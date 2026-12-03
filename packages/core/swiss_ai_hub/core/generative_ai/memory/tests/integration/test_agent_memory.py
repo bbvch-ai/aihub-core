@@ -1,7 +1,7 @@
 """Integration tests for AgentMemory with real Mem0Service.
 
 NOTE: These are integration tests marked with @pytest.mark.slow.
-They interact with real infrastructure (Milvus, Neo4j) and are skipped by default.
+They interact with real infrastructure (Milvus) and are skipped by default.
 Run with: uv run pytest -m slow
 """
 

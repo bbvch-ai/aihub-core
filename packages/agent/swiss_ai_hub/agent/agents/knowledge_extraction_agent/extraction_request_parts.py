@@ -25,7 +25,9 @@ class ExtractionRequestParts(BaseModel):
     def of(cls, reading: ExtractionRequestAnswer, t: LocaleHandler, keywords: bool = False) -> Self:
         return cls(
             where=", ".join(location.describe() for location in reading.locations) or t(f"{FORM}.where.everything"),
-            documents=DocumentConditionText.of(reading.document_condition, reading.path_date_range, t)
+            documents=DocumentConditionText.of(
+                reading.document_condition, reading.path_date_range, t, reading.metadata_filter
+            )
             or t(f"{FORM}.documents.everything"),
             rows=reading.instructions or t(f"{FORM}.rows.everything"),
             columns=reading.fields or t(f"{FORM}.columns.unnamed"),
@@ -38,7 +40,7 @@ class ExtractionRequestParts(BaseModel):
         """Which parts the request named; a part it did not name has nothing to drop, in the dialog or typed."""
         return {
             "where": bool(reading.locations),
-            "documents": bool(reading.document_condition or reading.path_date_range),
+            "documents": bool(reading.document_condition or reading.path_date_range or reading.metadata_filter),
             "rows": bool(reading.instructions),
             "columns": bool(reading.fields),
             "exact": bool(reading.document_terms),
@@ -48,12 +50,11 @@ class ExtractionRequestParts(BaseModel):
     def lines(self, t: LocaleHandler) -> list[str]:
         return [ExtractionForm.line(key, value, t) for key, value in self.model_dump().items() if value is not None]
 
-    def form(self, reading: ExtractionRequestAnswer, folders: str, t: LocaleHandler) -> list[ExtractionFormPart]:
-        """The form's questions; `folders`: the largest folders in scope, so the user can name one as the location."""
+    def form(self, reading: ExtractionRequestAnswer, places: list[str], t: LocaleHandler) -> list[ExtractionFormPart]:
+        """The form's questions; `places`: the collections and largest folders in scope, so the user can name one as
+        the location."""
         named = ExtractionRequestParts.named(reading)
-        where_hint = t(f"{FORM}.where.hint_with_documents")
-        if folders:
-            where_hint = f"{where_hint} {t(f'{FORM}.where.folders', folders=folders)}"
+        where_hint = " ".join([t(f"{FORM}.where.hint_with_documents"), *places])
         parts = [
             ExtractionFormPart(key="where", value=self.where, named=named["where"], droppable=True, hint=where_hint),
             ExtractionFormPart(

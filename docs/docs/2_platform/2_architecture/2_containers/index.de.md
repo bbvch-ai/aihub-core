@@ -1,7 +1,7 @@
 ---
 title: Container
 description: C4 Level 2 – Erstanbieter-Anwendungscontainer plus die zentrale Infrastruktur, über die sie verbunden sind, nach Schichten organisiert.
-source_sha: 3a19d433c517f9a59f16ff2d9b694a43da673609498f2e7fa8c40a08062b2bea
+source_sha: 1d9ca5f72d5dd2e3a62c8588df9f325c2c59d5eeffb4d5766911654e81c03b33
 ---
 
 # Container
@@ -58,11 +58,10 @@ bieten lokales Parsing, GPU-Inferenz bzw. Sprachverarbeitung.
 ## Datenschicht
 
 Die zustandsbehafteten Speicher der Plattform, jeder für eine bestimmte Aufgabe ausgewählt: PostgreSQL für relationale
-Daten, FerretDB für Dokumente, Valkey für den ephemeren Agentenstatus, Neo4j für grafbasierte Speicherung, Milvus für
-Vektoren, ClickHouse für Analysen und SeaweedFS für S3-kompatiblen Objektspeicher. Die Ansicht zeigt auch ihre internen
-Abhängigkeiten – Milvus und SeaweedFS verwenden beide etcd für Metadaten, FerretDB läuft auf einem eigenen
-unterstützenden Postgres, und ClickHouse lagert auf S3 aus – weshalb "die Datenbankschicht" stärker miteinander
-verbunden ist, als es zunächst scheint.
+Daten, FerretDB für Dokumente, Valkey für den ephemeren Agentenstatus, Milvus für Vektoren, ClickHouse für Analysen und
+SeaweedFS für S3-kompatiblen Objektspeicher. Die Ansicht zeigt auch ihre internen Abhängigkeiten – Milvus und SeaweedFS
+verwenden beide etcd für Metadaten, FerretDB läuft auf einem eigenen unterstützenden Postgres, und ClickHouse lagert auf
+S3 aus – weshalb "die Datenbankschicht" stärker miteinander verbunden ist, als es zunächst scheint.
 
 <likec4-view view-id="tier_data" style="display:block;height:520px"></likec4-view>
 
