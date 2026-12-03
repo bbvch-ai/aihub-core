@@ -73,10 +73,11 @@ decrypts when it builds the source. #2263 added the refusal of submitted ciphert
   migration has encrypted the row.
 - **Already leaked**: exports made before the upgrade, Langfuse spans, plaintext RPC history and backups. The IMAP, MCP
   and Jira credentials should be rotated.
-- **Known gap, step-span inputs**: `AgentRunTracer.trace_step_start` serialises step kwargs into Langfuse, so decrypted
-  `ImapClientConfig`, `McpClientConfig` and `JiraConnectionConfig` values, and whole `AgentConfig` kwargs, still reach
-  step spans. That was true before #1587 and is left to a follow-up issue, together with error-status redaction,
-  `hide_input_in_errors` on `AgentConfig` and a readable wrong-key message. Valkey holds no decrypted config. Langfuse's
-  queue holds pointers, not span bodies (inferred, not verified).
+- **Step spans, statuses and logs (closed by aihub-core-private#433)**: the dispatcher builds a `SecretRedactor` per
+  step from the run's decrypted config at the secret paths, and `AgentRunTracer` applies it to step-span inputs and
+  outputs and to error statuses; step-failure messages and log lines go through it too. `AgentConfig` and `StepConfig`
+  set `hide_input_in_errors`, and a config that fails validation is logged by field and reason only. A readable
+  wrong-key message is still open. Valkey holds no decrypted config. Langfuse's queue holds pointers, not span bodies
+  (inferred, not verified).
 - **FormKit numbered-dict repeaters**: `SecretPathTransformer` and `reject_submitted_ciphertext` walk lists only. No
   agent secret sits in a repeater today.
