@@ -459,13 +459,13 @@ the model:
     readable ones (a type or attribute name outside the catalog is dropped, never the reading) and `selection` carries
     it. `WholeScopeRequest.read` applies `with_metadata_the_user_named`: a type the user's turns never name is dropped,
     and so is a condition whose value the row condition (`instructions`) states but `document_condition` does not
-    ("lines from Hooli on the statements"). `ExtractionRun.metadata_filter` carries it to the judge: when the reading wrote no `document_condition`, the
-    judge reads the filter in words (`DocumentConditionText.for_judge`), so unknown documents are never read unjudged. The form shows
-    it under Document Condition (`DocumentConditionText.metadata`), dropping that part drops it, and
-    `SelectedExtraction.of` sets the confirmed filter on a discovered selection. The selector's `DocumentMetadataCounts`
-    ride on `ExtractionRun.metadata` into the summary (`summary.metadata`, `summary.metadata_excluded`), the sample's
-    notices and the "nothing selected" answer; `_criteria` names the filter. Without a named type or value the run is
-    unchanged.
+    ("lines from Hooli on the statements"). `ExtractionRun.metadata_filter` carries it to the judge: when the reading
+    wrote no `document_condition`, the judge reads the filter in words (`DocumentConditionText.for_judge`), so unknown
+    documents are never read unjudged. The form shows it under Document Condition (`DocumentConditionText.metadata`),
+    dropping that part drops it, and `SelectedExtraction.of` sets the confirmed filter on a discovered selection. The
+    selector's `DocumentMetadataCounts` ride on `ExtractionRun.metadata` into the summary (`summary.metadata`,
+    `summary.metadata_excluded`), the sample's notices and the "nothing selected" answer; `_criteria` names the filter.
+    Without a named type or value the run is unchanged.
   - **Rows and tables by reference** (#2220). A document's rows go to core's `ExtractionFileStore` (`agent-files`
     bucket) and its `DocumentExtractedEvent` carries `rows_key`, `row_count` and `unsure_count`; `ExtractionTable` loads
     them, writes the CSV (`ExtractedTableCsv`) and puts a preview of at most 100 rows (cells cut there only) and the
@@ -774,14 +774,15 @@ constructing NATS subjects at each specificity level. See `packages/core/swiss_a
 - `HumanInTheLoopRequestEvent` / `ResponseEvent` — HITL pause/resume
 - `BotInTheLoopRequestEvent` / `ResponseEvent` — bot channel escalation
 - `AgentInTheLoopRequestEvent` / `ResponseEvent` — agent-to-agent delegation
-- `X.timeout` (`HumanInTheLoopTimeoutEvent`, `AgentInTheLoopTimeoutEvent`, `BotInTheLoopTimeoutEvent`) — a request with
-  `timeout_seconds` gets its timeout event scheduled as a NATS message (`InTheLoopDeadlines`) onto the run's own control
-  subject; a step declaring it takes the fallback path, and the first of answer and timeout wins: the loser is dropped
-  before it is stored, so the run's history never holds both, and the winner's redelivery passes again. A deadline is
-  rounded up to the whole second and at most `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent
-  streams' 30-day message age). A delegated run's
-  dispatcher answers its caller from `StartEvent.delegated_by` through JetStream when it ends. ADR
-  `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`
+- `X.timeout` (`HumanInTheLoopInputTimeoutEvent` / `…ConfirmationTimeoutEvent` / `…ChatTimeoutEvent`,
+  `AgentInTheLoopTimeoutEvent`, `BotInTheLoopTimeoutEvent`; one class per kind, and a custom helper overriding `timeout`
+  gets its own, since steps match by exact class) — a request with `timeout_seconds` gets its timeout event scheduled as
+  a NATS message (`InTheLoopDeadlines`) onto the run's own control subject; a step declaring it takes the fallback path,
+  and the first of answer and timeout wins: the loser is dropped before it is stored, so the run's history never holds
+  both, and the winner's redelivery passes again. A deadline is rounded up to the whole second and at most
+  `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent streams' 30-day message age). A delegated run's
+  dispatcher answers its caller from `StartEvent.delegated_by` through JetStream when it ends, under the caller's own
+  `response` / `exception` class names. ADR `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`
 - Custom events: inherit from `ControlEvent`, define payload fields
 
 **`UserMessageEvent` is a chat UI contract.** It is the entry point every chat interface (OpenWebUI, Teams, Slack,

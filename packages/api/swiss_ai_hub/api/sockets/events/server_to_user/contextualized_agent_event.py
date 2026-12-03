@@ -42,10 +42,13 @@ from swiss_ai_hub.core.events.agent import (
     GuardRejectionEvent,
     HumanInTheLoopChatRequestEvent,
     HumanInTheLoopChatResponseEvent,
+    HumanInTheLoopChatTimeoutEvent,
     HumanInTheLoopConfirmationRequestEvent,
     HumanInTheLoopConfirmationResponseEvent,
+    HumanInTheLoopConfirmationTimeoutEvent,
     HumanInTheLoopInputRequestEvent,
     HumanInTheLoopInputResponseEvent,
+    HumanInTheLoopInputTimeoutEvent,
     HumanInTheLoopQuestionsRequestEvent,
     HumanInTheLoopRequestEvent,
     HumanInTheLoopResponseEvent,
@@ -119,6 +122,9 @@ DisplayEvents = (
     | Annotated[AgentInTheLoopRequestEvent, Tag("AgentInTheLoopRequestEvent")]
     | Annotated[AgentInTheLoopExceptionEvent, Tag("AgentInTheLoopExceptionEvent")]
     | Annotated[AgentInTheLoopTimeoutEvent, Tag("AgentInTheLoopTimeoutEvent")]
+    | Annotated[HumanInTheLoopChatTimeoutEvent, Tag("HumanInTheLoopChatTimeoutEvent")]
+    | Annotated[HumanInTheLoopConfirmationTimeoutEvent, Tag("HumanInTheLoopConfirmationTimeoutEvent")]
+    | Annotated[HumanInTheLoopInputTimeoutEvent, Tag("HumanInTheLoopInputTimeoutEvent")]
     | Annotated[HumanInTheLoopTimeoutEvent, Tag("HumanInTheLoopTimeoutEvent")]
     | Annotated[BotInTheLoopTimeoutEvent, Tag("BotInTheLoopTimeoutEvent")]
     | Annotated[HumanInTheLoopInputResponseEvent, Tag("HumanInTheLoopInputResponseEvent")]

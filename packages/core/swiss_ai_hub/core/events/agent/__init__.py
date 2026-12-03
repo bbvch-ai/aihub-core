@@ -110,6 +110,15 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.hitl.response.human_in_the_loop_response_event import (
         HumanInTheLoopResponseEvent,
     )
+    from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_chat_timeout_event import (
+        HumanInTheLoopChatTimeoutEvent,
+    )
+    from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_confirmation_timeout_event import (
+        HumanInTheLoopConfirmationTimeoutEvent,
+    )
+    from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_input_timeout_event import (
+        HumanInTheLoopInputTimeoutEvent,
+    )
     from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_timeout_event import HumanInTheLoopTimeoutEvent
     from swiss_ai_hub.core.events.agent.imap.drafted_reply_ref import DraftedReplyRef
     from swiss_ai_hub.core.events.agent.imap.mail_attachment_ref import MailAttachmentRef
@@ -202,6 +211,9 @@ __all__ = [
     "AgentDelegation",
     "AgentInTheLoopTimeoutEvent",
     "BotInTheLoopTimeoutEvent",
+    "HumanInTheLoopChatTimeoutEvent",
+    "HumanInTheLoopConfirmationTimeoutEvent",
+    "HumanInTheLoopInputTimeoutEvent",
     "HumanInTheLoopTimeoutEvent",
     "InTheLoopTimeoutEvent",
     "CompleteConversationEvent",
@@ -356,6 +368,9 @@ _LAZY_IMPORTS: dict[str, str] = {
     "AgentDelegation": "swiss_ai_hub.core.events.agent.aitl.agent_delegation",
     "AgentInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.aitl.timeout.agent_in_the_loop_timeout_event",
     "BotInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.bitl.timeout.bot_in_the_loop_timeout_event",
+    "HumanInTheLoopChatTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_chat_timeout_event",
+    "HumanInTheLoopConfirmationTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_confirmation_timeout_event",
+    "HumanInTheLoopInputTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_input_timeout_event",
     "HumanInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_timeout_event",
     "InTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.control.timeout.in_the_loop_timeout_event",
     "CompleteConversationEvent": "swiss_ai_hub.core.events.agent.conversation.complete_conversation_event",

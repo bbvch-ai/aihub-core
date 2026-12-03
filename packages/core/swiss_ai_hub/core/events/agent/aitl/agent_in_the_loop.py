@@ -82,4 +82,5 @@ class AgentInTheLoop:
             timeout_seconds=timeout_seconds,
             response=cls.response,
             exception=cls.exception,
+            timeout=cls.timeout,
         )
