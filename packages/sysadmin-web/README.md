@@ -39,8 +39,11 @@ Only sysadmin-specific assets live here:
 - `pages/tenants*` — tenant list + per-tenant overview / roles / users
 - `pages/access-matrix.vue` — read-only matrix of every resource against every active tenant
 - `components/TenantAdmin/{Card,Configure,Edit}.vue` — sysadmin tenant cards/forms
-- `components/AccessMatrix/{Table,LevelTag}.vue` — the matrix table and its level cells
-- `composables/tenant-admin/*`, `composables/access-matrix/*` — Pinia-Colada queries + mutations for sysadmin endpoints
+- `components/AccessMatrix/{Table,ResourceLabel,RowCells,LevelMark,Legend}.vue` — the matrix as a collapsible tree in
+  the style of a tenant's "What these rules grant" view, its label column, each row's tenant cells, level marks and
+  legend
+- `composables/tenant-admin/*`, `composables/access-matrix/*` — Pinia-Colada queries + mutations for sysadmin endpoints,
+  and `useAccessMatrixTree` (tree, search, section filter, expansion, header aggregates)
 - `layouts/sysadmin.vue` — the sysadmin shell (top bar with Tenants / Access matrix navigation and "Exit to main app").
   Opted-in per page via `definePageMeta({ layout: 'sysadmin' })` so we don't override the inherited web `default.vue`
   for the inherited routes
