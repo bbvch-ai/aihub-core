@@ -38,7 +38,7 @@ Only sysadmin-specific assets live here:
 
 - `pages/tenants*` — tenant list + per-tenant overview / roles / users
 - `pages/access-matrix.vue` — read-only matrix of every resource against up to `max_tenants` (7) active tenants, picked
-  in the tenant filter and applied when it closes
+  in the tenant filter and applied when its list closes (a tenant removed from the closed filter applies at once)
 - `components/TenantAdmin/{Card,Configure,Edit}.vue` — sysadmin tenant cards/forms
 - `components/AccessMatrix/{Table,ResourceLabel,RowCells,LevelMark,Legend}.vue` — the matrix as a collapsible tree in
   the style of a tenant's "What these rules grant" view, its label column, each row's tenant cells, level marks and

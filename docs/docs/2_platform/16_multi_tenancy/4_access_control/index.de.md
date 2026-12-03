@@ -1,6 +1,6 @@
 ---
 title: Technische Referenz - Zugriffssteuerung
-source_sha: 940c71efa264cce36d72e30c488ac1a8e426cdbfd36a5e4806af387313088ccd
+source_sha: 004c636d06ec1315e7fa9c3ce9f7b725354e5b22ecb13c6f35faf520e33f5364
 ---
 
 # Technische Referenz: Zugriffssteuerung
@@ -208,9 +208,10 @@ Agents, Prozesse, Wissensdatenbanken und Modelle erscheinen ohne Konfiguration, 
 
 **Mandanten.** Die Seite öffnet mit den ersten sieben aktiven Mandanten nach Name. Der Mandantenfilter listet jeden
 aktiven Mandanten auf und nimmt bis zu sieben; die Matrix wird mit der neuen Auswahl neu geladen, wenn sich die Liste
-schliesst, und die geöffneten Zeilen bleiben offen. Die Grenze hält die Seite reaktionsschnell: Der Server wertet jede
-Zeile der Instanz einmal pro Mandantenspalte aus, die Wartezeit wächst also mit jedem weiteren Mandanten, und eine
-Matrix mit Dutzenden Mandanten ist auch zu breit, um sie mit blossem Auge zu vergleichen.
+schliesst, oder sofort, wenn Sie einen Mandanten aus dem geschlossenen Filter entfernen, und die geöffneten Zeilen
+bleiben offen. Die Grenze hält die Seite reaktionsschnell: Der Server wertet jede Zeile der Instanz einmal pro
+Mandantenspalte aus, die Wartezeit wächst also mit jedem weiteren Mandanten, und eine Matrix mit Dutzenden Mandanten ist
+auch zu breit, um sie mit blossem Auge zu vergleichen.
 
 **Aufbau.** Die Zeilen sind gruppiert wie die Ansicht «Was diese Regeln gewähren» eines Mandanten: ein Abschnitt pro
 Service, nach Bezeichnung sortiert, darunter die Fähigkeiten des Services, dann seine Agent-Typen, Wissensdatenbanken,

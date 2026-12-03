@@ -212,13 +212,11 @@ class KnowledgeService:
         """The databases and folders ``get_databases`` lists, by name and label only: the access views name every
         folder but browse none, so they skip the per-folder document count."""
         return [
-            DatabaseNamesDTO(
-                name=bucket.db_name,
+            DatabaseNamesDTO.from_bucket(
+                bucket=bucket,
                 display_name=KnowledgeService._safe_extract_locale_string(bucket.name, t),
-                namespace_display_names={
-                    namespace.namespace_name: NamespaceDTO.safe_extract_locale_from_entity(namespace.display_name, t)
-                    for namespace in KnowledgeService.get_visible_namespaces(bucket)
-                },
+                namespaces=KnowledgeService.get_visible_namespaces(bucket),
+                t=t,
             )
             for bucket in KnowledgeService.get_visible_buckets()
         ]

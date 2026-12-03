@@ -2,6 +2,7 @@ from unittest.mock import MagicMock, patch
 
 from swiss_ai_hub.core.persistence.rag.datalake.entities import IngestorType
 
+from swiss_ai_hub.api.routes.knowledge.dto.namespace_dto import NamespaceDTO
 from swiss_ai_hub.api.routes.knowledge.knowledge_service import KnowledgeService
 
 _SERVICE_MODULE = "swiss_ai_hub.api.routes.knowledge.knowledge_service"
@@ -183,7 +184,7 @@ class TestGetDatabaseNames:
             patch(f"{_SERVICE_MODULE}.BucketEntity") as bucket_cls,
             patch(f"{_SERVICE_MODULE}.NamespaceEntity") as namespace_cls,
             patch.object(KnowledgeService, "_safe_extract_locale_string", return_value="Corporate Wiki"),
-            patch(f"{_SERVICE_MODULE}.NamespaceDTO.safe_extract_locale_from_entity", return_value="HR Policies"),
+            patch.object(NamespaceDTO, "safe_extract_locale_from_entity", return_value="HR Policies"),
         ):
             bucket_cls.get_all_buckets.return_value = [_bucket("b1", "corp")]
             namespace_cls.get_namespaces_by_bucket.return_value = [_namespace("hr")]

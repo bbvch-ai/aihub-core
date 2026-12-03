@@ -249,9 +249,10 @@ without a Keycloak group (orphaned) or without metadata (unconfigured) is left o
 knowledge databases and models appear without any configuration, because the page reads them live.
 
 **Tenants.** The page opens on the first seven active tenants by name. The tenant filter lists every active tenant and
-takes up to seven; the matrix is reloaded with the new choice when the list closes, and the rows you opened stay open.
-The limit keeps the page responsive: the server evaluates every row of the instance once per tenant column, so the wait
-grows with every tenant added, and a matrix of dozens of tenants is also too wide to compare by eye.
+takes up to seven; the matrix is reloaded with the new choice when the list closes, or at once when you remove a tenant
+from the closed filter, and the rows you opened stay open. The limit keeps the page responsive: the server evaluates
+every row of the instance once per tenant column, so the wait grows with every tenant added, and a matrix of dozens of
+tenants is also too wide to compare by eye.
 
 **Layout.** The rows are grouped like a tenant's "What these rules grant" view: one section per service, in label order,
 with the service's capabilities beneath it, then its agent types, knowledge databases, process types or model
