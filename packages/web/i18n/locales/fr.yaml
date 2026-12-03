@@ -81,6 +81,8 @@ http_error:
     404: Désolé, nous n'avons pas pu trouver cette page.
     405: Cette action n'est pas autorisée ici.
     408: La requête a expiré. Veuillez réessayer.
+    413: Le fichier est trop volumineux.
+    415: Ce type de fichier n'est pas pris en charge.
     429: Trop de requêtes.
 
     # 5xx Server Errors

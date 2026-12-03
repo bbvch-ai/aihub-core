@@ -24,7 +24,8 @@
     "middleware/",
     "pages/",
     "plugins/",
-    "sdk/"
+    "sdk/",
+    "utils/"
   ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",
