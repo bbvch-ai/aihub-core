@@ -32,8 +32,9 @@ formkit config. Do NOT duplicate any of those here.
 What belongs here:
 
 - Sysadmin-only pages (tenant CRUD)
-- Components used ONLY by sysadmin pages (`TenantAdmin/{Card,Configure,Edit}.vue`)
+- Components used ONLY by sysadmin pages (`TenantAdmin/{Card,Configure,Edit}.vue`, `TenantAdmin/Branding*.vue`)
 - Composables used ONLY by sysadmin pages (`tenant-admin/use*`)
+- Plain helpers used ONLY by sysadmin pages (`utils/`, e.g. `tenantBrandingDraft.ts`)
 - The `sysadmin.vue` layout used by sysadmin pages (top bar with "Exit"). Opted-in per page via
   `definePageMeta({ layout: 'sysadmin' })`. We deliberately do NOT name it `default.vue` because that would override the
   web layer's own `default.vue` and pollute every inherited route with the sysadmin shell.
@@ -106,6 +107,14 @@ no plugin override needed here.
   and the one on each tenant's overview. LiteLLM v1.106.4 cannot open Customer Usage filtered from a URL, so both land
   on its usage page)
 - Sysadmin layout: `layouts/sysadmin.vue`
+- Branding tab: `pages/tenants/[tenant_id]/branding.vue`. The form edits a draft (`utils/tenantBrandingDraft.ts`) that
+  holds chosen images as files until Save (`useSaveTenantBranding`: images first, then the four text values).
+  `TenantAdmin/BrandingPreview.vue` puts the draft's colours on the `--p-*` variables of its own box, through the web
+  layer's `brandingPresetOverrides`, so the rest of the sysadmin UI stays unbranded. Only Tailwind's `primary` /
+  `highlight` classes follow those variables; PrimeVue components resolve theirs at the root, so the mock is plain
+  markup. The font is still only a name (no font files, see the ADR): `TenantAdmin/BrandingFontField.vue` suggests fonts
+  that come with Windows and macOS, takes any other name, and warns when the sysadmin's own device lacks it
+  (`utils/fontIsInstalled.ts`, a canvas width check)
 - ESLint config: `eslint.config.js` (Nuxt + import/order + SonarJS; no Tailwind linting by design)
 - License terms: `LICENSE` (AGPL-3.0-or-later)
 - Repo-wide license matrix: `LICENSES.md` (root)

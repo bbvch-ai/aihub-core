@@ -57,9 +57,34 @@ default, so no tenant has to configure anything.
 
 ## Setting the branding
 
-Until the system administration interface has a page for it (#1003), a system administrator sets the branding through
-the system administration API at `https://sysadmin.<domain>/api/v1`, with the bearer token of an account that holds the
-`AIHubSysAdmin` role.
+A system administrator brands a tenant in the system administration interface at `https://sysadmin.<domain>`: open the
+tenant and switch to its **Branding** tab.
+
+- **App title** is a text field. Leave it empty to use the default.
+- **Font** suggests fonts found on nearly every Windows and Mac, and takes the name of any other font too, such as a
+  company font installed on managed machines. If the font is not installed on your own device, the page says so, because
+  the preview then shows the platform font. Leave it empty to use the default.
+- **Primary colour** and **Accent colour** take a colour from the picker (the square in front of the field) or a hex
+  value typed into the field. **Use default** clears one.
+- **Logo** and **Favicon** take an image from your computer, and **Use default** brings back the default image. A file
+  of the wrong type or size is turned down as soon as you choose it.
+- The **preview** next to the form shows the tenant's interface and its login page with your changes, in the light or
+  dark mode the system administration interface is in. The login page part matters only for the startup tenant, whose
+  branding is the instance's own.
+- Nothing is stored before **Save**, images included. **Discard changes** goes back to what is saved, and **Reset to
+  platform default** clears every field and image.
+
+Like the tenant's roles and users, the page needs your account to be a member of the tenant's Keycloak group. Otherwise
+it says so instead of showing the form.
+
+Members see a change the next time their interface reloads the branding, at the latest after five minutes. A browser tab
+that already showed the old branding shows it for a moment before the new one replaces it. Deleting a tenant deletes its
+branding and images.
+
+### Through the API
+
+Scripts and deployments can set the same values through the system administration API at
+`https://sysadmin.<domain>/api/v1`, with the bearer token of an account that holds the `AIHubSysAdmin` role.
 
 Set the title, colours and font. Fields you leave out keep their value, and a field sent as `null` returns to the
 default:
@@ -80,6 +105,4 @@ curl -X DELETE "https://sysadmin.<domain>/api/v1/admin/tenants/<tenant-id>/brand
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Every call answers with the tenant's whole branding. Members see a change the next time their interface reloads the
-branding, at the latest after five minutes. A browser tab that already showed the old branding shows it for a moment
-before the new one replaces it. Deleting a tenant deletes its branding and images.
+Every call answers with the tenant's whole branding.

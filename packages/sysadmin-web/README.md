@@ -36,8 +36,10 @@ plugins (including OIDC auth), layouts, theme, tailwind config, primevue config,
 
 Only sysadmin-specific assets live here:
 
-- `pages/tenants*` — tenant list + per-tenant overview / roles / users
+- `pages/tenants*` — tenant list + per-tenant overview / roles / users / branding
 - `components/TenantAdmin/{Card,Configure,Edit}.vue` — sysadmin tenant cards/forms
+- `components/TenantAdmin/Branding*.vue` — branding form, its colour and image fields, and the preview
+- `utils/tenantBrandingDraft.ts` — the branding draft the form edits and how it maps to the API
 - `composables/tenant-admin/*` — Pinia-Colada queries + mutations for sysadmin endpoints
 - `layouts/sysadmin.vue` — the sysadmin shell (top bar with "Exit to main app"). Opted-in per page via
   `definePageMeta({ layout: 'sysadmin' })` so we don't override the inherited web `default.vue` for the inherited routes
