@@ -13,7 +13,6 @@
         role="img"
         class="inline-flex"
         :title="descriptions[tenant.id]"
-        :aria-label="descriptions[tenant.id]"
       >
         <!-- The legend's AccessMatrixLevelMark, inlined: see accessMatrixMark. -->
         <span class="inline-flex min-h-6 min-w-6 items-center justify-center">
@@ -35,7 +34,6 @@
           ? 'text-surface-500 dark:text-surface-400'
           : 'text-surface-300 dark:text-surface-600'"
         :title="aggregateDescription(tenant)"
-        :aria-label="aggregateDescription(tenant)"
       >{{ aggregates.get(tenant.id)!.granted }}/{{ aggregates.get(tenant.id)!.total }}</span>
     </div>
   </div>

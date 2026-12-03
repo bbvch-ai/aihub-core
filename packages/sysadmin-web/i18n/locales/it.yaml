@@ -101,6 +101,7 @@ tenant_admin:
       name_placeholder: Filtra per nome o regola
       sections: Tutti i servizi
       tenants: Tenant
+      tenants_selected: '{count} tenant'
       expand_all: Espandi tutto
       collapse_all: Comprimi tutto
     open_tenant: Apri tenant

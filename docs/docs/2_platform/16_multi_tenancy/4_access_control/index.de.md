@@ -1,6 +1,6 @@
 ---
 title: Technische Referenz - Zugriffssteuerung
-source_sha: 0e388327464f5133c2e390f909d3ab17cdf8fc9083b608639d53ffc345fafac5
+source_sha: 5e803e3c1043a3fbdeca79a42710d64fa8970d52b1e3c6d7297765699fe59210
 ---
 
 # Technische Referenz: Zugriffssteuerung
@@ -211,10 +211,11 @@ Service, nach Bezeichnung sortiert, darunter die Fähigkeiten des Services, dann
 Prozesstypen oder Modellfähigkeiten und unter diesen die Profile, Ordner, Prozesse und Modelle. Beim Laden sind die
 Abschnitte geöffnet; die Typen, Datenbanken und Fähigkeiten darunter sind geschlossen und zeigen, wie viele Einträge sie
 enthalten. **Alle aufklappen** und **Alle zuklappen** öffnen oder schliessen jede Ebene. Jede Zeile zeigt rechts die
-Regel, die sie prüft, ohne das Präfix `aihub.user.` (beim Darüberfahren erscheint die volle Regel). Die Suche findet den
-Namen, den technischen Namen oder die Regel einer Zeile, ohne das Präfix `aihub.user.` / `aihub.admin.`, ab drei
-Zeichen; sie behält die übergeordneten Zeilen und den Inhalt jedes Treffers und öffnet die übergeordneten Zeilen. Der
-Abschnittsfilter ist der Filter nach Ressourcentyp, und der Mandantenfilter blendet Spalten aus.
+Regel, die sie prüft, ohne das führende `aihub.user.` oder `aihub.`, sodass eine Admin-Regel als `admin.…` erscheint
+(beim Darüberfahren erscheint die volle Regel). Die Suche findet den Namen, den technischen Namen oder die Regel einer
+Zeile, ohne das Präfix `aihub.user.` / `aihub.admin.`, ab drei Zeichen; sie behält die übergeordneten Zeilen und den
+Inhalt jedes Treffers und öffnet die übergeordneten Zeilen. Der Abschnittsfilter ist der Filter nach Ressourcentyp, und
+der Mandantenfilter blendet Spalten aus.
 
 **Was jede Zeile prüft**
 

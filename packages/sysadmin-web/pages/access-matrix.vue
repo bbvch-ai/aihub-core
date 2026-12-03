@@ -73,6 +73,7 @@
               display="chip"
               filter
               :max-selected-labels="3"
+              :selected-items-label="t('tenant_admin.access_matrix.filters.tenants_selected', { count: selectedTenantIds.length })"
               :placeholder="t('tenant_admin.access_matrix.filters.tenants')"
               class="min-w-64"
             />

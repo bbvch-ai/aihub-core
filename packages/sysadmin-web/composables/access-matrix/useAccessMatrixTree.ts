@@ -95,11 +95,15 @@ const buildTree = (rows: AccessMatrixRow[]): AccessMatrixTreeNode[] => {
 }
 
 // A capability's technical name is its rule, so it is only matched as a rule: without the `aihub.user.` /
-// `aihub.admin.` prefix, which every rule shares and which would otherwise match half the matrix.
+// `aihub.admin.` prefix, which every rule shares and which would otherwise match half the matrix, or as the row
+// displays it, so typing the visible `admin.…` finds it too.
+const matchesRule = (rule: string, ruleNeedle: string) =>
+  [ruleWithoutPrefix(rule), shortRule(rule)].some(text => text.toLowerCase().includes(ruleNeedle))
+
 const matchesNeedle = (row: AccessMatrixRow, needle: string, ruleNeedle: string) =>
   row.label.toLowerCase().includes(needle)
   || (row.technical_name !== row.rule && row.technical_name.toLowerCase().includes(needle))
-  || (!!ruleNeedle && !!row.rule && ruleWithoutPrefix(row.rule).toLowerCase().includes(ruleNeedle))
+  || (!!ruleNeedle && !!row.rule && matchesRule(row.rule, ruleNeedle))
 
 // A match keeps its whole subtree; a node without a match stays only as the ancestor of one.
 const filterByNeedle = (
@@ -148,7 +152,9 @@ export const useAccessMatrixTree = (
   const matcher = computed(() => {
     const value = activeNeedle.value
     if (!value) return null
-    const ruleNeedle = ruleWithoutPrefix(value)
+    // `aihub.user.a` is a one-letter rule search once the shared prefix is gone, so it matches no rule.
+    const strippedNeedle = ruleWithoutPrefix(value)
+    const ruleNeedle = strippedNeedle.length >= MIN_NEEDLE_LENGTH ? strippedNeedle : ''
     return (row: AccessMatrixRow) => matchesNeedle(row, value, ruleNeedle)
   })
 

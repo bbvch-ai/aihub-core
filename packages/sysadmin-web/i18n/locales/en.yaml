@@ -97,6 +97,7 @@ tenant_admin:
       name_placeholder: Filter by name or rule
       sections: All services
       tenants: Tenants
+      tenants_selected: '{count} tenants'
       expand_all: Expand all
       collapse_all: Collapse all
     open_tenant: Open tenant

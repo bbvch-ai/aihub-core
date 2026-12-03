@@ -252,10 +252,11 @@ knowledge databases and models appear without any configuration, because the pag
 with the service's capabilities beneath it, then its agent types, knowledge databases, process types or model
 capabilities, and under those the profiles, folders, processes and models. Sections are open when the page loads; the
 types, databases and capabilities beneath them are closed and show how many entries they hold. **Expand all** and
-**Collapse all** open or close every level. Each row shows the rule it checks on the right, without the `aihub.user.`
-prefix (hover it for the full rule). The search matches a row's name, its technical name or its rule, ignoring the
-`aihub.user.` / `aihub.admin.` prefix, from three characters on; it keeps the parents and contents of every match and
-opens the parents. The section filter is the filter by resource type, and the tenant filter hides columns.
+**Collapse all** open or close every level. Each row shows the rule it checks on the right, without the leading
+`aihub.user.` or `aihub.`, so an admin rule reads `admin.…` (hover it for the full rule). The search matches a row's
+name, its technical name or its rule, ignoring the `aihub.user.` / `aihub.admin.` prefix, from three characters on; it
+keeps the parents and contents of every match and opens the parents. The section filter is the filter by resource type,
+and the tenant filter hides columns.
 
 **What each row checks**
 
