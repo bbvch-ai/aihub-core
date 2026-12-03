@@ -91,6 +91,7 @@ tenant_admin:
     overview: Übersicht
     roles: Rollen
     users: Benutzer
+    branding: Branding
   keycloak_unreachable: Keycloak ist nicht erreichbar — die Tenant-Liste ist möglicherweise
     unvollständig. Bitte erneut versuchen.
   load_error: Die Daten dieses Tenants konnten nicht geladen werden. Bitte erneut
@@ -206,6 +207,55 @@ tenant_admin:
         der Matrix.
     load_error: Die Zugriffsmatrix konnte nicht geladen werden. Bitte erneut versuchen.
     no_tenants: Es gibt keine aktiven Tenants.
+  branding:
+    title: Branding
+    app_title: App-Titel
+    app_title_help: Erscheint im Browser-Tab und als Alternativtext des Logos.
+    primary_color: Primärfarbe
+    primary_color_help: Schaltflächen, Links und die aktive App in der Navigation.
+    accent_color: Akzentfarbe
+    accent_color_help: Ausgewählte Einträge in Listen und Menüs sowie die Fläche der
+      Anmeldeseite.
+    font_family: Schriftart
+    font_family_help: Einen Vorschlag wählen, der auf fast jedem Windows-Gerät und
+      Mac vorhanden ist, oder den Namen einer Schriftart eingeben, die auf den Geräten
+      Ihrer Benutzer installiert ist. Fehlt sie, sehen diese die Schrift der Plattform.
+    font_not_installed: Diese Schriftart ist auf diesem Gerät nicht installiert, daher
+      zeigt die Vorschau hier die Schrift der Plattform.
+    pick_color: Farbe wählen
+    platform_default: Plattform-Standard
+    use_default: Standard verwenden
+    invalid_color: 'Einen Hex-Farbwert wie #1a73e8 eingeben.'
+    invalid_font_family: Nur Buchstaben, Ziffern, Leerzeichen und Bindestriche, höchstens
+      64 Zeichen.
+    logo: Logo
+    logo_help: Erscheint in der oberen Leiste und auf der Anmeldeseite. PNG, JPEG
+      oder WebP, höchstens 512 KB. SVG wird nicht unterstützt.
+    favicon: Favicon
+    favicon_help: Erscheint im Browser-Tab. PNG oder ICO, höchstens 128 KB.
+    choose_image: Bild wählen
+    image_chosen: '{name}, wird beim Speichern hochgeladen'
+    image_removed: Plattform-Standard nach dem Speichern
+    image_saved: Hochgeladenes Bild
+    image_invalid_type: Dieser Dateityp wird hier nicht akzeptiert.
+    image_too_large: Diese Datei ist grösser als {size} KB.
+    where_it_shows: Mitglieder des Tenants sehen die Änderungen spätestens nach dem
+      Neuladen der Seite. Das Branding des Start-Tenants ist zugleich das der Instanz
+      und erscheint auf der Anmeldeseite und auf der Anmeldeseite von Keycloak.
+    save_error: Branding konnte nicht gespeichert werden. Bitte erneut versuchen.
+    reset_to_default: Auf Plattform-Standard zurücksetzen
+    discard: Änderungen verwerfen
+    saved:
+      summary: Branding gespeichert
+      detail: Das Branding des Tenants wurde aktualisiert.
+    preview:
+      app: 'Vorschau: App'
+      login: 'Vorschau: Anmeldeseite (nur Start-Tenant)'
+      heading: Übersicht
+      text: So sehen Text, Links und Schaltflächen aus.
+      link: Ein Link
+      item: Eintrag {number}
+      button: Schaltfläche
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

@@ -36,10 +36,12 @@ plugins (including OIDC auth), layouts, theme, tailwind config, primevue config,
 
 Only sysadmin-specific assets live here:
 
-- `pages/tenants*` — tenant list + per-tenant overview / roles / users / Open WebUI settings
+- `pages/tenants*` — tenant list + per-tenant overview / roles / users / Open WebUI settings / branding
 - `pages/access-matrix.vue` — read-only matrix of every resource against up to `max_tenants` (7) active tenants, picked
   in the tenant filter and applied when its list closes (a tenant removed from the closed filter applies at once)
 - `components/TenantAdmin/{Card,Configure,Edit}.vue` — sysadmin tenant cards/forms
+- `components/TenantAdmin/Branding*.vue` — branding form, its colour and image fields, and the preview
+- `utils/tenantBrandingDraft.ts` — the branding draft the form edits and how it maps to the API
 - `components/AccessMatrix/{Table,ResourceLabel,RowCells,LevelMark,Legend}.vue` — the matrix as a collapsible tree in
   the style of a tenant's "What these rules grant" view, its label column, each row's tenant cells, level marks and
   legend

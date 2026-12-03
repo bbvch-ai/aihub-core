@@ -88,6 +88,7 @@ tenant_admin:
     overview: Overview
     roles: Roles
     users: Users
+    branding: Branding
   keycloak_unreachable: Keycloak is unreachable — the tenant list may be incomplete.
     Please retry.
   load_error: This tenant's data could not be loaded. Please retry.
@@ -196,6 +197,55 @@ tenant_admin:
         matrix.
     load_error: The access matrix could not be loaded. Please retry.
     no_tenants: There are no active tenants.
+  branding:
+    title: Branding
+    app_title: App title
+    app_title_help: Shown in the browser tab and as the logo's alternative text.
+    primary_color: Primary colour
+    primary_color_help: Buttons, links and the active app in the navigation.
+    accent_color: Accent colour
+    accent_color_help: Selected items in lists and menus, and the panel on the login
+      page.
+    font_family: Font
+    font_family_help: Pick a suggestion, found on nearly every Windows and Mac, or
+      type the name of a font installed on your users' devices. Where it is missing,
+      they see the platform font.
+    font_not_installed: This font is not installed on this device, so the preview
+      shows the platform font here.
+    pick_color: Pick a colour
+    platform_default: Platform default
+    use_default: Use default
+    invalid_color: 'Enter a hex colour such as #1a73e8.'
+    invalid_font_family: Use only letters, digits, spaces and hyphens, at most 64
+      characters.
+    logo: Logo
+    logo_help: Shown in the top bar and on the login page. PNG, JPEG or WebP, at most
+      512 KB. SVG is not supported.
+    favicon: Favicon
+    favicon_help: Shown in the browser tab. PNG or ICO, at most 128 KB.
+    choose_image: Choose image
+    image_chosen: '{name}, uploaded when you save'
+    image_removed: Platform default once you save
+    image_saved: Uploaded image
+    image_invalid_type: This file type is not accepted here.
+    image_too_large: This file is larger than {size} KB.
+    where_it_shows: Members of the tenant see the changes at the latest when they
+      reload the page. The startup tenant's branding is also the instance's own, shown
+      on the login page and on Keycloak's sign-in page.
+    save_error: Could not save the branding. Please try again.
+    reset_to_default: Reset to platform default
+    discard: Discard changes
+    saved:
+      summary: Branding saved
+      detail: The tenant's branding was updated.
+    preview:
+      app: 'Preview: app'
+      login: 'Preview: login page (startup tenant only)'
+      heading: Overview
+      text: This is how text, links and buttons look.
+      link: A link
+      item: Item {number}
+      button: Button
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your
