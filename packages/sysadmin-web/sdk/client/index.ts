@@ -190,6 +190,7 @@ export {
   type MyTenantsResponse,
   type OpenWebuiModCatalogEntry,
   type OpenWebuiModCatalogEntryWritable,
+  type OpenWebuiModCommitResult,
   type OpenWebuiModCompatibility,
   type OpenWebuiModConfiguration,
   type OpenWebuiModGlobalState,

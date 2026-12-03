@@ -171,7 +171,11 @@ export const getOpenwebuiModHost = <
     GetOpenwebuiModHostResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetOpenwebuiModHostResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetOpenwebuiModHostResponse | DefaultT,
@@ -179,8 +183,16 @@ export const getOpenwebuiModHost = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/host",
     ...options,
@@ -200,7 +212,11 @@ export const getOpenwebuiGlobalMods = <
     GetOpenwebuiGlobalModsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetOpenwebuiGlobalModsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetOpenwebuiGlobalModsResponse | DefaultT,
@@ -208,8 +224,16 @@ export const getOpenwebuiGlobalMods = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/global",
     ...options,
@@ -229,7 +253,11 @@ export const replaceOpenwebuiGlobalMods = <
     ReplaceOpenwebuiGlobalModsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ReplaceOpenwebuiGlobalModsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).put<
     TComposable,
     ReplaceOpenwebuiGlobalModsResponse | DefaultT,
@@ -237,8 +265,16 @@ export const replaceOpenwebuiGlobalMods = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/global",
     ...options,
@@ -262,7 +298,11 @@ export const reconcileOpenwebuiGlobalMods = <
     ReconcileOpenwebuiGlobalModsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ReconcileOpenwebuiGlobalModsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     ReconcileOpenwebuiGlobalModsResponse | DefaultT,
@@ -270,8 +310,16 @@ export const reconcileOpenwebuiGlobalMods = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/global/reconcile",
     ...options,
@@ -291,7 +339,11 @@ export const restartOpenwebuiForMods = <
     RestartOpenwebuiForModsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  RestartOpenwebuiForModsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     RestartOpenwebuiForModsResponse | DefaultT,
@@ -299,8 +351,16 @@ export const restartOpenwebuiForMods = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/global/restart",
     ...options,
@@ -320,7 +380,11 @@ export const listOpenwebuiModCatalog = <
     ListOpenwebuiModCatalogResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ListOpenwebuiModCatalogResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     ListOpenwebuiModCatalogResponse | DefaultT,
@@ -329,8 +393,16 @@ export const listOpenwebuiModCatalog = <
   >({
     responseTransformer: listOpenwebuiModCatalogResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/catalog",
     ...options,
@@ -350,7 +422,11 @@ export const getOpenwebuiModBuiltins = <
     GetOpenwebuiModBuiltinsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetOpenwebuiModBuiltinsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetOpenwebuiModBuiltinsResponse | DefaultT,
@@ -358,8 +434,16 @@ export const getOpenwebuiModBuiltins = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/builtins",
     ...options,
@@ -379,7 +463,11 @@ export const installOpenwebuiBuiltinMod = <
     InstallOpenwebuiBuiltinModResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  InstallOpenwebuiBuiltinModResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     InstallOpenwebuiBuiltinModResponse | DefaultT,
@@ -388,8 +476,16 @@ export const installOpenwebuiBuiltinMod = <
   >({
     responseTransformer: installOpenwebuiBuiltinModResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/builtins/{mod_id}/install",
     ...options,
@@ -409,7 +505,11 @@ export const getOpenwebuiModConfiguration = <
     GetOpenwebuiModConfigurationResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetOpenwebuiModConfigurationResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetOpenwebuiModConfigurationResponse | DefaultT,
@@ -417,8 +517,16 @@ export const getOpenwebuiModConfiguration = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/tenants/{tenant_id}",
     ...options,
@@ -440,7 +548,11 @@ export const replaceOpenwebuiModConfiguration = <
     ReplaceOpenwebuiModConfigurationResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ReplaceOpenwebuiModConfigurationResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).put<
     TComposable,
     ReplaceOpenwebuiModConfigurationResponse | DefaultT,
@@ -448,8 +560,16 @@ export const replaceOpenwebuiModConfiguration = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/tenants/{tenant_id}",
     ...options,
@@ -472,7 +592,11 @@ export const inspectOpenwebuiMod = <
     InspectOpenwebuiModResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  InspectOpenwebuiModResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     InspectOpenwebuiModResponse | DefaultT,
@@ -481,8 +605,16 @@ export const inspectOpenwebuiMod = <
   >({
     bodySerializer: null,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/inspect",
     ...options,
@@ -505,7 +637,11 @@ export const installOpenwebuiMod = <
     InstallOpenwebuiModResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  InstallOpenwebuiModResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     InstallOpenwebuiModResponse | DefaultT,
@@ -515,8 +651,16 @@ export const installOpenwebuiMod = <
     bodySerializer: null,
     responseTransformer: installOpenwebuiModResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/openwebui-mods/install",
     ...options,

@@ -841,6 +841,24 @@ export type OpenWebuiModCatalogEntry = {
 };
 
 /**
+ * OpenWebuiModCommitResult
+ */
+export type OpenWebuiModCommitResult = {
+  /**
+   * Status
+   */
+  status?: "committed";
+  /**
+   * Version
+   */
+  version: number;
+  /**
+   * Startup Epoch
+   */
+  startup_epoch: number;
+};
+
+/**
  * OpenWebuiModCompatibility
  */
 export type OpenWebuiModCompatibility = {
@@ -886,17 +904,13 @@ export type OpenWebuiModConfiguration = {
 export type OpenWebuiModGlobalState = {
   configuration: OpenWebuiModConfiguration;
   /**
-   * Active Version
+   * Committed Version
    */
-  active_version: number;
+  committed_version: number;
   /**
-   * Boot Id
+   * Startup Epoch
    */
-  boot_id: string;
-  /**
-   * Expected Workers
-   */
-  expected_workers: number;
+  startup_epoch: number;
   /**
    * Restart Required
    */
@@ -1032,6 +1046,10 @@ export type OpenWebuiModUploadPreview = {
  */
 export type OpenWebuiModWorkerState = {
   /**
+   * Instance Id
+   */
+  instance_id: string;
+  /**
    * Pid
    */
   pid: number;
@@ -1040,13 +1058,21 @@ export type OpenWebuiModWorkerState = {
    */
   version: number;
   /**
-   * Error
+   * Startup Epoch
    */
-  error: string | null;
+  startup_epoch: number;
   /**
    * Ready
    */
   ready: boolean;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Worker Id
+   */
+  worker_id: string;
   /**
    * Updated At
    */
@@ -1677,13 +1703,9 @@ export type RestartOpenwebuiForModsError =
 
 export type RestartOpenwebuiForModsResponses = {
   /**
-   * Response Restart Openwebui For Mods
-   *
    * Successful Response
    */
-  202: {
-    [key: string]: string | number;
-  };
+  202: OpenWebuiModCommitResult;
 };
 
 export type RestartOpenwebuiForModsResponse =

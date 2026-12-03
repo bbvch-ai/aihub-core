@@ -35,6 +35,7 @@
     <OpenwebuiModsGlobalStatus
       v-if="globalScope && data?.globalState"
       :state="data.globalState"
+      :refresh-failed="Boolean(loadError)"
       @refresh="configuration.refetch()"
     />
     <fieldset
@@ -48,7 +49,7 @@
         v-model="row.selection"
         v-model:valid="row.valid"
         :global-scope="globalScope"
-        :entry="entries?.find(entry => entry.manifest.id === row.selection.mod_id)"
+        :entry="eligibleEntry(row.selection.mod_id)"
       />
       <div class="flex flex-wrap justify-end gap-2">
         <Button
@@ -103,12 +104,17 @@ useIntervalFn(() => {
 }, 2000)
 const { isLoading: saving } = save
 const draft = ref<{ selection: OpenWebuiModSelection, valid: boolean }[] | null>(null)
-const version = ref(0)
+const baseline = ref<OpenWebuiModConfiguration>({ version: 0, mods: [] })
 const draftKey = ref(0)
 const failure = ref('')
 const uploadVisible = ref(false)
-const visibleDraft = computed(() => draft.value?.filter(row => entries.value?.some(entry => entry.manifest.id === row.selection.mod_id && entry.scopes.includes(scope))))
+const visibleDraft = computed(() => draft.value?.filter(row => eligibleEntry(row.selection.mod_id)
+  || (props.globalScope && data.value?.configuration.mods?.some(saved => saved.mod_id === row.selection.mod_id))))
 const valid = computed(() => visibleDraft.value?.every(row => !row.selection.enabled || row.valid) ?? false)
+
+function eligibleEntry(modId: string) {
+  return entries.value?.find(entry => entry.manifest.id === modId && entry.scopes.includes(scope))
+}
 
 function includeAvailableMods() {
   if (!draft.value) return
@@ -119,7 +125,7 @@ function includeAvailableMods() {
 }
 
 function reset(value: OpenWebuiModConfiguration) {
-  version.value = value.version ?? 0
+  baseline.value = cloneDeep(value)
   draftKey.value += 1
   draft.value = (value.mods ?? []).map(selection => ({
     selection: cloneDeep(selection),
@@ -142,7 +148,7 @@ watch([data, entries], ([value, catalogEntries]) => {
 
 async function onInstalled(entry: OpenWebuiModCatalogEntry) {
   await Promise.all([catalog.refetch(), configuration.refetch()])
-  if (props.globalScope && data.value) version.value = data.value.configuration.version ?? 0
+  if (props.globalScope && data.value && isEqual(data.value.configuration.mods, baseline.value.mods)) baseline.value = cloneDeep(data.value.configuration)
   for (const warning of entry.warnings) toast.add({ severity: 'warn', summary: warning, life: 10000 })
   toast.add({ severity: 'success', summary: t('openwebui_mods.installed', { name: entry.manifest.name }), life: 4000 })
   if (!props.globalScope && !entry.scopes.includes('tenant')) await navigateTo(localePath('/openwebui'))
@@ -159,10 +165,11 @@ async function saveDraft() {
   const tenantId = props.tenantId
   failure.value = ''
   try {
-    const mods = draft.value.map(row => row.selection).filter(selection => selection.enabled
+    const rows = props.globalScope ? visibleDraft.value ?? [] : draft.value
+    const mods = rows.map(row => row.selection).filter(selection => selection.enabled
       || data.value?.configuration.mods?.some(saved => saved.mod_id === selection.mod_id)
       || !isEqual(selection.settings, entries.value?.find(entry => entry.manifest.id === selection.mod_id)?.manifest.default_settings ?? {}))
-    const saved = await save.mutateAsync({ tenantId, configuration: { version: version.value, mods } })
+    const saved = await save.mutateAsync({ tenantId, configuration: { version: baseline.value.version ?? 0, mods } })
     if (tenantId !== props.tenantId) return
     reset(saved)
     toast.add({ severity: 'success', summary: t('openwebui_mods.saved'), life: 4000 })

@@ -14,20 +14,40 @@ openwebui_mods:
       attività senza un utente connesso. Le modifiche del frontend restano specifiche
       del tenant.
     catalog_help: 'Questi pacchetti installati supportano l’attivazione globale del backend.'
+    catalog_unavailable: Nel catalogo attuale questo mod non è disponibile per l’attivazione
+      globale. Puoi comunque disattivare la selezione salvata.
     mod_restart: Le modifiche a questo pacchetto richiedono un riavvio di Open WebUI.
-    pending: Le modifiche di avvio salvate attendono un riavvio di Open WebUI. La
-      configurazione precedente rimane attiva.
-    ready: Attivo su tutti i {total} processi.
-    applying: 'Applicazione delle modifiche salvate: {ready} processi pronti su {total}.'
-    restart: Riavvia per applicare le modifiche salvate
-    restarting: In attesa del riavvio di Open WebUI…
-    restart_confirm: Riavviare Open WebUI per tutti i tenant? Le chat e le attività
-      in corso potrebbero essere interrotte. Verranno applicate solo le modifiche
-      salvate.
-    restart_error: Non è stato possibile confermare il riavvio. Controlla lo stato
-      attuale prima di riprovare.
-    restart_timeout: Il ripristino non è stato confermato dopo due minuti. Controlla
-      i log di Open WebUI e ricarica lo stato.
+    pending: Le modifiche salvate sono in attesa di essere applicate con un riavvio.
+    saved_version: Versione salvata
+    committed_version: Versione confermata
+    startup_epoch: Generazione di avvio
+    reporting: '{ready} dei {total} processi che hanno segnalato lo stato sono pronti
+      per la configurazione confermata.'
+    no_reports: Nessuna segnalazione recente dai processi. Lo stato di esecuzione
+      è sconosciuto.
+    reporting_help: Sono mostrate solo le segnalazioni recenti dei processi. Verifica
+      lo stato del deployment per confermare che tutte le repliche siano in esecuzione.
+    status_unavailable: Impossibile aggiornare lo stato. I dettagli dei processi riportati
+      sotto potrebbero essere obsoleti.
+    worker: Istanza del processo
+    worker_process: Processo {pid}
+    worker_version: Versione segnalata
+    worker_status: Stato
+    worker_ready: Pronto
+    worker_starting: Avvio
+    worker_previous: Configurazione precedente
+    worker_error: Errore
+    last_report: Ultima segnalazione
+    refresh_status: Aggiorna stato
+    restart: Applica le modifiche salvate e riavvia
+    restarting: Invio della richiesta di riavvio…
+    restart_confirm: Applicare le modifiche salvate e riavviare i processi Open WebUI
+      su tutte le repliche? Le chat e le attività in corso potrebbero essere interrotte.
+      Le modifiche non salvate non verranno applicate.
+    restart_accepted: Richiesta di riavvio accettata per la versione {version}, generazione
+      di avvio {epoch}. Il ripristino dei processi è riportato separatamente sotto.
+    restart_error: Non è stato possibile confermare la richiesta di riavvio. Aggiorna
+      lo stato prima di riprovare.
   catalog_help: 'I pacchetti installati sono condivisi da tutti i tenant. Attivali separatamente per ogni tenant.'
   automatic_version: Aggiornata con AI Hub
   title: Impostazioni Open WebUI

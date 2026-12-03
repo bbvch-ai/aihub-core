@@ -13,19 +13,38 @@ openwebui_mods:
     description: Manage backend changes across all tenants, including work without
       a signed-in user. Frontend changes remain tenant-specific.
     catalog_help: 'These installed packages support global backend activation.'
+    catalog_unavailable: This mod is unavailable for global activation in the current
+      catalog. You can still disable the saved selection.
     mod_restart: Changing this package requires an Open WebUI restart.
-    pending: Saved startup changes are waiting for an Open WebUI restart. The previous
-      configuration remains active.
-    ready: Active on all {total} workers.
-    applying: 'Applying saved changes: {ready} of {total} workers ready.'
-    restart: Restart to apply saved changes
-    restarting: Waiting for Open WebUI to restart…
-    restart_confirm: Restart Open WebUI for all tenants? Active chats and background
-      jobs may be interrupted. Only saved changes will be applied.
-    restart_error: The restart could not be confirmed. Check the current status before
-      trying again.
-    restart_timeout: Restart recovery has not been confirmed after two minutes. Check
-      the Open WebUI logs and reload the status.
+    pending: Saved changes are waiting to be applied with a restart.
+    saved_version: Saved version
+    committed_version: Committed version
+    startup_epoch: Startup generation
+    reporting: '{ready} of {total} reporting workers are ready for the committed configuration.'
+    no_reports: No recent worker reports. Runtime status is unknown.
+    reporting_help: Only recent worker reports are shown. Check your deployment status
+      to confirm that all replicas are running.
+    status_unavailable: Status could not be refreshed. The worker details below may
+      be outdated.
+    worker: Worker instance
+    worker_process: Process {pid}
+    worker_version: Reported version
+    worker_status: Status
+    worker_ready: Ready
+    worker_starting: Starting
+    worker_previous: Previous configuration
+    worker_error: Error
+    last_report: Last report
+    refresh_status: Refresh status
+    restart: Apply saved changes and restart
+    restarting: Submitting restart request…
+    restart_confirm: Apply the saved changes and restart Open WebUI workers across
+      all replicas? Active chats and background jobs may be interrupted. Unsaved edits
+      will not be applied.
+    restart_accepted: Restart request accepted for version {version}, startup generation
+      {epoch}. Worker recovery is reported separately below.
+    restart_error: The restart request could not be confirmed. Refresh the status
+      before trying again.
   catalog_help: 'Installed packages are shared by all tenants. Enable them separately for each tenant.'
   automatic_version: Updated with AI Hub
   title: Open WebUI settings

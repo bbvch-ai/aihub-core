@@ -91,7 +91,8 @@ no plugin override needed here.
 | `pnpm generate-sdk` | Regenerate SDK from sysadmin-api OpenAPI spec (needs :8001) |
 | `pnpm build`        | Production build (static generation, `.app/.output/public`) |
 
-`make test` is a no-op — no frontend tests configured (mirrors `@swiss-ai-hub/web`).
+`make test` runs component behavior checks with Node's test runner and the existing Vue/TypeScript compilers. These
+checks use fixture service calls; browser, identity and deployed API acceptance remain separate.
 
 ## Essential files
 
@@ -105,7 +106,8 @@ no plugin override needed here.
 - LLM usage links: `composables/useLiteLlmUsage.ts` (`litellm.url` from `LITELLM_ADMIN_URL`; empty hides the header link
   and the one on each tenant's overview. LiteLLM v1.106.4 cannot open Customer Usage filtered from a URL, so both land
   on its usage page)
-- Sysadmin layout: `layouts/sysadmin.vue` (top-bar navigation between Tenants, Access matrix and global Open WebUI mods)
+- Sysadmin layout: `layouts/sysadmin.vue` (top-bar navigation between Tenants and Access matrix);
+  `components/SysadminNavigation.vue` switches between the tenant list and global Open WebUI mods
 - Access matrix: `pages/access-matrix.vue` + `components/AccessMatrix/` (data from `GET /admin/tenants/access-matrix`,
   built on the main API). A PrimeVue `TreeTable` nested like the grant view (service sections, then classes, databases
   and model capabilities, then instances, namespaces and models). The frozen expander column takes its row's background

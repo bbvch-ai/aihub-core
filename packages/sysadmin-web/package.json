@@ -27,6 +27,7 @@
     "sdk/"
   ],
   "scripts": {
+    "test": "node --test tests/*.test.mjs",
     "dev": "nuxi prepare && nuxi dev .app --port 3334 --dotenv ../../../.env",
     "dev:prepare": "nuxi prepare && nuxt prepare .app",
     "build": "nuxt generate .app",

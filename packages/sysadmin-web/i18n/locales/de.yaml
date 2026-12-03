@@ -13,21 +13,41 @@ openwebui_mods:
     description: Backend-Anpassungen für alle Mandanten verwalten, auch für Abläufe
       ohne angemeldeten Benutzer. Frontend-Anpassungen bleiben mandantenspezifisch.
     catalog_help: 'Diese installierten Pakete unterstützen die globale Backend-Aktivierung.'
+    catalog_unavailable: Diese Mod ist im aktuellen Katalog nicht für die globale
+      Aktivierung verfügbar. Die gespeicherte Auswahl kann weiterhin deaktiviert werden.
     mod_restart: Änderungen an diesem Paket erfordern einen Neustart von Open WebUI.
-    pending: Gespeicherte Startanpassungen warten auf einen Neustart von Open WebUI.
-      Die bisherige Konfiguration bleibt aktiv.
-    ready: Auf allen {total} Workern aktiv.
-    applying: 'Gespeicherte Änderungen werden angewendet: {ready} von {total} Workern
+    pending: Gespeicherte Änderungen warten darauf, mit einem Neustart angewendet
+      zu werden.
+    saved_version: Gespeicherte Version
+    committed_version: Freigegebene Version
+    startup_epoch: Startgeneration
+    reporting: '{ready} von {total} meldenden Workern sind für die freigegebene Konfiguration
       bereit.'
-    restart: Gespeicherte Änderungen mit Neustart anwenden
-    restarting: Warten auf den Neustart von Open WebUI…
-    restart_confirm: Open WebUI für alle Mandanten neu starten? Laufende Chats und
-      Hintergrundaufgaben können unterbrochen werden. Nur gespeicherte Änderungen
-      werden angewendet.
-    restart_error: Der Neustart konnte nicht bestätigt werden. Prüfen Sie den aktuellen
-      Status vor einem erneuten Versuch.
-    restart_timeout: Die Wiederherstellung wurde nach zwei Minuten noch nicht bestätigt.
-      Prüfen Sie die Open-WebUI-Protokolle und laden Sie den Status neu.
+    no_reports: Keine aktuellen Worker-Meldungen. Der Laufzeitstatus ist unbekannt.
+    reporting_help: Es werden nur aktuelle Worker-Meldungen angezeigt. Prüfen Sie
+      den Status Ihrer Bereitstellung, um sicherzustellen, dass alle Replikate laufen.
+    status_unavailable: Der Status konnte nicht aktualisiert werden. Die folgenden
+      Worker-Details sind möglicherweise veraltet.
+    worker: Worker-Instanz
+    worker_process: Prozess {pid}
+    worker_version: Gemeldete Version
+    worker_status: Status
+    worker_ready: Bereit
+    worker_starting: Startet
+    worker_previous: Bisherige Konfiguration
+    worker_error: Fehler
+    last_report: Letzte Meldung
+    refresh_status: Status aktualisieren
+    restart: Gespeicherte Änderungen anwenden und neu starten
+    restarting: Neustart wird angefordert…
+    restart_confirm: Gespeicherte Änderungen anwenden und Open-WebUI-Worker auf allen
+      Replikaten neu starten? Laufende Chats und Hintergrundaufgaben können unterbrochen
+      werden. Nicht gespeicherte Änderungen werden nicht angewendet.
+    restart_accepted: Die Neustartanforderung für Version {version}, Startgeneration
+      {epoch}, wurde angenommen. Die Wiederherstellung der Worker wird unten separat
+      angezeigt.
+    restart_error: Die Neustartanforderung konnte nicht bestätigt werden. Aktualisieren
+      Sie den Status vor einem erneuten Versuch.
   catalog_help: 'Installierte Pakete stehen allen Mandanten zur Verfügung. Aktivieren Sie sie für jeden Mandanten separat.'
   automatic_version: Mit AI Hub aktualisiert
   title: Open-WebUI-Einstellungen

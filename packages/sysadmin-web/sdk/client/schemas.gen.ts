@@ -1046,6 +1046,28 @@ export const OpenWebuiModCatalogEntrySchema = {
   title: "OpenWebuiModCatalogEntry",
 } as const;
 
+export const OpenWebuiModCommitResultSchema = {
+  properties: {
+    status: {
+      type: "string",
+      const: "committed",
+      title: "Status",
+      default: "committed",
+    },
+    version: {
+      type: "integer",
+      title: "Version",
+    },
+    startup_epoch: {
+      type: "integer",
+      title: "Startup Epoch",
+    },
+  },
+  type: "object",
+  required: ["version", "startup_epoch"],
+  title: "OpenWebuiModCommitResult",
+} as const;
+
 export const OpenWebuiModCompatibilitySchema = {
   properties: {
     openwebui: {
@@ -1109,17 +1131,13 @@ export const OpenWebuiModGlobalStateSchema = {
     configuration: {
       $ref: "#/components/schemas/OpenWebuiModConfiguration",
     },
-    active_version: {
+    committed_version: {
       type: "integer",
-      title: "Active Version",
+      title: "Committed Version",
     },
-    boot_id: {
-      type: "string",
-      title: "Boot Id",
-    },
-    expected_workers: {
+    startup_epoch: {
       type: "integer",
-      title: "Expected Workers",
+      title: "Startup Epoch",
     },
     restart_required: {
       type: "boolean",
@@ -1136,9 +1154,8 @@ export const OpenWebuiModGlobalStateSchema = {
   type: "object",
   required: [
     "configuration",
-    "active_version",
-    "boot_id",
-    "expected_workers",
+    "committed_version",
+    "startup_epoch",
     "restart_required",
     "workers",
   ],
@@ -1338,18 +1355,36 @@ export const OpenWebuiModUploadPreviewSchema = {
 
 export const OpenWebuiModWorkerStateSchema = {
   properties: {
+    instance_id: {
+      type: "string",
+      maxLength: 255,
+      minLength: 1,
+      title: "Instance Id",
+    },
     pid: {
       type: "integer",
+      exclusiveMinimum: 0,
       title: "Pid",
     },
     version: {
       type: "integer",
+      minimum: 0,
       title: "Version",
+    },
+    startup_epoch: {
+      type: "integer",
+      minimum: 0,
+      title: "Startup Epoch",
+    },
+    ready: {
+      type: "boolean",
+      title: "Ready",
     },
     error: {
       anyOf: [
         {
           type: "string",
+          maxLength: 2000,
         },
         {
           type: "null",
@@ -1357,17 +1392,27 @@ export const OpenWebuiModWorkerStateSchema = {
       ],
       title: "Error",
     },
-    ready: {
-      type: "boolean",
-      title: "Ready",
+    worker_id: {
+      type: "string",
+      format: "uuid",
+      title: "Worker Id",
     },
     updated_at: {
       type: "number",
       title: "Updated At",
     },
   },
+  additionalProperties: false,
   type: "object",
-  required: ["pid", "version", "error", "ready", "updated_at"],
+  required: [
+    "instance_id",
+    "pid",
+    "version",
+    "startup_epoch",
+    "ready",
+    "worker_id",
+    "updated_at",
+  ],
   title: "OpenWebuiModWorkerState",
 } as const;
 

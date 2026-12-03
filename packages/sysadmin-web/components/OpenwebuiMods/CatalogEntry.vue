@@ -21,6 +21,14 @@
         :aria-label="t('openwebui_mods.enable', { name: manifest?.name ?? selection.mod_id })"
       />
     </div>
+    <Message
+      v-if="globalScope && !entry"
+      severity="warn"
+      :closable="false"
+      class="mt-3"
+    >
+      {{ t('openwebui_mods.global.catalog_unavailable') }}
+    </Message>
     <p
       v-if="requiresRestart"
       class="mt-3 text-sm text-surface-500"

@@ -2226,6 +2226,8 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      sysadmin-api:
+        condition: service_started
     environment:
       # --- General Settings ---
       WEBUI_NAME: Swiss AI-Hub
@@ -2335,6 +2337,7 @@ services:
 
       # --- AI-Hub Internal Connection ---
       AIHUB_BASE_URL: http://api:8000
+      AIHUB_SYSADMIN_API_URL: http://sysadmin-api:8000/api/v1
       AIHUB_FRONTEND_URL: https://${DOMAIN}
       AIHUB_SUPERUSER_API_KEY: ${SUPERUSER_TOKEN}
       OPEN_WEBUI_SIGNING_SECRET: ${AUTH_OPEN_WEBUI_SIGNING_SECRET}
@@ -2448,7 +2451,7 @@ services:
       USER_PERMISSIONS_FEATURES_CODE_INTERPRETER: true
       USER_PERMISSIONS_FEATURES_NOTES: true
     healthcheck:
-      test: [CMD, curl, -f, http://localhost:8080/health]
+      test: [CMD, curl, -f, http://localhost:8080/_aihub/mods/ready]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -2553,10 +2556,6 @@ services:
     depends_on:
       open-webui:
         condition: service_healthy
-      openwebui-init:
-        condition: service_completed_successfully
-      api:
-        condition: service_started
       sysadmin-api:
         condition: service_started
     environment:
@@ -3277,6 +3276,7 @@ services:
       - traefik.enable=true
       - traefik.docker.network=proxy
       - traefik.http.routers.sysadmin-api.rule=Host(`sysadmin.${DOMAIN}`) && PathPrefix(`/api/v1`)
+        && !PathRegexp(`(?i)^/api(/|%2f)v1(/|%2f)internal(/|%2f|$)`)
       - traefik.http.routers.sysadmin-api.priority=6000
       - traefik.http.routers.sysadmin-api.entrypoints=websecure
       - traefik.http.routers.sysadmin-api.middlewares=security-headers@file
@@ -3339,6 +3339,7 @@ services:
       - traefik.http.routers.sysadmin-web-index.entrypoints=websecure
       - traefik.http.routers.sysadmin-web-index.middlewares=sysadmin-web-standard-middleware
       - traefik.http.routers.sysadmin-web-default.rule=Host(`sysadmin.${DOMAIN}`)
+        && !PathRegexp(`(?i)^/api(/|%2f)v1(/|%2f)internal(/|%2f|$)`)
       - traefik.http.routers.sysadmin-web-default.priority=100
       - traefik.http.routers.sysadmin-web-default.entrypoints=websecure
       - traefik.http.routers.sysadmin-web-default.middlewares=sysadmin-web-standard-middleware
