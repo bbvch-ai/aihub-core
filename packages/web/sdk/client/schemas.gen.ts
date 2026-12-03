@@ -788,9 +788,34 @@ export const AgentDelegationSchema = {
       description:
         "1 for a run delegated to by a run nobody delegated to, and so on.",
     },
+    response_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Response Event Names",
+      description:
+        "The caller's response event and its parents, most specific first: the delegate publishes its answer under them, as the caller's steps match answers by class and the delegate need not know it.",
+    },
+    exception_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Exception Event Names",
+      description: "The same for the caller's exception event.",
+    },
   },
   type: "object",
-  required: ["caller", "request_event_id", "depth"],
+  required: [
+    "caller",
+    "request_event_id",
+    "depth",
+    "response_event_names",
+    "exception_event_names",
+  ],
   title: "AgentDelegation",
   description:
     "Who started a run through `AgentInTheLoop`, carried on the delegated run's start event.\n\nThe delegated run's dispatcher answers the caller from it when the run stops or fails, through JetStream, so the\nanswer survives a restart of either side. Its `depth` lets a caller stop a chain of delegations from growing;\nnothing here enforces a limit, so a step that delegates by hand bounds its own chain.",
@@ -6640,6 +6665,15 @@ export const ContextualizedAgentEventSchema = {
           $ref: "#/components/schemas/AgentInTheLoopTimeoutEvent",
         },
         {
+          $ref: "#/components/schemas/HumanInTheLoopChatTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopConfirmationTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopInputTimeoutEvent",
+        },
+        {
           $ref: "#/components/schemas/HumanInTheLoopTimeoutEvent",
         },
         {
@@ -12179,6 +12213,81 @@ export const HumanInTheLoopChatResponseEventSchema = {
   description: "Response containing chat-style input from a human operator.",
 } as const;
 
+export const HumanInTheLoopChatTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopChatTimeoutEvent",
+  description:
+    "A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or confirmation question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopChoiceOptionSchema = {
   properties: {
     label: {
@@ -12430,6 +12539,81 @@ export const HumanInTheLoopConfirmationResponseEventSchema = {
   description: "Response containing yes/no confirmation from a human operator.",
 } as const;
 
+export const HumanInTheLoopConfirmationTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopConfirmationTimeoutEvent",
+  description:
+    "A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or chat question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopInputRequestEventSchema = {
   properties: {
     event_id: {
@@ -12609,6 +12793,81 @@ export const HumanInTheLoopInputResponseEventSchema = {
   title: "HumanInTheLoopInputResponseEvent",
   description:
     "Response containing free-form text input from a human operator.",
+} as const;
+
+export const HumanInTheLoopInputTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopInputTimeoutEvent",
+  description:
+    "A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also\nfire when a confirmation or chat question of the same run times out.",
 } as const;
 
 export const HumanInTheLoopQuestionsRequestEventSchema = {
@@ -37541,6 +37800,15 @@ export const ContextualizedAgentEventWritableSchema = {
           $ref: "#/components/schemas/AgentInTheLoopTimeoutEventWritable",
         },
         {
+          $ref: "#/components/schemas/HumanInTheLoopChatTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopConfirmationTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopInputTimeoutEventWritable",
+        },
+        {
           $ref: "#/components/schemas/HumanInTheLoopTimeoutEventWritable",
         },
         {
@@ -40403,6 +40671,59 @@ export const HumanInTheLoopChatResponseEventWritableSchema = {
   description: "Response containing chat-style input from a human operator.",
 } as const;
 
+export const HumanInTheLoopChatTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopChatTimeoutEvent",
+  description:
+    "A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or confirmation question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopConfirmationRequestEventWritableSchema = {
   properties: {
     event_id: {
@@ -40550,6 +40871,59 @@ export const HumanInTheLoopConfirmationResponseEventWritableSchema = {
   description: "Response containing yes/no confirmation from a human operator.",
 } as const;
 
+export const HumanInTheLoopConfirmationTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopConfirmationTimeoutEvent",
+  description:
+    "A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or chat question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopInputRequestEventWritableSchema = {
   properties: {
     event_id: {
@@ -40695,6 +41069,59 @@ export const HumanInTheLoopInputResponseEventWritableSchema = {
   title: "HumanInTheLoopInputResponseEvent",
   description:
     "Response containing free-form text input from a human operator.",
+} as const;
+
+export const HumanInTheLoopInputTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopInputTimeoutEvent",
+  description:
+    "A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also\nfire when a confirmation or chat question of the same run times out.",
 } as const;
 
 export const HumanInTheLoopQuestionsRequestEventWritableSchema = {

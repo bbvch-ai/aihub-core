@@ -558,6 +558,18 @@ export type AgentDelegation = {
    * 1 for a run delegated to by a run nobody delegated to, and so on.
    */
   depth: number;
+  /**
+   * Response Event Names
+   *
+   * The caller's response event and its parents, most specific first: the delegate publishes its answer under them, as the caller's steps match answers by class and the delegate need not know it.
+   */
+  response_event_names: Array<string>;
+  /**
+   * Exception Event Names
+   *
+   * The same for the caller's exception event.
+   */
+  exception_event_names: Array<string>;
 };
 
 /**
@@ -4523,6 +4535,9 @@ export type ContextualizedAgentEvent = {
     | AgentInTheLoopRequestEvent
     | AgentInTheLoopExceptionEvent
     | AgentInTheLoopTimeoutEvent
+    | HumanInTheLoopChatTimeoutEvent
+    | HumanInTheLoopConfirmationTimeoutEvent
+    | HumanInTheLoopInputTimeoutEvent
     | HumanInTheLoopTimeoutEvent
     | BotInTheLoopTimeoutEvent
     | HumanInTheLoopInputResponseEvent
@@ -8361,6 +8376,59 @@ export type HumanInTheLoopChatResponseEvent = {
 };
 
 /**
+ * HumanInTheLoopChatTimeoutEvent
+ *
+ * A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or confirmation question of the same run times out.
+ */
+export type HumanInTheLoopChatTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopChoiceOption
  *
  * One answer a choice question offers; lengths are capped as OpenWebUI's dialog caps them.
@@ -8537,6 +8605,59 @@ export type HumanInTheLoopConfirmationResponseEvent = {
 };
 
 /**
+ * HumanInTheLoopConfirmationTimeoutEvent
+ *
+ * A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or chat question of the same run times out.
+ */
+export type HumanInTheLoopConfirmationTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopInputRequestEvent
  *
  * Request free-form text input from a human operator.
@@ -8638,6 +8759,59 @@ export type HumanInTheLoopInputResponseEvent = {
    * The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.
    */
   responded_by?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * HumanInTheLoopInputTimeoutEvent
+ *
+ * A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also
+ * fire when a confirmation or chat question of the same run times out.
+ */
+export type HumanInTheLoopInputTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   /**
    * Event Name
    *
@@ -25122,6 +25296,9 @@ export type ContextualizedAgentEventWritable = {
     | AgentInTheLoopRequestEventWritable
     | AgentInTheLoopExceptionEventWritable
     | AgentInTheLoopTimeoutEventWritable
+    | HumanInTheLoopChatTimeoutEventWritable
+    | HumanInTheLoopConfirmationTimeoutEventWritable
+    | HumanInTheLoopInputTimeoutEventWritable
     | HumanInTheLoopTimeoutEventWritable
     | BotInTheLoopTimeoutEventWritable
     | HumanInTheLoopInputResponseEventWritable
@@ -26890,6 +27067,46 @@ export type HumanInTheLoopChatResponseEventWritable = {
 };
 
 /**
+ * HumanInTheLoopChatTimeoutEvent
+ *
+ * A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or confirmation question of the same run times out.
+ */
+export type HumanInTheLoopChatTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopConfirmationRequestEvent
  *
  * Request yes/no confirmation from a human operator.
@@ -26982,6 +27199,46 @@ export type HumanInTheLoopConfirmationResponseEventWritable = {
 };
 
 /**
+ * HumanInTheLoopConfirmationTimeoutEvent
+ *
+ * A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or chat question of the same run times out.
+ */
+export type HumanInTheLoopConfirmationTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopInputRequestEvent
  *
  * Request free-form text input from a human operator.
@@ -27070,6 +27327,46 @@ export type HumanInTheLoopInputResponseEventWritable = {
    * The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.
    */
   responded_by?: string | null;
+  [key: string]: unknown;
+};
+
+/**
+ * HumanInTheLoopInputTimeoutEvent
+ *
+ * A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also
+ * fire when a confirmation or chat question of the same run times out.
+ */
+export type HumanInTheLoopInputTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   [key: string]: unknown;
 };
 
