@@ -46,8 +46,6 @@ def _validate_backup_completeness_or_raise(
         missing.append("PostgreSQL (main)")
     if not s3.file_exists(f"{timestamp}/postgres-ferretdb/globals.sql.gz"):
         missing.append("PostgreSQL (FerretDB)")
-    if not s3.file_exists(f"{timestamp}/neo4j.dump"):
-        missing.append("Neo4j")
     ch_prefixes = s3.list_prefixes(f"{timestamp}/clickhouse/")
     if not ch_prefixes:
         missing.append("ClickHouse")

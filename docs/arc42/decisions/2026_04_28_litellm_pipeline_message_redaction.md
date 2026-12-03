@@ -1,5 +1,8 @@
 # Pipeline-Originated LiteLLM Calls Are Message-Redacted at the Proxy
 
+> **Superseded in part by `2026_12_01_litellm_spend_logs_keep_no_prompt_text`:** spend logs keep no prompt text for any
+> traffic by default; the header still keeps pipeline content out of OTEL/Langfuse.
+
 ## Context
 
 A production deployment's LiteLLM database grew past 130 GB during the testing phase, with very few users. The dominant
@@ -46,4 +49,5 @@ upgrade was necessary because earlier versions silently accept the header withou
 
 ## Related Decisions
 
-None. This is the first ADR touching LiteLLM proxy logging behavior.
+- `2026_12_01_litellm_spend_logs_keep_no_prompt_text`: no prompt text in the spend log for any traffic by default, with
+  a retention per deployment; supersedes this decision in part.

@@ -43,9 +43,9 @@ Use these exact L2 container labels in your output. They match the LikeC4 model 
 > and attribute every edge to the `API Gateway` container, not a non-existent "Process" container. Likewise
 > `packages/core` is a shared library with no container of its own.
 
-**Infrastructure**: `LiteLLM Gateway`, `NATS`, `PostgreSQL`, `FerretDB`, `Valkey`, `Neo4j`, `Milvus`, `ClickHouse`,
-`etcd`, `SeaweedFS Cluster`, `Keycloak`, `Presidio`, `MinerU`, `vLLM`, `Speaches`, `SearXNG`, `Open Terminal`,
-`Playwright`, `Attu`, `Traefik`, `OIDC Middleware`, `pgbouncer`, `Docker Socket Proxy`, `OTEL Collector`, `Langfuse`
+**Infrastructure**: `LiteLLM Gateway`, `NATS`, `PostgreSQL`, `FerretDB`, `Valkey`, `Milvus`, `ClickHouse`, `etcd`,
+`SeaweedFS Cluster`, `Keycloak`, `Presidio`, `MinerU`, `vLLM`, `Speaches`, `SearXNG`, `Open Terminal`, `Playwright`,
+`Attu`, `Traefik`, `OIDC Middleware`, `pgbouncer`, `Docker Socket Proxy`, `OTEL Collector`, `Langfuse`
 
 **L1 externals**: `Identity Provider`, `LLM Provider`, `Document Source`, `Collaboration Platform`,
 `Observability Sink`, `Notification Target`, `External MCP Tools`
@@ -66,8 +66,8 @@ Priority order — read only what you need, stop when you have enough:
 4. **`routes/` or `controllers/`** — for inbound endpoint maps and any synchronous outbound calls made per-request.
 5. **`infrastructure/`** — typed wrappers around external systems; reveals what's instantiated and how.
 6. **Imports of network libraries** — grep for `httpx`, `aiohttp`, `requests`, `nats`, `pymilvus`, `pymongo`,
-   `mongoengine`, `redis`, `valkey`, `neo4j`, `boto3`, `clickhouse_connect`, `keycloak`, `microsoft_agents`, `scim2`,
-   `mcp`, `apprise`, `subprocess`, `docker` (for Docker SDK).
+   `mongoengine`, `redis`, `valkey`, `boto3`, `clickhouse_connect`, `keycloak`, `microsoft_agents`, `scim2`, `mcp`,
+   `apprise`, `subprocess`, `docker` (for Docker SDK).
 7. **Configuration files** — `infra/configs/<package>/` if present, `infra/deployment/templates/docker-compose.yml.j2`
    for env-var-driven URLs *only as a cross-check*, never as primary evidence.
 

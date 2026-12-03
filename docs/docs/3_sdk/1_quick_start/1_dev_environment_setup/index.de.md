@@ -1,6 +1,6 @@
 ---
 title: Einrichtung der Entwicklungsumgebung
-source_sha: fa75c93382046390f7b813336ded32ec79fc2f521e8231c3014ba979d4fb8d98
+source_sha: 2334b9f06839f05c7f9fc11addf80f8e50e946b9ad2500cba4025c84b1c6f851
 ---
 
 # Einrichtung der Entwicklungsumgebung
@@ -171,7 +171,6 @@ Browser, die übrigen sind Service-Endpoints für Clients und Tooling.
 | FerretDB   | `localhost:27017`       | Dokumentenspeicher              |
 | PostgreSQL | `localhost:5432`        | Relationaler Speicher           |
 | Valkey     | `localhost:6379`        | Agent-State                     |
-| Neo4j      | `http://localhost:7474` | Graph-basiertes Memory          |
 | MinerU     | `localhost:8002`        | Dokumenten-Parsing              |
 
 Mit `make down-dev` stoppen Sie den Stack wieder, wenn Sie für den Tag fertig sind.

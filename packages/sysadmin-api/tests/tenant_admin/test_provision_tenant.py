@@ -9,9 +9,8 @@ from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.create_tenant_metadata_request import CreateTenantMetadataRequest
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_admin_service import TenantAdminService
 
-INIT_ROLES_PATH = (
-    "swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_admin_service.initialize_default_roles_for_tenant"
-)
+SERVICE_PATH = "swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_admin_service"
+INIT_ROLES_PATH = f"{SERVICE_PATH}.initialize_default_roles_for_tenant"
 
 
 def _stub_metadata_lookups(monkeypatch: pytest.MonkeyPatch, by_id=None, by_name=None) -> None:
@@ -175,3 +174,42 @@ async def test_provision_rejects_name_taken_by_other_tenant_before_side_effects(
     create_group.assert_not_awaited()
     roles_mock.assert_not_awaited()
     superuser_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_provision_new_tenant_stores_roles_for_later_members(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An LCDM-pushed tenant is new like any other: it stores the roles its later members receive."""
+    _stub_metadata_lookups(monkeypatch)
+    monkeypatch.delenv("AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES", raising=False)
+    monkeypatch.setattr(f"{SERVICE_PATH}.AIHubSettings", lambda: MagicMock(CREATE_DEFAULT_ROLES=True))
+    monkeypatch.setattr(KeycloakAdminService, "create_tenant_group", AsyncMock(return_value=None))
+    monkeypatch.setattr(INIT_ROLES_PATH, AsyncMock(return_value=None))
+    monkeypatch.setattr(KeycloakAdminService, "assign_superuser_to_tenant", AsyncMock(return_value=None))
+    create_mock = MagicMock(return_value=_fake_entity())
+    monkeypatch.setattr(TenantMetadataEntity, "create_tenant_metadata", create_mock)
+    monkeypatch.setattr(TenantMetadataEntity, "update_tenant_metadata", MagicMock())
+
+    await TenantAdminService.provision_tenant(_make_request())
+
+    assert create_mock.call_args.kwargs["later_member_roles"] == ["AIHubTenantUser"]
+
+
+@pytest.mark.asyncio
+async def test_provision_existing_tenant_leaves_roles_for_later_members_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A re-push of a tenant that already exists must not give an older tenant the roles new tenants store."""
+    _stub_metadata_lookups(monkeypatch, by_id=MagicMock(id="my-tenant"), by_name=MagicMock(id="my-tenant"))
+    signup_settings = MagicMock()
+    monkeypatch.setattr(f"{SERVICE_PATH}.UserSignupSettings", lambda: signup_settings)
+    monkeypatch.setattr(KeycloakAdminService, "create_tenant_group", AsyncMock(return_value=None))
+    monkeypatch.setattr(INIT_ROLES_PATH, AsyncMock(return_value=None))
+    monkeypatch.setattr(KeycloakAdminService, "assign_superuser_to_tenant", AsyncMock(return_value=None))
+    update_mock = MagicMock(return_value=_fake_entity())
+    monkeypatch.setattr(TenantMetadataEntity, "create_tenant_metadata", MagicMock())
+    monkeypatch.setattr(TenantMetadataEntity, "update_tenant_metadata", update_mock)
+
+    await TenantAdminService.provision_tenant(_make_request())
+
+    signup_settings.later_member_roles_for_new_tenant.assert_not_called()
+    assert "later_member_roles" not in update_mock.call_args.kwargs

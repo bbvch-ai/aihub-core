@@ -72,8 +72,9 @@ kein Deploy anfasst. Die Schritte in dieser Reihenfolge ausführen, **vor dem er
    | `aihub.user.service.knowledge`           | Jeder Knowledge-Endpunkt prüft zuerst den Dienst. Ohne diese Regel lehnt `initiate` mit 403 ab.        |
    | `aihub.admin.knowledge.<db>.<namespace>` | `initiate` und `validate` verlangen Admin-Rechte auf dem Namespace. `<db>.>` gilt für alle Namespaces. |
 
-   Nicht `AIHubKnowledgeAdmin` verwenden: Diese Rolle kann auch Datenbanken anlegen und löschen. Die Signup-Rolle
-   `AIHubUser` (`aihub.user.>`) reicht ebenfalls nicht, weil sie keine Admin-Regel enthält.
+   Nicht `AIHubKnowledgeAdmin` verwenden: Diese Rolle kann auch Datenbanken anlegen und löschen. `AIHubUser`
+   (`aihub.user.>`), `AIHubTenantUser` und `AIHubModelUser` reichen ebenfalls nicht, weil keine von ihnen eine
+   Admin-Regel enthält.
 
    Mehr braucht der Schreiber nur, wenn er die Datenbank selbst anlegt. Dafür braucht er zusätzlich
    `aihub.admin.knowledge` und Zugriff auf das Embedding-Modell (`aihub.user.model.embedding.*`). Einfacher ist es, die
@@ -81,8 +82,10 @@ kein Deploy anfasst. Die Schritte in dieser Reihenfolge ausführen, **vor dem er
 
 2. **Upload-Rolle zuweisen**: In der Benutzerverwaltung des Tenants die Upload-Rolle dem Service-Account-Benutzer des
    Clients (`service-account-<Client-ID>`) geben. Hat der Benutzer beim ersten Aufruf keine Rolle im Tenant, gibt ihm
-   die API die Signup-Rollen (`AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`) oder, als erstem Mitglied des Tenants, die
-   Admin-Rollen (`AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES`). Die vorher zugewiesene Rolle verhindert beides.
+   die API die Rollen, die sein Tenant späteren Mitgliedern gibt: die bei der Erstellung des Tenants gespeicherten
+   (standardmäßig `AIHubTenantUser`), wenn er seit diesem Release erstellt wurde, sonst
+   `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`; oder, als erstem Mitglied des Tenants, die Admin-Rollen
+   (`AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES`). Die vorher zugewiesene Rolle verhindert beides.
 
 3. **Start-Tenant**: `/tenants/<Start-Tenant>` ist eine Default-Gruppe des Realms. Der Service-Account-Benutzer ist
    deshalb vom Anlegen an Mitglied des Start-Tenants. Entweder ihn aus dieser Gruppe entfernen (Admin-Konsole → Clients

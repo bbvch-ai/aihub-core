@@ -104,16 +104,27 @@ class WholeScopeRequest:
         facets = SelectionFacets.lines(listing.documents, t)
         instructions = agent_config.instructions.in_locale(locale) if agent_config.instructions else None
         reading = await ExtractionRequestReading.ask(
-            history, scope, facets, instructions, awaiting_sample, agent_config.llm, displayer, user, t
+            history,
+            scope,
+            facets,
+            instructions,
+            awaiting_sample,
+            agent_config.llm,
+            displayer,
+            user,
+            t,
+            document_types=SelectionFacets.document_types(listing.documents),
         )
         if reading is None:
             return None
         named = WholeScopeRequest._named_files(ExtractionRequestReading.last_request(history), listing)
         if named:
             reading = reading.model_copy(update={"locations": WholeScopeRequest._narrowed(reading, named, listing)})
+        message = ExtractionRequestReading.user_turns(history)
+        reading = reading.with_metadata_the_user_named(message)
         if not widens_period_folders:
             return reading
-        return reading.without_period_folders(ExtractionRequestReading.user_turns(history))
+        return reading.without_period_folders(message)
 
     @staticmethod
     def unmatched(reading: ExtractionRequestAnswer, listing: KnowledgeDocumentListing, t: LocaleHandler) -> list[str]:

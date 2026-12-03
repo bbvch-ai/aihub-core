@@ -19,7 +19,7 @@ def _agent_memory() -> AgentMemory:
     agent_config.agent_id = "hr"
     with patch("swiss_ai_hub.core.generative_ai.memory.agent_memory.Mem0Settings"):
         memory = AgentMemory(agent_config=agent_config, agent_class="RAGAgent", t=t)
-    # Shadow the lazily-built service so no real mem0/Milvus/Neo4j connection is needed.
+    # Shadow the lazily-built service so no real mem0/Milvus connection is needed.
     service = MagicMock()
     service.search = AsyncMock(return_value=MagicMock())
     memory._memory_service = service

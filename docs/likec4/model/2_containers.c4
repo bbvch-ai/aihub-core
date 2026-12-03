@@ -153,14 +153,6 @@ model {
       description "In-memory store for RunContext / ThreadContext, conversation state, OIDC sessions, and cache."
     }
 
-    neo4j = datastore "Neo4j" {
-      #tier-data
-      #stateful
-      technology "Neo4j graph DB"
-      icon tech:neo4j
-      description "Graph store for user + organization memory (mem0)."
-    }
-
     milvus = datastore "Milvus" {
       #tier-data
       #stateful
@@ -348,12 +340,10 @@ model {
     // (tenants, users, roles, events) — it has NO direct PostgreSQL connection.
     api          -> ferretdb "Tenants, users, roles, event audit trail, app entities (MongoEngine)"
     api          -> valkey   "Discovery cache, ephemeral state, provisioner sync locks"
-    api          -> milvus   "Knowledge base reads + uploads"
+    api          -> milvus   "Knowledge base reads + uploads, mem0 memory vectors (memory routes)"
     api          -> seaweedfs "File and artifact storage"
-    api          -> neo4j    "User/org memory via mem0 (per-request, memory routes)"
     agent_runtime -> valkey   "RunContext / ThreadContext / StepStore / TraceStore"
     agent_runtime -> milvus   "RAG retrieval + mem0 memory vectors"
-    agent_runtime -> neo4j    "User + organisation memory graph (mem0, in-process)"
     bot_service   -> ferretdb "Conversation state (TTL), trackers, PathEntity credentials"
     bot_service   -> litellm  "OpenaiCompletionHandler — direct LLM calls via gateway (bypasses agents)"
     sysadmin_api  -> ferretdb "Tenant metadata"
@@ -391,7 +381,6 @@ model {
     backup_service -[async]-> postgres   "pg_dumpall globals + pg_dump per DB; online maintenance (pg_repack) on dagster DB"
     backup_service -[async]-> ferretdb   "pg_dump of FerretDB's backing Postgres + DocumentDB catalog COPY"
     backup_service -[async]-> milvus     "milvus-backup CLI (writes straight to S3)"
-    backup_service -[async]-> neo4j      "Offline neo4j-admin dump via temp sibling container"
     backup_service -[async]-> clickhouse "BACKUP DATABASE TO Disk('backup_s3')"
     backup_service -[async]-> valkey     "BGSAVE + RDB copy"
     backup_service -[async]-> nats       "Per-stream backup via `nats stream backup` CLI"

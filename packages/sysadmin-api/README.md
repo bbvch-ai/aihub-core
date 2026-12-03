@@ -34,7 +34,7 @@ sysadmin operations beyond tenant lifecycle).
   applies to every endpoint.
 - Runtime infra: MongoDB + NATS + Redis + `AccessChangeHook` (medium lifespan). `SysadminApiRunner` in
   `swiss_ai_hub/sysadmin_api/sysadmin_runner.py` wires the subset of dependencies needed by the controllers it mounts —
-  deliberately omits Milvus / S3 / Neo4j / WebSocket / discovery / provisioners / RPC responders. See ADR
+  deliberately omits Milvus / S3 / WebSocket / discovery / provisioners / RPC responders. See ADR
   `2026_05_26_sysadmin_api_full_self_contained_lifespan.md`.
 - Local dev: `make run-dev` runs the API on port `8001` (so the main `api` on `8000` is unaffected).
 

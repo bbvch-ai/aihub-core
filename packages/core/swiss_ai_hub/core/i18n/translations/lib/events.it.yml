@@ -359,3 +359,9 @@ aitl_timeout_event:
 bitl_timeout_event:
   name: Nessuna risposta nel canale
   description: Nessuno ha risposto alla domanda in Slack o Teams in tempo.
+search_web_event:
+  name: Cerca nel web
+  description: Ricerca nel web
+web_searched_event:
+  name: Web cercato
+  description: L'agente ha cercato nel web e letto i risultati migliori.

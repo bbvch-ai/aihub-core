@@ -12,6 +12,7 @@ from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import ExtractRecordsEvent, RecordsExtractedEvent
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
+    DocumentMetadataCounts,
     ExtractionFileStore,
     InvalidSearchPatternError,
     KnowledgeContentSearchTimeoutError,
@@ -279,6 +280,18 @@ class TestSample:
             "**Columns:** item, amount · **Documents:** from Hooli; dated between 2025-01-01 and 2025-12-31 · "
             "**Rows kept:** every row"
         ) in planned[0].run.notices
+
+    @pytest.mark.asyncio
+    async def test_a_sample_reports_the_type_and_attribute_counts_once(self):
+        counts = DocumentMetadataCounts(matched=140, excluded=4, unknown=10, excluded_examples=["invoices/x.pdf"])
+        planning = _Planning(KnowledgeDocumentSelectionResult(documents=_documents(150), metadata=counts))
+
+        planned = await planning.plan(_request(), _config(), _Thread())
+        table = await _assemble(planned)
+
+        assert planned[0].run.metadata == counts
+        assert table.summary.count("**Type and attributes:**") == 1
+        assert table.summary.count("invoices/x.pdf") == 1
 
     @pytest.mark.asyncio
     async def test_a_sample_whose_documents_are_all_skipped_still_offers_confirm_or_narrow(self):

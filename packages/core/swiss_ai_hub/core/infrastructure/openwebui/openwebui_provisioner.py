@@ -76,6 +76,10 @@ RETRIEVAL_SETTINGS: dict[str, Any] = {"BYPASS_EMBEDDING_AND_RETRIEVAL": True}
 # declares "native"). LiteLLM passes custom model_info keys through /v1/model/info unchanged.
 FUNCTION_CALLING_MODEL_INFO_KEY = "aihub_openwebui_function_calling"
 
+# LiteLLM model_info key that is false for a model built for one job (the MinerU OCR model): it is served over the chat
+# API but cannot hold a conversation. Only an explicit false counts, as in the API's ModelDto.is_general_purpose.
+GENERAL_PURPOSE_MODEL_INFO_KEY = "aihub_general_purpose"
+
 # Prefix of an agent's own base-registry id (e.g. "aihub-pipeline.RAGAgent.picasso-2"), as opposed
 # to an LLM model's (e.g. "text-generation/Kimi-K2.6") — the two managed-row shapes base-row syncs
 # and grant parsing need to tell apart now that both live in the same base-model registry.
@@ -216,15 +220,15 @@ class OpenWebuiProvisioner:
         if not class_entities:
             return []
 
-        features_by_class = {ce.agent_class: ce.supported_features for ce in class_entities}
-        all_configs = await AgentConfigEntityDocument.find_for_classes(list(features_by_class))
+        class_by_name = {ce.agent_class: ce for ce in class_entities}
+        all_configs = await AgentConfigEntityDocument.find_for_classes(list(class_by_name))
 
         return [
             OnlineAgent(
                 agent_class=config.agent_class,
                 agent_id=config.agent_id,
                 display_name=self._resolve_display_name(config.name, config.agent_id),
-                supported_features=features_by_class[config.agent_class],
+                supported_features=class_by_name[config.agent_class].features_offered_by(config.config_data),
             )
             for config in all_configs
         ]
@@ -233,7 +237,9 @@ class OpenWebuiProvisioner:
         """Queries LiteLLM for chat-capable models eligible to appear in the OpenWebUI picker.
 
         Filters on ``mode == "chat"`` rather than the capability prefix so non-chat models
-        (embedding/rerank/transcription/image) never reach the chat picker.
+        (embedding/rerank/transcription/image) never reach the chat picker. It also leaves out a model whose
+        ``aihub_general_purpose`` is false: without a row OpenWebUI offers it to its admins only, and a row synced
+        earlier is deleted as an orphan.
         """
         response = await LiteLLMProxySettings().httpx_aclient.get("/v1/model/info")
         response.raise_for_status()
@@ -243,6 +249,8 @@ class OpenWebuiProvisioner:
         for entry in data:
             model_info = entry.get("model_info", {})
             if model_info.get("mode") != "chat":
+                continue
+            if model_info.get(GENERAL_PURPOSE_MODEL_INFO_KEY) is False:
                 continue
             capability, _, name = entry["model_name"].partition("/")
             if not name:

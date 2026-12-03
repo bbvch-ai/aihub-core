@@ -53,7 +53,7 @@ views {
     description "Stateful stores and their internal dependencies (Milvus→etcd, SeaweedFS→etcd, FerretDB→its backing Postgres, ClickHouse→S3). Application containers that consume these stores are visible in their own tier views; backup interactions live in the Backup Service component view."
 
     include
-      hub.postgres, hub.ferretdb, hub.valkey, hub.neo4j,
+      hub.postgres, hub.ferretdb, hub.valkey,
       hub.milvus, hub.clickhouse, hub.etcd, hub.seaweedfs
   }
 

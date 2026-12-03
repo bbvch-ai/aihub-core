@@ -12,6 +12,8 @@ from swiss_ai_hub.core.topic_managers import AgentTopicManager
 
 from swiss_ai_hub.bot.persistence.entities.conversation_entity import ConversationEntity
 from swiss_ai_hub.bot.routes.bot_in_the_loop.bot_in_the_loop_handler import BotInTheLoopHandler
+from swiss_ai_hub.bot.routes.bot_in_the_loop.bot_in_the_loop_path_seeder import BotInTheLoopPathSeeder
+from swiss_ai_hub.bot.routes.bot_in_the_loop.bot_in_the_loop_settings import BotInTheLoopSettings
 
 
 @asynccontextmanager
@@ -44,6 +46,7 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
 
         # Setup Bot In The Loop subscriber
         bot_in_the_loop_handler = BotInTheLoopHandler()
+        BotInTheLoopPathSeeder.seed(BotInTheLoopSettings(), bot_in_the_loop_handler.path)
         bot_in_the_loop_subscriber = AgentNCSubscriber.for_all_agent_events(
             nc=nc,
             topic_manager=topic_manager,
