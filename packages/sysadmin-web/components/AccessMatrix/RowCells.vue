@@ -93,7 +93,13 @@ const linesByLevel = computed(() => {
   })) as Record<AccessMatrixLevel, string[]>
 })
 
-const blockedLine = (cell: AccessMatrixCell) => t('tenant_admin.access_matrix.cell.blocked', {
+// A folder's gates are only the ones users open it through; agents whose profile lists the folder read it without
+// any service gate, so its blocked line says so instead of implying nothing reaches it.
+const blockedKey = computed(() => props.row.type === 'knowledge' && props.kind === 'item'
+  ? 'tenant_admin.access_matrix.cell.blocked_folder'
+  : 'tenant_admin.access_matrix.cell.blocked')
+
+const blockedLine = (cell: AccessMatrixCell) => t(blockedKey.value, {
   granted: t(`tenant_admin.access_matrix.levels.${cell.rule_level}`),
   services: (cell.closed_gates ?? []).map(gate => props.gateLabels[gate] ?? gate).join(', '),
 })

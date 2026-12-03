@@ -110,6 +110,9 @@ tenant_admin:
       service_gate: 'Service gate: {capabilities}'
       section_closed: Rows below may still be usable through another service.
       blocked: 'The rules grant {granted}, but the tenant cannot use: {services}'
+      blocked_folder: 'The rules grant {granted}, but users cannot open this folder
+        directly. Agents whose profile lists the folder may still read it. Closed for
+        the tenant: {services}'
       aggregate: '{granted} of {total} granted'
     row:
       toggle: Show or hide what {name} contains

@@ -115,6 +115,9 @@ tenant_admin:
       section_closed: Le righe sottostanti possono restare utilizzabili tramite un
         altro servizio.
       blocked: 'Le regole concedono {granted}, ma il tenant non può usare: {services}'
+      blocked_folder: 'Le regole concedono {granted}, ma gli utenti non possono aprire
+        direttamente questa cartella. Gli agenti il cui profilo elenca la cartella possono
+        comunque leggerla. Chiuso per il tenant: {services}'
       aggregate: '{granted} di {total} concessi'
     row:
       toggle: Mostra o nascondi il contenuto di {name}

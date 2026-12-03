@@ -118,6 +118,9 @@ tenant_admin:
         sein.
       blocked: 'Die Regeln gewähren {granted}, aber der Tenant kann nicht nutzen:
         {services}'
+      blocked_folder: 'Die Regeln gewähren {granted}, aber Benutzer können diesen
+        Ordner nicht direkt öffnen. Agenten, deren Profil den Ordner aufführt, können
+        ihn trotzdem lesen. Für den Tenant gesperrt: {services}'
       aggregate: '{granted} von {total} gewährt'
     row:
       toggle: Inhalt von {name} ein- oder ausblenden

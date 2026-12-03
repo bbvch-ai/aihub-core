@@ -117,6 +117,9 @@ tenant_admin:
         service.
       blocked: 'Les règles accordent {granted}, mais le tenant ne peut pas utiliser
         : {services}'
+      blocked_folder: 'Les règles accordent {granted}, mais les utilisateurs ne peuvent
+        pas ouvrir ce dossier directement. Les agents dont le profil liste le dossier
+        peuvent encore le lire. Fermé pour le tenant : {services}'
       aggregate: '{granted} sur {total} accordés'
     row:
       toggle: Afficher ou masquer le contenu de {name}

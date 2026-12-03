@@ -352,6 +352,18 @@ async def test_a_namespace_is_usable_through_the_file_gate():
 
 
 @pytest.mark.asyncio
+async def test_an_open_agent_gate_does_not_open_a_folder():
+    """Agents read the folders their profile lists without any service gate, but no user opens a folder through
+    them, so the folder cell shows what users can do: blocked by the knowledge and file gates."""
+    rows = await _rows(["aihub.user.service.agent", "aihub.user.agent.WeatherAgent.>", "aihub.user.knowledge.corp.hr"])
+
+    cell = rows["knowledge:corp:hr"].cells["t"]
+    assert cell.level is AccessMatrixLevel.NONE
+    assert cell.rule_level is AccessMatrixLevel.USER
+    assert cell.closed_gates == ["knowledge", "file"]
+
+
+@pytest.mark.asyncio
 async def test_the_model_picker_gate_does_not_make_a_model_callable():
     rows = await _rows(["aihub.user.service.model", "aihub.user.model.>"])
 
