@@ -8,7 +8,7 @@ from zipfile import ZipFile
 from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 from swiss_ai_hub.core.auth import UserIdentity
-from swiss_ai_hub.core.infrastructure.openwebui import OpenWebuiModBundles
+from swiss_ai_hub.core.infrastructure.openwebui import OpenWebuiModBundles, OpenWebuiModHost
 from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModEntity
 from swiss_ai_hub.core.testing.auth_utils import TestAuthHandler
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
@@ -29,7 +29,13 @@ class ModTestAuth(TestAuthHandler):
 
 
 def install_mod(
-    client: TestClient, source: bytes, publication: bytes, mod_id: str = "chat-tools", **changes: Any
+    client: TestClient,
+    source: bytes,
+    publication: bytes,
+    mod_id: str = "chat-tools",
+    *,
+    backend_targets: dict[str, dict[str, Any]] | None = None,
+    **changes: Any,
 ) -> str:
     with ZipFile(BytesIO(source)) as archive:
         files = {name: archive.read(name) for name in archive.namelist()}
@@ -41,6 +47,8 @@ def install_mod(
         files = {name: archive.read(name) for name in archive.namelist()}
     metadata = json.loads(files["publication.json"])
     metadata["source_revision"] = hashlib.sha256(source).hexdigest()
+    if backend_targets is not None:
+        metadata["backend_targets"] = backend_targets
     files["publication.json"] = json.dumps(metadata).encode()
     with patch.object(OpenWebuiModService, "_compile", AsyncMock(return_value=OpenWebuiModBundles.zip(files))):
         response = client.post(
@@ -48,3 +56,25 @@ def install_mod(
         )
     assert response.status_code == 200, response.text
     return OpenWebuiModEntity.find_mod(mod_id).publication
+
+
+def install_live_global_mod(
+    client: TestClient,
+    source: bytes,
+    publication: bytes,
+    host: OpenWebuiModHost,
+    mod_id: str = "chat-tools",
+    **changes: Any,
+) -> str:
+    target = "open_webui.utils.middleware:process_chat_payload"
+    fingerprint = {"source_hash": "a" * 64, "signature": "(request, form_data, user)"}
+    host.callables[target] = fingerprint
+    return install_mod(
+        client,
+        source,
+        publication,
+        mod_id,
+        backend_overrides={target: "handle"},
+        backend_targets={target: fingerprint},
+        **changes,
+    )

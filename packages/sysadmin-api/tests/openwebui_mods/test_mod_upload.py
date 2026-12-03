@@ -1,14 +1,23 @@
 import asyncio
 import hashlib
+import json
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+from threading import Barrier, Event
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
+from zipfile import ZipFile
 
-import httpx
 import pytest
 from botocore.exceptions import ClientError
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from swiss_ai_hub.core.infrastructure.openwebui import OpenWebuiModHost, OpenWebuiModPackage, OpenWebuiModStore
+from swiss_ai_hub.core.infrastructure.openwebui import (
+    OpenWebuiModBundles,
+    OpenWebuiModHost,
+    OpenWebuiModPackage,
+    OpenWebuiModStore,
+)
 from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModEntity
 from swiss_ai_hub.core.testing.auth_utils import TEST_USER_OID
 
@@ -47,6 +56,44 @@ def test_install_uses_the_authenticated_admin_without_authenticating_twice(
     authenticate.assert_awaited_once()
 
 
+def test_concurrent_first_install_does_not_replace_another_administrators_package(
+    client: TestClient, archive: bytes, publication: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = dict(OpenWebuiModPackage.from_zip(archive).files)
+    files["mod.json"] = json.dumps({**json.loads(files["mod.json"]), "version": "2.0.0"}).encode()
+    sources = [archive, OpenWebuiModBundles.zip(files)]
+
+    def compile_source(content: bytes) -> bytes:
+        with ZipFile(BytesIO(publication)) as zipped:
+            files = {name: zipped.read(name) for name in zipped.namelist()}
+        metadata = json.loads(files["publication.json"])
+        metadata["source_revision"] = hashlib.sha256(content).hexdigest()
+        files["publication.json"] = json.dumps(metadata).encode()
+        return OpenWebuiModBundles.zip(files)
+
+    monkeypatch.setattr(OpenWebuiModService, "_compile", AsyncMock(side_effect=compile_source))
+    barrier, install = Barrier(2), OpenWebuiModEntity.install
+
+    def synchronized_install(*args: Any, **kwargs: Any) -> OpenWebuiModEntity:
+        barrier.wait(timeout=10)
+        return install(*args, **kwargs)
+
+    with monkeypatch.context() as patch, ThreadPoolExecutor(max_workers=2) as threads:
+        patch.setattr(OpenWebuiModEntity, "install", synchronized_install)
+        responses = list(
+            threads.map(lambda content: client.post(BASE + "/install", content=content, headers=ZIP), sources)
+        )
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    winner = next(response.json() for response in responses if response.status_code == 200)
+    assert client.get(BASE + "/catalog").json() == [winner]
+    assert OpenWebuiModEntity.objects.count() == 1
+    other = next(content for content in sources if hashlib.sha256(content).hexdigest() != winner["source_revision"])
+    replacement = client.post(BASE + "/install?replace=true", content=other, headers=ZIP)
+    assert replacement.status_code == 200
+    assert replacement.json()["source_revision"] == hashlib.sha256(other).hexdigest()
+    assert client.get(BASE + "/catalog").json() == [replacement.json()]
+
+
 @pytest.mark.parametrize("is_admin, authenticated, status", [(False, True, 403), (True, False, 401)])
 @pytest.mark.parametrize(
     "method, path",
@@ -69,7 +116,6 @@ def test_all_endpoints_require_sysadmin(
     client: TestClient,
     auth: ModTestAuth,
     storage: MagicMock,
-    control: list[httpx.Request],
     is_admin: bool,
     authenticated: bool,
     status: int,
@@ -79,7 +125,7 @@ def test_all_endpoints_require_sysadmin(
     auth.is_admin, auth.authenticated = is_admin, authenticated
     assert client.request(method, BASE + path, content=b"invalid source").status_code == status
     assert storage.mock_calls == []
-    assert control == []
+    OpenWebuiModService.get_host.assert_not_awaited()
 
 
 @pytest.mark.parametrize("suffix", ["inspect", "install"])
@@ -130,7 +176,7 @@ def test_failed_compilation_preserves_installed_package(
 
 
 @pytest.mark.parametrize("failure", ["source", "compiled", "metadata"])
-def test_failed_storage_preserves_old_package_and_cleans_partial_files(
+def test_failed_storage_preserves_old_package_and_retains_uploaded_archives(
     client: TestClient,
     archive: bytes,
     publication: bytes,
@@ -155,24 +201,28 @@ def test_failed_storage_preserves_old_package_and_cleans_partial_files(
     with pytest.raises(RuntimeError, match="storage unavailable"):
         install_mod(client, archive, publication, version="2")
     assert client.get(BASE + "/catalog").json() == previous
-    assert storage.objects == objects
+    assert objects.items() <= storage.objects.items()
+    assert len(storage.objects) == len(objects) + {"source": 0, "compiled": 1, "metadata": 2}[failure]
+    storage.delete_objects.assert_not_called()
 
 
-def test_successful_replacement_prunes_old_archives_and_rollback_is_reupload(
+def test_replacement_keeps_old_archives_available_to_committed_snapshots(
     client: TestClient, archive: bytes, publication: bytes, storage: MagicMock
 ) -> None:
     first = install_mod(client, archive, publication)
     old = set(storage.objects)
     second = install_mod(client, archive, publication, version="2")
     assert first != second
-    assert not old.intersection(storage.objects)
-    assert len(storage.objects) == 2
+    assert old <= storage.objects.keys()
+    assert len(storage.objects) == 4
     assert len(client.get(BASE + "/catalog").json()) == 1
     assert install_mod(client, archive, publication) == first
-    assert set(storage.objects) == old
+    assert old <= storage.objects.keys()
+    assert len(storage.objects) == 4
+    storage.delete_objects.assert_not_called()
 
 
-def test_cleanup_failure_does_not_report_failed_install_and_next_install_retries(
+def test_repeated_install_never_deletes_archives(
     client: TestClient, archive: bytes, publication: bytes, storage: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     install_mod(client, archive, publication)
@@ -182,7 +232,36 @@ def test_cleanup_failure_does_not_report_failed_install_and_next_install_retries
         assert len(storage.objects) == 4
         assert OpenWebuiModEntity.objects.get(mod_id="chat-tools").publication == installed
     install_mod(client, archive, publication, version="2")
-    assert len(storage.objects) == 2
+    assert len(storage.objects) == 4
+    storage.delete_objects.assert_not_called()
+
+
+def test_concurrent_install_keeps_archives_uploaded_before_another_catalog_commit(
+    client: TestClient, archive: bytes, publication: bytes, storage: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    uploaded, continue_commit = Event(), Event()
+    install = OpenWebuiModEntity.install
+
+    def pause_before_commit(source, compiled, installed_by, archive_bytes, *, replace):
+        if source.manifest.id == "waiting-mod":
+            uploaded.set()
+            assert continue_commit.wait(timeout=10)
+        return install(source, compiled, installed_by, archive_bytes, replace=replace)
+
+    monkeypatch.setattr(OpenWebuiModEntity, "install", pause_before_commit)
+    with ThreadPoolExecutor(max_workers=1) as threads:
+        waiting = threads.submit(install_mod, client, archive, publication, mod_id="waiting-mod")
+        assert uploaded.wait(timeout=10)
+        try:
+            install_mod(client, archive, publication, mod_id="other-mod")
+        finally:
+            continue_commit.set()
+        waiting.result()
+    assert OpenWebuiModEntity.objects.count() == 2
+    for installed in OpenWebuiModEntity.installed():
+        assert f"sources/{installed.source_revision}.zip" in storage.objects
+        assert f"publications/{installed.publication}.zip" in storage.objects
+    storage.delete_objects.assert_not_called()
 
 
 def test_new_bucket_remains_private(client: TestClient, archive: bytes, storage: MagicMock) -> None:

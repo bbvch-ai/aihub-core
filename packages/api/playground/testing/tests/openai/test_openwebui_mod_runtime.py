@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import time
 from collections.abc import Generator
 from io import BytesIO
 from pathlib import Path
@@ -34,11 +35,13 @@ HOST_COMPATIBILITY = json.loads(
 
 
 def headers(user: str = "reader") -> dict[str, str]:
-    message = f"name:{user},email:{user}@example.test".encode()
+    timestamp = str(int(time.time()))
+    message = f"ts:{timestamp},name:{user},email:{user}@example.test".encode()
     return {
         "Authorization": "Bearer service-token",
         "X-OpenWebUI-User-Name": user,
         "X-OpenWebUI-User-Email": f"{user}@example.test",
+        "X-OpenWebUI-Timestamp": timestamp,
         "X-OpenWebUI-Signature": hmac.new(SIGNING_SECRET.encode(), message, hashlib.sha256).hexdigest(),
         "X-AIHub-Mod-Compatibility": json.dumps(HOST_COMPATIBILITY),
     }
@@ -102,7 +105,7 @@ def client(monkeypatch: pytest.MonkeyPatch, storage: MagicMock, compatibility: d
             files["files/" + filename] = b"export default function Component() {}"
         bundle = OpenWebuiModBundles.zip(files)
         publication = OpenWebuiModPublication.from_zip(bundle)
-        OpenWebuiModEntity.install(package, publication, "initializer", len(bundle))
+        OpenWebuiModEntity.install(package, publication, "initializer", len(bundle), replace=True)
         storage.put_object(Key=f"sources/{package.revision}.zip", Body=content)
         storage.put_object(Key=f"publications/{publication.revision}.zip", Body=bundle)
     storage.put_object.reset_mock()
@@ -123,7 +126,9 @@ def client(monkeypatch: pytest.MonkeyPatch, storage: MagicMock, compatibility: d
         KeycloakAdminService,
         "find_user_by_email",
         AsyncMock(
-            side_effect=lambda email: SimpleNamespace(id=email.split("@")[0], name=email.split("@")[0], email=email)
+            side_effect=lambda email: SimpleNamespace(
+                id=email.split("@")[0], name=email.split("@")[0], email=email, enabled=True
+            )
         ),
     )
     monkeypatch.setattr(UserTenantRoleEntity, "get_roles_for_user_in_tenant", lambda user_id, tenant_id: [user_id])
@@ -184,7 +189,7 @@ def publish_mod(compatibility: dict, storage: MagicMock, *, version: str = "1", 
         )
         zipped.writestr("files/frontend/main.js.mjs", "export function activate() {}")
     publication = OpenWebuiModPublication.from_zip(compiled.getvalue())
-    OpenWebuiModEntity.install(package, publication, "sysadmin", len(compiled.getvalue()))
+    OpenWebuiModEntity.install(package, publication, "sysadmin", len(compiled.getvalue()), replace=True)
     storage.put_object(Key=f"sources/{package.revision}.zip", Body=source.getvalue())
     storage.put_object(Key=f"publications/{publication.revision}.zip", Body=compiled.getvalue())
     return {"revision": publication.revision, "source": source.getvalue(), "frontend": compiled.getvalue()}
@@ -348,7 +353,7 @@ def test_unverified_default_adapter_does_not_publish(
     compatibility: dict,
     storage: MagicMock,
 ) -> None:
-    response = client.post(BASE + "/configuration", headers=headers(), json={**compatibility, "openwebui": "0.12.5"})
+    response = client.post(BASE + "/configuration", headers=headers(), json={**compatibility, "openwebui": "0.0.0"})
     assert response.status_code == 409
     assert "installation" in response.json()["detail"]
     storage.put_object.assert_not_called()
@@ -561,3 +566,20 @@ def test_frontend_replacement_collision_does_not_block_backend_configuration(
     )
     configuration = resolve_configuration(client, compatibility)["configuration"]
     assert [mod["mod_id"] for mod in configuration["mods"]] == ["tools", "other"]
+
+
+@pytest.mark.parametrize("enabled, expected", [(None, 401), (False, 403)])
+def test_deleted_or_disabled_keycloak_user_cannot_load_mod_configuration_or_cached_assets(
+    client: TestClient,
+    compatibility: dict,
+    published: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    enabled: bool | None,
+    expected: int,
+) -> None:
+    user = None if enabled is None else SimpleNamespace(id="reader", enabled=enabled)
+    monkeypatch.setattr(KeycloakAdminService, "find_user_by_email", AsyncMock(return_value=user))
+    assert client.post(BASE + "/configuration", headers=headers(), json=compatibility).status_code == expected
+    for method, kind in [("GET", "source"), ("GET", "frontend"), ("HEAD", "frontend")]:
+        route = f"{BASE}/publications/{published['revision']}/{kind}"
+        assert client.request(method, route, headers=headers()).status_code == expected

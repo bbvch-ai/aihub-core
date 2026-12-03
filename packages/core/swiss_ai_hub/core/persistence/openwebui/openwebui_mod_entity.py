@@ -21,18 +21,31 @@ class OpenWebuiModEntity(Document):
 
     @classmethod
     def install(
-        cls, source: OpenWebuiModPackage, publication: OpenWebuiModPublication, installed_by: str, archive_bytes: int
+        cls,
+        source: OpenWebuiModPackage,
+        publication: OpenWebuiModPublication,
+        installed_by: str,
+        archive_bytes: int,
+        *,
+        replace: bool,
     ) -> Self:
+        now = datetime.now(UTC)
+        metadata = {
+            "source_revision": source.revision,
+            "publication": publication.revision,
+            "archive_bytes": archive_bytes,
+            "manifest_json": source.manifest.model_dump_json(),
+            "publication_manifest_json": publication.manifest.model_dump_json(),
+            # First inserts return this object, so match MongoDB's persisted millisecond precision.
+            "installed_at": now.replace(microsecond=now.microsecond // 1000 * 1000),
+            "installed_by": installed_by,
+        }
+        if not replace:
+            return cls(mod_id=source.manifest.id, **metadata).save(force_insert=True)
         return cls.objects(mod_id=source.manifest.id).modify(
             upsert=True,
             new=True,
-            set__source_revision=source.revision,
-            set__publication=publication.revision,
-            set__archive_bytes=archive_bytes,
-            set__manifest_json=source.manifest.model_dump_json(),
-            set__publication_manifest_json=publication.manifest.model_dump_json(),
-            set__installed_at=datetime.now(UTC),
-            set__installed_by=installed_by,
+            **{f"set__{name}": value for name, value in metadata.items()},
         )
 
     @classmethod

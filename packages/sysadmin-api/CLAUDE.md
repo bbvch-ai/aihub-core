@@ -28,6 +28,10 @@ Code that lives in this package (must require sysadmin role + be sysadmin-only):
 - Open WebUI mod installation (`OpenWebuiModController` — bounded ZIP inspection, compilation and replacement).
   Installation validates without executing uploaded code. The shared catalog holds one installed package per ID;
   tenant settings store enablement and values, independently of package installation. Runtime activation is separate.
+- Private Open WebUI worker delivery (`OpenWebuiModInternalController`) serves committed global settings and immutable
+  archives, and accepts expiring worker heartbeats. It authenticates the shared SCIM bearer token and is excluded from
+  public ingress and OpenAPI. Global desired and committed snapshots share one Mongo CAS record; saving startup changes
+  does not activate them until the explicit restart action commits a new startup epoch.
 
 Code that does NOT live here (lives in `packages/api`):
 
@@ -136,11 +140,14 @@ module-name collision footgun.
 
 ## Auth
 
-Same Keycloak realm + same `aihub-frontend` client as `packages/api`. Every endpoint must use
+Same Keycloak realm + same `aihub-frontend` client as `packages/api`. Every administrative endpoint must use
 `Security(self.sys_admin_user())` from the `Controller` base class — this is the realm-role gate that returns 403 for
 anyone without the `AIHubSysAdmin` Keycloak realm role. There is no per-tenant authorization on this plane — sysadmin
 short-circuit (see `docs/arc42/decisions/2026_04_15_sysadmin_implicit_admin_access.md`) grants `ACCESS_ADMIN` to
 sysadmins unconditionally.
+
+The private `/internal/openwebui-mods` service endpoints instead require the configured `OPENWEBUI_SCIM_TOKEN` using
+constant-time comparison. They never accept a user's realm role as a substitute for the service credential.
 
 ## Cross-package imports
 

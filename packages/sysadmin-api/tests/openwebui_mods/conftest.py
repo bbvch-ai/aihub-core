@@ -7,21 +7,24 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from zipfile import ZipFile
 
-import httpx
 import pytest
+from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 from mongoengine import connect, disconnect
 from swiss_ai_hub.core.auth import KeycloakAdminService
 from swiss_ai_hub.core.infrastructure import AIHubSettings, MongoSettings
 from swiss_ai_hub.core.infrastructure.openwebui import OpenWebuiModBundles, OpenWebuiModHost
 from swiss_ai_hub.core.persistence import TenantMetadataEntity
-from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModEntity
+from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModEntity, OpenWebuiModGlobalEntity
 
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_controller import OpenWebuiModController
-from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_global_service import OpenWebuiModGlobalService
+from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_internal_controller import (
+    OpenWebuiModInternalController,
+)
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_service import OpenWebuiModService
 from swiss_ai_hub.sysadmin_api.sysadmin_runner import SysadminApiRunner
 from tests.openwebui_mods.helpers import ModTestAuth
+from tests.openwebui_mods.mod_test_redis import ModTestRedis
 
 
 @pytest.fixture
@@ -33,7 +36,10 @@ def storage() -> MagicMock:
         objects[str(kwargs["Key"])] = bytes(kwargs["Body"])
 
     def get_object(**kwargs: Any) -> dict[str, BytesIO]:
-        return {"Body": BytesIO(objects[str(kwargs["Key"])])}
+        key = str(kwargs["Key"])
+        if key not in objects:
+            raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+        return {"Body": BytesIO(objects[key])}
 
     client.put_object.side_effect = put_object
     client.get_object.side_effect = get_object
@@ -52,6 +58,17 @@ def storage() -> MagicMock:
 
 
 @pytest.fixture
+def redis() -> ModTestRedis:
+    return ModTestRedis()
+
+
+@pytest.fixture
+def internal_headers(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    monkeypatch.setenv("OPENWEBUI_SCIM_TOKEN", "mod-test-service-token")
+    return {"Authorization": "Bearer mod-test-service-token"}
+
+
+@pytest.fixture
 def auth() -> ModTestAuth:
     return ModTestAuth()
 
@@ -64,10 +81,16 @@ def host() -> OpenWebuiModHost:
 
 @pytest.fixture
 def client(
-    storage: MagicMock, auth: ModTestAuth, host: OpenWebuiModHost, publication: bytes, monkeypatch: pytest.MonkeyPatch
+    storage: MagicMock,
+    redis: ModTestRedis,
+    auth: ModTestAuth,
+    host: OpenWebuiModHost,
+    publication: bytes,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Generator[TestClient]:
     connect(db=AIHubSettings().MONGO_MAIN_DB_NAME, host=MongoSettings().CONNECTION_STRING.get_secret_value())
     OpenWebuiModEntity.drop_collection()
+    OpenWebuiModGlobalEntity.drop_collection()
     monkeypatch.setattr(OpenWebuiModService, "get_host", AsyncMock(return_value=host))
     monkeypatch.setattr(OpenWebuiModService, "_compile", AsyncMock(return_value=publication))
     runner = SysadminApiRunner()
@@ -81,11 +104,14 @@ def client(
         .replace_configuration()
         .get_builtins()
         .install_builtin()
-        .global_configuration()
+        .global_configuration(),
+        OpenWebuiModInternalController(auth=auth).global_configuration().archives().workers(),
     )
     runner._api_app.state.s3_client = storage
+    runner._api_app.state.redis = redis
     yield TestClient(runner.create_app())
     OpenWebuiModEntity.drop_collection()
+    OpenWebuiModGlobalEntity.drop_collection()
     disconnect()
 
 
@@ -140,45 +166,6 @@ def bundled_packages(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         (package / "frontend.js").write_text("export function activate() {}")
     monkeypatch.setattr(OpenWebuiModBundles, "directory", staticmethod(lambda: directory))
     monkeypatch.setenv("OPENWEBUI_MODS_DEFAULTS", '["builtin-default"]')
-
-
-@pytest.fixture(autouse=True)
-def control(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
-    calls = []
-    state = {
-        "configuration": {"version": 0, "mods": []},
-        "active_version": 0,
-        "boot_id": "fixture-boot",
-        "expected_workers": 2,
-        "restart_required": False,
-        "workers": [],
-    }
-
-    def respond(request: httpx.Request) -> httpx.Response:
-        calls.append(request)
-        if request.url.path.endswith("/global"):
-            if request.method == "PUT":
-                configuration = json.loads(request.content)
-                if configuration["version"] != state["configuration"]["version"]:
-                    return httpx.Response(409, json={"detail": "Global mod settings changed"})
-                state["configuration"] = {**configuration, "version": configuration["version"] + 1}
-                state["restart_required"] = True
-            return httpx.Response(200, json=state)
-        if "/archives/" in request.url.path:
-            return httpx.Response(204)
-        return httpx.Response(202, json={"status": "restarting", "version": state["configuration"]["version"]})
-
-    monkeypatch.setattr(
-        OpenWebuiModGlobalService,
-        "_client",
-        staticmethod(
-            lambda: httpx.AsyncClient(
-                base_url="http://native/_aihub/mods/control/",
-                transport=httpx.MockTransport(respond),
-            )
-        ),
-    )
-    return calls
 
 
 @pytest.fixture

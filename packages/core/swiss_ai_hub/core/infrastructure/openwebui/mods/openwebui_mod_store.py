@@ -1,5 +1,4 @@
 import hashlib
-import logging
 from typing import ClassVar, Literal
 
 from botocore.exceptions import ClientError
@@ -25,6 +24,8 @@ class OpenWebuiModStore:
         compiled: bytes,
         installed_by: str,
         host: OpenWebuiModHost,
+        *,
+        replace: bool,
     ) -> OpenWebuiModEntity:
         package = await run_in_threadpool(OpenWebuiModPackage.from_zip, source)
         publication = await run_in_threadpool(OpenWebuiModPublication.from_zip, compiled)
@@ -33,42 +34,15 @@ class OpenWebuiModStore:
         )
         await run_in_threadpool(self._write_archive, package.revision, source, "sources")
         await run_in_threadpool(self._write_archive, publication.revision, compiled, "publications")
-        return await run_in_threadpool(OpenWebuiModEntity.install, package, publication, installed_by, len(compiled))
+        return await run_in_threadpool(
+            OpenWebuiModEntity.install, package, publication, installed_by, len(compiled), replace=replace
+        )
 
     async def read_archive(self, revision: str) -> bytes:
         return await run_in_threadpool(self._read_archive, revision, "sources")
 
     async def read_publication(self, revision: str) -> bytes:
         return await run_in_threadpool(self._read_archive, revision, "publications")
-
-    async def prune(self) -> None:
-        try:
-            await run_in_threadpool(self._prune)
-        except Exception:
-            # The installed record is authoritative; failed cleanup must not turn a successful install into an error.
-            logging.getLogger(__name__).exception(
-                "Could not clean obsolete mod archives; retrying on the next installation"
-            )
-
-    def _prune(self) -> None:
-        keep = {
-            key
-            for mod in OpenWebuiModEntity.installed()
-            for key in (
-                f"sources/{mod.source_revision}.zip",
-                f"publications/{mod.publication}.zip",
-            )
-        }
-        for page in self.client.get_paginator("list_objects_v2").paginate(Bucket=self.BUCKET):
-            obsolete = [
-                {"Key": obj["Key"]}
-                for obj in page.get("Contents", [])
-                if obj["Key"].startswith(("sources/", "publications/")) and obj["Key"] not in keep
-            ]
-            if obsolete:
-                result = self.client.delete_objects(Bucket=self.BUCKET, Delete={"Objects": obsolete, "Quiet": True})
-                if result.get("Errors"):
-                    raise RuntimeError("Object storage could not delete obsolete mod archives")
 
     def _write_archive(self, revision: str, content: bytes, prefix: Literal["sources", "publications"]) -> None:
         if not S3BucketProvisioner.bucket_exists(self.client, self.BUCKET):

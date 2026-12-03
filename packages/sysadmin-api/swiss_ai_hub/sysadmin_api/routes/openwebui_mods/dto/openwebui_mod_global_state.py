@@ -6,8 +6,7 @@ from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.dto.openwebui_mod_worker_st
 
 class OpenWebuiModGlobalState(BaseModel):
     configuration: OpenWebuiModConfiguration
-    active_version: int
-    boot_id: str
-    expected_workers: int
+    committed_version: int
+    startup_epoch: int
     restart_required: bool
     workers: list[OpenWebuiModWorkerState]

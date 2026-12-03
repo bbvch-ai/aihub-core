@@ -1,9 +1,10 @@
-from pydantic import BaseModel
+from uuid import UUID
+
+from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.dto.openwebui_mod_worker_heartbeat import (
+    OpenWebuiModWorkerHeartbeat,
+)
 
 
-class OpenWebuiModWorkerState(BaseModel):
-    pid: int
-    version: int
-    error: str | None
-    ready: bool
+class OpenWebuiModWorkerState(OpenWebuiModWorkerHeartbeat):
+    worker_id: UUID
     updated_at: float

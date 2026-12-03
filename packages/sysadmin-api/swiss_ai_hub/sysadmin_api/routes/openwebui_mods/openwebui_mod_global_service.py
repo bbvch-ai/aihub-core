@@ -1,135 +1,176 @@
-from typing import Any
+import hashlib
+import json
 
-import httpx
 from fastapi import HTTPException
 from mypy_boto3_s3 import S3Client
+from redis.asyncio import Redis
 from starlette.concurrency import run_in_threadpool
 from swiss_ai_hub.core.infrastructure.openwebui import (
     OpenWebuiModActivation,
     OpenWebuiModConfiguration,
-    OpenWebuiModHost,
-    OpenWebuiModManifest,
-    OpenWebuiModPublicationManifest,
+    OpenWebuiModPackage,
+    OpenWebuiModPublication,
     OpenWebuiModResolvedConfiguration,
     OpenWebuiModSelection,
     OpenWebuiModStore,
-    OpenWebuiSettings,
 )
-from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModEntity
+from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModEntity, OpenWebuiModGlobalEntity
 
+from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.dto.openwebui_mod_commit_result import OpenWebuiModCommitResult
+from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.dto.openwebui_mod_committed_state import (
+    OpenWebuiModCommittedState,
+)
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.dto.openwebui_mod_global_state import OpenWebuiModGlobalState
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_service import OpenWebuiModService
+from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_workers import OpenWebuiModWorkers
 
 
 class OpenWebuiModGlobalService:
     @staticmethod
-    def _client() -> httpx.AsyncClient:
-        settings = OpenWebuiSettings()
-        return httpx.AsyncClient(
-            base_url=settings.BASE_URL.rstrip("/") + "/_aihub/mods/control/",
-            timeout=60,
-            headers={"Authorization": f"Bearer {settings.SCIM_TOKEN.get_secret_value()}"},
+    def _plain(configuration: OpenWebuiModResolvedConfiguration) -> OpenWebuiModConfiguration:
+        return OpenWebuiModConfiguration(
+            version=configuration.version,
+            mods=[
+                OpenWebuiModSelection(**mod.model_dump(exclude={"publication", "has_backend"}))
+                for mod in configuration.mods
+            ],
         )
 
-    @staticmethod
-    async def _request(http: httpx.AsyncClient, method: str, path: str, content: bytes | None = None) -> httpx.Response:
-        try:
-            response = await http.request(method, path, content=content)
-        except httpx.RequestError as error:
-            raise HTTPException(503, "Open WebUI mod management is unavailable; reload after it recovers.") from error
-        if response.is_error:
-            detail = (
-                response.json().get("detail")
-                if response.headers.get("content-type", "").startswith("application/json")
-                else None
-            )
-            raise HTTPException(response.status_code, detail or "Open WebUI refused the management operation.")
-        return response
-
-    @staticmethod
-    def _state(response: httpx.Response) -> OpenWebuiModGlobalState:
-        data = response.json()
-        for mod in data["configuration"]["mods"]:
-            mod.pop("publication")
-            mod.pop("has_backend")
-        return OpenWebuiModGlobalState.model_validate(data)
+    @classmethod
+    async def _state(cls, stored: OpenWebuiModGlobalEntity, redis: Redis) -> OpenWebuiModGlobalState:
+        desired = OpenWebuiModResolvedConfiguration.model_validate_json(stored.desired_json)
+        committed = OpenWebuiModResolvedConfiguration.model_validate_json(stored.committed_json)
+        return OpenWebuiModGlobalState(
+            configuration=cls._plain(desired),
+            committed_version=committed.version,
+            startup_epoch=stored.startup_epoch,
+            restart_required=desired.version != committed.version,
+            workers=await OpenWebuiModWorkers.list(redis),
+        )
 
     @classmethod
-    async def get(cls) -> OpenWebuiModGlobalState:
-        async with cls._client() as http:
-            return cls._state(await cls._request(http, "GET", "global"))
+    async def get(cls, redis: Redis) -> OpenWebuiModGlobalState:
+        return await cls._state(await run_in_threadpool(OpenWebuiModGlobalEntity.current), redis)
+
+    @staticmethod
+    async def committed() -> OpenWebuiModCommittedState:
+        stored = await run_in_threadpool(OpenWebuiModGlobalEntity.current)
+        return OpenWebuiModCommittedState(
+            configuration=OpenWebuiModResolvedConfiguration.model_validate_json(stored.committed_json),
+            startup_epoch=stored.startup_epoch,
+        )
 
     @classmethod
-    async def replace(cls, configuration: OpenWebuiModConfiguration, storage: S3Client) -> OpenWebuiModGlobalState:
-        async with cls._client() as http:
-            prepared = await cls._prepare(configuration, storage, http)
-            response = await cls._request(http, "PUT", "global", prepared.model_dump_json().encode())
-            return cls._state(response)
+    async def replace(
+        cls, configuration: OpenWebuiModConfiguration, storage: S3Client, redis: Redis
+    ) -> OpenWebuiModGlobalState:
+        stored = await run_in_threadpool(OpenWebuiModGlobalEntity.current)
+        desired = OpenWebuiModResolvedConfiguration.model_validate_json(stored.desired_json)
+        if configuration.version != desired.version:
+            raise HTTPException(409, "Global mod settings changed; reload before saving.")
+        prepared, signature = await cls._prepare(configuration, stored, storage)
+        return await cls._save(stored, prepared, signature, redis)
 
     @classmethod
     async def _prepare(
         cls,
         configuration: OpenWebuiModConfiguration,
+        stored: OpenWebuiModGlobalEntity,
         storage: S3Client,
-        http: httpx.AsyncClient,
-    ) -> OpenWebuiModResolvedConfiguration:
-        host = await OpenWebuiModService.get_host()
-        return OpenWebuiModResolvedConfiguration(
-            version=configuration.version,
-            mods=[await cls._stage(mod, host, storage, http) for mod in configuration.mods],
-        )
+        refresh: set[str] | None = None,
+    ) -> tuple[OpenWebuiModResolvedConfiguration, str]:
+        snapshots = [
+            OpenWebuiModResolvedConfiguration.model_validate_json(value)
+            for value in (stored.committed_json, stored.desired_json)
+        ]
+        pinned = {mod.mod_id: mod for snapshot in snapshots for mod in snapshot.mods}
+        validated = {(mod.mod_id, mod.publication) for snapshot in snapshots for mod in snapshot.mods if mod.enabled}
+        store, host, mods, startup = OpenWebuiModStore(storage), None, [], []
+        for selection in configuration.mods:
+            previous = pinned.get(selection.mod_id) if not refresh or selection.mod_id not in refresh else None
+            if previous is not None and not selection.enabled:
+                mods.append(previous.model_copy(update=selection.model_dump()))
+                continue
+            revision = await cls._publication(selection.mod_id, previous)
+            activation, source, publication = await cls._load(selection, revision, store)
+            if selection.enabled and (selection.mod_id, revision) not in validated:
+                host = host or await OpenWebuiModService.get_host()
+                try:
+                    await run_in_threadpool(
+                        publication.validate_for_host, source, host.compatibility, host.components, host.callables
+                    )
+                except ValueError as error:
+                    raise HTTPException(
+                        409, f"Reinstall '{selection.mod_id}' for this Open WebUI host: {error}"
+                    ) from error
+            mods.append(activation)
+            if selection.enabled and source.manifest.global_only:
+                startup.append({**activation.model_dump(), "source_revision": source.revision})
+        signature = hashlib.sha256(json.dumps(startup, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        return OpenWebuiModResolvedConfiguration(version=configuration.version, mods=mods), signature
 
-    @classmethod
-    async def _stage(
-        cls,
-        mod: OpenWebuiModSelection,
-        host: OpenWebuiModHost,
-        storage: S3Client,
-        http: httpx.AsyncClient,
-    ) -> OpenWebuiModActivation:
-        installed = await run_in_threadpool(OpenWebuiModEntity.find_mod, mod.mod_id)
+    @staticmethod
+    async def _publication(mod_id: str, previous: OpenWebuiModActivation | None) -> str:
+        if previous is not None:
+            return previous.publication
+        installed = await run_in_threadpool(OpenWebuiModEntity.find_mod, mod_id)
         if installed is None:
-            raise HTTPException(422, f"Unknown mod '{mod.mod_id}'.")
-        publication = OpenWebuiModPublicationManifest.model_validate_json(installed.publication_manifest_json)
-        if mod.enabled and (
-            publication.compatibility != host.compatibility
-            or any(
-                host.callables.get(target) != fingerprint for target, fingerprint in publication.backend_targets.items()
-            )
-        ):
-            raise HTTPException(409, f"Reinstall '{mod.mod_id}' for this Open WebUI host.")
-        store = OpenWebuiModStore(storage)
-        for kind, revision, content in [
-            ("sources", installed.source_revision, await store.read_archive(installed.source_revision)),
-            ("publications", installed.publication, await store.read_publication(installed.publication)),
-        ]:
-            await cls._request(http, "PUT", f"archives/{kind}/{revision}", content)
-        manifest = OpenWebuiModManifest.model_validate_json(installed.manifest_json)
-        return OpenWebuiModActivation(
-            **mod.model_dump(),
-            publication=installed.publication,
-            has_backend=manifest.backend is not None,
+            raise HTTPException(422, f"Unknown mod '{mod_id}'.")
+        return installed.publication
+
+    @staticmethod
+    async def _load(
+        selection: OpenWebuiModSelection, revision: str, store: OpenWebuiModStore
+    ) -> tuple[OpenWebuiModActivation, OpenWebuiModPackage, OpenWebuiModPublication]:
+        publication = await run_in_threadpool(OpenWebuiModPublication.from_zip, await store.read_publication(revision))
+        source = await run_in_threadpool(
+            OpenWebuiModPackage.from_zip, await store.read_archive(publication.manifest.source_revision)
         )
+        if source.manifest.id != selection.mod_id:
+            raise HTTPException(409, "Stored global mod publication belongs to a different mod.")
+        if selection.enabled and not source.manifest.supports_global:
+            raise HTTPException(422, f"Mod '{selection.mod_id}' has no global backend handlers or startup hook.")
+        activation = OpenWebuiModActivation(
+            **selection.model_dump(), publication=revision, has_backend=source.manifest.backend is not None
+        )
+        return activation, source, publication
 
     @classmethod
-    async def reconcile(cls, storage: S3Client, *, mod_id: str | None = None) -> OpenWebuiModGlobalState:
-        async with cls._client() as http:
-            response = await cls._request(http, "GET", "global")
-            current = OpenWebuiModResolvedConfiguration.model_validate(response.json()["configuration"])
-            state = cls._state(response)
-            if not any(mod_id is None or mod.mod_id == mod_id for mod in state.configuration.mods):
-                return state
-            host = await OpenWebuiModService.get_host()
-            prepared = current.model_copy(deep=True)
-            for index, mod in enumerate(state.configuration.mods):
-                if mod_id is None or mod.mod_id == mod_id:
-                    prepared.mods[index] = await cls._stage(mod, host, storage, http)
-            if prepared != current:
-                response = await cls._request(http, "PUT", "global", prepared.model_dump_json().encode())
-                return cls._state(response)
-            return state
+    async def _save(
+        cls,
+        stored: OpenWebuiModGlobalEntity,
+        prepared: OpenWebuiModResolvedConfiguration,
+        signature: str,
+        redis: Redis,
+    ) -> OpenWebuiModGlobalState:
+        updated = prepared.model_copy(update={"version": prepared.version + 1})
+        saved = await run_in_threadpool(OpenWebuiModGlobalEntity.replace, stored, updated.model_dump_json(), signature)
+        if saved is None:
+            raise HTTPException(409, "Global mod settings or activation changed; reload before saving.")
+        return await cls._state(saved, redis)
 
     @classmethod
-    async def restart(cls, version: int) -> dict[str, Any]:
-        async with cls._client() as http:
-            return (await cls._request(http, "POST", f"restart?version={version}")).json()
+    async def reconcile(cls, storage: S3Client, redis: Redis, *, mod_id: str | None = None) -> OpenWebuiModGlobalState:
+        stored = await run_in_threadpool(OpenWebuiModGlobalEntity.current)
+        desired = OpenWebuiModResolvedConfiguration.model_validate_json(stored.desired_json)
+        refresh = {mod.mod_id for mod in desired.mods if mod_id is None or mod.mod_id == mod_id}
+        if not refresh:
+            return await cls._state(stored, redis)
+        prepared, signature = await cls._prepare(cls._plain(desired), stored, storage, refresh)
+        if prepared == desired:
+            return await cls._state(stored, redis)
+        return await cls._save(stored, prepared, signature, redis)
+
+    @staticmethod
+    async def restart(version: int) -> OpenWebuiModCommitResult:
+        stored = await run_in_threadpool(OpenWebuiModGlobalEntity.current)
+        desired = OpenWebuiModResolvedConfiguration.model_validate_json(stored.desired_json)
+        if desired.version != version:
+            raise HTTPException(409, "Global mod settings changed; reload before restarting.")
+        if stored.desired_json != stored.committed_json:
+            activated = await run_in_threadpool(OpenWebuiModGlobalEntity.activate, stored)
+            stored = activated or await run_in_threadpool(OpenWebuiModGlobalEntity.current)
+            committed = OpenWebuiModResolvedConfiguration.model_validate_json(stored.committed_json)
+            if committed.version != version or stored.desired_json != stored.committed_json:
+                raise HTTPException(409, "Global mod settings changed; reload before restarting.")
+        return OpenWebuiModCommitResult(version=version, startup_epoch=stored.startup_epoch)

@@ -1,7 +1,10 @@
 import json
+from typing import Literal
 
 import httpx
+from botocore.exceptions import ClientError
 from fastapi import HTTPException
+from mongoengine import NotUniqueError
 from mypy_boto3_s3 import S3Client
 from starlette.concurrency import run_in_threadpool
 from swiss_ai_hub.core.infrastructure.openwebui import (
@@ -20,6 +23,16 @@ from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.dto.openwebui_mod_upload_pr
 
 
 class OpenWebuiModService:
+    @staticmethod
+    async def read_archive(client: S3Client, kind: Literal["sources", "publications"], revision: str) -> bytes:
+        store = OpenWebuiModStore(client)
+        try:
+            return await (store.read_archive(revision) if kind == "sources" else store.read_publication(revision))
+        except ClientError as error:
+            if error.response["Error"]["Code"] in {"NoSuchKey", "NoSuchBucket", "404"}:
+                raise HTTPException(404, "Mod archive not found.") from error
+            raise
+
     @staticmethod
     async def catalog(offset: int, limit: int) -> list[OpenWebuiModCatalogEntry]:
         builtins = OpenWebuiModBundles.packages()
@@ -65,7 +78,7 @@ class OpenWebuiModService:
         if not replace and await run_in_threadpool(OpenWebuiModEntity.find_mod, package.manifest.id) is not None:
             raise HTTPException(409, "A mod with this ID is already installed. Confirm replacement before updating it.")
         host = await cls.get_host()
-        return await cls._install(content, installed_by, client, host, builtin=False)
+        return await cls._install(content, installed_by, client, host, builtin=False, replace=replace)
 
     @classmethod
     async def install_builtin(cls, mod_id: str, client: S3Client) -> OpenWebuiModCatalogEntry:
@@ -80,10 +93,9 @@ class OpenWebuiModService:
             and OpenWebuiModPublicationManifest.model_validate_json(installed.publication_manifest_json).compatibility
             == host.compatibility
         ):
-            await OpenWebuiModStore(client).prune()
             return OpenWebuiModCatalogEntry.from_entity(installed, builtin=True)
         content = OpenWebuiModBundles.zip(package.files)
-        return await cls._install(content, "aihub-bundled", client, host, builtin=True)
+        return await cls._install(content, "aihub-bundled", client, host, builtin=True, replace=True)
 
     @classmethod
     async def _install(
@@ -94,15 +106,18 @@ class OpenWebuiModService:
         host: OpenWebuiModHost,
         *,
         builtin: bool,
+        replace: bool,
     ) -> OpenWebuiModCatalogEntry:
         compiled = await cls._compile(content)
         store = OpenWebuiModStore(client)
         try:
-            installed = await store.install(content, compiled, installed_by, host)
+            installed = await store.install(content, compiled, installed_by, host, replace=replace)
+        except NotUniqueError as error:
+            raise HTTPException(
+                409, "A mod with this ID is already installed. Confirm replacement before updating it."
+            ) from error
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
-        finally:
-            await store.prune()
         return OpenWebuiModCatalogEntry.from_entity(installed, builtin=builtin)
 
     @staticmethod

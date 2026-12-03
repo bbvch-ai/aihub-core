@@ -3,8 +3,9 @@ from typing import Annotated, Self
 
 from fastapi import Depends, HTTPException, Query, Request, Security
 from mypy_boto3_s3 import S3Client
+from redis.asyncio import Redis
 from swiss_ai_hub.core.auth import AuthHandler, UserIdentity
-from swiss_ai_hub.core.infrastructure import use_s3
+from swiss_ai_hub.core.infrastructure import use_redis, use_s3
 from swiss_ai_hub.core.infrastructure.openwebui import (
     OpenWebuiModBundles,
     OpenWebuiModConfiguration,
@@ -15,6 +16,7 @@ from swiss_ai_hub.core.routes import Controller
 
 from swiss_ai_hub.sysadmin_api.i18n import SysadminApiLocaleString
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.dto.openwebui_mod_catalog_entry import OpenWebuiModCatalogEntry
+from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.dto.openwebui_mod_commit_result import OpenWebuiModCommitResult
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.dto.openwebui_mod_global_state import OpenWebuiModGlobalState
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.dto.openwebui_mod_upload_preview import OpenWebuiModUploadPreview
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_configuration_service import (
@@ -86,26 +88,30 @@ class OpenWebuiModController(Controller):
 
     def global_configuration(self, route: str = "/global") -> Self:
         @self.router.get(route, tags=self.tags)
-        async def get_openwebui_global_mods() -> OpenWebuiModGlobalState:
-            return await OpenWebuiModGlobalService.get()
+        async def get_openwebui_global_mods(
+            redis: Annotated[Redis, Depends(use_redis)],
+        ) -> OpenWebuiModGlobalState:
+            return await OpenWebuiModGlobalService.get(redis)
 
         @self.router.put(route, tags=self.tags)
         async def replace_openwebui_global_mods(
             configuration: OpenWebuiModConfiguration,
             client: Annotated[S3Client, Depends(use_s3)],
+            redis: Annotated[Redis, Depends(use_redis)],
         ) -> OpenWebuiModGlobalState:
-            return await OpenWebuiModGlobalService.replace(configuration, client)
+            return await OpenWebuiModGlobalService.replace(configuration, client, redis)
 
         @self.router.post(route + "/reconcile", tags=self.tags)
         async def reconcile_openwebui_global_mods(
             client: Annotated[S3Client, Depends(use_s3)],
+            redis: Annotated[Redis, Depends(use_redis)],
         ) -> OpenWebuiModGlobalState:
-            return await OpenWebuiModGlobalService.reconcile(client)
+            return await OpenWebuiModGlobalService.reconcile(client, redis)
 
         @self.router.post(route + "/restart", tags=self.tags, status_code=202)
         async def restart_openwebui_for_mods(
             version: Annotated[int, Query(ge=0)],
-        ) -> dict[str, str | int]:
+        ) -> OpenWebuiModCommitResult:
             return await OpenWebuiModGlobalService.restart(version)
 
         return self
@@ -134,17 +140,18 @@ class OpenWebuiModController(Controller):
             request: Request,
             user: Annotated[UserIdentity, self._sys_admin_dependency],
             client: Annotated[S3Client, Depends(use_s3)],
+            redis: Annotated[Redis, Depends(use_redis)],
             replace: bool = False,
         ) -> OpenWebuiModCatalogEntry:
             installed = await OpenWebuiModService.install(
                 await self._read_upload(request), user.id, client, replace=replace
             )
             try:
-                await OpenWebuiModGlobalService.reconcile(client, mod_id=installed.manifest.id)
+                await OpenWebuiModGlobalService.reconcile(client, redis, mod_id=installed.manifest.id)
             except Exception:
                 logging.getLogger(__name__).exception("Installed mod could not be reconciled with global activation")
                 installed.warnings.append(
-                    "Installed, but global activation could not be updated. Save Global Open WebUI settings to retry."
+                    "Installed, but global activation could not be updated. Try installing it again after recovery."
                 )
             return installed
 
