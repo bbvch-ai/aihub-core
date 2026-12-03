@@ -1,3 +1,4 @@
+import json
 from typing import Annotated, Any, ClassVar, Self
 
 from swiss_ai_hub.core.secrets.secret_path_transformer import SecretPathTransformer
@@ -11,7 +12,8 @@ class SecretRedactor:
 
     Secrets are matched by value, since they surface in free text too (an error message, a step argument rendered
     with ``str``). A value shorter than ``MIN_SUBSTRING_LENGTH`` is only replaced where it is the whole string: as a
-    substring, a short password like ``admin`` would blank out unrelated words.
+    substring, a short password like ``admin`` would blank out unrelated words. Each secret is also matched as
+    ``repr`` and JSON write it: a backslash or quote in it is escaped there, so the plain value no longer matches.
     """
 
     MIN_SUBSTRING_LENGTH: ClassVar[int] = 8
@@ -19,10 +21,27 @@ class SecretRedactor:
 
     def __init__(self, secrets: Annotated[set[str], "Plaintext secret values to keep out of the output"]) -> None:
         values = {secret for secret in secrets if secret}
-        self._whole_values = frozenset(values)
+        self._whole_values = frozenset(form for secret in values for form in self._rendered_forms(secret))
         self._substrings = sorted(
-            (secret for secret in values if len(secret) >= self.MIN_SUBSTRING_LENGTH), key=len, reverse=True
+            {
+                form
+                for secret in values
+                if len(secret) >= self.MIN_SUBSTRING_LENGTH
+                for form in self._rendered_forms(secret)
+            },
+            key=len,
+            reverse=True,
         )
+
+    @staticmethod
+    def _rendered_forms(secret: str) -> set[str]:
+        """The secret itself and its escaped forms inside a quoted ``repr`` or a JSON string."""
+        return {
+            secret,
+            repr(secret)[1:-1],
+            json.dumps(secret)[1:-1],
+            json.dumps(secret, ensure_ascii=False)[1:-1],
+        }
 
     @classmethod
     def none(cls) -> Self:
