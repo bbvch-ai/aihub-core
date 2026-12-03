@@ -790,6 +790,7 @@ dashboard:
   users: AI-Hub Benutzer
   unknown_agent: Unbekannter Agent
   add_widget: Widget hinzufügen
+  remove_widget: Widget entfernen
   select_data_type: Datentyp auswählen
   select_agent: Einen Agenten auswählen (Optional)
   create: Erstellen
