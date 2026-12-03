@@ -52,8 +52,9 @@ class AccessMatrixResource(BaseModel):
     rule: Annotated[
         str | None,
         Field(
-            description="The user-form permission this row checks. Null for a header row (no rule exists at that "
-            "level) or for a resource whose identifier cannot be named in a rule."
+            description="The permission this row checks, in user form, except on a knowledge database, which "
+            "checks its admin rule because managing is all a rule grants on a whole database. Null for a header row "
+            "(no rule exists at that level) or for a resource whose identifier cannot be named in a rule."
         ),
     ] = None
     visibility_rule: Annotated[

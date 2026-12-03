@@ -121,9 +121,9 @@ tenant_admin:
         aucun tenant ne peut donc y avoir accès.
       no_class_rule: L'accès est accordé par processus, pas par type de processus.
         La création de processus est la ligne « Créer des instances » de cette section.
-      database_rule: Cette ligne vérifie la règle de toute la base de données. Un
-        tenant qui n'a que certains de ses dossiers n'affiche aucun accès ici ; voir
-        les lignes des dossiers.
+      database_rule: Cette ligne n'affiche que « Gérer », le seul droit sur toute une
+        base de données (règle admin). La lecture est accordée par dossier ; voir les
+        lignes des dossiers.
     no_matching_rows: Aucune ligne ne correspond aux filtres.
     unavailable:
       model: La passerelle de modèles n'a pas pu être atteinte, les modèles manquent

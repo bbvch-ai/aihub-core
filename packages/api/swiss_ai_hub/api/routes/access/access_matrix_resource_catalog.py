@@ -196,7 +196,8 @@ class AccessMatrixResourceCatalog:
     ) -> AccessMatrixResource:
         """An agent class is admin where its profiles may be created (the concrete class rule) and user where it
         is listed (any rule beneath it). A process class has no rule of its own, so its row is a header. A
-        database row checks the concrete database rule only."""
+        database row checks the database's admin rule only, because "Manage" is the one thing the grant view grants
+        on a whole database: the bare user rule opens no folder, and reading is granted per folder."""
         match family:
             case "agent":
                 rule = f"{AccessChecker.USER_PREFIX}agent.{node.value}"
@@ -205,7 +206,7 @@ class AccessMatrixResourceCatalog:
                 rule = None
                 visibility_rule = None
             case "knowledge":
-                rule = AccessChecker.knowledge_database_user_rule(node.value)
+                rule = AccessChecker.knowledge_database_admin_rule(node.value)
                 visibility_rule = None
             case _:
                 raise ValueError(f"No access-matrix rule for resource family {family!r}")

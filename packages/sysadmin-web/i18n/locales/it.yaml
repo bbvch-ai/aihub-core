@@ -120,9 +120,9 @@ tenant_admin:
         quindi a nessun tenant può esserne concesso l'accesso.
       no_class_rule: L'accesso è concesso per processo, non per tipo di processo.
         La creazione di processi è la riga «Crea istanze» di questa sezione.
-      database_rule: Questa riga verifica la regola per l'intero database. Un tenant
-        che ha solo alcune delle sue cartelle non mostra alcun accesso qui; vedi le
-        righe delle cartelle.
+      database_rule: Questa riga mostra solo «Gestisci», l'unico diritto su un intero
+        database (regola admin). La lettura è concessa per cartella; vedi le righe delle
+        cartelle.
     no_matching_rows: Nessuna riga corrisponde ai filtri.
     unavailable:
       model: Il gateway dei modelli non era raggiungibile, quindi i modelli mancano

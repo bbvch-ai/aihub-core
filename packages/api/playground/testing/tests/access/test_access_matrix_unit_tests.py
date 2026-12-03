@@ -260,6 +260,44 @@ async def test_a_whole_database_grant_is_admin_on_database_and_namespaces():
 
 
 @pytest.mark.asyncio
+async def test_the_database_row_checks_only_the_admin_rule_like_the_grant_views_manage():
+    rows = await _rows(["aihub.admin.knowledge.corp", "aihub.admin.service.knowledge"])
+
+    database = rows["knowledge:corp"]
+    assert database.rule == "aihub.admin.knowledge.corp" and database.user_capability is None
+    assert _level(rows, "knowledge:corp") is AccessMatrixLevel.ADMIN
+    assert _level(rows, "knowledge:corp:hr") is AccessMatrixLevel.NONE
+
+
+@pytest.mark.asyncio
+async def test_the_bare_database_user_rule_opens_nothing_so_the_database_row_stays_none():
+    rows = await _rows(["aihub.user.knowledge.corp", "aihub.user.service.knowledge"])
+
+    cell = rows["knowledge:corp"].cells["t"]
+    assert cell.level is AccessMatrixLevel.NONE and cell.rule_level is AccessMatrixLevel.NONE
+    assert _level(rows, "knowledge:corp:hr") is AccessMatrixLevel.NONE
+
+
+@pytest.mark.asyncio
+async def test_every_folder_for_reading_leaves_the_database_row_at_none():
+    rows = await _rows(["aihub.user.knowledge.corp.*", "aihub.user.service.knowledge"])
+
+    assert _level(rows, "knowledge:corp") is AccessMatrixLevel.NONE
+    assert _level(rows, "knowledge:corp:hr") is AccessMatrixLevel.USER
+    assert _level(rows, "knowledge:corp:finance") is AccessMatrixLevel.USER
+
+
+@pytest.mark.asyncio
+async def test_a_closed_knowledge_gate_blocks_managing_the_database():
+    rows = await _rows(["aihub.admin.knowledge.corp"])
+
+    cell = rows["knowledge:corp"].cells["t"]
+    assert cell.level is AccessMatrixLevel.NONE
+    assert cell.rule_level is AccessMatrixLevel.ADMIN
+    assert cell.closed_gates == ["knowledge"]
+
+
+@pytest.mark.asyncio
 async def test_closed_gates_empty_the_cell_and_are_named():
     rows = await _rows(["aihub.admin.agent.>"])
 

@@ -115,8 +115,8 @@ tenant_admin:
         tenant can be granted access to it.
       no_class_rule: Access is granted per process, not per process type. Creating
         processes is this section's "Create instances" row.
-      database_rule: This row checks the rule for the whole database. A tenant holding
-        only some of its folders shows none here; see the folder rows.
+      database_rule: This row shows only Manage, the one right on a whole database
+        (admin rule). Reading is granted per folder; see the folder rows.
     no_matching_rows: No rows match the filters.
     unavailable:
       model: The model gateway could not be reached, so models are missing from the
