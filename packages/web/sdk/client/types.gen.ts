@@ -4414,6 +4414,7 @@ export type ContextualizedAgentEvent = {
     | MemoryStorageRequestedEvent
     | SearchKnowledgeEvent
     | FetchWebPagesEvent
+    | SearchWebEvent
     | ExtractRecordsEvent
     | ReadAttachedFilesEvent
     | AttachedFilesReadEvent
@@ -4431,6 +4432,7 @@ export type ContextualizedAgentEvent = {
     | AttachedFileEvent
     | KnowledgeSearchedEvent
     | WebPagesFetchedEvent
+    | WebSearchedEvent
     | RecordsExtractedEvent
     | ToolResultEvent
     | ToolLoopStatusEvent
@@ -5820,6 +5822,85 @@ export type DisplayStatistics = {
 };
 
 /**
+ * DocumentAttribute
+ *
+ * Attributes shared across document types; each value is also the metadata key the attribute is stored under.
+ *
+ * Shared rather than per type, so one filter such as "dated 2025" works across every type that carries a date.
+ * What an attribute means for one type is the type's business, see `DocumentTypeDefinition.meanings`.
+ */
+export const DocumentAttribute = {
+  DOCUMENT_DATE: "document_date",
+  DOCUMENT_REFERENCE_NUMBER: "document_reference_number",
+  DOCUMENT_ISSUER: "document_issuer",
+  DOCUMENT_ISSUER_TAX_ID: "document_issuer_tax_id",
+  DOCUMENT_RECIPIENT: "document_recipient",
+  DOCUMENT_PARTIES: "document_parties",
+  DOCUMENT_TOTAL_AMOUNT: "document_total_amount",
+  DOCUMENT_CURRENCY: "document_currency",
+  DOCUMENT_DUE_DATE: "document_due_date",
+  DOCUMENT_PERIOD: "document_period",
+  DOCUMENT_RELATED_REFERENCES: "document_related_references",
+  DOCUMENT_VALID_UNTIL: "document_valid_until",
+  DOCUMENT_NOTICE_PERIOD: "document_notice_period",
+  DOCUMENT_SERVICE_LEVELS: "document_service_levels",
+  DOCUMENT_PRODUCT: "document_product",
+  DOCUMENT_PARTICIPANTS: "document_participants",
+  DOCUMENT_JURISDICTION: "document_jurisdiction",
+} as const;
+
+/**
+ * DocumentAttribute
+ *
+ * Attributes shared across document types; each value is also the metadata key the attribute is stored under.
+ *
+ * Shared rather than per type, so one filter such as "dated 2025" works across every type that carries a date.
+ * What an attribute means for one type is the type's business, see `DocumentTypeDefinition.meanings`.
+ */
+export type DocumentAttribute =
+  (typeof DocumentAttribute)[keyof typeof DocumentAttribute];
+
+/**
+ * DocumentAttributeCondition
+ *
+ * One condition on an attribute ingestion's classification stored, matched by code against the stored value.
+ *
+ * Text matches when the value contains it, case ignored, since a request names "Hooli" where the document says
+ * "Hooli AG". Dates and amounts match a range, a stored date by the whole span it covers ("März 2025"), so a value
+ * that overlaps the range is kept. A condition is matched only after `readable()` brought it into one form.
+ */
+export type DocumentAttributeCondition = {
+  /**
+   * The attribute the condition is on.
+   */
+  attribute: DocumentAttribute;
+  /**
+   * Contains
+   *
+   * Text the value contains, case ignored, e.g. 'Hooli' for the issuer or the parties, 'CHF' for the currency; null for a date or an amount.
+   */
+  contains?: string | null;
+  /**
+   * At Least
+   *
+   * Lowest value of a date (YYYY-MM-DD) or an amount (a number); null when open or for text.
+   */
+  at_least?: string | null;
+  /**
+   * At Most
+   *
+   * Highest value of a date (YYYY-MM-DD) or an amount (a number); null when open or for text.
+   */
+  at_most?: string | null;
+  /**
+   * Currency
+   *
+   * The currency an amount is stated in, as its ISO code, e.g. 'CHF' for 'over CHF 10'000'; null when the request names none, and always for a date or text.
+   */
+  currency?: string | null;
+};
+
+/**
  * DocumentBlock
  *
  * A representation of a document to directly pass to the LLM.
@@ -5974,6 +6055,31 @@ export type DocumentIngestionState =
   (typeof DocumentIngestionState)[keyof typeof DocumentIngestionState];
 
 /**
+ * DocumentMetadataFilter
+ *
+ * The documents a request wants by the type and attributes ingestion classified them with (#2348).
+ *
+ * Matched by code against the stored values, never by a model, and never narrowing on doubt: a document that was not
+ * classified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is
+ * unknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its
+ * secondary types.
+ */
+export type DocumentMetadataFilter = {
+  /**
+   * Types
+   *
+   * The document is one of these types; empty when any type counts.
+   */
+  types?: Array<DocumentType>;
+  /**
+   * Conditions
+   *
+   * Every condition must hold for the document to match.
+   */
+  conditions?: Array<DocumentAttributeCondition>;
+};
+
+/**
  * DocumentParsingMetadata
  *
  * Metadata about the converted document.
@@ -6007,6 +6113,45 @@ export type DocumentParsingResponse = {
    */
   metadata?: DocumentParsingMetadata | null;
 };
+
+/**
+ * DocumentType
+ *
+ * The closed set of document types ingestion classifies into.
+ *
+ * Closed on purpose: a filter over a fixed vocabulary is reliable, an open one the model invents per document is not.
+ * `OTHER` is everything outside the set: adding a type raises `OTHER`'s version in `DocumentTypeCatalog`, so a
+ * backfill re-classifies only the documents marked `OTHER`.
+ */
+export const DocumentType = {
+  INVOICE: "invoice",
+  CREDIT_NOTE: "credit_note",
+  OFFER: "offer",
+  ORDER: "order",
+  DELIVERY_NOTE: "delivery_note",
+  RECEIPT: "receipt",
+  ACCOUNT_STATEMENT: "account_statement",
+  PAYMENT_REMINDER: "payment_reminder",
+  CONTRACT: "contract",
+  SERVICE_LEVEL_AGREEMENT: "service_level_agreement",
+  LETTER: "letter",
+  REPORT: "report",
+  DOCUMENTATION: "documentation",
+  POLICY: "policy",
+  EMAIL_THREAD: "email_thread",
+  OTHER: "other",
+} as const;
+
+/**
+ * DocumentType
+ *
+ * The closed set of document types ingestion classifies into.
+ *
+ * Closed on purpose: a filter over a fixed vocabulary is reliable, an open one the model invents per document is not.
+ * `OTHER` is everything outside the set: adding a type raises `OTHER`'s version in `DocumentTypeCatalog`, so a
+ * backfill re-classifies only the documents marked `OTHER`.
+ */
+export type DocumentType = (typeof DocumentType)[keyof typeof DocumentType];
 
 /**
  * DocumentUploadRequest
@@ -6603,6 +6748,12 @@ export type ExtractRecordsEvent = {
    * Which records to keep, e.g. 'only hardware'; never turned into a column.
    */
   instructions?: string | null;
+  /**
+   * Document Condition
+   *
+   * Which documents count, e.g. 'only contracts with Hooli'; judged on the start of each document, and a document that clearly fails it yields no rows and is not read further. Never a condition on single rows, and never the period, which is the selection's `path_date_range`.
+   */
+  document_condition?: string | null;
   /**
    * Row Terms
    *
@@ -8353,7 +8504,7 @@ export type HumanInTheLoopInputResponseEvent = {
  *
  * Clients with a dialog show the questions and answer with the JSON of the chosen answers; every other client shows
  * `question` as text, and the next chat message answers it, so the request works everywhere a chat request does. Up to
- * five questions: OpenWebUI's dialog steps through any number, only its own ask_user tool stops at three.
+ * six questions: OpenWebUI's dialog steps through any number, only its own ask_user tool stops at three.
  */
 export type HumanInTheLoopQuestionsRequestEvent = {
   /**
@@ -10660,9 +10811,15 @@ export type KnowledgeDatabaseSelector = {
  */
 export type KnowledgeDocumentCriteria = {
   /**
+   * Collection
+   *
+   * Only documents of this collection, named 'database/collection' as the scope lists it. A path starts inside its collection, so a collection is named here, never in path_glob.
+   */
+  collection?: string | null;
+  /**
    * Path Glob
    *
-   * Glob on the path relative to the collection, e.g. 'invoices/2025**'.
+   * Glob on the path relative to the collection, e.g. 'invoices**' or 'contracts*.pdf'.
    */
   path_glob?: string | null;
   /**
@@ -10674,7 +10831,7 @@ export type KnowledgeDocumentCriteria = {
   /**
    * Content Query
    *
-   * Only documents whose text contains this term, or matches it as a regex. Use terms that identify documents (a supplier, a number, a year, a contract party), never a word describing the records wanted, such as 'hardware': lines rarely contain it, so documents would be missed.
+   * Only documents whose text contains this term, or matches it as a regex. Use terms that identify documents (a supplier, a number, a contract party), never a word describing the records wanted, such as 'hardware': lines rarely contain it, so documents would be missed.
    */
   content_query?: string | null;
   /**
@@ -10698,7 +10855,9 @@ export type KnowledgeDocumentCriteria = {
  * criteria.
  *
  * Describing the set keeps a model's tool call short however many files match, and lets the caller apply its own glob
- * and limits when it resolves the set, so a model can only narrow what it was given.
+ * and limits when it resolves the set, so a model can only narrow what it was given. A selection has one period,
+ * applied after the entries to all they selected, because a request names its period once, and so is its metadata
+ * filter.
  */
 export type KnowledgeDocumentSelection = {
   /**
@@ -10707,6 +10866,14 @@ export type KnowledgeDocumentSelection = {
    * A document is selected when it meets every condition of at least one entry.
    */
   any_of: Array<KnowledgeDocumentCriteria>;
+  /**
+   * Leaves out the selected documents whose path dates them outside this period, such as a year folder, 2026-03 or 20260406 in a file name; a document whose path gives no clear date is kept.
+   */
+  path_date_range?: PathDateRange | null;
+  /**
+   * Leaves out the selected documents whose ingested type or attributes fail this filter, after the period; a document that was not classified, or whose value is empty, is kept.
+   */
+  metadata_filter?: DocumentMetadataFilter | null;
 };
 
 /**
@@ -15060,6 +15227,28 @@ export type Password = {
 };
 
 /**
+ * PathDateRange
+ *
+ * A period the wanted documents are dated in, matched by code against the dates their paths give them.
+ *
+ * Either bound may be open ("since March 2025"), never both. Bounds are inclusive days.
+ */
+export type PathDateRange = {
+  /**
+   * Start
+   *
+   * First day of the period; null when it has no start.
+   */
+  start?: Date | null;
+  /**
+   * End
+   *
+   * Last day of the period; null when it has no end.
+   */
+  end?: Date | null;
+};
+
+/**
  * ProcessClassDTO
  *
  * Encapsulates the data transfer object (DTO) for a process class.
@@ -16264,6 +16453,12 @@ export type RecordsExtractedEvent = {
    * Documents that could not be extracted.
    */
   failed_count?: number;
+  /**
+   * Skipped Count
+   *
+   * Documents left out because they clearly fail the document condition; never counted as failed.
+   */
+  skipped_count?: number;
   /**
    * Row Count
    *
@@ -17501,6 +17696,73 @@ export type SearchKnowledgeEvent = {
    * Cite Sources
    *
    * Whether the model is told to cite the documents by id, off where citations cannot resolve.
+   */
+  cite_sources?: boolean;
+  /**
+   * Tool Call Id
+   *
+   * The tool call this answers when the model chose the search in a tool loop; none otherwise.
+   */
+  tool_call_id?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * SearchWebEvent
+ *
+ * Asks the web search capability to search the web for the given queries and read the best hits.
+ *
+ * Built with `WebSearch.search(...)` or from the model's `search_web` tool call; answered with `WebSearchedEvent`.
+ * Displayed with its queries, so a chat client can show what is being searched for while the search runs.
+ */
+export type SearchWebEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Queries
+   *
+   * The search queries, each sent to the search engines.
+   */
+  queries?: Array<string>;
+  /**
+   * Searching
+   *
+   * Whether the profile searches the web, so a chat client shows no search progress while it does not. The step also checks the user's Web Search toggle and answers empty while it is off.
+   */
+  searching?: boolean;
+  /**
+   * Cite Sources
+   *
+   * Whether the model is told to cite the hits by id, off where citations cannot resolve.
    */
   cite_sources?: boolean;
   /**
@@ -19965,17 +20227,23 @@ export type TokenResponse = {
    */
   name: string;
   /**
+   * Created At
+   *
+   * When the token was created
+   */
+  created_at: Date;
+  /**
    * Expiry Date
    *
    * Expiry date
    */
   expiry_date: Date;
   /**
-   * Roles
+   * Last Used At
    *
-   * List of roles granted to the access token
+   * When the token last authenticated a request, to within five minutes; null if never
    */
-  roles: Array<string>;
+  last_used_at: Date | null;
 };
 
 /**
@@ -22047,6 +22315,130 @@ export type WebPagesFetchedEvent = {
    * Tool Call Id
    *
    * The tool call this answers when the model chose the fetch in a tool loop; none otherwise.
+   */
+  tool_call_id?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * WebSearchResult
+ *
+ * One hit a web search returned, as a chat client lists it under "searched N sites".
+ */
+export type WebSearchResult = {
+  /**
+   * Url
+   *
+   * The page the hit links to.
+   */
+  url: string;
+  /**
+   * Title
+   *
+   * The page's title as the search engine reported it.
+   */
+  title?: string;
+  /**
+   * Snippet
+   *
+   * The search engine's excerpt of the page.
+   */
+  snippet?: string;
+  /**
+   * Engine
+   *
+   * The search engine that ranked the hit highest.
+   */
+  engine?: string;
+  /**
+   * Read
+   *
+   * Whether the whole page was read, rather than only its snippet handed to the model.
+   */
+  read?: boolean;
+};
+
+/**
+ * WebSearchedEvent
+ *
+ * The answer to `SearchWebEvent`: the hits, and one context block with the pages read and the snippets of the rest.
+ *
+ * `results` is what a chat client lists as the sites searched; `grounding_nodes` are what the model is handed, one
+ * per hit, so a client lists exactly the sources the answer can cite. A semantic event, so the search shows in the
+ * trace as a retrieval of those hits, with the queries and the pages that could not be read beside them.
+ */
+export type WebSearchedEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Queries
+   *
+   * The queries that were searched.
+   */
+  queries?: Array<string>;
+  /**
+   * Results
+   *
+   * The hits, best first, without duplicates.
+   */
+  results?: Array<WebSearchResult>;
+  /**
+   * Block
+   *
+   * System messages carrying the pages read and the other hits' snippets.
+   */
+  block?: Array<ChatMessage>;
+  /**
+   * Grounding Nodes
+   *
+   * The hits the block holds, one per hit, for listing as sources.
+   */
+  grounding_nodes?: Array<IngestedNode>;
+  /**
+   * Failures
+   *
+   * Hits whose page could not be read, so only their snippet was used.
+   */
+  failures?: Array<WebFetchFailure>;
+  /**
+   * Unresponsive Engines
+   *
+   * Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.
+   */
+  unresponsive_engines?: Array<string>;
+  /**
+   * Tool Call Id
+   *
+   * The tool call this answers when the model chose the search in a tool loop; none otherwise.
    */
   tool_call_id?: string | null;
   /**
@@ -24420,6 +24812,7 @@ export type ContextualizedAgentEventWritable = {
     | MemoryStorageRequestedEventWritable
     | SearchKnowledgeEventWritable
     | FetchWebPagesEventWritable
+    | SearchWebEventWritable
     | ExtractRecordsEventWritable
     | ReadAttachedFilesEventWritable
     | AttachedFilesReadEventWritable
@@ -24437,6 +24830,7 @@ export type ContextualizedAgentEventWritable = {
     | AttachedFileEventWritable
     | KnowledgeSearchedEventWritable
     | WebPagesFetchedEventWritable
+    | WebSearchedEventWritable
     | RecordsExtractedEventWritable
     | ToolResultEventWritable
     | ToolLoopStatusEventWritable
@@ -25222,6 +25616,12 @@ export type ExtractRecordsEventWritable = {
    * Which records to keep, e.g. 'only hardware'; never turned into a column.
    */
   instructions?: string | null;
+  /**
+   * Document Condition
+   *
+   * Which documents count, e.g. 'only contracts with Hooli'; judged on the start of each document, and a document that clearly fails it yields no rows and is not read further. Never a condition on single rows, and never the period, which is the selection's `path_date_range`.
+   */
+  document_condition?: string | null;
   /**
    * Row Terms
    *
@@ -26322,7 +26722,7 @@ export type HumanInTheLoopInputResponseEventWritable = {
  *
  * Clients with a dialog show the questions and answer with the JSON of the chosen answers; every other client shows
  * `question` as text, and the next chat message answers it, so the request works everywhere a chat request does. Up to
- * five questions: OpenWebUI's dialog steps through any number, only its own ask_user tool stops at three.
+ * six questions: OpenWebUI's dialog steps through any number, only its own ask_user tool stops at three.
  */
 export type HumanInTheLoopQuestionsRequestEventWritable = {
   /**
@@ -31199,6 +31599,12 @@ export type RecordsExtractedEventWritable = {
    */
   failed_count?: number;
   /**
+   * Skipped Count
+   *
+   * Documents left out because they clearly fail the document condition; never counted as failed.
+   */
+  skipped_count?: number;
+  /**
    * Row Count
    *
    * Rows in the preview.
@@ -32091,6 +32497,60 @@ export type SearchKnowledgeEventWritable = {
    * Cite Sources
    *
    * Whether the model is told to cite the documents by id, off where citations cannot resolve.
+   */
+  cite_sources?: boolean;
+  /**
+   * Tool Call Id
+   *
+   * The tool call this answers when the model chose the search in a tool loop; none otherwise.
+   */
+  tool_call_id?: string | null;
+  [key: string]: unknown;
+};
+
+/**
+ * SearchWebEvent
+ *
+ * Asks the web search capability to search the web for the given queries and read the best hits.
+ *
+ * Built with `WebSearch.search(...)` or from the model's `search_web` tool call; answered with `WebSearchedEvent`.
+ * Displayed with its queries, so a chat client can show what is being searched for while the search runs.
+ */
+export type SearchWebEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Queries
+   *
+   * The search queries, each sent to the search engines.
+   */
+  queries?: Array<string>;
+  /**
+   * Searching
+   *
+   * Whether the profile searches the web, so a chat client shows no search progress while it does not. The step also checks the user's Web Search toggle and answers empty while it is off.
+   */
+  searching?: boolean;
+  /**
+   * Cite Sources
+   *
+   * Whether the model is told to cite the hits by id, off where citations cannot resolve.
    */
   cite_sources?: boolean;
   /**
@@ -34966,6 +35426,79 @@ export type WebPagesFetchedEventWritable = {
    * Tool Call Id
    *
    * The tool call this answers when the model chose the fetch in a tool loop; none otherwise.
+   */
+  tool_call_id?: string | null;
+  [key: string]: unknown;
+};
+
+/**
+ * WebSearchedEvent
+ *
+ * The answer to `SearchWebEvent`: the hits, and one context block with the pages read and the snippets of the rest.
+ *
+ * `results` is what a chat client lists as the sites searched; `grounding_nodes` are what the model is handed, one
+ * per hit, so a client lists exactly the sources the answer can cite. A semantic event, so the search shows in the
+ * trace as a retrieval of those hits, with the queries and the pages that could not be read beside them.
+ */
+export type WebSearchedEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Queries
+   *
+   * The queries that were searched.
+   */
+  queries?: Array<string>;
+  /**
+   * Results
+   *
+   * The hits, best first, without duplicates.
+   */
+  results?: Array<WebSearchResult>;
+  /**
+   * Block
+   *
+   * System messages carrying the pages read and the other hits' snippets.
+   */
+  block?: Array<ChatMessage>;
+  /**
+   * Grounding Nodes
+   *
+   * The hits the block holds, one per hit, for listing as sources.
+   */
+  grounding_nodes?: Array<IngestedNodeWritable>;
+  /**
+   * Failures
+   *
+   * Hits whose page could not be read, so only their snippet was used.
+   */
+  failures?: Array<WebFetchFailure>;
+  /**
+   * Unresponsive Engines
+   *
+   * Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.
+   */
+  unresponsive_engines?: Array<string>;
+  /**
+   * Tool Call Id
+   *
+   * The tool call this answers when the model chose the search in a tool loop; none otherwise.
    */
   tool_call_id?: string | null;
   [key: string]: unknown;

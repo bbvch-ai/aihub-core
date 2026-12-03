@@ -95,6 +95,8 @@ Das Berechtigungssystem steuert alle Wissensoperationen:
 
 Wissensdatenbanken bieten natürliche Isolationsgrenzen. Organisationen können separate Datenbanken pro Abteilung oder Projekt erstellen und dann Berechtigungen verwenden, um zu steuern, wer auf jede Datenbank zugreift.
 
+Die Admin-UI bietet die App **Wissensdatenbank** nur Benutzern an, die die Dienstregel für Wissen (`aihub.user.service.knowledge`, Teil von `AIHubTenantUser` und `AIHubUser`) und mindestens eine Admin-Regel für Wissen besitzen (`aihub.admin.knowledge` oder eine Regel darunter), und ihre Seiten weisen alle anderen ab, auch über einen direkten Link. Wer nur Benutzerregeln hat, nutzt Wissen im Chat (die Auswahl mit `#` und das Quellen-Panel), über Assistenten und über die API. Ein Admin einer einzelnen Datenbank oder Sammlung ohne die Regel `aihub.admin.knowledge` selbst sieht die App, erhält beim Öffnen aber zwei Meldungen über fehlende Berechtigungen, weil das Auflisten der Ingestoren und Pipelines diese Wurzelregel verlangt.
+
 ## Agenten-Integration
 
 Agents verbinden sich mit bestimmten Sammlungen und nicht mit ganzen Datenbanken. Beim Konfigurieren eines Agents legen Sie fest, welche Sammlungen er durchsuchen kann. Ein Kundensupport-Agent könnte auf „Produkte“ und „FAQ“ zugreifen, aber nicht auf „Engineering“.

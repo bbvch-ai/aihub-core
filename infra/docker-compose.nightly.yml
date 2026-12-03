@@ -718,6 +718,9 @@ services:
       - ${VOLUME_ROOT:-./.docker-volumes}/neo4j/plugins:/plugins
     environment:
       NEO4J_AUTH: ${NEO4J_USERNAME}/${NEO4J_PASSWORD}
+      # CVE-2026-114938 (Java4Shell): Neo4j bundles the same affected OpenJDK and Base64-decodes the HTTP Basic
+      # header before authenticating. The image entrypoint appends this setting, keeping its default JVM flags.
+      NEO4J_server_jvm_additional: -XX:-UseBASE64Intrinsics
     healthcheck:
       test:
         - CMD
@@ -991,7 +994,12 @@ services:
       # local cache removes that warm-up. NOTE: if Keycloak is ever run multi-node/HA, this must
       # become conditional (local cache does not replicate sessions across nodes).
       KC_CACHE: local
+      # CVE-2026-114938 (Java4Shell): the JDK's AVX-512 Base64 decoder corrupts memory on input Keycloak
+      # decodes before authentication. Drop once the Keycloak image ships a vendor-fixed OpenJDK.
+      JAVA_OPTS_APPEND: -XX:-UseBASE64Intrinsics
       DOMAIN: ${DOMAIN}
+      # AI Hub address the aihub login theme links to from "Account updated" (theme.properties aihubUrl)
+      AIHUB_FRONTEND_ORIGIN: https://${DOMAIN}
       # Superuser (interactive Keycloak-seeded admin) — passed to realm template
       SUPERUSER_USERNAME: ${SUPERUSER_USERNAME}
       SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD}
@@ -1013,6 +1021,8 @@ services:
       KEYCLOAK_AZURE_CLIENT_SECRET: ${KEYCLOAK_AZURE_CLIENT_SECRET}
       KEYCLOAK_AZURE_TENANT_ID: ${KEYCLOAK_AZURE_TENANT_ID}
       KEYCLOAK_API_SERVICE_CLIENT_SECRET: ${KEYCLOAK_API_SERVICE_CLIENT_SECRET}
+      KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_ID: ${KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_ID}
+      KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_SECRET: ${KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_SECRET}
       # Realm mail via Microsoft 365 (XOAUTH2 client credentials). The secret is
       # written to the tmpfs vault by the entrypoint, never into the realm.
       KEYCLOAK_SMTP_TENANT_ID: ${KEYCLOAK_SMTP_TENANT_ID}
@@ -1117,6 +1127,8 @@ services:
       KEYCLOAK_OAUTH2_PROXY_LITELLM_SECRET: ${KEYCLOAK_OAUTH2_PROXY_LITELLM_SECRET}
       KEYCLOAK_LANGFUSE_CLIENT_SECRET: ${LANGFUSE_KEYCLOAK_CLIENT_SECRET}
       KEYCLOAK_API_SERVICE_CLIENT_SECRET: ${KEYCLOAK_API_SERVICE_CLIENT_SECRET}
+      KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_ID: ${KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_ID}
+      KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_SECRET: ${KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_SECRET}
       # Azure Entra ID vars are NOT needed here — identity providers are
       # bootstrap-only (seeded by the keycloak container's --import-realm), not
       # reconciled by keycloak-config-cli.
@@ -1632,6 +1644,10 @@ services:
       PRESIDIO_ANALYZER_API_KEY: ${PRESIDIO_ANALYZER_API_KEY}
       PRESIDIO_ANALYZER_TIMEOUT_SECONDS: ${PRESIDIO_ANALYZER_TIMEOUT_SECONDS:-150}  # optional, like the analyzer sizing
       PII_ANONYMISE_EXTERNAL_MODELS: ${PII_ANONYMISE_EXTERNAL_MODELS}
+      LITELLM_STORE_PROMPTS_IN_SPEND_LOGS: ${LITELLM_STORE_PROMPTS_IN_SPEND_LOGS}
+      # LiteLLM needs the unit: a bare number disables the cleanup with only a warning at run time. The env value must
+      # hold days only: LiteLLM reads the leading number and unit, so `90h` would become 90 hours.
+      LITELLM_SPEND_LOG_RETENTION_PERIOD: ${LITELLM_SPEND_LOG_RETENTION_DAYS}d
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-backend:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
       SET_VERBOSE: false
@@ -2477,6 +2493,7 @@ services:
       ETCD_TOKEN: ${ETCD_TOKEN}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       KEYCLOAK_API_SERVICE_CLIENT_SECRET: ${KEYCLOAK_API_SERVICE_CLIENT_SECRET}
+      KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_SECRET: ${KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_SECRET}
       KEYCLOAK_OAUTH2_PROXY_ATTU_SECRET: ${KEYCLOAK_OAUTH2_PROXY_ATTU_SECRET}
       KEYCLOAK_OAUTH2_PROXY_BACKUP_SECRET: ${KEYCLOAK_OAUTH2_PROXY_BACKUP_SECRET}
       KEYCLOAK_OAUTH2_PROXY_DAGSTER_SECRET: ${KEYCLOAK_OAUTH2_PROXY_DAGSTER_SECRET}
@@ -2797,6 +2814,7 @@ services:
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
       MINERU_MAX_CONCURRENT_BATCH_REQUESTS: ${MINERU_MAX_CONCURRENT_BATCH_REQUESTS}
+      PARSING_PASSTHROUGH_EXTENSIONS: ${PARSING_PASSTHROUGH_EXTENSIONS}
 
       # OpenTelemetry Configuration
       # Traces always on. Request metrics are opt-in: the FastAPI auto-instrumentation's
@@ -2980,6 +2998,8 @@ services:
       AIHUB_VERSION: ${AIHUB_VERSION}
       AIHUB_FRONTEND_ORIGIN: https://sysadmin.${DOMAIN}
       AIHUB_CREATE_DEFAULT_ROLES: true
+      AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES: ${AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES}
+      AIHUB_USER_SIGNUP_REGULAR_USER_ROLES: ${AIHUB_USER_SIGNUP_REGULAR_USER_ROLES}
       AIHUB_INTERNAL_API_BASE_URL: http://api:8000
 
       # Mongo DB — durable storage for tenant metadata, roles, dashboards
@@ -3343,6 +3363,7 @@ services:
       # Playwright (web fetch reads linked pages through it; agents have no internet access of their own)
       PLAYWRIGHT_WS_URL: ws://playwright:3000
       PLAYWRIGHT_PROXY_URL: http://browser-proxy:3128
+      SEARXNG_BASE_URL: http://searxng:8080
 
       # MinerU (document parsing)
       MINERU_API_BASE_URL: http://mineru-api:8000
@@ -4889,6 +4910,13 @@ services:
       OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID}
       OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET}
       OAUTH_AUTHORITY_URL: https://auth.${DOMAIN}/realms/aihub
+
+      # Azure Bot credentials for bot-in-the-loop (expert questions in Teams/Slack).
+      # When set, the bot writes them into its bot_paths entry at startup; empty leaves the entry as it is.
+      BOT_IN_THE_LOOP_APP_ID: ${BOT_IN_THE_LOOP_APP_ID}
+      BOT_IN_THE_LOOP_APP_PASSWORD: ${BOT_IN_THE_LOOP_APP_PASSWORD}
+      BOT_IN_THE_LOOP_TENANT_ID: ${BOT_IN_THE_LOOP_TENANT_ID}
+      BOT_IN_THE_LOOP_SLACK_TOKEN: ${BOT_IN_THE_LOOP_SLACK_TOKEN}
     healthcheck:
       test: [CMD, curl, -f, http://localhost:8001/api/v1/health]
       interval: 30s
@@ -4906,6 +4934,7 @@ services:
       - traefik.http.routers.bot.rule=Host(`bot.${DOMAIN}`)
       - traefik.http.routers.bot.entrypoints=websecure
       - traefik.http.routers.bot.tls=true
+      - traefik.http.routers.bot.tls.certresolver=letsencrypt
       - traefik.http.routers.bot.middlewares=security-headers@file
       - traefik.http.services.bot.loadbalancer.server.port=8001
     networks:

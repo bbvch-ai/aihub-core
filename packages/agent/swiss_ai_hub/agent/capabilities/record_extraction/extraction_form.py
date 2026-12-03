@@ -2,9 +2,11 @@ import json
 from typing import Any
 
 from swiss_ai_hub.core.events.agent import HumanInTheLoopChoiceOption, HumanInTheLoopChoiceQuestion
+from swiss_ai_hub.core.generative_ai import KnowledgeDocumentSummary
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form_part import ExtractionFormPart
+from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
 
 FORM = "agent.record_extraction.form"
 # OpenWebUI's dialog cuts longer texts; cutting here keeps the end visible as an ellipsis.
@@ -42,6 +44,16 @@ class ExtractionForm:
         )
 
     @staticmethod
+    def places(documents: list[KnowledgeDocumentSummary], t: LocaleHandler) -> list[str]:
+        """The collections, when there are several, and the largest folders in scope, for the Location hint."""
+        places = []
+        if collections := SelectionFacets.collections(documents):
+            places.append(t(f"{FORM}.where.collections", collections=collections))
+        if folders := SelectionFacets.folders(documents):
+            places.append(t(f"{FORM}.where.folders", folders=folders))
+        return places
+
+    @staticmethod
     def line(key: str, value: str, t: LocaleHandler) -> str:
         return t(f"{FORM}.{key}.line", value=value)
 
@@ -60,6 +72,18 @@ class ExtractionForm:
     def dropped(answer: dict[str, Any] | None) -> bool:
         """Whether the answer chose an option after the first: anything, every row, none."""
         return bool(answer) and answer.get("type") == "option" and int(answer.get("option_index") or 0) > 0
+
+    @staticmethod
+    def typed_dropped(reply: str, key: str, t: LocaleHandler) -> bool:
+        """Whether a typed reply gives the part as its option that drops it, on a line of its own as the form's text
+        lists it, e.g. "Document Condition: Every document", so a typed answer drops it as the dialog's option does."""
+        header = t(f"{FORM}.{key}.header").casefold()
+        dropping = {ExtractionForm._plain(t(f"{FORM}.{key}.{label}")) for label in ("anything", "everything")}
+        for line in reply.splitlines():
+            named, colon, value = line.strip(_PUNCTUATION + "-").partition(":")
+            if colon and ExtractionForm._plain(named) == header and ExtractionForm._plain(value) in dropping:
+                return True
+        return False
 
     @staticmethod
     def written(answer: dict[str, Any] | None) -> str | None:

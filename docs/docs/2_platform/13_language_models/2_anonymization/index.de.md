@@ -26,11 +26,19 @@ für einen anderen Wert wiederverwendet.
 
 Ein Guardrail im LiteLLM-Gateway (`pii-anonymisation`) verarbeitet jede Chat-Anfrage:
 
-1. Jeder Text der Konversation (System-Prompt, Fragen, frühere Antworten, Tool-Ergebnisse, RAG-Kontext) geht an den
-   selbst gehosteten Presidio Analyzer, der die Personendaten findet. Dafür verlässt kein Text das Deployment.
-2. Jeder Wert wird durch einen nummerierten Platzhalter ersetzt. Überlappende Erkennungen werden zuerst zusammengeführt,
-   sodass ein Platzhalter nie zerbricht.
-3. Die Antwort wird beim Eintreffen wiederhergestellt: im Text, im Reasoning des Modells und in Tool-Call-Argumenten
+1. Jeder Text der Konversation (System-Prompt, Fragen, frühere Antworten und ihr Reasoning, Tool-Ergebnisse,
+   RAG-Kontext) und die Tool-Call-Argumente früherer Antworten gehen an den selbst gehosteten Presidio Analyzer, der die
+   Personendaten findet. Dafür verlässt kein Text das Deployment. Jeder Argumentwert wird zusammen mit seinem Feldnamen
+   analysiert (`last_name: Muster`), weil ein Nachname allein oft nicht erkannt wird. Feldnamen selbst werden nur
+   maskiert, wenn sie Daten sind, etwa `{"Anna Muster": 92}`: Namen aus dem Schema des Tools und Namen in
+   Code-Schreibweise (`city`, `last_name`) bleiben, wie sie sind.
+2. Jeder Wert wird durch einen nummerierten Platzhalter ersetzt, im Text und in den Tool-Call-Argumenten durch
+   denselben. Überlappende Erkennungen werden zuerst zusammengeführt, sodass ein Platzhalter nie zerbricht, und die
+   Argumente bleiben gültiges JSON.
+3. Wurde etwas ersetzt, sagt ein fester Hinweis am Ende des System-Prompts dem Modell, dass die Platzhalter für echte
+   Werte stehen und genau so zu verwenden sind. Ohne ihn fragt ein Modell ab und zu nach dem «richtigen Namen» oder
+   kürzt einen Platzhalter (`<EMAIL_2>` statt `<EMAIL_ADDRESS_2>`), der sich dann nicht wiederherstellen lässt.
+4. Die Antwort wird beim Eintreffen wiederhergestellt: im Text, im Reasoning des Modells und in Tool-Call-Argumenten
    (die gültiges JSON bleiben). Beim Streaming wird nur ein möglicher Platzhalter-Anfang von wenigen Zeichen
    zurückgehalten.
 
@@ -149,16 +157,16 @@ einen Neustart des Analyzers, keinen Image-Build.
 
 ## Dimensionierung des Analyzers
 
-Eine Analyse dauert auf jeder Anzahl CPUs gleich lang: etwa 0,5 Sekunden für eine Nachricht mit 400 Zeichen,
-5 Sekunden für 4'000 Zeichen und 24 Sekunden für 20'000. Mehr CPUs lassen den Analyzer mehr Aufrufe gleichzeitig
-bedienen, sodass Benutzer weniger lange in der Warteschlange stehen. Gemessen mit den standardmässigen 4 CPUs und mit
-auf 8 erhöhtem CPU-Limit:
+Eine Analyse dauert auf jeder Anzahl CPUs gleich lang: etwa 0,5 Sekunden für eine Nachricht mit 400 Zeichen, 5 Sekunden
+für 4'000 Zeichen und 24 Sekunden für 20'000. Mehr CPUs lassen den Analyzer mehr Aufrufe gleichzeitig bedienen, sodass
+Benutzer weniger lange in der Warteschlange stehen. Gemessen mit den standardmässigen 4 CPUs und mit auf 8 erhöhtem
+CPU-Limit:
 
-| Text | Gleichzeitige Benutzer | 4 CPUs: Aufrufe/s, Median-Wartezeit | 8 CPUs: Aufrufe/s, Median-Wartezeit |
-| ------------ | ---------------------- | ----------------------------------- | ----------------------------------- |
-| 400 Zeichen | 16 | 2,9, 5,4 s | 5,4, 2,9 s |
-| 4'000 Zeichen | 16 | 0,29, 41 s | 0,53, 29 s |
-| 20'000 Zeichen | 4 | 0,06, 69 s | 0,11, 37 s |
+| Text           | Gleichzeitige Benutzer | 4 CPUs: Aufrufe/s, Median-Wartezeit | 8 CPUs: Aufrufe/s, Median-Wartezeit |
+| -------------- | ---------------------- | ----------------------------------- | ----------------------------------- |
+| 400 Zeichen    | 16                     | 2,9, 5,4 s                          | 5,4, 2,9 s                          |
+| 4'000 Zeichen  | 16                     | 0,29, 41 s                          | 0,53, 29 s                          |
+| 20'000 Zeichen | 4                      | 0,06, 69 s                          | 0,11, 37 s                          |
 
 Das Gateway analysiert nur, was es noch nicht gesehen hat: die Nachrichten eines Aufrufs parallel und jede frühere
 Nachricht einer Konversation aus einem Cache. Runde 10 eines Chats mit einem System-Prompt von 4'000 Zeichen kostet den
@@ -167,27 +175,29 @@ Analyzer unter 2 Sekunden statt 25.
 Alle sechs sind optional: ohne Wert gelten die Standardwerte unten. Setzen Sie sie in der Umgebungsdatei und starten Sie
 danach den Analyzer neu (für das Timeout `litellm`):
 
-| Variable | Standard | Was sie festlegt |
-| ------------------------------------ | -------- | ------------------------------------------------------------------------- |
-| `PRESIDIO_ANALYZER_CPUS` | `4` | CPU-Limit des Containers |
-| `PRESIDIO_ANALYZER_MEMORY` | `4G` | Speicherlimit; jeder Worker belegt etwa 3 GiB |
-| `PRESIDIO_ANALYZER_WORKERS` | `1` | Prozesse, jeder mit eigener Kopie der Modelle |
-| `PRESIDIO_ANALYZER_THREADS` | `4` | Anfragen, die ein Worker gleichzeitig analysiert |
-| `PRESIDIO_ANALYZER_TORCH_THREADS` | `2` | CPU-Threads pro Analyse |
-| `PRESIDIO_ANALYZER_TIMEOUT_SECONDS` | `150` | Wie lange das Gateway auf eine Analyse wartet, bevor es den Aufruf ablehnt |
+| Variable                            | Standard | Was sie festlegt                                                           |
+| ----------------------------------- | -------- | -------------------------------------------------------------------------- |
+| `PRESIDIO_ANALYZER_CPUS`            | `4`      | CPU-Limit des Containers                                                   |
+| `PRESIDIO_ANALYZER_MEMORY`          | `4G`     | Speicherlimit; jeder Worker belegt etwa 3 GiB                              |
+| `PRESIDIO_ANALYZER_WORKERS`         | `1`      | Prozesse, jeder mit eigener Kopie der Modelle                              |
+| `PRESIDIO_ANALYZER_THREADS`         | `4`      | Anfragen, die ein Worker gleichzeitig analysiert                           |
+| `PRESIDIO_ANALYZER_TORCH_THREADS`   | `2`      | CPU-Threads pro Analyse                                                    |
+| `PRESIDIO_ANALYZER_TIMEOUT_SECONDS` | `150`    | Wie lange das Gateway auf eine Analyse wartet, bevor es den Aufruf ablehnt |
 
-Halten Sie Worker × Threads × Torch-Threads gleich dem CPU-Limit. Für 8 CPUs genügt es, `PRESIDIO_ANALYZER_CPUS` auf
-`8` zu setzen (1 × 4 × 2). Für 16 CPUs verwenden Sie 2 Worker und `PRESIDIO_ANALYZER_MEMORY=7G`.
+Halten Sie Worker × Threads × Torch-Threads gleich dem CPU-Limit. Für 8 CPUs genügt es, `PRESIDIO_ANALYZER_CPUS` auf `8`
+zu setzen (1 × 4 × 2). Für 16 CPUs verwenden Sie 2 Worker und `PRESIDIO_ANALYZER_MEMORY=7G`.
 
 ::: warning
-Lassen Sie die Torch-Threads bei 2: mit 1 dauert ein Text mit 20'000 Zeichen 85 Sekunden statt 24. Der Gewinn über
-8 CPUs ist auf Server-Hardware noch nicht gemessen.
+Lassen Sie die Torch-Threads bei 2: mit 1 dauert ein Text mit 20'000 Zeichen 85 Sekunden statt 24. Der Gewinn über 8
+CPUs ist auf Server-Hardware noch nicht gemessen.
 :::
 
 ## Grenzen
 
-- Das Modell muss Platzhalter genau so zurückschreiben, wie es sie erhalten hat. Ein Modell, das sie verändert
-  (`<Person_1>`), lässt sie in der Antwort stehen.
+- Das Modell muss Platzhalter genau so zurückschreiben, wie es sie erhalten hat. Der Hinweis im System-Prompt verlangt
+  das, aber ein Modell, das sie trotzdem verändert (`<Person_1>`), lässt sie in der Antwort stehen.
+- Ein Feldname, der Personendaten enthält, aber in Code-Schreibweise geschrieben ist (`{"anna_muster": 92}`), wird nicht
+  maskiert.
 - Die Analyse verlängert jede Anfrage: um einige hundert Millisekunden bei einer Frage, um etwa 50 Sekunden auf der CPU
   bei einem Prompt mit 20'000 Tokens wie einem langen Mail-Verlauf.
 - Die Muster für Fallnummern, Versichertenkarten, Ausweise und Geburtsdaten wurden anhand synthetischer Testdaten
