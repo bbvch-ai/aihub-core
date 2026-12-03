@@ -165,21 +165,15 @@ class JetStreamEventStore:
 
                 try:
                     msg_count = 0
-                    while True:
-                        batch_had_messages = False
-                        async for polled_msg in poller.poll(batch_size=100, timeout=1.0):
-                            batch_had_messages = True
-                            try:
-                                topic = self.topic.from_subject(polled_msg.subject)
-                                event = polled_msg.event
-                                event._jetstream_sequence = polled_msg.sequence
-                                self._add_event_to_store(topic.execution_context_id, event)
-                                msg_count += 1
-                            except Exception as e:
-                                logger.exception(f"Error processing replayed message: {e}")
-
-                        if not batch_had_messages:
-                            break
+                    async for polled_msg in poller.replay(batch_size=100, timeout=1.0):
+                        try:
+                            topic = self.topic.from_subject(polled_msg.subject)
+                            event = polled_msg.event
+                            event._jetstream_sequence = polled_msg.sequence
+                            self._add_event_to_store(topic.execution_context_id, event)
+                            msg_count += 1
+                        except Exception as e:
+                            logger.exception(f"Error processing replayed message: {e}")
 
                     logger.info(f"Replayed {msg_count} historical events")
                 finally:

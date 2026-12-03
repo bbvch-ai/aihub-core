@@ -104,7 +104,6 @@ packages/core/swiss_ai_hub/core/
 │   ├── redis/                       # RedisSettings (Valkey connection)
 │   ├── milvus/                      # MilvusSettings (vector DB)
 │   ├── s3/                          # S3StorageSettings (SeaweedFS)
-│   ├── neo4j/                       # Neo4jSettings (graph DB)
 │   ├── langfuse/                    # LangfuseSettings + LangfuseProvisioner
 │   ├── litellm/                     # LiteLLMProxySettings + LiteLLMService (user key) + LiteLLMCustomerService (acting tenant as LiteLLM customer, ADR 2026_11_09) + LiteLLMUserReconciler / LiteLLMUserAdminService (users and keys follow Keycloak, ADR 2026_11_12)
 │   ├── opentelemetry/               # SmartTracer + trace_fn decorator
@@ -631,7 +630,6 @@ must be loaded explicitly when constructing settings instances.
 | `RedisSettings`        | Valkey/Redis           | `REDIS_`    |
 | `MilvusSettings`       | Milvus vector DB       | `MILVUS_`   |
 | `S3StorageSettings`    | SeaweedFS/S3           | `S3_`       |
-| `Neo4jSettings`        | Neo4j graph DB         | `NEO4J_`    |
 | `LangfuseSettings`     | Langfuse observability | `LANGFUSE_` |
 | `LiteLLMProxySettings` | LiteLLM gateway        | `LITELLM_`  |
 | `MineruSettings`       | Document parsing       | `MINERU_`   |
