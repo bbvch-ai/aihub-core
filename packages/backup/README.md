@@ -18,25 +18,24 @@ ______________________________________________________________________
 
 [Swiss AI Hub](https://github.com/bbvch-ai/aihub-core) is an open-source, self-hosted AI platform for enterprises. One
 `docker compose up` starts ~30 integrated containers across several stateful stores — PostgreSQL, FerretDB, Milvus,
-Neo4j, ClickHouse, Valkey, and NATS JetStream. **This package keeps that data safe.**
+ClickHouse, Valkey, and NATS JetStream. **This package keeps that data safe.**
 
 ## What is this package?
 
 `swiss-ai-hub-backup` is the platform's **backup/restore and database-maintenance plane**. It runs as its own
 independent [Dagster](https://dagster.io/) instance (separate from the data pipelines, with its own SQLite storage) and:
 
-- **Backs up** PostgreSQL (×2), Milvus, Neo4j, ClickHouse, Valkey, and NATS JetStream to S3 (SeaweedFS) on a schedule —
+- **Backs up** PostgreSQL (×2), Milvus, ClickHouse, Valkey, and NATS JetStream to S3 (SeaweedFS) on a schedule —
   gracefully stopping and restarting the managed containers around each run for consistent snapshots.
 - **Restores** any service from a chosen backup timestamp.
 - **Maintains** the platform PostgreSQL online: prunes verbose Dagster `event_logs`, tunes autovacuum, and runs
   `pg_repack` — so deployments stay bounded over time without downtime. A one-off job recompresses FerretDB's existing
   rows with lz4.
 
-Each stateful service has a `BackupHandler` (`postgres`, `milvus`, `neo4j`, `clickhouse`, `valkey`, `nats`); the whole
-thing is wired into a Dagster asset graph by `backup_definitions()`. Because it operates on the storage layer and needs
-to stop containers, it needs the Docker **containers API** (`DOCKER_HOST`; in the platform compose a socket proxy that
-allows `/containers/...` only), which it uses to discover platform containers via their `com.docker.compose.project`
-label.
+Each stateful service has a `BackupHandler` (`postgres`, `milvus`, `clickhouse`, `valkey`, `nats`); the whole thing is
+wired into a Dagster asset graph by `backup_definitions()`. Because it operates on the storage layer and needs to stop
+containers, it needs the Docker **containers API** (`DOCKER_HOST`; in the platform compose a socket proxy that allows
+`/containers/...` only), which it uses to discover platform containers via their `com.docker.compose.project` label.
 
 > Unlike the other Swiss AI Hub packages, this is an **operational service**, not a library you build agents/APIs on. It
 > is licensed **AGPL-3.0-or-later** (the rest of the SDK is Apache-2.0).
@@ -112,9 +111,9 @@ In production the backup plane runs as **three containers from one image**, form
 Because it needs the Docker containers API and the platform's stateful services, the canonical deployment is the
 platform's own backup compose. See
 [`infra/deployment`](https://github.com/bbvch-ai/aihub-core/tree/main/infra/deployment) and the
-[documentation](https://docs.ai-hub.bbv.ch/) for the full container setup, retention config, and the
-`BACKUP_*` environment variables. If you run your own variant, mirror that three-container shape and give the code
-server a `DOCKER_HOST` that allows the `/containers/...` API (including POST).
+[documentation](https://docs.ai-hub.bbv.ch/) for the full container setup, retention config, and the `BACKUP_*`
+environment variables. If you run your own variant, mirror that three-container shape and give the code server a
+`DOCKER_HOST` that allows the `/containers/...` API (including POST).
 
 ## Extending — add a service to back up
 

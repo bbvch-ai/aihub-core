@@ -1,6 +1,6 @@
 ---
 title: Proxy-Server
-source_sha: efac4ae443008a50a4bbe8609a50ec9a80b8275ddc454868e5f80689fde27580
+source_sha: 863399afcf915c74b24fc5e6a95a5dcc0cff24238a2f4cbd0818aa1860e71f38
 ---
 
 # LLM-Proxy
@@ -61,8 +61,10 @@ Die Modellauswahl in der Admin-UI liest drei weitere Schlüssel aus `model_info`
   Modellauswahl deshalb nie anbietet. Nur das OCR-Modell `MinerU2.5-2509-1.2B` setzt ihn auf `false`: Es wird über die
   Chat-API bereitgestellt, sein `mode` bleibt also `chat`, aber es kann kein Gespräch führen. `GET /models/mode/{mode}`
   lässt solche Modelle weg, ausser der Aufruf setzt `include_special_purpose=true`, und ein Agenten- oder Prozessprofil
-  oder eine Wissensdatenbank, die eines nennt, wird beim Speichern abgewiesen. Ein Modell ohne den Schlüssel gilt als
-  Allzweckmodell.
+  oder eine Wissensdatenbank, die eines nennt, wird beim Speichern abgewiesen. Auch die Modellauswahl von OpenWebUI
+  lässt es für normale Benutzer weg: Die Plattform legt dafür keinen Modelleintrag in OpenWebUI an, sodass nur
+  OpenWebUI-Administratoren es noch sehen. Das OpenAI-kompatible `GET /openai/models` listet es weiterhin. Ein Modell
+  ohne den Schlüssel gilt als Allzweckmodell.
 - **`supports_reasoning`:** ob das Modell überhaupt eine Denkphase erzeugen kann, neben den bestehenden
   `supports_function_calling`, `supports_response_schema` und `supports_vision`. Eine Modellauswahl, die eine Fähigkeit
   verlangt, behandelt ein nicht gesetztes Flag als nicht unterstützt.
@@ -87,6 +89,39 @@ Prüfung: Es bleibt auswählbar, fehlt aber in jeder Modellauswahl, die eine Fä
 LiteLLM gibt das `reasoning_effort` einer Anfrage an jedes Modell weiter, das es nicht kennt, unabhängig von
 `supports_reasoning`. Lehnt ein Anbieter es ab, tragen Sie es in die `additional_drop_params` des Modells ein, wie es
 die Konfiguration für Ministral tut.
+
+### Hinweise zu den Modellen von stoney-cloud
+
+GLM 5.3 Flash und DeepSeek V4.1 Flash werden in beiden Anbietervarianten von stoney-cloud bereitgestellt; Aufrufe
+brauchen daher `STONEY_CLOUD_API_BASE_URL` und `STONEY_CLOUD_API_KEY`. Benutzer sehen sie nur, wo die Zugriffsobergrenze
+des Tenants und ihre Rolle es erlauben: Ein seit v0.321.0 erstellter Tenant listet seine Modelle einzeln auf und erhält
+diese beiden erst, wenn ein Sysadmin sie freigibt. Ein Tenant mit breiter Obergrenze (`aihub.admin.>`, `aihub.user.>`
+oder `aihub.user.model.text-generation.>`) erhält sie sofort. Beide haben ein Fenster von 524288 Tokens für Ein- und
+Ausgabe zusammen (458752 + 65536 in der Konfiguration), rufen Tools auf und liefern strukturierte Ausgaben. Ihre Preise
+stehen unter [Kostenkontrolle](../../14_cost_control/). Gemessen am 2026-11-27:
+
+**GLM 5.3 Flash**
+
+- **Es denkt immer.** Sein Chat-Template hat keinen Schalter, um das Denken abzuschalten, und liest von
+  `reasoning_effort` nur `low` und `high`; ohne Wert oder mit jedem anderen denkt es mit maximalem Aufwand.
+- **Kurze Hilfsschritte sind langsamer.** Die Schritte, die das Denken für eine kurze Antwort abschalten (Guards,
+  Umformulieren der Frage, Erkennung von Meta-Fragen und der Mail-Sprache, Titel, Folgefragen, Routing), denken
+  trotzdem. Eine Klassifikation mit einem Label dauerte 3.4 bis 3.9 s, gegenüber 0.8 bis 0.9 s mit Gemma 4 31B und
+  DeepSeek V4.1 Flash, eine strukturierte Antwort 5.4 s gegenüber 1.4 s. Die Antworten bleiben korrekt; das Denken wird
+  als Ausgabe verrechnet. Nutzt ein Agent GLM als Hauptmodell, wählen Sie als Task-Modell ein anderes Modell, wo das
+  Profil eines anbietet.
+- **`reasoning_effort: none` schreibt das Denken in die Antwort.** Benutzer von OpenWebUI können es in den erweiterten
+  Parametern eines Chats setzen, und API-Clients können es senden. Verwenden Sie stattdessen `low`, um das Denken zu
+  verkürzen. Aus demselben Grund entfernt die Konfiguration `chat_template_kwargs` für dieses Modell.
+
+**DeepSeek V4.1 Flash**
+
+- **Keine Bilder.** stoney stellt es ohne Bildeingabe bereit ("At most 0 image(s) may be provided in one prompt"),
+  obwohl das Modell selbst Bilder liest. Auswahlfelder, die Vision verlangen, bieten es nicht an.
+- **Das Denken lässt sich abschalten**, und die Antwort bleibt sauber, sodass die Hilfsschritte oben so schnell laufen
+  wie mit Gemma.
+- **stoney kürzt `max_tokens`, statt eine Anfrage abzulehnen**, die das Fenster überschreitet. Die konfigurierte
+  Aufteilung lässt Platz für die Antwort.
 
 ### Embedding- und Reranking-Modelle
 

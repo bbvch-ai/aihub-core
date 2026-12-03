@@ -229,8 +229,8 @@ docker compose -f docker-compose.my-api.yml up -d
 Reuse the platform's secrets (from its `.env`) for the `${…}` values, and match the actual network names of your
 deployment. Drop the `proxy` network and Traefik labels if you front the API with your own ingress instead.
 
-> **Network reference.** `proxy` = external ingress via Traefik. `data` = NATS, Valkey, FerretDB, Milvus, Neo4j.
-> `backend` = LiteLLM, OTEL collector. `storage` = SeaweedFS/S3.
+> **Network reference.** `proxy` = external ingress via Traefik. `data` = NATS, Valkey, FerretDB, Milvus. `backend` =
+> LiteLLM, OTEL collector. `storage` = SeaweedFS/S3.
 
 ______________________________________________________________________
 
@@ -252,9 +252,9 @@ runner.mount(MyController(auth=auth).list_items().create_item().delete_item())
 ```
 
 [`AgentController`](https://github.com/bbvch-ai/aihub-core/blob/main/packages/api/swiss_ai_hub/api/routes/agent/agent_controller.py)
-is the canonical reference, and the [documentation](https://docs.ai-hub.bbv.ch/) walks through the full
-new-endpoint workflow (DTOs → service → controller → mount). Every controller's HTTP dependencies (NATS client, S3,
-Milvus, the event distributors, the WebSocket manager) are injected via FastAPI `Depends`/`Security`.
+is the canonical reference, and the [documentation](https://docs.ai-hub.bbv.ch/) walks through the full new-endpoint
+workflow (DTOs → service → controller → mount). Every controller's HTTP dependencies (NATS client, S3, Milvus, the event
+distributors, the WebSocket manager) are injected via FastAPI `Depends`/`Security`.
 
 ## Links
 

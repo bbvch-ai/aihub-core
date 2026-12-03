@@ -358,9 +358,12 @@ general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/DATABASE_URL
   store_model_in_db: false
-  store_prompts_in_spend_logs: true
-  maximum_spend_logs_retention_period: 365d
-  maximum_spend_logs_retention_interval: 30d
+  # Declared here, so the config file owns them and a value saved through the LiteLLM UI is ignored.
+  store_prompts_in_spend_logs: os.environ/LITELLM_STORE_PROMPTS_IN_SPEND_LOGS
+  maximum_spend_logs_retention_period: os.environ/LITELLM_SPEND_LOG_RETENTION_PERIOD
+  # A cron, not an interval: an interval job starts counting at every LiteLLM restart, so a 30-day interval never ran
+  # on a deployment restarted more often than that.
+  maximum_spend_logs_cleanup_cron: 0 2 * * *
 # ===================================================================
 # LiteLLM Settings
 # ===================================================================

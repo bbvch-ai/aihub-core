@@ -161,8 +161,9 @@ AIHUB_TENANT_DEFAULT_ACCESS_EXCLUDED_MODELS="text-generation/Apertus-70B-Instruc
 # tenant until a sysadmin grants it.
 AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES="LLMWrappingAgent,FewShotAgent,RAGAgent"
 
-# Roles given to a tenant's first member and to every later member
+# Roles given to a tenant's first member and to later members of tenants created before this release
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
+# Later members of tenants created from now on receive AIHubTenantUser (see Default Roles)
 AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubUser'
 ```
 

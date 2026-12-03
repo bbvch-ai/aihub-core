@@ -52,19 +52,19 @@ class ImageTarget(BaseModel):
 TEST_MODULES = (
     TestModule(
         path="packages/core",
-        services=f"{STACK_DATA} {STACK_STORAGE} neo4j keycloak",
+        services=f"{STACK_DATA} {STACK_STORAGE} keycloak",
         shard_count=2,
     ),
     TestModule(
         path="packages/api",
-        services=f"{STACK_DATA} {STACK_STORAGE} neo4j",
+        services=f"{STACK_DATA} {STACK_STORAGE}",
         install_ffmpeg=True,
         triggered_by=("docs/docs/2_platform/11_access_management/3_default_roles/",),
     ),
     TestModule(path="packages/pipeline"),
     TestModule(
         path="packages/agent",
-        services=f"postgres clickhouse langfuse-worker langfuse-web otel-collector {STACK_DATA} {STACK_STORAGE} neo4j",
+        services=f"postgres clickhouse langfuse-worker langfuse-web otel-collector {STACK_DATA} {STACK_STORAGE}",
         shard_count=3,
     ),
     TestModule(path="packages/bot", services="nats valkey postgres-ferretdb ferretdb"),
@@ -78,7 +78,13 @@ TEST_MODULES = (
         services="postgres-ferretdb ferretdb",
         triggered_by=("packages/api/",),
     ),
+    TestModule(
+        path="ee",
+        services=f"postgres clickhouse langfuse-worker langfuse-web otel-collector {STACK_DATA} {STACK_STORAGE}",
+        triggered_by=("packages/agent/",),
+    ),
 )
+ENTERPRISE_APPS = Path("ee/app")
 
 
 class CiTargets:
@@ -118,6 +124,18 @@ class CiTargets:
             name
             for name, tag in image_tags.items()
             if isinstance(tag, dict) and tag.get("build") == "localbuild" and name.endswith(suffix)
+        )
+
+    @staticmethod
+    def agent_image(name: str, agent_paths: tuple[str, ...]) -> ImageTarget:
+        """An enterprise agent is built from `ee/app/`, an open one from `packages/agent/app/`."""
+        enterprise = ENTERPRISE_APPS / name / "Dockerfile"
+        if enterprise.is_file():
+            return ImageTarget(
+                name=name, file=enterprise.as_posix(), cache_scope="ee", triggered_by=(*agent_paths, "ee/")
+            )
+        return ImageTarget(
+            name=name, file=f"packages/agent/app/{name}/Dockerfile", cache_scope="agent", triggered_by=agent_paths
         )
 
     @classmethod
@@ -169,15 +187,7 @@ class CiTargets:
                 )
                 for name in cls.localbuild_images("_pipeline")
             ),
-            *(
-                ImageTarget(
-                    name=name,
-                    file=f"packages/agent/app/{name}/Dockerfile",
-                    cache_scope="agent",
-                    triggered_by=agent_paths,
-                )
-                for name in cls.localbuild_images("_agent")
-            ),
+            *(cls.agent_image(name, agent_paths) for name in cls.localbuild_images("_agent")),
         ]
 
     @classmethod

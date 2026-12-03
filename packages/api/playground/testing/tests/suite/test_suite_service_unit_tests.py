@@ -6,6 +6,7 @@ from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.routes.tenant_scoped_controller import TenantScopedController
 
+from swiss_ai_hub.api.routes.knowledge.knowledge_controller import KnowledgeController
 from swiss_ai_hub.api.routes.suite.suite_service import SuiteService
 
 _TENANT_ADMIN_CEILING = ["aihub.admin.>"]
@@ -24,6 +25,10 @@ def _agent_controller() -> TenantScopedController:
     return _controller("AgentController", "/agents", _AGENT_VISIBILITY)
 
 
+def _knowledge_controller() -> TenantScopedController:
+    return _controller("KnowledgeController", "/knowledge", KnowledgeController.suite_visibility_permission)
+
+
 def _openai_controller() -> TenantScopedController:
     return _controller("OpenaiController", "/openai")
 
@@ -38,7 +43,7 @@ def _suite_paths(
         tenant_access_rules=tenant_access_rules,
         is_sys_admin=is_sys_admin,
     )
-    runner = SimpleNamespace(controllers=[_agent_controller(), _openai_controller()])
+    runner = SimpleNamespace(controllers=[_agent_controller(), _knowledge_controller(), _openai_controller()])
     with patch.object(AccessChecker, "from_user", return_value=checker):
         suite = SuiteService.get_suite(SimpleNamespace(), runner, LocaleHandler("en"))
     return [service.path for service in suite.services]
@@ -78,9 +83,68 @@ class TestAgentAppVisibility:
         assert "/service/agents" in paths
 
     def test_tenant_ceiling_caps_a_user_level_tenant(self):
-        paths = _suite_paths(["aihub.admin.agent.>"], tenant_access_rules=["aihub.user.>"])
+        """The user holds the service gate, so only the visibility ceiling can hide the app."""
+        paths = _suite_paths(["aihub.user.>", "aihub.admin.agent.>"], tenant_access_rules=["aihub.user.>"])
 
         assert "/service/agents" not in paths
+
+
+class TestKnowledgeAppVisibility:
+    def test_chat_user_is_not_offered_the_knowledge_app(self):
+        paths = _suite_paths(["aihub.user.>"])
+
+        assert "/service/knowledge" not in paths
+
+    def test_knowledge_user_is_not_offered_the_knowledge_app(self):
+        paths = _suite_paths(["aihub.user.service.knowledge", "aihub.user.knowledge.>"])
+
+        assert "/service/knowledge" not in paths
+
+    def test_platform_admin_is_offered_the_knowledge_app(self):
+        paths = _suite_paths(["aihub.admin.>"])
+
+        assert "/service/knowledge" in paths
+
+    def test_root_rule_alone_offers_the_knowledge_app(self):
+        """`?>` matches the node itself, so the bare root rule of AIHubKnowledgeAdmin counts."""
+        paths = _suite_paths(["aihub.user.>", "aihub.admin.knowledge"])
+
+        assert "/service/knowledge" in paths
+
+    def test_database_level_admin_is_offered_the_knowledge_app(self):
+        paths = _suite_paths(["aihub.user.>", "aihub.admin.knowledge.hr"])
+
+        assert "/service/knowledge" in paths
+
+    def test_collection_level_admin_is_offered_the_knowledge_app(self):
+        paths = _suite_paths(["aihub.user.>", "aihub.admin.knowledge.hr.policies"])
+
+        assert "/service/knowledge" in paths
+
+    def test_agent_admin_is_not_offered_the_knowledge_app(self):
+        paths = _suite_paths(["aihub.user.>", "aihub.admin.agent.>"])
+
+        assert "/service/knowledge" not in paths
+        assert "/service/agents" in paths
+
+    def test_new_tenant_ceiling_holding_only_the_root_keeps_the_app(self):
+        paths = _suite_paths(
+            ["aihub.user.>", "aihub.admin.knowledge.hr"],
+            tenant_access_rules=["aihub.user.>", "aihub.admin.knowledge"],
+        )
+
+        assert "/service/knowledge" in paths
+
+    def test_tenant_ceiling_caps_a_user_level_tenant(self):
+        """The user holds the service gate, so only the visibility ceiling can hide the app."""
+        paths = _suite_paths(["aihub.user.>", "aihub.admin.knowledge.>"], tenant_access_rules=["aihub.user.>"])
+
+        assert "/service/knowledge" not in paths
+
+    def test_sys_admin_short_circuit_is_intact(self):
+        paths = _suite_paths([], tenant_access_rules=[], is_sys_admin=True)
+
+        assert "/service/knowledge" in paths
 
 
 class TestControllersWithoutVisibilityPermission:

@@ -15,8 +15,8 @@ what cloud AI platforms promise, but where you own every layer.
 [![PyPI](https://img.shields.io/pypi/v/swiss-ai-hub-core?style=flat-square&logo=pypi&logoColor=white)](https://pypi.org/project/swiss-ai-hub-core/)
 [![npm](https://img.shields.io/npm/v/@swiss-ai-hub/web?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@swiss-ai-hub/web)
 
-[Get started](#quick-start) · [Documentation](https://docs.ai-hub.bbv.ch/) ·
-[Discord](https://discord.gg/wArT8zDB) · [Releases](https://github.com/bbvch-ai/aihub-core/releases)
+[Get started](#quick-start) · [Documentation](https://docs.ai-hub.bbv.ch/) · [Discord](https://discord.gg/wArT8zDB) ·
+[Releases](https://github.com/bbvch-ai/aihub-core/releases)
 
 </div>
 
@@ -96,9 +96,9 @@ wired together.
 <details>
 <summary><strong>Agent memory</strong></summary>
 
-| Component        | Powered by                                                           | Role                                                                                                                         |
-| ---------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Long-term memory | [Mem0](https://github.com/mem0ai/mem0) + [Neo4j](https://neo4j.com/) | Extracts and retrieves facts across sessions; Neo4j graph backend captures entity relationships (people, projects, concepts) |
+| Component        | Powered by                                      | Role                                                                      |
+| ---------------- | ----------------------------------------------- | ------------------------------------------------------------------------- |
+| Long-term memory | [Mem0](https://github.com/mem0ai/mem0) + Milvus | Extracts and retrieves facts across sessions, stored as vectors in Milvus |
 
 </details>
 
@@ -424,6 +424,7 @@ configuration.
 | Task                   | Model                                                                                                                           | Served by       |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | Chat & text generation | [Apertus 70B](https://huggingface.co/swiss-ai/Apertus-70B-Instruct-2509), Gemma 4 31B, Kimi K2.6, Ministral 3 14B, Qwen3.5 122B | Swiss LLM Cloud |
+| Chat & text generation | GLM 5.3 Flash, DeepSeek V4.1 Flash (own credentials: `STONEY_CLOUD_API_*`)                                                      | stoney-cloud    |
 | Text embeddings        | [BGE-M3](https://huggingface.co/BAAI/bge-m3)                                                                                    | Swiss LLM Cloud |
 | Reranking              | [BGE-Reranker-v2-M3](https://huggingface.co/BAAI/bge-reranker-v2-m3)                                                            | Swiss LLM Cloud |
 | Document parsing (OCR) | [MinerU 2.5 1.2B](https://huggingface.co/opendatalab/MinerU2.5-2509-1.2B)                                                       | Swiss LLM Cloud |
@@ -447,13 +448,15 @@ Swiss AI-Hub is developed by [bbv Software Services](https://www.bbv.ch) and ope
 
 ## License
 
-Swiss AI Hub is **fully open-source** under a **dual-license model** — each published artifact carries its own license,
-and the per-package `LICENSE` file is authoritative for its subtree:
+Swiss AI Hub is an **open-core** project. Its core is open source under a **dual-license model** — each published
+artifact carries its own license, and the per-package `LICENSE` file is authoritative for its subtree:
 
 - **Apache-2.0** — the platform runtime and shared code (`packages/core`, `agent`, `api`, `bot`, `pipeline`, `process`,
   and the repository root). See [LICENSE](https://github.com/bbvch-ai/aihub-core/blob/main/LICENSE).
 - **AGPL-3.0-or-later** — the frontend (`packages/web`), the multi-tenant administration plane (`packages/sysadmin-api`,
   `packages/sysadmin-web`), and the backup service (`packages/backup`).
+- **bbv AI Hub Enterprise License** — the paid agents in `ee/` (Universal Agent, Email Classification Agent). They need
+  a bbv AI Hub Enterprise License to use; the open core runs without them.
 
 The split is intentional: the backend stays **permissive** so you can build and run proprietary agents and extensions
 without any obligation to disclose them, while the **copyleft** components (the UI, the administration plane, and the

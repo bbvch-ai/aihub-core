@@ -690,17 +690,17 @@ ______________________________________________________________________
 
 When a step receives unexpected values, verify the DI resolution chain:
 
-| Type Annotation                        | Resolved By                              | Where to Check                           |
-| -------------------------------------- | ---------------------------------------- | ---------------------------------------- |
-| Event subclass                         | `BaseDispatcher._get_event_value()`      | Event store (JetStream) + trigger event  |
-| `AgentConfig` subclass                 | `AgentDispatcher._get_parameter_value()` | `RunContext._agent_config` key           |
-| `StepConfig` subclass                  | `agent_config.get_step_configs()`        | Nested config on AgentConfig             |
-| `RunContext`                           | `RunContext.for_topic(redis, topic)`     | Redis keys: `run:{thread_id}:{run_id}:*` |
-| `ThreadContext`                        | `ThreadContext.for_topic(redis, topic)`  | Redis keys: `thread:{thread_id}:*`       |
-| `EventDisplayer`                       | Created with JSPublisher + TopicManager  | Check NATS Core subscriber on API side   |
-| `LocaleHandler` / `AgentLocaleHandler` | `RunContext.get("locale")` → handler     | Check locale in RunContext               |
-| `AgentMemory`                          | Created with config + locale handler     | Check mem0 settings + neo4j connectivity |
-| Topic types                            | Passed through from dispatcher           | Check NATS subject format                |
+| Type Annotation                        | Resolved By                              | Where to Check                            |
+| -------------------------------------- | ---------------------------------------- | ----------------------------------------- |
+| Event subclass                         | `BaseDispatcher._get_event_value()`      | Event store (JetStream) + trigger event   |
+| `AgentConfig` subclass                 | `AgentDispatcher._get_parameter_value()` | `RunContext._agent_config` key            |
+| `StepConfig` subclass                  | `agent_config.get_step_configs()`        | Nested config on AgentConfig              |
+| `RunContext`                           | `RunContext.for_topic(redis, topic)`     | Redis keys: `run:{thread_id}:{run_id}:*`  |
+| `ThreadContext`                        | `ThreadContext.for_topic(redis, topic)`  | Redis keys: `thread:{thread_id}:*`        |
+| `EventDisplayer`                       | Created with JSPublisher + TopicManager  | Check NATS Core subscriber on API side    |
+| `LocaleHandler` / `AgentLocaleHandler` | `RunContext.get("locale")` → handler     | Check locale in RunContext                |
+| `AgentMemory`                          | Created with config + locale handler     | Check mem0 settings + Milvus connectivity |
+| Topic types                            | Passed through from dispatcher           | Check NATS subject format                 |
 
 ### Context Anti-Patterns
 

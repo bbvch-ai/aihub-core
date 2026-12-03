@@ -68,7 +68,14 @@ keeps the two-axis shape.
 Both files ship in every compose variant and in every release bundle, mounted side by side. The deployment chooses one
 at `docker compose up` via **`LITELLM_CONFIG_VARIANT`**, which compose interpolates into the litellm `command:`. Only
 the default chat model (`text-generation/gemma-4-31B-it`) differs between them — stoney-cloud with a 155648-token input
-limit on `stoney`, Infomaniak with 91824 on `infomaniak`. Every other model is identical.
+limit on `stoney`, Infomaniak with 91824 on `infomaniak`. Every other model is identical. A variant exists only because
+one model is served by both providers with different limits; it is not the way to hide a model.
+
+GLM 5.3 Flash and DeepSeek V4.1 Flash are served only by stoney-cloud, so both files list them with
+`STONEY_CLOUD_API_*`: one config can mix providers, each entry carries its own `api_base` and `api_key`. Who sees an
+unverified model is decided by access rules, not by the config: a tenant created since v0.321.0 gets a ceiling that
+lists models one by one, so a model added later stays hidden until a sysadmin grants it. Check the ceilings of tenants
+with a broad one (`aihub.admin.>`, `aihub.user.>`, `aihub.user.model.text-generation.>`) before such a model ships.
 
 **`max_input_tokens` is the provider's window minus `max_output_tokens`.** Both providers count input and output against
 one window, and every agent call requests the full `max_output_tokens`, so agents fitting prompts to the provider's
@@ -86,6 +93,15 @@ so LiteLLM fails to start loudly instead of silently falling back.
 `max_input_tokens` and the cost fields must stay **literal numbers** in the template. LiteLLM does resolve `os.environ/`
 inside `model_info`, but the result is a *string* and nothing coerces it — which would break `context_window` arithmetic
 and make `ModelInfoDTO` silently drop the field. Only `api_base`/`api_key` are safe to drive from env.
+
+The spend-log settings are the deliberate env-driven `general_settings`: `store_prompts_in_spend_logs` and
+`maximum_spend_logs_retention_period` read `LITELLM_STORE_PROMPTS_IN_SPEND_LOGS` and
+`LITELLM_SPEND_LOG_RETENTION_PERIOD`, which compose builds as `"${LITELLM_SPEND_LOG_RETENTION_DAYS}d"` because LiteLLM
+takes a bare number for invalid. Keep both keys declared in the template: LiteLLM lets the file own every key it
+declares, so its UI and database cannot override them. The cleanup runs on `maximum_spend_logs_cleanup_cron`, never
+`maximum_spend_logs_retention_interval`, which counts from each restart and so never ran. `_validate_spend_log_settings`
+in `generate_compose.py` enforces all of it. ADR
+`docs/arc42/decisions/2026_12_01_litellm_spend_logs_keep_no_prompt_text.md`.
 
 `default_temperature`, `default_top_p` and `max_images` are AI-Hub keys curated by hand per chat model, under the same
 literal-number rule.
@@ -120,6 +136,15 @@ A LiteLLM upgrade also re-runs
 in `packages/core`: the Hub finds a user's key through `/v2/key/info`, which is outside LiteLLM's published schema. If
 that stops finding keys, every user's first request after a restart fails. See ADR
 `docs/arc42/decisions/2026_11_17_litellm_user_keys_derived_from_the_master_key.md`.
+
+It also re-checks the spend log on a one-off proxy (`docker compose run --rm --no-deps -p 4099:4000 litellm`, so the
+shared `litellm` container is not recreated): `/config/list?config_type=general_settings` shows both spend-log settings
+resolved from env and not stored in the database, the log shows `Spend log cleanup scheduled with cron: 0 2 * * *` (with
+`LITELLM_LOG=INFO`), a chat call's `LiteLLM_SpendLogs` row has `{}` for `proxy_server_request`, `response` and
+`messages` while its cost and the customer's daily totals rise, and a probe row older than the retention disappears at
+the next cleanup run (use a config copy whose cron is `* * * * *`, and a retention longer than the oldest dev row).
+`maximum_spend_logs_cleanup_cron` is not among LiteLLM's typed settings, so a rename upstream would drop the cleanup
+without an error.
 
 `tenant_attribution.py` (also mounted next to `custom_callbacks.py` and listed under `callbacks`) books every call that
 names no LiteLLM customer to `no-tenant`. The Hub names the acting tenant as the customer on the calls it makes for a
@@ -388,7 +413,7 @@ routes through Traefik.
 | --------------- | --------------------------------- | -------- | --- | ------------------------------------------------------------------------------------- |
 | `proxy`         | External ingress via Traefik      | No       | Yes | traefik, api, web, open-webui, langfuse-web                                           |
 | `backend`       | Application/processing services   | Yes\*    | Yes | litellm, langfuse-\*, mineru-api, vLLM (GPU), otel                                    |
-| `data`          | Databases, caches, message broker | Yes\*    | Yes | postgres, ferretdb, milvus, neo4j, valkey, nats, click                                |
+| `data`          | Databases, caches, message broker | Yes\*    | Yes | postgres, ferretdb, milvus, valkey, nats, click                                       |
 | `storage`       | SeaweedFS cluster                 | Yes\*    | Yes | seaweedfs-\*, etcd                                                                    |
 | `egress`        | Outbound internet only            | No       | No  | browser-proxy, searxng, rclone, structured_pipeline, mail agents, release notes agent |
 | `code-sandbox`  | Code-execution sandbox + callers  | Yes\*    | Yes | open-terminal (+ open-webui as caller; agents as a follow-up)                         |
@@ -484,10 +509,13 @@ Rules when editing:
 **Realm mail** (`keycloak.smtp_server` in `compose-config.yml`): every stage sends from `KEYCLOAK_SMTP_MAILBOX` (default
 `noreply.ai-hub@bbv.ch`) through `smtp.office365.com` with an OAuth client-credentials token (`authType: token`); with
 empty `KEYCLOAK_SMTP_*` values (the dev default) Keycloak simply sends nothing. Invitations are Keycloak's own
-admin-triggered "Credential Reset" mail (no platform API or UI). The client secret is the one deliberate `${...}`
-placeholder in the realm: `${vault.smtp-client-secret}` is resolved by Keycloak's file vault, which the entrypoint fills
-from `KEYCLOAK_SMTP_CLIENT_SECRET` into a tmpfs at `/opt/keycloak/vault`. Operator setup:
-`docs/docs/2_platform/3_deployment_guide/11_realm_mail/`. Tests:
+admin-triggered "Credential Reset" mail (no platform API or UI). Such a mail names no application, so Keycloak's
+"Account updated" page has no link back; the aihub login theme's `info.ftl` (template `keycloak-theme-info.ftl`) adds
+one to `AIHUB_FRONTEND_ORIGIN` (`https://${DOMAIN}` in deployed stages) wherever Keycloak shows none. A Keycloak hosting
+several realms (aihub-k8s) sets `aihubUrl.<realm name>` in `theme.properties` per realm; it wins over `aihubUrl`. The
+client secret is the one deliberate `${...}` placeholder in the realm: `${vault.smtp-client-secret}` is resolved by
+Keycloak's file vault, which the entrypoint fills from `KEYCLOAK_SMTP_CLIENT_SECRET` into a tmpfs at
+`/opt/keycloak/vault`. Operator setup: `docs/docs/2_platform/3_deployment_guide/11_realm_mail/`. Tests:
 `uv run pytest infra/deployment/tests/test_keycloak_realm_mail.py`.
 
 **Federated-user gate**: users who sign in through an identity provider must never get a password, or "Forgot password"
@@ -511,6 +539,20 @@ query-groups, view-groups, view-realm, view-clients
 `view-realm` and `view-clients` are required by the realm-role-members endpoint
 (`GET /admin/realms/{realm}/roles/{role}/users`) used to resolve sysadmin status. Role changes here now reach running
 deployments on the next start.
+
+**External knowledge writer** (`managed/30-clients.json.j2`): a client-credentials client for external systems that
+upload documents into tenant knowledge databases, its id and secret from `KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_ID` /
+`_SECRET`. It needs the `tenants` default scope and the `account` audience mapper, or the API rejects its tokens. Never
+create such a client by hand: keycloak-config-cli deletes every client not in this file. Its tenant groups and tenant
+role are operational config, see `docs/docs/6_code_deep_dive/2_keycloak_configuration/`. Set them up BEFORE the writer's
+first API call:
+
+- **Upload role.** In each target tenant, give the service-account user a role that holds only
+  `aihub.user.service.knowledge` (the service gate) and `aihub.admin.knowledge.<db>.<namespace>` (what `initiate` and
+  `validate` require). `AIHubUser` gets 403. `AIHubKnowledgeAdmin` can also create and delete databases.
+- **Startup tenant.** `/tenants/<startup tenant>` is a realm default group, so the service-account user starts out in
+  the startup tenant. A user without roles in a tenant gets the signup roles on its first call there, or the admin roles
+  if it is the tenant's first member. Remove the user from that group, or give it a harmless role there first.
 
 **AIHubAccess gate**: `Post Broker Login - AIHubAccess Check` only runs for users brokered through an external IdP, so
 `browser-aihub` carries its own CONDITIONAL `aihub-access-gate-browser` sub-flow (deny unless the user has
@@ -591,11 +633,11 @@ and the VM's real `host.name`), and a second tailer would ingest every line twic
   included: `litellm` itself carries no Traefik labels and sits on `proxy` only for outbound traffic. Do not give it a
   public router again: a user's LiteLLM key used from outside skips the Hub's model access rules, and the keys derived
   from the user id alone in earlier releases are still valid. External clients use the Hub's `/api/v1/active/openai`
-- The `api` container carries a second router, `api-figures` (priority 6100): `/hub-figures/` on the **OpenWebUI**
-  host, rewritten by `replacePathRegex` to the API's figure route, so the browser sends OpenWebUI's session cookie with
-  figure requests from sources. The regex accepts only a tenant id, a 24-character thread id and a bucket name before
-  the key; keep it that strict. k8s deployments need the same rule in their ingress, and the `dev` stage (no Traefik)
-  has none, so figures show only on `local`/`build` and deployed stages
+- The `api` container carries a second router, `api-figures` (priority 6100): `/hub-figures/` on the **OpenWebUI** host,
+  rewritten by `replacePathRegex` to the API's figure route, so the browser sends OpenWebUI's session cookie with figure
+  requests from sources. The regex accepts only a tenant id, a 24-character thread id and a bucket name before the key;
+  keep it that strict. k8s deployments need the same rule in their ingress, and the `dev` stage (no Traefik) has none,
+  so figures show only on `local`/`build` and deployed stages
 - The oauth2-proxy image is upstream `quay.io/oauth2-proxy/oauth2-proxy`, mirrored under the pinned tag in
   `compose-config.yml`. Our only change, the sign-in button colour, is `templates/oauth2-proxy/sign_in.html`, mounted
   via `OAUTH2_PROXY_CUSTOM_TEMPLATES_DIR`: on a version bump, copy upstream's `pkg/app/pagewriter/sign_in.html` of the

@@ -15,7 +15,10 @@ logger = logging.getLogger(__name__)
 
 
 class TokenAndOauth2Handler:
-    """A composite authentication handler that sequentially attempts both OAuth2 and Bearer auth strategies."""
+    """A composite authentication handler that sequentially attempts both OAuth2 and Bearer auth strategies.
+
+    A request OpenWebUI signed is answered by ``OpenWebuiAuthHandler`` alone, see ``_answers_alone``.
+    """
 
     def __init__(self, bearer_handlers: list[AuthHandler], oauth2_handlers: list[KeycloakAuthHandler]):
         self.bearer_handlers = bearer_handlers
@@ -33,7 +36,10 @@ class TokenAndOauth2Handler:
             try:
                 return await bearer_handler(request, bearer_token)
             except Exception as e:
-                failures.append(self._log_failure("Bearer", bearer_handler, e))
+                failure = self._log_failure("Bearer", bearer_handler, e)
+                if self._answers_alone(bearer_handler, request):
+                    raise
+                failures.append(failure)
 
         if oauth_token:
             for oauth2_handler in self.oauth2_handlers:
@@ -61,6 +67,14 @@ class TokenAndOauth2Handler:
                 failures.append(self._log_failure("Bearer", bearer_handler, e))
 
         self._raise_failure(failures)
+
+    @staticmethod
+    def _answers_alone(handler: AuthHandler, request: Request) -> bool:
+        """
+        Every refusal of a signed request is final: the next handler authenticates the bearer's owner, never the user
+        the request names.
+        """
+        return isinstance(handler, OpenWebuiAuthHandler) and OpenWebuiAuthHandler.is_signed(request)
 
     @staticmethod
     def _log_failure(scheme: str, handler: object, error: Exception) -> tuple[str, Exception]:

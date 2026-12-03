@@ -49,8 +49,8 @@ agent via NATS; when it requires an external action, it triggers a webhook.
 
 **Storage Layer**: The platform uses purpose-specific storage: PostgreSQL for relational data (OpenWebUI, Langfuse,
 Dagster, LiteLLM), FerretDB for document storage (conversations, app data, events), Milvus for vector embeddings,
-SeaweedFS for S3-compatible file storage (uploads, artifacts, pipeline data), Valkey for ephemeral agent state, and
-Neo4j for graph-based memory. etcd serves as the metadata backend for both Milvus and SeaweedFS.
+SeaweedFS for S3-compatible file storage (uploads, artifacts, pipeline data), and Valkey for ephemeral agent state. etcd
+serves as the metadata backend for both Milvus and SeaweedFS.
 
 **Observability**: OpenTelemetry collects distributed traces across all services, forwarded by the OTEL Collector.
 Langfuse adds AI-specific observability on top — full prompt/response capture, per-trace cost tracking, RAG retrieval
@@ -80,8 +80,8 @@ proxy (production only), Keycloak identity provider (:8180)
 and reranking, and Speaches STT/TTS (:8185). Non-GPU deployments route all inference to Swiss LLM Cloud.
 
 **Databases**: PostgreSQL with pgvector (:5432, 4 DBs: openwebui/langfuse/dagster/litellm), FerretDB (:27017,
-MongoDB-compatible over its own PostgreSQL), Milvus vector DB (:19530), Neo4j graph DB (:7474/:7687), Valkey/Redis
-(:6379), ClickHouse (Langfuse analytics), etcd (metadata for Milvus + SeaweedFS)
+MongoDB-compatible over its own PostgreSQL), Milvus vector DB (:19530), Valkey/Redis (:6379), ClickHouse (Langfuse
+analytics), etcd (metadata for Milvus + SeaweedFS)
 
 **Storage**: SeaweedFS cluster (master + volume + filer + S3 gateway at :9000, filer UI at :8889), Rclone cloud sync
 (:5572)
@@ -114,6 +114,8 @@ Code shared by 2+ services belongs in `packages/core`. Service-specific code sta
 - **`packages/sysadmin-web`**: System-administration UI — Nuxt Layer extending `packages/web` (AGPL-3.0-or-later).
 - **`packages/bot`**: Collaboration platform integrations (MS Teams, Slack).
 - **`packages/backup`**: Centralized backup/restore service (independent Dagster instance). AGPL-3.0-or-later.
+- **`ee`**: Paid agents of bbv AI Hub (Universal Agent, Email Classification Agent), built on `packages/agent`. bbv AI
+  Hub Enterprise License. No open package may import it, and it is never published to PyPI.
 - **`.github/actions`**: Reusable GitHub Actions for CI/CD.
 - **`docs`**: arc42 documentation + ADRs (VitePress).
 

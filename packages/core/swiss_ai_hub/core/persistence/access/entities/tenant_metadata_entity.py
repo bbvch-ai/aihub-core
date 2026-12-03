@@ -10,7 +10,7 @@ from swiss_ai_hub.core.persistence.i18n.locale_string_entity import LocaleString
 
 class TenantMetadataEntity(Document):
     """
-    Metadata (display name, description, access rules, chat disclaimer) for a tenant.
+    Metadata (display name, description, access rules, chat disclaimer, roles for later members) for a tenant.
 
     WARNING: This collection is NOT the source of truth for tenant existence.
     Keycloak owns that — the group ``/tenants/<tenant_id>`` is the only authoritative
@@ -42,6 +42,11 @@ class TenantMetadataEntity(Document):
     # It is what the LCDM MCP expects in its X-LCDM-Tenant header, so exposing it here lets an admin
     # read it off the AI Hub tenant when wiring an McpReactAgent profile. None for non-LCDM tenants.
     lcdm_tenant_id = IntField(null=True)
+    # Roles later members of this tenant receive, stored once when the tenant is created. Absent on tenants created
+    # before #1708, or while default roles were off or AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES was empty; those
+    # keep the deployment-wide AIHUB_USER_SIGNUP_REGULAR_USER_ROLES. default=None, not ListField's [], so "absent"
+    # stays distinguishable from an explicit list.
+    later_member_roles = ListField(StringField(), default=None)
     created_at = DateTimeField(default=lambda: datetime.now(UTC))
     updated_at = DateTimeField(default=lambda: datetime.now(UTC))
 
@@ -85,6 +90,7 @@ class TenantMetadataEntity(Document):
         access_rules: list[str] | None = None,
         lcdm_tenant_id: int | None = None,
         chat_disclaimer: LocaleString | None = None,
+        later_member_roles: list[str] | None = None,
     ) -> Self:
         """Stores metadata for an existing Keycloak tenant group.
 
@@ -98,6 +104,7 @@ class TenantMetadataEntity(Document):
             access_rules=access_rules or [],
             lcdm_tenant_id=lcdm_tenant_id,
             chat_disclaimer=LocaleStringEntity.from_locale_string(chat_disclaimer) if chat_disclaimer else None,
+            later_member_roles=later_member_roles,
         )
         tenant.save()
         return tenant
@@ -110,6 +117,7 @@ class TenantMetadataEntity(Document):
         name: str,
         description: str = "",
         access_rules: list[str] | None = None,
+        later_member_roles: list[str] | None = None,
     ) -> Self:
         """Ensures the startup tenant's metadata row exists. Idempotent.
 
@@ -125,6 +133,7 @@ class TenantMetadataEntity(Document):
                 name=name,
                 description=description,
                 access_rules=access_rules,
+                later_member_roles=later_member_roles,
             )
         except NotUniqueError:
             existing = cls.get_metadata_by_tenant_id(tenant_id)

@@ -16,7 +16,7 @@ prompt:
     file only a slice would fit. It lies unchanged in the conversation folder of the
     code sandbox (list_files shows its exact name). Work on it with run_command, for
     example with pandas, or with openpyxl or python-pptx when the result must keep
-    its structure; what you compute there covers the whole file.'
+    its structure; what you compute there covers the whole file. A workbook can hold several sheets, some of them hidden: list them first and read every sheet that can hold the answer, not only the first. A sheet that repeats another, such as a copy with the same rows, counts only once: say which sheet you left out.'
   context: |
     {% chat role="system" %}
     The user attached the following files to this conversation. When the question refers to them, answer from their content and name the file you used. Each file is a `<REFERENCE_DOCUMENT [metadata]>` … `</REFERENCE_DOCUMENT>` block, its sections under their headings.

@@ -20,8 +20,8 @@ CONFIRMED_KEY = "knowledge_extraction:request_form:confirmed"
 
 
 class ExtractionRequestForm:
-    """Asks the user to confirm where, which rows and which columns before any document is read; with discovery also
-    the exact and the semantic keywords that guide the search.
+    """Asks the user to confirm where, which documents, which rows and which columns before any document is read; with
+    discovery also the exact and the semantic keywords that guide the search.
 
     A misread part otherwise only shows in the finished table. The reading waits in the run for the answer, since the
     answer resumes the same run, and the confirmed reading stays there for the search's selection.
@@ -32,12 +32,19 @@ class ExtractionRequestForm:
 
     @classmethod
     async def ask(
-        cls, reading: ExtractionRequestAnswer, folders: str, keywords: bool, run_context: RunContext, t: LocaleHandler
+        cls,
+        reading: ExtractionRequestAnswer,
+        places: list[str],
+        unmatched: list[str],
+        keywords: bool,
+        run_context: RunContext,
+        t: LocaleHandler,
     ) -> ExtractionRequestFormRequestEvent:
-        """`folders`: the largest folders in scope; `keywords`: whether the model searches, so the keywords matter."""
+        """`places`: the collections and largest folders in scope; `unmatched`: the notice that the understood places
+        hold nothing; `keywords`: whether the model searches, so the keywords matter."""
         await run_context.set(READING_KEY, reading.model_dump(mode="json"))
-        parts = ExtractionRequestParts.of(reading, t, keywords).form(reading, folders, t)
-        notices = ExtractionNotices.for_calculation(reading.calculation, t)
+        parts = ExtractionRequestParts.of(reading, t, keywords).form(reading, places, t)
+        notices = [*unmatched, *ExtractionNotices.for_calculation(reading.calculation, t)]
         return cls.request(
             question=ExtractionForm.text(parts, notices, t),
             questions=ExtractionForm.questions(parts, notices, t),
