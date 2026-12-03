@@ -12,8 +12,7 @@ from zipfile import ZipFile
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from aihub_mods.global_mod_control import GlobalModControl
-from aihub_mods.global_mod_store import GlobalModStore
+from aihub_mods.mod_control import ModControl
 from aihub_mods.mod_compiler import ModCompiler
 
 
@@ -31,13 +30,30 @@ class ModCompilerTests(unittest.IsolatedAsyncioTestCase):
     def source(self, component: str | None = None) -> bytes:
         content = BytesIO()
         with ZipFile(content, "w") as archive:
-            archive.writestr("mod.json", json.dumps({
-                "format": 1, "id": "compiler-test", "name": "Compiler test", "version": "1",
-                "frontend": "main.ts", "backend": "private.py", "replacements": {self.target: "Menu.svelte"},
-            }))
-            archive.writestr("main.ts", "throw new Error('Compilation must not execute frontend code'); export function activate() {}")
+            archive.writestr(
+                "mod.json",
+                json.dumps(
+                    {
+                        "format": 1,
+                        "id": "compiler-test",
+                        "name": "Compiler test",
+                        "version": "1",
+                        "frontend": "main.ts",
+                        "backend": "private.py",
+                        "replacements": {self.target: "Menu.svelte"},
+                    }
+                ),
+            )
+            archive.writestr(
+                "main.ts",
+                "throw new Error('Compilation must not execute frontend code'); export function activate() {}",
+            )
             archive.writestr("private.py", "raise RuntimeError('Compilation must not execute backend code')")
-            archive.writestr("Menu.svelte", component or '<script lang="ts">import { user } from "@openwebui/stores"; enum Label { Text = "Hello" }</script><img src="x"><span>{Label.Text} {$user?.name}</span>')
+            archive.writestr(
+                "Menu.svelte",
+                component
+                or '<script lang="ts">import { user } from "@openwebui/stores"; enum Label { Text = "Hello" }</script><img src="x"><span>{Label.Text} {$user?.name}</span>',
+            )
         return content.getvalue()
 
     async def test_real_compiler_preserves_shared_runtime_warnings_and_source_hash(self) -> None:
@@ -55,11 +71,15 @@ class ModCompilerTests(unittest.IsolatedAsyncioTestCase):
     def test_control_requires_service_authentication(self) -> None:
         app = FastAPI()
         router = APIRouter()
-        GlobalModControl(GlobalModStore(self.root, b"{}", "test-boot"), "test-credential").install(router)
+        ModControl(self.root, "test-credential").install(router)
         app.include_router(router)
         with TestClient(app) as client:
+            self.assertEqual(client.get("/control/global").status_code, 404)
+            self.assertEqual(client.post("/control/restart?version=0").status_code, 404)
             self.assertEqual(client.post("/control/compile", content=self.source()).status_code, 403)
-            result = client.post("/control/compile", content=self.source(), headers={"Authorization": "Bearer test-credential"})
+            result = client.post(
+                "/control/compile", content=self.source(), headers={"Authorization": "Bearer test-credential"}
+            )
             self.assertEqual(result.status_code, 200, result.text[:500])
             self.assertEqual(result.headers["content-type"], "application/zip")
 
@@ -86,8 +106,11 @@ class ModCompilerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_another_process_holds_the_shared_compilation_slot(self) -> None:
         process = await asyncio.create_subprocess_exec(
-            "python", "-c", "import fcntl,sys,time; f=open(sys.argv[1],'a'); fcntl.flock(f,fcntl.LOCK_EX); print('ready',flush=True); time.sleep(30)",
-            str(self.root / "compiler.lock"), stdout=asyncio.subprocess.PIPE,
+            "python",
+            "-c",
+            "import fcntl,sys,time; f=open(sys.argv[1],'a'); fcntl.flock(f,fcntl.LOCK_EX); print('ready',flush=True); time.sleep(30)",
+            str(self.root / "compiler.lock"),
+            stdout=asyncio.subprocess.PIPE,
         )
         try:
             self.assertEqual(await asyncio.wait_for(process.stdout.readline(), 5), b"ready\n")
@@ -113,7 +136,11 @@ class ModCompilerTests(unittest.IsolatedAsyncioTestCase):
                 started.set()
                 return process
 
-            with patch.object(ModCompiler, "COMMAND", script), patch.object(ModCompiler, "TIMEOUT_SECONDS", 0.2), patch("asyncio.create_subprocess_exec", capture):
+            with (
+                patch.object(ModCompiler, "COMMAND", script),
+                patch.object(ModCompiler, "TIMEOUT_SECONDS", 0.2),
+                patch("asyncio.create_subprocess_exec", capture),
+            ):
                 task = asyncio.create_task(self.compiler.compile(self.source()))
                 await asyncio.wait_for(started.wait(), 5)
                 if cancel:

@@ -1,3 +1,4 @@
+import json
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -15,6 +16,7 @@ class GlobalModConfiguration(BaseModel):
     def validate_mods(self) -> Self:
         if len({mod.mod_id for mod in self.mods}) != len(self.mods):
             raise ValueError("Each mod may be selected only once")
-        if len(self.model_dump_json().encode()) > 64 * 1024:
+        selections = [mod.model_dump(exclude={"publication", "has_backend"}) for mod in self.mods]
+        if len(json.dumps(selections, allow_nan=False).encode()) > 64 * 1024:
             raise ValueError("Global mod configuration exceeds 64 KiB")
         return self

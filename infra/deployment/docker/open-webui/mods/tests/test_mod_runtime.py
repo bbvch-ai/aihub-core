@@ -2,9 +2,11 @@ import asyncio
 import hashlib
 import json
 import sys
+import tempfile
 import threading
 import unittest
 from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -52,7 +54,9 @@ class Filter:
         self.install("one", "First")
         self.install("two", "Second")
         self.client = HubClient("http://hub", "token", "secret", transport=httpx.MockTransport(self.respond))
-        self.host = ModHost(self.client, json.dumps(self.compatibility).encode())
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.host = ModHost(self.client, json.dumps(self.compatibility).encode(), Path(temporary.name))
         self.app = FastAPI()
         self.app.state.aihub_mods = self.host
         self.users = {
@@ -63,6 +67,7 @@ class Filter:
 
     async def asyncTearDown(self) -> None:
         await self.host.runtime.close()
+        await self.host.global_runtime.client.http.aclose()
         await self.client.http.aclose()
 
     @staticmethod

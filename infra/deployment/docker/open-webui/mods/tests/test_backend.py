@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 from urllib.parse import quote
 from zipfile import ZipFile
 
@@ -64,7 +65,12 @@ class BackendTests(unittest.TestCase):
         Path(self.temporary.name, "index.html").write_text("<html>Original frontend</html>")
         self.app.mount("/", StaticFiles(directory=self.temporary.name, html=True), name="spa-static-files")
         self.hub = HubClient("http://hub", "test-key", "test-secret", transport=httpx.MockTransport(self._hub_response))
-        self.host = ModHost(self.hub, self.compatibility)
+        global_http = httpx.AsyncClient(
+            base_url="http://sysadmin/api/v1/internal/openwebui-mods/",
+            transport=httpx.MockTransport(self._global_response),
+        )
+        with patch("aihub_mods.global_mod_client.httpx.AsyncClient", return_value=global_http):
+            self.host = ModHost(self.hub, self.compatibility, Path(self.temporary.name, "compiler"))
         self.host.install(self.app, verified_user)
         self.client = self.enterContext(TestClient(self.app))
         self.client.cookies.set("token", "reader")
@@ -87,12 +93,23 @@ class BackendTests(unittest.TestCase):
             archive.writestr("files/icon.svg", "<svg/>")
         return output.getvalue()
 
+    def _global_response(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            self.assertEqual(request.url.path, "/api/v1/internal/openwebui-mods/global")
+            return httpx.Response(200, json={"configuration": {"version": 0, "mods": []}, "startup_epoch": 0})
+        self.assertEqual(request.method, "PUT")
+        self.assertTrue(request.url.path.startswith("/api/v1/internal/openwebui-mods/workers/"))
+        return httpx.Response(204)
+
     def _hub_response(self, request: httpx.Request) -> httpx.Response:
         self.calls.append(request)
         self.assertEqual(request.headers["authorization"], "Bearer test-key")
         name = quote("Müller", safe="")
         email = request.headers["x-openwebui-user-email"]
-        signature = hmac.new(b"test-secret", f"name:{name},email:{email}".encode(), hashlib.sha256).hexdigest()
+        timestamp = request.headers["x-openwebui-timestamp"]
+        signature = hmac.new(
+            b"test-secret", f"ts:{timestamp},name:{name},email:{email}".encode(), hashlib.sha256
+        ).hexdigest()
         self.assertEqual(request.headers["x-openwebui-user-name"], name)
         self.assertEqual(request.headers["x-openwebui-signature"], signature)
         if not self.allowed or email != "reader@example.test":
@@ -114,11 +131,14 @@ class BackendTests(unittest.TestCase):
 
     def test_native_routes_precede_spa_and_preserve_upstream_lifespan(self) -> None:
         self.assertEqual(self.events, ["start"])
+        self.assertTrue(self.host.global_runtime.ready)
         self.assertTrue(self.client.get("/api/upstream").json())
         self.assertIn("Original frontend", self.client.get("/").text)
         self.client.__exit__(None, None, None)
         self.assertEqual(self.events, ["start", "stop"])
         self.assertTrue(self.hub.http.is_closed)
+        self.assertFalse(self.host.global_runtime.ready)
+        self.assertTrue(self.host.global_runtime.client.http.is_closed)
 
     def test_configuration_uses_only_the_verified_user_and_host_contract(self) -> None:
         response = self.client.post(

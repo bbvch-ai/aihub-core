@@ -244,7 +244,10 @@ class ModRuntime:
         read_source: Callable[[], Awaitable[bytes]],
     ) -> BackendPackage:
         if revision in self.packages:
-            return self.packages[revision]
+            package = self.packages[revision]
+            if package.mod_id != mod_id:
+                raise ValueError("Backend source belongs to another mod")
+            return package
         lock = self.package_locks.setdefault(revision, asyncio.Lock())
         async with lock:
             if revision not in self.packages:
@@ -260,7 +263,10 @@ class ModRuntime:
                 self.packages[revision] = loading.result()
                 if cancelled:
                     raise asyncio.CancelledError
-            return self.packages[revision]
+            package = self.packages[revision]
+            if package.mod_id != mod_id:
+                raise ValueError("Backend source belongs to another mod")
+            return package
 
     async def close(self) -> None:
         for package in self.packages.values():

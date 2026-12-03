@@ -1,27 +1,26 @@
 import asyncio
-import errno
 import hashlib
 import json
 import tempfile
 import unittest
-from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from zipfile import ZipFile
 
+import httpx
+from fastapi import FastAPI, HTTPException
+
 from aihub_mods.callable_registry import CallableRegistry
 from aihub_mods.global_mod_configuration import GlobalModConfiguration
-from aihub_mods.global_mod_control import GlobalModControl
-from aihub_mods.global_mod_runtime import GlobalModRuntime
-from aihub_mods.global_mod_store import GlobalModStore
+from aihub_mods.global_mod_snapshot import GlobalModSnapshot
 from aihub_mods.hub_client import HubClient
 from aihub_mods.mod_host import ModHost
-from aihub_mods.mod_scope_middleware import ModScopeMiddleware
 from aihub_mods.mod_selection import ModSelection
-from fastapi import APIRouter, FastAPI, HTTPException
-from fastapi.testclient import TestClient
+
+
+class WorkerExit(BaseException):
+    pass
 
 
 class GlobalModTests(unittest.IsolatedAsyncioTestCase):
@@ -29,14 +28,54 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
     FINGERPRINT = {"source_sha256": "a" * 64}
 
     def setUp(self) -> None:
-        self.temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temporary.cleanup)
-        self.directory = Path(self.temporary.name)
         self.compatibility = b'{"host_protocol":1,"openwebui":"fixture"}'
-        self.store = GlobalModStore(self.directory, self.compatibility, "first-boot")
-        self.store.initialize()
+        self.snapshot = GlobalModSnapshot(configuration=GlobalModConfiguration(), startup_epoch=0)
+        self.archives: dict[str, bytes] = {}
+        self.reports: dict[str, dict] = {}
+        self.requests: list[str] = []
+        self.unavailable = False
+        self.report_unavailable = False
         self.enterContext(patch.dict(CallableRegistry.catalog, {self.TARGET: self.FINGERPRINT}))
         self.enterContext(patch.object(CallableRegistry, "global_handlers", {}))
+
+    def transport(self, request: httpx.Request) -> httpx.Response:
+        self.assertEqual(request.headers["Authorization"], "Bearer fixture-token")
+        path = request.url.path.removeprefix("/api/v1/internal/openwebui-mods/")
+        self.requests.append(path)
+        if path.startswith("workers/"):
+            if self.report_unavailable:
+                return httpx.Response(503)
+            self.reports[path.removeprefix("workers/")] = json.loads(request.content)
+            return httpx.Response(204)
+        if self.unavailable:
+            return httpx.Response(503)
+        if path == "global":
+            return httpx.Response(200, json=self.snapshot.model_dump())
+        if path in self.archives:
+            return httpx.Response(200, content=self.archives[path], headers={"Content-Type": "application/zip"})
+        return httpx.Response(404)
+
+    async def host(self) -> ModHost:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        host = ModHost(HubClient("http://hub", "key", "secret"), self.compatibility, Path(temporary.name))
+        client = host.global_runtime.client
+        await client.http.aclose()
+        client.http = httpx.AsyncClient(
+            base_url="http://sysadmin/api/v1/internal/openwebui-mods/",
+            headers={"Authorization": "Bearer fixture-token"},
+            transport=httpx.MockTransport(self.transport),
+        )
+        host.global_runtime.POLL_SECONDS = 0.01
+
+        async def close() -> None:
+            if not client.http.is_closed:
+                await host.global_runtime.close()
+            await host.runtime.close()
+            await host.client.http.aclose()
+
+        self.addAsyncCleanup(close)
+        return host
 
     @staticmethod
     def archive(files: dict[str, str]) -> bytes:
@@ -46,7 +85,7 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
                 archive.writestr(path, value)
         return content.getvalue()
 
-    def stage(self, *, restart: bool = False, code: str | None = None) -> ModSelection:
+    def stage(self, *, code: str | None = None, compatibility: dict | None = None) -> ModSelection:
         source = self.archive(
             {
                 "mod.json": json.dumps(
@@ -55,7 +94,6 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
                         "id": "global-fixture",
                         "backend": "backend.py",
                         "backend_overrides": {self.TARGET: "operation"},
-                        "backend_restart_required": restart,
                     }
                 ),
                 "backend.py": code
@@ -73,7 +111,7 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
                     {
                         "format": 1,
                         "source_revision": revision,
-                        "compatibility": json.loads(self.compatibility),
+                        "compatibility": compatibility or json.loads(self.compatibility),
                         "frontend": None,
                         "replacements": {},
                         "backend_targets": {self.TARGET: self.FINGERPRINT},
@@ -82,304 +120,311 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
             }
         )
         published = hashlib.sha256(publication).hexdigest()
-        self.store.stage("sources", revision, source)
-        self.store.stage("publications", published, publication)
+        self.archives[f"archives/sources/{revision}"] = source
+        self.archives[f"archives/publications/{published}"] = publication
         return ModSelection(
-            mod_id="global-fixture", publication=published, has_backend=True, enabled=True, settings={"label": "Global"}
+            mod_id="global-fixture",
+            publication=published,
+            has_backend=True,
+            enabled=True,
+            settings={"label": "Global"},
         )
 
-    def test_ordinary_global_changes_are_live_without_restart(self) -> None:
-        selection = self.stage()
-        result = self.store.replace(GlobalModConfiguration(mods=[selection]))
-        self.assertEqual(result["active_version"], 1)
-        self.assertFalse(result["restart_required"])
-        self.assertEqual(self.store.live().mods, [selection])
-
-    def test_restart_changes_stage_without_importing_and_survive_new_workers(self) -> None:
-        selection = self.stage(restart=True, code="raise RuntimeError('Staging must never execute Python')")
-        result = self.store.replace(GlobalModConfiguration(mods=[selection]))
-        self.assertTrue(result["restart_required"])
-        self.assertEqual(self.store.live().mods, [])
-        same_boot = GlobalModStore(self.directory, self.compatibility, "first-boot")
-        same_boot.initialize()
-        self.assertEqual(same_boot.live().mods, [])
-        restarted = GlobalModStore(self.directory, self.compatibility, "second-boot")
-        restarted.initialize()
-        self.assertEqual(restarted.live().mods, [selection])
-        self.assertFalse(restarted.status()["restart_required"])
-
-    def test_restart_can_be_cancelled_and_removing_startup_code_requires_restart(self) -> None:
-        selection = self.stage(restart=True)
-        self.store.replace(GlobalModConfiguration(mods=[selection]))
-        cancelled = self.store.replace(GlobalModConfiguration(version=1))
-        self.assertFalse(cancelled["restart_required"])
-        selection = self.stage(restart=True)
-        self.store.replace(GlobalModConfiguration(version=2, mods=[selection]))
-        restarted = GlobalModStore(self.directory, self.compatibility, "second-boot")
-        restarted.initialize()
-        removed = restarted.replace(GlobalModConfiguration(version=3))
-        self.assertTrue(removed["restart_required"])
-        self.assertEqual(len(restarted.live().mods), 1)
-
-    def test_archives_keep_boot_and_latest_pending_only_then_prune_on_restart(self) -> None:
-        first = self.stage(restart=True)
-        self.store.replace(GlobalModConfiguration(mods=[first]))
-        active = GlobalModStore(self.directory, self.compatibility, "second-boot")
-        active.initialize()
-        second = self.stage(restart=True, code="def operation(next, context): return 'second'")
-        active.replace(GlobalModConfiguration(version=1, mods=[second]))
-        third = self.stage(restart=True, code="def operation(next, context): return 'third'")
-        active.replace(GlobalModConfiguration(version=2, mods=[third]))
-        remaining = {path.stem for path in (self.directory / "publications").glob("*.zip")}
-        self.assertEqual(remaining, {first.publication, third.publication})
-        restarted = GlobalModStore(self.directory, self.compatibility, "third-boot")
-        restarted.initialize()
-        self.assertEqual({path.stem for path in (self.directory / "publications").glob("*.zip")}, {third.publication})
-        self.assertEqual(len(list((self.directory / "sources").glob("*.zip"))), 1)
-
-    def test_ordinary_replacement_deletes_old_files_immediately(self) -> None:
-        first = self.stage()
-        self.store.replace(GlobalModConfiguration(mods=[first]))
-        second = self.stage(code="def operation(next, context): return 'second'")
-        self.store.replace(GlobalModConfiguration(version=1, mods=[second]))
-        self.assertEqual({path.stem for path in (self.directory / "publications").glob("*.zip")}, {second.publication})
-
-    def test_restart_confirmation_freezes_changes_until_the_next_boot(self) -> None:
-        selection = self.stage(restart=True)
-        self.store.replace(GlobalModConfiguration(mods=[selection]))
-        self.store.request_restart(1)
-        second_admin = GlobalModStore(self.directory, self.compatibility, "first-boot")
-        edited = selection.model_copy(update={"settings": {"label": "Unconfirmed"}})
-        with self.assertRaises(HTTPException) as rejected:
-            second_admin.replace(GlobalModConfiguration(version=1, mods=[edited]))
-        self.assertEqual(rejected.exception.status_code, 409)
-        self.assertIn("restarting", rejected.exception.detail)
-        self.assertEqual(self.store.status()["configuration"]["version"], 1)
-
-        restarted = GlobalModStore(self.directory, self.compatibility, "second-boot")
-        restarted.initialize()
-        self.assertEqual(restarted.live().mods, [selection])
-        saved = restarted.replace(GlobalModConfiguration(version=1, mods=[edited]))
-        self.assertEqual(saved["configuration"]["version"], 2)
-        self.assertEqual(saved["configuration"]["mods"], [edited.model_dump()])
-        self.assertTrue(saved["restart_required"])
-        self.assertEqual(restarted.live().mods, [selection])
-
-    def test_persisted_restart_can_be_explicitly_retried(self) -> None:
-        selection = self.stage(restart=True)
-        self.store.replace(GlobalModConfiguration(mods=[selection]))
-        self.store.request_restart(1)
-        confirmed_marker = (self.directory / "restart.json").read_bytes()
-        same_boot = GlobalModStore(self.directory, self.compatibility, "first-boot")
-        app, router = FastAPI(), APIRouter()
-        control = GlobalModControl(same_boot, "fixture-provisioning-token")
-        control.install(router)
-        app.include_router(router)
-        with TestClient(app) as client:
-            client.headers["Authorization"] = "Bearer fixture-provisioning-token"
-            with (
-                patch.object(control, "check_restart_environment"),
-                patch.object(control, "restart", AsyncMock()) as restart,
-            ):
-                self.assertEqual(client.post("/control/restart?version=1").status_code, 202)
-                restart.assert_awaited_once()
-                self.assertEqual(client.post("/control/restart?version=0").status_code, 409)
-                restart.assert_awaited_once()
-                self.assertEqual(client.put("/control/global", json={"version": 1, "mods": []}).status_code, 409)
-        self.assertEqual(same_boot.status()["configuration"]["version"], 1)
-        self.assertEqual((self.directory / "restart.json").read_bytes(), confirmed_marker)
-
-    def test_concurrent_restart_retries_keep_configuration_frozen(self) -> None:
-        selection = self.stage(restart=True)
-        self.store.replace(GlobalModConfiguration(mods=[selection]))
-        self.store.request_restart(1)
-
-        def attempt(index: int) -> int:
-            if index % 2:
-                self.store.request_restart(1)
-                return 202
-            try:
-                self.store.replace(GlobalModConfiguration(version=1))
-                return 200
-            except HTTPException as error:
-                return error.status_code
-
-        with ThreadPoolExecutor(max_workers=8) as executor:
-            results = list(executor.map(attempt, range(8)))
-        self.assertEqual(results, [409, 202] * 4)
-        self.assertEqual(
-            self.store.status()["configuration"], GlobalModConfiguration(version=1, mods=[selection]).model_dump()
+    def commit(self, mods: list[ModSelection], *, epoch: int = 0) -> None:
+        self.snapshot = GlobalModSnapshot(
+            configuration=GlobalModConfiguration(version=self.snapshot.configuration.version + 1, mods=mods),
+            startup_epoch=epoch,
         )
 
-    def test_concurrent_admin_edits_use_compare_and_swap(self) -> None:
-        def replace(_: int) -> int:
-            try:
-                self.store.replace(GlobalModConfiguration())
-                return 200
-            except HTTPException as error:
-                return error.status_code
-
-        with ThreadPoolExecutor(max_workers=8) as executor:
-            results = list(executor.map(replace, range(8)))
-        self.assertEqual(results.count(200), 1)
-        self.assertEqual(results.count(409), 7)
-
-    def test_incompatible_global_mod_can_be_disabled_after_host_upgrade(self) -> None:
-        selection = self.stage(restart=True)
-        self.store.replace(GlobalModConfiguration(mods=[selection]))
-        upgraded = GlobalModStore(self.directory, b'{"host_protocol":1,"openwebui":"upgraded-fixture"}', "second-boot")
-        upgraded.initialize()
-        with self.assertRaisesRegex(ValueError, "Reinstall"):
-            upgraded.source(selection)
-        result = upgraded.replace(
-            GlobalModConfiguration(version=1, mods=[selection.model_copy(update={"enabled": False})])
-        )
-        self.assertTrue(result["restart_required"])
-
-    def test_archive_hash_and_target_drift_are_rejected(self) -> None:
-        with self.assertRaises(HTTPException):
-            self.store.stage("sources", "a" * 64, b"tampered")
-        selection = self.stage()
-        with patch.dict(CallableRegistry.catalog, {self.TARGET: {"source_sha256": "b" * 64}}):
-            with self.assertRaisesRegex(ValueError, "source changed") as caught:
-                self.store.replace(GlobalModConfiguration(mods=[selection]))
-            self.assertIn(self.TARGET, str(caught.exception))
-
-    def test_control_uses_provisioning_credential_and_restart_checks_version(self) -> None:
-        app, router = FastAPI(), APIRouter()
-        control = GlobalModControl(self.store, "fixture-provisioning-token")
-        control.install(router)
-        app.include_router(router)
-        with TestClient(app) as client:
-            self.assertEqual(client.get("/control/global").status_code, 403)
-            client.headers["Authorization"] = "Bearer incorrect-token"
-            for method, path in [
-                ("GET", "/global"),
-                ("POST", "/compile"),
-                ("PUT", "/global"),
-                ("POST", "/restart?version=0"),
-            ]:
-                self.assertEqual(client.request(method, "/control" + path).status_code, 403)
-            client.headers["Authorization"] = "Bearer fixture-provisioning-token"
-            self.assertEqual(client.get("/control/global").status_code, 200)
-            with (
-                patch.object(control, "check_restart_environment"),
-                patch.object(control, "restart", AsyncMock()) as restart,
-            ):
-                self.assertEqual(client.post("/control/restart?version=1").status_code, 409)
-                self.assertEqual(client.post("/control/restart?version=0").status_code, 202)
-                self.assertEqual(client.post("/control/restart?version=0").status_code, 202)
-                self.assertEqual(restart.await_count, 2)
-
-    def test_host_control_requires_the_scim_token(self) -> None:
-        app = FastAPI()
-        with (
-            patch.dict("os.environ", {"SCIM_TOKEN": "scim-token"}),
-            patch("aihub_mods.mod_host.GlobalModStore", return_value=self.store),
-        ):
-            host = ModHost(HubClient("http://hub", "key", "secret"), self.compatibility, self.directory)
-            host.install(app, lambda: None)
-        self.addAsyncCleanup(host.client.http.aclose)
-        client = TestClient(app)
-        try:
-            self.assertEqual(
-                client.get(
-                    "/_aihub/mods/control/global", headers={"Authorization": "Bearer incorrect-token"}
-                ).status_code,
-                403,
+    def test_configuration_budget_excludes_server_resolved_archive_metadata(self) -> None:
+        mods = [
+            ModSelection(
+                mod_id=f"fixture-{index}",
+                publication="a" * 64,
+                has_backend=True,
+                enabled=False,
+                settings={"value": "x" * 930},
             )
-            self.assertEqual(
-                client.get("/_aihub/mods/control/global", headers={"Authorization": "Bearer scim-token"}).status_code,
-                200,
-            )
-        finally:
-            client.close()
+            for index in range(64)
+        ]
+        plain = [mod.model_dump(exclude={"publication", "has_backend"}) for mod in mods]
+        self.assertLess(len(json.dumps(plain).encode()), 64 * 1024)
+        configuration = GlobalModConfiguration(mods=mods)
+        self.assertGreater(len(configuration.model_dump_json().encode()), 64 * 1024)
+        self.assertEqual(GlobalModConfiguration.model_validate_json(configuration.model_dump_json()), configuration)
+        oversized = [mod.model_copy(update={"settings": {"value": "x" * 1024}}) for mod in mods]
+        with self.assertRaisesRegex(ValueError, "64 KiB"):
+            GlobalModConfiguration(mods=oversized)
 
-    async def test_global_handlers_get_fresh_request_state_and_keep_old_execution(self) -> None:
+    async def test_independent_hosts_load_same_commit_with_unique_worker_reports(self) -> None:
+        self.commit([self.stage()])
+        hosts = [await self.host(), await self.host()]
+        for host in hosts:
+            await host.global_runtime.start(FastAPI())
+            await host.global_runtime.mark_ready()
+            self.assertTrue(host.global_runtime.ready)
+            self.assertEqual(host.global_runtime.version, 1)
+            self.assertEqual(host.global_runtime.handlers()[self.TARGET][0](lambda: None), ["Global", 1, "global"])
+        self.assertEqual(len(self.reports), 2)
+        self.assertTrue(all(state["ready"] for state in self.reports.values()))
+        source_reads = [path for path in self.requests if path.startswith("archives/sources/")]
+        self.assertEqual(len(source_reads), 2)
+
+    async def test_live_changes_preserve_admitted_work_and_fresh_request_state(self) -> None:
         selection = self.stage()
-        self.store.replace(GlobalModConfiguration(mods=[selection]))
-        host = ModHost(HubClient("http://hub", "key", "secret"), self.compatibility)
-        runtime = GlobalModRuntime(self.store, host.runtime)
+        self.commit([selection])
+        runtime = (await self.host()).global_runtime
         await runtime.start(FastAPI())
-        try:
-            self.assertFalse(self.store.status()["workers"][0]["ready"])
-            await runtime.mark_ready()
-            self.assertTrue(self.store.status()["workers"][0]["ready"])
-            first, second = runtime.handlers(), runtime.handlers()
-            self.assertEqual(first[self.TARGET][0](lambda: None), ["Global", 1, "global"])
-            self.assertEqual(second[self.TARGET][0](lambda: None), ["Global", 1, "global"])
-            changed = selection.model_copy(update={"settings": {"label": "New"}})
-            self.store.replace(GlobalModConfiguration(version=1, mods=[changed]))
+        self.assertFalse(self.reports[runtime.worker_id]["ready"])
+        await runtime.mark_ready()
+        first, second = runtime.handlers(), runtime.handlers()
+        self.assertEqual(first[self.TARGET][0](lambda: None), ["Global", 1, "global"])
+        self.assertEqual(second[self.TARGET][0](lambda: None), ["Global", 1, "global"])
+        self.commit([selection.model_copy(update={"settings": {"label": "New"}})])
+        await runtime.refresh()
+        self.assertEqual(runtime.handlers()[self.TARGET][0](lambda: None), ["New", 1, "global"])
+        self.assertEqual(first[self.TARGET][0](lambda: None), ["Global", 2, "global"])
+        self.assertEqual(sum(path.startswith("archives/sources/") for path in self.requests), 1)
+
+    async def test_epoch_change_exits_only_current_worker_and_replacement_does_not_loop(self) -> None:
+        runtime = (await self.host()).global_runtime
+        await runtime.start(FastAPI())
+        with patch("aihub_mods.global_mod_runtime.os._exit", side_effect=WorkerExit) as exit_worker:
             await runtime.refresh()
-            self.assertEqual(runtime.handlers()[self.TARGET][0](lambda: None), ["New", 1, "global"])
-            self.assertEqual(first[self.TARGET][0](lambda: None), ["Global", 2, "global"])
-        finally:
-            await runtime.close()
-            await host.runtime.close()
-            await host.client.http.aclose()
+            exit_worker.assert_not_called()
+            self.commit([], epoch=1)
+            with self.assertRaises(WorkerExit):
+                await runtime.refresh()
+            exit_worker.assert_called_once_with(75)
+            self.assertEqual(runtime.startup_epoch, 0)
+            replacement = (await self.host()).global_runtime
+            await replacement.start(FastAPI())
+            await replacement.refresh()
+            self.assertEqual(replacement.startup_epoch, 1)
+            exit_worker.assert_called_once()
+        await runtime.close()
 
-    def test_worker_status_does_not_count_a_reused_process_id(self) -> None:
-        self.store.worker_status(0, None, True)
-        path = next((self.directory / "workers" / "first-boot").glob("*.json"))
-        record = json.loads(path.read_text())
-        record["process_start"] = "previous-process"
-        path.write_text(json.dumps(record))
-        self.assertEqual(self.store.status()["workers"], [])
-
-    async def test_failed_activation_is_not_retried_and_control_remains_reachable(self) -> None:
-        selection = self.stage()
-        self.store.replace(GlobalModConfiguration(mods=[selection]))
-        loader = SimpleNamespace(load_package=AsyncMock(side_effect=RuntimeError("Invalid mod")))
-        runtime = GlobalModRuntime(self.store, loader)
-        with self.assertLogs("aihub_mods.global_mod_runtime", level="ERROR"):
-            await runtime.start(FastAPI())
-        try:
-            await runtime.refresh()
-            self.assertEqual(loader.load_package.await_count, 1)
-            app = FastAPI()
-            app.state.aihub_mods = SimpleNamespace(global_runtime=runtime)
-            app.add_middleware(ModScopeMiddleware)
-            with TestClient(app) as client:
-                self.assertEqual(client.get("/ordinary").status_code, 404)
-                self.assertEqual(client.get("/_aihub/mods/control/global").status_code, 404)
-            self.store.replace(GlobalModConfiguration(version=1))
-            await runtime.refresh()
-            self.assertIsNone(runtime.error)
-            self.assertEqual(runtime.version, 2)
-        finally:
-            await runtime.close()
-
-    async def test_polling_recovers_from_storage_errors_without_reimporting_failed_mods(self) -> None:
-        self.store.replace(GlobalModConfiguration(mods=[self.stage()]))
-        configuration = self.store.live()
-        loader = SimpleNamespace(load_package=AsyncMock(side_effect=RuntimeError("Invalid mod")))
-        runtime = GlobalModRuntime(self.store, loader)
-        ticks: asyncio.Queue[None] = asyncio.Queue()
-        waiting: asyncio.Queue[None] = asyncio.Queue()
-
-        async def sleep(delay: float) -> None:
-            self.assertEqual(delay, 2)
-            waiting.put_nowait(None)
-            await ticks.get()
-
-        reads = [configuration, OSError(errno.EIO, "Temporary read failure"), configuration, configuration]
-        writes = [None, OSError(errno.ENOSPC, "No space left on device"), None, None]
-        with (
-            patch("aihub_mods.global_mod_runtime.asyncio.sleep", sleep),
-            patch.object(self.store, "live", side_effect=reads),
-            patch.object(self.store, "worker_status", side_effect=writes),
-            self.assertLogs("aihub_mods.global_mod_runtime", level="ERROR") as logs,
-        ):
-            await runtime.start(FastAPI())
+    async def test_failed_import_blocks_startup_and_recovers_after_disable_without_reimport(self) -> None:
+        self.commit([self.stage(code="raise RuntimeError('broken global mod')")])
+        host = await self.host()
+        runtime = host.global_runtime
+        with patch.object(host.runtime, "load_package", wraps=host.runtime.load_package) as load:
+            task = asyncio.create_task(runtime.start(FastAPI()))
             try:
-                await asyncio.wait_for(waiting.get(), 1)
-                for _ in range(3):
-                    ticks.put_nowait(None)
-                    await asyncio.wait_for(waiting.get(), 1)
-                self.assertFalse(runtime.poller.done())
-                self.assertIsNotNone(runtime.error)
-                self.assertEqual(loader.load_package.await_count, 1)
-                self.assertEqual(sum("retrying on the next poll" in message for message in logs.output), 2)
+                for _ in range(100):
+                    if runtime.attempted_version == 1:
+                        break
+                    await asyncio.sleep(0.01)
+                self.assertFalse(task.done())
+                self.assertFalse(runtime.ready)
+                self.assertIn("failed to load", self.reports[runtime.worker_id]["error"])
+                await runtime.refresh()
+                self.assertEqual(load.await_count, 1)
+                self.commit([])
+                await asyncio.wait_for(task, 1)
+                await runtime.mark_ready()
+                self.assertTrue(runtime.ready)
+                self.assertEqual(runtime.version, 2)
             finally:
-                await runtime.close()
-            self.assertTrue(runtime.poller.cancelled())
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    async def test_running_host_retains_state_but_cold_host_waits_during_authority_outage(self) -> None:
+        self.commit([self.stage()])
+        running = (await self.host()).global_runtime
+        await running.start(FastAPI())
+        await running.mark_ready()
+        self.unavailable = True
+        await running.refresh()
+        self.assertTrue(running.ready)
+        self.assertEqual(running.version, 1)
+        cold = (await self.host()).global_runtime
+        task = asyncio.create_task(cold.start(FastAPI()))
+        try:
+            await asyncio.sleep(0.03)
+            self.assertFalse(task.done())
+            self.assertFalse(cold.initialized)
+            self.unavailable = False
+            await asyncio.wait_for(task, 1)
+            self.assertEqual(cold.version, 1)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def test_archive_outage_retries_same_version(self) -> None:
+        self.commit([self.stage()])
+        host = await self.host()
+        runtime = host.global_runtime
+        with patch.object(runtime.client, "archive", side_effect=httpx.ConnectError("offline")):
+            await runtime.refresh()
+            self.assertFalse(runtime.initialized)
+            self.assertIsNone(runtime.attempted_version)
+        await runtime.refresh()
+        self.assertTrue(runtime.initialized)
+        self.assertEqual(runtime.version, 1)
+
+    async def test_import_http_errors_do_not_retry_the_same_version(self) -> None:
+        for failure in (
+            "httpx.ConnectError('import side effect failed')",
+            "httpx.HTTPStatusError('import side effect failed', request=httpx.Request('GET', 'http://fixture'), response=httpx.Response(503))",
+        ):
+            with self.subTest(failure=failure):
+                self.commit([self.stage(code=f"import httpx\nraise {failure}")])
+                host = await self.host()
+                runtime = host.global_runtime
+                with patch.object(host.runtime, "load_package", wraps=host.runtime.load_package) as load:
+                    await runtime.refresh()
+                    await runtime.refresh()
+                    self.assertEqual(load.await_count, 1)
+                self.assertFalse(runtime.initialized)
+                self.assertEqual(runtime.attempted_version, self.snapshot.configuration.version)
+                self.assertIn("failed to load", runtime.error)
+
+    async def test_permanent_failure_stops_retries_despite_another_mod_outage(self) -> None:
+        selection = self.stage()
+        self.commit([selection, selection.model_copy(update={"mod_id": "transient-fixture"})])
+        runtime = (await self.host()).global_runtime
+        with patch.object(
+            runtime,
+            "_package",
+            side_effect=[
+                RuntimeError("broken global mod"),
+                httpx.ConnectError("temporary archive outage"),
+            ],
+        ) as load:
+            await runtime.refresh()
+            await runtime.refresh()
+        self.assertEqual(load.await_count, 2)
+        self.assertEqual(runtime.attempted_version, 1)
+        self.assertFalse(runtime.initialized)
+        self.assertIn("failed to load", runtime.error)
+
+    async def test_failed_hot_activation_preserves_previous_handlers_and_is_unready(self) -> None:
+        self.commit([self.stage()])
+        runtime = (await self.host()).global_runtime
+        await runtime.start(FastAPI())
+        await runtime.mark_ready()
+        self.commit([self.stage(code="raise RuntimeError('failed replacement')")])
+        await runtime.refresh()
+        self.assertFalse(runtime.ready)
+        self.assertEqual(runtime.version, 1)
+        self.assertEqual(runtime.handlers()[self.TARGET][0](lambda: None), ["Global", 1, "global"])
+        self.commit([])
+        await runtime.refresh()
+        self.assertTrue(runtime.ready)
+        self.assertEqual(runtime.handlers(), {})
+
+    async def test_failed_binding_preserves_previous_selection_and_reported_version(self) -> None:
+        self.commit([self.stage()])
+        runtime = (await self.host()).global_runtime
+        await runtime.refresh()
+        await runtime.mark_ready()
+        previous = runtime.selected
+        self.commit(
+            [
+                self.stage(
+                    code=(
+                        "calls = 0\n"
+                        "def __getattr__(name):\n"
+                        "    global calls\n"
+                        "    if name == 'operation':\n"
+                        "        calls += 1\n"
+                        "        if calls == 1:\n"
+                        "            return lambda next, context: 'replacement'\n"
+                        "    raise AttributeError(name)\n"
+                    )
+                )
+            ]
+        )
+        await runtime.refresh()
+        self.assertFalse(runtime.ready)
+        self.assertIs(runtime.selected, previous)
+        self.assertEqual(runtime.version, 1)
+        self.assertEqual(runtime.attempted_version, 2)
+        self.assertEqual(runtime.handlers()[self.TARGET][0](lambda: None), ["Global", 1, "global"])
+        self.assertEqual(CallableRegistry.global_handlers[self.TARGET][0](lambda: None), ["Global", 1, "global"])
+        self.assertFalse(self.reports[runtime.worker_id]["ready"])
+        self.assertEqual(self.reports[runtime.worker_id]["version"], 1)
+        self.assertIn("failed to load", self.reports[runtime.worker_id]["error"])
+
+    async def test_hash_limits_and_invalid_revisions_are_rejected(self) -> None:
+        runtime = (await self.host()).global_runtime
+        self.archives[f"archives/sources/{'a' * 64}"] = b"tampered"
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            await runtime.client.archive("sources", "a" * 64)
+        with self.assertRaisesRegex(ValueError, "revision"):
+            await runtime.client.archive("sources", "../invalid")
+        with patch.object(runtime.client, "MAX_ARCHIVE_BYTES", 1):
+            with self.assertRaisesRegex(ValueError, "size"):
+                await runtime.client.archive("sources", "a" * 64)
+
+    async def test_compatibility_and_native_target_drift_prevent_import(self) -> None:
+        for compatibility, drift in [({"host_protocol": 999}, False), (None, True)]:
+            self.commit([self.stage(compatibility=compatibility)])
+            host = await self.host()
+            if drift:
+                self.enterContext(patch.dict(CallableRegistry.catalog, {self.TARGET: {"source_sha256": "b" * 64}}))
+            with patch("aihub_mods.backend_package.BackendPackage._import") as imported:
+                await host.global_runtime.refresh()
+                imported.assert_not_called()
+                self.assertFalse(host.global_runtime.initialized)
+                self.assertIsNotNone(host.global_runtime.error)
+
+    async def test_cached_source_rejects_a_different_mod_identity(self) -> None:
+        selection = self.stage()
+        self.commit([selection])
+        runtime = (await self.host()).global_runtime
+        await runtime.refresh()
+        await runtime.mark_ready()
+        self.commit([selection.model_copy(update={"mod_id": "other-fixture"})])
+        await runtime.refresh()
+        self.assertFalse(runtime.ready)
+        self.assertEqual(runtime.version, 1)
+        self.assertEqual(runtime.selected[0][1].mod_id, selection.mod_id)
+        self.assertIn("failed to load", runtime.error)
+
+    async def test_status_outage_does_not_gate_readiness(self) -> None:
+        self.report_unavailable = True
+        runtime = (await self.host()).global_runtime
+        await runtime.start(FastAPI())
+        await runtime.mark_ready()
+        self.assertTrue(runtime.ready)
+        self.report_unavailable = False
+        await runtime.refresh()
+        self.assertTrue(self.reports[runtime.worker_id]["ready"])
+
+    async def test_readiness_combines_global_state_with_native_database_probe(self) -> None:
+        app = FastAPI()
+        native = AsyncMock(return_value={"status": True})
+
+        @app.get("/ready")
+        async def native_ready():
+            return await native()
+
+        host = await self.host()
+        host.install(app, lambda: None)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://host") as client:
+            self.assertEqual((await client.get("/_aihub/mods/ready")).status_code, 503)
+            native.assert_not_awaited()
+            async with app.router.lifespan_context(app):
+                self.assertEqual((await client.get("/_aihub/mods/ready")).status_code, 200)
+                native.side_effect = HTTPException(503, "Database not ready")
+                self.assertEqual((await client.get("/_aihub/mods/ready")).status_code, 503)
+
+    async def test_native_startup_failure_reports_error_and_never_ready(self) -> None:
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def broken_lifespan(app):
+            raise RuntimeError("startup override failed")
+            yield
+
+        app = FastAPI(lifespan=broken_lifespan)
+        host = await self.host()
+        host.install(app, lambda: None)
+        with self.assertRaisesRegex(RuntimeError, "startup override failed"):
+            async with app.router.lifespan_context(app):
+                self.fail("Failed startup must not serve traffic")
+        report = self.reports[host.global_runtime.worker_id]
+        self.assertFalse(report["ready"])
+        self.assertIn("lifespan failed", report["error"])

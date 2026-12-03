@@ -16,6 +16,7 @@ from aihub_mods.callable_registry import CallableRegistry
 from aihub_mods.mod_request_context import ModRequestContext
 from aihub_mods.global_mod_context import GlobalModContext
 
+
 class BackendPackage:
     """An immutable, private Python package; instances and tenant settings belong to runs."""
 
@@ -24,6 +25,7 @@ class BackendPackage:
             raise ValueError("Backend source failed its integrity check")
         self.directory = TemporaryDirectory(prefix="aihub-mod-")
         self.namespace = f"_aihub_mod_{revision}"
+        self.mod_id = mod_id
         self.entry: ModuleType | None = None
         self.overrides: dict[str, str] = {}
         self.restart_required = False
@@ -34,7 +36,9 @@ class BackendPackage:
                 raise ValueError("Backend source belongs to another mod")
             backend = manifest.get("backend")
             self.overrides = manifest.get("backend_overrides", {})
-            self.restart_required = bool(manifest.get("backend_restart_required") or "open_webui.main:lifespan" in self.overrides)
+            self.restart_required = bool(
+                manifest.get("backend_restart_required") or "open_webui.main:lifespan" in self.overrides
+            )
             if backend is not None:
                 self.entry = self._import(files, backend)
                 for handler in self.overrides.values():
@@ -55,9 +59,15 @@ class BackendPackage:
             for entry in entries:
                 name = entry.filename.removesuffix("/") if entry.is_dir() else entry.filename
                 path = PurePosixPath(name)
-                if (not name or path.is_absolute() or path.as_posix() != name
+                if (
+                    not name
+                    or path.is_absolute()
+                    or path.as_posix() != name
                     or any(part in {".", ".."} for part in path.parts)
-                    or "\\" in name or entry.orig_filename != entry.filename or name in names):
+                    or "\\" in name
+                    or entry.orig_filename != entry.filename
+                    or name in names
+                ):
                     raise ValueError("Invalid backend source path")
                 names.add(name)
                 mode = stat.S_IFMT(entry.external_attr >> 16)
@@ -80,7 +90,10 @@ class BackendPackage:
         package.__path__ = [self.directory.name]
         package.__package__ = self.namespace
         sys.modules[self.namespace] = package
-        return importlib.import_module(f"{self.namespace}.{'.'.join(parts)}")
+        try:
+            return importlib.import_module(f"{self.namespace}.{'.'.join(parts)}")
+        except Exception as error:
+            raise ValueError("Backend module import failed") from error
 
     def create_filter(self) -> Any | None:
         if self.entry is None:
@@ -108,13 +121,18 @@ class BackendPackage:
             )
             raise ValueError(f"Backend callable source changed: {', '.join(changed)}. Reinstall the mod for this host.")
 
-    def bind_overrides(self, context: ModRequestContext | GlobalModContext) -> dict[str, tuple[Callable[..., Any], ...]]:
-        return {target: (self._bind(getattr(self.entry, handler), context),) for target, handler in self.overrides.items()}
+    def bind_overrides(
+        self, context: ModRequestContext | GlobalModContext
+    ) -> dict[str, tuple[Callable[..., Any], ...]]:
+        return {
+            target: (self._bind(getattr(self.entry, handler), context),) for target, handler in self.overrides.items()
+        }
 
     async def handle(self, context: ModRequestContext) -> Any:
         handler = getattr(self.entry, "handle", None)
         if handler is None:
             from fastapi import HTTPException
+
             raise HTTPException(404, "This mod has no HTTP handler")
         if not inspect.iscoroutinefunction(handler):
             raise TypeError("The mod HTTP handle(request, context) function must be async")
@@ -124,6 +142,7 @@ class BackendPackage:
     def _bind(handler: Callable[..., Any], context: ModRequestContext | GlobalModContext) -> Callable[..., Any]:
         def invoke(next: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
             return handler(next, context, *args, **kwargs)
+
         return invoke
 
     def close(self) -> None:

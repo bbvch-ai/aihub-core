@@ -12,10 +12,10 @@ from weakref import WeakValueDictionary
 from aihub_mods.callable_registry import CallableRegistry
 from aihub_mods.frontend_archive import FrontendArchive
 from aihub_mods.frontend_cache import FrontendCache
-from aihub_mods.global_mod_control import GlobalModControl
+from aihub_mods.global_mod_client import GlobalModClient
 from aihub_mods.global_mod_runtime import GlobalModRuntime
-from aihub_mods.global_mod_store import GlobalModStore
 from aihub_mods.hub_client import HubClient
+from aihub_mods.mod_control import ModControl
 from aihub_mods.mod_runtime import ModRuntime
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -30,23 +30,24 @@ ModId = Annotated[str, Path(max_length=64, pattern=r"^[a-z][a-z0-9]*(?:-[a-z0-9]
 class ModHost:
     CACHE_BYTES = 32 * 1024 * 1024
 
-    def __init__(self, client: HubClient, compatibility: bytes, global_directory: FilePath | None = None) -> None:
+    def __init__(self, client: HubClient, compatibility: bytes, compiler_directory: FilePath) -> None:
         self.client = client
         self.compatibility = compatibility
         self.archives: OrderedDict[str, FrontendArchive] = OrderedDict()
         self.archive_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self.runtime = ModRuntime(self)
-        self.global_runtime = (
-            GlobalModRuntime(GlobalModStore(global_directory, compatibility), self.runtime)
-            if global_directory
-            else None
+        self.compiler_directory = compiler_directory
+        self.global_runtime = GlobalModRuntime(
+            GlobalModClient(os.environ.get("AIHUB_SYSADMIN_API_URL", ""), os.environ.get("SCIM_TOKEN", "")),
+            self.runtime,
+            compatibility,
         )
 
     def install(self, app: FastAPI, verified_user: Callable[..., Any]) -> None:
         app.add_middleware(FrontendCache)
         router = APIRouter(prefix="/_aihub/mods", dependencies=[Depends(self._same_origin)])
-        if self.global_runtime is not None:
-            GlobalModControl(self.global_runtime.store, os.environ.get("SCIM_TOKEN", "")).install(router)
+        ModControl(self.compiler_directory, os.environ.get("SCIM_TOKEN", "")).install(router)
+        self._readiness_route(app, router)
         self._configuration_routes(router, verified_user)
         self._file_routes(router, verified_user)
         self._api_routes(router, verified_user)
@@ -55,15 +56,15 @@ class ModHost:
         @asynccontextmanager
         async def lifespan(application: FastAPI) -> AsyncIterator[Any]:
             try:
-                if self.global_runtime is not None:
-                    await self.global_runtime.start(application)
+                await self.global_runtime.start(application)
                 async with previous_lifespan(application) as state:
-                    if self.global_runtime is not None:
-                        await self.global_runtime.mark_ready()
+                    await self.global_runtime.mark_ready()
                     yield state
+            except Exception:
+                self.global_runtime.error = "Open WebUI lifespan failed. See Open WebUI logs."
+                raise
             finally:
-                if self.global_runtime is not None:
-                    await self.global_runtime.close()
+                await self.global_runtime.close()
                 await self.runtime.close()
                 await self.client.http.aclose()
 
@@ -76,6 +77,17 @@ class ModHost:
         del app.router.routes[start:]
         app.router.routes[0:0] = added
         app.openapi_schema = None
+
+    def _readiness_route(self, app: FastAPI, router: APIRouter) -> None:
+        native_ready = next((route.endpoint for route in app.routes if getattr(route, "path", None) == "/ready"), None)
+
+        @router.get("/ready", include_in_schema=False)
+        async def ready() -> Any:
+            if not self.global_runtime.ready:
+                raise HTTPException(503, "Global mods are not ready")
+            if native_ready is None:
+                raise HTTPException(503, "Native readiness endpoint is absent")
+            return await native_ready()
 
     @staticmethod
     def _same_origin(request: Request) -> None:

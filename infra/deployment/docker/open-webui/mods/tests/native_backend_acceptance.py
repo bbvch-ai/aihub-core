@@ -11,7 +11,6 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -26,10 +25,11 @@ from aihub_mods.main import app, host
 from aihub_mods.callable_registry import CallableRegistry
 from aihub_mods.global_mod_configuration import GlobalModConfiguration
 from aihub_mods.global_mod_runtime import GlobalModRuntime
-from aihub_mods.global_mod_store import GlobalModStore
+from aihub_mods.global_mod_client import GlobalModClient
 from aihub_mods.mod_compiler import ModCompiler
 from aihub_mods.mod_selection import ModSelection
-from open_webui.models.users import Users
+from open_webui.models.auths import Auths
+from open_webui.models.chats import ChatModel
 from open_webui.tasks import item_tasks, tasks
 from open_webui.utils.auth import create_token
 
@@ -42,18 +42,39 @@ class NativeBackendAcceptance(unittest.IsolatedAsyncioTestCase):
         self.compatibility = json.loads(host.compatibility)
         self.requests: list[httpx.Request] = []
         self.hub_available = True
-        self.users = {tenant: f"{tenant}-{uuid4().hex}" for tenant in ("one", "two")}
+        self.emails = {tenant: f"{tenant}-{uuid4().hex}@example.test" for tenant in ("one", "two")}
+        self.users: dict[str, str] = {}
         self.tokens: dict[str, str] = {}
-        self.source = self._archive({
-            "mod.json": json.dumps({"format": 1, "id": "native-info", "name": "Native information", "version": "1",
-                                    "backend": "backend.py", "backend_overrides": {self.TARGET: "info"}}),
-            "backend.py": Path(__file__).with_name("fixtures").joinpath("native_override.py").read_text(),
-        })
+        self.source = self._archive(
+            {
+                "mod.json": json.dumps(
+                    {
+                        "format": 1,
+                        "id": "native-info",
+                        "name": "Native information",
+                        "version": "1",
+                        "backend": "backend.py",
+                        "backend_overrides": {self.TARGET: "info"},
+                    }
+                ),
+                "backend.py": Path(__file__).with_name("fixtures").joinpath("native_override.py").read_text(),
+            }
+        )
         self.source_revision = hashlib.sha256(self.source).hexdigest()
-        self.publication = self._archive({"publication.json": json.dumps({
-            "format": 1, "source_revision": self.source_revision, "compatibility": self.compatibility,
-            "frontend": None, "replacements": {}, "backend_targets": {self.TARGET: CallableRegistry.catalog[self.TARGET]},
-        })})
+        self.publication = self._archive(
+            {
+                "publication.json": json.dumps(
+                    {
+                        "format": 1,
+                        "source_revision": self.source_revision,
+                        "compatibility": self.compatibility,
+                        "frontend": None,
+                        "replacements": {},
+                        "backend_targets": {self.TARGET: CallableRegistry.catalog[self.TARGET]},
+                    }
+                )
+            }
+        )
         self.revision = hashlib.sha256(self.publication).hexdigest()
         self.snapshots = {
             "one": self._snapshot("one", {"label": "First"}),
@@ -61,9 +82,12 @@ class NativeBackendAcceptance(unittest.IsolatedAsyncioTestCase):
         }
         await host.client.http.aclose()
         host.client.http = httpx.AsyncClient(base_url="http://hub", transport=httpx.MockTransport(self._respond))
-        for tenant, user_id in self.users.items():
-            self.assertIsNotNone(await Users.insert_new_user(id=user_id, name=tenant, email=user_id + "@example.test", role="user"))
-            self.tokens[tenant] = create_token({"id": user_id})
+        for tenant, email in self.emails.items():
+            user = await Auths.insert_new_auth(email=email, password="!", name=tenant, role="user")
+            self.assertIsNotNone(user)
+            self.users[tenant] = user.id
+            auth = await Auths.get_auth_by_id(user.id)
+            self.tokens[tenant] = create_token({"id": user.id, "session_stamp": auth.session_stamp})
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://native")
 
     async def asyncTearDown(self) -> None:
@@ -81,9 +105,21 @@ class NativeBackendAcceptance(unittest.IsolatedAsyncioTestCase):
         return output.getvalue()
 
     def _snapshot(self, tenant: str, settings: dict[str, Any]) -> dict[str, Any]:
-        snapshot = {"tenant_id": tenant, "compatibility": self.compatibility,
-                    "configuration": {"mods": [{"mod_id": "native-info", "publication": self.revision,
-                                                "has_backend": True, "enabled": True, "settings": settings}]}}
+        snapshot = {
+            "tenant_id": tenant,
+            "compatibility": self.compatibility,
+            "configuration": {
+                "mods": [
+                    {
+                        "mod_id": "native-info",
+                        "publication": self.revision,
+                        "has_backend": True,
+                        "enabled": True,
+                        "settings": settings,
+                    }
+                ]
+            },
+        }
         snapshot["revision"] = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
         return snapshot
 
@@ -94,10 +130,16 @@ class NativeBackendAcceptance(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request.headers["authorization"], "Bearer " + host.client.api_key)
         email = request.headers["x-openwebui-user-email"]
         name = request.headers["x-openwebui-user-name"]
-        self.assertEqual(request.headers["x-openwebui-signature"], hmac.new(
-            host.client.signing_secret, f"name:{name},email:{email}".encode(), hashlib.sha256,
-        ).hexdigest())
-        tenant = next((tenant for tenant, user_id in self.users.items() if email == user_id + "@example.test"), None)
+        timestamp = request.headers["x-openwebui-timestamp"]
+        self.assertEqual(
+            request.headers["x-openwebui-signature"],
+            hmac.new(
+                host.client.signing_secret,
+                f"ts:{timestamp},name:{name},email:{email}".encode(),
+                hashlib.sha256,
+            ).hexdigest(),
+        )
+        tenant = next((tenant for tenant, user_email in self.emails.items() if email == user_email), None)
         if tenant is None or request.url.path.split("/")[3] not in {"active", tenant}:
             return httpx.Response(403)
         selected = self.snapshots[tenant]
@@ -128,7 +170,9 @@ class NativeBackendAcceptance(unittest.IsolatedAsyncioTestCase):
         return f"/_aihub/mods/tenants/one/mods/native-info/api/{path}"
 
     async def test_native_authentication_precedes_hub_and_unscoped_requests_remain_native(self) -> None:
-        denied = await self.client.get(self.NATIVE_URL, headers={"X-AIHub-Mod-View": "a" * 32, "X-AIHub-Mod-Tenant": "one"})
+        denied = await self.client.get(
+            self.NATIVE_URL, headers={"X-AIHub-Mod-View": "a" * 32, "X-AIHub-Mod-Tenant": "one"}
+        )
         self.assertEqual(denied.status_code, 401)
         ordinary = await self.client.get(self.NATIVE_URL, headers=self._headers("one"))
         self.assertEqual(ordinary.status_code, 200, ordinary.text)
@@ -142,8 +186,12 @@ class NativeBackendAcceptance(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.json(), {"tenant": tenant, "label": label, "calls": 1})
 
-        await asyncio.gather(*[selected("one", "a" * 32, "First") if index % 2
-                               else selected("two", "b" * 32, "Second") for index in range(12)])
+        await asyncio.gather(
+            *[
+                selected("one", "a" * 32, "First") if index % 2 else selected("two", "b" * 32, "Second")
+                for index in range(12)
+            ]
+        )
         self.assertEqual(len(host.runtime.packages), 1)
         restored = await self.client.get(self.NATIVE_URL, headers=self._headers("one"))
         self.assertIsNone(restored.json())
@@ -171,24 +219,40 @@ class NativeBackendAcceptance(unittest.IsolatedAsyncioTestCase):
         chat_id = "owned-chat"
         url = f"/api/tasks/chat/{chat_id}/stop"
         result = {"status": True, "message": "Stopped tasks."}
-        with patch("open_webui.main.Chats.get_chat_by_id", AsyncMock(return_value=SimpleNamespace(user_id=self.users["one"]))), \
-             patch("open_webui.main.stop_item_tasks", AsyncMock(return_value=result)) as stop_chat, \
-             patch("open_webui.main.stop_task", AsyncMock()) as stop_task, \
-             patch.object(app.state, "redis", None, create=True):
-            unauthenticated = await self.client.post(url, headers={
-                "X-AIHub-Mod-View": "a" * 32, "X-AIHub-Mod-Tenant": "one",
-            })
+        chat = ChatModel(
+            id=chat_id,
+            user_id=self.users["one"],
+            title="Owned chat",
+            created_at=0,
+            updated_at=0,
+            chat={
+                "history": {"messages": {"other": {"user_id": self.users["two"], "meta": {"task_id": "other-task"}}}}
+            },
+        )
+        with (
+            patch("open_webui.main.Chats.get_chat_by_id", AsyncMock(return_value=chat)),
+            patch("open_webui.main.list_task_ids_by_item_id", AsyncMock(return_value=["owned-task", "other-task"])),
+            patch("open_webui.main.stop_task", AsyncMock(return_value=result)) as stop_task,
+            patch.object(app.state, "redis", None, create=True),
+        ):
+            unauthenticated = await self.client.post(
+                url,
+                headers={
+                    "X-AIHub-Mod-View": "a" * 32,
+                    "X-AIHub-Mod-Tenant": "one",
+                },
+            )
             self.assertEqual(unauthenticated.status_code, 401)
             other_user = await self.client.post(url, headers=self._headers("two", "b" * 32))
             self.assertEqual(other_user.status_code, 404)
-            stop_chat.assert_not_awaited()
+            stop_task.assert_not_awaited()
             stopped = await self.client.post(url, headers=self._headers("one", "a" * 32))
             self.assertEqual(stopped.status_code, 200, stopped.text)
             self.assertEqual(stopped.json(), result)
-            stop_chat.assert_awaited_once_with(None, chat_id)
+            stop_task.assert_awaited_once_with(None, "owned-task")
             admin_only = await self.client.post("/api/tasks/stop/owned-task", headers=self._headers("one", "a" * 32))
             self.assertEqual(admin_only.status_code, 401, admin_only.text)
-            stop_task.assert_not_awaited()
+            stop_task.assert_awaited_once_with(None, "owned-task")
         self.assertEqual(self.requests, [])
 
     async def test_lazy_native_target_publishes_and_activates_before_import(self) -> None:
@@ -199,7 +263,9 @@ class NativeBackendAcceptance(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             marker = root / "mod-imported"
-            code = f"from pathlib import Path\nPath({str(marker)!r}).touch()\n" + '''
+            code = (
+                f"from pathlib import Path\nPath({str(marker)!r}).touch()\n"
+                + """
 async def intercept(next, context, /, *args, **kwargs):
     if getattr(context, 'scope', None) == 'global':
         return [context.settings['label']]
@@ -207,9 +273,16 @@ async def intercept(next, context, /, *args, **kwargs):
 async def handle(request, context):
     from open_webui.utils.subagents import process_pending_internal_messages
     return await process_pending_internal_messages(request, 'unused-chat', context.user['id'], {})
-'''
-            manifest = {"format": 1, "id": "native-info", "name": "Lazy native target", "version": "1",
-                        "backend": "backend.py", "backend_overrides": {target: "intercept"}}
+"""
+            )
+            manifest = {
+                "format": 1,
+                "id": "native-info",
+                "name": "Lazy native target",
+                "version": "1",
+                "backend": "backend.py",
+                "backend_overrides": {target: "intercept"},
+            }
             self.source = self._archive({"mod.json": json.dumps(manifest), "backend.py": code})
             compiler = ModCompiler(root)
             missing = {**manifest, "backend_overrides": {target + "_absent": "intercept"}}
@@ -222,15 +295,38 @@ async def handle(request, context):
             self.assertNotIn("open_webui.utils.subagents", sys.modules)
             self.source_revision = hashlib.sha256(self.source).hexdigest()
             self.revision = hashlib.sha256(self.publication).hexdigest()
-            self.snapshots = {tenant: self._snapshot(tenant, snapshot["configuration"]["mods"][0]["settings"])
-                              for tenant, snapshot in self.snapshots.items()}
-            store = GlobalModStore(root, host.compatibility, "lazy-native-test")
-            store.initialize()
-            store.stage("sources", self.source_revision, self.source)
-            store.stage("publications", self.revision, self.publication)
-            selected = ModSelection(mod_id="native-info", publication=self.revision, has_backend=True, enabled=True, settings={"label": "Global"})
-            self.assertFalse(store.replace(GlobalModConfiguration(mods=[selected]))["restart_required"])
-            runtime = GlobalModRuntime(store, host.runtime)
+            self.snapshots = {
+                tenant: self._snapshot(tenant, snapshot["configuration"]["mods"][0]["settings"])
+                for tenant, snapshot in self.snapshots.items()
+            }
+            selected = ModSelection(
+                mod_id="native-info",
+                publication=self.revision,
+                has_backend=True,
+                enabled=True,
+                settings={"label": "Global"},
+            )
+
+            def delivery(request: httpx.Request) -> httpx.Response:
+                if request.method == "PUT":
+                    return httpx.Response(204)
+                if request.url.path.endswith("/global"):
+                    return httpx.Response(
+                        200,
+                        json={
+                            "configuration": GlobalModConfiguration(version=1, mods=[selected]).model_dump(),
+                            "startup_epoch": 0,
+                        },
+                    )
+                content = self.source if "/sources/" in request.url.path else self.publication
+                return httpx.Response(200, content=content, headers={"Content-Type": "application/zip"})
+
+            central = GlobalModClient("http://sysadmin/api/v1", "fixture-token")
+            await central.http.aclose()
+            central.http = httpx.AsyncClient(
+                base_url="http://sysadmin/api/v1/internal/openwebui-mods/", transport=httpx.MockTransport(delivery)
+            )
+            runtime = GlobalModRuntime(central, host.runtime, host.compatibility)
             await runtime.start(app)
             try:
                 self.assertIsNone(runtime.error)
@@ -245,7 +341,9 @@ async def handle(request, context):
 
                 token = CallableRegistry.active.set(None)
                 try:
-                    self.assertEqual(await process_pending_internal_messages(None, "unused-chat", "unused-user", {}), ["Global"])
+                    self.assertEqual(
+                        await process_pending_internal_messages(None, "unused-chat", "unused-user", {}), ["Global"]
+                    )
                 finally:
                     CallableRegistry.active.reset(token)
                 self.assertEqual(json.dumps(CallableRegistry.catalog, sort_keys=True), catalog)
@@ -280,8 +378,10 @@ async def handle(request, context):
     async def test_private_api_and_native_override_share_request_state(self) -> None:
         response = await self.client.post(self._api("status"), headers=self._headers("one"), json={"value": 1})
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json(), {"path": "status", "method": "POST", "calls": 1,
-                                          "native": {"tenant": "one", "label": "First", "calls": 1}})
+        self.assertEqual(
+            response.json(),
+            {"path": "status", "method": "POST", "calls": 1, "native": {"tenant": "one", "label": "First", "calls": 1}},
+        )
         catalog = await self.client.get("/_aihub/mods/callables.json")
         self.assertEqual(catalog.status_code, 200)
         self.assertEqual(catalog.json()[self.TARGET], CallableRegistry.catalog[self.TARGET])
@@ -304,16 +404,36 @@ async def handle(request, context):
         first = await self.client.get(self._api("status"), headers=headers)
         self.assertEqual(first.json()["native"]["label"], "First")
         code = Path(__file__).with_name("fixtures").joinpath("native_override.py").read_text()
-        self.source = self._archive({
-            "mod.json": json.dumps({"format": 1, "id": "native-info", "backend": "backend.py",
-                                    "backend_overrides": {self.TARGET: "info"}}),
-            "backend.py": code.replace('label = context.settings["label"]', 'label = "Current code: " + context.settings["label"]'),
-        })
+        self.source = self._archive(
+            {
+                "mod.json": json.dumps(
+                    {
+                        "format": 1,
+                        "id": "native-info",
+                        "backend": "backend.py",
+                        "backend_overrides": {self.TARGET: "info"},
+                    }
+                ),
+                "backend.py": code.replace(
+                    'label = context.settings["label"]', 'label = "Current code: " + context.settings["label"]'
+                ),
+            }
+        )
         self.source_revision = hashlib.sha256(self.source).hexdigest()
-        self.publication = self._archive({"publication.json": json.dumps({
-            "format": 1, "source_revision": self.source_revision, "compatibility": self.compatibility,
-            "frontend": None, "replacements": {}, "backend_targets": {self.TARGET: CallableRegistry.catalog[self.TARGET]},
-        })})
+        self.publication = self._archive(
+            {
+                "publication.json": json.dumps(
+                    {
+                        "format": 1,
+                        "source_revision": self.source_revision,
+                        "compatibility": self.compatibility,
+                        "frontend": None,
+                        "replacements": {},
+                        "backend_targets": {self.TARGET: CallableRegistry.catalog[self.TARGET]},
+                    }
+                )
+            }
+        )
         self.revision = hashlib.sha256(self.publication).hexdigest()
         self.snapshots["one"] = self._snapshot("one", {"label": "Updated"})
         current = await self.client.get(self._api("status"), headers=headers)
