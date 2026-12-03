@@ -197,6 +197,7 @@ class AgentDispatcher(BaseDispatcher):
             await self._start_run(cast(StartEvent, event), run_context, instance_topic, run_agent_config)
 
         await self._trigger_ready_steps(event, run_context, thread_context, instance_topic, run_agent_config)
+        await self.in_the_loop_deadlines.cancel_answered(event, run_context)
 
     @staticmethod
     async def _answered_by_run_user(
