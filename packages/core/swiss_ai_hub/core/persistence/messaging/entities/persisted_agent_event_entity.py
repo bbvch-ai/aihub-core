@@ -388,9 +388,7 @@ class PersistedAgentEventEntity(Document):
         Of either event type: a fired timeout is a scheduled message, which reaches JetStream consumers only, so the
         persister, a NATS Core subscriber, saves just the display copy the dispatcher publishes.
         """
-        return list(
-            cls.objects().filter(thread_id=thread_id, event_parents__contains="HumanInTheLoopTimeoutEvent")
-        )
+        return list(cls.objects().filter(thread_id=thread_id, event_parents__contains="HumanInTheLoopTimeoutEvent"))
 
     @classmethod
     @trace_fn
