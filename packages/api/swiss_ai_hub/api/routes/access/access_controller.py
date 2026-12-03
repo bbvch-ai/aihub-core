@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated, Self
 
-from fastapi import Body, Depends, HTTPException, Security, status
+from fastapi import Body, Depends, HTTPException, Query, Security, status
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.dependencies.auth_handler import AuthHandler
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
@@ -11,7 +11,7 @@ from swiss_ai_hub.core.routes import TenantScopedController
 from swiss_ai_hub.api.i18n.api_locale_string import ApiLocaleString
 from swiss_ai_hub.api.i18n.dependencies.use_locale import use_locale
 from swiss_ai_hub.api.routes.access.access_capability_service import AccessCapabilityService
-from swiss_ai_hub.api.routes.access.access_matrix_service import AccessMatrixService
+from swiss_ai_hub.api.routes.access.access_matrix_service import MAX_MATRIX_TENANTS, AccessMatrixService
 from swiss_ai_hub.api.routes.access.access_preset_service import AccessPresetService
 from swiss_ai_hub.api.routes.access.default_tenant_access_rules_service import DefaultTenantAccessRulesService
 from swiss_ai_hub.api.routes.access.dto.access_capabilities_dto import AccessCapabilitiesResponse
@@ -119,16 +119,24 @@ class AccessController(TenantScopedController):
         @self.router.get(
             route,
             summary="Tenant Access Matrix",
-            description="Returns every active tenant's effective access level (none, user or admin) to every "
-            "service, agent, process, knowledge database and model of this instance.",
+            description="Returns the selected active tenants' effective access level (none, user or admin) to "
+            "every service, agent, process, knowledge database and model of this instance.",
             tags=self.tags,
         )
         async def get_tenant_access_matrix(
             _: Annotated[UserIdentity, Security(self.sys_admin_user())],
             t: Annotated[LocaleHandler, Depends(use_locale)],
+            tenant_ids: Annotated[
+                list[str] | None,
+                Query(
+                    max_length=MAX_MATRIX_TENANTS,
+                    description="Tenants to evaluate; ids of no active tenant are ignored. Omitted: the first "
+                    f"{MAX_MATRIX_TENANTS} active tenants by name.",
+                ),
+            ] = None,
         ) -> AccessMatrixResponse:
             # Sysadmin-only: the matrix exposes every tenant's rules and every resource across tenants, and the
             # per-service admin gate its neighbours use is held by every tenant admin.
-            return await AccessMatrixService.build_tenant_matrix(self._runner, t)
+            return await AccessMatrixService.build_tenant_matrix(self._runner, t, tenant_ids)
 
         return self

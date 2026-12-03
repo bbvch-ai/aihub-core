@@ -776,6 +776,8 @@ export {
   type GetSupportedFileTypesResponse,
   type GetSupportedFileTypesResponses,
   type GetTenantAccessMatrixData,
+  type GetTenantAccessMatrixError,
+  type GetTenantAccessMatrixErrors,
   type GetTenantAccessMatrixResponse,
   type GetTenantAccessMatrixResponses,
   type GetTenantAuthProviderData,

@@ -149,13 +149,13 @@ export type AccessMatrixResourceType =
 /**
  * AccessMatrixResponse
  *
- * Every active tenant's effective access to every resource of the deployment.
+ * The selected active tenants' effective access to every resource of the deployment.
  */
 export type AccessMatrixResponse = {
   /**
    * Tenants
    *
-   * Active tenants, sorted by name.
+   * The evaluated tenants, sorted by name: those requested that are active, or the first `max_tenants` active tenants when none were requested.
    */
   tenants: Array<AccessMatrixTenant>;
   /**
@@ -170,6 +170,12 @@ export type AccessMatrixResponse = {
    * Resource types that could not be enumerated, so their rows are missing.
    */
   unavailable_types?: Array<AccessMatrixResourceType>;
+  /**
+   * Max Tenants
+   *
+   * The most tenants one request may name in `tenant_ids`.
+   */
+  max_tenants: number;
 };
 
 /**
@@ -240,7 +246,7 @@ export type AccessMatrixRow = {
   /**
    * Rule
    *
-   * The user-form permission this row checks. Null for a header row (no rule exists at that level) or for a resource whose identifier cannot be named in a rule.
+   * The permission this row checks, in user form, except on a knowledge database, which checks its admin rule because managing is all a rule grants on a whole database. Null for a header row (no rule exists at that level) or for a resource whose identifier cannot be named in a rule.
    */
   rule?: string | null;
   /**
@@ -1461,9 +1467,26 @@ export type GetDefaultAccessRulesResponse =
 export type GetTenantAccessMatrixData = {
   body?: never;
   path?: never;
-  query?: never;
+  query?: {
+    /**
+     * Tenant Ids
+     *
+     * Tenants to evaluate, at most the response's `max_tenants`; ids of no active tenant are ignored. Omitted: the first active tenants by name.
+     */
+    tenant_ids?: Array<string> | null;
+  };
   url: "/admin/tenants/access-matrix";
 };
+
+export type GetTenantAccessMatrixErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetTenantAccessMatrixError =
+  GetTenantAccessMatrixErrors[keyof GetTenantAccessMatrixErrors];
 
 export type GetTenantAccessMatrixResponses = {
   /**

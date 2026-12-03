@@ -139,7 +139,8 @@ export const AccessMatrixResponseSchema = {
       },
       type: "array",
       title: "Tenants",
-      description: "Active tenants, sorted by name.",
+      description:
+        "The evaluated tenants, sorted by name: those requested that are active, or the first `max_tenants` active tenants when none were requested.",
     },
     rows: {
       items: {
@@ -160,12 +161,17 @@ export const AccessMatrixResponseSchema = {
         "Resource types that could not be enumerated, so their rows are missing.",
       default: [],
     },
+    max_tenants: {
+      type: "integer",
+      title: "Max Tenants",
+      description: "The most tenants one request may name in `tenant_ids`.",
+    },
   },
   type: "object",
-  required: ["tenants", "rows"],
+  required: ["tenants", "rows", "max_tenants"],
   title: "AccessMatrixResponse",
   description:
-    "Every active tenant's effective access to every resource of the deployment.",
+    "The selected active tenants' effective access to every resource of the deployment.",
 } as const;
 
 export const AccessMatrixRowSchema = {
@@ -273,7 +279,7 @@ export const AccessMatrixRowSchema = {
       ],
       title: "Rule",
       description:
-        "The user-form permission this row checks. Null for a header row (no rule exists at that level) or for a resource whose identifier cannot be named in a rule.",
+        "The permission this row checks, in user form, except on a knowledge database, which checks its admin rule because managing is all a rule grants on a whole database. Null for a header row (no rule exists at that level) or for a resource whose identifier cannot be named in a rule.",
     },
     visibility_rule: {
       anyOf: [

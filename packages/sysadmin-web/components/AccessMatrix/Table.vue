@@ -3,6 +3,7 @@
     <TreeTable
       v-model:expanded-keys="expandedKeys"
       :value="nodes"
+      :loading="loading"
       scrollable
       scroll-height="calc(100vh - 20rem)"
       size="small"
@@ -70,6 +71,7 @@ defineProps<{
   tenants: AccessMatrixTenant[]
   gateLabels: Record<string, string>
   aggregates: Map<string, Map<string, AccessMatrixAggregate>>
+  loading: boolean
 }>()
 
 const expandedKeys = defineModel<Record<string, boolean>>('expandedKeys', { required: true })

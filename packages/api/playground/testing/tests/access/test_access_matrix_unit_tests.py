@@ -20,7 +20,7 @@ from swiss_ai_hub.api.i18n.api_locale_string import ApiLocaleString
 from swiss_ai_hub.api.routes.access.access_capability_service import AccessCapabilityService
 from swiss_ai_hub.api.routes.access.access_matrix_evaluator import AccessMatrixEvaluator
 from swiss_ai_hub.api.routes.access.access_matrix_resource_catalog import AccessMatrixResourceCatalog
-from swiss_ai_hub.api.routes.access.access_matrix_service import AccessMatrixService
+from swiss_ai_hub.api.routes.access.access_matrix_service import MAX_MATRIX_TENANTS, AccessMatrixService
 from swiss_ai_hub.api.routes.access.access_resource_enumerator import AccessResourceEnumerator
 from swiss_ai_hub.api.routes.access.access_resource_node import AccessResourceNode
 from swiss_ai_hub.api.routes.access.dto.access_matrix_level import AccessMatrixLevel
@@ -431,7 +431,7 @@ def _entities(*entities: tuple[str, str, list[str]]) -> SimpleNamespace:
     return SimpleNamespace(only=lambda *fields: items)
 
 
-async def _tenant_matrix(objects: SimpleNamespace, existing: set[str]):
+async def _tenant_matrix(objects: SimpleNamespace, existing: set[str], tenant_ids: list[str] | None = None):
     runner = SimpleNamespace(controllers=_controllers())
     with (
         patch(_AGENT, _AgentService),
@@ -442,7 +442,7 @@ async def _tenant_matrix(objects: SimpleNamespace, existing: set[str]):
         patch.object(TenantMetadataEntity, "objects", objects),
         patch.object(KeycloakAdminService, "filter_existing_tenant_ids", AsyncMock(return_value=existing)),
     ):
-        return await AccessMatrixService.build_tenant_matrix(runner, LocaleHandler("en"))
+        return await AccessMatrixService.build_tenant_matrix(runner, LocaleHandler("en"), tenant_ids)
 
 
 @pytest.mark.asyncio
@@ -453,6 +453,31 @@ async def test_only_active_tenants_become_columns_sorted_by_name():
 
     assert [tenant.id for tenant in response.tenants] == ["a", "b"]
     assert all(set(row.cells) == {"a", "b"} for row in response.rows if row.cells)
+
+
+def _numbered_tenants(count: int) -> SimpleNamespace:
+    return _entities(*((f"t{index:02}", f"Tenant {index:02}", []) for index in range(count)))
+
+
+@pytest.mark.asyncio
+async def test_without_a_selection_the_first_tenants_by_name_are_evaluated():
+    objects = _numbered_tenants(MAX_MATRIX_TENANTS + 3)
+
+    response = await _tenant_matrix(objects, {f"t{index:02}" for index in range(MAX_MATRIX_TENANTS + 3)})
+
+    assert [tenant.id for tenant in response.tenants] == [f"t{index:02}" for index in range(MAX_MATRIX_TENANTS)]
+    assert response.max_tenants == MAX_MATRIX_TENANTS
+    assert all(len(row.cells) == MAX_MATRIX_TENANTS for row in response.rows if row.cells)
+
+
+@pytest.mark.asyncio
+async def test_only_the_selected_active_tenants_are_evaluated_in_name_order():
+    objects = _entities(("b", "beta", []), ("a", "Alpha", []), ("c", "Gamma", []), ("orphan", "Orphan", []))
+
+    response = await _tenant_matrix(objects, {"a", "b", "c"}, tenant_ids=["c", "a", "orphan", "unknown"])
+
+    assert [tenant.id for tenant in response.tenants] == ["a", "c"]
+    assert all(set(row.cells) == {"a", "c"} for row in response.rows if row.cells)
 
 
 @pytest.mark.asyncio

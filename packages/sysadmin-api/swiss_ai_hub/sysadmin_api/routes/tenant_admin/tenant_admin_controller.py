@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated, Self
 
-from fastapi import HTTPException, Request, Security, status
+from fastapi import HTTPException, Query, Request, Security, status
 from mongoengine.errors import NotUniqueError
 from swiss_ai_hub.api import AccessMatrixResponse
 from swiss_ai_hub.core.auth.dependencies.auth_handler import AuthHandler
@@ -71,9 +71,17 @@ class TenantAdminController(Controller):
         async def get_tenant_access_matrix(
             http_request: Request,
             _: Annotated[UserIdentity, Security(self.sys_admin_user())],
+            tenant_ids: Annotated[
+                list[str] | None,
+                Query(
+                    description="Tenants to evaluate, at most the response's `max_tenants`; ids of no active "
+                    "tenant are ignored. Omitted: the first active tenants by name."
+                ),
+            ] = None,
         ) -> AccessMatrixResponse:
-            """Every active tenant's effective access (none, user or admin) to every resource of the instance."""
-            return await self._fetch_tenant_access_matrix(http_request)
+            """The selected active tenants' effective access (none, user or admin) to every resource of the
+            instance."""
+            return await self._fetch_tenant_access_matrix(http_request, tenant_ids)
 
         return self
 
@@ -168,9 +176,11 @@ class TenantAdminController(Controller):
             base_url, AuthHandler.ACTIVE_TENANT_SLUG, http_request
         )
 
-    async def _fetch_tenant_access_matrix(self, http_request: Request) -> AccessMatrixResponse:
+    async def _fetch_tenant_access_matrix(
+        self, http_request: Request, tenant_ids: list[str] | None
+    ) -> AccessMatrixResponse:
         """Proxied to the platform API like the default rules; the matrix does not depend on which tenant asks."""
         base_url = PlatformAccessProxy.base_url_or_raise(self._runner.platform_api_base_url)
         return await PlatformAccessProxy.fetch_tenant_access_matrix(
-            base_url, AuthHandler.ACTIVE_TENANT_SLUG, http_request
+            base_url, AuthHandler.ACTIVE_TENANT_SLUG, http_request, tenant_ids
         )

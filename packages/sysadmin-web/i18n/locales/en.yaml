@@ -77,10 +77,11 @@ tenant_admin:
     access_matrix: Access matrix
   access_matrix:
     title: Access matrix
-    description: "Every resource of this instance against every active tenant, grouped\
-      \ by service like a tenant's view of what its rules grant. Each cell shows what\
-      \ the tenant's access rules grant, limited by the services the tenant may use.\
-      \ Hover a cell for the details. Read-only: change access in the tenant's settings."
+    description: "Every resource of this instance against the active tenants picked\
+      \ in the tenant filter, grouped by service like a tenant's view of what its\
+      \ rules grant. Each cell shows what the tenant's access rules grant, limited\
+      \ by the services the tenant may use. Hover a cell for the details. Read-only:\
+      \ change access in the tenant's settings."
     columns:
       resource: Resource
     legend:
@@ -98,6 +99,9 @@ tenant_admin:
       sections: All services
       tenants: Tenants
       tenants_selected: '{count} tenants'
+      tenants_limit: Up to {max} tenants at a time, applied when the list closes.
+      no_tenant_selected: Pick at least one tenant in the tenant filter to show the
+        matrix.
       expand_all: Expand all
       collapse_all: Collapse all
     open_tenant: Open tenant

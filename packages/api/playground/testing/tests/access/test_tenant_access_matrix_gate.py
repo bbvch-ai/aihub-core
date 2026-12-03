@@ -13,13 +13,14 @@ from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 
 from swiss_ai_hub.api.routes.access.access_controller import AccessController
-from swiss_ai_hub.api.routes.access.access_matrix_service import AccessMatrixService
+from swiss_ai_hub.api.routes.access.access_matrix_service import MAX_MATRIX_TENANTS, AccessMatrixService
 from swiss_ai_hub.api.routes.access.dto.access_matrix_response import AccessMatrixResponse
 from swiss_ai_hub.api.routes.access.dto.access_matrix_tenant import AccessMatrixTenant
 from swiss_ai_hub.api.runners.api_test_runner import ApiTestRunner
 
 ROUTE = "/api/v1/customer-tenant/access/tenant-matrix"
 
+_REQUESTED: list[list[str] | None] = []
 _TENANT_CEILING = ["aihub.admin.agent.>", "aihub.admin.service.>", "aihub.user.memory.>"]
 
 
@@ -49,10 +50,16 @@ class _AuthHandler(AuthHandler):
 def _stub_roles_and_matrix(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(RoleEntity, "get_access_rules_for_roles", lambda roles, tenant_id: {"aihub.admin.>"})
 
-    async def _matrix(runner, t) -> AccessMatrixResponse:  # noqa: ANN001
+    async def _matrix(runner, t, tenant_ids) -> AccessMatrixResponse:  # noqa: ANN001
+        _REQUESTED.append(tenant_ids)
         return AccessMatrixResponse(
-            tenants=[AccessMatrixTenant(id="another-tenant", name="Another Tenant")], rows=[], unavailable_types=[]
+            tenants=[AccessMatrixTenant(id="another-tenant", name="Another Tenant")],
+            rows=[],
+            unavailable_types=[],
+            max_tenants=MAX_MATRIX_TENANTS,
         )
+
+    _REQUESTED.clear()
 
     monkeypatch.setattr(AccessMatrixService, "build_tenant_matrix", _matrix)
 
@@ -77,3 +84,21 @@ def test_a_sysadmin_reads_the_matrix() -> None:
     body = response.json()
     assert body["tenants"] == [{"id": "another-tenant", "name": "Another Tenant"}]
     assert body["rows"] == []
+    assert body["max_tenants"] == MAX_MATRIX_TENANTS
+    assert _REQUESTED == [None]
+
+
+def test_the_selected_tenants_reach_the_service() -> None:
+    response = _client(is_sys_admin=True).get(ROUTE, params={"tenant_ids": ["acme", "globex"]})
+
+    assert response.status_code == 200, response.text
+    assert _REQUESTED == [["acme", "globex"]]
+
+
+def test_more_tenants_than_the_limit_are_refused() -> None:
+    too_many = [f"tenant-{index}" for index in range(MAX_MATRIX_TENANTS + 1)]
+
+    response = _client(is_sys_admin=True).get(ROUTE, params={"tenant_ids": too_many})
+
+    assert response.status_code == 422, response.text
+    assert _REQUESTED == []

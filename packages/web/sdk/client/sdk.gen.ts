@@ -269,6 +269,7 @@ import type {
   GetSupportedFileTypesData,
   GetSupportedFileTypesResponse,
   GetTenantAccessMatrixData,
+  GetTenantAccessMatrixError,
   GetTenantAccessMatrixResponse,
   GetTenantAuthProviderData,
   GetTenantAuthProviderError,
@@ -2601,7 +2602,7 @@ export const getDefaultTenantRules = <
 /**
  * Tenant Access Matrix
  *
- * Returns every active tenant's effective access level (none, user or admin) to every service, agent, process, knowledge database and model of this instance.
+ * Returns the selected active tenants' effective access level (none, user or admin) to every service, agent, process, knowledge database and model of this instance.
  */
 export const getTenantAccessMatrix = <
   TComposable extends Composable = "$fetch",
@@ -2618,7 +2619,7 @@ export const getTenantAccessMatrix = <
   (options.client ?? client).get<
     TComposable,
     GetTenantAccessMatrixResponse | DefaultT,
-    unknown,
+    GetTenantAccessMatrixError,
     DefaultT
   >({
     security: [

@@ -114,6 +114,7 @@ _MATRIX = {
         }
     ],
     "unavailable_types": ["model"],
+    "max_tenants": 7,
 }
 
 
@@ -123,9 +124,10 @@ async def test_fetch_tenant_access_matrix_proxies_to_main_api():
     request = _request({"authorization": "Bearer xyz", "lang": "de"})
 
     with patch(_CLIENT, return_value=context):
-        result = await PlatformAccessProxy.fetch_tenant_access_matrix("http://api:8000", "active", request)
+        result = await PlatformAccessProxy.fetch_tenant_access_matrix("http://api:8000", "active", request, None)
 
     assert client.get.call_args.args[0] == "/api/v1/active/access/tenant-matrix"
+    assert client.get.call_args.kwargs["params"] == []
     assert client.get.call_args.kwargs["headers"] == {"authorization": "Bearer xyz", "lang": "de"}
     assert result == AccessMatrixResponse.model_validate(_MATRIX)
 
@@ -135,6 +137,26 @@ async def test_fetch_tenant_access_matrix_uses_its_own_timeout():
     context, _ = _mock_client(_MATRIX)
 
     with patch(_CLIENT, return_value=context) as async_client:
-        await PlatformAccessProxy.fetch_tenant_access_matrix("http://api:8000", "active", _request({}))
+        await PlatformAccessProxy.fetch_tenant_access_matrix("http://api:8000", "active", _request({}), None)
 
     assert async_client.call_args.kwargs["timeout"] == _MATRIX_TIMEOUT
+
+
+@pytest.mark.asyncio
+async def test_fetch_tenant_access_matrix_forwards_the_selected_tenants():
+    context, client = _mock_client(_MATRIX)
+
+    with patch(_CLIENT, return_value=context):
+        await PlatformAccessProxy.fetch_tenant_access_matrix("http://api:8000", "active", _request({}), ["a", "b"])
+
+    assert client.get.call_args.kwargs["params"] == [("tenant_ids", "a"), ("tenant_ids", "b")]
+
+
+def test_a_refused_selection_keeps_the_main_apis_422():
+    upstream = httpx.Response(422, text='{"detail":"too many"}', request=httpx.Request("GET", "http://api:8000"))
+
+    error = PlatformAccessProxy._gateway_error(
+        httpx.HTTPStatusError("422", request=upstream.request, response=upstream)
+    )
+
+    assert error.status_code == 422 and "too many" in error.detail

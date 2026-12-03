@@ -114,6 +114,8 @@ export {
   type GetRolesResponse,
   type GetRolesResponses,
   type GetTenantAccessMatrixData,
+  type GetTenantAccessMatrixError,
+  type GetTenantAccessMatrixErrors,
   type GetTenantAccessMatrixResponse,
   type GetTenantAccessMatrixResponses,
   type GetTenantData,

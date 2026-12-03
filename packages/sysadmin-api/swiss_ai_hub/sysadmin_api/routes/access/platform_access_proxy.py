@@ -71,12 +71,16 @@ class PlatformAccessProxy:
             raise PlatformAccessProxy._gateway_error(error) from error
 
     @staticmethod
-    async def fetch_tenant_access_matrix(base_url: str, tenant_id: str, request: Request) -> AccessMatrixResponse:
-        """Built on the main API because only it serves every controller and reaches the model gateway."""
+    async def fetch_tenant_access_matrix(
+        base_url: str, tenant_id: str, request: Request, tenant_ids: list[str] | None
+    ) -> AccessMatrixResponse:
+        """Built on the main API because only it serves every controller and reaches the model gateway. The tenant
+        limit is the main API's too: a selection over it comes back as its 422."""
         try:
             async with httpx.AsyncClient(base_url=base_url, timeout=_MATRIX_TIMEOUT) as client:
                 response = await client.get(
                     f"/api/v1/{tenant_id}/access/tenant-matrix",
+                    params=[("tenant_ids", selected_id) for selected_id in tenant_ids or []],
                     headers=PlatformAccessProxy._forward_headers(request),
                 )
                 response.raise_for_status()

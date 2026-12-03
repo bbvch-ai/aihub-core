@@ -81,11 +81,12 @@ tenant_admin:
     access_matrix: Zugriffsmatrix
   access_matrix:
     title: Zugriffsmatrix
-    description: 'Jede Ressource dieser Instanz gegenüber jedem aktiven Tenant, nach
-      Dienst gruppiert wie die Ansicht eines Tenants, was seine Regeln gewähren. Jede
-      Zelle zeigt, was die Zugriffsregeln des Tenants gewähren, begrenzt durch die
-      Dienste, die der Tenant nutzen darf. Fahren Sie für Details über eine Zelle.
-      Nur lesend: Zugriffe ändern Sie in den Einstellungen des Tenants.'
+    description: 'Jede Ressource dieser Instanz gegenüber den aktiven Tenants, die
+      im Tenant-Filter gewählt sind, nach Dienst gruppiert wie die Ansicht eines Tenants,
+      was seine Regeln gewähren. Jede Zelle zeigt, was die Zugriffsregeln des Tenants
+      gewähren, begrenzt durch die Dienste, die der Tenant nutzen darf. Fahren Sie
+      für Details über eine Zelle. Nur lesend: Zugriffe ändern Sie in den Einstellungen
+      des Tenants.'
     columns:
       resource: Ressource
     legend:
@@ -103,6 +104,10 @@ tenant_admin:
       sections: Alle Dienste
       tenants: Tenants
       tenants_selected: '{count} Tenants'
+      tenants_limit: Bis zu {max} Tenants gleichzeitig, übernommen beim Schliessen
+        der Liste.
+      no_tenant_selected: Wählen Sie im Tenant-Filter mindestens einen Tenant, um
+        die Matrix anzuzeigen.
       expand_all: Alle aufklappen
       collapse_all: Alle zuklappen
     open_tenant: Tenant öffnen

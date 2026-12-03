@@ -80,11 +80,12 @@ tenant_admin:
     access_matrix: Matrice degli accessi
   access_matrix:
     title: Matrice degli accessi
-    description: 'Ogni risorsa di questa istanza rispetto a ogni tenant attivo, raggruppata
-      per servizio come la vista di un tenant di ciò che le sue regole concedono.
-      Ogni cella mostra cosa concedono le regole di accesso del tenant, limitato dai
-      servizi che il tenant può usare. Passa sopra una cella per i dettagli. Sola
-      lettura: modifica gli accessi nelle impostazioni del tenant.'
+    description: 'Ogni risorsa di questa istanza rispetto ai tenant attivi scelti
+      nel filtro dei tenant, raggruppata per servizio come la vista di un tenant di
+      ciò che le sue regole concedono. Ogni cella mostra cosa concedono le regole di
+      accesso del tenant, limitato dai servizi che il tenant può usare. Passa sopra
+      una cella per i dettagli. Sola lettura: modifica gli accessi nelle impostazioni
+      del tenant.'
     columns:
       resource: Risorsa
     legend:
@@ -102,6 +103,9 @@ tenant_admin:
       sections: Tutti i servizi
       tenants: Tenant
       tenants_selected: '{count} tenant'
+      tenants_limit: Fino a {max} tenant alla volta, applicati alla chiusura dell'elenco.
+      no_tenant_selected: Scegli almeno un tenant nel filtro dei tenant per mostrare
+        la matrice.
       expand_all: Espandi tutto
       collapse_all: Comprimi tutto
     open_tenant: Apri tenant

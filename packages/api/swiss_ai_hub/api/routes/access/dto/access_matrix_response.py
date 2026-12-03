@@ -8,9 +8,15 @@ from swiss_ai_hub.api.routes.access.dto.access_matrix_tenant import AccessMatrix
 
 
 class AccessMatrixResponse(BaseModel):
-    """Every active tenant's effective access to every resource of the deployment."""
+    """The selected active tenants' effective access to every resource of the deployment."""
 
-    tenants: Annotated[list[AccessMatrixTenant], Field(description="Active tenants, sorted by name.")]
+    tenants: Annotated[
+        list[AccessMatrixTenant],
+        Field(
+            description="The evaluated tenants, sorted by name: those requested that are active, or the first "
+            "`max_tenants` active tenants when none were requested."
+        ),
+    ]
     rows: Annotated[
         list[AccessMatrixRow],
         Field(
@@ -22,3 +28,4 @@ class AccessMatrixResponse(BaseModel):
         list[AccessMatrixResourceType],
         Field(description="Resource types that could not be enumerated, so their rows are missing."),
     ] = []
+    max_tenants: Annotated[int, Field(description="The most tenants one request may name in `tenant_ids`.")]

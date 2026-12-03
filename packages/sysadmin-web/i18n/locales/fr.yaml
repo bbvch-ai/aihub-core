@@ -80,11 +80,12 @@ tenant_admin:
     access_matrix: Matrice d'accès
   access_matrix:
     title: Matrice d'accès
-    description: "Chaque ressource de cette instance face à chaque tenant actif, regroupée\
-      \ par service comme la vue d'un tenant de ce que ses règles accordent. Chaque\
-      \ cellule montre ce que les règles d'accès du tenant accordent, limité par les\
-      \ services que le tenant peut utiliser. Survolez une cellule pour les détails.\
-      \ Lecture seule : modifiez les accès dans les paramètres du tenant."
+    description: "Chaque ressource de cette instance face aux tenants actifs choisis\
+      \ dans le filtre des tenants, regroupée par service comme la vue d'un tenant\
+      \ de ce que ses règles accordent. Chaque cellule montre ce que les règles d'accès\
+      \ du tenant accordent, limité par les services que le tenant peut utiliser.\
+      \ Survolez une cellule pour les détails. Lecture seule : modifiez les accès\
+      \ dans les paramètres du tenant."
     columns:
       resource: Ressource
     legend:
@@ -102,6 +103,10 @@ tenant_admin:
       sections: Tous les services
       tenants: Tenants
       tenants_selected: '{count} tenants'
+      tenants_limit: Jusqu'à {max} tenants à la fois, appliqués à la fermeture de
+        la liste.
+      no_tenant_selected: Choisissez au moins un tenant dans le filtre des tenants
+        pour afficher la matrice.
       expand_all: Tout déplier
       collapse_all: Tout replier
     open_tenant: Ouvrir le tenant
