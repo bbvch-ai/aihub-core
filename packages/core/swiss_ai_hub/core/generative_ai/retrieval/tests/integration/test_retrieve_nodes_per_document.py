@@ -1,5 +1,5 @@
 """Against a real Milvus: a long document of near-identical chunks cannot take every result when the search is grouped
-by document, and a search can be restricted to named documents."""
+by document."""
 
 import uuid
 from collections.abc import Iterator
@@ -89,10 +89,3 @@ class TestRetrieveNodesPerDocument:
             "maths_docx": 2,
             "test_1_docx": 1,
         }
-
-    def test_a_search_restricted_to_named_documents_finds_only_them(
-        self, vector_store: BasePydanticVectorStore
-    ) -> None:
-        found = _documents_found(vector_store, retrieve_k=10, document_ids=["test_1_docx", "maths_docx"])
-
-        assert sorted(found) == ["maths_docx", "maths_docx", "test_1_docx"]

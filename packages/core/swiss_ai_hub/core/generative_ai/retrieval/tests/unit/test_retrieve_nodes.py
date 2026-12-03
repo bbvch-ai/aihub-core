@@ -17,7 +17,7 @@ from llama_index.core.vector_stores.types import (
 from swiss_ai_hub.core.generative_ai.resources.models.llm.embedding_model_config import EmbeddingModelConfig
 from swiss_ai_hub.core.generative_ai.retrieval.retrieve_nodes import retrieve_nodes
 from swiss_ai_hub.core.generative_ai.retrievers.metadata_filter_pair import MetadataFilterPair
-from swiss_ai_hub.core.persistence.rag.vectors.node_metadata import DOCUMENT_ID, NAMESPACE, TYPE
+from swiss_ai_hub.core.persistence.rag.vectors.node_metadata import NAMESPACE, TYPE
 
 
 def _mock_embed_model() -> MagicMock:
@@ -290,28 +290,3 @@ class TestRetrieveNodesPerDocument:
     def test_a_non_positive_group_size_is_refused(self):
         with pytest.raises(ValueError, match="passages_per_document"):
             _retrieve_capturing_call(passages_per_document=0)
-
-    def test_document_ids_restrict_every_group_by_equality_on_the_id(self):
-        query, _ = _retrieve_capturing_call(document_ids=["doc-1", "doc-2"])
-
-        (group,) = _and_groups(query.filters)
-        assert group.filters[-1] == MetadataFilter(
-            key=DOCUMENT_ID, value=["doc-1", "doc-2"], operator=FilterOperator.IN
-        )
-
-    def test_an_empty_document_list_is_a_scope_of_nothing(self):
-        store = MagicMock()
-
-        nodes = retrieve_nodes(
-            message="q",
-            embed_model=_mock_embed_model(),
-            retrieve_k=10,
-            index_namespaces=["ns1"],
-            query_mode=VectorStoreQueryMode.DEFAULT,
-            node_types=["content"],
-            vector_store=store,
-            document_ids=[],
-        )
-
-        assert nodes == []
-        store.query.assert_not_called()

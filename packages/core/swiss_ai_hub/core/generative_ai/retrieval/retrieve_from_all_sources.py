@@ -24,7 +24,6 @@ async def retrieve_from_all_sources(
             rc.config,
             additional_metadata_filters=rc.additional_metadata_filters,
             passages_per_document=rc.passages_per_document,
-            document_ids=rc.document_ids,
         )
         for rc in runtime_configs
     ]

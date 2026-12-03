@@ -32,10 +32,6 @@ class RetrievalRuntimeConfig(BaseModel):
             ge=1,
         ),
     ] = None
-    document_ids: Annotated[
-        list[str] | None,
-        Field(description="Only these documents are searched; None does not restrict by document."),
-    ] = None
 
     @classmethod
     def from_config(cls, config: KnowledgeRetrieverConfig) -> Self:

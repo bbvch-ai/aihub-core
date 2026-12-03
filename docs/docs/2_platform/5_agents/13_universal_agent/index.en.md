@@ -133,8 +133,8 @@ the instructions are not.
 | **Collections**                        | —       | Databases the model may search, each whole or narrowed to some of its collections.     |
 
 Under **Knowledge Search**, **Documents per Database** and the **Reranking Model** set how the search ranks what it
-finds. Each document contributes at most two sections, so one long document cannot crowd out the others, and a
-document the question names by its file name ("read test 1") comes first.
+finds. Each document contributes at most two sections, so one long document cannot crowd out the others. To read a
+file by its name ("read test 1"), turn on **Work on Whole Documents**: the assistant then reads the document itself.
 
 ### Tools
 

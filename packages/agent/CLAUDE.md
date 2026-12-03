@@ -264,8 +264,8 @@ database, `PASSAGES_PER_DOCUMENT` sections each) and the deployment-fixed `token
 (`UserMessageEvent.knowledge_references`, sent by chat clients for `#` references), empty when none were. Each database
 is searched with the embedding model it was indexed with (core's `ReferencedKnowledge`), grouped by document in Milvus so
 one long document of near-identical pages cannot take every place, the results reranked together and rendered with
-`combine_nodes_in_order`. Documents the question names by file name (`KnowledgeDocumentMentions`, e.g. "read file
-test 1") are searched on their own, without a similarity floor, and placed first; the rest fill the remaining places.
+`combine_nodes_in_order`. A question that names a file ("read file test 1") is not matched against file names here:
+reading a named document is `KnowledgeDocumentTools.read_knowledge_document`, whose scope includes `#` references.
 The block is a system message and its template renders figures as images too: llama-index sends a system message as
 text only, and `Conversation.fit` moves those images onto the question (`ContextFigures`). Only collections the injected `AccessChecker` lets the asking user read are
 searched; the rest, and collections that no longer exist, are named in the block so the answer says so. The result is a

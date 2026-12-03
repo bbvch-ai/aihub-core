@@ -1,5 +1,4 @@
 from collections.abc import Callable
-from typing import Annotated
 
 from mongoengine import DoesNotExist
 
@@ -65,29 +64,6 @@ class ReferencedKnowledge:
                 passages_per_document=passages_per_document,
             )
             for database, namespaces in namespaces_by_database.items()
-        ]
-
-    @staticmethod
-    def document_retrievers(
-        documents: Annotated[list[tuple[KnowledgeReference, str]], "Each document id with the collection it is in"],
-        retrieve_k: int,
-    ) -> list[RetrievalRuntimeConfig]:
-        """One retriever per collection, over only these documents and with no similarity floor: a question that
-        names a file says which document it means, not what is in it, so its sections can match the words poorly."""
-        ids_by_collection: dict[tuple[str, str], list[str]] = {}
-        for reference, document_id in documents:
-            ids_by_collection.setdefault((reference.database, reference.namespace), []).append(document_id)
-        return [
-            RetrievalRuntimeConfig(
-                config=KnowledgeRetrieverConfig(
-                    embed_model=EmbeddingModelConfig(model_name=ReferencedKnowledge.embedding_model_of(database)),
-                    vector_store=MilvusVectorStoreConfig(collection_name=database, index_namespaces=[namespace]),
-                    retrieve_k=retrieve_k,
-                    min_similarity=0.0,
-                ),
-                document_ids=document_ids,
-            )
-            for (database, namespace), document_ids in ids_by_collection.items()
         ]
 
     @staticmethod

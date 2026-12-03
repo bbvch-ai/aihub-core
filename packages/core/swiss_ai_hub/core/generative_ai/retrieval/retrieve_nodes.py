@@ -6,7 +6,6 @@ from llama_index.core.vector_stores import MetadataFilter
 from llama_index.core.vector_stores.types import (
     BasePydanticVectorStore,
     FilterCondition,
-    FilterOperator,
     MetadataFilters,
     VectorStoreQuery,
     VectorStoreQueryMode,
@@ -16,7 +15,7 @@ from swiss_ai_hub.core.generative_ai.processors.min_max_score_normalizer import 
 from swiss_ai_hub.core.generative_ai.processors.score_scaler_post_processor import ScoreScalerPostProcessor
 from swiss_ai_hub.core.generative_ai.resources.models.llm.embedding_query_clamp import EmbeddingQueryClamp
 from swiss_ai_hub.core.generative_ai.retrievers.metadata_filter_pair import MetadataFilterPair
-from swiss_ai_hub.core.persistence.rag.vectors.node_metadata import DOCUMENT_ID, NAMESPACE, TYPE
+from swiss_ai_hub.core.persistence.rag.vectors.node_metadata import NAMESPACE, TYPE
 
 
 def retrieve_nodes(
@@ -32,12 +31,8 @@ def retrieve_nodes(
     passages_per_document: Annotated[
         int | None, "At most this many results per document, and retrieve_k counts documents; None does not group"
     ] = None,
-    document_ids: Annotated[list[str] | None, "Only these documents; None does not restrict by document"] = None,
 ) -> list[NodeWithScore] | None:
-    """An empty namespace or document list is a scope of nothing and returns no nodes; only ``None`` lifts the filter.
-
-    Documents are matched by equality on the stored id rather than through `MetadataFilterPair`, whose list-contains
-    alternative is for metadata that may hold a list, which the id field never does."""
+    """An empty namespace list is a scope of nothing and returns no nodes; only ``None`` lifts the filter."""
     if retrieve_k <= 0:
         raise ValueError("retrieve_k must be a positive integer")
     if passages_per_document is not None and passages_per_document <= 0:
@@ -46,12 +41,10 @@ def retrieve_nodes(
         raise ValueError("passages_per_document groups the dense search only; use the default query mode")
     if not node_types:
         raise ValueError("node_types must contain at least one entry")
-    if (index_namespaces is not None and not index_namespaces) or (document_ids is not None and not document_ids):
+    if index_namespaces is not None and not index_namespaces:
         return []
 
-    extra_filters: list[MetadataFilter | MetadataFilters] = [f.to_llama_index() for f in (additional_filters or [])]
-    if document_ids:
-        extra_filters.append(MetadataFilter(key=DOCUMENT_ID, value=document_ids, operator=FilterOperator.IN))
+    extra_filters = [f.to_llama_index() for f in (additional_filters or [])]
 
     if index_namespaces:
         filters = MetadataFilters(
