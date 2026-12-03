@@ -301,7 +301,7 @@ class _CapabilityCatalogBuilder:
         return CapabilityGroup(
             key=f"service:{service_name}",
             label=self._t.extract(controller.name),
-            icon=getattr(controller, "icon", None),
+            icon=controller.icon,
             capabilities=capabilities,
             groups=subgroups,
         )

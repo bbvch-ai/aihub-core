@@ -32,7 +32,7 @@ class AccessResourceEnumerator:
             AccessResourceNode(
                 value=agent_class.agent_class,
                 label=t.extract(agent_class.name),
-                icon=getattr(agent_class, "icon", None),
+                icon=agent_class.icon,
             )
             for agent_class in await AgentService.get_agent_classes(t)
         ]
@@ -42,7 +42,7 @@ class AccessResourceEnumerator:
                 AccessResourceNode(
                     value=instance.agent_id,
                     label=instance.name,
-                    is_conversational=getattr(instance, "is_conversational", None),
+                    is_conversational=instance.is_conversational,
                 )
             )
         return AccessResourceTree(
@@ -57,7 +57,7 @@ class AccessResourceEnumerator:
             AccessResourceNode(
                 value=process_class.process_class,
                 label=t.extract(process_class.name),
-                icon=getattr(process_class, "icon", None),
+                icon=process_class.icon,
             )
             for process_class in await ProcessService.get_process_classes(t)
         ]

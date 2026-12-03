@@ -118,7 +118,10 @@ class _AgentService:
 
     @classmethod
     async def get_agent_classes(cls, t):
-        return [SimpleNamespace(agent_class=value, name=LocaleString(en=label)) for value, label in cls.classes]
+        return [
+            SimpleNamespace(agent_class=value, name=LocaleString(en=label), icon="mage:robot")
+            for value, label in cls.classes
+        ]
 
     @classmethod
     async def get_all_agent_instances(cls, t):
@@ -131,7 +134,7 @@ class _AgentService:
 class _ProcessService:
     @staticmethod
     async def get_process_classes(t):
-        return [SimpleNamespace(process_class="Onboarding", name=LocaleString(en="Onboarding"))]
+        return [SimpleNamespace(process_class="Onboarding", name=LocaleString(en="Onboarding"), icon="mage:broadcast")]
 
     @staticmethod
     async def get_all_process_instances(t):

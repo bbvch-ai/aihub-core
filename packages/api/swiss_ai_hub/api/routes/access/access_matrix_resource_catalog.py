@@ -117,7 +117,7 @@ class AccessMatrixResourceCatalog:
             type=AccessMatrixResourceType.SERVICE,
             label=t.extract(controller.name),
             technical_name=service_name,
-            icon=getattr(controller, "icon", None),
+            icon=controller.icon,
             rule=AccessChecker.service_user_rule(service_name),
             user_capability=t.extract(SERVICE_USE_LABEL),
             admin_capability=t.extract(SERVICE_ADMIN_LABEL) if administrable else None,

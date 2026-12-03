@@ -41,11 +41,13 @@ def _controller(name: str, cls_name: str, routes: list[tuple[str, str | None]]) 
 class _AgentService:
     @staticmethod
     async def get_agent_classes(t):
-        return [SimpleNamespace(agent_class="WeatherAgent", name=LocaleString(en="Weather Agent"))]
+        return [SimpleNamespace(agent_class="WeatherAgent", name=LocaleString(en="Weather Agent"), icon="mage:robot")]
 
     @staticmethod
     async def get_all_agent_instances(t):
-        return [SimpleNamespace(agent_class="WeatherAgent", agent_id="inst1", name="Prod Weather")]
+        return [
+            SimpleNamespace(agent_class="WeatherAgent", agent_id="inst1", name="Prod Weather", is_conversational=True)
+        ]
 
 
 class _ProcessService:
@@ -99,7 +101,7 @@ _KNOWLEDGE_ROUTES = [
 class _PopulatedProcessService:
     @staticmethod
     async def get_process_classes(t):
-        return [SimpleNamespace(process_class="Onboarding", name=LocaleString(en="Onboarding"))]
+        return [SimpleNamespace(process_class="Onboarding", name=LocaleString(en="Onboarding"), icon="mage:broadcast")]
 
     @staticmethod
     async def get_all_process_instances(t):
