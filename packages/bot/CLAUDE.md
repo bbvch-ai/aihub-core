@@ -85,7 +85,13 @@ Every bot endpoint is keyed by its URL path in MongoDB `bot_paths` collection. T
 
 `RoutesService.get_adapter(path)` reads credentials → creates `MsalConnectionManager` → caches `CloudAdapter` by path.
 
-Created via `setup_azure_bot.py` (full Azure AD registration) or `add_path_entity.py` (manual seed for dev).
+Created via `setup_azure_bot.py` (full Azure AD registration) or `add_path_entity.py` (manual seed for dev). The
+bot-in-the-loop entry (`/api/v1/bot_in_the_loop/response`) can instead come from the deployment:
+`BotInTheLoopSettings` (`BOT_IN_THE_LOOP_APP_ID`, `_APP_PASSWORD`, `_TENANT_ID`, optional `_SLACK_TOKEN`) is written
+into it by `BotInTheLoopPathSeeder` at startup as a single-tenant credential (an older `MultiTenant` entry becomes
+`SingleTenant`). It writes only when the first three are all set, so deployments that seeded it by hand keep working,
+and logs a warning naming the missing ones when only some are. An empty Slack token keeps the stored one. Startup is the only place it runs, because
+`RoutesService` caches the adapter per path: changed credentials need a bot restart either way.
 
 ## Inbound Authentication and User Identity
 
@@ -182,7 +188,8 @@ bots' workspace check.
 1. MongoDB connect (`MongoSettings`)
 2. TTL index on `ConversationEntity`
 3. NATS connect + JetStream
-4. Create `BotInTheLoopHandler` + subscribe via `AgentNCSubscriber.for_all_agent_events`
+4. Create `BotInTheLoopHandler`, write the deployment's bot-in-the-loop credentials into its path entry
+   (`BotInTheLoopPathSeeder`, no-op when unset) + subscribe via `AgentNCSubscriber.for_all_agent_events`
 5. Create `ExternalAgentEventDistributor`
 6. Store all in `app.state` (`nc`, `js`, `bot_in_the_loop_handler`, `external_agent_event_distributor`)
 7. Shutdown: stop subscriber, disconnect MongoDB, close NATS

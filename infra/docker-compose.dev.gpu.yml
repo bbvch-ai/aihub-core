@@ -783,6 +783,8 @@ services:
       # CVE-2026-114938 (Java4Shell): the JDK's AVX-512 Base64 decoder corrupts memory on input Keycloak
       # decodes before authentication. Drop once the Keycloak image ships a vendor-fixed OpenJDK.
       JAVA_OPTS_APPEND: -XX:-UseBASE64Intrinsics
+      # AI Hub address the aihub login theme links to from "Account updated" (theme.properties aihubUrl)
+      AIHUB_FRONTEND_ORIGIN: ${AIHUB_FRONTEND_ORIGIN}
       # Superuser (interactive Keycloak-seeded admin) — passed to realm template
       SUPERUSER_USERNAME: ${SUPERUSER_USERNAME}
       SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD}
@@ -1541,6 +1543,10 @@ services:
       PRESIDIO_ANALYZER_API_KEY: ${PRESIDIO_ANALYZER_API_KEY}
       PRESIDIO_ANALYZER_TIMEOUT_SECONDS: ${PRESIDIO_ANALYZER_TIMEOUT_SECONDS:-150}  # optional, like the analyzer sizing
       PII_ANONYMISE_EXTERNAL_MODELS: ${PII_ANONYMISE_EXTERNAL_MODELS}
+      LITELLM_STORE_PROMPTS_IN_SPEND_LOGS: ${LITELLM_STORE_PROMPTS_IN_SPEND_LOGS}
+      # LiteLLM needs the unit: a bare number disables the cleanup with only a warning at run time. The env value must
+      # hold days only: LiteLLM reads the leading number and unit, so `90h` would become 90 hours.
+      LITELLM_SPEND_LOG_RETENTION_PERIOD: ${LITELLM_SPEND_LOG_RETENTION_DAYS}d
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-backend:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
       SET_VERBOSE: false

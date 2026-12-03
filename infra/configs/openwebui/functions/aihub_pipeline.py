@@ -784,18 +784,67 @@ class StreamingStateManager:
 
     def serialize_to_html(self) -> Annotated[str, "Complete HTML representation"]:
         """Serialize all blocks to HTML"""
+        return "".join(self._render(block) for block in self._ordered_blocks())
+
+    def to_output_items(self) -> Annotated[list[dict[str, Any]], "Open WebUI output items of the answer"]:
+        """The finished answer as Open WebUI's structured output: each thought a reasoning item, the rest message text.
+
+        Open WebUI edits an answer item by item, so a thought left inside the answer's HTML would open in the
+        editor as answer text, ``<details>`` markup included.
+        """
+        items: list[dict[str, Any]] = []
+        answer_parts: list[str] = []
+        for block in self._ordered_blocks():
+            if isinstance(block, ThinkingBlock):
+                items.extend(self._message_items(answer_parts))
+                answer_parts = []
+                items.append(self._reasoning_item(block))
+            else:
+                answer_parts.append(self._render(block))
+        items.extend(self._message_items(answer_parts))
+        return items
+
+    def _ordered_blocks(self) -> Annotated[list[ContentBlock], "Blocks in display order"]:
         blocks = [*self._content_blocks, *([self._current_block] if self._current_block else [])]
         # Deferred thoughts render live at the tail so reasoning stays visible while it happens; the
         # answer above them keeps growing, and flushing later lands them in this same position.
         if self._deferred_thinking:
             blocks.append(self._deferred_thinking)
+        return blocks
+
+    def _render(self, block: Annotated[ContentBlock, "Block to render"]) -> Annotated[str, "The block's HTML"]:
         # A table's cells are document text, never citations or file links, so they are shown as extracted.
-        return "".join(
-            block.to_html()
-            if isinstance(block, (ToolBlock, TableBlock))
-            else self.files.resolve(self.citations.resolve(block.to_html()))
-            for block in blocks
-        )
+        if isinstance(block, (ToolBlock, TableBlock)):
+            return block.to_html()
+        return self.files.resolve(self.citations.resolve(block.to_html()))
+
+    def _reasoning_item(self, block: Annotated[ThinkingBlock, "A thought"]) -> Annotated[dict[str, Any], "Its item"]:
+        text = self.files.resolve(self.citations.resolve(block.content.strip()))
+        return {
+            "type": "reasoning",
+            "id": f"r_{secrets.token_hex(12)}",
+            "status": "completed",
+            "duration": block.duration or 0,
+            "content": [{"type": "output_text", "text": text}],
+            "summary": None,
+        }
+
+    @staticmethod
+    def _message_items(
+        parts: Annotated[list[str], "Rendered answer blocks between two thoughts"],
+    ) -> Annotated[list[dict[str, Any]], "One message item, or none for blank text"]:
+        text = "".join(parts).strip()
+        if not text:
+            return []
+        return [
+            {
+                "type": "message",
+                "id": f"msg_{secrets.token_hex(12)}",
+                "status": "completed",
+                "role": "assistant",
+                "content": [{"type": "output_text", "text": text}],
+            }
+        ]
 
 
 # ============================================================================
@@ -1056,6 +1105,10 @@ class HumanInTheLoopHandler(EventHandler):
     - HumanInTheLoopChatRequestEvent: Chat-style input (appears as regular message)
     """
 
+    # OpenWebUI 0.12+ cancels the question dialog after timeout_ms, clamped to 60-240 s (120 s when unset); a slower
+    # answer is still taken from the chat after the text fallback
+    QUESTION_DIALOG_TIMEOUT_MS = 240_000
+
     async def can_handle(
         self, event: Annotated[dict[str, Any], "Event to check"]
     ) -> Annotated[bool, "True if HITL request event"]:
@@ -1180,7 +1233,11 @@ class HumanInTheLoopHandler(EventHandler):
             result = await context.caller(
                 {
                     "type": "request:user_input",
-                    "data": {"questions": questions, "allow_other": True, "timeout_ms": None},
+                    "data": {
+                        "questions": questions,
+                        "allow_other": True,
+                        "timeout_ms": HumanInTheLoopHandler.QUESTION_DIALOG_TIMEOUT_MS,
+                    },
                 }
             )
         except Exception as e:
@@ -1557,6 +1614,58 @@ class WebPagesFetchedEventHandler(EventHandler):
         return True
 
 
+class SearchWebEventHandler(EventHandler):
+    """Shows the queries while the agent searches, as OpenWebUI's own search shows the queries it generated."""
+
+    async def can_handle(
+        self, event: Annotated[dict[str, Any], "Event to check"]
+    ) -> Annotated[bool, "True if search web event"]:
+        return event.get("_event_name") == "SearchWebEvent"
+
+    async def handle(
+        self,
+        event: Annotated[dict[str, Any], "Search web event"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "Always returns True"]:
+        queries = event.get("queries") or []
+        if queries and event.get("searching", True):
+            status = {"action": "web_search_queries_generated", "queries": queries, "done": False}
+            await context.emitter({"type": "status", "data": status})
+        return True
+
+
+class WebSearchedEventHandler(EventHandler):
+    """Shows the search as OpenWebUI's own: "Searched N sites" with the sites listed, and each hit as a source.
+
+    OpenWebUI renders a `web_search` status with `items` as its native search result list, and translates the
+    `{{count}}` in its description itself.
+    """
+
+    async def can_handle(
+        self, event: Annotated[dict[str, Any], "Event to check"]
+    ) -> Annotated[bool, "True if web searched event"]:
+        return event.get("_event_name") == "WebSearchedEvent"
+
+    async def handle(
+        self,
+        event: Annotated[dict[str, Any], "Web searched event"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "Always returns True"]:
+        results = event.get("results") or []
+        for node in event.get("grounding_nodes") or []:
+            await context.emit_source(GroundingNodesEventHandler.source_data([node]), node.get("citation_id"))
+        if results:
+            items = [{"title": hit.get("title") or hit.get("url"), "link": hit.get("url")} for hit in results]
+            status = {"action": "web_search", "description": "Searched {{count}} sites", "items": items, "done": True}
+            await context.emitter({"type": "status", "data": status})
+        elif event.get("queries"):
+            status = {"action": "web_search", "description": "No search results found", "urls": [], "done": True}
+            await context.emitter({"type": "status", "data": status})
+        else:
+            await context.emitter({"type": "status", "data": {"action": None, "description": "", "done": True}})
+        return True
+
+
 class RecordsExtractedEventHandler(EventHandler):
     """Attaches the whole table of an extraction to the answer, and shows the preview of one a model extracted.
 
@@ -1899,6 +2008,8 @@ class EventProcessorFactory:
             AttachedFileEventHandler(),
             FetchWebPagesEventHandler(),
             WebPagesFetchedEventHandler(),
+            SearchWebEventHandler(),
+            WebSearchedEventHandler(),
             SandboxFileDisplayedEventHandler(),
             RecordsExtractedEventHandler(),
             RetrieveUserMemoryEventHandler(),
@@ -1973,7 +2084,7 @@ class StreamingService:
         stream_start_callback: Annotated[Callable | None, "Stream start callback"] = None,
         owui_file_ids: Annotated[Optional[dict[str, str]], "Agent file id -> Open WebUI file id"] = None,
         attachments: Annotated[Any, "Registers files the agent showed as Open WebUI files"] = None,
-    ) -> None:
+    ) -> Annotated[bool, "False when the API refused the event or the stream broke off"]:
         """Stream an event and process responses"""
         endpoint_url = self.build_endpoint_url(agent_class, agent_id, event_name, thread_id, display_id)
 
@@ -2012,7 +2123,8 @@ class StreamingService:
                 if result and result.get("type") == "error":
                     # HTTP error occurred - handle it
                     state_manager.finalize_all_blocks()
-                    await self._handle_http_error_from_info(result, event_emitter)
+                    await self._handle_http_error_from_info(result, event_emitter, state_manager)
+                    return False
                 else:
                     if attachments and (links := attachments.download_links(state_manager.serialize_to_html())):
                         state_manager.close_current_block()
@@ -2038,7 +2150,9 @@ class StreamingService:
                         )
             except Exception as e:
                 state_manager.finalize_all_blocks()
-                await self._handle_general_error(e, event_emitter)
+                await self._handle_general_error(e, event_emitter, state_manager)
+                return False
+        return True
 
     async def _process_stream(
         self,
@@ -2112,6 +2226,7 @@ class StreamingService:
         self,
         error_info: Annotated[dict[str, Any], "Error info with status_code and body"],
         emitter: Annotated[EventEmitter, "Event emitter"],
+        state_manager: Annotated[StreamingStateManager, "State manager"],
     ) -> None:
         """Handle HTTP errors using the pre-formatted message from the API response."""
         status_code = error_info["status_code"]
@@ -2146,17 +2261,24 @@ class StreamingService:
             }
         )
 
-        await emitter(
-            {
-                "type": "chat:message:delta",
-                "data": {"content": f"\n\n> [!CAUTION]\n> {error_msg}\n"},
-            }
-        )
+        await self._show_error_in_answer(error_msg, emitter, state_manager)
+
+    @staticmethod
+    async def _show_error_in_answer(
+        message: Annotated[str, "Error to show"],
+        emitter: Annotated[EventEmitter, "Event emitter"],
+        state_manager: Annotated[StreamingStateManager, "State manager"],
+    ) -> None:
+        """The pipe returns the state as the final answer, so an error emitted only as a delta was replaced by an
+        empty answer: a refused user saw nothing at all."""
+        state_manager.start_text_block(f"\n\n> [!CAUTION]\n> {message}\n")
+        await emitter({"type": "replace", "data": {"content": state_manager.serialize_to_html()}})
 
     async def _handle_general_error(
         self,
         error: Annotated[Exception, "General error"],
         emitter: Annotated[EventEmitter, "Event emitter"],
+        state_manager: Annotated[StreamingStateManager, "State manager"],
     ) -> None:
         """Handle general errors"""
         logger.exception(f"Streaming error: {error}")
@@ -2173,12 +2295,7 @@ class StreamingService:
             }
         )
 
-        await emitter(
-            {
-                "type": "chat:message:delta",
-                "data": {"content": f"\n\n> [!CAUTION]\n> {str(error)}\n"},
-            }
-        )
+        await self._show_error_in_answer(str(error), emitter, state_manager)
 
     async def send_hitl_response(
         self,
@@ -3272,7 +3389,8 @@ class Pipe:
         __files__: Annotated[Optional[list[dict[str, Any]]], "Uploaded files"] = None,
         **kwargs,
     ) -> Annotated[
-        str | dict[str, Any] | AsyncGenerator[str, None], "Empty for the agent stream, SSE/JSON for a merge"
+        str | dict[str, Any] | AsyncGenerator[str | dict[str, Any], None],
+        "The answer's output items when streaming, else its HTML; SSE/JSON for a merge",
     ]:
         """Main pipeline entry point"""
         # Extract agent information
@@ -3400,7 +3518,7 @@ class Pipe:
                     )
 
                 # Stream the conversation
-                await self._streaming_service.stream_response(
+                completed = await self._streaming_service.stream_response(
                     agent_class,
                     agent_id,
                     event_name,
@@ -3421,20 +3539,21 @@ class Pipe:
                     ),
                 )
 
-                # Emit completion status
-                await __event_emitter__(
-                    {
-                        "type": "status",
-                        "data": {
-                            "action": None,
-                            "description": "Response completed",
-                            "done": True,
-                        },
-                    }
-                )
+                # A failed stream already set its error status, which this one would cover up
+                if completed:
+                    await __event_emitter__(
+                        {
+                            "type": "status",
+                            "data": {
+                                "action": None,
+                                "description": "Response completed",
+                                "done": True,
+                            },
+                        }
+                    )
 
                 logger.debug("Request processing completed")
-                return state_manager.serialize_to_html()
+                return self._finished_answer(state_manager, body.get("stream", False))
 
             except Exception as e:
                 logger.exception(f"Error in pipe: {e}")
@@ -3451,5 +3570,31 @@ class Pipe:
                 )
                 span.record_exception(e)
                 span.set_status(trace.Status(trace.StatusCode.ERROR, str(e)))
-                partial = state_manager.serialize_to_html()
-                return f"{partial}\n\n> Error: {e}" if partial else f"Error: {e}"
+                error_text = f"\n\n> Error: {e}" if state_manager.serialize_to_html() else f"Error: {e}"
+                state_manager.close_current_block()
+                state_manager.start_text_block(error_text)
+                state_manager.finalize_all_blocks()
+                return self._finished_answer(state_manager, body.get("stream", False))
+
+    @classmethod
+    def _finished_answer(
+        cls,
+        state_manager: Annotated[StreamingStateManager, "State of the finished run"],
+        streaming: Annotated[bool, "Whether Open WebUI asked for a stream"],
+    ) -> Annotated[str | AsyncGenerator[dict[str, Any], None], "What Open WebUI stores as the answer"]:
+        """Hand Open WebUI the answer as output items when it streams, so it stores thoughts apart from the answer.
+
+        Open WebUI turns a returned string into a single message item, thoughts included, and its Edit view then
+        shows the reasoning ``<details>`` markup as answer text.
+        """
+        if not streaming:
+            return state_manager.serialize_to_html()
+        return cls._output_item_events(state_manager.to_output_items())
+
+    @staticmethod
+    async def _output_item_events(
+        items: Annotated[list[dict[str, Any]], "Output items of the answer"],
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        # Without an explicit index Open WebUI writes every item over the last one.
+        for index, item in enumerate(items):
+            yield {"type": "response.output_item.done", "output_index": index, "item": item}

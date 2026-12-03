@@ -108,16 +108,29 @@ summary:
     left out, dated outside it · %{undated} without a date in their path'
   path_dates_years: 'The paths left out are dated in: %{years}.'
   path_dates_excluded: '**Left out by the date in their path:** %{files}'
+  metadata: '**Type and attributes:** %{matched} documents match · %{excluded} left
+    out · %{unknown} kept, their type or value was not recorded'
+  metadata_excluded: '**Left out by type or attribute:** %{files}'
+  metadata_set_aside: '**Type and attributes:** the recorded types and values ruled
+    out all %{excluded} documents, so every document was read and checked against
+    the condition instead'
 facets:
   folders: '**By folder:** %{entries}'
   years: '**By year in the path:** %{entries}'
+  types: '**By document type:** %{entries}'
   collections: '**By collection:** %{entries}'
-  first: These are the folders and years of the first %{total} documents by path;
-    there are more.
+  first: These are the folders, years and document types of the first %{total} documents
+    by path; there are more.
 period:
   between: dated between %{start} and %{end}
   from: dated on or after %{start}
   until: dated on or before %{end}
+metadata:
+  types: 'recorded as %{types}'
+  contains: '%{attribute} contains "%{text}"'
+  between: '%{attribute} from %{low} to %{high}'
+  at_least: '%{attribute} at least %{low}'
+  at_most: '%{attribute} at most %{high}'
 progress:
   skipped: '%{done} of %{files} · %{path}: skipped, %{reason}'
   skipped_unknown: does not meet the document condition
@@ -136,9 +149,10 @@ form:
   where:
     header: Location
     question: 'Which documents should I read? I understood: %{value}.'
-    hint: To read only some, name a folder, a file or a year.
-    hint_with_documents: To read only some, name a folder or a file; a period goes
-      under Document Condition.
+    hint: To read only some, name a collection, a folder, a file or a year.
+    hint_with_documents: To read only some, name a collection, a folder or a file;
+      a period goes under Document Condition.
+    collections: 'Collections: %{collections}'
     folders: 'Folders: %{folders}'
     anything: All documents
     anything_description: Read every document in this agent's scope
