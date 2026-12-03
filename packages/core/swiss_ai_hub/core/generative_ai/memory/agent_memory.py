@@ -67,16 +67,14 @@ class AgentMemory:
 
     @cached_property
     def _memory_service(self) -> Mem0Service:
-        """Both scopes run graph-free (issues #1179, #1713), so they share one lazily-built service."""
+        """Both scopes share one lazily-built service."""
         config = self._settings.get_config(
             custom_fact_extraction_prompt=self._custom_fact_extraction_prompt,
             custom_update_memory_prompt=self._custom_update_memory_prompt,
-            enable_graph=False,
             llm_name=self._llm_model_name,
         )
         return Mem0Service(
             config,
-            t=self._t,
             max_search_query_tokens=self._settings.SEARCH_QUERY_EMBEDDING_WINDOW,
             requested_guardrails=self._requested_guardrails,
         )

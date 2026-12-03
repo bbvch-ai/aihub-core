@@ -42,8 +42,8 @@ def _org_config(**overrides) -> OrgMemoryReadConfig:
 
 def _failing_memory() -> MagicMock:
     memory = MagicMock()
-    memory.search_user_memory = AsyncMock(side_effect=RuntimeError("neo4j unreachable"))
-    memory.search_organization_memory = AsyncMock(side_effect=RuntimeError("neo4j unreachable"))
+    memory.search_user_memory = AsyncMock(side_effect=RuntimeError("milvus unreachable"))
+    memory.search_organization_memory = AsyncMock(side_effect=RuntimeError("milvus unreachable"))
     return memory
 
 

@@ -265,10 +265,10 @@ def test_start_container_not_found(docker_manager: DockerManager) -> None:
 
 def test_get_container_image_returns_image_id_from_inspect(docker_manager: DockerManager) -> None:
     container = MagicMock()
-    container.attrs = {"Image": "sha256:abc123", "Config": {"Image": "neo4j:5.26-community"}}
+    container.attrs = {"Image": "sha256:abc123", "Config": {"Image": "valkey/valkey:8"}}
     docker_manager._client.containers.get.return_value = container
 
-    assert docker_manager.get_container_image("neo4j") == "sha256:abc123"
+    assert docker_manager.get_container_image("valkey") == "sha256:abc123"
     docker_manager._client.images.get.assert_not_called()
 
 
@@ -281,10 +281,10 @@ def test_get_container_image_not_found(docker_manager: DockerManager) -> None:
 
 def test_get_volume_mount(docker_manager: DockerManager) -> None:
     container = MagicMock()
-    container.attrs = {"Mounts": [{"Destination": "/data", "Source": "/vol/neo4j/data"}]}
+    container.attrs = {"Mounts": [{"Destination": "/data", "Source": "/vol/valkey/data"}]}
     docker_manager._client.containers.get.return_value = container
 
-    assert docker_manager.get_volume_mount("neo4j", "/data") == "/vol/neo4j/data"
+    assert docker_manager.get_volume_mount("valkey", "/data") == "/vol/valkey/data"
 
 
 def test_get_volume_mount_not_found(docker_manager: DockerManager) -> None:
@@ -292,7 +292,7 @@ def test_get_volume_mount_not_found(docker_manager: DockerManager) -> None:
     container.attrs = {"Mounts": [{"Destination": "/data", "Source": "/vol/data"}]}
     docker_manager._client.containers.get.return_value = container
 
-    assert docker_manager.get_volume_mount("neo4j", "/logs") is None
+    assert docker_manager.get_volume_mount("valkey", "/logs") is None
 
 
 def test_copy_to_container(docker_manager: DockerManager, tmp_path: Path) -> None:

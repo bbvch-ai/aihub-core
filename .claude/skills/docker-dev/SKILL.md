@@ -83,7 +83,6 @@ docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}"
 | PostgreSQL     | :5432  | Relational DB (4 databases)        |
 | FerretDB       | :27017 | MongoDB-compatible                 |
 | Milvus         | :19530 | Vector DB                          |
-| Neo4j          | :7474  | Graph DB (web), :7687 (bolt)       |
 | Valkey         | :6379  | Redis-compatible cache             |
 | NATS           | :4222  | Message broker, :8222 (monitor)    |
 | SeaweedFS      | :8889  | Filer UI, :9000 (S3 gateway)       |

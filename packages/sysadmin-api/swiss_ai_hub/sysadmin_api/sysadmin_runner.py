@@ -24,7 +24,7 @@ class SysadminApiRunner:
 
     Deliberately does NOT inherit ``swiss_ai_hub.api.ApiRunner``. The main API's
     runner builds an MCP server and wires a lifespan that connects Milvus, S3,
-    Neo4j, WebSocket plumbing, discovery services and provisioners — none of
+    WebSocket plumbing, discovery services and provisioners — none of
     which the sysadmin plane needs, and inheriting it forced a fragile
     "lite vs full lifespan" override.
 
@@ -39,7 +39,7 @@ class SysadminApiRunner:
     and FastAPI resolves dependencies eagerly. ``I18nMiddleware`` is wired so
     ``use_locale`` resolves cleanly for the same reason.
 
-    Adding more infra (Milvus, S3, Neo4j, WebSocket, discovery) here is fine
+    Adding more infra (Milvus, S3, WebSocket, discovery) here is fine
     when a future mounted controller needs it — match the source pattern in
     ``packages/api/.../lifetime_manager.py`` and extend the closure below.
     """

@@ -22,14 +22,13 @@ def mem0_service() -> Mem0Service:
         patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedAsyncMemory") as mock_memory_cls,
         patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedOpenAILLM"),
         patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedOpenAIEmbedding"),
-        patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedMemoryGraph"),
     ):
         mock_memory = MagicMock()
         mock_memory.add = AsyncMock(return_value={"results": []})
         mock_memory_cls.return_value = mock_memory
         # A real mem0 config: add_memory reads the extraction model back off it (issue #1590).
         config = MagicMock(llm=MagicMock(config={"model": "text-generation/memory-model"}))
-        service = Mem0Service(config=config, t=MagicMock())
+        service = Mem0Service(config=config)
     return service
 
 
