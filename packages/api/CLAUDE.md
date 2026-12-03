@@ -257,9 +257,13 @@ The agent, process and knowledge enumeration is shared with the catalogue throug
 `AccessMatrixResourceCatalog` builds the rows: service gates and their resource-wide capabilities, agent classes (admin
 = the concrete class rule, user = anything beneath it), agent/process instances, knowledge databases (the concrete
 database rule only) and namespaces, models (capped at user); process classes and model capabilities are headers without
-cells. Each row lists `user_gates` (any one open grants use) and an `admin_gate`: agent instance `agent`+`openai`
-(openai only for conversational agents), namespace `knowledge`+`file`, model `openai` only, the rest their own service.
-Gates whose controller is not mounted are dropped. `AccessMatrixEvaluator` (pure, takes any
+cells. Rows nest like the grant view: every top-level row is a service section (its gate row), followed by its
+resource-wide capabilities and then the family keyed by that service name (agent, process, knowledge, model); a family
+whose service is not mounted stays top-level. `description`, `user_capability` and `admin_capability` come from the same
+`@access_catalog_entry` labels and ops constants as the capability catalogue (`SERVICE_USE_LABEL`,
+`AccessCapabilityService.model_note`). Each row lists `user_gates` (any one open grants use) and an `admin_gate`: agent
+instance `agent`+`openai` (openai only for conversational agents), namespace `knowledge`+`file`, model `openai` only,
+the rest their own service. Gates whose controller is not mounted are dropped. `AccessMatrixEvaluator` (pure, takes any
 `{subject_id: AccessChecker}`, the building block for the per-user matrix #2290): the admin gate open keeps the rule
 level; only a user gate open caps it at user; no gate open empties the cell and names the closed gates. Not shown: the
 bot and OpenWebUI's own visibility/knowledge sync check resource rules without any service gate. Ignores

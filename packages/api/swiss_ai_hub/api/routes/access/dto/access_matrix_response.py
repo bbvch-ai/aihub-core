@@ -13,7 +13,10 @@ class AccessMatrixResponse(BaseModel):
     tenants: Annotated[list[AccessMatrixTenant], Field(description="Active tenants, sorted by name.")]
     rows: Annotated[
         list[AccessMatrixRow],
-        Field(description="In type order; each parent directly followed by its children, sorted by label."),
+        Field(
+            description="Service sections in label order; each row is followed by its whole subtree, siblings "
+            "sorted by label."
+        ),
     ]
     unavailable_types: Annotated[
         list[AccessMatrixResourceType],

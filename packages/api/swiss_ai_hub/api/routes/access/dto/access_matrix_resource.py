@@ -17,14 +17,38 @@ class AccessMatrixResource(BaseModel):
             "(`service:<name>:<template>`, `agent:<class>:<id>`, `knowledge:<db>:<ns>`, `model:<cap>:<name>`)."
         ),
     ]
-    type: Annotated[AccessMatrixResourceType, Field(description="The group the row belongs to.")]
+    type: Annotated[
+        AccessMatrixResourceType,
+        Field(description="The kind of resource; the page groups by section (the top-level service row), not by type."),
+    ]
     label: Annotated[str, Field(description="Localised display name.")]
     technical_name: Annotated[
         str, Field(description="Service name, class, id, database, namespace, or `capability/model`.")
     ]
     icon: Annotated[str | None, Field(description="Iconify icon, if the resource has one.")] = None
+    description: Annotated[
+        str | None,
+        Field(
+            description="The capability catalogue's description of the row: set for a service's resource-wide "
+            "capabilities and for a model that does more than answer chats."
+        ),
+    ] = None
+    user_capability: Annotated[
+        str | None,
+        Field(description="What user access grants on this row, in the capability catalogue's words; null if none."),
+    ] = None
+    admin_capability: Annotated[
+        str | None,
+        Field(description="What admin access grants on this row, in the capability catalogue's words; null if none."),
+    ] = None
     parent_key: Annotated[str | None, Field(description="Key of the parent row; null for top-level rows.")] = None
-    depth: Annotated[int, Field(description="0 for top-level rows, 1 for their children.")] = 0
+    depth: Annotated[
+        int,
+        Field(
+            description="0 for a service section, 1 for its capabilities and resource classes/databases/model "
+            "capabilities, 2 for instances/namespaces/models."
+        ),
+    ] = 0
     rule: Annotated[
         str | None,
         Field(

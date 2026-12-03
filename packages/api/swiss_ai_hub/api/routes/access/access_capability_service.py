@@ -26,9 +26,9 @@ logger = logging.getLogger(__name__)
 
 # The implicit per-service gate is not backed by a ``user_with_permission`` route, so it carries no
 # ``@access_catalog_entry`` annotation — its labels live here instead of being read off a route.
-_SERVICE_USE_LABEL = ApiLocaleString.from_i18n_path("api.access.capabilities.ops.service.use.label")
+SERVICE_USE_LABEL = ApiLocaleString.from_i18n_path("api.access.capabilities.ops.service.use.label")
 _SERVICE_USE_DESCRIPTION = ApiLocaleString.from_i18n_path("api.access.capabilities.ops.service.use.description")
-_SERVICE_ADMIN_LABEL = ApiLocaleString.from_i18n_path("api.access.capabilities.ops.service.administer.label")
+SERVICE_ADMIN_LABEL = ApiLocaleString.from_i18n_path("api.access.capabilities.ops.service.administer.label")
 _SERVICE_ADMIN_DESCRIPTION = ApiLocaleString.from_i18n_path(
     "api.access.capabilities.ops.service.administer.description"
 )
@@ -171,6 +171,14 @@ class AccessCapabilityService:
         return all_templates, resource_guards
 
     @staticmethod
+    def model_note(capability: str, name: str, conversation_metadata_model: str) -> LocaleString | None:
+        """The note that sets one model apart from the generic "use this model", shared with the access matrix
+        so both pages warn about the conversation-metadata model in the same words."""
+        if f"{capability}/{name}" == conversation_metadata_model:
+            return _MODEL_CONVERSATION_METADATA_DESCRIPTION
+        return None
+
+    @staticmethod
     def prettify_capability(capability: str) -> str:
         """Turns a LiteLLM capability segment (``text-generation``) into a group heading (``Text generation``)."""
         return capability.replace("-", " ").replace("_", " ").capitalize()
@@ -301,10 +309,10 @@ class _CapabilityCatalogBuilder:
     def _service_gate_capabilities(self, service_name: str, all_templates: set[str]) -> list[Capability]:
         """The implicit per-service gate: every service has a "Use" capability; "Administer" is surfaced
         only when the controller actually exposes an ``aihub.admin.service.<name>`` endpoint."""
-        gate_specs = [(_SERVICE_USE_LABEL, _SERVICE_USE_DESCRIPTION, AccessChecker.service_user_rule(service_name))]
+        gate_specs = [(SERVICE_USE_LABEL, _SERVICE_USE_DESCRIPTION, AccessChecker.service_user_rule(service_name))]
         if AccessChecker.service_admin_rule(service_name) in all_templates:
             gate_specs.append(
-                (_SERVICE_ADMIN_LABEL, _SERVICE_ADMIN_DESCRIPTION, AccessChecker.service_admin_rule(service_name))
+                (SERVICE_ADMIN_LABEL, _SERVICE_ADMIN_DESCRIPTION, AccessChecker.service_admin_rule(service_name))
             )
         capabilities: list[Capability] = []
         for label, description, rule in gate_specs:
@@ -407,9 +415,8 @@ class _CapabilityCatalogBuilder:
                 label = LocaleString(de=name, en=name, fr=name, it=name)
                 guard = _Guard(AccessChecker.model_user_rule(capability, name))
                 description = (
-                    _MODEL_CONVERSATION_METADATA_DESCRIPTION
-                    if f"{capability}/{name}" == conversation_metadata_model
-                    else _MODEL_USE_DESCRIPTION
+                    AccessCapabilityService.model_note(capability, name, conversation_metadata_model)
+                    or _MODEL_USE_DESCRIPTION
                 )
                 capability_row = self._capability_for_guard(label, description, guard)
                 if capability_row is not None:

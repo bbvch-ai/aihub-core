@@ -2,7 +2,7 @@ from enum import StrEnum
 
 
 class AccessMatrixResourceType(StrEnum):
-    """The row groups of the access matrix, declared in the order the page shows them."""
+    """The kinds of resource an access-matrix row stands for."""
 
     SERVICE = "service"
     AGENT = "agent"

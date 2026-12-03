@@ -16,6 +16,7 @@ from swiss_ai_hub.core.persistence import TenantMetadataEntity
 from swiss_ai_hub.core.routes.tenant_scoped_controller import TenantScopedController
 
 from swiss_ai_hub.api.decorators.access_catalog import ACCESS_CATALOG_ENTRY_ATTRIBUTE, AccessCatalogEntryMeta
+from swiss_ai_hub.api.i18n.api_locale_string import ApiLocaleString
 from swiss_ai_hub.api.routes.access.access_capability_service import AccessCapabilityService
 from swiss_ai_hub.api.routes.access.access_matrix_evaluator import AccessMatrixEvaluator
 from swiss_ai_hub.api.routes.access.access_matrix_resource_catalog import AccessMatrixResourceCatalog
@@ -29,8 +30,17 @@ from swiss_ai_hub.api.routes.access.dto.access_matrix_row import AccessMatrixRow
 _AGENT = "swiss_ai_hub.api.routes.agent.agent_service.AgentService"
 _PROCESS = "swiss_ai_hub.api.routes.process.process_service.ProcessService"
 _KNOWLEDGE = "swiss_ai_hub.api.routes.knowledge.knowledge_service.KnowledgeService"
+_SETTINGS = "swiss_ai_hub.api.routes.access.access_matrix_resource_catalog.OpenWebuiSettings"
 _ROSTER = {"text-generation": ["Kimi-K2.6", "Apertus-70B"], "embedding": ["bge-m3"]}
 _OPS = "api.access.capabilities.ops"
+
+
+def _settings() -> SimpleNamespace:
+    return SimpleNamespace(CONVERSATION_METADATA_MODEL="text-generation/Kimi-K2.6")
+
+
+def _words(path: str, part: str = "label") -> str:
+    return LocaleHandler("en").extract(ApiLocaleString.from_i18n_path(f"{_OPS}.{path}.{part}"))
 
 
 class _FakeRoute(APIRoute):
@@ -155,6 +165,7 @@ async def _build(controllers=None, agent_service=_AgentService, knowledge_servic
         patch(_AGENT, agent_service),
         patch(_PROCESS, _ProcessService),
         patch(_KNOWLEDGE, knowledge_service),
+        patch(_SETTINGS, _settings),
         patch.object(AccessCapabilityService, "available_models_by_capability", roster),
     ):
         return await AccessMatrixResourceCatalog.build(runner, LocaleHandler("en"))
@@ -244,9 +255,7 @@ async def test_a_namespace_grant_leaves_the_database_row_at_none():
 
 @pytest.mark.asyncio
 async def test_a_whole_database_grant_is_admin_on_database_and_namespaces():
-    rows = await _rows(
-        ["aihub.admin.knowledge.corp", "aihub.admin.knowledge.corp.>", "aihub.admin.service.knowledge"]
-    )
+    rows = await _rows(["aihub.admin.knowledge.corp", "aihub.admin.knowledge.corp.>", "aihub.admin.service.knowledge"])
 
     assert _level(rows, "knowledge:corp") is AccessMatrixLevel.ADMIN
     assert _level(rows, "knowledge:corp:hr") is AccessMatrixLevel.ADMIN
@@ -330,6 +339,7 @@ async def test_a_user_form_capability_stops_at_user_under_full_admin():
 
     memory = next(row for row in rows.values() if row.rule == "aihub.user.memory.user")
     assert memory.parent_key == "service:usermemory" and memory.depth == 1
+    assert memory.description == _words("memory.personal", "description")
     assert memory.cells["t"].level is AccessMatrixLevel.USER
 
 
@@ -392,6 +402,7 @@ async def _tenant_matrix(objects: SimpleNamespace, existing: set[str]):
         patch(_AGENT, _AgentService),
         patch(_PROCESS, _ProcessService),
         patch(_KNOWLEDGE, _KnowledgeService),
+        patch(_SETTINGS, _settings),
         patch.object(AccessCapabilityService, "available_models_by_capability", _roster),
         patch.object(TenantMetadataEntity, "objects", objects),
         patch.object(KeycloakAdminService, "filter_existing_tenant_ids", AsyncMock(return_value=existing)),
@@ -420,7 +431,7 @@ async def test_a_tenant_is_never_evaluated_as_a_sysadmin():
 def test_every_resolvable_family_has_a_rule(family: str):
     node = AccessResourceNode(value="Cls", label="Cls")
 
-    AccessMatrixResourceCatalog._class_row(family, node)
+    AccessMatrixResourceCatalog._class_row(family, node, (None, None))
     AccessMatrixResourceCatalog._instance_rule(family, "Cls", "inst")
 
 
@@ -428,7 +439,7 @@ def test_an_unknown_family_fails_loudly():
     node = AccessResourceNode(value="Cls", label="Cls")
 
     with pytest.raises(ValueError):
-        AccessMatrixResourceCatalog._class_row("report", node)
+        AccessMatrixResourceCatalog._class_row("report", node, (None, None))
     with pytest.raises(ValueError):
         AccessMatrixResourceCatalog._instance_rule("report", "Cls", "inst")
 
@@ -445,20 +456,120 @@ def test_matrix_levels_map_and_order_like_access_levels():
 
 
 @pytest.mark.asyncio
-async def test_rows_follow_type_order_with_children_right_after_their_parent():
+async def test_rows_follow_service_sections_with_each_subtree_right_after_its_parent():
     resources, _ = await _build()
 
-    type_order = list(AccessMatrixResourceType)
-    positions = [type_order.index(resource.type) for resource in resources]
-    assert positions == sorted(positions)
+    top_level = [resource for resource in resources if resource.parent_key is None]
+    assert all(resource.type is AccessMatrixResourceType.SERVICE and resource.depth == 0 for resource in top_level)
+    assert [resource.label.lower() for resource in top_level] == sorted(
+        resource.label.lower() for resource in top_level
+    )
+    by_key = {resource.key: resource for resource in resources}
     keys = [resource.key for resource in resources]
+
+    def descends_from(resource, ancestor_key: str) -> bool:
+        while resource.parent_key is not None:
+            if resource.parent_key == ancestor_key:
+                return True
+            resource = by_key[resource.parent_key]
+        return False
+
     for index, resource in enumerate(resources):
-        if resource.parent_key is not None:
-            assert resource.depth == 1
-            parent_index = keys.index(resource.parent_key)
-            assert all(r.parent_key == resource.parent_key for r in resources[parent_index + 1 : index + 1])
-        else:
-            assert resource.depth == 0
+        if resource.parent_key is None:
+            continue
+        parent_index = keys.index(resource.parent_key)
+        assert parent_index < index
+        assert resource.depth == by_key[resource.parent_key].depth + 1
+        assert all(descends_from(between, resource.parent_key) for between in resources[parent_index + 1 : index])
+
+
+@pytest.mark.asyncio
+async def test_resource_families_nest_under_their_own_service():
+    resources, _ = await _build()
+    rows = {resource.key: resource for resource in resources}
+
+    for key, parent_key in (
+        ("agent:WeatherAgent", "service:agent"),
+        ("process:Onboarding", "service:process"),
+        ("knowledge:corp", "service:knowledge"),
+        ("model:text-generation", "service:model"),
+    ):
+        assert (rows[key].parent_key, rows[key].depth) == (parent_key, 1), key
+    for key, parent_key in (
+        ("agent:WeatherAgent:inst1", "agent:WeatherAgent"),
+        ("knowledge:corp:hr", "knowledge:corp"),
+        ("model:text-generation:Kimi-K2.6", "model:text-generation"),
+    ):
+        assert (rows[key].parent_key, rows[key].depth) == (parent_key, 2), key
+
+
+@pytest.mark.asyncio
+async def test_a_family_without_its_service_stays_top_level():
+    resources, _ = await _build(controllers=_controllers(model=False))
+    rows = {resource.key: resource for resource in resources}
+
+    assert (rows["model:text-generation"].parent_key, rows["model:text-generation"].depth) == (None, 0)
+    assert rows["model:text-generation:Kimi-K2.6"].depth == 1
+    assert rows["model:text-generation:Kimi-K2.6"].user_gates == ["openai"]
+
+
+@pytest.mark.asyncio
+async def test_rows_carry_the_grant_views_words():
+    resources, _ = await _build()
+    rows = {resource.key: resource for resource in resources}
+
+    expected = {
+        "agent:WeatherAgent": (_words("agent.see_class"), _words("agent.create")),
+        "agent:WeatherAgent:inst1": (_words("agent.use"), _words("agent.manage")),
+        "knowledge:corp": (None, _words("knowledge.manage_database")),
+        "knowledge:corp:hr": (_words("knowledge.use"), _words("knowledge.manage")),
+        "process:Onboarding:run1": (_words("process.use"), _words("process.manage")),
+        "service:role": (_words("service.use"), _words("service.administer")),
+        "service:agent": (_words("service.use"), None),
+        "process:Onboarding": (None, None),
+        "model:text-generation:Kimi-K2.6": (None, None),
+    }
+    for key, capabilities in expected.items():
+        assert (rows[key].user_capability, rows[key].admin_capability) == capabilities, key
+
+
+def test_level_words_are_listed_once_each_in_route_order():
+    controller = _controller(
+        "Knowledge",
+        "KnowledgeController",
+        [
+            ("aihub.admin.knowledge.{database}", f"{_OPS}.knowledge.manage_database"),
+            ("aihub.admin.knowledge.{database}.?>", f"{_OPS}.knowledge.manage_database"),
+            ("aihub.admin.knowledge.{database}.?*", f"{_OPS}.knowledge.create"),
+        ],
+    )
+
+    capabilities = AccessMatrixResourceCatalog._level_capabilities_for(controller, LocaleHandler("en"))
+
+    assert capabilities[1] == (None, f"{_words('knowledge.manage_database')}, {_words('knowledge.create')}")
+    assert capabilities[2] == (None, None)
+
+
+@pytest.mark.asyncio
+async def test_only_the_conversation_metadata_model_carries_a_description():
+    resources, _ = await _build()
+    rows = {resource.key: resource for resource in resources}
+
+    assert rows["model:text-generation:Kimi-K2.6"].description == _words(
+        "model.use", "conversation_metadata_description"
+    )
+    assert rows["model:text-generation:Apertus-70B"].description is None
+    assert rows["model:embedding:bge-m3"].description is None
+
+
+@pytest.mark.asyncio
+async def test_a_closed_section_gate_does_not_empty_the_rows_beneath_it():
+    rows = await _rows(["aihub.user.service.openai", "aihub.user.model.>"])
+
+    assert _level(rows, "service:model") is AccessMatrixLevel.NONE
+    assert rows["model:text-generation"].parent_key == "service:model"
+    assert _level(rows, "model:text-generation:Kimi-K2.6") is AccessMatrixLevel.USER
+    assert _level(rows, "model:embedding:bge-m3") is AccessMatrixLevel.USER
 
 
 class _TwoClassAgentService(_AgentService):
