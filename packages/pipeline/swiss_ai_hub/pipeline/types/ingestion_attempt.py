@@ -16,7 +16,9 @@ class IngestionAttempt(BaseModel):
     is_finished: bool
     succeeded: Annotated[
         bool,
-        Field(description="Finished without failing; a partition's run can succeed while another of its assets failed."),
+        Field(
+            description="Finished without failing; a partition's run can succeed while another of its assets failed."
+        ),
     ] = False
     start_time: Annotated[
         float | None,
