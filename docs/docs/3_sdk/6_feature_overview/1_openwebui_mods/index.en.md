@@ -256,9 +256,14 @@ activate their frontend or chat Filter hooks. Put those parts in a separate tena
 packages may be enabled in either scope, with separate settings.
 
 An `open_webui.main:lifespan` override always requires global activation and a restart. Return an async context
-manager, enter `next(...)` to preserve native startup, yield its state and clean up owned work on exit. Lifespan runs
+manager, enter `async with next(...) as state` to preserve native startup, yield `state` and clean up owned work on exit. Lifespan runs
 in every worker; jobs that must run once need their own coordination. Upstream imports have already run when global
 packages load, so changing behavior consumed during those imports needs an explicit host adapter.
+
+Workers and replicas use the same committed global snapshot. Each has disposable package caches and independent
+Python state; do not use process memory as shared state or assume a fixed replica count. A failed enabled global
+initialization blocks readiness. SysAdmin can disable the selection while hosts are down. Startup confirmation
+replaces workers through their supervisors and may skip shutdown cleanup; schedule it in a maintenance window.
 
 ## Validate and maintain a mod
 

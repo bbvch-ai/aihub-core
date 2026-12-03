@@ -1,6 +1,6 @@
 ---
 title: Integrationsarchitektur
-source_sha: e522274ef157401211dac84c809a39fc0ea5cb42ef76fa50cfd12f0e208da4aa
+source_sha: b39eca7eb219fbf3d189f795d8fcda3716aba02de7eacac038d719cb87fd3426
 ---
 
 # Integrationsarchitektur
@@ -70,19 +70,23 @@ ohne Benutzerkontext läuft, pusht der AI-Hub den Berechtigungsstatus in Open We
    Mandanten: Anfragen über Open WebUI tragen keine Systemadministrationsrechte, etwa zum Löschen eines Mandanten.
    Der Rollenname `AIHubSysAdmin` ist reserviert und darf nicht als Mandantenrolle verwendet werden. Die Realm-Rolle
    `AIHubSysAdmin` wird in Keycloak vergeben oder entzogen, ohne AI-Hub zu benachrichtigen. Die Änderung erreicht den
-   Chat daher beim nächsten Zugriffssync; ein Mandantenwechsel löst einen solchen Sync aus
+   Chat daher beim nächsten Zugriffssync; ein Mandantenwechsel löst einen solchen Sync aus.
+   Das Deaktivieren oder Löschen eines Benutzers in Keycloak benachrichtigt AI-Hub ebenfalls nicht, und Open WebUI
+   behält die Sitzung des Benutzers bei; der nächste Access-Sync innerhalb von etwa fünf Minuten entfernt den
+   Benutzer aus jeder Gruppe, sodass der Chat ihm keine Modelle mehr anbietet.
 2. **Workspace-Modelle**: Für jeden Online-Agent erstellt AI-Hub ein Workspace-Modell, das an die entsprechende
    Pipe-Funktion delegiert
 3. **Zugriffsberechtigungen**: Für jedes Workspace-Modell berechnet AI-Hub mit dem Berechtigungssystem der Plattform,
    welche Gruppen Zugriff haben, berücksichtigt dabei die Berechtigungsobergrenze des Mandanten und setzt
    `access_control` für das Modell
 
-Der Provisioner läuft beim API-Start, wenn sich der Satz der Online-Agents ändert (alle 60 Sekunden überprüft), wenn
-Benutzer Mandanten wechseln, wenn sich neue Benutzer über einen Open WebUI Webhook anmelden und wenn Rollen, Mandanten
-oder Benutzer-Rollen-Zuordnungen geändert werden. Alle Zugriffsänderungen werden sofort weitergegeben. Zusätzlich läuft
-die Zugriffssynchronisation bei jedem LiteLLM-Benutzerabgleich (`LITE_LLM_PROXY_USER_RECONCILE_INTERVAL_SECONDS`, fünf
-Minuten). Keycloak meldet das Deaktivieren oder Löschen eines Benutzers nicht, und Open WebUI behält dessen Sitzung;
-nach etwa fünf Minuten ist der Benutzer aus allen Gruppen entfernt, und der Chat bietet ihm kein Modell mehr an.
+Der Provisioner läuft beim API-Start, beim Erstellen, Umbenennen oder Löschen einer Agent-Instanz (sofort in der
+Modellauswahl sichtbar), bei Änderungen der Online-Agents (periodischer Abgleich alle 60 Sekunden), beim
+Mandantenwechsel und bei Änderungen an Rollen, Mandanten oder Benutzer-Rollen-Zuordnungen. Alle Änderungen werden
+sofort weitergegeben.
+Die Zugriffssynchronisation wird zudem bei jedem LiteLLM-Benutzerabgleich
+(`LITE_LLM_PROXY_USER_RECONCILE_INTERVAL_SECONDS`, fünf Minuten) ausgeführt, sodass Änderungen, die nur in Keycloak
+vorgenommen wurden, ohne einen dieser Trigger den Chat erreichen.
 
 **Zuverlässigkeit bei Multi-Replica-Deployments:**
 
@@ -178,8 +182,11 @@ Während der Agent Informationen sammelt, zeigt der Chat seine Tätigkeit, auch 
 Modell verdichtet wird.
 
 - **Freigaben**: Ein vom Administrator als freigabepflichtig markiertes Tool fragt im Chat nach Ja/Nein-Bestätigung
-  und nennt seinen Namen und Zweck. Ein abgelehntes Tool wird für diese Antwort nicht erneut angefragt; das Modell
-  antwortet ohne dieses Tool.
+  und nennt seinen Namen und Zweck.
+  Die Eingabe des Aufrufs, wie etwa ein vom Modell geschriebener Befehl, wird exakt so angezeigt, wie sie
+  geschrieben wurde, nicht als formatierter Text, in einem Feld, das bei langem Inhalt scrollt, sodass die
+  Schaltflächen „Bestätigen“ und „Abbrechen“ auf dem Bildschirm sichtbar bleiben.
+  Ein abgelehntes Tool wird für diese Antwort nicht erneut angefragt; das Modell antwortet ohne dieses Tool.
 - **Schalter bestimmen das Angebot**: Ein Tool, das Code Interpreter oder My Files benötigt, wird nur bei aktivem
   Schalter angeboten. Siehe [Chat-Schalter für Agents](#chat-schalter-für-agents).
 - **Grenzen**: Ein Profil begrenzt, wie oft das Modell entscheiden und wie viele Aufrufe es ausführen darf. Erreicht es
@@ -202,7 +209,7 @@ schmaler pulsierender Balken, der unter der Denk-Anzeige wie ein einzelnes `|` w
 
 Bearbeiten Sie `infrastructure/openwebui/mods/bundled/streaming-indicator/style.css` in Core. Die Initialisierung
 installiert geänderte mitgelieferte Quellen. Administratoren können den Mod pro Mandant aktivieren oder deaktivieren.
-Die Regeln beziehen sich auf das Markup von Open WebUI v0.11.4. Ändert ein Upgrade dieses Markup, erscheint wieder der
+Die Regeln beziehen sich auf das Markup von Open WebUI v0.12.5. Ändert ein Upgrade dieses Markup, erscheint wieder der
 native Balken. Prüfen Sie daher nach jedem Open-WebUI-Upgrade die Anzeige und das Verhalten bei reduzierter Bewegung.
 
 ## Konfiguration und Deployment

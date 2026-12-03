@@ -1,6 +1,6 @@
 ---
 title: Open WebUI-Modifikationen
-source_sha: d0fa40d0b51bd16f055767c7e6e9cd050d5a2f0271c355c6365e10a815002e74
+source_sha: 27973ba0a13bb78fd053aa87962fd7fe1095d2871685ef7389a89402bdb58fb9
 ---
 
 # Open WebUI-Modifikationen
@@ -51,9 +51,9 @@ Konfiguration; laufende Anfragen behalten ihren ausgewählten Code und ihre Eins
 
 Ein Fehler beim Import, bei der Aktivierung oder beim Rendern einer Komponente deaktiviert den betroffenen Frontend-Mod
 und bietet einen Hinweis zum Neuladen an. Die gespeicherte Aktivierung bleibt unverändert. Fehler beim Backend-Import
-oder beim Erzeugen eines Filters werden protokolliert; diese Instanz wird übersprungen. Globale Ladefehler erscheinen
-zusätzlich im Worker-Status. Andere Mods können weiterlaufen. Fehler während Backend-Vorgängen folgen der normalen
-Fehlerbehandlung von Open WebUI.
+oder beim Filteraufbau eines Mandanten werden protokolliert und überspringen diese Instanz. Ein aktivierter globaler Mod,
+dessen Initialisierung fehlschlägt, hält einen neuen Open WebUI-Worker unbereit und erscheint im Worker-Status.
+Ausnahmen während Backend-Operationen folgen der normalen Fehlerbehandlung von Open WebUI.
 
 ## Den Chat-Hinweis konfigurieren
 
@@ -77,18 +77,29 @@ Database. Andere Benutzer können den Einstellungsdialog nicht öffnen.
 
 Open WebUI global verwaltet Backend-Callable-Overrides und Startverhalten für alle Mandanten, einschliesslich Arbeit
 ohne angemeldeten Benutzer. Frontend-Änderungen benötigen weiterhin eine Aktivierung pro Mandant. Jede Seite zeigt die
-für ihren Geltungsbereich geeigneten Pakete. Wird ein ausschliesslich globales Paket auf einer Mandantenseite hochgeladen,
-öffnet sich nach der Installation die globale Seite. Änderungen am Geltungsbereich eines Pakets behalten gespeicherte
-Entscheidungen bei, aktivieren es aber niemals automatisch in einem anderen Geltungsbereich.
+für ihren Geltungsbereich geeigneten Pakete. Gespeicherte globale Auswahlen bleiben zum Deaktivieren sichtbar, auch wenn
+ein Ersatzpaket diesen Geltungsbereich nicht mehr unterstützt. Wird ein ausschliesslich globales Paket auf einer
+Mandantenseite hochgeladen, öffnet sich nach der Installation die globale Seite. Änderungen am Geltungsbereich eines
+Pakets behalten gespeicherte Entscheidungen bei, aktivieren es aber niemals automatisch in einem anderen Geltungsbereich.
 
 Gewöhnliche globale Änderungen werden ohne Container-Neustart wirksam. Sind Startänderungen ausstehend, warten alle
-gespeicherten globalen Änderungen, bis Sie Gespeicherte Änderungen mit Neustart anwenden bestätigen. Eine Warnung zur
-globalen Aktivierung nach der Installation bedeutet, dass das Paket installiert wurde, der Host es aber nicht
-übernehmen konnte. Speichern Sie die globalen Open-WebUI-Einstellungen, um es erneut zu versuchen.
-Die Seite zeigt gespeicherten und aktiven
-Zustand sowie die Bereitschaft der Worker. Ein Neustart betrifft alle Mandanten und kann Chats oder Hintergrundjobs
-unterbrechen. Planen Sie ein geeignetes Wartungsfenster. Werden die Worker nicht wieder bereit, muss der Betreiber die
-Open WebUI-Logs prüfen.
+gespeicherten globalen Änderungen, bis Sie Gespeicherte Änderungen anwenden und neu starten bestätigen. Eine Warnung zur
+globalen Aktivierung nach der Installation bedeutet, dass das Paket installiert wurde, die globale Auswahl aber nicht
+aktualisiert werden konnte; verwenden Sie den Installations-/Abgleichsvorgang erneut, nachdem Sie die Warnung behoben
+haben.
+
+Die Seite unterscheidet zwischen gespeicherten Einstellungen, der freigegebenen Konfiguration, der Startgeneration und
+aktuellen Worker-Berichten. Wenn Sie Gespeicherte Änderungen anwenden und neu starten bestätigen, bedeutet dies, dass die
+Änderung freigegeben wurde; die Wiederherstellung wird separat angezeigt. Berichte verfallen und stellen nicht die
+erwartete Anzahl Worker des Deployments dar. Keine Berichte bedeuten, dass die Bereitschaft unbekannt ist. Betreiber
+prüfen das tatsächliche Deployment, bevor sie es wieder in Betrieb nehmen.
+
+Ein Neustart betrifft alle Mandanten und kann Chats oder Hintergrundjobs unterbrechen; planen Sie ein geeignetes
+Wartungsfenster. Neue oder Ersatz-Worker verwenden nur freigegebene Einstellungen. Wenn ein globaler Mod den Start
+verhindert, bleibt SysAdmin verfügbar: deaktivieren/entfernen Sie die fehlerhafte Auswahl oder korrigieren Sie deren
+Einstellungen, speichern Sie und bestätigen Sie einen Neustart, falls angefordert. Der Betreiber sollte die Open WebUI-Logs
+prüfen und nach der Wiederherstellung Bereitschaft sowie einen Chat verifizieren. Die Installation von Ersatzcode erfordert
+einen funktionierenden Host-Compiler.
 
 [Open WebUI-Mods schreiben](../../../3_sdk/6_feature_overview/1_openwebui_mods/) beschreibt den Paketvertrag. Die
 [Deployment-Anleitung](https://github.com/bbvch-ai/aihub-core/blob/main/infra/deployment/openwebui.md) im

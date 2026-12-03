@@ -15,7 +15,8 @@ operators use the [deployment guide](../../../openwebui.md).
 | Browser startup, activation and execution events | [host.mjs](host.mjs), [script_entries.mjs](script_entries.mjs), [lifecycle.mjs](lifecycle.mjs), [executions.mjs](executions.mjs) |
 | Tenant backend loading and chat hooks | [mod_runtime.py](backend/mod_runtime.py), [mod_run.py](backend/mod_run.py), [backend_package.py](backend/backend_package.py) |
 | Native callable overrides and lazy imports | [callable_registry.py](backend/callable_registry.py), [callable_imports.py](backend/callable_imports.py), [callable_transform.py](backend/callable_transform.py) |
-| Global activation, persistence and restart | [global_mod_runtime.py](backend/global_mod_runtime.py), [global_mod_store.py](backend/global_mod_store.py), [global_mod_control.py](backend/global_mod_control.py) |
+| Global snapshot delivery and worker replacement | [global_mod_client.py](backend/global_mod_client.py), [global_mod_runtime.py](backend/global_mod_runtime.py) |
+| Private compiler endpoint | [mod_control.py](backend/mod_control.py) |
 
 ## Integration boundaries
 
@@ -66,6 +67,13 @@ worker lock, a 256 MiB JavaScript heap limit and a 60-second timeout; cancellati
 is not executed during compilation. TypeScript is transpiled with syntax diagnostics; semantic type checking is not
 included. `backend/initialize.py` prepares bundled publications through SysAdmin without
 rewriting tenant settings, and reconciles globally selected packages.
+
+Global authority lives in the independent SysAdmin service and MongoDB. Each worker polls the committed snapshot,
+validates immutable archives and reports its process UUID, loaded version, startup generation and readiness to
+SysAdmin. Startup waits until all enabled global mods load. A generation change exits only that worker; the normal
+Uvicorn/container supervisor replaces it. The same code runs in Compose and Kubernetes. Host volumes contain no
+authoritative global state, and scale-out cannot activate uncommitted edits. See the
+[shared activation ADR](../../../../../docs/arc42/decisions/2026_12_03_openwebui_mods_shared_activation.md).
 
 ## Verification
 

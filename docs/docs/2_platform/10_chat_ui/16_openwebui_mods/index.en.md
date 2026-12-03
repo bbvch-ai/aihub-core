@@ -43,9 +43,9 @@ to the tab or reconnect, then offer a reload notice. Saving does not force a rel
 New backend operations use the saved configuration; requests already running retain their selected code and settings.
 
 An import, activation or component-rendering failure disables the affected frontend mod and offers a reload notice.
-Saved enablement remains unchanged. Backend import/filter-construction failures are logged and skip that instance;
-global load errors also appear in worker status. Other mods can continue. Exceptions during backend operations follow
-Open WebUI's normal error handling.
+Saved enablement remains unchanged. Tenant backend import/filter-construction failures are logged and skip that
+instance. An enabled global mod that fails to initialize keeps a new Open WebUI worker unready and appears in worker
+status. Exceptions during backend operations follow Open WebUI's normal error handling.
 
 ## Configure the chat disclaimer
 
@@ -66,16 +66,26 @@ Other users cannot open the Settings dialog.
 ## Changes across all tenants
 
 Global Open WebUI manages backend callable overrides and startup behavior across tenants, including work without a
-signed-in user. Frontend changes still require tenant activation. Each page lists packages eligible for its scope.
+signed-in user. Frontend changes still require tenant activation. Each page offers packages eligible for its scope.
+Saved global selections remain visible for disabling even if a replacement package no longer supports that scope.
 Uploading a global-only package from a tenant page opens the global page after installation. Updating a package's
 scope preserves saved choices but never automatically enables it in a different scope.
 
 Ordinary global changes apply without a container restart. If startup changes are pending, all saved global changes
 wait until you confirm Restart to apply saved changes. An installation warning about global activation means the
-package was installed, but the host could not adopt it; save Global Open WebUI settings to retry.
-The page shows the saved and active state and worker readiness. Restarting
-affects all tenants and can interrupt chats or background jobs; arrange a suitable maintenance window. If readiness
-does not recover, the operator needs to inspect the Open WebUI logs.
+package was installed, but global selection could not be updated; use the installation/reconciliation operation again
+after resolving the warning.
+
+The page distinguishes saved settings, the committed configuration and startup generation, and recent worker reports.
+Restart confirmation means the change was committed; recovery is shown separately. Reports expire and do not represent
+the deployment's expected worker count. No reports means readiness is unknown. Operators verify the actual deployment
+before returning it to service.
+
+Restarting affects all tenants and can interrupt chats or background jobs; arrange a suitable maintenance window.
+New or replacement workers use only committed settings. If a global mod prevents startup, SysAdmin remains available:
+disable/remove the failing selection or correct its settings, save, and confirm a restart if requested. The operator
+should inspect Open WebUI logs and verify readiness and a chat after recovery. Installing replacement code requires
+a healthy host compiler.
 
 See [Writing Open WebUI mods](../../../3_sdk/6_feature_overview/1_openwebui_mods/) for the package contract and
 the repository's [deployment guide](https://github.com/bbvch-ai/aihub-core/blob/main/infra/deployment/openwebui.md)

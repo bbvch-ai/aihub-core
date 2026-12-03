@@ -19,6 +19,10 @@ Owned by this package: `TenantAdminController` under `/admin/tenants/*` and `Ope
 `/admin/openwebui-mods/*`, both gated by the SysAdmin role. Mod routes manage source/publication archives, host
 compatibility, versioned tenant configuration, bundled initialization and global backend activation/restarts.
 Publishing delegates compilation to the authenticated Open WebUI host; service credentials stay on the backend.
+Global desired/committed snapshots use one MongoDB record with compare-and-swap updates. The private
+`/internal/openwebui-mods/*` controller delivers committed state/immutable archives and accepts Redis worker
+heartbeats using the platform SCIM credential. Public ingress excludes it. This service remains independent of
+Open WebUI readiness, so a sysadmin can disable failing global selections when every host is down.
 See the [mod contract](https://docs.ai-hub.bbv.ch/docs/3_sdk/6_feature_overview/1_openwebui_mods/).
 
 Access capabilities, presets, default tenant rules and the tenant access matrix are evaluated by the main API through
@@ -36,8 +40,8 @@ sysadmin operations beyond tenant lifecycle).
 
 - Port: `8000` inside the container, exposed as `sysadmin.${DOMAIN}/api/v1` via Traefik path-prefix routing on the
   sysadmin subdomain.
-- Auth: Same Keycloak realm + same `aihub-frontend` client as the main `api`. The `AIHubSysAdmin` realm role gate
-  applies to every endpoint.
+- Auth: Same Keycloak realm + same `aihub-frontend` client as the main `api`. Public administration uses the
+  `AIHubSysAdmin` realm role. The private mod delivery controller uses the service credential described above.
 - Runtime infra: MongoDB + NATS + Redis + S3 + `AccessChangeHook` (medium lifespan). `SysadminApiRunner` in
   `swiss_ai_hub/sysadmin_api/sysadmin_runner.py` wires the subset of dependencies needed by the controllers it mounts —
   deliberately omits Milvus / WebSocket / discovery / provisioners / RPC responders. S3 uses the existing
@@ -60,7 +64,7 @@ and are imported here, not duplicated.
 
 1. Create the controller and service under `swiss_ai_hub/sysadmin_api/routes/<domain>/` (one file per class). Use
    `Security(self.sys_admin_user())` from the `Controller` base class — every endpoint in this package must be
-   sysadmin-gated.
+   sysadmin-gated unless it belongs to the explicitly private service-delivery controller.
 2. Add an i18n entry for `name`/`description` under `swiss_ai_hub/sysadmin_api/i18n/translations/sysadmin/controllers.*`
    using `SysadminApiLocaleString` (the sysadmin counterpart of `ApiLocaleString` — keeps AGPL strings out of the
    Apache-2.0 `packages/api`).

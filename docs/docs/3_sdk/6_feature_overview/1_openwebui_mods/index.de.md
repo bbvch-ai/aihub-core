@@ -1,6 +1,6 @@
 ---
 title: Open WebUI-Mods schreiben
-source_sha: 6747690be84c20ebc147fd859a2984bfdfce2cd9bdc46affd6be314f990a68f5
+source_sha: 8a5d896d6b91c78eca14c0185d3363a613196d772eb3113a7472d44b2d1b8209
 ---
 
 # Open WebUI-Mods schreiben
@@ -283,12 +283,18 @@ ihre Frontend- oder Chat-Filter-Hooks können nicht aktiviert werden. Legen Sie 
 Mandantenpaket ab. Pakete mit gewöhnlichen Callable-Overrides können in beiden Geltungsbereichen mit getrennten
 Einstellungen aktiviert werden.
 
-Ein Override von `open_webui.main:lifespan` erfordert immer globale Aktivierung und einen Neustart. Geben Sie einen
-asynchronen Context Manager zurück, treten Sie in `next(...)` ein, um den nativen Start zu erhalten, geben Sie dessen
-Zustand mit Yield weiter und räumen Sie eigene Arbeit beim Verlassen auf. Lifespan läuft in jedem Worker; Jobs, die
-nur einmal laufen dürfen, benötigen eigene Koordination. Upstream-Imports sind bereits gelaufen, wenn globale Pakete
-geladen werden. Verhalten zu ändern, das während dieser Imports bereits ausgeführt wurde, benötigt daher einen
-expliziten Host-Adapter.
+Ein Override von `open_webui.main:lifespan` erfordert immer globale Aktivierung und einen Neustart. Geben Sie einen asynchronen Context
+Manager zurück, treten Sie in `async with next(...) as state` ein, um den nativen Start zu erhalten, geben Sie `state` mit Yield weiter
+und räumen Sie eigene Arbeit beim Verlassen auf. Lifespan läuft in jedem Worker; Jobs, die nur einmal laufen dürfen,
+benötigen eigene Koordination. Upstream-Imports sind bereits gelaufen, wenn globale Pakete geladen werden; das Ändern
+von Verhalten, das während dieser Imports konsumiert wurde, benötigt daher einen expliziten Host-Adapter.
+
+Worker und Replikas verwenden denselben freigegebenen globalen Snapshot. Jeder verfügt über Wegwerf-Paket-Caches und
+einen unabhängigen Python-Zustand; verwenden Sie Prozessspeicher nicht als gemeinsamen Zustand und gehen Sie nicht von
+einer festen Replika-Anzahl aus. Ein aktivierter globaler Mod, dessen Initialisierung fehlschlägt, blockiert die
+Bereitschaft. SysAdmin kann die Auswahl deaktivieren, während Hosts ausgefallen sind. Die Bestätigung des Starts
+ersetzt Worker über deren Supervisoren und überspringt möglicherweise das Shutdown-Cleanup; planen Sie dies in einem
+Wartungsfenster ein.
 
 ## Einen Mod prüfen und pflegen
 

@@ -16,8 +16,14 @@ errors, HTTP 429 and HTTP 5xx up to fourteen times per operation, with backoff f
 errors and host-version mismatches stop immediately. Exhausted retries also exit unsuccessfully; Compose leaves the
 failed job stopped for diagnosis instead of restarting it indefinitely. Repair the cause and rerun initialization.
 Runtime requests do not compile
-missing publications. Native Function registration remains in `openwebui-init` so API startup does not depend on mod
-publication.
+missing publications. Native Function registration remains in the independent `openwebui-init` job. Both jobs must
+finish successfully before admitting user traffic; application readiness alone does not establish initialization.
+
+Compose and Kubernetes use the same runtime. Set `AIHUB_SYSADMIN_API_URL` on every Open WebUI host to the internal
+SysAdmin base URL including `/api/v1`. SysAdmin needs MongoDB, Redis and the same private S3 store as the main API.
+Keep identical host/API releases and credentials across replicas. Scaling identical replicas requires no package
+changes or shared mod volume. Replica counts and scaling rules remain deployment settings; this mod support does
+not resolve the platform-wide API scaling work tracked in Core issue #1203.
 
 Compose mounts parent-origin configuration at `/app/build/static/aihub-mods.json`. The image installs the client
 startup hook; custom deployments need this configuration and an exact AI Hub `parentOrigin`, without a path or trailing slash. Inline
@@ -26,11 +32,13 @@ Compose configs require Compose 2.23.1 or newer. Change files under `infra/deplo
 
 The native host verifies its Open WebUI user and forwards the signed identity to AI Hub for tenant authorization.
 The iframe bridge validates the parent origin and window; frontend mods load only in the AI Hub embed.
-`OPENWEBUI_SCIM_TOKEN` authenticates both provisioning and internal mod administration, including compilation,
-global activation and restart. These operations share the trusted platform-service boundary; the credential does
+`OPENWEBUI_SCIM_TOKEN` (passed as `SCIM_TOKEN` to the host) authenticates provisioning, host compilation and the
+private SysAdmin snapshot/archive/heartbeat API. These operations share the trusted platform-service boundary; the credential does
 not distinguish a provisioning-only caller from a mod administrator.
 Traefik excludes `/_aihub/mods/control` and its `/openwebui` alias, including encoded slash forms, from public routing.
-Custom ingress must keep those paths private; SysAdmin calls the internal Open WebUI service address.
+Custom ingress must keep those paths and SysAdmin's `/api/v1/internal` private. SysAdmin calls the internal Open WebUI
+service address; hosts call the internal SysAdmin address. Public SysAdmin configuration and restart confirmation
+retain the existing system-administrator authorization.
 Service credentials stay on the backend. Tenant settings are
 browser-visible and must not contain secrets.
 
@@ -73,34 +81,103 @@ new backend publication. Recheck the compatibility workarounds below. A mod roll
 migrations.
 
 Package replacement changes the installed code for every scope using its ID, without rewriting settings. Failed
-validation/compilation leaves the old record intact. Obsolete central archives are pruned after installation; save
-source ZIPs outside the platform if rollback is needed. Global host archives keep boot, live and pending selections,
-then prune unreferenced files on saves/startup. There is no session draining; schedule changes accordingly. Loaded
-Python packages remain in worker memory until shutdown.
+validation/compilation leaves the old record intact. Immutable central archives are retained: immediate deletion can
+break another replica, an admitted request or an installation whose catalog update has not completed. Automatic
+collection is separate work. Keep source ZIPs outside the platform for manual rollback. There is no session draining;
+schedule changes accordingly. Loaded Python packages remain in worker memory until shutdown.
+
+Before an incompatible host upgrade, disable global selections, save and confirm the required restart, then verify
+that the old deployment has recovered. Upgrade the matching host and Core services, reinstall/reconcile packages,
+re-enable the selections and apply them. A new host with incompatible enabled global code stays unready and cannot
+provide the compiler through a readiness-filtered Kubernetes Service. Disabling first avoids this dependency.
 
 ## Global changes and recovery
 
-Ordinary global callable changes reach workers without restarting. While startup changes are pending, all saved
-global changes wait until SysAdmin confirms Restart to apply saved changes. The control signals the standard Uvicorn PID 1 after responding; Docker's
-`restart: always` policy restarts the container. This supports the supplied single-container deployment, including
-multiple workers, not coordinated restarts across multiple Open WebUI replicas. Active chats/jobs may be interrupted.
+Global state has three distinct views: saved desired settings, a committed configuration/startup generation, and
+recent worker observations. MongoDB stores desired and committed snapshots together with compare-and-swap updates.
+Every worker polls SysAdmin every two seconds and fetches hash-verified archives from the shared private store.
+New and replacement workers load only the committed snapshot, including during scale-out with empty local caches.
 
-A confirmed restart freezes the saved global version until the next boot. If delivery is interrupted, retry the same
-confirmed version after checking status and logs. Do not interpret a timeout as successful recovery. If a startup mod
-prevents Open WebUI from becoming usable, stop the container, restore known-good global data with its matching host
-image, and restart through deployment tooling. Verify worker readiness and a chat before returning it to service.
+Ordinary global callable changes are committed on save and reach new work without a restart. While startup changes
+are pending, all saved global changes wait together. Confirming **Restart to apply saved changes** commits that
+exact version and advances the startup generation once. Retrying the same version is idempotent; stale confirmations
+are rejected. Each worker observing a new generation exits itself. Uvicorn replaces workers in multiworker mode;
+Compose's `restart: always` or Kubernetes' pod restart policy replaces a single worker. No Docker socket, Kubernetes
+API permission or parent-process signal is required. Use the supplied Uvicorn entrypoint and supervision.
+Restarts are disruptive and may interrupt active chats/jobs or skip shutdown cleanup. Schedule a maintenance window.
+This does not provide uninterrupted mixed-release rollout or coordinated draining.
+
+An enabled global mod that cannot load keeps a new worker unready. Native lifespan failures also prevent readiness.
+The `/_aihub/mods/ready` probe requires successful global initialization and the native `/ready` database/Redis checks;
+use it for readiness, not a liveness policy that would repeatedly restart workers waiting for configuration.
+A running worker retains its loaded state during a temporary SysAdmin outage. A cold worker waits for authoritative
+state; it never activates a stale local configuration. Failed live activation retains prior handlers and reports
+unready until corrected. An already-serving worker can continue requests with those prior handlers. A shared-port
+probe in a multiworker container may reach a healthy peer, so it cannot establish every worker's state; use the
+individual reports and actual deployment inventory as well. Tenant-mod failure behavior is unchanged.
+
+SysAdmin remains available when every Open WebUI worker is down. Disable/remove a failing global selection or correct
+its settings, save, and confirm if startup changes are pending. Reinstalling new code still needs a healthy compiler.
+After recovery, verify deployment readiness and a real chat. The UI distinguishes an accepted restart confirmation
+from recovery: worker rows expire after fifteen seconds and do not establish the expected replica/worker count.
+No reports means unknown, and a status-service outage may also produce no reports. Compare observations with the
+deployment's actual inventory; one healthy worker is not proof of fleet completion.
+
+## User-facing QC
+
+QC exercises the product through the UI as administrators and ordinary chat users. Engineering prepares two test
+tenants, separate user sessions, and clearly labeled test packages with distinguishable versions and an intentional
+startup failure. Use a test environment; the failure package is not for production.
+
+| Try to break this workflow | Expected user-visible behavior |
+| --- | --- |
+| Enable, configure and disable a tenant mod; enter invalid values | Valid saves survive a reload. Invalid values cannot be saved. The other tenant keeps its own settings. |
+| Edit settings in two admin tabs, then save both; install a package while the second tab has unsaved edits | The stale save reports a conflict and retains the draft. It cannot silently overwrite the first tab's settings. |
+| Upload an invalid ZIP, cancel an upload, and replace an installed package | Errors explain the failed action. Cancelling or failing installation preserves the installed package. Replacement requires confirmation and preserves saved settings. |
+| Keep a chat open while its mod changes; type a message before reloading | The chat offers a reload without forcing one or discarding the message being typed. A new/reloaded chat uses the saved changes. |
+| Apply a global startup change, including the prepared failure package | The confirmation warns about interruption. An accepted request is distinct from recovery. Failed startup remains visible, and the administrator can disable the failing selection through SysAdmin. Missing reports never appear as success. |
+| Switch tenants, accounts and UI languages; use narrow windows | Tenant changes stay tenant-specific; global changes affect both tenants. Ordinary users cannot administer mods. Forms, warnings and controls remain readable and usable. |
+| Continue normal chat use with mods enabled | New chats, multi-model chats, regeneration, cancellation, PDF export, voice and allowed settings remain usable. Check both chat layouts and the reload/recovery paths. |
+
+## Engineering release checks
+
+The derived-image build runs the host/compiler and authenticated native checks. The
+[`Open WebUI Mods` workflow](../../.github/workflows/test-openwebui-mods.yml) also runs the disposable browser fixture.
+Run `make test` in `packages/sysadmin-api` and `packages/sysadmin-web` for API concurrency/recovery and UI behavior
+checks. UI behavior tests use compiled components and fixture API responses; they do not establish browser or
+identity-provider acceptance.
+
+Before releasing the matching Core, host and deployment configuration, use a disposable tenant and test packages
+in the target test environment. Run the same acceptance cases for Compose and Kubernetes:
+
+| Case | Required result |
+| --- | --- |
+| Initialization and routing | Both initialization jobs finish; public control/internal paths are rejected; authenticated private polling, compilation and real chat work. |
+| Identical replicas, 1 → multiple → 1 | Cold caches and independent volumes load the same committed state. Pending startup edits stay pending. Tenant access checks work regardless of the responding API/host replica. |
+| Save and apply | Concurrent settings saves have one winner; a stale draft remains a conflict after installation. Repeating the same restart confirmation does not advance the generation again. |
+| Concurrent installation | Two first installs of different packages with the same ID produce one success and one replacement-confirmation conflict. Neither deletes the other's archives. |
+| Failed global initialization | A deliberately broken test package blocks new workers. SysAdmin can disable it while every host is unready, including when its archive is unavailable. Corrected state restores readiness and chat. |
+| Authority outage | Loaded workers retain their configuration; new workers wait. Restoring SysAdmin/storage lets them recover without activating desired-only edits. |
+| Worker replacement and observations | Verify single-worker container and multiworker supervision where used. Check every expected worker against deployment inventory; expired reports never imply fleet completion. |
+| Restore and compatible upgrade | Restore MongoDB and S3 together and verify real requests. Exercise the documented disable/apply/upgrade/reinstall sequence before an incompatible host change. |
+
+Local tests and chart renders do not establish ingress-controller behavior, real storage/identity integration or
+production capacity. The deployment owner verifies these and any native Open WebUI scaling constraints before
+increasing replicas. Polling performance and whole-platform API scaling remain separate acceptance work.
 
 ## Persistence and backups
 
 Back up these together:
 
-- Tenant metadata, including saved mod selections/settings, and the MongoDB `openwebui_mods` collection.
+- Tenant metadata, including saved mod selections/settings, and the MongoDB `openwebui_mods` and
+  `openwebui_mod_global` collections.
 - The private S3 `openwebui-mods` bucket, containing source and compiled archives.
-- Open WebUI's `DATA_DIR/aihub-mods/`, containing global configuration and archives required during startup.
 
-Include the bucket and directory explicitly; the database backup handlers do not cover them. Restore with Open WebUI
-stopped and a compatible host image. Retain previous archives and known-good configuration for rollback. Boot markers
-and worker heartbeat files are derived state, not proof that the restored workers are ready.
+Include the bucket explicitly; database backups do not cover S3 bytes. Restore the database and archives together,
+with Open WebUI stopped and a compatible host image. Global mod authority is not stored in `DATA_DIR/aihub-mods/`;
+that directory holds disposable compiler work. Loaded packages use disposable process-local caches. Redis worker
+heartbeats are derived observations and need no backup. Verify restored workers and real requests before reopening
+traffic. Keep normal Open WebUI application/database backups separately.
 
 ## Bundled customizations
 

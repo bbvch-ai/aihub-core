@@ -55,9 +55,15 @@ Only sysadmin-specific assets live here:
 
 Tenant Open WebUI settings and Global Open WebUI share the package catalog and upload dialog. Composables under
 `openwebui-mods/` manage source uploads, publication and versioned saves through the same-origin SysAdmin API.
-Components retain failed-save drafts and show pending global restart/worker status. See the
+Components retain failed-save drafts and distinguish saved desired settings, committed configuration/startup
+generation, and recent worker reports. Restart confirmation ends when the commit response arrives; recovery remains
+visible separately. Expiring reports are observations rather than a deployment inventory: zero reports is unknown,
+and the UI never infers whole-deployment readiness from the workers that happen to report. See the
 [administrator guide](https://docs.ai-hub.bbv.ch/docs/2_platform/10_chat_ui/16_openwebui_mods/) for the workflow and
 [author guide](https://docs.ai-hub.bbv.ch/docs/3_sdk/6_feature_overview/1_openwebui_mods/) for package requirements.
+
+`make test` checks concurrent-edit protection, scope-loss recovery and restart status using compiled Vue components
+with fixture API responses. Production builds and browser/identity acceptance remain separate checks.
 
 ## Runtime
 
@@ -80,6 +86,7 @@ Components retain failed-save drafts and show pending global restart/worker stat
 | ------------------- | ---------------------------------------------------------- |
 | `pnpm dev`          | Dev server at localhost:3334; expects sysadmin-api on 8001 |
 | `pnpm build`        | Static generation (`.app/.output/public`)                  |
+| `make test`         | Mod administration component behavior checks              |
 | `pnpm generate-sdk` | Regenerate TypeScript SDK from sysadmin-api OpenAPI spec   |
 | `pnpm lint`         | ESLint with `--fix`                                        |
 

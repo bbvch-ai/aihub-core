@@ -36,9 +36,9 @@ mod IDs, enablement and values, independently of the installed code. Replacement
 Bundled mods follow the installed AI Hub source. Operator defaults name bundled IDs and apply only until a tenant
 saves its configuration.
 
-Remove obsolete central archives after installation. Global host archives retain boot, live and pending selections
-until saves or startup make them unreferenced; no session tracking is required. Rollback means re-uploading an earlier
-source ZIP. Operators keep those ZIPs and schedule replacements with possible disruption in mind.
+Retain immutable central archives so replicas, admitted work and concurrent installations cannot lose referenced
+bytes. Automatic collection is separate work. Rollback means re-uploading an earlier source ZIP. Operators keep
+those ZIPs and schedule replacements with possible disruption in mind.
 
 Authorize native users and current tenant selections independently of browser view identifiers. Frontend assets
 require current publication access; backend source is not exposed to browsers. New backend operations resolve
@@ -46,8 +46,11 @@ current selections, while admitted work retains its handlers/settings. Mounted f
 reload, with a notice when configuration changes. Authors must support older open frontends when changing APIs/events.
 
 Keep global backend activation separate from tenant selections. Ordinary callable changes apply to new work without
-restarting; startup effects require an explicit Open WebUI restart. Persist global inputs on the Open WebUI data
-volume so startup does not depend on AI Hub APIs. Initialize bundled publications through a separate job, preserving
+restarting; startup effects require explicit confirmation. Shared MongoDB state separates desired and committed
+snapshots; the independent SysAdmin service delivers committed inputs to every host. A committed startup generation
+change causes each worker to exit and be replaced by its existing supervisor. Startup requires authoritative state
+and successful global initialization. See the [shared activation decision](2026_12_03_openwebui_mods_shared_activation.md)
+for the failure policy and replica contract. Initialize bundled publications through a separate job, preserving
 saved selections and avoiding a cycle with native Function registration and API startup.
 
 ## Consequences
@@ -58,7 +61,8 @@ Svelte internals and unknown caches may need adapter changes despite successful 
 
 Mods are trusted application code, not sandboxed tenant code. Request/run contexts separate settings and state;
 module globals and arbitrary side effects do not become tenant-local or automatically reversible. Startup failures
-can require operator recovery. Backups must include tenant/catalog data, private archives and global startup files.
+can require operator recovery through SysAdmin. Backups must include tenant/catalog data, private archives and the
+shared global configuration record.
 Native settings and Functions remain appropriate when they already provide the required behavior.
 
 See [Writing Open WebUI mods](../../docs/3_sdk/6_feature_overview/1_openwebui_mods/index.en.md) for the contract and
