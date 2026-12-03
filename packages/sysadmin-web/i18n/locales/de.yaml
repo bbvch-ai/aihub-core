@@ -130,8 +130,8 @@ tenant_admin:
         daher kann keinem Tenant Zugriff darauf gewährt werden.
       no_class_rule: Zugriff wird pro Prozess gewährt, nicht pro Prozesstyp. Das Erstellen
         von Prozessen ist die Zeile «Instanzen erstellen» dieses Abschnitts.
-      database_rule: Diese Zeile zeigt nur «Verwalten», das einzige Recht auf eine ganze
-        Datenbank (Admin-Regel). Lesen wird pro Ordner gewährt; siehe die Ordnerzeilen.
+      database_rule: Diese Zeile zeigt nur «Verwalten», das einzige Recht auf eine
+        ganze Datenbank (Admin-Regel). Lesen wird pro Ordner gewährt; siehe die Ordnerzeilen.
     no_matching_rows: Keine Zeilen entsprechen den Filtern.
     unavailable:
       model: Das Modell-Gateway war nicht erreichbar, daher fehlen die Modelle in
