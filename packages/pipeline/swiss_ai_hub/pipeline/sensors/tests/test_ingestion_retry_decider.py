@@ -83,6 +83,14 @@ def test_nothing_is_decided_while_a_run_of_the_partition_is_still_going() -> Non
     assert _decide(running, _automation_run()) is None
 
 
+def test_nothing_is_decided_while_the_newest_run_succeeded() -> None:
+    """A changed file's documents re-parsed while its nodes still show the old failure: automation runs the nodes
+    next, so the successful run is not a failed attempt and nothing is reported."""
+    reparse = IngestionAttempt(run_id="reparse", is_retry=False, is_finished=True, succeeded=True, end_time=_NOW)
+
+    assert _decide(reparse, _automation_run()) is None
+
+
 def test_nothing_is_decided_for_a_partition_without_runs() -> None:
     assert _decide() is None
 

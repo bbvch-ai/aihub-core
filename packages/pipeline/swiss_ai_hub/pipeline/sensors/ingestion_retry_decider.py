@@ -21,8 +21,9 @@ class IngestionRetryDecider:
         backoff_seconds: float,
         now: float,
     ) -> IngestionRetryDecision | None:
-        """None while a run of the partition is still going, or when it has no run at all."""
-        if not history or not all(attempt.is_finished for attempt in history):
+        """None while a run of the partition is still going, when it has no run at all, or when its newest run
+        succeeded: that run materialized an upstream asset, and automation carries the chain on from there."""
+        if not history or not all(attempt.is_finished for attempt in history) or history[0].succeeded:
             return None
 
         failure = IngestionRetryDecider._runs_of_latest_failure(history)

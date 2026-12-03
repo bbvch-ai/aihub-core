@@ -23,7 +23,9 @@ failed stayed failed.
 1. **A sensor, not an automation condition.** `FailedIngestionRetrySensorFor_{ingestor}` reads each asset's partition
    statuses from Dagster's status cache (one call per asset) and, for every partition of a database this ingestor
    owns, takes the earliest asset that failed. It requests that asset alone, so automation carries the rest of the chain
-   as it does for a new file. An automation condition has no per-partition attempt count, which a bound needs.
+   as it does for a new file. An automation condition has no per-partition attempt count, which a bound needs. A
+   partition whose newest run succeeded is left alone: that run materialized an upstream asset (a changed file's
+   re-parse) while a downstream one still shows the old failure, and automation runs the downstream asset next.
 2. **A failure starts at the latest run the sensor did not request.** That is the automation run a new or changed file
    triggered, or a run launched by hand. Retries tag their runs with that origin, so a file that changes and fails again
    starts over.
@@ -42,7 +44,10 @@ failed stayed failed.
    what resets a file that changed at its source. A synced file that never parsed has no record, so the sensor
    inserts a placeholder carrying the failure (`create_failed_placeholder`); placeholders are insert-only, because
    MongoEngine's `save()` of a document with an id replaces any record holding it. The API derives `ingestion_state`
-   (`ingested`, `processing`, `retrying`, `failed`) from them.
+   (`ingested`, `processing`, `retrying`, `failed`) from them. A record that cannot be written (an unreachable
+   database, a namespace collision while inserting the placeholder) is logged and skipped, and the retry is still
+   requested: the record is what the list shows, the retry is the work, and one document must not stop every other
+   document of the ingestor from being retried.
 6. **No manual "reprocess" action.** With the budget per version, the case it was meant for (a fixed bug) recovers by
    itself. An outage longer than the retries also leaves documents failed until the next release or a re-upload;
    a per-document action can follow if that proves common.
@@ -56,5 +61,8 @@ failed stayed failed.
 - After a release, every given-up document is retried once more, at low priority, up to 50 per minute.
 - The knowledge list stops polling a failed row, so a row whose file changed at its source shows `processing` only
   after a reload.
-- The sensor reads all unfinished runs once per tick, and up to 100 runs per failed partition. Given-up partitions are read every tick until their file
-  changes or the next release.
+- The sensor reads all unfinished runs and the ingestor's databases once per tick, and up to 100 runs plus the
+  document's record per failed partition. Given-up partitions are read every tick until their file changes or the next
+  release, so a tick's work grows with the number of files that can never be ingested. Skipping a partition that gave
+  up and has had no new run since needs the record to name the failure and version it gave up on; that is left for
+  when the number of such files makes ticks slow.

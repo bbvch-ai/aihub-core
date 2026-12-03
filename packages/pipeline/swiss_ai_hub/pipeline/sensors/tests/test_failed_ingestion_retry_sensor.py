@@ -54,18 +54,24 @@ def instance() -> Iterator[DagsterInstance]:
 
 
 def _bucket(name: str, ingestor: str = "document_ingestion", deleting: bool = False) -> MagicMock:
-    return MagicMock(bucket_name=name, ingestor=ingestor, deleting=deleting)
+    return MagicMock(bucket_name=name, db_name=f"{name}_db", ingestor=ingestor, deleting=deleting)
 
 
-def _failed_run(instance: DagsterInstance, run_id: str, partition_key: str, **tags: str) -> None:
+def _finished_run(
+    instance: DagsterInstance, run_id: str, partition_key: str, status: DagsterRunStatus, **tags: str
+) -> None:
     instance.add_run(
         DagsterRun(
             job_name="__ASSET_JOB",
             run_id=run_id,
             tags={PARTITION_NAME_TAG: partition_key, **tags},
-            status=DagsterRunStatus.FAILURE,
+            status=status,
         )
     )
+
+
+def _failed_run(instance: DagsterInstance, run_id: str, partition_key: str, **tags: str) -> None:
+    _finished_run(instance, run_id, partition_key, DagsterRunStatus.FAILURE, **tags)
 
 
 def _stand_in(key: AssetKey, upstream: AssetKey | None) -> AssetsDefinition:
@@ -92,12 +98,17 @@ _REPOSITORY = Definitions(
 ).get_repository_def()
 
 
-def _tick(instance: DagsterInstance, statuses: dict[AssetKey, dict], buckets: list[MagicMock] | None = None):
+def _tick(
+    instance: DagsterInstance,
+    statuses: dict[AssetKey, dict],
+    buckets: list[MagicMock] | None = None,
+    report_side_effect=None,
+):
     with (
         patch(f"{_MODULE}.ensure_main_db_connection"),
         patch(f"{_MODULE}.BucketEntity.get_all_buckets", return_value=buckets or [_bucket("invoices")]),
         patch.object(instance, "get_status_by_partition", side_effect=lambda key, *_: statuses.get(key, {})),
-        patch(f"{_MODULE}._report_on_record") as report,
+        patch(f"{_MODULE}._report_on_record", side_effect=report_side_effect) as report,
         # The daemon threads its instance into the run requests' partition check; a test tick does not.
         partition_loading_context(dynamic_partitions_store=instance),
     ):
@@ -178,6 +189,70 @@ def test_databases_of_another_pipeline_or_being_deleted_are_left_to_others(insta
     report.assert_not_called()
 
 
+def test_retries_beyond_the_cap_wait_for_a_later_tick_but_are_still_reported(instance) -> None:
+    """A release can make many documents due at once; the cap spreads their runs over ticks, but every failure is
+    shown on its record right away."""
+    _failed_run(instance, "eager-invoice", _INVOICE)
+    _failed_run(instance, "eager-contract", _CONTRACT)
+
+    with patch(f"{_MODULE}.MAX_RETRIES_PER_TICK", 1):
+        result, report = _tick(
+            instance,
+            {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.FAILED, _CONTRACT: AssetPartitionStatus.FAILED}},
+            buckets=[_bucket("invoices"), _bucket("contracts")],
+        )
+
+    assert len(result.run_requests) == 1
+    assert {call.args[0] for call in report.call_args_list} == {_INVOICE, _CONTRACT}
+
+
+def test_a_re_parse_that_succeeded_is_left_to_automation_and_not_reported(instance) -> None:
+    """Until automation starts the nodes run, the nodes still show the old version's failure; the re-parse that just
+    succeeded must not show the document as retrying."""
+    _failed_run(instance, "old-nodes-run", _INVOICE)
+    _finished_run(instance, "reparse", _INVOICE, DagsterRunStatus.SUCCESS)
+
+    result, report = _tick(
+        instance,
+        {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED}, _NODES: {_INVOICE: AssetPartitionStatus.FAILED}},
+    )
+
+    assert not result.run_requests
+    report.assert_not_called()
+
+
+def test_a_record_that_cannot_be_written_does_not_stop_other_documents_from_being_retried(instance) -> None:
+    _failed_run(instance, "eager-invoice", _INVOICE)
+    _failed_run(instance, "eager-contract", _CONTRACT)
+
+    def unreachable_invoices_db(partition_key: str, *_) -> None:
+        if partition_key == _INVOICE:
+            raise ConnectionError("invoices_db unreachable")
+
+    result, report = _tick(
+        instance,
+        {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.FAILED, _CONTRACT: AssetPartitionStatus.FAILED}},
+        buckets=[_bucket("invoices"), _bucket("contracts")],
+        report_side_effect=unreachable_invoices_db,
+    )
+
+    assert {request.partition_key for request in result.run_requests} == {_INVOICE, _CONTRACT}
+    assert report.call_count == 2
+
+
+def test_a_report_is_written_to_the_database_of_its_bucket(instance) -> None:
+    _failed_run(instance, "eager-contract", _CONTRACT)
+
+    _, report = _tick(
+        instance,
+        {_DOCUMENTS: {_CONTRACT: AssetPartitionStatus.FAILED}},
+        buckets=[_bucket("invoices"), _bucket("contracts")],
+    )
+
+    [call] = report.call_args_list
+    assert call.args[2] == "contracts_db"
+
+
 class TestReportOnRecord:
     """The failure is shown on the document's record, which a failed first parse of a synced file never created."""
 
@@ -191,14 +266,13 @@ class TestReportOnRecord:
             failed_at=5.0,
         )
         with (
-            patch(f"{_MODULE}.get_db_name_from_bucket_name", return_value="invoices_db"),
             patch(f"{_MODULE}.MongoConnectionRegistry.ensure_alias"),
             patch(f"{_MODULE}.get_or_create_namespace_for_directory", return_value="finance"),
             patch(f"{_MODULE}.RefDoc") as ref_doc,
         ):
             ref_doc.record_ingestion_failure.return_value = recorded
             ref_doc.get_existing_ids.return_value = {"x"} if exists else set()
-            _report_on_record(_INVOICE, decision, encode_partition_keys=True)
+            _report_on_record(_INVOICE, decision, "invoices_db", encode_partition_keys=True)
         return ref_doc, ref_doc.record_ingestion_failure
 
     def test_a_pending_record_is_marked_given_up_if_older_than_the_attempts_start(self) -> None:
@@ -250,11 +324,15 @@ class TestClearFailuresOfFreshRuns:
 
     def _clear(self, instance: DagsterInstance) -> MagicMock:
         with (
-            patch(f"{_MODULE}.get_db_name_from_bucket_name", side_effect=lambda bucket: f"{bucket}_db"),
             patch(f"{_MODULE}.MongoConnectionRegistry.ensure_alias"),
             patch(f"{_MODULE}.RefDoc") as ref_doc,
         ):
-            _clear_failures_of_fresh_runs(instance, {_INVOICE, _CONTRACT}, encode_partition_keys=True)
+            _clear_failures_of_fresh_runs(
+                instance,
+                {_INVOICE, _CONTRACT},
+                {"invoices": "invoices_db", "contracts": "contracts_db"},
+                encode_partition_keys=True,
+            )
         return ref_doc.clear_ingestion_failures
 
     def test_a_fresh_run_clears_the_failure_of_its_document(self, instance) -> None:

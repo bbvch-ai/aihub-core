@@ -1127,12 +1127,16 @@ Four triggering mechanisms work together:
   (pure, unit-tested): a failure starts at the latest run the sensor did not request; retries are counted per
   pipeline version (`aihub/pipeline_version`, the installed `swiss-ai-hub-pipeline` version) up to
   `DOCUMENT_INGESTION_MAX_RETRIES` (3), each `DOCUMENT_INGESTION_RETRY_BACKOFF_MINUTES` (10) after the last attempt
-  ended, so a release that fixes a bug retries what it failed and a file that can never be ingested stops. Retries run at
-  priority -1, at most 50 per tick. The sensor writes the failure to the document's record
+  ended, so a release that fixes a bug retries what it failed and a file that can never be ingested stops. A partition
+  whose newest run succeeded is left to automation (`IngestionAttempt.succeeded`): a changed file's re-parse succeeded
+  while its nodes still show the old failure, and counting that run as a failed attempt showed the document as
+  retrying. Retries run at priority -1, at most 50 per tick. The sensor writes the failure to the document's record
   (`RefDoc.record_ingestion_failure`: attempts, time, given up; only onto a record dated strictly before the failed
   attempt started, so a re-upload made while the old run was still going is never marked with its failure), inserting a placeholder that carries the failure
   for a synced file that never parsed (`RefDoc.create_failed_placeholder`, insert-only so a concurrent parse is never
-  overwritten). While a run it did not request is queued or running, it clears the failure from that document
+  overwritten). A record it cannot write is logged and skipped, and the retry is still requested, so one document never
+  blocks the ingestor's other retries; database names come from the bucket rows read once per tick. While a run it
+  did not request is queued or running, it clears the failure from that document
   (`RefDoc.clear_ingestion_failures`), so a file changed at its source shows as processing. The API turns the fields
   into `ingestion_state`. See ADR `2026_11_19_bounded_retry_of_failed_document_ingestion`.
 - **Daily schedules**: `daily_schedule_at(job, hour, minute)` — cron-based observation for sources that don't push

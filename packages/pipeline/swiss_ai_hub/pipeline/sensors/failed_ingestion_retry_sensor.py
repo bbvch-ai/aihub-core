@@ -27,11 +27,7 @@ from swiss_ai_hub.pipeline.sensors.ingestion_retry_decider import IngestionRetry
 from swiss_ai_hub.pipeline.types.ingestion_attempt import INGESTION_RETRY_TAG, PIPELINE_VERSION_TAG, IngestionAttempt
 from swiss_ai_hub.pipeline.types.ingestion_retry_action import IngestionRetryAction
 from swiss_ai_hub.pipeline.types.ingestion_retry_decision import IngestionRetryDecision
-from swiss_ai_hub.pipeline.util.bucket_utils import (
-    ensure_main_db_connection,
-    get_db_name_from_bucket_name,
-    get_or_create_namespace_for_directory,
-)
+from swiss_ai_hub.pipeline.util.bucket_utils import ensure_main_db_connection, get_or_create_namespace_for_directory
 from swiss_ai_hub.pipeline.util.id_utils import uri_to_id
 from swiss_ai_hub.pipeline.util.partition_utils import split_composite_partition_key
 from swiss_ai_hub.pipeline.util.run_routing import BUCKET_RUN_TAG, bucket_from_partition_key, owned_by_ingestor
@@ -87,13 +83,15 @@ def failed_ingestion_retry_sensor(
     )
     def _sensor(context: SensorEvaluationContext):
         ensure_main_db_connection()
-        owned_buckets = {bucket.bucket_name for bucket in BucketEntity.get_all_buckets() if owns(bucket)}
+        db_name_by_bucket = {
+            bucket.bucket_name: bucket.db_name for bucket in BucketEntity.get_all_buckets() if owns(bucket)
+        }
         partition_keys = [
             key
             for key in context.instance.get_dynamic_partitions(partitions.name)
-            if bucket_from_partition_key(key) in owned_buckets
+            if bucket_from_partition_key(key) in db_name_by_bucket
         ]
-        _clear_failures_of_fresh_runs(context.instance, set(partition_keys), encode_partition_keys)
+        _clear_failures_of_fresh_runs(context.instance, set(partition_keys), db_name_by_bucket, encode_partition_keys)
         failed = _earliest_failed_asset_by_partition(context.instance, asset_keys, partitions, partition_keys)
 
         run_requests: list[RunRequest] = []
@@ -109,7 +107,8 @@ def failed_ingestion_retry_sensor(
             )
             if decision is None:
                 continue
-            _report_on_record(partition_key, decision, encode_partition_keys)
+            db_name = db_name_by_bucket[bucket_from_partition_key(partition_key)]
+            _report_without_blocking_other_documents(partition_key, decision, db_name, encode_partition_keys)
             if decision.action is IngestionRetryAction.RETRY and len(run_requests) < MAX_RETRIES_PER_TICK:
                 run_requests.append(_run_request(partition_key, asset_key, decision, current_version))
 
@@ -148,14 +147,27 @@ def _earliest_failed_asset_by_partition(
     return failed
 
 
-def _report_on_record(partition_key: str, decision: IngestionRetryDecision, encode_partition_keys: bool) -> None:
+def _report_without_blocking_other_documents(
+    partition_key: str, decision: IngestionRetryDecision, db_name: str, encode_partition_keys: bool
+) -> None:
+    """The report is what the knowledge list shows, the retry is the work: one record that cannot be written (an
+    unreachable database, a namespace collision) must not stop every other document of the ingestor from being
+    retried, tick after tick."""
+    try:
+        _report_on_record(partition_key, decision, db_name, encode_partition_keys)
+    except Exception:
+        logger.exception(f"Could not show the failed ingestion of '{partition_key}' on its record")
+
+
+def _report_on_record(
+    partition_key: str, decision: IngestionRetryDecision, db_name: str, encode_partition_keys: bool
+) -> None:
     """Shows the failure on the document's record, creating a placeholder when the failure came before its first one.
 
     A file from a source pipeline gets its record only from a successful parse, so a parse that never succeeds would
     otherwise leave nothing in the knowledge list to show as failed.
     """
     bucket, file_uri = split_composite_partition_key(partition_key, encode=encode_partition_keys)
-    db_name = get_db_name_from_bucket_name(bucket)
     MongoConnectionRegistry.ensure_alias(db_name)
     doc_id = uri_to_id(file_uri)
     failed_at = int(decision.failed_at or time.time())
@@ -183,7 +195,10 @@ def _report_on_record(partition_key: str, decision: IngestionRetryDecision, enco
 
 
 def _clear_failures_of_fresh_runs(
-    instance: DagsterInstance, partition_keys: set[str], encode_partition_keys: bool
+    instance: DagsterInstance,
+    partition_keys: set[str],
+    db_name_by_bucket: dict[str, str],
+    encode_partition_keys: bool,
 ) -> None:
     """Shows a document whose file is being ingested afresh as processing again, rather than as its last failure.
 
@@ -200,7 +215,7 @@ def _clear_failures_of_fresh_runs(
         bucket, file_uri = split_composite_partition_key(partition_key, encode=encode_partition_keys)
         doc_ids_by_bucket[bucket].append(uri_to_id(file_uri))
     for bucket, doc_ids in doc_ids_by_bucket.items():
-        db_name = get_db_name_from_bucket_name(bucket)
+        db_name = db_name_by_bucket[bucket]
         MongoConnectionRegistry.ensure_alias(db_name)
         RefDoc.clear_ingestion_failures(db_name, doc_ids)
 
