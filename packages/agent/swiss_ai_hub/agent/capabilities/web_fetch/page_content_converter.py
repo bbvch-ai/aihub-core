@@ -1,8 +1,10 @@
 import asyncio
+from collections.abc import Iterator
 
 import trafilatura
+from lxml.html import HtmlElement
 from swiss_ai_hub.core.events.agent import WebFetchFailure, WebFetchFailureReason
-from trafilatura.settings import use_config
+from trafilatura.settings import BASIC_CLEAN_XPATH, use_config
 from trafilatura.utils import load_html
 
 from swiss_ai_hub.agent.capabilities.web_fetch.fetched_web_page import FetchedWebPage
@@ -28,6 +30,36 @@ NON_CONTENT_XPATH = (
     ".//nav|.//dialog|.//noscript|.//*[@role='navigation' or @role='banner' or @role='search' or @role='dialog']"
     "|.//header[not(ancestor::article or ancestor::main or ancestor::section)]"
 )
+
+HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
+# What a browser shows on lines of its own. Table cells are not among them, so a table row stays on one line.
+BLOCKS = HEADINGS | {
+    "address",
+    "article",
+    "blockquote",
+    "br",
+    "dd",
+    "div",
+    "dl",
+    "dt",
+    "figcaption",
+    "figure",
+    "form",
+    "header",
+    "hr",
+    "li",
+    "main",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "summary",
+    "table",
+    "tr",
+    "ul",
+}
+TABLE_CELLS = frozenset({"td", "th"})
+PARAGRAPH_BREAK = "\n\n"
 
 
 class PageContentConverter:
@@ -71,15 +103,45 @@ class PageContentConverter:
         page_text = cls._page_text(html)
         return page_text if len(article) < MIN_ARTICLE_SHARE * len(page_text) else article
 
-    @staticmethod
-    def _page_text(html: str) -> str:
-        """The page's text without its menus, banners and dialogs, flattened: headings, tables and links are lost."""
+    @classmethod
+    def _page_text(cls, html: str) -> str:
+        """The page's text without its menus, banners and dialogs, a paragraph per block and headings marked as in
+        markdown: on a front page the headlines are what tells one story from the next, and the paragraph breaks
+        are where truncation can end. Links and table layout are lost."""
         tree = load_html(html)
-        if tree is None:
+        body = tree.find(".//body") if tree is not None else None
+        if body is None:
             return ""
-        for element in tree.xpath(NON_CONTENT_XPATH):
-            element.drop_tree()
-        return trafilatura.html2txt(tree)
+        left_out = {*body.xpath(NON_CONTENT_XPATH), *BASIC_CLEAN_XPATH(body)}
+        text = "".join(cls._text_of(body, left_out))
+        paragraphs = (" ".join(paragraph.split()) for paragraph in text.split(PARAGRAPH_BREAK))
+        return PARAGRAPH_BREAK.join(paragraph for paragraph in paragraphs if paragraph)
+
+    @classmethod
+    def _text_of(cls, element: HtmlElement, left_out: set[HtmlElement]) -> Iterator[str]:
+        """Reads the tree without changing it: lxml refuses to store the control characters a page can encode, such
+        as `&#12;`, so dropping an element or marking a block in place fails on that page."""
+        separator = PARAGRAPH_BREAK if element.tag in BLOCKS else " " if element.tag in TABLE_CELLS else ""
+        yield separator
+        if element.tag in HEADINGS:
+            yield cls._heading(element, left_out)
+        else:
+            yield from cls._contents_of(element, left_out)
+        yield separator
+
+    @classmethod
+    def _heading(cls, element: HtmlElement, left_out: set[HtmlElement]) -> str:
+        """On one line, and nothing for a heading holding only a logo, which would otherwise leave a lone `#`."""
+        heading = " ".join("".join(cls._contents_of(element, left_out)).split())
+        return f"{'#' * int(element.tag[1])} {heading}" if heading else ""
+
+    @classmethod
+    def _contents_of(cls, element: HtmlElement, left_out: set[HtmlElement]) -> Iterator[str]:
+        yield element.text or ""
+        for child in element:
+            if isinstance(child.tag, str) and child not in left_out:
+                yield from cls._text_of(child, left_out)
+            yield child.tail or ""
 
     @staticmethod
     def _truncate(markdown: str, max_characters: int) -> str:

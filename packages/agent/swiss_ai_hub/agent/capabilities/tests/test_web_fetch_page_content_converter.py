@@ -121,6 +121,27 @@ class TestPageListingManyStories:
         assert isinstance(page, FetchedWebPage)
         assert all(headline in page.markdown for headline in HEADLINES)
 
+    async def test_marks_each_headline_as_a_heading(self):
+        """Read as one run of text, a front page gives the model no way to tell where one story ends."""
+        page = await convert(FRONT_PAGE, title="News")
+
+        assert "### Parliament passes the budget\n\nWhat happened" in page.markdown
+
+    async def test_reads_a_page_encoding_control_characters(self):
+        """lxml refuses to store `&#12;` back into the tree, so leaving the menus out in place failed on this page."""
+        html = FRONT_PAGE.replace("</header>", "</header>&#12;")
+
+        page = await convert(html, title="News")
+
+        assert all(headline in page.markdown for headline in HEADLINES)
+
+    async def test_leaves_out_a_consent_dialog(self):
+        html = FRONT_PAGE.replace("<main>", '<div id="cookie-banner" role="dialog">We use cookies.</div><main>')
+
+        page = await convert(html, title="News")
+
+        assert "We use cookies" not in page.markdown
+
     async def test_leaves_the_menus_out(self):
         page = await convert(FRONT_PAGE, title="News")
 
@@ -167,6 +188,12 @@ class TestTruncation:
         assert page.truncated is True
         assert len(page.markdown) <= 120
 
+    async def test_ends_a_truncated_front_page_on_a_whole_story(self):
+        """srf.ch/news fills the whole budget, so it is always cut."""
+        page = await convert(FRONT_PAGE, title="News", max_characters=300)
+
+        assert page.markdown.endswith("in our reporters' summary.")
+
 
 class TestTruncationBoundary:
     def test_cuts_at_a_paragraph_break_when_one_is_close(self):
@@ -179,3 +206,32 @@ class TestTruncationBoundary:
         markdown = "Tiny.\n\n" + "x" * 100
 
         assert PageContentConverter._truncate(markdown, 60) == markdown[:60]
+
+
+class TestPageText:
+    def test_does_not_mark_a_heading_holding_only_a_logo(self):
+        """bbc.com/news opens with an `h1` holding the logo, whose only text is the drawing's title."""
+        html = (
+            '<html><body><h1><a href="/"><svg role="img"><title>News</title><path d="M0 0"/></svg></a></h1>'
+            "<p>Today in brief.</p></body></html>"
+        )
+
+        assert PageContentConverter._page_text(html) == "Today in brief."
+
+    def test_keeps_a_heading_on_one_line(self):
+        html = "<html><body><h2><div>Storm closes</div><div>mountain passes</div></h2></body></html>"
+
+        assert PageContentConverter._page_text(html) == "## Storm closes mountain passes"
+
+    def test_keeps_a_block_apart_from_the_text_before_it(self):
+        html = "<html><body><div>Weather<p>Sunny all week.</p></div></body></html>"
+
+        assert PageContentConverter._page_text(html) == "Weather\n\nSunny all week."
+
+    def test_keeps_a_table_row_on_one_line(self):
+        html = (
+            "<html><body><table><tr><th>Plan</th><th>Price</th></tr>"
+            "<tr><td>Pro</td><td>10 CHF</td></tr></table></body></html>"
+        )
+
+        assert PageContentConverter._page_text(html) == "Plan Price\n\nPro 10 CHF"
