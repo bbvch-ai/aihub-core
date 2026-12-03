@@ -793,7 +793,7 @@ export const AgentDelegationSchema = {
   required: ["caller", "request_event_id", "depth"],
   title: "AgentDelegation",
   description:
-    "Who started a run through `AgentInTheLoop`, carried on the delegated run's start event.\n\nThe delegated run's dispatcher answers the caller from it when the run stops or fails, through JetStream, so the\nanswer survives a restart of either side. It also bounds chains of delegations by their depth.",
+    "Who started a run through `AgentInTheLoop`, carried on the delegated run's start event.\n\nThe delegated run's dispatcher answers the caller from it when the run stops or fails, through JetStream, so the\nanswer survives a restart of either side. Its `depth` lets a caller stop a chain of delegations from growing;\nnothing here enforces a limit, so a step that delegates by hand bounds its own chain.",
 } as const;
 
 export const AgentEventSchema = {
