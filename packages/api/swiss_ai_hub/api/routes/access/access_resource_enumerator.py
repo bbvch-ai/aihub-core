@@ -76,11 +76,11 @@ class AccessResourceEnumerator:
 
         databases: list[AccessResourceNode] = []
         namespaces_by_database: dict[str, list[AccessResourceNode]] = {}
-        for database in KnowledgeService.get_databases(t):
+        for database in KnowledgeService.get_database_names(t):
             databases.append(AccessResourceNode(value=database.name, label=database.display_name or database.name))
             namespaces_by_database[database.name] = [
-                AccessResourceNode(value=namespace.name, label=namespace.display_name or namespace.name)
-                for namespace in database.namespaces
+                AccessResourceNode(value=name, label=display_name or name)
+                for name, display_name in database.namespace_display_names.items()
             ]
         return AccessResourceTree(
             classes=databases, instances_by_class=namespaces_by_database, param_names=("database", "namespace")

@@ -26,6 +26,7 @@ from swiss_ai_hub.api.routes.access.access_resource_node import AccessResourceNo
 from swiss_ai_hub.api.routes.access.dto.access_matrix_level import AccessMatrixLevel
 from swiss_ai_hub.api.routes.access.dto.access_matrix_resource_type import AccessMatrixResourceType
 from swiss_ai_hub.api.routes.access.dto.access_matrix_row import AccessMatrixRow
+from swiss_ai_hub.api.routes.knowledge.dto.database_names_dto import DatabaseNamesDTO
 
 _AGENT = "swiss_ai_hub.api.routes.agent.agent_service.AgentService"
 _PROCESS = "swiss_ai_hub.api.routes.process.process_service.ProcessService"
@@ -145,13 +146,9 @@ class _KnowledgeService:
     namespaces = [("hr", "HR Policies"), ("finance", "Finance")]
 
     @classmethod
-    def get_databases(cls, t):
+    def get_database_names(cls, t):
         return [
-            SimpleNamespace(
-                name="corp",
-                display_name="Corporate Wiki",
-                namespaces=[SimpleNamespace(name=name, display_name=label) for name, label in cls.namespaces],
-            )
+            DatabaseNamesDTO(name="corp", display_name="Corporate Wiki", namespace_display_names=dict(cls.namespaces))
         ]
 
 

@@ -13,8 +13,8 @@ _FORWARDED_HEADERS = ("authorization", "lang", "locale", "accept-language")
 # Bound the server-to-server hop so a slow or hung main API surfaces as an error instead of
 # blocking the sysadmin worker until the client gives up.
 _TIMEOUT = httpx.Timeout(10.0)
-# The matrix enumerates every resource of the instance, knowledge document counts included, across all tenants,
-# so it gets more time than the catalogue calls.
+# The matrix enumerates every resource of the instance and evaluates it for several tenants, so it gets more time
+# than the catalogue calls.
 _MATRIX_TIMEOUT = httpx.Timeout(30.0)
 
 

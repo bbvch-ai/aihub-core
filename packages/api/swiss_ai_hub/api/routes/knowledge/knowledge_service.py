@@ -51,6 +51,7 @@ from swiss_ai_hub.api.routes.knowledge.dto.batch_delete_documents_response impor
 from swiss_ai_hub.api.routes.knowledge.dto.create_database_request import CreateDatabaseRequest
 from swiss_ai_hub.api.routes.knowledge.dto.create_namespace_request import CreateNamespaceRequest
 from swiss_ai_hub.api.routes.knowledge.dto.database_dto import DatabaseDTO
+from swiss_ai_hub.api.routes.knowledge.dto.database_names_dto import DatabaseNamesDTO
 from swiss_ai_hub.api.routes.knowledge.dto.database_response import DatabaseResponse
 from swiss_ai_hub.api.routes.knowledge.dto.document_dto import DocumentDTO
 from swiss_ai_hub.api.routes.knowledge.dto.document_upload_request import DocumentUploadRequest
@@ -147,6 +148,28 @@ class KnowledgeService:
         return DocumentDTO.from_ref_doc(ref_doc)
 
     @staticmethod
+    def get_visible_buckets() -> list[BucketEntity]:
+        """The databases every listing shows. A bucket flagged for teardown is being purged by the pipeline, so it
+        disappears at once and cannot be re-selected while the teardown job runs. The legacy default_rag /
+        shared_rag databases are obsolete once their deploy-bound pipelines are switched off, so they are hidden
+        unless a deployment opts back in via SHOW_LEGACY_KNOWLEDGE."""
+        show_legacy = AIHubSettings().SHOW_LEGACY_KNOWLEDGE
+        return [
+            bucket
+            for bucket in BucketEntity.get_all_buckets()
+            if not bucket.deleting and (show_legacy or not KnowledgeService._is_legacy_bucket(bucket))
+        ]
+
+    @staticmethod
+    def get_visible_namespaces(bucket: BucketEntity) -> list[NamespaceEntity]:
+        """A namespace flagged for teardown is hidden while its bucket survives."""
+        return [
+            namespace
+            for namespace in NamespaceEntity.get_namespaces_by_bucket(str(bucket.id))
+            if not namespace.deleting
+        ]
+
+    @staticmethod
     @trace_fn
     def get_databases(t: LocaleHandler) -> list[DatabaseDTO]:
         """
@@ -156,29 +179,12 @@ class KnowledgeService:
         then enriches with document counts from RefDoc (both pending and ingested).
         """
         database_dtos: list[DatabaseDTO] = []
-        buckets = BucketEntity.get_all_buckets()
-        show_legacy = AIHubSettings().SHOW_LEGACY_KNOWLEDGE
-
-        for bucket in buckets:
-            # A bucket flagged for teardown is being purged by the pipeline; hide it so it disappears
-            # from the UI immediately and cannot be re-selected while the teardown job runs.
-            if bucket.deleting:
-                continue
-
-            # The legacy default_rag / shared_rag databases are obsolete once their deploy-bound pipelines
-            # are switched off, so they are hidden unless a deployment opts back in via SHOW_LEGACY_KNOWLEDGE.
-            if not show_legacy and KnowledgeService._is_legacy_bucket(bucket):
-                continue
-
+        for bucket in KnowledgeService.get_visible_buckets():
             db_name = bucket.db_name
             KnowledgeService._ensure_db_exists(db_name)
 
-            namespace_entities = NamespaceEntity.get_namespaces_by_bucket(str(bucket.id))
-
             namespaces = []
-            for ns_entity in namespace_entities:
-                if ns_entity.deleting:
-                    continue
+            for ns_entity in KnowledgeService.get_visible_namespaces(bucket):
                 total_count = RefDoc.count_by_namespace(db_alias=db_name, namespace=ns_entity.namespace_name)
                 namespaces.append(NamespaceDTO.from_entity(entity=ns_entity, t=t, number_of_documents=total_count))
 
@@ -199,6 +205,23 @@ class KnowledgeService:
             )
 
         return database_dtos
+
+    @staticmethod
+    @trace_fn
+    def get_database_names(t: LocaleHandler) -> list[DatabaseNamesDTO]:
+        """The databases and folders ``get_databases`` lists, by name and label only: the access views name every
+        folder but browse none, so they skip the per-folder document count."""
+        return [
+            DatabaseNamesDTO(
+                name=bucket.db_name,
+                display_name=KnowledgeService._safe_extract_locale_string(bucket.name, t),
+                namespace_display_names={
+                    namespace.namespace_name: NamespaceDTO.safe_extract_locale_from_entity(namespace.display_name, t)
+                    for namespace in KnowledgeService.get_visible_namespaces(bucket)
+                },
+            )
+            for bucket in KnowledgeService.get_visible_buckets()
+        ]
 
     @staticmethod
     @trace_fn

@@ -14,6 +14,7 @@ from swiss_ai_hub.api.routes.access.access_capability_service import (
 )
 from swiss_ai_hub.api.routes.access.access_preset_service import AccessPresetService
 from swiss_ai_hub.api.routes.access.access_resource_enumerator import AccessResourceEnumerator
+from swiss_ai_hub.api.routes.knowledge.dto.database_names_dto import DatabaseNamesDTO
 
 _AGENT = "swiss_ai_hub.api.routes.agent.agent_service.AgentService"
 _PROCESS = "swiss_ai_hub.api.routes.process.process_service.ProcessService"
@@ -59,7 +60,7 @@ class _ProcessService:
 
 class _KnowledgeService:
     @staticmethod
-    def get_databases(t):
+    def get_database_names(t):
         return []
 
 
@@ -111,13 +112,9 @@ class _PopulatedProcessService:
 
 class _PopulatedKnowledgeService:
     @staticmethod
-    def get_databases(t):
+    def get_database_names(t):
         return [
-            SimpleNamespace(
-                name="corp",
-                display_name="Corporate Wiki",
-                namespaces=[SimpleNamespace(name="hr", display_name="HR Policies")],
-            )
+            DatabaseNamesDTO(name="corp", display_name="Corporate Wiki", namespace_display_names={"hr": "HR Policies"})
         ]
 
 

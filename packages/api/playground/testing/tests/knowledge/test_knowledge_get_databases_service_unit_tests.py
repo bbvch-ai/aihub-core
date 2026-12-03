@@ -149,3 +149,46 @@ class TestGetDatabasesHidesLegacyDatabases:
         assert namespace_dto_cls.from_entity.call_count == 1
         assert namespace_dto_cls.from_entity.call_args.kwargs["entity"].namespace_name == "keep"
         assert database_dto_cls.call_args.kwargs["namespaces"] == [namespace_dto_cls.from_entity.return_value]
+
+
+class TestGetDatabaseNames:
+    def test_lists_what_get_databases_lists_without_counting_documents(self):
+        with (
+            patch(f"{_SERVICE_MODULE}.BucketEntity") as bucket_cls,
+            patch(f"{_SERVICE_MODULE}.NamespaceEntity") as namespace_cls,
+            patch(f"{_SERVICE_MODULE}.RefDoc") as ref_doc_cls,
+            patch(f"{_SERVICE_MODULE}.AIHubSettings", _settings(show_legacy=False)),
+            patch.object(KnowledgeService, "_ensure_db_exists") as ensure_db_exists,
+        ):
+            bucket_cls.get_all_buckets.return_value = [
+                _bucket("b1", "alive"),
+                _bucket("b2", "doomed", deleting=True),
+                _bucket("b3", "defaultknowledge", ingestor=IngestorType.DEFAULT_RAG.value),
+            ]
+            namespace_cls.get_namespaces_by_bucket.return_value = [
+                MagicMock(namespace_name="keep", deleting=False, display_name=None),
+                MagicMock(namespace_name="drop", deleting=True, display_name=None),
+            ]
+
+            databases = KnowledgeService.get_database_names(_locale_handler())
+
+        assert [(db.name, db.display_name, db.namespace_display_names) for db in databases] == [
+            ("alive", None, {"keep": None})
+        ]
+        ref_doc_cls.count_by_namespace.assert_not_called()
+        ensure_db_exists.assert_not_called()
+
+    def test_labels_come_from_the_same_extraction_as_the_database_listing(self):
+        with (
+            patch(f"{_SERVICE_MODULE}.BucketEntity") as bucket_cls,
+            patch(f"{_SERVICE_MODULE}.NamespaceEntity") as namespace_cls,
+            patch.object(KnowledgeService, "_safe_extract_locale_string", return_value="Corporate Wiki"),
+            patch(f"{_SERVICE_MODULE}.NamespaceDTO.safe_extract_locale_from_entity", return_value="HR Policies"),
+        ):
+            bucket_cls.get_all_buckets.return_value = [_bucket("b1", "corp")]
+            namespace_cls.get_namespaces_by_bucket.return_value = [_namespace("hr")]
+
+            databases = KnowledgeService.get_database_names(_locale_handler())
+
+        assert databases[0].display_name == "Corporate Wiki"
+        assert databases[0].namespace_display_names == {"hr": "HR Policies"}
