@@ -14,16 +14,11 @@ import { client } from './sdk/client/client.gen'
 const { t } = useI18n()
 const toast = useToast()
 
-// The sysadmin-web SDK talks to sysadmin-api at /api/v1 (same origin —
-// sysadmin.${DOMAIN}/api/v1 — proxied to localhost:8001 in dev).
 client.setConfig({
   onResponseError: async ({ response }) => {
     console.error('Sysadmin API error', response.status, response._data?.detail)
 
-    // The sysadmin.global middleware is authoritative for role gating, so a
-    // 403 here only fires in narrow defence-in-depth cases (role revoked
-    // mid-session). Surface it as a toast and let the user navigate; no
-    // implicit cross-origin redirect.
+    // Route middleware handles role gating; response errors only show a toast.
     const rawDetail = response._data?.detail
     const message = typeof rawDetail === 'object' && rawDetail?.message
       ? rawDetail.message

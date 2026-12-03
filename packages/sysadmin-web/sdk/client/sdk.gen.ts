@@ -427,7 +427,7 @@ export const getOpenwebuiModConfiguration = <
 /**
  * Replace Openwebui Mod Configuration
  *
- * Saves the complete selection for the next chat load. Version prevents lost updates.
+ * Saves the complete tenant selection. Version prevents lost updates.
  */
 export const replaceOpenwebuiModConfiguration = <
   TComposable extends Composable = "$fetch",

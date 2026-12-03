@@ -46,6 +46,12 @@ exception handlers and lifespan. `patch_startup.py` changes the checked ASGI ent
 The native Function in `infra/deployment/templates/openwebui_functions/aihub_mods.py` dispatches chat hooks. Lazy callable targets bind
 when their modules import; publication records their source fingerprints.
 
+`backend/build_callables.py` generates the callable catalog and transformed Python bytecode during the image build,
+using the pinned backend and Python version. It replaces inherited upstream bytecode so workers cannot reuse
+uninstrumented functions. Workers load the built catalog and reuse Python's bytecode cache; missing or stale bytecode
+is transformed on import. A missing catalog stops startup. Rebuild the image when changing the callable adapter or
+upstream source.
+
 Native verified-user authentication and AI Hub authorization determine tenant selections. Each asset request
 reauthorizes the currently selected publication, including cache hits. Browser view nonces correlate modules/events;
 they do not grant access or select backend code. Backend source has no browser delivery route. Keep the main API's
@@ -72,8 +78,16 @@ node --conditions=browser --test aihub-mods/tests/*.test.mjs
 
 Native tests require the pinned Open WebUI installation and `aihub_mods` on `PYTHONPATH`. The Dockerfile also runs
 `tests/native_backend_acceptance.py` in a fresh authenticated interpreter with an in-memory Hub transport.
+The Dockerfile generates the callable artifacts before these checks. Before running standalone Python checks,
+generate them with the same interpreter:
 
-On a disposable derived host, set `OPENWEBUI_MODS_CONTROL_TOKEN` to its SCIM credential before running the
+```sh
+python -m aihub_mods.build_callables /app/backend/open_webui
+```
+
+Outside the image, replace `/app/backend/open_webui` with the installed upstream package directory.
+
+On a disposable derived host, set the test runner's `OPENWEBUI_MODS_CONTROL_TOKEN` to its SCIM credential before running the
 component browser check:
 
 ```sh

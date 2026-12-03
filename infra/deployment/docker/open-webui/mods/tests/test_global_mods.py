@@ -8,12 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 from unittest.mock import AsyncMock, patch
 from zipfile import ZipFile
-
-from fastapi import APIRouter, FastAPI, HTTPException
-from fastapi.testclient import TestClient
 
 from aihub_mods.callable_registry import CallableRegistry
 from aihub_mods.global_mod_configuration import GlobalModConfiguration
@@ -24,6 +20,8 @@ from aihub_mods.hub_client import HubClient
 from aihub_mods.mod_host import ModHost
 from aihub_mods.mod_scope_middleware import ModScopeMiddleware
 from aihub_mods.mod_selection import ModSelection
+from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
 
 class GlobalModTests(unittest.IsolatedAsyncioTestCase):
@@ -49,20 +47,46 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
         return content.getvalue()
 
     def stage(self, *, restart: bool = False, code: str | None = None) -> ModSelection:
-        source = self.archive({
-            "mod.json": json.dumps({"format": 1, "id": "global-fixture", "backend": "backend.py",
-                                    "backend_overrides": {self.TARGET: "operation"}, "backend_restart_required": restart}),
-            "backend.py": code or "def operation(next, context, /):\n    context.state['calls'] = context.state.get('calls', 0) + 1\n    return [context.settings['label'], context.state['calls'], context.scope]\n",
-        })
+        source = self.archive(
+            {
+                "mod.json": json.dumps(
+                    {
+                        "format": 1,
+                        "id": "global-fixture",
+                        "backend": "backend.py",
+                        "backend_overrides": {self.TARGET: "operation"},
+                        "backend_restart_required": restart,
+                    }
+                ),
+                "backend.py": code
+                or (
+                    "def operation(next, context, /):\n"
+                    "    context.state['calls'] = context.state.get('calls', 0) + 1\n"
+                    "    return [context.settings['label'], context.state['calls'], context.scope]\n"
+                ),
+            }
+        )
         revision = hashlib.sha256(source).hexdigest()
-        publication = self.archive({"publication.json": json.dumps({
-            "format": 1, "source_revision": revision, "compatibility": json.loads(self.compatibility),
-            "frontend": None, "replacements": {}, "backend_targets": {self.TARGET: self.FINGERPRINT},
-        })})
+        publication = self.archive(
+            {
+                "publication.json": json.dumps(
+                    {
+                        "format": 1,
+                        "source_revision": revision,
+                        "compatibility": json.loads(self.compatibility),
+                        "frontend": None,
+                        "replacements": {},
+                        "backend_targets": {self.TARGET: self.FINGERPRINT},
+                    }
+                )
+            }
+        )
         published = hashlib.sha256(publication).hexdigest()
         self.store.stage("sources", revision, source)
         self.store.stage("publications", published, publication)
-        return ModSelection(mod_id="global-fixture", publication=published, has_backend=True, enabled=True, settings={"label": "Global"})
+        return ModSelection(
+            mod_id="global-fixture", publication=published, has_backend=True, enabled=True, settings={"label": "Global"}
+        )
 
     def test_ordinary_global_changes_are_live_without_restart(self) -> None:
         selection = self.stage()
@@ -153,7 +177,10 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
         app.include_router(router)
         with TestClient(app) as client:
             client.headers["Authorization"] = "Bearer fixture-provisioning-token"
-            with patch.object(control, "check_restart_environment"), patch.object(control, "restart", AsyncMock()) as restart:
+            with (
+                patch.object(control, "check_restart_environment"),
+                patch.object(control, "restart", AsyncMock()) as restart,
+            ):
                 self.assertEqual(client.post("/control/restart?version=1").status_code, 202)
                 restart.assert_awaited_once()
                 self.assertEqual(client.post("/control/restart?version=0").status_code, 409)
@@ -180,7 +207,9 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
         with ThreadPoolExecutor(max_workers=8) as executor:
             results = list(executor.map(attempt, range(8)))
         self.assertEqual(results, [409, 202] * 4)
-        self.assertEqual(self.store.status()["configuration"], GlobalModConfiguration(version=1, mods=[selection]).model_dump())
+        self.assertEqual(
+            self.store.status()["configuration"], GlobalModConfiguration(version=1, mods=[selection]).model_dump()
+        )
 
     def test_concurrent_admin_edits_use_compare_and_swap(self) -> None:
         def replace(_: int) -> int:
@@ -189,6 +218,7 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
                 return 200
             except HTTPException as error:
                 return error.status_code
+
         with ThreadPoolExecutor(max_workers=8) as executor:
             results = list(executor.map(replace, range(8)))
         self.assertEqual(results.count(200), 1)
@@ -197,11 +227,13 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
     def test_incompatible_global_mod_can_be_disabled_after_host_upgrade(self) -> None:
         selection = self.stage(restart=True)
         self.store.replace(GlobalModConfiguration(mods=[selection]))
-        upgraded = GlobalModStore(self.directory, b'{"protocol":3,"openwebui":"fixture"}', "second-boot")
+        upgraded = GlobalModStore(self.directory, b'{"host_protocol":1,"openwebui":"upgraded-fixture"}', "second-boot")
         upgraded.initialize()
         with self.assertRaisesRegex(ValueError, "Reinstall"):
             upgraded.source(selection)
-        result = upgraded.replace(GlobalModConfiguration(version=1, mods=[selection.model_copy(update={"enabled": False})]))
+        result = upgraded.replace(
+            GlobalModConfiguration(version=1, mods=[selection.model_copy(update={"enabled": False})])
+        )
         self.assertTrue(result["restart_required"])
 
     def test_archive_hash_and_target_drift_are_rejected(self) -> None:
@@ -220,13 +252,48 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
         app.include_router(router)
         with TestClient(app) as client:
             self.assertEqual(client.get("/control/global").status_code, 403)
+            client.headers["Authorization"] = "Bearer incorrect-token"
+            for method, path in [
+                ("GET", "/global"),
+                ("POST", "/compile"),
+                ("PUT", "/global"),
+                ("POST", "/restart?version=0"),
+            ]:
+                self.assertEqual(client.request(method, "/control" + path).status_code, 403)
             client.headers["Authorization"] = "Bearer fixture-provisioning-token"
             self.assertEqual(client.get("/control/global").status_code, 200)
-            with patch.object(control, "check_restart_environment"), patch.object(control, "restart", AsyncMock()) as restart:
+            with (
+                patch.object(control, "check_restart_environment"),
+                patch.object(control, "restart", AsyncMock()) as restart,
+            ):
                 self.assertEqual(client.post("/control/restart?version=1").status_code, 409)
                 self.assertEqual(client.post("/control/restart?version=0").status_code, 202)
                 self.assertEqual(client.post("/control/restart?version=0").status_code, 202)
                 self.assertEqual(restart.await_count, 2)
+
+    def test_host_control_requires_the_scim_token(self) -> None:
+        app = FastAPI()
+        with (
+            patch.dict("os.environ", {"SCIM_TOKEN": "scim-token"}),
+            patch("aihub_mods.mod_host.GlobalModStore", return_value=self.store),
+        ):
+            host = ModHost(HubClient("http://hub", "key", "secret"), self.compatibility, self.directory)
+            host.install(app, lambda: None)
+        self.addAsyncCleanup(host.client.http.aclose)
+        client = TestClient(app)
+        try:
+            self.assertEqual(
+                client.get(
+                    "/_aihub/mods/control/global", headers={"Authorization": "Bearer incorrect-token"}
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                client.get("/_aihub/mods/control/global", headers={"Authorization": "Bearer scim-token"}).status_code,
+                200,
+            )
+        finally:
+            client.close()
 
     async def test_global_handlers_get_fresh_request_state_and_keep_old_execution(self) -> None:
         selection = self.stage()
@@ -297,10 +364,12 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
 
         reads = [configuration, OSError(errno.EIO, "Temporary read failure"), configuration, configuration]
         writes = [None, OSError(errno.ENOSPC, "No space left on device"), None, None]
-        with patch("aihub_mods.global_mod_runtime.asyncio.sleep", sleep), \
-             patch.object(self.store, "live", side_effect=reads), \
-             patch.object(self.store, "worker_status", side_effect=writes), \
-             self.assertLogs("aihub_mods.global_mod_runtime", level="ERROR") as logs:
+        with (
+            patch("aihub_mods.global_mod_runtime.asyncio.sleep", sleep),
+            patch.object(self.store, "live", side_effect=reads),
+            patch.object(self.store, "worker_status", side_effect=writes),
+            self.assertLogs("aihub_mods.global_mod_runtime", level="ERROR") as logs,
+        ):
             await runtime.start(FastAPI())
             try:
                 await asyncio.wait_for(waiting.get(), 1)

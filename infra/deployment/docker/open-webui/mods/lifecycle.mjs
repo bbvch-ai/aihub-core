@@ -279,7 +279,6 @@ export class ModLifecycle {
     if (mod.controller.signal.aborted || mod.requiresReload || !mod.manifest) return;
     try {
       const manifest = mod.manifest;
-      if (mod.controller.signal.aborted) return;
       const entries = await Promise.all(Object.entries(manifest.replacements).map(async ([target, file]) => {
         const component = (await this.importModule(`${mod.base}/files/${file}`)).default;
         return [target, this.guardComponent(component, error => this.failMod(view, mod, 'render', error))];

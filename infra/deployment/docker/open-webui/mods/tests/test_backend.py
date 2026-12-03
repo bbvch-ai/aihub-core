@@ -13,14 +13,13 @@ from urllib.parse import quote
 from zipfile import ZipFile
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.testclient import TestClient
-from starlette.staticfiles import StaticFiles
-
 from aihub_mods.frontend_archive import FrontendArchive
 from aihub_mods.hub_client import HubClient
 from aihub_mods.mod_host import ModHost
 from aihub_mods.patch_startup import StartupAdapter
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.testclient import TestClient
+from starlette.staticfiles import StaticFiles
 
 
 class BackendTests(unittest.TestCase):
@@ -35,7 +34,9 @@ class BackendTests(unittest.TestCase):
         self.allowed = True
         self.failure = 403
         self.configuration = {
-            "revision": "c" * 64, "tenant_id": "customer.acme", "compatibility": json.loads(self.compatibility),
+            "revision": "c" * 64,
+            "tenant_id": "customer.acme",
+            "compatibility": json.loads(self.compatibility),
             "configuration": {"mods": []},
         }
         self.events: list[str] = []
@@ -72,9 +73,16 @@ class BackendTests(unittest.TestCase):
     def _bundle(self, label: str, compatibility: dict | None = None) -> bytes:
         output = BytesIO()
         with ZipFile(output, "w") as archive:
-            archive.writestr("publication.json", json.dumps({
-                "format": 1, "frontend": "main.js.mjs", "compatibility": compatibility or json.loads(self.compatibility),
-            }))
+            archive.writestr(
+                "publication.json",
+                json.dumps(
+                    {
+                        "format": 1,
+                        "frontend": "main.js.mjs",
+                        "compatibility": compatibility or json.loads(self.compatibility),
+                    }
+                ),
+            )
             archive.writestr("files/main.js.mjs", f"export const label = '{label}';")
             archive.writestr("files/icon.svg", "<svg/>")
         return output.getvalue()
@@ -113,9 +121,14 @@ class BackendTests(unittest.TestCase):
         self.assertTrue(self.hub.http.is_closed)
 
     def test_configuration_uses_only_the_verified_user_and_host_contract(self) -> None:
-        response = self.client.post("/_aihub/mods/tenants/customer.acme/configuration", json={}, headers={
-            "X-OpenWebUI-User-Email": "forged@example.test", "Origin": "http://testserver",
-        })
+        response = self.client.post(
+            "/_aihub/mods/tenants/customer.acme/configuration",
+            json={},
+            headers={
+                "X-OpenWebUI-User-Email": "forged@example.test",
+                "Origin": "http://testserver",
+            },
+        )
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json(), self.configuration)
         self.assertEqual(response.headers["cache-control"], "no-store")
@@ -134,7 +147,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(module.headers["x-content-type-options"], "nosniff")
         self.assertEqual(module.headers["cache-control"], "no-store")
         self.assertEqual(self.client.get(self.base + "/files/icon.svg").headers["content-type"], "image/svg+xml")
-        self.assertEqual([call.method for call in self.calls], ["HEAD", "GET", "HEAD", "HEAD"])
+        self.assertEqual([call.method for call in self.calls], ["GET", "HEAD", "HEAD"])
 
     def test_cached_archive_still_requires_authorization(self) -> None:
         self.assertEqual(self.client.get(self.base + "/files/main.js.mjs").status_code, 200)
@@ -171,7 +184,9 @@ class BackendTests(unittest.TestCase):
     def test_cross_origin_and_form_requests_do_not_contact_hub(self) -> None:
         for headers in [{"Origin": "https://attacker.test"}, {"Sec-Fetch-Site": "cross-site"}, {"Origin": "null"}]:
             self.assertEqual(self.client.get(self.base + "/files/main.js.mjs", headers=headers).status_code, 403)
-        self.assertEqual(self.client.post("/_aihub/mods/tenants/customer.acme/configuration", data="anything").status_code, 415)
+        self.assertEqual(
+            self.client.post("/_aihub/mods/tenants/customer.acme/configuration", data="anything").status_code, 415
+        )
         self.assertEqual(self.calls, [])
 
     def test_backend_source_and_traversal_are_not_served(self) -> None:
@@ -196,7 +211,7 @@ class BackendTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=8) as executor:
             responses = list(executor.map(lambda _: self.client.get(self.base + "/files/main.js.mjs"), range(8)))
         self.assertTrue(all(response.status_code == 200 for response in responses))
-        self.assertEqual(sum(call.method == "HEAD" for call in self.calls), 8)
+        self.assertEqual(sum(call.method == "HEAD" for call in self.calls), 7)
         self.assertEqual(sum(call.method == "GET" for call in self.calls), 1)
 
     def test_archive_cache_is_bounded(self) -> None:
@@ -218,7 +233,11 @@ class BackendTests(unittest.TestCase):
 
     def test_startup_patch_preserves_all_other_upstream_setup(self) -> None:
         path = Path(self.temporary.name, "start.sh")
-        source = 'uvicorn open_webui.main:app --host "$HOST"\nARGS=(--workers "$UVICORN_WORKERS")\npython -m uvicorn open_webui.main:app "$@"\n'
+        source = (
+            'uvicorn open_webui.main:app --host "$HOST"\n'
+            'ARGS=(--workers "$UVICORN_WORKERS")\n'
+            'python -m uvicorn open_webui.main:app "$@"\n'
+        )
         path.write_text(source)
         StartupAdapter.patch(path)
         self.assertEqual(path.read_text(), source.replace("open_webui.main:app", "aihub_mods.main:app"))

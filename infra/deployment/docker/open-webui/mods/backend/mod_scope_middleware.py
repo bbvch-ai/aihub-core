@@ -1,7 +1,6 @@
-from starlette.types import ASGIApp, Receive, Scope, Send
-from starlette.requests import Request
-
 from aihub_mods.callable_registry import CallableRegistry
+from starlette.requests import Request
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 
 class ModScopeMiddleware:
@@ -16,7 +15,12 @@ class ModScopeMiddleware:
         management = path.startswith("/_aihub/mods/") and not path.startswith("/_aihub/mods/tenants/")
         host = getattr(scope["app"].state, "aihub_mods", None)
         runtime = host.global_runtime if host is not None else None
-        global_handlers = {} if management else runtime.handlers(Request(scope)) if runtime else dict(CallableRegistry.global_handlers)
+        if management:
+            global_handlers = {}
+        elif runtime:
+            global_handlers = runtime.handlers(Request(scope))
+        else:
+            global_handlers = dict(CallableRegistry.global_handlers)
         scope.setdefault("state", {})["aihub_global_handlers"] = global_handlers
         token = CallableRegistry.active.set(global_handlers)
         try:

@@ -10,7 +10,7 @@ RUN git init . && \
     git checkout --detach FETCH_HEAD && \
     test "$(git rev-parse HEAD)" = "$(node -p "require('/opt/aihub/compatibility.json').source_commit")"
 
-ENV CYPRESS_INSTALL_BINARY=0 NODE_OPTIONS=--max-old-space-size=8192
+ENV npm_config_onnxruntime_node_install_cuda=skip CYPRESS_INSTALL_BINARY=0 NODE_OPTIONS=--max-old-space-size=8192
 RUN --mount=type=cache,target=/root/.npm npm ci --force --no-audit --no-fund
 COPY mods /upstream/aihub-mods
 COPY vite.aihub.config.ts /upstream/vite.aihub.config.ts
@@ -42,6 +42,7 @@ COPY mods/backend /app/backend/aihub_mods
 COPY mods/compatibility.json /app/backend/aihub_mods/compatibility.json
 RUN python -c 'import json, sys; from pathlib import Path; expected = json.loads(Path("/app/backend/aihub_mods/compatibility.json").read_text()); assert json.loads(Path("/app/package.json").read_text())["version"] == expected["openwebui"], "Backend image does not match compatibility.json"; assert sys.version_info[:2] == tuple(map(int, expected["python"].split("."))), "Python does not match compatibility.json"'
 RUN python -m aihub_mods.patch_startup /app/backend/start.sh
+RUN python -m aihub_mods.build_callables /app/backend/open_webui
 
 COPY mods/tests /opt/aihub-mod-tests
 RUN WEBUI_AUTH=false OFFLINE_MODE=true HF_HUB_OFFLINE=1 DATA_DIR=/tmp/aihub-mod-tests \

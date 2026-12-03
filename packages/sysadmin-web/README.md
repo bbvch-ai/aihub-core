@@ -53,7 +53,7 @@ Only sysadmin-specific assets live here:
 
 ## Open WebUI modifications
 
-Tenant Open WebUI settings and Global Open WebUI share the package catalog and version dialog. Composables under
+Tenant Open WebUI settings and Global Open WebUI share the package catalog and upload dialog. Composables under
 `openwebui-mods/` manage source uploads, publication and versioned saves through the same-origin SysAdmin API.
 Components retain failed-save drafts and show pending global restart/worker status. See the
 [administrator guide](https://docs.ai-hub.bbv.ch/docs/2_platform/10_chat_ui/16_openwebui_mods/) for the workflow and

@@ -1,3 +1,4 @@
+import json
 import sys
 from collections.abc import Sequence
 from importlib.abc import MetaPathFinder
@@ -5,18 +6,19 @@ from importlib.machinery import ModuleSpec, PathFinder, SourceFileLoader
 from pathlib import Path
 from types import ModuleType
 
+from aihub_mods.callable_loader import CallableLoader
+from aihub_mods.callable_registry import CallableRegistry
 from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute, APIWebSocketRoute
 
-from aihub_mods.callable_loader import CallableLoader
-from aihub_mods.callable_registry import CallableRegistry
-from aihub_mods.callable_transform import CallableTransform
-
 
 class CallableImports(MetaPathFinder):
     def find_spec(
-        self, fullname: str, path: Sequence[str] | None = None, target: ModuleType | None = None,
+        self,
+        fullname: str,
+        path: Sequence[str] | None = None,
+        target: ModuleType | None = None,
     ) -> ModuleSpec | None:
         if not fullname.startswith("open_webui."):
             return None
@@ -33,7 +35,7 @@ class CallableImports(MetaPathFinder):
             spec = PathFinder.find_spec("open_webui")
             if spec is None or spec.origin is None:
                 raise RuntimeError("Open WebUI source is unavailable for the mod callable adapter")
-            CallableRegistry.catalog = CallableTransform.catalog(Path(spec.origin).parent)
+            CallableRegistry.catalog = json.loads(Path(__file__).with_name("callables.json").read_bytes())
             sys.meta_path.insert(0, cls())
 
     @classmethod
@@ -41,7 +43,9 @@ class CallableImports(MetaPathFinder):
         # Framework decorators retain references before the source assignment runs.
         for error, call in app.exception_handlers.items():
             if getattr(call, "__module__", "").startswith("open_webui."):
-                app.exception_handlers[error] = CallableRegistry.decorate(call.__module__ + ":" + call.__qualname__, call)
+                app.exception_handlers[error] = CallableRegistry.decorate(
+                    call.__module__ + ":" + call.__qualname__, call
+                )
         for route in app.routes:
             if isinstance(route, (APIRoute, APIWebSocketRoute)):
                 cls._bind_dependency(route.dependant)

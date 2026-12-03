@@ -7,7 +7,7 @@ const webui = process.env.OPENWEBUI_MODS_URL ?? 'http://127.0.0.1:18081'
 const parentOrigin = 'http://127.0.0.1:3335'
 const defaultText = 'AI can make mistakes. Please verify answers.'
 const selector = '[data-aihub-chat-disclaimer]'
-const servers: Server[] = []
+let server: Server
 
 // Isolate the renderer against native Open WebUI markup; catalog/auth/selection are tested with the full mod host.
 test.beforeEach(async ({ page }) => {
@@ -31,18 +31,17 @@ test.beforeEach(async ({ page }) => {
 })
 
 test.beforeAll(async () => {
-  const server = createServer((_request, response) => {
+  server = createServer((_request, response) => {
     response.setHeader('Content-Type', 'text/html')
     response.end(`<!doctype html><iframe title="Chat" src="${webui}/auth" style="width:100%;height:95vh"></iframe>`)
   })
   await new Promise<void>(resolve => server.listen(3335, '127.0.0.1', resolve))
-  servers.push(server)
 })
 
 test.afterAll(async () => {
-  await Promise.all(servers.map(server => new Promise<void>((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.close(error => error ? reject(error) : resolve())
-  })))
+  })
 })
 
 async function setText(page: Page, text: string) {

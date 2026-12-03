@@ -192,12 +192,10 @@ const handleMessage = async (event: MessageEvent) => {
   }
 }
 
-// Set up event listener when component is mounted
 onMounted(() => {
   window.addEventListener('message', handleMessage)
 })
 
-// Clean up event listener when component is unmounted
 onBeforeUnmount(() => {
   window.removeEventListener('message', handleMessage)
   // The conversation is no longer on screen, so a report raised elsewhere must not claim it.

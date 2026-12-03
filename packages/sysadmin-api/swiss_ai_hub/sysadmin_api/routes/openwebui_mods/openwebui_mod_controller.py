@@ -116,7 +116,7 @@ class OpenWebuiModController(Controller):
             tenant_id: str,
             configuration: OpenWebuiModConfiguration,
         ) -> OpenWebuiModConfiguration:
-            """Saves the complete selection for the next chat load. Version prevents lost updates."""
+            """Saves the complete tenant selection. Version prevents lost updates."""
             return await OpenWebuiModConfigurationService.replace(tenant_id, configuration)
 
         return self

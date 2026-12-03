@@ -7,19 +7,19 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path as FilePath
 from typing import Annotated, Any
+from weakref import WeakValueDictionary
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request, Response
-from fastapi.encoders import jsonable_encoder
-from starlette.responses import JSONResponse
-
+from aihub_mods.callable_registry import CallableRegistry
 from aihub_mods.frontend_archive import FrontendArchive
 from aihub_mods.frontend_cache import FrontendCache
-from aihub_mods.callable_registry import CallableRegistry
-from aihub_mods.hub_client import HubClient
-from aihub_mods.mod_runtime import ModRuntime
 from aihub_mods.global_mod_control import GlobalModControl
 from aihub_mods.global_mod_runtime import GlobalModRuntime
 from aihub_mods.global_mod_store import GlobalModStore
+from aihub_mods.hub_client import HubClient
+from aihub_mods.mod_runtime import ModRuntime
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request, Response
+from fastapi.encoders import jsonable_encoder
+from starlette.responses import JSONResponse
 
 Tenant = Annotated[str, Path(min_length=1, max_length=255)]
 View = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
@@ -34,9 +34,13 @@ class ModHost:
         self.client = client
         self.compatibility = compatibility
         self.archives: OrderedDict[str, FrontendArchive] = OrderedDict()
-        self.archive_lock = asyncio.Lock()
+        self.archive_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self.runtime = ModRuntime(self)
-        self.global_runtime = GlobalModRuntime(GlobalModStore(global_directory, compatibility), self.runtime) if global_directory else None
+        self.global_runtime = (
+            GlobalModRuntime(GlobalModStore(global_directory, compatibility), self.runtime)
+            if global_directory
+            else None
+        )
 
     def install(self, app: FastAPI, verified_user: Callable[..., Any]) -> None:
         app.add_middleware(FrontendCache)
@@ -82,10 +86,15 @@ class ModHost:
 
     @staticmethod
     def _response(content: bytes, media_type: str) -> Response:
-        return Response(content, media_type=media_type, headers={
-            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-            "Cross-Origin-Resource-Policy": "same-origin",
-        })
+        return Response(
+            content,
+            media_type=media_type,
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Cross-Origin-Resource-Policy": "same-origin",
+            },
+        )
 
     def _configuration_routes(self, router: APIRouter, verified_user: Callable[..., Any]) -> None:
         @router.get("/callables.json")
@@ -94,12 +103,19 @@ class ModHost:
 
         @router.post("/tenants/{tenant_id}/configuration")
         async def get_configuration(
-            tenant_id: Tenant, request: Request, user: Annotated[Any, Depends(verified_user)],
+            tenant_id: Tenant,
+            request: Request,
+            user: Annotated[Any, Depends(verified_user)],
         ) -> Response:
             if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
                 raise HTTPException(415, "Send a JSON request.")
             content = await self.client.request(
-                "POST", tenant_id, "/configuration", name=user.name, email=user.email, content=self.compatibility,
+                "POST",
+                tenant_id,
+                "/configuration",
+                name=user.name,
+                email=user.email,
+                content=self.compatibility,
             )
             return self._response(content, "application/json")
 
@@ -108,14 +124,20 @@ class ModHost:
 
         @router.get(prefix + "/publication.json")
         async def get_manifest(
-            tenant_id: Tenant, view_id: View, revision: Revision, user: Annotated[Any, Depends(verified_user)],
+            tenant_id: Tenant,
+            view_id: View,
+            revision: Revision,
+            user: Annotated[Any, Depends(verified_user)],
         ) -> Response:
             archive = await self._archive(tenant_id, revision, user)
             return self._response(archive.read("publication.json", manifest=True), "application/json")
 
         @router.get(prefix + "/files/{filename:path}")
         async def get_file(
-            tenant_id: Tenant, view_id: View, revision: Revision, filename: str,
+            tenant_id: Tenant,
+            view_id: View,
+            revision: Revision,
+            filename: str,
             user: Annotated[Any, Depends(verified_user)],
         ) -> Response:
             archive = await self._archive(tenant_id, revision, user)
@@ -127,7 +149,10 @@ class ModHost:
 
         @router.api_route(prefix + "/{path:path}", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
         async def handle(
-            tenant_id: Tenant, mod_id: ModId, path: str, request: Request,
+            tenant_id: Tenant,
+            mod_id: ModId,
+            path: str,
+            request: Request,
             user: Annotated[Any, Depends(verified_user)],
         ) -> Response:
             identity = {key: getattr(user, key) for key in ("id", "name", "email", "role")}
@@ -140,20 +165,44 @@ class ModHost:
         async def unknown_mod_route() -> Response:
             raise HTTPException(404, "Mod route not found.")
 
-    async def _archive(self, tenant_id: str, revision: str, user: Any) -> FrontendArchive:
+    async def _archive(
+        self,
+        tenant_id: str,
+        revision: str,
+        user: Any,
+        *,
+        configuration_authorized: bool = False,
+    ) -> FrontendArchive:
         suffix = f"/publications/{revision}/frontend"
-        await self.client.request("HEAD", tenant_id, suffix, name=user.name, email=user.email, compatibility=self.compatibility)
-        async with self.archive_lock:
-            if revision not in self.archives:
-                content = await self.client.request("GET", tenant_id, suffix, name=user.name, email=user.email, compatibility=self.compatibility)
-                archive = FrontendArchive(revision, content)
-                if json.loads(archive.read("publication.json", manifest=True))["compatibility"] != json.loads(self.compatibility):
-                    raise HTTPException(
-                        409, "Mod publication belongs to another host version. Reload the chat. "
-                        "If the problem persists, please contact your administrator."
-                    )
-                self.archives[revision] = archive
+        archive = self.archives.get(revision)
+        if archive is None:
+            lock = self.archive_locks.setdefault(revision, asyncio.Lock())
+            async with lock:
+                archive = self.archives.get(revision)
+                if archive is None:
+                    return await self._download_archive(tenant_id, revision, suffix, user)
+        if not configuration_authorized:
+            await self.client.request(
+                "HEAD", tenant_id, suffix, name=user.name, email=user.email, compatibility=self.compatibility
+            )
+        if revision in self.archives:
             self.archives.move_to_end(revision)
-            while sum(len(archive.content) for archive in self.archives.values()) > self.CACHE_BYTES:
-                self.archives.popitem(last=False)
-            return self.archives[revision]
+        return archive
+
+    async def _download_archive(self, tenant_id: str, revision: str, suffix: str, user: Any) -> FrontendArchive:
+        content = await self.client.request(
+            "GET", tenant_id, suffix, name=user.name, email=user.email, compatibility=self.compatibility
+        )
+        archive = FrontendArchive(revision, content)
+        if json.loads(archive.read("publication.json", manifest=True))["compatibility"] != json.loads(
+            self.compatibility
+        ):
+            raise HTTPException(
+                409,
+                "Mod publication belongs to another host version. Reload the chat. "
+                "If the problem persists, please contact your administrator.",
+            )
+        self.archives[revision] = archive
+        while sum(len(cached.content) for cached in self.archives.values()) > self.CACHE_BYTES:
+            self.archives.popitem(last=False)
+        return archive

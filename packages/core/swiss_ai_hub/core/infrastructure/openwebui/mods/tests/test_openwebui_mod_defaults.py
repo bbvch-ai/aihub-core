@@ -2,10 +2,10 @@ import json
 from pathlib import Path
 
 import pytest
-from pydantic_settings import SettingsError
 
 from swiss_ai_hub.core.infrastructure.openwebui.mods.openwebui_mod_bundles import OpenWebuiModBundles
 from swiss_ai_hub.core.infrastructure.openwebui.mods.openwebui_mod_defaults import OpenWebuiModDefaults
+from swiss_ai_hub.core.infrastructure.openwebui.mods.openwebui_mod_settings import OpenWebuiModSettings
 
 pytestmark = pytest.mark.unit
 
@@ -36,21 +36,46 @@ class TestOpenWebuiModDefaults:
         monkeypatch.setenv("OPENWEBUI_MODS_DEFAULTS", "[]")
         assert all(not mod.enabled for mod in OpenWebuiModDefaults.configuration().mods)
 
+    @pytest.mark.parametrize(
+        "value",
+        [
+            '["builtin-optional","builtin-default"]',
+            '\'["builtin-optional","builtin-default"]\'',
+            '  \'["builtin-optional","builtin-default"]\'  ',
+        ],
+        ids=["json", "make-quotes", "make-quotes-whitespace"],
+    )
     def test_default_ids_preserve_order_and_use_manifest_settings(
         self,
         bundled_packages: None,
         monkeypatch: pytest.MonkeyPatch,
+        value: str,
     ) -> None:
-        monkeypatch.setenv("OPENWEBUI_MODS_DEFAULTS", '["builtin-optional","builtin-default"]')
+        monkeypatch.setenv("OPENWEBUI_MODS_DEFAULTS", value)
         mods = OpenWebuiModDefaults.configuration().mods
         assert [mod.mod_id for mod in mods] == ["builtin-optional", "builtin-default"]
         assert all(mod.enabled and "publication" not in mod.model_dump() for mod in mods)
         assert all(mod.settings == {"text": {"en": "Default fixture text"}} for mod in mods)
 
+    @pytest.mark.parametrize("defaults", [[], ["builtin-optional"]])
+    def test_explicit_defaults_override_environment(self, monkeypatch: pytest.MonkeyPatch, defaults: list[str]) -> None:
+        monkeypatch.setenv("OPENWEBUI_MODS_DEFAULTS", '["builtin-default"]')
+        assert OpenWebuiModSettings(DEFAULTS=defaults).DEFAULTS == defaults
+
+    def test_secret_defaults_preserve_environment_precedence(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        (tmp_path / "openwebui_mods_defaults").write_text("'[\"builtin-default\"]'")
+        monkeypatch.delenv("OPENWEBUI_MODS_DEFAULTS", raising=False)
+        assert OpenWebuiModSettings(_secrets_dir=tmp_path).DEFAULTS == ["builtin-default"]
+        monkeypatch.setenv("OPENWEBUI_MODS_DEFAULTS", '["builtin-optional"]')
+        assert OpenWebuiModSettings(_secrets_dir=tmp_path).DEFAULTS == ["builtin-optional"]
+
     @pytest.mark.parametrize(
         "value",
         [
             "not json",
+            "'not json'",
             "{}",
             "[123]",
             "[null]",
@@ -67,7 +92,7 @@ class TestOpenWebuiModDefaults:
         value: str,
     ) -> None:
         monkeypatch.setenv("OPENWEBUI_MODS_DEFAULTS", value)
-        with pytest.raises((ValueError, SettingsError)):
+        with pytest.raises(ValueError):
             OpenWebuiModDefaults.configuration()
 
     def test_unknown_mod_error_identifies_the_setting_and_id(

@@ -28,7 +28,8 @@ multi-tenancy, the Form configuration system, and shared AI/ML utilities. Every 
 
 Its Open WebUI infrastructure validates and stores mod archives and defines tenant selections. Bundled packages are
 found through their manifests; `OPENWEBUI_MODS_DEFAULTS` supplies initial enablement until a tenant saves its settings.
-Custom mods retain their selected publication. See the [mod contract](https://docs.ai-hub.bbv.ch/docs/3_sdk/6_feature_overview/1_openwebui_mods/).
+Replacing an installed mod updates every tenant that has enabled it while preserving saved settings.
+See the [mod contract](https://docs.ai-hub.bbv.ch/docs/3_sdk/6_feature_overview/1_openwebui_mods/).
 
 ## You usually don't install this directly
 

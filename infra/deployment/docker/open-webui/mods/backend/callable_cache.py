@@ -12,9 +12,7 @@ class CallableCache:
 
     @classmethod
     def uncached(cls, original: Callable[..., Any]) -> Callable[..., Any]:
-        if isinstance(original, cls.STDLIB_CACHE):
-            return cls.uncached(original.__wrapped__)
-        if cls._aiocache_wrapper(original):
+        if isinstance(original, cls.STDLIB_CACHE) or cls._aiocache_wrapper(original):
             return cls.uncached(original.__wrapped__)
         return original
 

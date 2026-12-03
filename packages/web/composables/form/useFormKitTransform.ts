@@ -435,11 +435,6 @@ function gateElement(element: FormElement, toggleCondition: string): FormElement
 }
 
 /**
- * Transforms a form element to a FormKit schema node.
- * Handles groups specially by wrapping them in fieldsets when they have labels.
- * Skips repeater elements (they are handled separately).
- */
-/**
  * Transforms an element's children, letting text through untouched.
  *
  * A child may be prose rather than another element — `$el` nodes carry their content that way and
@@ -806,12 +801,6 @@ function seedRepeaterDefault(value: unknown, children: FormElement[]): unknown {
  * (`element.value`). FormKit no longer receives `value` in the schema (it would clobber
  * the v-model on registration), so defaults must be merged into the form data instead.
  * Existing values — including falsy ones like `false` or `""` — are preserved.
- *
- * NOTE: This helper is load-bearing for edit/clone/template flows but has no direct
- * unit tests yet — Vitest is not configured for packages/web (see packages/web/CLAUDE.md).
- * The Python-side `Form.to_formkit_form()` tests in packages/core lock in what
- * `element.value` looks like; behaviour here is exercised end-to-end on agent and
- * process edit forms.
  */
 export function seedFormDefaults(
   data: Record<string, unknown>,

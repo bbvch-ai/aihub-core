@@ -138,7 +138,7 @@ class TestOpenWebuiModPublication:
     def test_frontend_output_cannot_smuggle_python_or_change_source_assets(self, path: str, content: bytes) -> None:
         source = self.source()
         publication = self.publication(source)
-        publication.files[path if path.startswith("bootstrap/") else f"frontend/{path}"] = content
+        publication.files[f"frontend/{path}"] = content
         with pytest.raises(ValueError, match="asset must match|module must be UTF-8"):
             publication.validate_for_host(source, self.HOST, {self.TARGET})
 
@@ -214,6 +214,6 @@ class TestOpenWebuiModPublication:
     def test_bootstrap_asset_prefix_cannot_expose_backend_or_unbound_assets(self, path: str, content: bytes) -> None:
         source = self.source()
         publication = self.publication(source)
-        publication.files[path if path.startswith("bootstrap/") else f"frontend/{path}"] = content
+        publication.files[path] = content
         with pytest.raises(ValueError, match="asset must match"):
             publication.validate_for_host(source, self.HOST, {self.TARGET})

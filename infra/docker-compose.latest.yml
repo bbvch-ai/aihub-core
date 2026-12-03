@@ -2224,11 +2224,14 @@ services:
       - traefik.http.routers.openwebui-static.priority=2000
       - traefik.http.routers.openwebui-static.entrypoints=websecure
       - traefik.http.routers.openwebui-static.middlewares=openwebui-static-middleware
+      # Control is internal-only, including the stripped alias and encoded slashes decoded by ASGI.
       - traefik.http.routers.openwebui-path.rule=Host(`openwebui.${DOMAIN}`) && PathPrefix(`/openwebui`)
+        && !PathRegexp(`(?i)^/(openwebui(/|%2f))?_aihub(/|%2f)mods(/|%2f)control`)
       - traefik.http.routers.openwebui-path.priority=3000
       - traefik.http.routers.openwebui-path.entrypoints=websecure
       - traefik.http.routers.openwebui-path.middlewares=openwebui-strip-middleware
-      - traefik.http.routers.openwebui-default.rule=Host(`openwebui.${DOMAIN}`)
+      - traefik.http.routers.openwebui-default.rule=Host(`openwebui.${DOMAIN}`) &&
+        !PathRegexp(`(?i)^/(openwebui(/|%2f))?_aihub(/|%2f)mods(/|%2f)control`)
       - traefik.http.routers.openwebui-default.priority=500
       - traefik.http.routers.openwebui-default.entrypoints=websecure
       - traefik.http.routers.openwebui-default.middlewares=openwebui-default-middleware
@@ -2291,10 +2294,10 @@ services:
     networks:
       - data
 
-  # License: PostgreSQL License — third-party (see LICENSE_REPORT.md)
+  # License: Open WebUI License (modified BSD-3-Clause) — third-party (see LICENSE_REPORT.md)
   openwebui-mods-init:
     image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-2
-    restart: on-failure
+    restart: 'no'
     depends_on:
       open-webui:
         condition: service_healthy

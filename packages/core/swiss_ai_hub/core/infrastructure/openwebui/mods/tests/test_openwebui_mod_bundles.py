@@ -1,9 +1,11 @@
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from swiss_ai_hub.core.infrastructure.openwebui.mods.openwebui_mod_bundles import OpenWebuiModBundles
+from swiss_ai_hub.core.infrastructure.openwebui.mods.openwebui_mod_package import OpenWebuiModPackage
 
 pytestmark = pytest.mark.unit
 
@@ -40,6 +42,19 @@ class TestOpenWebuiModBundles:
         self.write_mod(OpenWebuiModBundles.directory() / "duplicate", "builtin-default")
         with pytest.raises(ValueError, match="Duplicate bundled mod ID: builtin-default"):
             OpenWebuiModBundles.packages()
+
+    def test_cached_parsing_returns_independent_packages(self, bundled_packages: None) -> None:
+        OpenWebuiModBundles._package.cache_clear()
+        with patch.object(OpenWebuiModPackage, "from_zip", wraps=OpenWebuiModPackage.from_zip) as parse:
+            first = OpenWebuiModBundles.packages()
+            first["builtin-default"].manifest.default_settings["text"]["en"] = "Changed"
+            first["builtin-default"].manifest.id = "changed"
+            first["builtin-default"].files["frontend.js"] = b"changed"
+            second = OpenWebuiModBundles.packages()
+        assert parse.call_count == 2
+        assert second["builtin-default"].manifest.id == "builtin-default"
+        assert second["builtin-default"].manifest.default_settings["text"]["en"] == "Default fixture text"
+        assert second["builtin-default"].files["frontend.js"] == b"export function activate() {}"
 
     @pytest.mark.parametrize("name", ["../default-example", "/default-example", "not-installed"])
     def test_source_requires_a_discovered_directory(self, bundled_packages: None, name: str) -> None:

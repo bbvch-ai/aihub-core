@@ -10,7 +10,12 @@ settings, and the [author guide](../../docs/docs/3_sdk/6_feature_overview/1_open
 Use the matching Open WebUI host, main API, SysAdmin API and frontends from the release. Compose starts the
 `openwebui-mods-init` job after its dependencies. It reuses compatible bundled publications, compiles missing ones
 through the SysAdmin installation API, and reconciles installed packages selected globally. Check that the job
-finishes successfully before opening chat to users; it can be rerun after a failure. Runtime requests do not compile
+finishes successfully before opening chat to users; it can be rerun after a failure. The initializer retries network
+errors, HTTP 429 and HTTP 5xx up to fourteen times per operation, with backoff from one to thirty seconds
+(five minutes of total backoff, in addition to request time). Other HTTP
+errors and host-version mismatches stop immediately. Exhausted retries also exit unsuccessfully; Compose leaves the
+failed job stopped for diagnosis instead of restarting it indefinitely. Repair the cause and rerun initialization.
+Runtime requests do not compile
 missing publications. Native Function registration remains in `openwebui-init` so API startup does not depend on mod
 publication.
 
@@ -20,8 +25,13 @@ Compose configs require Compose 2.23.1 or newer. Change files under `infra/deplo
 `make generate-compose`; generated files under `infra/configs/` are not source files.
 
 The native host verifies its Open WebUI user and forwards the signed identity to AI Hub for tenant authorization.
-The iframe bridge validates the parent origin and window; frontend mods load only in the AI Hub embed. The existing
-SCIM credential protects compilation/global control, and service credentials stay on the backend. Tenant settings are
+The iframe bridge validates the parent origin and window; frontend mods load only in the AI Hub embed.
+`OPENWEBUI_SCIM_TOKEN` authenticates both provisioning and internal mod administration, including compilation,
+global activation and restart. These operations share the trusted platform-service boundary; the credential does
+not distinguish a provisioning-only caller from a mod administrator.
+Traefik excludes `/_aihub/mods/control` and its `/openwebui` alias, including encoded slash forms, from public routing.
+Custom ingress must keep those paths private; SysAdmin calls the internal Open WebUI service address.
+Service credentials stay on the backend. Tenant settings are
 browser-visible and must not contain secrets.
 
 ## Deployment defaults

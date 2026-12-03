@@ -1,0 +1,86 @@
+---
+name: Open WebUI Mods
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/test-openwebui-mods.yml
+      - infra/deployment/docker/open-webui/**
+      - infra/deployment/templates/openwebui_functions/aihub_mods.py
+      - packages/core/swiss_ai_hub/core/infrastructure/openwebui/mods/**
+      - e2e/openwebui-mods/**
+      - e2e/package.json
+      - e2e/pnpm-lock.yaml
+      - e2e/pnpm-workspace.yaml
+  workflow_dispatch:
+concurrency:
+  group: openwebui-mods-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  host-and-browser:
+    name: Open WebUI host and browser tests
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.pull_request.draft }}
+    timeout-minutes: 45
+    env:
+      OPENWEBUI_MODS_TEST_IMAGE: aihub-openwebui-mods:test
+      OPENWEBUI_MODS_URL: http://127.0.0.1:18081
+      OPENWEBUI_MODS_CONTROL_TOKEN: disposable-control-token
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3.12.0
+      - name: Build image and run host tests
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6.19.2
+        with:
+          context: infra/deployment/docker/open-webui
+          platforms: linux/amd64
+          tags: ${{ env.OPENWEBUI_MODS_TEST_IMAGE }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=openwebui-mods
+          cache-to: type=gha,mode=max,scope=openwebui-mods
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413  # v6.1.0
+        with:
+          package_json_file: e2e/package.json
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+      - name: Install browser test dependencies
+        run: |
+          pnpm -C e2e install --frozen-lockfile
+          pnpm -C e2e exec playwright install --with-deps chromium
+      - name: Start disposable Open WebUI fixture
+        id: fixture
+        run: docker compose -f e2e/openwebui-mods/customizations/compose.yml up -d
+          --wait --wait-timeout 300
+      - name: Test component boundaries
+        run: pnpm -C e2e exec playwright test --config openwebui-mods/playwright.config.ts
+          --trace retain-on-failure
+      - name: Test bundled customizations
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
+        run: pnpm -C e2e exec playwright test --config openwebui-mods/customizations/playwright.config.ts
+          --trace retain-on-failure
+      - name: Collect fixture logs
+        if: always()
+        run: |
+          mkdir -p e2e/test-results
+          docker compose -f e2e/openwebui-mods/customizations/compose.yml logs --no-color > e2e/test-results/openwebui.log
+      - name: Stop disposable fixture
+        if: always()
+        run: docker compose -f e2e/openwebui-mods/customizations/compose.yml down
+          --volumes --remove-orphans
+      - name: Upload browser test results
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: openwebui-mods-test-results
+          path: e2e/test-results

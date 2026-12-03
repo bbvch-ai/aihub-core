@@ -4,6 +4,10 @@ Use a locally built AI Hub Open WebUI image. This fixture retains native authent
 host. It compiles the actual bundled packages; only the AI Hub service transport and model/audio responses are fixtures.
 It creates a disposable native user and chat data. No production identity provider, model or tenant service is used.
 
+The `Open WebUI Mods` PR workflow builds the derived image once, including its host and native backend tests, then
+runs both the component-boundary and bundled-customization browser suites against this fixture. It retains logs and
+browser traces on failure and removes the fixture after the run. The image is not published by this workflow.
+
 ```sh
 export OPENWEBUI_MODS_TEST_IMAGE='your-local-derived-image:tag'
 docker compose -f e2e/openwebui-mods/customizations/compose.yml up -d --wait

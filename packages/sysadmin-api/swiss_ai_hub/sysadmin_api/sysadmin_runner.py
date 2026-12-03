@@ -21,29 +21,10 @@ logger = logging.getLogger(__name__)
 
 
 class SysadminApiRunner:
-    """Standalone runner for the sysadmin plane.
+    """Standalone SysAdmin app, independent of the main API's MCP, discovery, and vector-service lifespan.
 
-    Deliberately does NOT inherit ``swiss_ai_hub.api.ApiRunner``. The main API's
-    runner builds an MCP server and wires a lifespan that connects Milvus, S3,
-    WebSocket plumbing, discovery services and provisioners; inheriting it forced a fragile
-    "lite vs full lifespan" override.
-
-    This runner builds a plain FastAPI app mounted under ``/api/v1`` with a
-    deliberately medium-sized lifespan: **MongoDB + NATS + Redis + S3**. That set is
-    enough to mount any ``packages/api`` controller that doesn't depend on
-    Milvus / WebSocket / discovery (currently: ``UserController``,
-    ``RoleController``, ``MyAccountController.get_my_identity``,
-    ``MyTenantController.get_my_tenants``, ``AuthProviderController``, ``OpenWebuiModController``).
-    S3 stores uploaded mod archives.
-    NATS isn't actively used by the mounted
-    controllers' code paths today — it's wired because ``use_nats`` is a
-    declared dependency on a handful of endpoints (e.g. ``UserController.get_user``)
-    and FastAPI resolves dependencies eagerly. ``I18nMiddleware`` is wired so
-    ``use_locale`` resolves cleanly for the same reason.
-
-    Adding more infra (Milvus, WebSocket, discovery) here is fine
-    when a future mounted controller needs it — match the source pattern in
-    ``packages/api/.../lifetime_manager.py`` and extend the closure below.
+    MongoDB, NATS, and Redis satisfy the mounted controllers' dependencies, including
+    eagerly resolved ``use_nats`` dependencies, while S3 stores uploaded mod archives.
     """
 
     def __init__(

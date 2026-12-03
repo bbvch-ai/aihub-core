@@ -1,6 +1,8 @@
+import json
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, field_validator
+from pydantic_settings import NoDecode
 
 from swiss_ai_hub.core.settings.environment_settings import EnvironmentSettings
 
@@ -10,8 +12,14 @@ class OpenWebuiModSettings(EnvironmentSettings):
 
     DEFAULTS: Annotated[
         list[str],
+        NoDecode,  # Let EnvironmentSettings remove dotenv quotes before JSON decoding.
         Field(
             max_length=64,
             description="JSON array of bundled mod IDs enabled until a tenant saves its own configuration.",
         ),
-    ] = Field(default_factory=list)
+    ] = []
+
+    @field_validator("DEFAULTS", mode="before")
+    @classmethod
+    def _parse_defaults(cls, value: object) -> object:
+        return json.loads(value) if isinstance(value, str) else value
