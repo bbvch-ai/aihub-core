@@ -128,7 +128,7 @@ export type AccessMatrixLevel =
 /**
  * AccessMatrixResourceType
  *
- * The row groups of the access matrix, declared in the order the page shows them.
+ * The kinds of resource an access-matrix row stands for.
  */
 export const AccessMatrixResourceType = {
   SERVICE: "service",
@@ -141,7 +141,7 @@ export const AccessMatrixResourceType = {
 /**
  * AccessMatrixResourceType
  *
- * The row groups of the access matrix, declared in the order the page shows them.
+ * The kinds of resource an access-matrix row stands for.
  */
 export type AccessMatrixResourceType =
   (typeof AccessMatrixResourceType)[keyof typeof AccessMatrixResourceType];
@@ -161,7 +161,7 @@ export type AccessMatrixResponse = {
   /**
    * Rows
    *
-   * In type order; each parent directly followed by its children, sorted by label.
+   * Service sections in label order; each row is followed by its whole subtree, siblings sorted by label.
    */
   rows: Array<AccessMatrixRow>;
   /**
@@ -186,7 +186,7 @@ export type AccessMatrixRow = {
    */
   key: string;
   /**
-   * The group the row belongs to.
+   * The kind of resource; the page groups by section (the top-level service row), not by type.
    */
   type: AccessMatrixResourceType;
   /**
@@ -208,6 +208,24 @@ export type AccessMatrixRow = {
    */
   icon?: string | null;
   /**
+   * Description
+   *
+   * The capability catalogue's description of the row: set for a service's resource-wide capabilities and for a model that does more than answer chats.
+   */
+  description?: string | null;
+  /**
+   * User Capability
+   *
+   * What user access grants on this row, in the capability catalogue's words; null if none.
+   */
+  user_capability?: string | null;
+  /**
+   * Admin Capability
+   *
+   * What admin access grants on this row, in the capability catalogue's words; null if none.
+   */
+  admin_capability?: string | null;
+  /**
    * Parent Key
    *
    * Key of the parent row; null for top-level rows.
@@ -216,7 +234,7 @@ export type AccessMatrixRow = {
   /**
    * Depth
    *
-   * 0 for top-level rows, 1 for their children.
+   * 0 for a service section, 1 for its capabilities and resource classes/databases/model capabilities, 2 for instances/namespaces/models.
    */
   depth?: number;
   /**

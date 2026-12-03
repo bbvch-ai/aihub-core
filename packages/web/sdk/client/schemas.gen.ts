@@ -128,8 +128,7 @@ export const AccessMatrixResourceTypeSchema = {
   type: "string",
   enum: ["service", "agent", "process", "knowledge", "model"],
   title: "AccessMatrixResourceType",
-  description:
-    "The row groups of the access matrix, declared in the order the page shows them.",
+  description: "The kinds of resource an access-matrix row stands for.",
 } as const;
 
 export const AccessMatrixResponseSchema = {
@@ -149,7 +148,7 @@ export const AccessMatrixResponseSchema = {
       type: "array",
       title: "Rows",
       description:
-        "In type order; each parent directly followed by its children, sorted by label.",
+        "Service sections in label order; each row is followed by its whole subtree, siblings sorted by label.",
     },
     unavailable_types: {
       items: {
@@ -179,7 +178,8 @@ export const AccessMatrixRowSchema = {
     },
     type: {
       $ref: "#/components/schemas/AccessMatrixResourceType",
-      description: "The group the row belongs to.",
+      description:
+        "The kind of resource; the page groups by section (the top-level service row), not by type.",
     },
     label: {
       type: "string",
@@ -204,6 +204,45 @@ export const AccessMatrixRowSchema = {
       title: "Icon",
       description: "Iconify icon, if the resource has one.",
     },
+    description: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Description",
+      description:
+        "The capability catalogue's description of the row: set for a service's resource-wide capabilities and for a model that does more than answer chats.",
+    },
+    user_capability: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "User Capability",
+      description:
+        "What user access grants on this row, in the capability catalogue's words; null if none.",
+    },
+    admin_capability: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Admin Capability",
+      description:
+        "What admin access grants on this row, in the capability catalogue's words; null if none.",
+    },
     parent_key: {
       anyOf: [
         {
@@ -219,7 +258,8 @@ export const AccessMatrixRowSchema = {
     depth: {
       type: "integer",
       title: "Depth",
-      description: "0 for top-level rows, 1 for their children.",
+      description:
+        "0 for a service section, 1 for its capabilities and resource classes/databases/model capabilities, 2 for instances/namespaces/models.",
       default: 0,
     },
     rule: {
