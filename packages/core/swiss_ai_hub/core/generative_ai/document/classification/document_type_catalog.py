@@ -1,4 +1,5 @@
-from typing import Any, ClassVar
+import re
+from typing import Annotated, Any, ClassVar
 
 from swiss_ai_hub.core.generative_ai.document.classification.attribute_value_type import AttributeValueType
 from swiss_ai_hub.core.generative_ai.document.classification.document_attribute import DocumentAttribute
@@ -17,6 +18,7 @@ from swiss_ai_hub.core.persistence.rag.vectors.node_metadata import (
 
 _A = DocumentAttribute
 _V = AttributeValueType
+_WORD = re.compile(r"\w+")
 
 
 class DocumentTypeCatalog:
@@ -851,6 +853,16 @@ class DocumentTypeCatalog:
     @classmethod
     def type_definition(cls, document_type: DocumentType) -> DocumentTypeDefinition:
         return next(definition for definition in cls.TYPES if definition.type == document_type)
+
+    @classmethod
+    def named_in(cls, document_type: DocumentType, text: Annotated[str, "What the user wrote"]) -> bool:
+        """Whether the text names the type: by its name, the last word of it ("statement"), or one of its cue words,
+        each at the start of a word, so plurals and the four languages count ("invoices", "Rechnungen")."""
+        words = " " + " ".join(_WORD.findall(text.casefold()))
+        name = document_type.value.replace("_", " ")
+        terms = [name, name.rsplit(" ", 1)[-1], *cls.type_definition(document_type).cue_words]
+        normalized = (" ".join(_WORD.findall(term.casefold())) for term in terms)
+        return any(re.search(rf"(?<!\w){re.escape(term)}", words) for term in normalized if term)
 
     @classmethod
     def attribute_definition(cls, attribute: DocumentAttribute) -> DocumentAttributeDefinition:

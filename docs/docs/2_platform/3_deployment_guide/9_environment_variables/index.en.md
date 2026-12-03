@@ -123,6 +123,8 @@ These variables are referenced as `${VAR}` (without a `${VAR:-default}` fallback
 | `LANGFUSE_SECRET_KEY` | `LangfuseSettings.SECRET_KEY` | `api`, `env-guard`, `langfuse-web`, `otel-collector` | Langfuse secret API key |
 | `LITELLM_CONFIG_VARIANT` |  | `litellm` |  |
 | `LITELLM_MASTER_KEY` | `litellm-config.yml` | `api`, `default_rag_pipeline`, `document_ingestion_pipeline`, `email_classification_agent`, `env-guard`, `expert_asking_agent`, `expert_rag_agent`, `few_shot_agent`, `imap_agent`, `knowledge_extraction_agent`, `litellm`, `llm_wrapping_agent`, `mcp_react_agent`, `memory_writer_agent`, `mineru-api`, `namespace_selection_agent`, `rag_agent`, `release_notes_agent`, `retrieval_agent`, `shared_rag_pipeline`, `universal_agent`, `web_fetch_agent` |  |
+| `LITELLM_SPEND_LOG_RETENTION_DAYS` |  | `litellm` |  |
+| `LITELLM_STORE_PROMPTS_IN_SPEND_LOGS` | `litellm-config.yml` | `litellm` |  |
 | `LITELLM_UI_PASSWORD` |  | `env-guard`, `litellm` |  |
 | `LITELLM_UI_USERNAME` |  | `litellm` |  |
 | `LOCAL_LLM_TOKEN` | `litellm-config.yml` | `env-guard`, `litellm`, `vllm`, `vllm-bge-m3`, `vllm-bge-reranker` |  |
