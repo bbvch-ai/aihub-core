@@ -453,6 +453,7 @@ export {
   type DocumentBlock,
   type DocumentDeletionResult,
   type DocumentDto,
+  DocumentIngestionState,
   type DocumentMetadataFilter,
   type DocumentParsingMetadata,
   type DocumentParsingResponse,
