@@ -80,44 +80,50 @@ tenant_admin:
     access_matrix: Matrice d'accès
   access_matrix:
     title: Matrice d'accès
-    description: "Chaque ressource de cette instance face à chaque tenant actif. Chaque\
+    description: "Chaque ressource de cette instance face à chaque tenant actif, regroupée\
+      \ par service comme la vue d'un tenant de ce que ses règles accordent. Chaque\
       \ cellule montre ce que les règles d'accès du tenant accordent, limité par les\
-      \ services que le tenant peut utiliser. Lecture seule : modifiez les accès dans\
-      \ les paramètres du tenant."
+      \ services que le tenant peut utiliser. Survolez une cellule pour les détails.\
+      \ Lecture seule : modifiez les accès dans les paramètres du tenant."
+    columns:
+      resource: Ressource
     legend:
       none: Aucun accès
       user: Accès utilisateur
       admin: Accès administrateur
-      limited: Les règles accordent davantage, mais un service que le tenant ne peut
-        pas utiliser le limite.
+      blocked: 'Bloqué : les règles accordent davantage (en pointillé), mais un service
+        en amont est fermé pour le tenant'
     levels:
       none: Aucun
       user: Utilisateur
       admin: Admin
-    types:
-      service: Services
-      agent: Assistants IA
-      process: Processus
-      knowledge: Connaissances
-      model: Modèles
     filters:
-      types: Tous les types
-      name_placeholder: Filtrer par nom
+      name_placeholder: Filtrer par nom ou règle
+      sections: Tous les services
       tenants: Tenants
+      expand_all: Tout déplier
+      collapse_all: Tout replier
     open_tenant: Ouvrir le tenant
     cell:
-      limited_by_service: 'Les règles accordent {granted}, mais le tenant ne peut
-        pas utiliser : {services}'
+      grants: 'Accorde : {capabilities}'
+      service_gate: 'Accès au service : {capabilities}'
+      section_closed: Les lignes en dessous peuvent rester utilisables via un autre
+        service.
+      blocked: 'Les règles accordent {granted}, mais le tenant ne peut pas utiliser
+        : {services}'
+      aggregate: '{granted} sur {total} accordés'
     row:
-      rule: 'Vérifie : {rule}'
+      toggle: Afficher ou masquer le contenu de {name}
+      visibility_rule: Accès utilisateur aussi partout où une règle correspond à {rule}
       unaddressable_label: Aucune règle possible
       unaddressable_tooltip: Ce nom ne peut pas être écrit dans une règle d'accès,
         aucun tenant ne peut donc y avoir accès.
       no_class_rule: L'accès est accordé par processus, pas par type de processus.
-        La création de processus se trouve sous Services.
+        La création de processus est la ligne « Créer des instances » de cette section.
       database_rule: Cette ligne vérifie la règle de toute la base de données. Un
         tenant qui n'a que certains de ses dossiers n'affiche aucun accès ici ; voir
         les lignes des dossiers.
+    no_matching_rows: Aucune ligne ne correspond aux filtres.
     unavailable:
       model: La passerelle de modèles n'a pas pu être atteinte, les modèles manquent
         donc dans la matrice.

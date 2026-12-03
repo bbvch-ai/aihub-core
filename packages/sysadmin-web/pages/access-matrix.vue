@@ -9,23 +9,6 @@
         <p class="text-sm text-surface-600 dark:text-surface-400">
           {{ t('tenant_admin.access_matrix.description') }}
         </p>
-        <div class="flex flex-wrap items-center gap-3 text-sm">
-          <span
-            v-for="level in LEVELS"
-            :key="level"
-            class="flex items-center gap-1.5 text-surface-600 dark:text-surface-400"
-          >
-            <AccessMatrixLevelTag
-              :cell="{ level, rule_level: level }"
-              :gate-labels="{}"
-            />
-            {{ t(`tenant_admin.access_matrix.legend.${level}`) }}
-          </span>
-          <span class="flex items-center gap-1.5 text-surface-600 dark:text-surface-400">
-            <i class="pi pi-lock text-xs" />
-            {{ t('tenant_admin.access_matrix.legend.limited') }}
-          </span>
-        </div>
 
         <Message
           v-if="accessMatrixError"
@@ -51,21 +34,37 @@
           >
             {{ t('tenant_admin.access_matrix.no_tenants') }}
           </Message>
-          <div class="flex flex-wrap gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <IconField>
+              <InputIcon class="pi pi-search" />
+              <InputText
+                v-model="nameFilter"
+                :placeholder="t('tenant_admin.access_matrix.filters.name_placeholder')"
+                :aria-label="t('tenant_admin.access_matrix.filters.name_placeholder')"
+                class="min-w-64"
+              />
+            </IconField>
             <MultiSelect
-              v-model="selectedTypes"
-              :options="typeOptions"
+              v-model="selectedSections"
+              :options="sectionOptions"
               option-label="label"
               option-value="value"
               display="chip"
-              :placeholder="t('tenant_admin.access_matrix.filters.types')"
+              filter
+              :placeholder="t('tenant_admin.access_matrix.filters.sections')"
               class="min-w-64"
-            />
-            <InputText
-              v-model="nameFilter"
-              :placeholder="t('tenant_admin.access_matrix.filters.name_placeholder')"
-              class="min-w-64"
-            />
+            >
+              <template #option="{ option }">
+                <div class="flex items-center gap-2">
+                  <Icon
+                    v-if="option.icon"
+                    :name="option.icon"
+                    class="text-surface-500 dark:text-surface-400"
+                  />
+                  {{ option.label }}
+                </div>
+              </template>
+            </MultiSelect>
             <MultiSelect
               v-model="selectedTenantIds"
               :options="accessMatrix.tenants"
@@ -73,14 +72,44 @@
               option-value="id"
               display="chip"
               filter
+              :max-selected-labels="3"
               :placeholder="t('tenant_admin.access_matrix.filters.tenants')"
               class="min-w-64"
             />
+            <div class="ml-auto flex items-center gap-1">
+              <Button
+                text
+                size="small"
+                severity="secondary"
+                icon="pi pi-angle-double-down"
+                :label="t('tenant_admin.access_matrix.filters.expand_all')"
+                @click="expandAll"
+              />
+              <Button
+                text
+                size="small"
+                severity="secondary"
+                icon="pi pi-angle-double-up"
+                :label="t('tenant_admin.access_matrix.filters.collapse_all')"
+                @click="collapseAll"
+              />
+            </div>
           </div>
+          <AccessMatrixLegend />
+          <Message
+            v-if="!visibleCount"
+            severity="secondary"
+            :closable="false"
+          >
+            {{ t('tenant_admin.access_matrix.no_matching_rows') }}
+          </Message>
           <AccessMatrixTable
-            :rows="visibleRows"
+            v-else
+            v-model:expanded-keys="expandedKeys"
+            :nodes="nodes"
             :tenants="visibleTenants"
             :gate-labels="gateLabels"
+            :aggregates="aggregates"
           />
         </template>
       </div>
@@ -89,11 +118,9 @@
 </template>
 
 <script setup lang="ts">
-import type { AccessMatrixLevel, AccessMatrixResourceType, AccessMatrixRow } from '~/sdk/client'
+import type { AccessMatrixRow } from '~/sdk/client'
 
 definePageMeta({ layout: 'sysadmin' })
-
-const LEVELS: AccessMatrixLevel[] = ['none', 'user', 'admin']
 
 const { t } = useI18n()
 
@@ -101,15 +128,13 @@ const { accessMatrix, accessMatrixIsLoading, accessMatrixError } = useTenantAcce
 
 const rows = computed<AccessMatrixRow[]>(() => accessMatrix.value?.rows ?? [])
 
-const selectedTypes = ref<AccessMatrixResourceType[]>([])
 const nameFilter = ref('')
+const selectedSections = ref<string[]>([])
 // Deselected rather than selected tenants are stored, so a tenant created later is shown by default.
 const deselectedTenantIds = ref<string[]>([])
 
-const typeOptions = computed(() => [...new Set(rows.value.map(row => row.type))].map(type => ({
-  value: type,
-  label: t(`tenant_admin.access_matrix.types.${type}`),
-})))
+const { nodes, sectionOptions, expandedKeys, expandAll, collapseAll, aggregates, visibleCount }
+  = useAccessMatrixTree(rows, nameFilter, selectedSections)
 
 const selectedTenantIds = computed<string[]>({
   get: () => (accessMatrix.value?.tenants ?? [])
@@ -124,38 +149,6 @@ const selectedTenantIds = computed<string[]>({
 
 const visibleTenants = computed(() => (accessMatrix.value?.tenants ?? [])
   .filter(tenant => !deselectedTenantIds.value.includes(tenant.id)))
-
-const rowsByKey = computed(() => new Map(rows.value.map(row => [row.key, row])))
-
-const childrenByParent = computed(() => {
-  const children = new Map<string, AccessMatrixRow[]>()
-  for (const row of rows.value) {
-    if (row.parent_key) children.set(row.parent_key, [...(children.get(row.parent_key) ?? []), row])
-  }
-  return children
-})
-
-const matchesName = (row: AccessMatrixRow, needle: string) =>
-  row.label.toLowerCase().includes(needle) || row.technical_name.toLowerCase().includes(needle)
-
-// A row stays when it, its parent or one of its children matches, so a namespace hit keeps its database in view.
-const nameMatchedKeys = computed<Set<string> | null>(() => {
-  const needle = nameFilter.value.trim().toLowerCase()
-  if (!needle) return null
-  const keys = new Set<string>()
-  for (const row of rows.value) {
-    if (!matchesName(row, needle)) continue
-    keys.add(row.key)
-    const parent = row.parent_key ? rowsByKey.value.get(row.parent_key) : undefined
-    if (parent) keys.add(parent.key)
-    for (const child of childrenByParent.value.get(row.key) ?? []) keys.add(child.key)
-  }
-  return keys
-})
-
-const visibleRows = computed(() => rows.value.filter(row =>
-  (!selectedTypes.value.length || selectedTypes.value.includes(row.type))
-  && (nameMatchedKeys.value === null || nameMatchedKeys.value.has(row.key))))
 
 const gateLabels = computed<Record<string, string>>(() => Object.fromEntries(rows.value
   .filter(row => row.type === 'service' && row.parent_key == null)

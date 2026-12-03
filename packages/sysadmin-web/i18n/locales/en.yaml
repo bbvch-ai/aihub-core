@@ -77,41 +77,46 @@ tenant_admin:
     access_matrix: Access matrix
   access_matrix:
     title: Access matrix
-    description: "Every resource of this instance against every active tenant. Each\
-      \ cell shows what the tenant's access rules grant, limited by the services the\
-      \ tenant may use. Read-only: change access in the tenant's settings."
+    description: "Every resource of this instance against every active tenant, grouped\
+      \ by service like a tenant's view of what its rules grant. Each cell shows what\
+      \ the tenant's access rules grant, limited by the services the tenant may use.\
+      \ Hover a cell for the details. Read-only: change access in the tenant's settings."
+    columns:
+      resource: Resource
     legend:
       none: No access
       user: User access
       admin: Admin access
-      limited: The rules grant more, but a service the tenant may not use limits it.
+      blocked: 'Blocked: the rules grant more (dashed), but a service in front of
+        it is closed for the tenant'
     levels:
       none: None
       user: User
       admin: Admin
-    types:
-      service: Services
-      agent: AI assistants
-      process: Processes
-      knowledge: Knowledge
-      model: Models
     filters:
-      types: All types
-      name_placeholder: Filter by name
+      name_placeholder: Filter by name or rule
+      sections: All services
       tenants: Tenants
+      expand_all: Expand all
+      collapse_all: Collapse all
     open_tenant: Open tenant
     cell:
-      limited_by_service: 'The rules grant {granted}, but the tenant may not use:
-        {services}'
+      grants: 'Grants: {capabilities}'
+      service_gate: 'Service gate: {capabilities}'
+      section_closed: Rows below may still be usable through another service.
+      blocked: 'The rules grant {granted}, but the tenant cannot use: {services}'
+      aggregate: '{granted} of {total} granted'
     row:
-      rule: 'Checks: {rule}'
+      toggle: Show or hide what {name} contains
+      visibility_rule: Also user access wherever a rule matches {rule}
       unaddressable_label: No rule possible
       unaddressable_tooltip: This name cannot be written in an access rule, so no
         tenant can be granted access to it.
       no_class_rule: Access is granted per process, not per process type. Creating
-        processes is under Services.
+        processes is this section's "Create instances" row.
       database_rule: This row checks the rule for the whole database. A tenant holding
         only some of its folders shows none here; see the folder rows.
+    no_matching_rows: No rows match the filters.
     unavailable:
       model: The model gateway could not be reached, so models are missing from the
         matrix.

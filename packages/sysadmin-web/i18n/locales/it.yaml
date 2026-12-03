@@ -80,44 +80,49 @@ tenant_admin:
     access_matrix: Matrice degli accessi
   access_matrix:
     title: Matrice degli accessi
-    description: 'Ogni risorsa di questa istanza rispetto a ogni tenant attivo. Ogni
-      cella mostra cosa concedono le regole di accesso del tenant, limitato dai servizi
-      che il tenant può usare. Sola lettura: modifica gli accessi nelle impostazioni
-      del tenant.'
+    description: 'Ogni risorsa di questa istanza rispetto a ogni tenant attivo, raggruppata
+      per servizio come la vista di un tenant di ciò che le sue regole concedono.
+      Ogni cella mostra cosa concedono le regole di accesso del tenant, limitato dai
+      servizi che il tenant può usare. Passa sopra una cella per i dettagli. Sola
+      lettura: modifica gli accessi nelle impostazioni del tenant.'
+    columns:
+      resource: Risorsa
     legend:
       none: Nessun accesso
       user: Accesso utente
       admin: Accesso amministratore
-      limited: Le regole concedono di più, ma un servizio che il tenant non può usare
-        lo limita.
+      blocked: 'Bloccato: le regole concedono di più (tratteggiato), ma un servizio
+        a monte è chiuso per il tenant'
     levels:
       none: Nessuno
       user: Utente
       admin: Admin
-    types:
-      service: Servizi
-      agent: Assistenti IA
-      process: Processi
-      knowledge: Conoscenza
-      model: Modelli
     filters:
-      types: Tutti i tipi
-      name_placeholder: Filtra per nome
+      name_placeholder: Filtra per nome o regola
+      sections: Tutti i servizi
       tenants: Tenant
+      expand_all: Espandi tutto
+      collapse_all: Comprimi tutto
     open_tenant: Apri tenant
     cell:
-      limited_by_service: 'Le regole concedono {granted}, ma il tenant non può usare:
-        {services}'
+      grants: 'Concede: {capabilities}'
+      service_gate: 'Accesso al servizio: {capabilities}'
+      section_closed: Le righe sottostanti possono restare utilizzabili tramite un
+        altro servizio.
+      blocked: 'Le regole concedono {granted}, ma il tenant non può usare: {services}'
+      aggregate: '{granted} di {total} concessi'
     row:
-      rule: 'Verifica: {rule}'
+      toggle: Mostra o nascondi il contenuto di {name}
+      visibility_rule: Accesso utente anche ovunque una regola corrisponda a {rule}
       unaddressable_label: Nessuna regola possibile
       unaddressable_tooltip: Questo nome non può essere scritto in una regola di accesso,
         quindi a nessun tenant può esserne concesso l'accesso.
       no_class_rule: L'accesso è concesso per processo, non per tipo di processo.
-        La creazione di processi si trova in Servizi.
+        La creazione di processi è la riga «Crea istanze» di questa sezione.
       database_rule: Questa riga verifica la regola per l'intero database. Un tenant
         che ha solo alcune delle sue cartelle non mostra alcun accesso qui; vedi le
         righe delle cartelle.
+    no_matching_rows: Nessuna riga corrisponde ai filtri.
     unavailable:
       model: Il gateway dei modelli non era raggiungibile, quindi i modelli mancano
         nella matrice.

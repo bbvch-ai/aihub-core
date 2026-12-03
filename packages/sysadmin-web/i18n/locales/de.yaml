@@ -81,43 +81,49 @@ tenant_admin:
     access_matrix: Zugriffsmatrix
   access_matrix:
     title: Zugriffsmatrix
-    description: 'Jede Ressource dieser Instanz gegenüber jedem aktiven Tenant. Jede
+    description: 'Jede Ressource dieser Instanz gegenüber jedem aktiven Tenant, nach
+      Dienst gruppiert wie die Ansicht eines Tenants, was seine Regeln gewähren. Jede
       Zelle zeigt, was die Zugriffsregeln des Tenants gewähren, begrenzt durch die
-      Dienste, die der Tenant nutzen darf. Nur lesend: Zugriffe ändern Sie in den
-      Einstellungen des Tenants.'
+      Dienste, die der Tenant nutzen darf. Fahren Sie für Details über eine Zelle.
+      Nur lesend: Zugriffe ändern Sie in den Einstellungen des Tenants.'
+    columns:
+      resource: Ressource
     legend:
       none: Kein Zugriff
       user: Benutzerzugriff
       admin: Adminzugriff
-      limited: Die Regeln gewähren mehr, aber ein Dienst, den der Tenant nicht nutzen
-        darf, begrenzt es.
+      blocked: 'Blockiert: Die Regeln gewähren mehr (gestrichelt), aber ein vorgelagerter
+        Dienst ist für den Tenant gesperrt'
     levels:
       none: Keiner
       user: Benutzer
       admin: Admin
-    types:
-      service: Dienste
-      agent: KI-Assistenten
-      process: Prozesse
-      knowledge: Wissen
-      model: Modelle
     filters:
-      types: Alle Typen
-      name_placeholder: Nach Name filtern
+      name_placeholder: Nach Name oder Regel filtern
+      sections: Alle Dienste
       tenants: Tenants
+      expand_all: Alle aufklappen
+      collapse_all: Alle zuklappen
     open_tenant: Tenant öffnen
     cell:
-      limited_by_service: 'Die Regeln gewähren {granted}, aber der Tenant darf nicht
-        nutzen: {services}'
+      grants: 'Gewährt: {capabilities}'
+      service_gate: 'Dienstfreigabe: {capabilities}'
+      section_closed: Zeilen darunter können über einen anderen Dienst trotzdem nutzbar
+        sein.
+      blocked: 'Die Regeln gewähren {granted}, aber der Tenant kann nicht nutzen:
+        {services}'
+      aggregate: '{granted} von {total} gewährt'
     row:
-      rule: 'Prüft: {rule}'
+      toggle: Inhalt von {name} ein- oder ausblenden
+      visibility_rule: Benutzerzugriff auch überall, wo eine Regel auf {rule} passt
       unaddressable_label: Keine Regel möglich
       unaddressable_tooltip: Dieser Name lässt sich in keiner Zugriffsregel schreiben,
         daher kann keinem Tenant Zugriff darauf gewährt werden.
       no_class_rule: Zugriff wird pro Prozess gewährt, nicht pro Prozesstyp. Das Erstellen
-        von Prozessen steht unter Dienste.
+        von Prozessen ist die Zeile «Instanzen erstellen» dieses Abschnitts.
       database_rule: Diese Zeile prüft die Regel für die ganze Datenbank. Ein Tenant,
         der nur einige ihrer Ordner hat, zeigt hier keinen Zugriff; siehe die Ordnerzeilen.
+    no_matching_rows: Keine Zeilen entsprechen den Filtern.
     unavailable:
       model: Das Modell-Gateway war nicht erreichbar, daher fehlen die Modelle in
         der Matrix.
