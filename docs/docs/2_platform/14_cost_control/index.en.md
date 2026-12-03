@@ -132,7 +132,7 @@ Checked against the providers' price lists on 2026-11-17. Prices per million tok
 | `embedding/bge-m3`                              | Phoeniqs   | 0.4309             | -      | Phoeniqs publishes no price list; unverified                        |
 | `reranker/bge`                                  | Phoeniqs   | 0.0077             | -      | Phoeniqs publishes no price list; unverified                        |
 | `transcription/whisper-large-v3`                | Phoeniqs   | 0.00245 per minute | -      | Phoeniqs publishes no price list; unverified                        |
-| `text-generation/MinerU2.5-2509-1.2B` (OCR)     | stoney     | unpriced           |        | stoney publishes no price; costs 0                                  |
+| `text-generation/MinerU2.5-2509-1.2B` (OCR)     | stoney     | 0.02               | 0.06   | measured from stoney's usage report on 2026-11-18                   |
 | `image-generation/flux`                         | not set    | unpriced           |        | no provider is configured by default; costs 0                       |
 | all models of the `*.gpu` variants              | own GPUs   | 0                  | 0      | priced 0 on purpose: the cost is the hardware, not the call         |
 

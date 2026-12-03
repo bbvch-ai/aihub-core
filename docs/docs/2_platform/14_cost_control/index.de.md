@@ -137,7 +137,7 @@ Am 2026-11-17 mit den Preislisten der Provider abgeglichen. Preise pro Million T
 | `embedding/bge-m3`                              | Phoeniqs         | 0.4309             | -       | Phoeniqs veröffentlicht keine Preisliste; nicht verifiziert                        |
 | `reranker/bge`                                  | Phoeniqs         | 0.0077             | -       | Phoeniqs veröffentlicht keine Preisliste; nicht verifiziert                        |
 | `transcription/whisper-large-v3`                | Phoeniqs         | 0.00245 pro Minute | -       | Phoeniqs veröffentlicht keine Preisliste; nicht verifiziert                        |
-| `text-generation/MinerU2.5-2509-1.2B` (OCR)     | stoney           | ohne Preis         |         | stoney veröffentlicht keinen Preis; kostet 0                                       |
+| `text-generation/MinerU2.5-2509-1.2B` (OCR)     | stoney           | 0.02               | 0.06    | Am 2026-11-18 aus dem Nutzungsbericht von stoney ermittelt                         |
 | `image-generation/flux`                         | nicht festgelegt | ohne Preis         |         | Standardmässig ist kein Provider konfiguriert; kostet 0                            |
 | Alle Modelle der `*.gpu`-Varianten              | Eigene GPUs      | 0                  | 0       | Bewusst mit 0 bepreist: Die Kosten liegen in der Hardware, nicht im Aufruf         |
 
