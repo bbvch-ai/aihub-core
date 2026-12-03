@@ -14,7 +14,8 @@
             severity="secondary"
             text
             rounded
-            class="size-11"
+            class="-m-2 size-11"
+            :aria-label="t('dashboard.remove_widget')"
             @click="handleRemove"
           >
             <template #icon>

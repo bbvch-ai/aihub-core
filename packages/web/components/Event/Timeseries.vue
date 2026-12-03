@@ -243,8 +243,10 @@ const chartOptions = computed<ApexOptions>(() => {
         },
       },
       y: {
-        formatter: (value: number, { seriesIndex }: { seriesIndex: number }) =>
-          `${value} (${formatShareOfTotal(value, seriesTotals[seriesIndex] ?? 0)})`,
+        // On stacked charts a series' share of its own total would read as a share of the bar next to the bar totals.
+        formatter: (value: number, { seriesIndex }: { seriesIndex: number }) => isSingleSeries
+          ? `${value} (${formatShareOfTotal(value, seriesTotals[seriesIndex] ?? 0)})`
+          : String(value),
         title: {
           formatter: (seriesName: string) => isSingleSeries ? '' : `${seriesName}:`,
         },
