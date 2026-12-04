@@ -351,11 +351,16 @@ class PersistedAgentEventEntity(Document):
     @classmethod
     @trace_fn
     def open_human_in_the_loop_requests_for_thread(cls, thread_id: str) -> list["PersistedAgentEventEntity"]:
-        """The thread's requests no response answers yet, oldest first. Matched by the request each response names,
-        never by counting: one unmatched count once sent a new message as the answer to an answered request."""
+        """The thread's requests neither a response nor a timeout settled yet, oldest first. Matched by the request
+        each response or timeout names, never by counting: one unmatched count once sent a new message as the answer
+        to an answered request. A timed-out request counts as settled, or the next chat message would be sent as its
+        answer and dropped by the run, whose timeout already won."""
         answered = {
             (response.event_data.get("request_event") or {}).get("event_id")
             for response in cls.human_in_the_loop_response_events_for_thread(thread_id)
+        } | {
+            timeout.event_data.get("request_event_id")
+            for timeout in cls.human_in_the_loop_timeout_events_for_thread(thread_id)
         }
         return [
             request
@@ -375,6 +380,15 @@ class PersistedAgentEventEntity(Document):
             )
             .order_by("event_data__created_at")
         )
+
+    @classmethod
+    @trace_fn
+    def human_in_the_loop_timeout_events_for_thread(cls, thread_id: str) -> list["PersistedAgentEventEntity"]:
+        """
+        Of either event type: a fired timeout is a scheduled message, which reaches JetStream consumers only, so the
+        persister, a NATS Core subscriber, saves just the display copy the dispatcher publishes.
+        """
+        return list(cls.objects().filter(thread_id=thread_id, event_parents__contains="HumanInTheLoopTimeoutEvent"))
 
     @classmethod
     @trace_fn
@@ -456,8 +470,29 @@ class PersistedAgentEventEntity(Document):
                     "aitl_request_events": {
                         "$sum": {"$cond": [{"$in": ["AgentInTheLoopRequestEvent", "$event_parents"]}, 1, 0]}
                     },
+                    # A failed delegation is answered too: counted here, it no longer reads as open forever.
                     "aitl_response_events": {
-                        "$sum": {"$cond": [{"$in": ["AgentInTheLoopResponseEvent", "$event_parents"]}, 1, 0]}
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$or": [
+                                        {"$in": ["AgentInTheLoopResponseEvent", "$event_parents"]},
+                                        {"$in": ["AgentInTheLoopExceptionEvent", "$event_parents"]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
+                    },
+                    "hitl_timeout_events": {
+                        "$sum": {"$cond": [{"$in": ["HumanInTheLoopTimeoutEvent", "$event_parents"]}, 1, 0]}
+                    },
+                    "bitl_timeout_events": {
+                        "$sum": {"$cond": [{"$in": ["BotInTheLoopTimeoutEvent", "$event_parents"]}, 1, 0]}
+                    },
+                    "aitl_timeout_events": {
+                        "$sum": {"$cond": [{"$in": ["AgentInTheLoopTimeoutEvent", "$event_parents"]}, 1, 0]}
                     },
                     # --- Calculate LLM Cost ---
                     "llm_cost": {
@@ -507,11 +542,23 @@ class PersistedAgentEventEntity(Document):
                     "has_pending": {"$gt": ["$start_events", {"$add": ["$stop_events", "$exception_events"]}]},
                     "has_errors": {"$gt": ["$exception_events", 0]},
                     "is_hitl": {"$gt": ["$hitl_request_events", 0]},
-                    "open_hitl": {"$gt": ["$hitl_request_events", "$hitl_response_events"]},
+                    "open_hitl": {
+                        "$gt": ["$hitl_request_events", {"$add": ["$hitl_response_events", "$hitl_timeout_events"]}]
+                    },
                     "is_bitl": {"$gt": ["$bitl_request_events", 0]},
-                    "open_bitl": {"$gt": ["$bitl_request_events", "$bitl_response_events"]},
+                    "open_bitl": {
+                        "$gt": ["$bitl_request_events", {"$add": ["$bitl_response_events", "$bitl_timeout_events"]}]
+                    },
                     "is_aitl": {"$gt": ["$aitl_request_events", 0]},
-                    "open_aitl": {"$gt": ["$aitl_request_events", "$aitl_response_events"]},
+                    "open_aitl": {
+                        "$gt": ["$aitl_request_events", {"$add": ["$aitl_response_events", "$aitl_timeout_events"]}]
+                    },
+                    "has_timeouts": {
+                        "$gt": [
+                            {"$add": ["$hitl_timeout_events", "$bitl_timeout_events", "$aitl_timeout_events"]},
+                            0,
+                        ]
+                    },
                     "start_event_info": {
                         "$first": {
                             "$filter": {
@@ -541,6 +588,7 @@ class PersistedAgentEventEntity(Document):
                     "open_bitl": 1,
                     "is_aitl": 1,
                     "open_aitl": 1,
+                    "has_timeouts": 1,
                     "llm_cost": 1,
                     "participating_agents_in_run": 1,
                     "start_agent_class": "$start_event_info.agent_class",
@@ -555,6 +603,9 @@ class PersistedAgentEventEntity(Document):
                     "bitl_response_events": 1,
                     "aitl_request_events": 1,
                     "aitl_response_events": 1,
+                    "hitl_timeout_events": 1,
+                    "bitl_timeout_events": 1,
+                    "aitl_timeout_events": 1,
                 }
             },
         ]

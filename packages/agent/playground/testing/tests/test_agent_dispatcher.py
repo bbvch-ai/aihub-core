@@ -512,6 +512,7 @@ class TestAgentDispatcherHandleEvent:
         mock_run_context.delete_all = AsyncMock()
         mock_run_context.get = AsyncMock(return_value=None)
         mock_run_context.set = AsyncMock()
+        mock_run_context.get_all = AsyncMock(return_value={})
 
         with (
             patch(
@@ -539,9 +540,11 @@ class TestAgentDispatcherHandleEvent:
         """Test handling ExceptionEvent marks execution context as crashed."""
         # Arrange
         exception_event = ExceptionEvent(message="Test exception")
+        stored = {AgentDispatcher._AGENT_CONFIG_KEY: agent_dispatcher.agent_config.model_dump()}
 
         mock_run_context = Mock(spec=RunContext)
-        mock_run_context.get = AsyncMock(return_value=agent_dispatcher.agent_config.model_dump())
+        mock_run_context.get = AsyncMock(side_effect=lambda key, default=None: stored.get(key, default))
+        mock_run_context.get_all = AsyncMock(return_value=stored)
 
         mock_thread_context = Mock(spec=ThreadContext)
 

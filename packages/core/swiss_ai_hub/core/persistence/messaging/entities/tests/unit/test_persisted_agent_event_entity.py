@@ -501,6 +501,46 @@ class TestOpenHumanInTheLoopRequests:
         _persist_request("t_other", "req1", 1)
         assert PersistedAgentEventEntity.open_human_in_the_loop_requests_for_thread("t_hitl") == []
 
+    def test_a_timed_out_request_is_not_open(self):
+        """Still open, it would take the next chat message as its answer, which the run drops."""
+        _persist_request("t_hitl", "req1", 1)
+        _persist_timeout("t_hitl", "tmo1", "req1", 2)
+        assert PersistedAgentEventEntity.open_human_in_the_loop_requests_for_thread("t_hitl") == []
+
+    def test_only_the_request_the_timeout_names_is_settled(self):
+        _persist_request("t_hitl", "req1", 1)
+        _persist_request("t_hitl", "req2", 2)
+        _persist_timeout("t_hitl", "tmo1", "req1", 3)
+        open_requests = PersistedAgentEventEntity.open_human_in_the_loop_requests_for_thread("t_hitl")
+        assert [request.event_id for request in open_requests] == ["req2"]
+
+    def test_a_timeout_of_another_thread_settles_nothing_here(self):
+        _persist_request("t_hitl", "req1", 1)
+        _persist_timeout("t_other", "tmo1", "req1", 2)
+        open_requests = PersistedAgentEventEntity.open_human_in_the_loop_requests_for_thread("t_hitl")
+        assert [request.event_id for request in open_requests] == ["req1"]
+
+
+_TIMEOUT = [
+    "HumanInTheLoopTimeoutEvent",
+    "InTheLoopTimeoutEvent",
+    "ControlAndDisplayEvent",
+    "DisplayEvent",
+    "ControlEvent",
+]
+
+
+def _persist_timeout(thread_id: str, event_id: str, request_id: str, created_at: int) -> None:
+    """A fired timeout as the platform persists it: only as a display event, since it is a scheduled message."""
+    _persist_event(
+        thread_id,
+        _TIMEOUT,
+        event_id,
+        AgentTopicManager.DISPLAY_EVENT,
+        created_at=created_at,
+        data={"event_id": event_id, "request_event_id": request_id},
+    )
+
 
 class TestUserIdOfRun:
     def test_the_user_who_started_the_run(self):

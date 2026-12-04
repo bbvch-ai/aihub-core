@@ -1,7 +1,11 @@
-from typing import Any
+from typing import Annotated, Any, ClassVar
 
+from pydantic import Field
+
+from swiss_ai_hub.core.events.agent.aitl.agent_delegation import AgentDelegation
 from swiss_ai_hub.core.events.agent.control_and_display_event import ControlAndDisplayEvent
 from swiss_ai_hub.core.events.api_payload_context import ApiPayloadContext
+from swiss_ai_hub.core.events.base_event import BaseEvent
 
 
 class StartEvent(ControlAndDisplayEvent):
@@ -23,6 +27,13 @@ class StartEvent(ControlAndDisplayEvent):
     StartEvent lightweight and decouples config management from event payloads.
     """
 
+    _api_server_fields: ClassVar[frozenset[str]] = BaseEvent._api_server_fields | {"delegated_by"}
+
+    delegated_by: Annotated[
+        AgentDelegation | None,
+        Field(description="The run that delegated this one through `AgentInTheLoop`, answered when this run ends."),
+    ] = None
+
     def to_context_dict(self) -> dict[str, Any]:
         """
         Returns a dictionary suitable for context injection, excluding internal event fields like
@@ -32,9 +43,12 @@ class StartEvent(ControlAndDisplayEvent):
         serializes with `json.dumps` and reads back with `json.loads`. Python mode left the two halves
         inconsistent: a field of any type JSON cannot represent — a `datetime`, say — dumped fine here
         and then raised `TypeError` inside the store, killing the run before a single step executed.
-        JSON mode is what the read path already returns, so it aligns them.
+        JSON mode is what the read path already returns, so it aligns them. `delegated_by` is left out: the
+        dispatcher stores it itself, before the config is fetched, so a run failing on its config still answers.
         """
-        non_private = {k: v for k, v in self.model_dump(mode="json").items() if not k.startswith("_")}
+        non_private = {
+            k: v for k, v in self.model_dump(mode="json", exclude={"delegated_by"}).items() if not k.startswith("_")
+        }
         del non_private["event_id"]
         del non_private["created_at"]
         return non_private
@@ -42,10 +56,11 @@ class StartEvent(ControlAndDisplayEvent):
     @classmethod
     def _api_server_data(cls, context: ApiPayloadContext) -> dict[str, Any]:
         """
-        Every start event runs on behalf of the caller, in their locale.
+        Every start event runs on behalf of the caller, in their locale. An API caller never names a delegating
+        run: the answer would be published into that run.
 
         Note: agent_id is NOT included in the event. It comes from the NATS subject/topic
         that the event is published to. The AgentDispatcher extracts it from the topic
         and uses it to fetch configuration via RPC.
         """
-        return {"user": context.user, "locale": context.locale}
+        return {"user": context.user, "locale": context.locale, "delegated_by": None}
