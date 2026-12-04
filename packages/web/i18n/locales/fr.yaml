@@ -566,8 +566,8 @@ document:
     ingestion_retrying: Nouvel essai
     ingestion_retrying_hint: Le traitement a échoué {count} fois. Il est relancé automatiquement.
     ingestion_failed: Échec du traitement
-    ingestion_failed_hint: Le traitement a échoué {count} fois et n'est plus relancé. Il sera relancé lorsque le
-      fichier changera ou que le pipeline sera mis à jour.
+    ingestion_failed_hint: Le traitement a échoué {count} fois et n'est plus relancé.
+      Il sera relancé lorsque le fichier changera ou que le pipeline sera mis à jour.
     actions: Actions
     selected_count: '{count} document(s) sélectionné(s)'
   delete:
@@ -616,6 +616,29 @@ knowledge:
         unsupported_file_type: "Un fichier est d'un type non pris en charge. Les types\
           \ pris en charge sont : {supportedTypes} | {count} fichiers sont d'un type\
           \ non pris en charge. Les types pris en charge sont : {supportedTypes}"
+        content_mismatch:
+          summary: Le contenu du fichier ne correspond pas à son nom
+          detail: "« {name} » se termine par {extension}, mais son contenu a été détecté\
+            \ comme : {actual}. Ouvrez le fichier dans l'application d'origine et\
+            \ enregistrez-le ou exportez-le à nouveau au format {expected}, ou importez-le\
+            \ avec l'extension qui correspond à son contenu."
+          detail_unknown: « {name} » se termine par {extension}, mais son contenu
+            ne correspond pas au format {expected}. Ouvrez le fichier dans l'application
+            d'origine et enregistrez-le ou exportez-le à nouveau au format {expected}.
+      file_kinds:
+        pdf: PDF
+        word: document Word
+        excel: classeur Excel
+        powerpoint: présentation PowerPoint
+        legacy_office: ancien format Office (.doc, .xls, .ppt)
+        zip: archive ZIP
+        png: image PNG
+        jpeg: image JPEG
+        gif: image GIF
+        webp: image WebP
+        bmp: image BMP
+        tiff: image TIFF
+        html: page web (HTML)
       actions:
         upload: Télécharger
         cancel: Annuler

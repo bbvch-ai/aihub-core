@@ -143,6 +143,8 @@
 <script setup lang="ts">
 import { capitalCase } from 'change-case'
 
+import type { FileContentMismatch } from '@core/types/FileContentMismatch'
+
 interface Props {
   visible: boolean
   database: string
@@ -172,6 +174,8 @@ const emit = defineEmits<{
 
 const { uploadFile } = useFileUpload()
 const { supportedFileTypes } = useSupportedFileTypes()
+const { findContentMismatch } = useFileContentCheck()
+const toast = useToast()
 const { tenantId } = useTenant()
 const queryCache = useQueryCache()
 
@@ -197,7 +201,38 @@ const canUpload = computed(() => {
   return selectedFiles.value.length > 0 && !isUploading.value
 })
 
-const addFiles = (files: FileList | File[]) => {
+const showContentMismatchToast = ({ file, extension, expected, actual }: FileContentMismatch) => {
+  const expectedKind = t(`knowledge.documents.upload.file_kinds.${expected}`)
+  const detail = actual
+    ? t('knowledge.documents.upload.errors.content_mismatch.detail', {
+        name: file.name,
+        extension,
+        actual: t(`knowledge.documents.upload.file_kinds.${actual}`),
+        expected: expectedKind,
+      })
+    : t('knowledge.documents.upload.errors.content_mismatch.detail_unknown', {
+        name: file.name,
+        extension,
+        expected: expectedKind,
+      })
+
+  toast.add({
+    severity: 'error',
+    summary: t('knowledge.documents.upload.errors.content_mismatch.summary'),
+    detail,
+    life: 10000,
+  })
+}
+
+const keepFilesWithMatchingContent = async (files: File[]): Promise<File[]> => {
+  const mismatches = await Promise.all(files.map(file => findContentMismatch(file)))
+  for (const mismatch of mismatches) {
+    if (mismatch) showContentMismatchToast(mismatch)
+  }
+  return files.filter((_, index) => !mismatches[index])
+}
+
+const addFiles = async (files: FileList | File[]) => {
   errorMessage.value = ''
   hasError.value = false
 
@@ -219,8 +254,9 @@ const addFiles = (files: FileList | File[]) => {
     }
   }
 
-  if (validFiles.length > 0) {
-    selectedFiles.value.push(...validFiles)
+  const readableFiles = await keepFilesWithMatchingContent(validFiles)
+  if (readableFiles.length > 0) {
+    selectedFiles.value.push(...readableFiles)
   }
 
   if (invalidFiles.length > 0) {
@@ -238,10 +274,10 @@ const removeFile = (index: number) => {
   hasError.value = false
 }
 
-const handleFileSelect = (event: Event) => {
+const handleFileSelect = async (event: Event) => {
   const target = event.target as HTMLInputElement
   if (target.files) {
-    addFiles(target.files)
+    await addFiles(target.files)
   }
 }
 
@@ -255,12 +291,12 @@ const handleDragLeave = (event: DragEvent) => {
   isDragOver.value = false
 }
 
-const handleDrop = (event: DragEvent) => {
+const handleDrop = async (event: DragEvent) => {
   event.preventDefault()
   isDragOver.value = false
 
   if (event.dataTransfer?.files) {
-    addFiles(event.dataTransfer.files)
+    await addFiles(event.dataTransfer.files)
   }
 }
 
