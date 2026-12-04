@@ -23,7 +23,8 @@
     "layouts/",
     "middleware/",
     "pages/",
-    "sdk/"
+    "sdk/",
+    "utils/"
   ],
   "scripts": {
     "dev": "nuxi prepare && nuxi dev .app --port 3334 --dotenv ../../../.env",
