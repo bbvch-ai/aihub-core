@@ -96,6 +96,12 @@ updates:
     ignore:
       - dependency-name: '*'
         update-types: [version-update:semver-major]
+      # ApexCharts left MIT for a dual licence (apexcharts 5.2.0, vue3-apexcharts 1.9.0) that requires a paid
+      # OEM licence to embed it in a platform used by others. Stay on the last MIT releases.
+      - dependency-name: apexcharts
+        versions: ['>=5.2.0']
+      - dependency-name: vue3-apexcharts
+        versions: ['>=1.9.0']
     groups:
       web:
         applies-to: version-updates

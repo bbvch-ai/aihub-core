@@ -3692,36 +3692,16 @@ export type ChatMessage = {
    * Blocks
    */
   blocks?: Array<
-    | ({
-        block_type: "text";
-      } & TextBlock)
-    | ({
-        block_type: "image";
-      } & ImageBlock)
-    | ({
-        block_type: "audio";
-      } & AudioBlock)
-    | ({
-        block_type: "video";
-      } & VideoBlock)
-    | ({
-        block_type: "document";
-      } & DocumentBlock)
-    | ({
-        block_type: "cache";
-      } & CachePoint)
-    | ({
-        block_type: "citable";
-      } & CitableBlock)
-    | ({
-        block_type: "citation";
-      } & CitationBlock)
-    | ({
-        block_type: "thinking";
-      } & ThinkingBlock)
-    | ({
-        block_type: "tool_call";
-      } & ToolCallBlock)
+    | TextBlock
+    | ImageBlock
+    | AudioBlock
+    | VideoBlock
+    | DocumentBlock
+    | CachePoint
+    | CitableBlock
+    | CitationBlock
+    | ThinkingBlock
+    | ToolCallBlock
   >;
 };
 
@@ -4107,17 +4087,7 @@ export type CitableBlock = {
   /**
    * Content
    */
-  content: Array<
-    | ({
-        block_type: "text";
-      } & TextBlock)
-    | ({
-        block_type: "image";
-      } & ImageBlock)
-    | ({
-        block_type: "document";
-      } & DocumentBlock)
-  >;
+  content: Array<TextBlock | ImageBlock | DocumentBlock>;
 };
 
 /**
