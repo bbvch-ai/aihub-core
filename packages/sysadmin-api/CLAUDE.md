@@ -20,6 +20,12 @@ Code that lives in this package (must require sysadmin role + be sysadmin-only):
 - Tenant lifecycle management (`TenantAdminController` — list / get / create / update / delete tenant metadata).
   Metadata includes the localized `chat_disclaimer` (max 100 chars per language; shown under the OpenWebUI chat input,
   see `infra/deployment/openwebui-disclaimer.md`); the update validates before writing any field.
+- The read-only tenant access matrix (`GET /admin/tenants/access-matrix`, sysadmin-web `/access-matrix`). The route
+  lives on `TenantAdminController`, but the matrix is built on the main API
+  (`AccessController.get_tenant_access_matrix`, sysadmin-only), because only it serves every controller and reaches the
+  model gateway. `PlatformAccessProxy` forwards the caller's token with the `active` slug, the optional `tenant_ids`
+  query and a 30 s timeout of its own; the 7-tenant limit is the main API's, whose 422 passes through. Mounted before
+  `get_tenant()`, whose `/{tenant_id}` route would otherwise take `access-matrix`.
 
 Code that does NOT live here (lives in `packages/api`):
 
@@ -68,12 +74,16 @@ packages/sysadmin-api/
 │   ├── sysadmin_runner.py        # Standalone runner (does NOT inherit ApiRunner)
 │   └── routes/
 │       ├── __init__.py           # Lazy public-interface exports
+│       ├── access/               # Proxies to the main API: capability catalogue, presets, default rules, matrix
+│       │   ├── sysadmin_access_controller.py
+│       │   └── platform_access_proxy.py
 │       └── tenant_admin/         # Controller + service + DTOs (moved from packages/api)
 │           ├── tenant_admin_controller.py
 │           ├── tenant_admin_service.py
 │           └── dto/
 └── tests/
     ├── conftest.py               # Mirrors packages/api conftest (db isolation, mocks)
+    ├── access/                   # PlatformAccessProxy unit tests
     └── tenant_admin/             # Mirrors moved test files
         ├── test_sysadmin_gate.py
         ├── test_create_tenant_metadata.py

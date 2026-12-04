@@ -34,6 +34,8 @@ runner.mount(
     .list_tenants()
     .list_unconfigured_tenants()
     .get_default_access_rules()
+    # Before get_tenant(): its "/{tenant_id}" route would otherwise take "access-matrix".
+    .get_tenant_access_matrix()
     .get_tenant()
     .create_tenant_metadata()
     .provision_tenant()
