@@ -15,6 +15,7 @@ result:
   no_answer: The agent did not answer within %{seconds} s. Answer without it, and
     say so.
   failed: The agent failed and gave no answer. Answer without it, and say so.
+  empty: The agent finished without an answer. Answer without it, and say so.
 steps:
   ask_as_tool:
     name: Ask Another Agent

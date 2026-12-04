@@ -11,8 +11,12 @@ from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
     CronStartEvent,
     ExceptionEvent,
+    LLMStopEvent,
+    Message,
     RAGStartEvent,
     RAGSuccessStopEvent,
+    RefusalReason,
+    RefusalStopEvent,
     StartEvent,
     StopEvent,
     ToolCallApprovedEvent,
@@ -79,6 +83,11 @@ class _Agents:
 
     async def online_agents(self) -> list[CallableAgent]:
         return self.agents
+
+
+class _SilentAgents:
+    async def online_agents(self) -> list[CallableAgent]:
+        raise TimeoutError("NATS request to the callable agents timed out after 5.0s")
 
 
 class CallerConfig(AgentToolFields, AgentConfig):
@@ -259,6 +268,13 @@ class TestOffered:
         assert hr.default_approval == ToolApprovalPolicy.NEVER
         assert law.summary_in({"message": "Is it legal?"}, "en") == "Ask law agent: Is it legal?"
 
+    @pytest.mark.asyncio
+    async def test_an_api_that_does_not_list_the_agents_in_time_costs_the_turn_its_agent_tools_only(self):
+        context = _tool_context(_config(), _Access(("RAGAgent", "law")), _Context(), LAW)
+        context.callable_agents = _SilentAgents()
+
+        assert await AgentTools.tool_definitions(context) == []
+
 
 class TestFamilyInTheLoop:
     def test_a_member_belongs_to_the_set_offering_its_family(self):
@@ -410,6 +426,47 @@ class TestAnswer:
         answer = AgentInTheLoop.response(stop_event=RAGSuccessStopEvent(answer="Yes."), request_event_id="other")
 
         assert not await answers_an_agent_call(answer, _Context())
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "output_messages",
+        [[Message(role="assistant", contents=[])], [Message.from_string(role="assistant", content="")], [], None],
+        ids=["textless", "empty-text", "no-messages", "none"],
+    )
+    async def test_an_llm_run_without_answer_text_hands_back_none_of_its_prompt(self, output_messages):
+        run_context, request_event_id = await self._pending()
+        stop = LLMStopEvent(
+            input_messages=[
+                Message.from_string(role="system", content="SECRET-SYSTEM-PROMPT"),
+                Message.from_string(role="user", content="Is it legal?"),
+            ],
+            output_messages=output_messages,
+            prompt_template_variables={"context": "SECRET-RETRIEVED-CONTEXT"},
+            invocation_parameters={"api_base": "http://internal-gateway:4000"},
+            tools=[{"type": "function", "function": {"name": "internal_admin_tool"}}],
+            chat_model_name="internal-model",
+        )
+        answer = AgentInTheLoop.response(stop_event=stop, request_event_id=request_event_id)
+
+        result = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+
+        assert (result.is_error, result.content) == (True, T("agent.agent_tools.result.empty"))
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_without_answer_text_hands_back_only_its_reason(self):
+        run_context, request_event_id = await self._pending()
+        refusal = RefusalStopEvent(
+            reason=RefusalReason.INPUT_TOO_LARGE,
+            input_messages=[Message.from_string(role="system", content="SECRET-SYSTEM-PROMPT")],
+        )
+        answer = AgentInTheLoop.response(stop_event=refusal, request_event_id=request_event_id)
+
+        result = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+
+        assert (result.is_error, result.content) == (
+            False,
+            f'{{"structured_output": null, "reason": "{RefusalReason.INPUT_TOO_LARGE.value}"}}',
+        )
 
 
 class TestStructured:

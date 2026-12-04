@@ -14,6 +14,7 @@ result:
     \ à ses entrées : %{problems}. Corrigez-les et appelez-le à nouveau."
   no_answer: L'agent n'a pas répondu en %{seconds} s. Répondez sans lui et dites-le.
   failed: L'agent a échoué sans répondre. Répondez sans lui et dites-le.
+  empty: L'agent a terminé sans répondre. Répondez sans lui et dites-le.
 steps:
   ask_as_tool:
     name: Demander à un autre agent

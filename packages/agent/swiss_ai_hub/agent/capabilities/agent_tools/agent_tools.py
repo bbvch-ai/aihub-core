@@ -1,6 +1,6 @@
 import json
 import logging
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.events import BaseEvent
@@ -8,6 +8,7 @@ from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
     AgentInTheLoopRequestEvent,
     ControlEvent,
+    LLMEvent,
     StopEvent,
     ToolCallApprovedEvent,
     ToolDefinition,
@@ -81,9 +82,13 @@ class AgentTools(Capability):
             or await AgentTools._at_the_depth_limit(context.run_context, config.max_depth)
         ):
             return []
-        chosen = OfferedAgents.choose(
-            await context.callable_agents.online_agents(), config, context.access, context.topic, ASK_AGENT_TOOL
-        )
+        try:
+            online = await context.callable_agents.online_agents()
+        except TimeoutError:
+            # Asked on every message: a slow or restarting API costs this turn its agent tools, not the whole answer.
+            logger.warning("[agent-tools] The API did not list the callable agents in time; offering none")
+            return []
+        chosen = OfferedAgents.choose(online, config, context.access, context.topic, ASK_AGENT_TOOL)
         await OfferedAgents.keep([offer.offered for offer in chosen], context.run_context)
         return [
             ToolDefinition(
@@ -175,10 +180,10 @@ class AgentTools(Capability):
         """Hand the agent's answer, failure or silence back to the model as the tool call's result."""
         call = await PendingAgentCalls.take(outcome.request_event_id, run_context)
         if outcome.is_aitl_response_event:
-            stop = outcome.stop_event
-            answer = stop.answer_text() or AgentTools._typed_result(stop)
-            return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=answer)
-        if outcome.is_in_the_loop_timeout_event:
+            if answer := AgentTools._answer_of(outcome.stop_event):
+                return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=answer)
+            content = t("agent.agent_tools.result.empty")
+        elif outcome.is_in_the_loop_timeout_event:
             content = t("agent.agent_tools.result.no_answer", seconds=f"{outcome.timeout_seconds:g}")
         else:
             # The callee's own error text may name hosts or internals the model would repeat to the user.
@@ -208,11 +213,25 @@ class AgentTools(Capability):
         return text[:DESCRIPTION_LIMIT]
 
     @staticmethod
-    def _typed_result(stop: StopEvent) -> str:
-        """The stop event's own fields, without the envelope every event carries, which tells the model nothing."""
-        envelope = set(StopEvent.model_fields) | BaseEvent._api_server_fields
+    def _answer_of(stop: StopEvent) -> str | None:
+        """The answer text, else the stop event's own fields as JSON; None when neither says anything."""
+        if text := stop.answer_text():
+            return text
+        own = AgentTools._typed_result(stop)
+        return json.dumps(own) if any(value is not None for value in own.values()) else None
+
+    @staticmethod
+    def _typed_result(stop: StopEvent) -> dict[str, Any]:
+        """
+        The stop event's own fields, without the envelope every event carries, which tells the model nothing. An LLM
+        run's prompt, history, model and tools are left out too: they are the callee's internals, and its system prompt
+        or retrieved context must not reach a model that may repeat them to the user.
+        """
+        hidden = set(StopEvent.model_fields) | BaseEvent._api_server_fields
+        if isinstance(stop, LLMEvent):
+            hidden |= set(LLMEvent.model_fields)
         dumped = stop.model_dump(mode="json")
-        return json.dumps({name: value for name, value in dumped.items() if name not in envelope and name[0] != "_"})
+        return {name: value for name, value in dumped.items() if name not in hidden and name[0] != "_"}
 
     @staticmethod
     def _error(call: ToolCallApprovedEvent, content: str) -> ToolResultEvent:

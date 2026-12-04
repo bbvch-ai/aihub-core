@@ -5,8 +5,8 @@ from typing import Annotated
 from pydantic import Field
 
 from swiss_ai_hub.core.events.agent.control.start.cron_start_event import CronStartEvent
-from swiss_ai_hub.core.events.agent.control.start.start_event import StartEvent
 from swiss_ai_hub.core.events.agent.control.start.rag_start_event import RAGStartEvent
+from swiss_ai_hub.core.events.agent.control.start.start_event import StartEvent
 from swiss_ai_hub.core.events.agent.user.user_message_event import UserMessageEvent
 from swiss_ai_hub.core.events.discovery.event_specs import EventSpecs
 from swiss_ai_hub.core.rpc.models import CallableStartEvent
