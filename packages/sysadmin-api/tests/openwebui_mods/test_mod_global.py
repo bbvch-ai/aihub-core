@@ -216,6 +216,7 @@ def test_new_enabled_publication_still_requires_compatible_host(
     host.compatibility = host.compatibility.model_copy(update={"source_commit": "b" * 40})
     response = client.put(BASE + "/global", json={"mods": [{"mod_id": "chat-tools", "enabled": True}]})
     assert response.status_code == 409
+    assert response.json()["detail"].startswith("Reinstall 'chat-tools' for this Open WebUI host: ")
     assert client.get(BASE + "/global").json()["configuration"]["version"] == 0
 
 

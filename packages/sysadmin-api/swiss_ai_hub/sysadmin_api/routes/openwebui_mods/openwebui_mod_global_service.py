@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from swiss_ai_hub.core.infrastructure.openwebui import (
     OpenWebuiModActivation,
     OpenWebuiModConfiguration,
+    OpenWebuiModHost,
     OpenWebuiModPackage,
     OpenWebuiModPublication,
     OpenWebuiModResolvedConfiguration,
@@ -101,14 +102,7 @@ class OpenWebuiModGlobalService:
             activation, source, publication = await cls._load(selection, revision, store)
             if selection.enabled and (selection.mod_id, revision) not in validated:
                 host = host or await OpenWebuiModService.get_host()
-                try:
-                    await run_in_threadpool(
-                        publication.validate_for_host, source, host.compatibility, host.components, host.callables
-                    )
-                except ValueError as error:
-                    raise HTTPException(
-                        409, f"Reinstall '{selection.mod_id}' for this Open WebUI host: {error}"
-                    ) from error
+                await cls._validate_for_host(selection.mod_id, source, publication, host)
             mods.append(activation)
             if selection.enabled and source.manifest.global_only:
                 startup.append({**activation.model_dump(), "source_revision": source.revision})
@@ -140,6 +134,17 @@ class OpenWebuiModGlobalService:
             **selection.model_dump(), publication=revision, has_backend=source.manifest.backend is not None
         )
         return activation, source, publication
+
+    @staticmethod
+    async def _validate_for_host(
+        mod_id: str, source: OpenWebuiModPackage, publication: OpenWebuiModPublication, host: OpenWebuiModHost
+    ) -> None:
+        try:
+            await run_in_threadpool(
+                publication.validate_for_host, source, host.compatibility, host.components, host.callables
+            )
+        except ValueError as error:
+            raise HTTPException(409, f"Reinstall '{mod_id}' for this Open WebUI host: {error}") from error
 
     @classmethod
     async def _save(
