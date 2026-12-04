@@ -30,7 +30,11 @@ from swiss_ai_hub.core.topics import AgentInstanceTopic
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_choice import AgentToolChoice
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
-from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools import AgentTools, answers_an_agent_call
+from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools import (
+    AgentTools,
+    answers_an_agent_call,
+    asks_an_agent,
+)
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config import AgentToolsConfig
 from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import MAX_OFFERED_TOOLS, TOOL_NAME_LIMIT, OfferedAgents
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
@@ -365,6 +369,21 @@ class TestCall:
 
         assert result.is_error and result.tool_call_id == "call-1"
 
+    @pytest.mark.asyncio
+    async def test_a_call_to_the_bare_family_name_is_answered_as_not_offered(self):
+        call = ToolCallApprovedEvent(
+            tool_call_id="call-1", name="ask_agent", arguments={"message": "Anyone?"}, kind="capability"
+        )
+
+        assert await asks_an_agent(call)
+        result = await AgentTools.ask_agent_step(CallerAgent(), call, _config(), _Context(), T, fake_user())
+
+        assert (result.tool_call_id, result.is_error, result.content) == (
+            "call-1",
+            True,
+            T("agent.agent_tools.result.not_offered"),
+        )
+
 
 class TestAnswer:
     async def _pending(self) -> tuple[_Context, str]:
@@ -420,6 +439,19 @@ class TestAnswer:
         await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
 
         assert not await answers_an_agent_call(answer, run_context)
+
+    @pytest.mark.asyncio
+    async def test_of_two_copies_of_one_answer_handled_at_once_only_the_first_is_answered(self):
+        run_context, request_event_id = await self._pending()
+        answer = AgentInTheLoop.response(
+            stop_event=RAGSuccessStopEvent(answer="Yes."), request_event_id=request_event_id
+        )
+        assert await answers_an_agent_call(answer, run_context)
+
+        first = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+        second = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+
+        assert (first.content, second) == ("Yes.", None)
 
     @pytest.mark.asyncio
     async def test_answers_to_other_delegations_are_left_alone(self):

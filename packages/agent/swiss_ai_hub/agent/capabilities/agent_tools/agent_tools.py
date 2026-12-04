@@ -41,7 +41,8 @@ DELEGATED_BY_KEY = "delegated_by"
 
 @precondition()
 async def asks_an_agent(call: ToolCallApprovedEvent) -> bool:
-    return AgentTools.owns_tool(call.name) and call.name != ASK_AGENT_TOOL
+    """Every name the family owns, so no call it owns goes unanswered: one it never offered is told so by the step."""
+    return AgentTools.owns_tool(call.name)
 
 
 @precondition()
@@ -176,9 +177,15 @@ class AgentTools(Capability):
         outcome: AgentInTheLoop.response | AgentInTheLoop.exception | AgentInTheLoop.timeout,
         run_context: RunContext,
         t: LocaleHandler,
-    ) -> ToolResultEvent:
-        """Hand the agent's answer, failure or silence back to the model as the tool call's result."""
+    ) -> ToolResultEvent | None:
+        """Hand the agent's answer, failure or silence back to the model as the tool call's result.
+
+        Two copies of one answer handled at once both pass the precondition; the one that finds the call already
+        taken is dropped without an event, as the call has its result."""
         call = await PendingAgentCalls.take(outcome.request_event_id, run_context)
+        if call is None:
+            logger.warning("[agent-tools] Dropped a second answer to request %s", outcome.request_event_id)
+            return None
         if outcome.is_aitl_response_event:
             if answer := AgentTools._answer_of(outcome.stop_event):
                 return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=answer)
