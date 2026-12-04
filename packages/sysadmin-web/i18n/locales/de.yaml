@@ -1,6 +1,77 @@
 ---
+http_error:
+  code:
+    409: Widersprüchliche Änderungen. Prüfen Sie vor dem Speichern die aktuellen Einstellungen.
+    413: Diese Datei ist zu gross.
+    415: Dieser Dateityp wird nicht unterstützt.
+    422: Einige übermittelte Werte sind ungültig.
+openwebui_mods:
+  global:
+    settings_help: Diese Werte stehen dem global aktivierten Backend-Code zur Verfügung. Keine Geheimnisse eintragen.
+    navigation: Globale Open-WebUI-Mods
+    title: Globale Open-WebUI-Anpassungen
+    description: Backend-Anpassungen für alle Mandanten verwalten, auch für Abläufe
+      ohne angemeldeten Benutzer. Frontend-Anpassungen bleiben mandantenspezifisch.
+    catalog_help: 'Diese installierten Pakete unterstützen die globale Backend-Aktivierung.'
+    catalog_unavailable: Diese Mod ist im aktuellen Katalog nicht für die globale
+      Aktivierung verfügbar. Die gespeicherte Auswahl kann weiterhin deaktiviert werden.
+    mod_restart: Änderungen an diesem Paket erfordern einen Neustart von Open WebUI.
+    pending: Gespeicherte Änderungen warten darauf, mit einem Neustart angewendet
+      zu werden.
+    saved_version: Gespeicherte Version
+    committed_version: Freigegebene Version
+    startup_epoch: Startgeneration
+    reporting: '{ready} von {total} meldenden Workern sind für die freigegebene Konfiguration
+      bereit.'
+    no_reports: Keine aktuellen Worker-Meldungen. Der Laufzeitstatus ist unbekannt.
+    reporting_help: Es werden nur aktuelle Worker-Meldungen angezeigt. Prüfen Sie
+      den Status Ihrer Bereitstellung, um sicherzustellen, dass alle Replikate laufen.
+    status_unavailable: Der Status konnte nicht aktualisiert werden. Die folgenden
+      Worker-Details sind möglicherweise veraltet.
+    worker: Worker-Instanz
+    worker_process: Prozess {pid}
+    worker_version: Gemeldete Version
+    worker_status: Status
+    worker_ready: Bereit
+    worker_starting: Startet
+    worker_previous: Bisherige Konfiguration
+    worker_error: Fehler
+    last_report: Letzte Meldung
+    refresh_status: Status aktualisieren
+    restart: Gespeicherte Änderungen anwenden und neu starten
+    restarting: Neustart wird angefordert…
+    restart_confirm: Gespeicherte Änderungen anwenden und Open-WebUI-Worker auf allen
+      Replikaten neu starten? Laufende Chats und Hintergrundaufgaben können unterbrochen
+      werden. Nicht gespeicherte Änderungen werden nicht angewendet.
+    restart_accepted: Die Neustartanforderung für Version {version}, Startgeneration
+      {epoch}, wurde angenommen. Die Wiederherstellung der Worker wird unten separat
+      angezeigt.
+    restart_error: Die Neustartanforderung konnte nicht bestätigt werden. Aktualisieren
+      Sie den Status vor einem erneuten Versuch.
+  catalog_help: 'Installierte Pakete stehen allen Mandanten zur Verfügung. Aktivieren Sie sie für jeden Mandanten separat.'
+  automatic_version: Mit AI Hub aktualisiert
+  title: Open-WebUI-Einstellungen
+  description: Wählen Sie Anpassungen für diesen Mandanten. Gespeicherte Änderungen
+    gelten beim nächsten Neuladen des Chats.
+  enable: '{name} aktivieren'
+  settings: Einstellungen
+  settings_help: Diese Werte sind für den Mod im Browser sichtbar. Keine Geheimnisse eintragen.
+  retry: Erneut versuchen
+  saved: Open-WebUI-Einstellungen gespeichert
+  save_error: Speichern fehlgeschlagen. Ihre Änderungen bleiben erhalten.
+  load_error: Anpassungen konnten nicht geladen werden. Bitte versuchen Sie es erneut.
+  upload: ZIP hochladen
+  upload_error: Dieses Paket konnte nicht hochgeladen werden.
+  backend_notice: Dieses Paket enthält Python-Code, der in Open WebUI ausgeführt wird.
+    Aktivieren Sie nur vertrauenswürdigen Code.
+  frontend_notice: Dieses Paket führt Code in den Chats der Benutzer aus. Aktivieren
+    Sie nur vertrauenswürdigen Code.
+  install: 'Installieren'
+  replace: 'Installierte Mod ersetzen'
+  installed: '{name} installiert'
+  replace_help: 'Dies ersetzt Version {version} überall, wo diese Mod aktiviert ist. Gespeicherte Einstellungen bleiben erhalten. Aktive Benutzer müssen möglicherweise neu laden.'
 tenant_admin:
-  title: Tenant-Verwaltung
+  title: Systemverwaltung
   exit: Beenden
   tenants_title: Tenants
   select_description: Tenants, Zugriffsregeln und Systemeinstellungen verwalten.
@@ -49,9 +120,6 @@ tenant_admin:
       geladen werden. Ein jetzt gespeicherter Mandant hätte keinerlei Zugriff — prüfen
       Sie, ob die Plattform-API und das Modell-Gateway erreichbar sind.
   form:
-    chat_disclaimer: Hinweis im Chat
-    chat_disclaimer_help: Wird unter dem Chat-Eingabefeld angezeigt. Maximal 100 Zeichen
-      pro Sprache.
     name: Tenant-Name
     description: Beschreibung
   table:

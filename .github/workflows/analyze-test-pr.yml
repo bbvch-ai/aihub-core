@@ -211,6 +211,8 @@ jobs:
         run: make generate-compose
       - name: Check env consistency (strict)
         run: make check-env
+      - name: Check Open WebUI private control routing
+        run: uv run pytest infra/deployment/tests/test_openwebui_mod_control.py
   pytest-coverage-comment:
     name: Pytest Coverage Comment
     needs: [changes, test-modules, merge-shards]

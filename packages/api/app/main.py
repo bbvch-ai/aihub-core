@@ -111,7 +111,7 @@ runner.mount(
     .get_default_tenant_rules()
     .get_tenant_access_matrix(),
     OpenaiController(auth=auth)
-    .get_chat_disclaimer()
+    .with_openwebui_mods()
     .get_models()
     .get_model_with_assistants()
     .get_embeddings()

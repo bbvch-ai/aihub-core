@@ -8,8 +8,9 @@ the source. The package's `LICENSE` is the authoritative source for terms.
 
 ## Scope responsibility
 
-`sysadmin-{api,web}` is a self-contained product slice: it is supposed to be runnable WITHOUT `packages/api` /
-`packages/web` running side-by-side. The SDK composability rule is — pick the UI components you want from
+`sysadmin-{api,web}` owns its administration API and UI. Access capabilities, presets, default tenant rules and the
+access matrix proxy to `packages/api`, which owns the deployed platform catalog and resource connections.
+The SDK composability rule is — pick the UI components you want from
 `@swiss-ai-hub/web` (via Nuxt Layer extension), then mount the API controllers backing them on sysadmin-api. Expand the
 runner's lifespan if those controllers need more infra.
 
@@ -18,14 +19,22 @@ runner's lifespan if those controllers need more infra.
 Code that lives in this package (must require sysadmin role + be sysadmin-only):
 
 - Tenant lifecycle management (`TenantAdminController` — list / get / create / update / delete tenant metadata).
-  Metadata includes the localized `chat_disclaimer` (max 100 chars per language; shown under the OpenWebUI chat input,
-  see `infra/deployment/openwebui-disclaimer.md`); the update validates before writing any field.
 - The read-only tenant access matrix (`GET /admin/tenants/access-matrix`, sysadmin-web `/access-matrix`). The route
   lives on `TenantAdminController`, but the matrix is built on the main API
   (`AccessController.get_tenant_access_matrix`, sysadmin-only), because only it serves every controller and reaches the
   model gateway. `PlatformAccessProxy` forwards the caller's token with the `active` slug, the optional `tenant_ids`
   query and a 30 s timeout of its own; the 7-tenant limit is the main API's, whose 422 passes through. Mounted before
   `get_tenant()`, whose `/{tenant_id}` route would otherwise take `access-matrix`.
+- Open WebUI mod installation (`OpenWebuiModController` — bounded ZIP inspection, compilation and replacement).
+  Installation validates without executing uploaded code. The shared catalog holds one installed package per ID;
+  tenant settings store enablement and values, independently of package installation. Runtime activation is separate.
+- Private Open WebUI worker delivery (`OpenWebuiModInternalController`) serves committed global settings and immutable
+  archives, and accepts expiring worker heartbeats. It authenticates the shared SCIM bearer token and is excluded from
+  public ingress and OpenAPI. Global desired and committed snapshots share one Mongo CAS record; saving startup changes
+  does not activate them until the explicit restart action commits a new startup epoch. After committing changes,
+  SysAdmin publishes a Redis notification without configuration data. Successful restart retries notify again without
+  advancing the epoch. Notification failure does not undo the commit; workers recover missed changes through periodic
+  fetches.
 
 Code that does NOT live here (lives in `packages/api`):
 
@@ -108,13 +117,14 @@ generated SDK would type tenant-scoped paths as `path?: never` even though the U
 
 - build an MCP server (sysadmin-api has no MCP need)
 
-**Lifespan:** MongoDB + NATS + Redis + AccessChangeHook (with an OpenWebuiProvisioner instance). Before connecting, it
-runs `validate_new_tenant_later_member_roles` from `initialize_db.py`: tenants created here store
-`AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES` from this container's own environment, which the api never sees. The
-closure in `create_app()` captures the inner FastAPI app and stores `app.state.nc` + `app.state.redis` so the standard
-FastAPI deps (`use_nats`, `use_redis`) resolve at request time. This is intentionally a *medium* lifespan — enough to
-satisfy every controller currently mounted (some declare `use_nats` / `use_redis` even if their hot path doesn't touch
-the clients, since FastAPI resolves dependencies eagerly), but it deliberately omits Milvus / S3 / WebSocket / discovery
+**Lifespan:** MongoDB + NATS + Redis + S3 + AccessChangeHook (with an OpenWebuiProvisioner instance). Before connecting,
+it runs `validate_new_tenant_later_member_roles` from `initialize_db.py`: tenants created here store
+`AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES` from this container's own environment, which the api never sees.
+The closure in `create_app()` captures the inner FastAPI app and stores `app.state.nc`, `app.state.redis` and
+`app.state.s3_client` so the standard FastAPI dependencies resolve at request time. S3 stores private Open WebUI mod
+archives, using the existing deployment credentials. This is intentionally a *medium* lifespan — enough to satisfy every
+controller currently mounted (some declare `use_nats` / `use_redis` even if their hot path doesn't touch the clients,
+since FastAPI resolves dependencies eagerly), but it deliberately omits Milvus / WebSocket / discovery
 services / RPC responders / event subscribers. Extend it if a future mounted controller needs one of those — match the
 source pattern in `packages/api/.../lifetime_manager.py`.
 
@@ -133,11 +143,14 @@ module-name collision footgun.
 
 ## Auth
 
-Same Keycloak realm + same `aihub-frontend` client as `packages/api`. Every endpoint must use
+Same Keycloak realm + same `aihub-frontend` client as `packages/api`. Every administrative endpoint must use
 `Security(self.sys_admin_user())` from the `Controller` base class — this is the realm-role gate that returns 403 for
 anyone without the `AIHubSysAdmin` Keycloak realm role. There is no per-tenant authorization on this plane — sysadmin
 short-circuit (see `docs/arc42/decisions/2026_04_15_sysadmin_implicit_admin_access.md`) grants `ACCESS_ADMIN` to
 sysadmins unconditionally.
+
+The private `/internal/openwebui-mods` service endpoints instead require the configured `OPENWEBUI_SCIM_TOKEN` using
+constant-time comparison. They never accept a user's realm role as a substitute for the service credential.
 
 ## Cross-package imports
 
