@@ -308,7 +308,11 @@ export const getTenantAccessMatrix = <
     GetTenantAccessMatrixResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetTenantAccessMatrixResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetTenantAccessMatrixResponse | DefaultT,
@@ -316,8 +320,16 @@ export const getTenantAccessMatrix = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/tenants/access-matrix",
     ...options,
