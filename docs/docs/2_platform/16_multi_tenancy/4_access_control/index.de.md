@@ -1,6 +1,6 @@
 ---
 title: Technische Referenz - Zugriffssteuerung
-source_sha: 5b41ad5a2dac011cfad52bd8ccb66f2bf27fd0512d2cbba387e6797f90eef3f1
+source_sha: 004c636d06ec1315e7fa9c3ce9f7b725354e5b22ecb13c6f35faf520e33f5364
 ---
 
 # Technische Referenz: Zugriffssteuerung
@@ -193,6 +193,85 @@ können.
 
 Sparsam verwenden — Sysadmin-Zugriff ist für die Plattformadministration gedacht, nicht für den täglichen Betrieb.
 
+## Zugriffsmatrix (Sysadmin)
+
+Die Seite **Zugriffsmatrix** der Mandantenadministration (`/access-matrix`) stellt jede Ressource der Instanz bis zu
+sieben aktiven Mandanten auf einmal gegenüber. Jede Zelle zeigt den wirksamen Zugriff des Mandanten: **kein**,
+**Benutzer** oder **Admin**, als Strich, Benutzersymbol oder Krone, erklärt durch die Legende über der Tabelle. Fährt
+man über eine Zelle, nennt sie den Mandanten und die Stufe und, in den Worten der Ansicht «Was diese Regeln gewähren»
+des Mandanten, was diese Stufe erlaubt («Nutzen», «Konfigurieren & löschen», ...). Die Seite ist nur lesend; Zugriffe
+ändern Sie in den Einstellungen des Mandanten. Nur Benutzer mit `AIHubSysAdmin` können sie öffnen.
+
+Jeder Mandant wird mit seinen eigenen Zugriffsregeln ausgewertet, nie als Sysadmin. Nur aktive Mandanten werden zu
+Spalten: Ein Mandant ohne Keycloak-Gruppe (verwaist) oder ohne Metadaten (nicht konfiguriert) fehlt. Neue Services,
+Agents, Prozesse, Wissensdatenbanken und Modelle erscheinen ohne Konfiguration, weil die Seite sie live liest.
+
+**Mandanten.** Die Seite öffnet mit den ersten sieben aktiven Mandanten nach Name. Der Mandantenfilter listet jeden
+aktiven Mandanten auf und nimmt bis zu sieben; die Matrix wird mit der neuen Auswahl neu geladen, wenn sich die Liste
+schliesst, oder sofort, wenn Sie einen Mandanten aus dem geschlossenen Filter entfernen, und die geöffneten Zeilen
+bleiben offen. Die Grenze hält die Seite reaktionsschnell: Der Server wertet jede Zeile der Instanz einmal pro
+Mandantenspalte aus, die Wartezeit wächst also mit jedem weiteren Mandanten, und eine Matrix mit Dutzenden Mandanten ist
+auch zu breit, um sie mit blossem Auge zu vergleichen.
+
+**Aufbau.** Die Zeilen sind gruppiert wie die Ansicht «Was diese Regeln gewähren» eines Mandanten: ein Abschnitt pro
+Service, nach Bezeichnung sortiert, darunter die Fähigkeiten des Services, dann seine Agent-Typen, Wissensdatenbanken,
+Prozesstypen oder Modellfähigkeiten und unter diesen die Profile, Ordner, Prozesse und Modelle. Beim Laden sind die
+Abschnitte geöffnet; die Typen, Datenbanken und Fähigkeiten darunter sind geschlossen und zeigen, wie viele Einträge sie
+enthalten. **Alle aufklappen** und **Alle zuklappen** öffnen oder schliessen jede Ebene. Jede Zeile zeigt rechts die
+Regel, die sie prüft, ohne das führende `aihub.user.` oder `aihub.`, sodass eine Admin-Regel als `admin.…` erscheint
+(beim Darüberfahren erscheint die volle Regel). Die Suche findet den Namen, den technischen Namen oder die Regel einer
+Zeile, ohne das Präfix `aihub.user.` / `aihub.admin.`, ab drei Zeichen; sie behält die übergeordneten Zeilen und den
+Inhalt jedes Treffers und öffnet die übergeordneten Zeilen. Der Abschnittsfilter ist der Filter nach Ressourcentyp, und
+der Mandantenfilter wählt die Spalten.
+
+**Was jede Zeile prüft**
+
+| Zeile                                                                              | Geprüfte Regel                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Service (Abschnittszeile)                                                          | `aihub.user.service.<name>`. Zeigt Admin nur, wenn der Service Routen für Service-Administratoren hat.                                                                                                                                                                                                                |
+| Fähigkeit unter einem Service (Gedächtnis, eigene Dateien, Datenbank erstellen...) | Die eigene Regel der Route. Eine Regel, die mit `aihub.user.` beginnt, zeigt nie mehr als Benutzer.                                                                                                                                                                                                                   |
+| Agent-Typ                                                                          | Admin, wenn `aihub.admin.agent.<typ>` greift (Profile dürfen erstellt werden). Sonst Benutzer, wenn irgendeine Regel unterhalb des Typs greift (der Typ wird aufgelistet).                                                                                                                                            |
+| Agent-Profil                                                                       | `aihub.user.agent.<typ>.<id>`                                                                                                                                                                                                                                                                                         |
+| Prozesstyp                                                                         | Keine eigenen Zellen: Zugriff wird pro Prozess gewährt. Zeigt, wie viele seiner Prozesse jeder Mandant hat. Das Erstellen von Prozessen ist die Zeile «Instanzen erstellen» des Abschnitts.                                                                                                                           |
+| Prozess                                                                            | `aihub.user.process.<typ>.<id>`                                                                                                                                                                                                                                                                                       |
+| Wissensdatenbank                                                                   | Admin, wenn `aihub.admin.knowledge.<datenbank>` greift («Verwalten»: die Datenbank konfigurieren, Ordner hinzufügen, sie löschen), sonst kein. Nie Benutzer: Lesen wird pro Ordner gewährt, daher zeigt ein Mandant, der jeden Ordner lesen darf, hier trotzdem **kein**; die Ordnerzeilen zeigen, was er lesen darf. |
+| Wissensordner                                                                      | `aihub.user.knowledge.<datenbank>.<ordner>`                                                                                                                                                                                                                                                                           |
+| Modellfähigkeit                                                                    | Keine eigenen Zellen: Keine Regel deckt eine ganze Fähigkeit ab. Zeigt, wie viele ihrer Modelle jeder Mandant nutzen darf.                                                                                                                                                                                            |
+| Modell                                                                             | `aihub.user.model.<fähigkeit>.<name>`. Ein Modell ist entweder nutzbar oder nicht, daher zeigt es nie mehr als Benutzer.                                                                                                                                                                                              |
+
+**Service-Gates.** Jede Route prüft zuerst das Gate ihres Services, als Ja oder Nein, und danach ihre eigene Regel
+(siehe [Berechtigungen auf Service-Ebene](#berechtigungen-auf-service-ebene)). Die Matrix folgt dem:
+
+- Die Abschnittszeile eines Services zeigt sein eigenes Gate. Ein dort geschlossenes Gate leert die Zeilen darunter
+  nicht: Ein Modell wird über Chat (`openai`) genutzt, nicht über den Service KI-Modelle, und ein chatfähiges Profil
+  ebenfalls über Chat.
+- Wenn jedes Gate vor einer Ressource geschlossen ist, zeigt die Zelle **kein** und ist als **blockiert** (⊘) markiert.
+  Gewähren die Regeln mehr, zeigt die Zelle diese Stufe orange gestrichelt, damit eine Berechtigung, die die
+  Service-Gates aufheben, sich von einem einfachen «kein Zugriff» abhebt. Der Tooltip nennt die geschlossenen Services.
+- Ein offenes Gate senkt die Stufe nie. Eine Ausnahme: Ein Gate, hinter dem nur Benutzerrouten liegen, gibt höchstens
+  **Benutzer**, solange der Service, der die Ressource verwaltet, geschlossen ist. Die Zelle zeigt dann **Benutzer**,
+  als blockiert markiert, und der Tooltip sagt, was die Regeln gewähren würden.
+- Eine Ressource kann über mehr als einen Service erreichbar sein. Agent-Profile, mit denen man chatten kann, sind auch
+  über `openai` erreichbar (die OpenAI-kompatible Chat-API); Wissensordner über `file` (ihre Quelldokumente). Modelle
+  gelten nur über `openai` als nutzbar, den Service, der sie aufruft. Das Gate `model` filtert nur die Modellauswahl,
+  und die Wahl eines Embedding-Modells für eine Wissensdatenbank gehört zum Service `knowledge`.
+
+Eine Zeile, deren Name sich in keiner Zugriffsregel schreiben lässt (zum Beispiel ein Ordnername mit Punkt), wird mit
+einer Warnung und ohne Zellen aufgeführt, weil keinem Mandanten Zugriff darauf gewährt werden kann. Wenn das
+Modell-Gateway nicht erreichbar ist, fehlen die Modelle und die Seite sagt es; jede andere Zeile bleibt korrekt.
+
+::: warning Wege, die die Matrix nicht zeigen kann
+Die Bot-Integrationen (Teams, Slack) und die eigene Modell- und Wissenssichtbarkeit von OpenWebUI prüfen die
+Ressourcenregel ohne Service-Gate. Ein Mandant, dessen Zelle als blockiert markiert ist, kann die Ressource dort also
+trotzdem erreichen.
+
+Auch Agents lesen Wissensordner ohne Service-Gate, und nur die Ordner, die ihr Profil aufführt: Die Wissenswerkzeuge
+eines Agents lesen davon jene, welche die fragende Person lesen darf, und ein RAG- oder Namespace-Auswahl-Profil ohne
+«Auf die Rechte der Benutzerin oder des Benutzers beschränken» liest sie, ohne eine Ordnerregel zu prüfen. Eine als
+blockiert markierte Ordnerzelle heisst also, dass Benutzer den Ordner nicht direkt öffnen können (durchsuchen, suchen,
+Quelldokumente), nicht, dass kein Agent ihn liest.
+:::
+
 ## Validierungsregeln
 
 ::: warning Anforderungen an das Format der Zugriffsregeln
@@ -284,6 +363,8 @@ Bei der Fehlerbehebung überprüfen Sie diese Punkte der Reihe nach:
 4. **Rollenzuweisung**: Prüfen Sie, ob der Benutzer Rollen in diesem Mandanten hat
 5. **Rollenregeln**: Überprüfen Sie, was diese Rollen erlauben
 6. **Service-Zugriff**: Verifizieren Sie, dass eine Berechtigung auf Service-Ebene existiert
+7. **Zugriffsmatrix**: Vergleichen Sie die Spalte des Mandanten mit anderen unter Mandantenadministration →
+   Zugriffsmatrix
 
 Die Plattform gibt detaillierte Fehlermeldungen zurück, die angeben, welche Berechtigung fehlgeschlagen ist. Verwenden
 Sie dies, um die fehlende Regel zu identifizieren.

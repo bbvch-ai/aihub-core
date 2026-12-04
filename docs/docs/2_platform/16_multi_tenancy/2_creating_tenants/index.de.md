@@ -1,6 +1,6 @@
 ---
 title: Einrichten von Mandanten
-source_sha: d549a67948d2cb982553d91be624c1ac5b1bfaabe76408e531be0374e5d951e6
+source_sha: 29f0b1ee640e161a3fa8af0987df9338f05cf06b50ae4fdad0c25229d6f88a31
 ---
 
 # Einrichten von Mandanten
@@ -141,6 +141,10 @@ nicht eingeben – erreichen Sie sie über die Hauptanwendung auf eine von zwei 
 
 Beide Wege führen Sie zur Seite **Mandanten** (`/tenants`), die jeden Mandanten und seinen Status auflistet (Aktiv,
 Verwaist, Nicht konfiguriert — siehe [Mandantenstatus](#mandantenstatus)).
+
+Die obere Leiste wechselt zwischen **Tenants** und der **Zugriffsmatrix** (`/access-matrix`), die den Zugriff von bis zu
+sieben Mandanten auf jede Ressource nebeneinander zeigt (siehe
+[Zugriffsmatrix](../4_access_control/#zugriffsmatrix-sysadmin)).
 
 ### Schritt 3 – Mandanten konfigurieren
 

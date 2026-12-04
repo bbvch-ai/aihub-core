@@ -72,6 +72,64 @@ tenant_admin:
   tenant_saved:
     summary: Tenant saved
     detail: Tenant updated successfully.
+  top_navigation:
+    tenants: Tenants
+    access_matrix: Access matrix
+  access_matrix:
+    title: Access matrix
+    description: "Every resource of this instance against the active tenants picked\
+      \ in the tenant filter, grouped by service like a tenant's view of what its\
+      \ rules grant. Each cell shows what the tenant's access rules grant, limited\
+      \ by the services the tenant may use. Hover a cell for the details. Read-only:\
+      \ change access in the tenant's settings."
+    columns:
+      resource: Resource
+    legend:
+      none: No access
+      user: User access
+      admin: Admin access
+      blocked: 'Blocked: the rules grant more (dashed), but a service in front of
+        it is closed for the tenant'
+    levels:
+      none: None
+      user: User
+      admin: Admin
+    filters:
+      name_placeholder: Filter by name or rule
+      sections: All services
+      tenants: Tenants
+      tenants_selected: '{count} tenants'
+      tenants_limit: Up to {max} tenants at a time, applied when the list closes.
+      no_tenant_selected: Pick at least one tenant in the tenant filter to show the
+        matrix.
+      expand_all: Expand all
+      collapse_all: Collapse all
+    open_tenant: Open tenant
+    cell:
+      grants: 'Grants: {capabilities}'
+      service_gate: 'Service gate: {capabilities}'
+      section_closed: Rows below may still be usable through another service.
+      blocked: 'The rules grant {granted}, but the tenant cannot use: {services}'
+      blocked_folder: 'The rules grant {granted}, but users cannot open this folder
+        directly. Agents whose profile lists the folder may still read it. Closed
+        for the tenant: {services}'
+      aggregate: '{granted} of {total} granted'
+    row:
+      toggle: Show or hide what {name} contains
+      visibility_rule: Also user access wherever a rule matches {rule}
+      unaddressable_label: No rule possible
+      unaddressable_tooltip: This name cannot be written in an access rule, so no
+        tenant can be granted access to it.
+      no_class_rule: Access is granted per process, not per process type. Creating
+        processes is this section's "Create instances" row.
+      database_rule: This row shows only Manage, the one right on a whole database
+        (admin rule). Reading is granted per folder; see the folder rows.
+    no_matching_rows: No rows match the filters.
+    unavailable:
+      model: The model gateway could not be reached, so models are missing from the
+        matrix.
+    load_error: The access matrix could not be loaded. Please retry.
+    no_tenants: There are no active tenants.
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

@@ -133,6 +133,9 @@ development: `http://localhost:3334`). You do not need to type that URL — reac
 Both land you on the **Tenants** page (`/tenants`), which lists every tenant and its state (Active, Orphaned,
 Unconfigured — see [Tenant states](#tenant-states)).
 
+The top bar switches between **Tenants** and the **Access matrix** (`/access-matrix`), which shows up to seven tenants'
+access to every resource side by side (see [Access matrix](../4_access_control/#access-matrix-sysadmin)).
+
 ### Step 3 — Configure the tenant
 
 On the **Tenants** page, click the dashed **New Tenant** card. (If the card is disabled, there are no unconfigured

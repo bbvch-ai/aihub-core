@@ -11,9 +11,10 @@ from swiss_ai_hub.api.decorators.access_catalog import ACCESS_CATALOG_ENTRY_ATTR
 from swiss_ai_hub.api.routes.access.access_capability_service import (
     _CLASS_SUBTREE_POLICIES,
     AccessCapabilityService,
-    _CapabilityCatalogBuilder,
 )
 from swiss_ai_hub.api.routes.access.access_preset_service import AccessPresetService
+from swiss_ai_hub.api.routes.access.access_resource_enumerator import AccessResourceEnumerator
+from swiss_ai_hub.api.routes.knowledge.dto.database_names_dto import DatabaseNamesDTO
 
 _AGENT = "swiss_ai_hub.api.routes.agent.agent_service.AgentService"
 _PROCESS = "swiss_ai_hub.api.routes.process.process_service.ProcessService"
@@ -40,11 +41,13 @@ def _controller(name: str, cls_name: str, routes: list[tuple[str, str | None]]) 
 class _AgentService:
     @staticmethod
     async def get_agent_classes(t):
-        return [SimpleNamespace(agent_class="WeatherAgent", name=LocaleString(en="Weather Agent"))]
+        return [SimpleNamespace(agent_class="WeatherAgent", name=LocaleString(en="Weather Agent"), icon="mage:robot")]
 
     @staticmethod
     async def get_all_agent_instances(t):
-        return [SimpleNamespace(agent_class="WeatherAgent", agent_id="inst1", name="Prod Weather")]
+        return [
+            SimpleNamespace(agent_class="WeatherAgent", agent_id="inst1", name="Prod Weather", is_conversational=True)
+        ]
 
 
 class _ProcessService:
@@ -59,7 +62,7 @@ class _ProcessService:
 
 class _KnowledgeService:
     @staticmethod
-    def get_databases(t):
+    def get_database_names(t):
         return []
 
 
@@ -98,7 +101,7 @@ _KNOWLEDGE_ROUTES = [
 class _PopulatedProcessService:
     @staticmethod
     async def get_process_classes(t):
-        return [SimpleNamespace(process_class="Onboarding", name=LocaleString(en="Onboarding"))]
+        return [SimpleNamespace(process_class="Onboarding", name=LocaleString(en="Onboarding"), icon="mage:broadcast")]
 
     @staticmethod
     async def get_all_process_instances(t):
@@ -111,13 +114,9 @@ class _PopulatedProcessService:
 
 class _PopulatedKnowledgeService:
     @staticmethod
-    def get_databases(t):
+    def get_database_names(t):
         return [
-            SimpleNamespace(
-                name="corp",
-                display_name="Corporate Wiki",
-                namespaces=[SimpleNamespace(name="hr", display_name="HR Policies")],
-            )
+            DatabaseNamesDTO(name="corp", display_name="Corporate Wiki", namespace_display_names={"hr": "HR Policies"})
         ]
 
 
@@ -637,6 +636,4 @@ async def test_the_two_families_disagree_about_their_subtree_in_one_catalog():
 
 def test_every_subtree_policy_names_a_resolvable_family():
     """A typo in either table would silently drop a family back to carrying no wildcard at all."""
-    builder = _CapabilityCatalogBuilder.__new__(_CapabilityCatalogBuilder)
-
-    assert set(_CLASS_SUBTREE_POLICIES) <= set(builder._resource_resolvers())
+    assert set(_CLASS_SUBTREE_POLICIES) <= set(AccessResourceEnumerator.resolvers())

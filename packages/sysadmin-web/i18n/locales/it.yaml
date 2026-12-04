@@ -28,12 +28,12 @@ tenant_admin:
     orphaned_tooltip: Questo tenant ha metadati ma nessun gruppo Keycloak corrispondente.
       Gli utenti non possono accedervi.
     not_member_label: Non membro
-    not_member_tooltip: Il tuo account non è nel gruppo Keycloak di questo tenant, quindi
-      i suoi ruoli e utenti non possono essere caricati.
+    not_member_tooltip: Il tuo account non è nel gruppo Keycloak di questo tenant,
+      quindi i suoi ruoli e utenti non possono essere caricati.
     not_member_message: Il tuo account non è membro del gruppo Keycloak /tenants/{tenantId},
       quindi i ruoli e gli utenti di questo tenant non possono essere caricati. Chiedi
-      a un amministratore Keycloak di aggiungere a questo gruppo l'account con cui hai
-      effettuato l'accesso.
+      a un amministratore Keycloak di aggiungere a questo gruppo l'account con cui
+      hai effettuato l'accesso.
   card:
     more_rules: +{count} altre
   configure:
@@ -75,6 +75,67 @@ tenant_admin:
   tenant_saved:
     summary: Tenant salvato
     detail: Tenant aggiornato con successo.
+  top_navigation:
+    tenants: Tenant
+    access_matrix: Matrice degli accessi
+  access_matrix:
+    title: Matrice degli accessi
+    description: 'Ogni risorsa di questa istanza rispetto ai tenant attivi scelti
+      nel filtro dei tenant, raggruppata per servizio come la vista di un tenant di
+      ciò che le sue regole concedono. Ogni cella mostra cosa concedono le regole
+      di accesso del tenant, limitato dai servizi che il tenant può usare. Passa sopra
+      una cella per i dettagli. Sola lettura: modifica gli accessi nelle impostazioni
+      del tenant.'
+    columns:
+      resource: Risorsa
+    legend:
+      none: Nessun accesso
+      user: Accesso utente
+      admin: Accesso amministratore
+      blocked: 'Bloccato: le regole concedono di più (tratteggiato), ma un servizio
+        a monte è chiuso per il tenant'
+    levels:
+      none: Nessuno
+      user: Utente
+      admin: Admin
+    filters:
+      name_placeholder: Filtra per nome o regola
+      sections: Tutti i servizi
+      tenants: Tenant
+      tenants_selected: '{count} tenant'
+      tenants_limit: Fino a {max} tenant alla volta, applicati alla chiusura dell'elenco.
+      no_tenant_selected: Scegli almeno un tenant nel filtro dei tenant per mostrare
+        la matrice.
+      expand_all: Espandi tutto
+      collapse_all: Comprimi tutto
+    open_tenant: Apri tenant
+    cell:
+      grants: 'Concede: {capabilities}'
+      service_gate: 'Accesso al servizio: {capabilities}'
+      section_closed: Le righe sottostanti possono restare utilizzabili tramite un
+        altro servizio.
+      blocked: 'Le regole concedono {granted}, ma il tenant non può usare: {services}'
+      blocked_folder: 'Le regole concedono {granted}, ma gli utenti non possono aprire
+        direttamente questa cartella. Gli agenti il cui profilo elenca la cartella
+        possono comunque leggerla. Chiuso per il tenant: {services}'
+      aggregate: '{granted} di {total} concessi'
+    row:
+      toggle: Mostra o nascondi il contenuto di {name}
+      visibility_rule: Accesso utente anche ovunque una regola corrisponda a {rule}
+      unaddressable_label: Nessuna regola possibile
+      unaddressable_tooltip: Questo nome non può essere scritto in una regola di accesso,
+        quindi a nessun tenant può esserne concesso l'accesso.
+      no_class_rule: L'accesso è concesso per processo, non per tipo di processo.
+        La creazione di processi è la riga «Crea istanze» di questa sezione.
+      database_rule: Questa riga mostra solo «Gestisci», l'unico diritto su un intero
+        database (regola admin). La lettura è concessa per cartella; vedi le righe
+        delle cartelle.
+    no_matching_rows: Nessuna riga corrisponde ai filtri.
+    unavailable:
+      model: Il gateway dei modelli non era raggiungibile, quindi i modelli mancano
+        nella matrice.
+    load_error: Impossibile caricare la matrice degli accessi. Riprova.
+    no_tenants: Non ci sono tenant attivi.
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your
