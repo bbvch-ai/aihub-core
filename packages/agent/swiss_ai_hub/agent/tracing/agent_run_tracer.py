@@ -269,15 +269,13 @@ class AgentRunTracer:
 
         return span
 
-    async def end_aitl_wrapper_span(self, span: Span, *, success: bool, target_topic: AgentInstanceTopic):
-        """Ends the AITL wrapper span with the delegated agent's cached LLM output."""
-        output = await self.trace_store.get_output(target_topic.execution_context_id)
-        if output:
-            span.set_attribute(SpanAttributes.OUTPUT_VALUE, output)
-        if success:
-            span.set_status(StatusCode.OK)
-        else:
-            span.set_status(StatusCode.ERROR, "Delegated agent failed")
+    @staticmethod
+    def close_aitl_wrapper_span(span: Span) -> None:
+        """
+        Ends the wrapper once the start is handed over. The delegated run answers through JetStream, possibly to
+        another replica, so nothing here learns how it ended: its own step spans, parented under this one, carry the
+        outcome, and no status is claimed before it is known.
+        """
         span.end()
 
     async def _get_step_parent_context(self, topic: AgentInstanceTopic) -> trace.Context | None:

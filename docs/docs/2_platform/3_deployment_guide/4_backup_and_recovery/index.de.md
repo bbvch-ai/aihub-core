@@ -30,7 +30,6 @@ ______________________________________________________________________
 | PostgreSQL (main)     | `pg_dumpall` + `pg_dump`                                 | OpenWebUI, Langfuse, Dagster, LiteLLM databases               |
 | PostgreSQL (FerretDB) | `pg_dumpall` + `pg_dump` + `COPY` (DocumentDB catalog\*) | Agent-Konfigurationen, Benutzer, Threads, Tokens, RBAC-Rollen |
 | Milvus                | `milvus-backup` (official tool)                          | Vektor-Sammlungen mit konsistenten Metadaten                  |
-| Neo4j                 | `neo4j-admin` via temp container                         | Agent-Speicher-Graphen (Mem0)                                 |
 | ClickHouse            | `BACKUP TO Disk('backup_s3', ...)` SQL command           | Langfuse-Traces, -Beobachtungen, -Scores                      |
 | Valkey                | `BGSAVE` + RDB copy (+ temp container on restore)        | Cache und Session-Zustand (RDB-Snapshot)                      |
 | NATS                  | `nats` CLI stream backup                                 | JetStream-Streams                                             |
@@ -82,18 +81,6 @@ Sicherheitsmassnahme neu.
 
 Um ein manuelles Backup auszulösen, öffnen Sie die Dagster-UI unter `http://localhost:3004`, navigieren Sie zu den
 Backup-Assets und klicken Sie auf „Materialize“.
-
-### Neo4j Sibling-Container
-
-Die Neo4j Community Edition unterstützt keine Online-Backups — `neo4j-admin database dump` erfordert exklusiven Zugriff
-auf das `/data`-Verzeichnis und kann nicht ausgeführt werden, während der Neo4j-Prozess eine Sperre darauf hält. Da ein
-gestoppter Docker-Container ebenfalls keine Befehle ausführen kann, startet der Backup-Service einen **temporären
-Sibling-Container** unter Verwendung desselben Neo4j-Images und desselben `/data`-Volumes (beide werden automatisch zur
-Laufzeit vom Produktions-Container erkannt). Der Sibling führt `neo4j-admin` aus, kopiert die Dump-Datei heraus und wird
-sofort danach entfernt. Ein ähnlicher Sibling wird für die Wiederherstellung verwendet.
-
-Sie werden möglicherweise einen kurzlebigen Container namens `neo4j-dump-<id>` oder `neo4j-restore-<id>` während der
-Backup-/Wiederherstellungsläufe bemerken — dies ist erwartet und wird automatisch bereinigt.
 
 ### \* DocumentDB Katalog-Workaround
 
@@ -430,7 +417,6 @@ s3://backups/
       ferretdb.dump
       ext-catalog.sql.gz
     milvus_backup_2026_02_17_02_00_00/...
-    neo4j.dump
     clickhouse/
       backup_2026_02_17_02_00_00/...
     valkey.rdb
@@ -438,5 +424,8 @@ s3://backups/
   2026-02-18_02-00-00/
     ...
 ```
+
+Backups, die vor dem Entfernen von Neo4j aus der Plattform erstellt wurden, enthalten zusätzlich `neo4j.dump`. Beim
+Wiederherstellen eines solchen Backups wird diese Datei ignoriert.
 
 ______________________________________________________________________

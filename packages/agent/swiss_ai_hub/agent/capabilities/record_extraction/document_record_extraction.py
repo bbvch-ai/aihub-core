@@ -117,8 +117,11 @@ class DocumentRecordExtraction:
                 limiter=ExtractionSlots.calls(config.agent_id, settings.max_parallel_extractions),
                 max_windows=PARTIAL_READ_WINDOWS if long else None,
                 row_terms=request.row_terms,
-                document_condition=DocumentConditionText.of(
-                    request.run.document_condition, None if request.dated_by_path else request.run.period, t
+                document_condition=DocumentConditionText.for_judge(
+                    request.run.document_condition,
+                    None if request.dated_by_path else request.run.period,
+                    request.run.metadata_filter,
+                    t,
                 ),
             )
         if result.failed:

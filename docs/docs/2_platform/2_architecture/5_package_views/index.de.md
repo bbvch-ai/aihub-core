@@ -118,7 +118,7 @@ eigenen Subjects.
 **Was es enthält.** Den Dispatcher, der die Ereignishistorie wiederholt, um zu entscheiden, welche Schritte ausgeführt
 werden sollen, den `@step`-Decorator und das Schrittregister, einen Dependency Injector, der Schrittparameter nach Typ
 auflöst, den Präkonditions-Evaluator und die persistenten `RunContext` / `ThreadContext` State Stores (in Valkey). Zur
-Laufzeit greift ein Agent auf RAG (Milvus), Memory (Neo4j), das LLM-Gateway (LiteLLM) und alle externen MCP-Tools zu,
+Laufzeit greift ein Agent auf RAG (Milvus), Memory (Milvus), das LLM-Gateway (LiteLLM) und alle externen MCP-Tools zu,
 mit denen er konfiguriert ist.
 
 <likec4-view view-id="centered_agent" style="display:block;height:560px"></likec4-view>
@@ -166,11 +166,11 @@ Konversationszustand wird in FerretDB mit einer TTL gehalten.
 **`packages/backup`** ist die Backup-, Wiederherstellungs- und PostgreSQL-Wartungsebene der Plattform – eine
 eigenständige Dagster-Instanz (unabhängig von der Ingestion-Pipeline), die jeden zustandsbehafteten Store in S3 sichert.
 
-**Warum es existiert.** Die Plattform verteilt ihren Zustand auf sieben sehr unterschiedliche Stores – PostgreSQL,
-FerretDB, Milvus, Neo4j, ClickHouse, Valkey und NATS JetStream – jeder mit seinem eigenen Backup-Mechanismus. Ein
-einziger, geplanter, auditierbarer Service, der weiß, wie jeder einzelne gesichert und wiederhergestellt wird, ist
-wesentlich sicherer als ad-hoc Skripte pro Store. Der Betrieb als eigene Dagster-Instanz hält die Backup-Planung
-unabhängig von den Pipeline-Workloads.
+**Warum es existiert.** Die Plattform verteilt ihren Zustand auf sechs sehr unterschiedliche Stores – PostgreSQL,
+FerretDB, Milvus, ClickHouse, Valkey und NATS JetStream – jeder mit seinem eigenen Backup-Mechanismus. Ein einziger,
+geplanter, auditierbarer Service, der weiß, wie jeder einzelne gesichert und wiederhergestellt wird, ist wesentlich
+sicherer als ad-hoc Skripte pro Store. Der Betrieb als eigene Dagster-Instanz hält die Backup-Planung unabhängig von den
+Pipeline-Workloads.
 
 **Was es enthält.** Drei parallele Asset Graphs (Backup, Restore, Maintenance), einen Handler pro zustandsbehaftetem
 Store, einen S3-Manager zum Schreiben von Artefakten nach SeaweedFS und Container-Discovery-Logik. Es kommuniziert

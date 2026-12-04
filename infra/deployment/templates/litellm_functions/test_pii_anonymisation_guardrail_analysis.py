@@ -8,7 +8,15 @@ import json
 
 import httpx
 import pytest
-from test_pii_anonymisation_guardrail import bare_guardrail, fake_spans, guardrail_module, make_guardrail, mask, run
+from test_pii_anonymisation_guardrail import (
+    bare_guardrail,
+    fake_spans,
+    guardrail_module,
+    make_guardrail,
+    mask,
+    run,
+    sent_messages,
+)
 
 SYSTEM_PROMPT = "Du bist ein Assistent der Klinik."
 
@@ -65,7 +73,7 @@ def test_should_analyse_a_text_repeated_within_one_call_once() -> None:
     masked = run(mask(guardrail, data))
 
     assert sent == ["Patient Reto Wyss"]
-    assert [m["content"] for m in masked["messages"]] == ["Patient <PERSON_1>", "Patient <PERSON_1>"]
+    assert [m["content"] for m in sent_messages(masked)] == ["Patient <PERSON_1>", "Patient <PERSON_1>"]
 
 
 def test_should_keep_no_text_in_the_cache() -> None:
@@ -144,7 +152,7 @@ def test_should_number_placeholders_in_message_order_whatever_order_the_analyses
     guardrail.analyze = analyze
     masked = run(mask(guardrail, data))
 
-    assert [m["content"] for m in masked["messages"]] == ["Brief an <PERSON_1>", "Kopie an <PERSON_2>"]
+    assert [m["content"] for m in sent_messages(masked)] == ["Brief an <PERSON_1>", "Kopie an <PERSON_2>"]
 
 
 def test_should_stop_the_other_analyses_and_refuse_when_one_fails() -> None:

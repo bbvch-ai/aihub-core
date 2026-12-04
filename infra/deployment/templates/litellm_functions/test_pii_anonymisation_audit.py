@@ -95,6 +95,19 @@ def test_should_leave_images_out_and_cut_a_long_prompt() -> None:
     assert len(sent) == 20_000
 
 
+def test_should_record_only_the_name_and_arguments_of_a_tool_call() -> None:
+    messages = [{"role": "assistant", "content": None,
+                 "tool_calls": [{"id": "t1", "type": "function", "extra": "Reto Wyss",
+                                 "function": {"name": "lookup", "arguments": '{"name": "<PERSON_1>"}'}}],
+                 "function_call": {"name": "legacy", "arguments": 42}}]
+
+    sent = json.loads(AnonymisationAudit.sent_messages(messages))
+
+    assert sent == [{"role": "assistant", "content": None, "function_calls": [
+        {"name": "lookup", "arguments": '{"name": "<PERSON_1>"}'},
+        {"name": "legacy", "arguments": "<arguments omitted>"}]}]
+
+
 def test_should_record_nothing_without_a_collector(monkeypatch) -> None:
     monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
 

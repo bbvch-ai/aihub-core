@@ -100,7 +100,6 @@ Persistenz- und Messaging-Infrastruktur:
 - **pgbouncer**: Connection Pooler für Dagster
 - **postgres-ferretdb**: PostgreSQL-Backend für FerretDB
 - **ferretdb**: MongoDB-kompatibler Dokumentenspeicher
-- **neo4j**: Graphdatenbank für Mem0-Speicher
 - **milvus-standalone**: Vektordatenbank
 - **etcd**: Verteilter Key-Value-Speicher (Milvus-Metadaten)
 - **valkey**: Redis-kompatibler In-Memory-Cache
@@ -223,7 +222,6 @@ flowchart TB
     subgraph data[DATA NETWORK]
         postgres[postgres]
         ferretdb[ferretdb]
-        neo4j[neo4j]
         milvus[milvus]
         valkey[valkey]
         nats[nats]
@@ -251,7 +249,6 @@ flowchart TB
     agents_br --> playwright
     agents --> nats
     agents --> milvus
-    agents --> neo4j
     pipelines --> nats
     dagster --> postgres
     langfuse --> postgres

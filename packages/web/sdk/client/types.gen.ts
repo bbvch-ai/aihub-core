@@ -533,6 +533,46 @@ export type AgentConfigDto = {
 };
 
 /**
+ * AgentDelegation
+ *
+ * Who started a run through `AgentInTheLoop`, carried on the delegated run's start event.
+ *
+ * The delegated run's dispatcher answers the caller from it when the run stops or fails, through JetStream, so the
+ * answer survives a restart of either side. Its `depth` lets a caller stop a chain of delegations from growing;
+ * nothing here enforces a limit, so a step that delegates by hand bounds its own chain.
+ */
+export type AgentDelegation = {
+  /**
+   * The delegating run, where the answer is published.
+   */
+  caller: AgentInstanceTopic;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the caller's `AgentInTheLoopRequestEvent`.
+   */
+  request_event_id: string;
+  /**
+   * Depth
+   *
+   * 1 for a run delegated to by a run nobody delegated to, and so on.
+   */
+  depth: number;
+  /**
+   * Response Event Names
+   *
+   * The caller's response event and its parents, most specific first: the delegate publishes its answer under them, as the caller's steps match answers by class and the delegate need not know it.
+   */
+  response_event_names: Array<string>;
+  /**
+   * Exception Event Names
+   *
+   * The same for the caller's exception event.
+   */
+  exception_event_names: Array<string>;
+};
+
+/**
  * AgentEvent
  */
 export type AgentEvent = {
@@ -847,15 +887,9 @@ export type AgentInTheLoopRequestEvent = {
    */
   share_display_id?: boolean;
   /**
-   * Share Run Id
-   *
-   * Whether to share the run context with the other agent. Warning: In almost all cases, you will not want to share the run! The response subscription is scoped to the delegated run id, so sharing it makes every subscriber of a fan-out fire on every delegate.
-   */
-  share_run_id?: boolean;
-  /**
    * Timeout Seconds
    *
-   * How long to wait for the delegated agent before synthesizing a failure. `None` (the default) waits forever, which is what a delegate that never starts — an offline agent, a mistyped agent_id — costs the caller: no stop event is ever published, so the caller's run never resumes. Set it when the caller cannot tolerate that, and note it only covers a delegate that does not answer: the timer lives in the caller's dispatcher process, so it dies with the response subscription it guards.
+   * How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.
    */
   timeout_seconds?: number | null;
   /**
@@ -913,6 +947,58 @@ export type AgentInTheLoopResponseEvent = {
    * `event_id` of the `AgentInTheLoopRequestEvent` this answer belongs to. The only thing that tells a caller which delegated answer is which: a run that delegates once can infer it, but a fan-out receives N of these on one topic and nothing else on the payload distinguishes them.
    */
   request_event_id: string;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * AgentInTheLoopTimeoutEvent
+ *
+ * The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.
+ */
+export type AgentInTheLoopTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   /**
    * Event Name
    *
@@ -2080,6 +2166,58 @@ export type BodyUploadUserFile = {
    * The file to add; one with the same name is replaced.
    */
   file: Blob | File;
+};
+
+/**
+ * BotInTheLoopTimeoutEvent
+ *
+ * Nobody answered the question a `BotInTheLoopRequestEvent` posted to Slack or Teams in time.
+ */
+export type BotInTheLoopTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
 };
 
 /**
@@ -4396,6 +4534,12 @@ export type ContextualizedAgentEvent = {
     | HumanInTheLoopRequestEvent
     | AgentInTheLoopRequestEvent
     | AgentInTheLoopExceptionEvent
+    | AgentInTheLoopTimeoutEvent
+    | HumanInTheLoopChatTimeoutEvent
+    | HumanInTheLoopConfirmationTimeoutEvent
+    | HumanInTheLoopInputTimeoutEvent
+    | HumanInTheLoopTimeoutEvent
+    | BotInTheLoopTimeoutEvent
     | HumanInTheLoopInputResponseEvent
     | ToolApprovalResponseEvent
     | HumanInTheLoopConfirmationResponseEvent
@@ -4414,6 +4558,7 @@ export type ContextualizedAgentEvent = {
     | MemoryStorageRequestedEvent
     | SearchKnowledgeEvent
     | FetchWebPagesEvent
+    | SearchWebEvent
     | ExtractRecordsEvent
     | ReadAttachedFilesEvent
     | AttachedFilesReadEvent
@@ -4431,6 +4576,7 @@ export type ContextualizedAgentEvent = {
     | AttachedFileEvent
     | KnowledgeSearchedEvent
     | WebPagesFetchedEvent
+    | WebSearchedEvent
     | RecordsExtractedEvent
     | ToolResultEvent
     | ToolLoopStatusEvent
@@ -5064,6 +5210,10 @@ export type CronStartEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
   /**
    * Locale
    *
@@ -5746,6 +5896,12 @@ export type DisplayStatistics = {
    */
   has_errors?: boolean;
   /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
+  /**
    * Has Pending
    *
    * Has pending events (more start than stop/exception events)
@@ -5817,6 +5973,85 @@ export type DisplayStatistics = {
    * Runs in this display, sorted by start time
    */
   runs?: Array<RunStatistics>;
+};
+
+/**
+ * DocumentAttribute
+ *
+ * Attributes shared across document types; each value is also the metadata key the attribute is stored under.
+ *
+ * Shared rather than per type, so one filter such as "dated 2025" works across every type that carries a date.
+ * What an attribute means for one type is the type's business, see `DocumentTypeDefinition.meanings`.
+ */
+export const DocumentAttribute = {
+  DOCUMENT_DATE: "document_date",
+  DOCUMENT_REFERENCE_NUMBER: "document_reference_number",
+  DOCUMENT_ISSUER: "document_issuer",
+  DOCUMENT_ISSUER_TAX_ID: "document_issuer_tax_id",
+  DOCUMENT_RECIPIENT: "document_recipient",
+  DOCUMENT_PARTIES: "document_parties",
+  DOCUMENT_TOTAL_AMOUNT: "document_total_amount",
+  DOCUMENT_CURRENCY: "document_currency",
+  DOCUMENT_DUE_DATE: "document_due_date",
+  DOCUMENT_PERIOD: "document_period",
+  DOCUMENT_RELATED_REFERENCES: "document_related_references",
+  DOCUMENT_VALID_UNTIL: "document_valid_until",
+  DOCUMENT_NOTICE_PERIOD: "document_notice_period",
+  DOCUMENT_SERVICE_LEVELS: "document_service_levels",
+  DOCUMENT_PRODUCT: "document_product",
+  DOCUMENT_PARTICIPANTS: "document_participants",
+  DOCUMENT_JURISDICTION: "document_jurisdiction",
+} as const;
+
+/**
+ * DocumentAttribute
+ *
+ * Attributes shared across document types; each value is also the metadata key the attribute is stored under.
+ *
+ * Shared rather than per type, so one filter such as "dated 2025" works across every type that carries a date.
+ * What an attribute means for one type is the type's business, see `DocumentTypeDefinition.meanings`.
+ */
+export type DocumentAttribute =
+  (typeof DocumentAttribute)[keyof typeof DocumentAttribute];
+
+/**
+ * DocumentAttributeCondition
+ *
+ * One condition on an attribute ingestion's classification stored, matched by code against the stored value.
+ *
+ * Text matches when the value contains it, case ignored, since a request names "Hooli" where the document says
+ * "Hooli AG". Dates and amounts match a range, a stored date by the whole span it covers ("März 2025"), so a value
+ * that overlaps the range is kept. A condition is matched only after `readable()` brought it into one form.
+ */
+export type DocumentAttributeCondition = {
+  /**
+   * The attribute the condition is on.
+   */
+  attribute: DocumentAttribute;
+  /**
+   * Contains
+   *
+   * Text the value contains, case ignored, e.g. 'Hooli' for the issuer or the parties, 'CHF' for the currency; null for a date or an amount.
+   */
+  contains?: string | null;
+  /**
+   * At Least
+   *
+   * Lowest value of a date (YYYY-MM-DD) or an amount (a number); null when open or for text.
+   */
+  at_least?: string | null;
+  /**
+   * At Most
+   *
+   * Highest value of a date (YYYY-MM-DD) or an amount (a number); null when open or for text.
+   */
+  at_most?: string | null;
+  /**
+   * Currency
+   *
+   * The currency an amount is stated in, as its ISO code, e.g. 'CHF' for 'over CHF 10'000'; null when the request names none, and always for a date or text.
+   */
+  currency?: string | null;
 };
 
 /**
@@ -5898,6 +6133,16 @@ export type DocumentDto = {
    */
   is_ingested: boolean;
   /**
+   * Ingested; processing (waiting for or running an attempt); retrying (an attempt failed and another is scheduled); or failed (no further attempt until the file changes or the pipeline is updated).
+   */
+  ingestion_state?: DocumentIngestionState;
+  /**
+   * Ingestion Failed Attempts
+   *
+   * Failed ingestion attempts so far, while retrying or failed.
+   */
+  ingestion_failed_attempts?: number | null;
+  /**
    * Content
    *
    * Content of the document.
@@ -5938,6 +6183,57 @@ export type DocumentDeletionResult = {
 };
 
 /**
+ * DocumentIngestionState
+ *
+ * Where a document stands in ingestion, as the knowledge list shows it.
+ *
+ * `processing` covers both waiting for and running an attempt: the pipeline records nothing when a run starts,
+ * because a successful parse rewrites the whole record. Only a failure is written, by the pipeline's retry sensor.
+ */
+export const DocumentIngestionState = {
+  INGESTED: "ingested",
+  PROCESSING: "processing",
+  RETRYING: "retrying",
+  FAILED: "failed",
+} as const;
+
+/**
+ * DocumentIngestionState
+ *
+ * Where a document stands in ingestion, as the knowledge list shows it.
+ *
+ * `processing` covers both waiting for and running an attempt: the pipeline records nothing when a run starts,
+ * because a successful parse rewrites the whole record. Only a failure is written, by the pipeline's retry sensor.
+ */
+export type DocumentIngestionState =
+  (typeof DocumentIngestionState)[keyof typeof DocumentIngestionState];
+
+/**
+ * DocumentMetadataFilter
+ *
+ * The documents a request wants by the type and attributes ingestion classified them with (#2348).
+ *
+ * Matched by code against the stored values, never by a model, and never narrowing on doubt: a document that was not
+ * classified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is
+ * unknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its
+ * secondary types.
+ */
+export type DocumentMetadataFilter = {
+  /**
+   * Types
+   *
+   * The document is one of these types; empty when any type counts.
+   */
+  types?: Array<DocumentType>;
+  /**
+   * Conditions
+   *
+   * Every condition must hold for the document to match.
+   */
+  conditions?: Array<DocumentAttributeCondition>;
+};
+
+/**
  * DocumentParsingMetadata
  *
  * Metadata about the converted document.
@@ -5971,6 +6267,45 @@ export type DocumentParsingResponse = {
    */
   metadata?: DocumentParsingMetadata | null;
 };
+
+/**
+ * DocumentType
+ *
+ * The closed set of document types ingestion classifies into.
+ *
+ * Closed on purpose: a filter over a fixed vocabulary is reliable, an open one the model invents per document is not.
+ * `OTHER` is everything outside the set: adding a type raises `OTHER`'s version in `DocumentTypeCatalog`, so a
+ * backfill re-classifies only the documents marked `OTHER`.
+ */
+export const DocumentType = {
+  INVOICE: "invoice",
+  CREDIT_NOTE: "credit_note",
+  OFFER: "offer",
+  ORDER: "order",
+  DELIVERY_NOTE: "delivery_note",
+  RECEIPT: "receipt",
+  ACCOUNT_STATEMENT: "account_statement",
+  PAYMENT_REMINDER: "payment_reminder",
+  CONTRACT: "contract",
+  SERVICE_LEVEL_AGREEMENT: "service_level_agreement",
+  LETTER: "letter",
+  REPORT: "report",
+  DOCUMENTATION: "documentation",
+  POLICY: "policy",
+  EMAIL_THREAD: "email_thread",
+  OTHER: "other",
+} as const;
+
+/**
+ * DocumentType
+ *
+ * The closed set of document types ingestion classifies into.
+ *
+ * Closed on purpose: a filter over a fixed vocabulary is reliable, an open one the model invents per document is not.
+ * `OTHER` is everything outside the set: adding a type raises `OTHER`'s version in `DocumentTypeCatalog`, so a
+ * backfill re-classifies only the documents marked `OTHER`.
+ */
+export type DocumentType = (typeof DocumentType)[keyof typeof DocumentType];
 
 /**
  * DocumentUploadRequest
@@ -7963,6 +8298,12 @@ export type HumanInTheLoopChatRequestEvent = {
    */
   hitl_type?: "chat";
   /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -8018,6 +8359,59 @@ export type HumanInTheLoopChatResponseEvent = {
    * The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.
    */
   responded_by?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * HumanInTheLoopChatTimeoutEvent
+ *
+ * A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or confirmation question of the same run times out.
+ */
+export type HumanInTheLoopChatTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   /**
    * Event Name
    *
@@ -8133,6 +8527,12 @@ export type HumanInTheLoopConfirmationRequestEvent = {
    */
   hitl_type?: "confirmation";
   /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -8205,6 +8605,59 @@ export type HumanInTheLoopConfirmationResponseEvent = {
 };
 
 /**
+ * HumanInTheLoopConfirmationTimeoutEvent
+ *
+ * A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or chat question of the same run times out.
+ */
+export type HumanInTheLoopConfirmationTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopInputRequestEvent
  *
  * Request free-form text input from a human operator.
@@ -8244,6 +8697,12 @@ export type HumanInTheLoopInputRequestEvent = {
    * Hitl Type
    */
   hitl_type?: "input";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   /**
    * Event Name
    *
@@ -8317,6 +8776,59 @@ export type HumanInTheLoopInputResponseEvent = {
 };
 
 /**
+ * HumanInTheLoopInputTimeoutEvent
+ *
+ * A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also
+ * fire when a confirmation or chat question of the same run times out.
+ */
+export type HumanInTheLoopInputTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopQuestionsRequestEvent
  *
  * A chat question that also carries its parts as choice questions.
@@ -8360,6 +8872,12 @@ export type HumanInTheLoopQuestionsRequestEvent = {
    * Hitl Type
    */
   hitl_type?: "chat";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   /**
    * Questions
    *
@@ -8430,6 +8948,12 @@ export type HumanInTheLoopRequestEvent = {
    */
   hitl_type: "input" | "confirmation" | "chat";
   /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -8490,6 +9014,58 @@ export type HumanInTheLoopResponseEvent = {
    * The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.
    */
   responded_by?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * HumanInTheLoopTimeoutEvent
+ *
+ * The person asked by a `HumanInTheLoopRequestEvent` did not answer within its `timeout_seconds`.
+ */
+export type HumanInTheLoopTimeoutEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   /**
    * Event Name
    *
@@ -10675,7 +11251,8 @@ export type KnowledgeDocumentCriteria = {
  *
  * Describing the set keeps a model's tool call short however many files match, and lets the caller apply its own glob
  * and limits when it resolves the set, so a model can only narrow what it was given. A selection has one period,
- * applied after the entries to all they selected, because a request names its period once.
+ * applied after the entries to all they selected, because a request names its period once, and so is its metadata
+ * filter.
  */
 export type KnowledgeDocumentSelection = {
   /**
@@ -10688,6 +11265,10 @@ export type KnowledgeDocumentSelection = {
    * Leaves out the selected documents whose path dates them outside this period, such as a year folder, 2026-03 or 20260406 in a file name; a document whose path gives no clear date is kept.
    */
   path_date_range?: PathDateRange | null;
+  /**
+   * Leaves out the selected documents whose ingested type or attributes fail this filter, after the period; a document that was not classified, or whose value is empty, is kept.
+   */
+  metadata_filter?: DocumentMetadataFilter | null;
 };
 
 /**
@@ -15632,6 +16213,10 @@ export type RagStartEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
    * Locale
    *
    * The user's locale, guiding language or regional adaptations.
@@ -17192,6 +17777,12 @@ export type RunStatistics = {
    */
   has_errors?: boolean;
   /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
+  /**
    * Has Pending
    *
    * Has pending events (more start than stop/exception events)
@@ -17510,6 +18101,73 @@ export type SearchKnowledgeEvent = {
    * Cite Sources
    *
    * Whether the model is told to cite the documents by id, off where citations cannot resolve.
+   */
+  cite_sources?: boolean;
+  /**
+   * Tool Call Id
+   *
+   * The tool call this answers when the model chose the search in a tool loop; none otherwise.
+   */
+  tool_call_id?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * SearchWebEvent
+ *
+ * Asks the web search capability to search the web for the given queries and read the best hits.
+ *
+ * Built with `WebSearch.search(...)` or from the model's `search_web` tool call; answered with `WebSearchedEvent`.
+ * Displayed with its queries, so a chat client can show what is being searched for while the search runs.
+ */
+export type SearchWebEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Queries
+   *
+   * The search queries, each sent to the search engines.
+   */
+  queries?: Array<string>;
+  /**
+   * Searching
+   *
+   * Whether the profile searches the web, so a chat client shows no search progress while it does not. The step also checks the user's Web Search toggle and answers empty while it is off.
+   */
+  searching?: boolean;
+  /**
+   * Cite Sources
+   *
+   * Whether the model is told to cite the hits by id, off where citations cannot resolve.
    */
   cite_sources?: boolean;
   /**
@@ -18538,6 +19196,10 @@ export type StartEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -18802,6 +19464,10 @@ export type StoreUserMemoryRequestedEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
   /**
    * Locale
    *
@@ -19565,6 +20231,12 @@ export type ThreadDto = {
    */
   has_errors?: boolean;
   /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
+  /**
    * Is Hitl
    *
    * There are HumanInTheLoopRequest events present
@@ -20033,6 +20705,12 @@ export type ToolApprovalRequestEvent = {
    * Hitl Type
    */
   hitl_type?: "confirmation";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   /**
    * Tool Call Id
    *
@@ -21564,6 +22242,10 @@ export type UserMessageEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
    * Locale
    *
    * The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.
@@ -22062,6 +22744,130 @@ export type WebPagesFetchedEvent = {
    * Tool Call Id
    *
    * The tool call this answers when the model chose the fetch in a tool loop; none otherwise.
+   */
+  tool_call_id?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * WebSearchResult
+ *
+ * One hit a web search returned, as a chat client lists it under "searched N sites".
+ */
+export type WebSearchResult = {
+  /**
+   * Url
+   *
+   * The page the hit links to.
+   */
+  url: string;
+  /**
+   * Title
+   *
+   * The page's title as the search engine reported it.
+   */
+  title?: string;
+  /**
+   * Snippet
+   *
+   * The search engine's excerpt of the page.
+   */
+  snippet?: string;
+  /**
+   * Engine
+   *
+   * The search engine that ranked the hit highest.
+   */
+  engine?: string;
+  /**
+   * Read
+   *
+   * Whether the whole page was read, rather than only its snippet handed to the model.
+   */
+  read?: boolean;
+};
+
+/**
+ * WebSearchedEvent
+ *
+ * The answer to `SearchWebEvent`: the hits, and one context block with the pages read and the snippets of the rest.
+ *
+ * `results` is what a chat client lists as the sites searched; `grounding_nodes` are what the model is handed, one
+ * per hit, so a client lists exactly the sources the answer can cite. A semantic event, so the search shows in the
+ * trace as a retrieval of those hits, with the queries and the pages that could not be read beside them.
+ */
+export type WebSearchedEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Queries
+   *
+   * The queries that were searched.
+   */
+  queries?: Array<string>;
+  /**
+   * Results
+   *
+   * The hits, best first, without duplicates.
+   */
+  results?: Array<WebSearchResult>;
+  /**
+   * Block
+   *
+   * System messages carrying the pages read and the other hits' snippets.
+   */
+  block?: Array<ChatMessage>;
+  /**
+   * Grounding Nodes
+   *
+   * The hits the block holds, one per hit, for listing as sources.
+   */
+  grounding_nodes?: Array<IngestedNode>;
+  /**
+   * Failures
+   *
+   * Hits whose page could not be read, so only their snippet was used.
+   */
+  failures?: Array<WebFetchFailure>;
+  /**
+   * Unresponsive Engines
+   *
+   * Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.
+   */
+  unresponsive_engines?: Array<string>;
+  /**
+   * Tool Call Id
+   *
+   * The tool call this answers when the model chose the search in a tool loop; none otherwise.
    */
   tool_call_id?: string | null;
   /**
@@ -22708,15 +23514,9 @@ export type AgentInTheLoopRequestEventWritable = {
    */
   share_display_id?: boolean;
   /**
-   * Share Run Id
-   *
-   * Whether to share the run context with the other agent. Warning: In almost all cases, you will not want to share the run! The response subscription is scoped to the delegated run id, so sharing it makes every subscriber of a fan-out fire on every delegate.
-   */
-  share_run_id?: boolean;
-  /**
    * Timeout Seconds
    *
-   * How long to wait for the delegated agent before synthesizing a failure. `None` (the default) waits forever, which is what a delegate that never starts — an offline agent, a mistyped agent_id — costs the caller: no stop event is ever published, so the caller's run never resumes. Set it when the caller cannot tolerate that, and note it only covers a delegate that does not answer: the timer lives in the caller's dispatcher process, so it dies with the response subscription it guards.
+   * How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.
    */
   timeout_seconds?: number | null;
   [key: string]: unknown;
@@ -22761,6 +23561,45 @@ export type AgentInTheLoopResponseEventWritable = {
    * `event_id` of the `AgentInTheLoopRequestEvent` this answer belongs to. The only thing that tells a caller which delegated answer is which: a run that delegates once can infer it, but a fan-out receives N of these on one topic and nothing else on the payload distinguishes them.
    */
   request_event_id: string;
+  [key: string]: unknown;
+};
+
+/**
+ * AgentInTheLoopTimeoutEvent
+ *
+ * The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.
+ */
+export type AgentInTheLoopTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   [key: string]: unknown;
 };
 
@@ -23452,6 +24291,45 @@ export type BaseStoreMemoryEventWritable = {
    * Model that extracted these memories (issue #1590), or None when the write stored verbatim text. Carried on this event only, for observability — it is not stored in mem0's metadata, so it cannot be recovered from the memory record itself once this event is gone.
    */
   llm_model_name?: string | null;
+  [key: string]: unknown;
+};
+
+/**
+ * BotInTheLoopTimeoutEvent
+ *
+ * Nobody answered the question a `BotInTheLoopRequestEvent` posted to Slack or Teams in time.
+ */
+export type BotInTheLoopTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   [key: string]: unknown;
 };
 
@@ -24417,6 +25295,12 @@ export type ContextualizedAgentEventWritable = {
     | HumanInTheLoopRequestEventWritable
     | AgentInTheLoopRequestEventWritable
     | AgentInTheLoopExceptionEventWritable
+    | AgentInTheLoopTimeoutEventWritable
+    | HumanInTheLoopChatTimeoutEventWritable
+    | HumanInTheLoopConfirmationTimeoutEventWritable
+    | HumanInTheLoopInputTimeoutEventWritable
+    | HumanInTheLoopTimeoutEventWritable
+    | BotInTheLoopTimeoutEventWritable
     | HumanInTheLoopInputResponseEventWritable
     | ToolApprovalResponseEventWritable
     | HumanInTheLoopConfirmationResponseEventWritable
@@ -24435,6 +25319,7 @@ export type ContextualizedAgentEventWritable = {
     | MemoryStorageRequestedEventWritable
     | SearchKnowledgeEventWritable
     | FetchWebPagesEventWritable
+    | SearchWebEventWritable
     | ExtractRecordsEventWritable
     | ReadAttachedFilesEventWritable
     | AttachedFilesReadEventWritable
@@ -24452,6 +25337,7 @@ export type ContextualizedAgentEventWritable = {
     | AttachedFileEventWritable
     | KnowledgeSearchedEventWritable
     | WebPagesFetchedEventWritable
+    | WebSearchedEventWritable
     | RecordsExtractedEventWritable
     | ToolResultEventWritable
     | ToolLoopStatusEventWritable
@@ -24795,6 +25681,10 @@ export type CronStartEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
    * Locale
    *
    * The locale the scheduled run reports its display output in.
@@ -25020,6 +25910,12 @@ export type DisplayStatisticsWritable = {
    * Has error events
    */
   has_errors?: boolean;
+  /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
   /**
    * Has Pending
    *
@@ -26118,6 +27014,12 @@ export type HumanInTheLoopChatRequestEventWritable = {
    * Hitl Type
    */
   hitl_type?: "chat";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -26165,6 +27067,46 @@ export type HumanInTheLoopChatResponseEventWritable = {
 };
 
 /**
+ * HumanInTheLoopChatTimeoutEvent
+ *
+ * A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or confirmation question of the same run times out.
+ */
+export type HumanInTheLoopChatTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopConfirmationRequestEvent
  *
  * Request yes/no confirmation from a human operator.
@@ -26204,6 +27146,12 @@ export type HumanInTheLoopConfirmationRequestEventWritable = {
    * Hitl Type
    */
   hitl_type?: "confirmation";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -26251,6 +27199,46 @@ export type HumanInTheLoopConfirmationResponseEventWritable = {
 };
 
 /**
+ * HumanInTheLoopConfirmationTimeoutEvent
+ *
+ * A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire
+ * when an input or chat question of the same run times out.
+ */
+export type HumanInTheLoopConfirmationTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopInputRequestEvent
  *
  * Request free-form text input from a human operator.
@@ -26290,6 +27278,12 @@ export type HumanInTheLoopInputRequestEventWritable = {
    * Hitl Type
    */
   hitl_type?: "input";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -26337,6 +27331,46 @@ export type HumanInTheLoopInputResponseEventWritable = {
 };
 
 /**
+ * HumanInTheLoopInputTimeoutEvent
+ *
+ * A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also
+ * fire when a confirmation or chat question of the same run times out.
+ */
+export type HumanInTheLoopInputTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
+  [key: string]: unknown;
+};
+
+/**
  * HumanInTheLoopQuestionsRequestEvent
  *
  * A chat question that also carries its parts as choice questions.
@@ -26380,6 +27414,12 @@ export type HumanInTheLoopQuestionsRequestEventWritable = {
    * Hitl Type
    */
   hitl_type?: "chat";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   /**
    * Questions
    *
@@ -26436,6 +27476,12 @@ export type HumanInTheLoopRequestEventWritable = {
    * HITL type: 'input' (free-form text), 'confirmation' (yes/no), 'chat' (chat-style).
    */
   hitl_type: "input" | "confirmation" | "chat";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -26484,6 +27530,45 @@ export type HumanInTheLoopResponseEventWritable = {
    * The id of the user who answered. Set by the server from the authenticated sender, never taken from the client; none when no user answered.
    */
   responded_by?: string | null;
+  [key: string]: unknown;
+};
+
+/**
+ * HumanInTheLoopTimeoutEvent
+ *
+ * The person asked by a `HumanInTheLoopRequestEvent` did not answer within its `timeout_seconds`.
+ */
+export type HumanInTheLoopTimeoutEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the request that went unanswered.
+   */
+  request_event_id: string;
+  /**
+   * Timeout Seconds
+   *
+   * How long the run waited before giving up.
+   */
+  timeout_seconds: number;
   [key: string]: unknown;
 };
 
@@ -30644,6 +31729,10 @@ export type RagStartEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
    * Locale
    *
    * The user's locale, guiding language or regional adaptations.
@@ -31852,6 +32941,12 @@ export type RunStatisticsWritable = {
    */
   has_errors?: boolean;
   /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
+  /**
    * Has Pending
    *
    * Has pending events (more start than stop/exception events)
@@ -32118,6 +33213,60 @@ export type SearchKnowledgeEventWritable = {
    * Cite Sources
    *
    * Whether the model is told to cite the documents by id, off where citations cannot resolve.
+   */
+  cite_sources?: boolean;
+  /**
+   * Tool Call Id
+   *
+   * The tool call this answers when the model chose the search in a tool loop; none otherwise.
+   */
+  tool_call_id?: string | null;
+  [key: string]: unknown;
+};
+
+/**
+ * SearchWebEvent
+ *
+ * Asks the web search capability to search the web for the given queries and read the best hits.
+ *
+ * Built with `WebSearch.search(...)` or from the model's `search_web` tool call; answered with `WebSearchedEvent`.
+ * Displayed with its queries, so a chat client can show what is being searched for while the search runs.
+ */
+export type SearchWebEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Queries
+   *
+   * The search queries, each sent to the search engines.
+   */
+  queries?: Array<string>;
+  /**
+   * Searching
+   *
+   * Whether the profile searches the web, so a chat client shows no search progress while it does not. The step also checks the user's Web Search toggle and answers empty while it is off.
+   */
+  searching?: boolean;
+  /**
+   * Cite Sources
+   *
+   * Whether the model is told to cite the hits by id, off where citations cannot resolve.
    */
   cite_sources?: boolean;
   /**
@@ -32992,6 +34141,10 @@ export type StartEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
   [key: string]: unknown;
 };
 
@@ -33205,6 +34358,10 @@ export type StoreUserMemoryRequestedEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
   /**
    * Locale
    *
@@ -33670,6 +34827,12 @@ export type ThreadDtoWritable = {
    */
   has_errors?: boolean;
   /**
+   * Has Timeouts
+   *
+   * A human, agent or bot did not answer a request in time
+   */
+  has_timeouts?: boolean;
+  /**
    * Is Hitl
    *
    * There are HumanInTheLoopRequest events present
@@ -34065,6 +35228,12 @@ export type ToolApprovalRequestEventWritable = {
    * Hitl Type
    */
   hitl_type?: "confirmation";
+  /**
+   * Timeout Seconds
+   *
+   * How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.
+   */
+  timeout_seconds?: number | null;
   /**
    * Tool Call Id
    *
@@ -34724,6 +35893,10 @@ export type UserMessageEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
+   */
+  delegated_by?: AgentDelegation | null;
+  /**
    * Locale
    *
    * The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.
@@ -34993,6 +36166,79 @@ export type WebPagesFetchedEventWritable = {
    * Tool Call Id
    *
    * The tool call this answers when the model chose the fetch in a tool loop; none otherwise.
+   */
+  tool_call_id?: string | null;
+  [key: string]: unknown;
+};
+
+/**
+ * WebSearchedEvent
+ *
+ * The answer to `SearchWebEvent`: the hits, and one context block with the pages read and the snippets of the rest.
+ *
+ * `results` is what a chat client lists as the sites searched; `grounding_nodes` are what the model is handed, one
+ * per hit, so a client lists exactly the sources the answer can cite. A semantic event, so the search shows in the
+ * trace as a retrieval of those hits, with the queries and the pages that could not be read beside them.
+ */
+export type WebSearchedEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Queries
+   *
+   * The queries that were searched.
+   */
+  queries?: Array<string>;
+  /**
+   * Results
+   *
+   * The hits, best first, without duplicates.
+   */
+  results?: Array<WebSearchResult>;
+  /**
+   * Block
+   *
+   * System messages carrying the pages read and the other hits' snippets.
+   */
+  block?: Array<ChatMessage>;
+  /**
+   * Grounding Nodes
+   *
+   * The hits the block holds, one per hit, for listing as sources.
+   */
+  grounding_nodes?: Array<IngestedNodeWritable>;
+  /**
+   * Failures
+   *
+   * Hits whose page could not be read, so only their snippet was used.
+   */
+  failures?: Array<WebFetchFailure>;
+  /**
+   * Unresponsive Engines
+   *
+   * Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.
+   */
+  unresponsive_engines?: Array<string>;
+  /**
+   * Tool Call Id
+   *
+   * The tool call this answers when the model chose the search in a tool loop; none otherwise.
    */
   tool_call_id?: string | null;
   [key: string]: unknown;

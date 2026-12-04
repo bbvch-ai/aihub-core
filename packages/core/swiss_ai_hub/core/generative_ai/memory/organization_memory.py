@@ -22,7 +22,6 @@ class OrganizationMemory:
         self._t = t
         self.mem0service = Mem0Service(
             self._config,
-            t=self._t,
             max_search_query_tokens=settings.SEARCH_QUERY_EMBEDDING_WINDOW,
         )
 

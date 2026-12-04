@@ -28,7 +28,6 @@ ______________________________________________________________________
 | PostgreSQL (main)     | `pg_dumpall` + `pg_dump`                                 | OpenWebUI, Langfuse, Dagster, LiteLLM databases   |
 | PostgreSQL (FerretDB) | `pg_dumpall` + `pg_dump` + `COPY` (DocumentDB catalog\*) | Agent configs, users, threads, tokens, RBAC roles |
 | Milvus                | `milvus-backup` (official tool)                          | Vector collections with consistent metadata       |
-| Neo4j                 | `neo4j-admin` via temp container                         | Agent memory graphs (Mem0)                        |
 | ClickHouse            | `BACKUP TO Disk('backup_s3', ...)` SQL command           | Langfuse traces, observations, scores             |
 | Valkey                | `BGSAVE` + RDB copy (+ temp container on restore)        | Cache and session state (RDB snapshot)            |
 | NATS                  | `nats` CLI stream backup                                 | JetStream streams                                 |
@@ -85,17 +84,6 @@ restarts all managed containers as a safety measure.
 
 To trigger a manual backup, open the Dagster UI at `http://localhost:3004`, navigate to the backup assets, and click
 "Materialize".
-
-### Neo4j sibling container
-
-Neo4j Community Edition does not support online backups — `neo4j-admin database dump` requires exclusive access to the
-`/data` directory and cannot run while the Neo4j process holds a lock on it. Because a stopped Docker container cannot
-execute commands either, the backup service spins up a **temporary sibling container** using the same Neo4j image and
-the same `/data` volume (both discovered automatically from the production container at runtime). The sibling runs
-`neo4j-admin`, copies the dump file out, and is removed immediately afterward. A similar sibling is used for restore.
-
-You may notice a short-lived container named `neo4j-dump-<id>` or `neo4j-restore-<id>` during backup/restore runs — this
-is expected and cleaned up automatically.
 
 ### \* DocumentDB catalog workaround
 
@@ -408,7 +396,6 @@ s3://backups/
       ferretdb.dump
       ext-catalog.sql.gz
     milvus_backup_2026_02_17_02_00_00/...
-    neo4j.dump
     clickhouse/
       backup_2026_02_17_02_00_00/...
     valkey.rdb
@@ -416,5 +403,8 @@ s3://backups/
   2026-02-18_02-00-00/
     ...
 ```
+
+Backups taken before Neo4j was removed from the platform also contain `neo4j.dump`. Restoring one of them ignores that
+file.
 
 ______________________________________________________________________

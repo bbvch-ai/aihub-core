@@ -1,8 +1,17 @@
 import logging
 from typing import Annotated, Self
 
-from pydantic import BaseModel, Field
-from swiss_ai_hub.core.generative_ai import KnowledgeDocumentCriteria, KnowledgeDocumentSelection, PathDateRange
+from pydantic import BaseModel, Field, field_validator
+from swiss_ai_hub.core.generative_ai import (
+    DocumentAttribute,
+    DocumentAttributeCondition,
+    DocumentMetadataFilter,
+    DocumentType,
+    DocumentTypeCatalog,
+    KnowledgeDocumentCriteria,
+    KnowledgeDocumentSelection,
+    PathDateRange,
+)
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.requested_location import RequestedLocation
@@ -65,6 +74,21 @@ class ExtractionRequestPlainAnswer(BaseModel):
             "request names no such period or it has no end."
         ),
     ] = None
+    document_types: Annotated[
+        list[DocumentType],
+        Field(
+            description="The types of document the request names, among the types in scope, e.g. ['contract'] for "
+            "'contracts with Hooli'; empty when it names none. A document whose type was not recorded is still read."
+        ),
+    ] = []
+    attribute_conditions: Annotated[
+        list[DocumentAttributeCondition],
+        Field(
+            description="Conditions the request names on a document's recorded values, among the attributes of the "
+            "types in scope, e.g. parties containing 'Hooli'; never the period, which goes into period_start and "
+            "period_end. Empty when it names none. Each condition stays in document_condition in words as well."
+        ),
+    ] = []
     instructions: Annotated[
         str | None,
         Field(
@@ -89,17 +113,81 @@ class ExtractionRequestPlainAnswer(BaseModel):
         ),
     ]
 
+    @field_validator("document_types", mode="before")
+    @classmethod
+    def known_types_only(cls, names: object) -> object:
+        """A type the catalog does not hold (a retired one the facets name, one the model made up) is dropped rather
+        than failing the whole reading: the condition stays in document_condition in words, so the judge reads it."""
+        if not isinstance(names, list):
+            return names
+        unknown = [name for name in names if isinstance(name, str) and name not in DocumentType]
+        if unknown:
+            logger.warning("[knowledge-extraction] unknown document types %r dropped", unknown)
+        return [name for name in names if name not in unknown]
+
+    @field_validator("attribute_conditions", mode="before")
+    @classmethod
+    def known_attributes_only(cls, conditions: object) -> object:
+        """A condition on an attribute the catalog does not hold is dropped like an unreadable bound, for the same
+        reason as an unknown type."""
+        if not isinstance(conditions, list):
+            return conditions
+        unknown = [
+            condition
+            for condition in conditions
+            if isinstance(condition, dict)
+            and isinstance(attribute := condition.get("attribute"), str)
+            and attribute not in DocumentAttribute
+        ]
+        if unknown:
+            logger.warning(
+                "[knowledge-extraction] conditions on unknown attributes %r dropped",
+                [condition["attribute"] for condition in unknown],
+            )
+        return [condition for condition in conditions if condition not in unknown]
+
     @property
     def path_date_range(self) -> PathDateRange | None:
         """The period as code reads it; a reading that went through `with_readable_period` always has one or none."""
         return PathDateRange.written(self.period_start, self.period_end)
 
     @property
+    def metadata_filter(self) -> DocumentMetadataFilter | None:
+        """The named types and the conditions code can compare; None when the request names neither."""
+        return DocumentMetadataFilter.of(self.document_types, self.attribute_conditions)
+
+    @property
     def selection(self) -> KnowledgeDocumentSelection:
-        """The named places, or the whole scope when the user named none, dated within the period."""
+        """The named places, or the whole scope when the user named none, dated within the period and narrowed by the
+        named types and values."""
         criteria = [location.as_criteria() for location in self.locations if location.is_place]
         return KnowledgeDocumentSelection(
-            any_of=criteria or [KnowledgeDocumentCriteria()], path_date_range=self.path_date_range
+            any_of=criteria or [KnowledgeDocumentCriteria()],
+            path_date_range=self.path_date_range,
+            metadata_filter=self.metadata_filter,
+        )
+
+    def with_metadata_the_user_named(self, message: Annotated[str, "What the user wrote, every turn of it"]) -> Self:
+        """Only the types the user named and the conditions on whole documents. The reading model adds a type the
+        request never names ("any document" read as contracts) and turns a row condition into one on the document
+        ("lines from Hooli on the statements" read as parties containing Hooli); either leaves out right documents."""
+        types = [name for name in self.document_types if DocumentTypeCatalog.named_in(name, message)]
+        conditions = [condition for condition in self.attribute_conditions if not self._only_for_rows(condition)]
+        if types == self.document_types and conditions == self.attribute_conditions:
+            return self
+        logger.info(
+            "[knowledge-extraction] types %s and conditions on %s dropped: not named in the request, or only for rows",
+            [name for name in self.document_types if name not in types],
+            [condition.attribute for condition in self.attribute_conditions if condition not in conditions],
+        )
+        return self.model_copy(update={"document_types": types, "attribute_conditions": conditions})
+
+    def _only_for_rows(self, condition: DocumentAttributeCondition) -> bool:
+        readable = condition.readable()
+        return (
+            readable is not None
+            and readable.stated_in(self.instructions)
+            and not readable.stated_in(self.document_condition)
         )
 
     def without_period_folders(self, message: Annotated[str, "What the user wrote, every turn of it"]) -> Self:

@@ -47,7 +47,7 @@ infra/configs/{service}/*.{stage}{.gpu}.*    → ~80 generated config files
 | -------------- | -------------------------- | ------ | ------------------------------------------------------------------------------- |
 | `proxy`        | External ingress           | Yes    | traefik, api, web, open-webui, langfuse-web                                     |
 | `backend`      | Application services       | Yes    | litellm, langfuse-\*, mineru-api, vLLM (GPU), otel                              |
-| `data`         | Databases and messaging    | Yes    | postgres, ferretdb, milvus, neo4j, valkey, nats, clickhouse                     |
+| `data`         | Databases and messaging    | Yes    | postgres, ferretdb, milvus, valkey, nats, clickhouse                            |
 | `storage`      | SeaweedFS cluster          | Yes    | seaweedfs-\*, etcd                                                              |
 | `egress`       | Outbound internet only     | **No** | browser-proxy, searxng, rclone (containers can't reach each other)              |
 | `code-sandbox` | Single-tenant sandbox zone | Yes    | open-terminal plus exactly its callers (see `code-sandbox` in the template)     |
@@ -60,7 +60,7 @@ infra/configs/{service}/*.{stage}{.gpu}.*    → ~80 generated config files
 
 ```
 image_tags.{service} in compose-config.yml:
-  - Flat string (e.g., "nats:2.11.4") → infrastructure, always included
+  - Flat string (e.g., "nats:2.14.10") → infrastructure, always included
   - Dict with stage keys → included only in stages where a key exists
   - Dict key "build: localbuild" → triggers build: directive instead of image:
   - No key for a stage → service excluded from that stage's compose file

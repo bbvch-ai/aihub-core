@@ -166,7 +166,6 @@ are service endpoints for clients and tooling.
 | FerretDB   | `localhost:27017`       | Document storage                |
 | PostgreSQL | `localhost:5432`        | Relational storage              |
 | Valkey     | `localhost:6379`        | Agent state                     |
-| Neo4j      | `http://localhost:7474` | Graph memory                    |
 | MinerU     | `localhost:8002`        | Document parsing                |
 
 Stop it again with `make down-dev` when you are done for the day.
