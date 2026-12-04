@@ -370,22 +370,26 @@ the model:
 - **Tool families**: a capability with `tool_family = True` owns every tool named `{tool_name}__{member}`, returns its
   members per run from the async `tool_definitions(context)` and each member's options from
   `member_options(name, run_context)`; the profile disables or rules on the family by `tool_name`. **`AgentTools`**
-  (`ask_agent`, needs `AgentToolFields`: `agent_tools: AgentToolsConfig | None`) offers one `ask_agent__{profile}` per
-  online conversational agent the asking user may use, and one `ask_agent__{profile}__{event}` per other start event an
-  agent announces (not `CronStartEvent`, nor an event converting its API input such as inline files), whose parameters
-  are the event's `api_input_schema`; `AgentToolStart` checks the model's arguments against it
-  (`ResponseSchemaValidator`), keeps only the inputs it names and rebuilds the event by name. The agents come from
-  `CallableAgentsClient` (injected by the dispatcher; the API sends each class's start events once, as
-  `CallableStartEvent`s that carry an input schema only when a model can fill the event in), filtered by
-  `AccessChecker`, the profile's `only_listed`/`agents` and never the caller, and are kept in the run context by
-  `OfferedAgents`, at most `MAX_OFFERED_TOOLS` (40) with the listed agents first; none at `AgentToolsConfig.max_depth`
-  (2, fixed). A typed start event of an agent the profile does not list defaults to `EVERY_CALL`, and a tool-loop rule
-  on the whole family meets each agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call
-  is an `AgentInTheLoop` delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`;
-  the answer text (a typed stop event's own fields as JSON when it has none), a fixed failure sentence (the callee's
-  error is logged, never shown to the model) or the timeout is the tool result. A start event's `Nats-TTL` is dropped
-  once for a stream an older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the
-  caller as `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
+  (`ask_agent`, needs `AgentToolFields`: `agent_tools: AgentToolsConfig | None`) offers one
+  `ask_agent__{profile}_{hash}` per online conversational agent the asking user may use, and one
+  `ask_agent__{profile}__{event}_{hash}` per other start event an agent announces (not `CronStartEvent`, nor an event
+  converting its API input such as inline files), whose parameters are the event's `api_input_schema`; `AgentToolStart`
+  checks the model's arguments against it (`ResponseSchemaValidator`), keeps only the inputs it names and rebuilds the
+  event by name. The agents come from `CallableAgentsClient` (injected by the dispatcher; the API sends each class's
+  start events once, as `CallableStartEvent`s that carry an input schema only when a model can fill the event in),
+  filtered by `AccessChecker`, the profile's `only_listed`/`agents` and never the caller, and are kept in the run
+  context by `OfferedAgents`, at most `MAX_OFFERED_TOOLS` (40) with the listed agents first. A member's name always
+  means one target (`OfferedAgents._tool_name`: 8 hex characters of a hash of class, id and event, behind a readable
+  part cut to fit 64 characters), because approvals, declines and rules are stored by tool name and an id is unique only
+  per class; a family whose member names depend on what else a run offers would carry them to another target. Labels
+  read `{profile name} ({class}/{id})`. None are offered at `AgentToolsConfig.max_depth` (2, fixed). A typed start event
+  of an agent the profile does not list defaults to `EVERY_CALL`, and a tool-loop rule on the whole family meets each
+  agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call is an `AgentInTheLoop`
+  delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`; the answer text (a
+  typed stop event's own fields as JSON when it has none), a fixed failure sentence (the callee's error is logged, never
+  shown to the model) or the timeout is the tool result. A start event's `Nats-TTL` is dropped once for a stream an
+  older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the caller as
+  `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
   `2026_11_27_agents_called_as_tools_through_tool_families`.
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of

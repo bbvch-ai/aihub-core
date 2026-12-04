@@ -31,17 +31,23 @@ deadlines; this builds on it.
   caller, and records them in the run context (`OfferedAgents`). Calls resolve their agent from that record only, so the
   model cannot reach anything it was not offered. A run at `AgentToolsConfig.max_depth` (2) of a delegation chain is
   offered none; the limit is the deployment's, not a profile's, since each profile in a chain checks only its own.
-- **Structured agents.** A conversational agent is one tool, `ask_agent__{profile}`, taking a message. Every other start
-  event an agent announces is a tool of its own, `ask_agent__{profile}__{event}`, whose parameters are the event's
-  `api_input_schema`: the schema the API's start endpoints use, which already leaves out what a server fills in (event
-  id, user, locale, delegation). Not offered: chat messages (the message tool covers them), `CronStartEvent` (no inputs)
-  and events whose API input the event converts itself (a field shaped differently in `api_input_schema` than in
-  `event_schema`, such as files sent inline), which a model cannot produce. The model's arguments are checked against
-  the schema (`ResponseSchemaValidator`, the same bounded jsonschema check structured answers use); a mismatch returns
-  an error naming the fields and nothing is sent. The event is rebuilt by name from the arguments the schema names
-  (`AgentToolStart`), as the API rebuilds its callers' events: the asking agent rarely has the asked agent's class, and
-  the asked agent deserialises its own. `StartEvent` declares `user` and `locale`, so every start event carries a typed
-  user however it was started.
+- **Structured agents.** A conversational agent is one tool, `ask_agent__{profile}_{hash}`, taking a message. Every
+  other start event an agent announces is a tool of its own, `ask_agent__{profile}__{event}_{hash}`, whose parameters
+  are the event's `api_input_schema`: the schema the API's start endpoints use, which already leaves out what a server
+  fills in (event id, user, locale, delegation). Not offered: chat messages (the message tool covers them),
+  `CronStartEvent` (no inputs) and events whose API input the event converts itself (a field shaped differently in
+  `api_input_schema` than in `event_schema`, such as files sent inline), which a model cannot produce. The model's
+  arguments are checked against the schema (`ResponseSchemaValidator`, the same bounded jsonschema check structured
+  answers use); a mismatch returns an error naming the fields and nothing is sent. The event is rebuilt by name from the
+  arguments the schema names (`AgentToolStart`), as the API rebuilds its callers' events: the asking agent rarely has
+  the asked agent's class, and the asked agent deserialises its own. `StartEvent` declares `user` and `locale`, so every
+  start event carries a typed user however it was started.
+- **A tool name always means one target.** The hash is the first 8 hex characters of the SHA-256 of the agent's class,
+  profile id and event; the readable part before it is cut so the whole name stays within 64 characters. Approvals,
+  declines and approval rules are stored under the tool name, so the name must not depend on what else a run offers: a
+  profile id is unique only within its class, and an order-dependent suffix let a remembered approval for one agent pass
+  to another agent with the same id in a later run. Two targets under one name stop the offer with an error. The
+  approval dialog and the tool's description name the agent as `{profile name} ({class}/{id})`.
 - **The call** is an `AgentInTheLoop` delegation with the asking user, on a thread and display of its own, the profile's
   `timeout_seconds`, and the `tool_call_id`. Its answer text (`StopEvent.answer_text()`), or for a typed stop event
   without one its own fields as JSON, failure or timeout becomes the tool result; the run continues either way.
@@ -70,10 +76,12 @@ deadlines; this builds on it.
 - The start event's TTL also removes it from the callee's stream while a run that did start may still be working past
   the deadline. A callee replica starting in that window cannot replay it, and that run never finishes; its run context
   expires after 30 days. Accepted: the caller already answered with a timeout, so no user waits on it.
-- Approval: a tool-loop rule naming one agent's tool decides for it. A rule on the whole `ask_agent` family meets the
-  agent's own policy and the stricter applies, so neither the tool-loop approvals nor the agent setting can quietly
-  loosen what the other asks for. A typed start event of an agent the profile does not list asks on every call: such
-  events tend to act on things, and the asking model reads pages and files that could steer it into them.
+- Approval: a tool-loop rule naming one agent's tool (only through the API; the form offers the family) decides for it.
+  Approvals remembered for a tool name never move to another agent, and a model repeating a name an earlier turn was
+  offered reaches nothing once that agent is no longer offered. A rule on the whole `ask_agent` family meets the agent's
+  own policy and the stricter applies, so neither the tool-loop approvals nor the agent setting can quietly loosen what
+  the other asks for. A typed start event of an agent the profile does not list asks on every call: such events tend to
+  act on things, and the asking model reads pages and files that could steer it into them.
 - Every run lists the online profiles once over NATS (one MongoDB query per online class). A short cache in
   `CallableAgentsClient` is the place to add if that ever shows up in a profile.
 - The API answers the catalogue for the whole deployment; the asking agent filters it by the user, as it does for

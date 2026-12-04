@@ -1,6 +1,7 @@
 """Agents as tools: the model is offered exactly the agents its user may use, calls one with a request, and gets its
 answer, failure or silence back as the tool result."""
 
+import re
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -133,6 +134,11 @@ def _agent(
     )
 
 
+def _tool(agent: CallableAgent, event_name: str | None = None) -> str:
+    """The name the agent is offered under, which every run gives it alike."""
+    return OfferedAgents._tool_name("ask_agent", agent, event_name)
+
+
 LAW = _agent("RAGAgent", "law")
 HR = _agent("RAGAgent", "hr")
 IMAP = _agent("ImapAgent", "mailbox", conversational=False)
@@ -151,7 +157,10 @@ SCHEDULED = _agent(
     "ReportAgent", "nightly", conversational=False, start_events=[EventSpecs.from_event_class(CronStartEvent)]
 )
 FILES = _agent("FilesAgent", "files", conversational=False, start_events=[EventSpecs.from_event_class(RAGStartEvent)])
-CHECK_TOOL = "ask_agent__contracts__contract_check"
+CHECK_TOOL = _tool(CONTRACTS, "ContractCheckEvent")
+LAW_TOOL = _tool(LAW)
+HR_TOOL = _tool(HR)
+TOOL_NAME_PATTERN = re.compile(rf"[a-zA-Z0-9_-]{{1,{TOOL_NAME_LIMIT}}}")
 
 
 def _config(**settings: Any) -> CallerConfig:
@@ -187,7 +196,8 @@ class TestOffered:
             _tool_context(_config(), access, run_context, LAW, HR, IMAP, SELF)
         )
 
-        assert [definition.name for definition in definitions] == ["ask_agent__law"]
+        assert [definition.name for definition in definitions] == [LAW_TOOL]
+        assert re.fullmatch(r"ask_agent__law_[0-9a-f]{8}", LAW_TOOL)
         assert "law agent" in definitions[0].description
         assert definitions[0].parameters["required"] == ["message"]
 
@@ -200,7 +210,7 @@ class TestOffered:
 
         definitions = await AgentTools.tool_definitions(_tool_context(config, access, _Context(), LAW, HR))
 
-        assert [definition.name for definition in definitions] == ["ask_agent__hr"]
+        assert [definition.name for definition in definitions] == [HR_TOOL]
 
     @pytest.mark.asyncio
     async def test_a_large_catalogue_is_cut_with_the_listed_agents_kept(self):
@@ -213,7 +223,7 @@ class TestOffered:
         definitions = await AgentTools.tool_definitions(_tool_context(config, access, _Context(), *many))
 
         assert len(definitions) == MAX_OFFERED_TOOLS
-        assert definitions[0].name == f"ask_agent__{many[-1].agent_id}"
+        assert definitions[0].name == _tool(many[-1])
 
     @pytest.mark.asyncio
     async def test_a_profile_without_the_setting_or_a_run_without_a_user_offers_none(self):
@@ -238,16 +248,42 @@ class TestOffered:
 
         assert definitions == []
 
-    def test_tool_names_are_unique_and_within_the_limit(self):
-        long_id = "x" * 80
-        agents = [_agent("RAGAgent", long_id), _agent("FewShotAgent", long_id)]
+    def test_long_ids_keep_names_within_the_limit_and_apart(self):
+        """Ids that differ only past the cut still get names of their own: the hash is never cut off."""
+        prefix = "x" * 80
+        agents = [
+            _agent("RAGAgent", f"{prefix}a"),
+            _agent("RAGAgent", f"{prefix}b"),
+            _agent("ContractAgent", f"{prefix}ä", start_events=[EventSpecs.from_event_class(ContractCheckEvent)]),
+        ]
         access = _Access(*((agent.agent_class, agent.agent_id) for agent in agents))
 
         chosen = OfferedAgents.choose(agents, AgentToolsConfig(), access, CALLER, "ask_agent")
 
         names = [offer.offered.tool_name for offer in chosen]
-        assert len(set(names)) == 2
-        assert all(len(name) <= TOOL_NAME_LIMIT for name in names)
+        assert len(names) == 4
+        assert len(set(names)) == 4
+        assert all(TOOL_NAME_PATTERN.fullmatch(name) for name in names)
+
+    def test_agents_sharing_an_id_get_names_of_their_own_in_every_offer(self):
+        """A name passing to another agent would carry its approvals, declines and rules over to it."""
+        rag, universal = _agent("RAGAgent", "legal"), _agent("UniversalAgent", "legal")
+        access = _Access(("RAGAgent", "legal"), ("UniversalAgent", "legal"))
+
+        both = OfferedAgents.choose([universal, rag], AgentToolsConfig(), access, CALLER, "ask_agent")
+        alone = OfferedAgents.choose([universal], AgentToolsConfig(), access, CALLER, "ask_agent")
+
+        names = {offer.offered.agent_class: offer.offered.tool_name for offer in both}
+        assert names["RAGAgent"] != names["UniversalAgent"]
+        assert [offer.offered.tool_name for offer in alone] == [names["UniversalAgent"]]
+
+    def test_two_targets_under_one_name_stop_the_offer(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(OfferedAgents, "_hash", staticmethod(lambda target: "00000000"))
+        rag, universal = _agent("RAGAgent", "legal"), _agent("UniversalAgent", "legal")
+        access = _Access(("RAGAgent", "legal"), ("UniversalAgent", "legal"))
+
+        with pytest.raises(ValueError, match="RAGAgent/legal.*UniversalAgent/legal"):
+            OfferedAgents.choose([rag, universal], AgentToolsConfig(), access, CALLER, "ask_agent")
 
     @pytest.mark.asyncio
     async def test_each_agent_is_labelled_by_its_name_and_approved_by_its_own_policy(self):
@@ -264,13 +300,13 @@ class TestOffered:
             _tool_context(config, _Access(("RAGAgent", "law"), ("RAGAgent", "hr")), run_context, LAW, HR)
         )
 
-        law = await CallerAgent.tools.options_in_run("ask_agent__law", run_context)
-        hr = await CallerAgent.tools.options_in_run("ask_agent__hr", run_context)
+        law = await CallerAgent.tools.options_in_run(LAW_TOOL, run_context)
+        hr = await CallerAgent.tools.options_in_run(HR_TOOL, run_context)
 
-        assert law.label_in("ask_agent__law", "en") == "law agent"
+        assert law.label_in(LAW_TOOL, "en") == "law agent (RAGAgent/law)"
         assert law.default_approval == ToolApprovalPolicy.EVERY_CALL
         assert hr.default_approval == ToolApprovalPolicy.NEVER
-        assert law.summary_in({"message": "Is it legal?"}, "en") == "Ask law agent: Is it legal?"
+        assert law.summary_in({"message": "Is it legal?"}, "en") == "Ask law agent (RAGAgent/law): Is it legal?"
 
     @pytest.mark.asyncio
     async def test_an_api_that_does_not_list_the_agents_in_time_costs_the_turn_its_agent_tools_only(self):
@@ -282,16 +318,16 @@ class TestOffered:
 
 class TestFamilyInTheLoop:
     def test_a_member_belongs_to_the_set_offering_its_family(self):
-        assert CallerAgent.tool_set_offering("ask_agent__law") is CallerAgent.tools
-        assert CallerAgent.tools.kind("ask_agent__law") == "capability"
-        assert CallerAgent.tools.family_of("ask_agent__law") == "ask_agent"
+        assert CallerAgent.tool_set_offering(LAW_TOOL) is CallerAgent.tools
+        assert CallerAgent.tools.kind(LAW_TOOL) == "capability"
+        assert CallerAgent.tools.family_of(LAW_TOOL) == "ask_agent"
         assert CallerAgent.tool_set_offering("ask_agentlaw") is None
 
     @pytest.mark.asyncio
     async def test_disabling_the_family_withholds_every_member(self):
         config = ToolLoopConfig(disabled_tools=["ask_agent"], disable_tools=True)
 
-        allowed = await ToolAvailability.allows("ask_agent__law", CallerAgent.tools, config, _Context(), CallerAgent)
+        allowed = await ToolAvailability.allows(LAW_TOOL, CallerAgent.tools, config, _Context(), CallerAgent)
 
         assert allowed is False
 
@@ -309,13 +345,13 @@ class TestApproval:
         config = ToolLoopConfig(approvals=[ToolApprovalRule(tool="ask_agent", policy=family_rule)])
         options = ToolOptions(label=LocaleString(en="Law"), default_approval=member_default)
 
-        assert ToolApprovals.policy("ask_agent__law", options, config, family="ask_agent") == expected
+        assert ToolApprovals.policy(LAW_TOOL, options, config, family="ask_agent") == expected
 
     def test_a_rule_naming_the_member_itself_still_decides(self):
-        config = ToolLoopConfig(approvals=[ToolApprovalRule(tool="ask_agent__law", policy="never")])
+        config = ToolLoopConfig(approvals=[ToolApprovalRule(tool=LAW_TOOL, policy="never")])
         options = ToolOptions(label=LocaleString(en="Law"), default_approval="every_call")
 
-        assert ToolApprovals.policy("ask_agent__law", options, config, family="ask_agent") == "never"
+        assert ToolApprovals.policy(LAW_TOOL, options, config, family="ask_agent") == "never"
 
     def test_an_unlisted_agent_s_typed_start_events_ask_on_every_call_and_its_chat_does_not(self):
         access = _Access(("ContractAgent", "contracts"))
@@ -324,9 +360,9 @@ class TestApproval:
         offers = OfferedAgents.choose([chatting], AgentToolsConfig(), access, CALLER, "ask_agent")
 
         assert {offer.offered.tool_name: offer.offered.approval for offer in offers} == {
-            "ask_agent__contracts": "never",
-            "ask_agent__contracts__contract_check": "every_call",
-            "ask_agent__contracts__contract_summary": "every_call",
+            _tool(CONTRACTS): "never",
+            CHECK_TOOL: "every_call",
+            _tool(CONTRACTS, "ContractSummaryEvent"): "every_call",
         }
 
     def test_listing_the_agent_lets_its_own_policy_cover_its_typed_start_events(self):
@@ -338,6 +374,28 @@ class TestApproval:
 
         assert {offer.offered.approval for offer in offers} == {"never"}
 
+    @pytest.mark.asyncio
+    async def test_an_approval_for_one_agent_never_lets_another_sharing_its_id_run_unasked(self):
+        rag, universal = _agent("RAGAgent", "legal"), _agent("UniversalAgent", "legal")
+        config = _config(default_approval=ToolApprovalPolicy.ONCE_PER_THREAD)
+        loop, thread_context, user = ToolLoopConfig(), _Context(), fake_user()
+        first_run, second_run = _Context(), _Context()
+        both = _Access(("RAGAgent", "legal"), ("UniversalAgent", "legal"))
+        await AgentTools.tool_definitions(_tool_context(config, both, first_run, rag, universal))
+        approved = await CallerAgent.tools.options_in_run(_tool(rag), first_run)
+        await ToolApprovals.remember(_tool(rag), approved, loop, first_run, thread_context, user, family="ask_agent")
+
+        only_universal = _Access(("UniversalAgent", "legal"))
+        [offered] = await AgentTools.tool_definitions(_tool_context(config, only_universal, second_run, rag, universal))
+        options = await CallerAgent.tools.options_in_run(offered.name, second_run)
+
+        assert await ToolApprovals.needs_approval(
+            offered.name, options, loop, second_run, thread_context, user, family="ask_agent"
+        )
+        assert not await ToolApprovals.needs_approval(
+            _tool(rag), approved, loop, second_run, thread_context, user, family="ask_agent"
+        )
+
 
 class TestCall:
     @pytest.mark.asyncio
@@ -346,7 +404,7 @@ class TestCall:
         config = _config(timeout_seconds=60)
         await AgentTools.tool_definitions(_tool_context(config, _Access(("RAGAgent", "law")), run_context, LAW))
         call = ToolCallApprovedEvent(
-            tool_call_id="call-1", name="ask_agent__law", arguments={"message": "Is it legal?"}, kind="capability"
+            tool_call_id="call-1", name=LAW_TOOL, arguments={"message": "Is it legal?"}, kind="capability"
         )
 
         request = await AgentTools.ask_agent_step(CallerAgent(), call, config, run_context, T, fake_user())
@@ -362,7 +420,7 @@ class TestCall:
     @pytest.mark.asyncio
     async def test_an_agent_that_was_not_offered_is_never_called(self):
         call = ToolCallApprovedEvent(
-            tool_call_id="call-1", name="ask_agent__hr", arguments={"message": "Salary?"}, kind="capability"
+            tool_call_id="call-1", name=HR_TOOL, arguments={"message": "Salary?"}, kind="capability"
         )
 
         result = await AgentTools.ask_agent_step(CallerAgent(), call, _config(), _Context(), T, fake_user())
@@ -384,6 +442,22 @@ class TestCall:
             T("agent.agent_tools.result.not_offered"),
         )
 
+    @pytest.mark.asyncio
+    async def test_a_name_from_an_earlier_offer_reaches_nothing_once_its_agent_is_gone(self):
+        """A model repeating a name from the conversation's history gets no agent but the ones offered now."""
+        run_context, config = _Context(), _config()
+        await AgentTools.tool_definitions(
+            _tool_context(config, _Access(("RAGAgent", "law"), ("RAGAgent", "hr")), run_context, LAW, HR)
+        )
+        await AgentTools.tool_definitions(_tool_context(config, _Access(("RAGAgent", "hr")), run_context, LAW, HR))
+        call = ToolCallApprovedEvent(
+            tool_call_id="call-1", name=LAW_TOOL, arguments={"message": "Is it legal?"}, kind="capability"
+        )
+
+        result = await AgentTools.ask_agent_step(CallerAgent(), call, config, run_context, T, fake_user())
+
+        assert result.is_error and result.content == T("agent.agent_tools.result.not_offered")
+
 
 class TestAnswer:
     async def _pending(self) -> tuple[_Context, str]:
@@ -391,7 +465,7 @@ class TestAnswer:
         config = _config(timeout_seconds=30)
         await AgentTools.tool_definitions(_tool_context(config, _Access(("RAGAgent", "law")), run_context, LAW))
         call = ToolCallApprovedEvent(
-            tool_call_id="call-1", name="ask_agent__law", arguments={"message": "Is it legal?"}, kind="capability"
+            tool_call_id="call-1", name=LAW_TOOL, arguments={"message": "Is it legal?"}, kind="capability"
         )
         request = await AgentTools.ask_agent_step(CallerAgent(), call, config, run_context, T, fake_user())
         return run_context, request.event_id
@@ -408,7 +482,7 @@ class TestAnswer:
 
         assert (result.tool_call_id, result.name, result.content, result.is_error) == (
             "call-1",
-            "ask_agent__law",
+            LAW_TOOL,
             "Yes.",
             False,
         )
@@ -517,7 +591,7 @@ class TestStructured:
     async def test_each_start_event_is_a_tool_of_its_own_taking_its_published_inputs(self):
         _, definitions = await self._offered(CONTRACTS)
 
-        assert [definition.name for definition in definitions] == [CHECK_TOOL, "ask_agent__contracts__contract_summary"]
+        assert [definition.name for definition in definitions] == [CHECK_TOOL, _tool(CONTRACTS, "ContractSummaryEvent")]
         check = definitions[0]
         assert check.parameters["required"] == ["contract_number"]
         assert {"event_id", "user", "locale", "delegated_by", "agent_config"}.isdisjoint(check.parameters["properties"])
@@ -560,7 +634,7 @@ class TestStructured:
         remote = EventSpecs.from_event_class(ContractSummaryEvent).model_copy(update={"event_name": "RemoteOnlyEvent"})
         agent = _agent("RemoteAgent", "remote", conversational=False, start_events=[remote])
 
-        request = await self._call({"contract_number": 3}, "ask_agent__remote__remote_only", agent)
+        request = await self._call({"contract_number": 3}, _tool(agent, "RemoteOnlyEvent"), agent)
 
         assert request.start_event.event_name == "RemoteOnlyEvent"
         assert request.start_event.model_dump()["contract_number"] == 3
@@ -571,7 +645,10 @@ class TestStructured:
 
         options = await CallerAgent.tools.options_in_run(CHECK_TOOL, run_context)
 
-        assert options.summary_in({"contract_number": 7}, "en") == "Start contracts agent with ContractCheckEvent"
+        assert (
+            options.summary_in({"contract_number": 7}, "en")
+            == "Start contracts agent (ContractAgent/contracts) with ContractCheckEvent"
+        )
 
     @pytest.mark.asyncio
     async def test_a_typed_result_without_answer_text_comes_back_as_its_json(self):
