@@ -8,7 +8,7 @@
   },
   "pnpm": {
     "overrides": {
-      "vue": "3.5.44",
+      "vue": "3.5.46",
       "@vueuse/router>vue-router": "4.6.4",
       "tar": "^7.5.19"
     },

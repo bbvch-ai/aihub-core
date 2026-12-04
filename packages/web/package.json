@@ -69,7 +69,7 @@
     "@vueuse/math": "^13.9.0",
     "@vueuse/nuxt": "^13.9.0",
     "@vueuse/router": "^13.9.0",
-    "apexcharts": "^4.7.0",
+    "apexcharts": "^8.9.1",
     "change-case": "^5.4.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -109,6 +109,6 @@
   },
   "peerDependencies": {
     "primevue": "4.5.5",
-    "vue": "3.5.44"
+    "vue": "3.5.46"
   }
 }
