@@ -1,9 +1,13 @@
+import asyncio
 import hashlib
 import json
+import logging
+from typing import ClassVar
 
 from fastapi import HTTPException
 from mypy_boto3_s3 import S3Client
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from starlette.concurrency import run_in_threadpool
 from swiss_ai_hub.core.infrastructure.openwebui import (
     OpenWebuiModActivation,
@@ -26,6 +30,8 @@ from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_workers impor
 
 
 class OpenWebuiModGlobalService:
+    NOTIFY_TIMEOUT_SECONDS: ClassVar[float] = 1.0
+
     @staticmethod
     def _plain(configuration: OpenWebuiModResolvedConfiguration) -> OpenWebuiModConfiguration:
         return OpenWebuiModConfiguration(
@@ -147,7 +153,18 @@ class OpenWebuiModGlobalService:
         saved = await run_in_threadpool(OpenWebuiModGlobalEntity.replace, stored, updated.model_dump_json(), signature)
         if saved is None:
             raise HTTPException(409, "Global mod settings or activation changed; reload before saving.")
+        if saved.committed_json != stored.committed_json:
+            await cls._notify(redis)
         return await cls._state(saved, redis)
+
+    @classmethod
+    async def _notify(cls, redis: Redis) -> None:
+        """Periodic state fetches let workers recover from missed notifications."""
+        try:
+            async with asyncio.timeout(cls.NOTIFY_TIMEOUT_SECONDS):
+                await redis.publish("openwebui:mods:changed", "changed")
+        except (RedisError, TimeoutError):
+            logging.getLogger(__name__).warning("Could not notify Open WebUI workers of committed mods", exc_info=True)
 
     @classmethod
     async def reconcile(cls, storage: S3Client, redis: Redis, *, mod_id: str | None = None) -> OpenWebuiModGlobalState:
@@ -161,8 +178,8 @@ class OpenWebuiModGlobalService:
             return await cls._state(stored, redis)
         return await cls._save(stored, prepared, signature, redis)
 
-    @staticmethod
-    async def restart(version: int) -> OpenWebuiModCommitResult:
+    @classmethod
+    async def restart(cls, version: int, redis: Redis) -> OpenWebuiModCommitResult:
         stored = await run_in_threadpool(OpenWebuiModGlobalEntity.current)
         desired = OpenWebuiModResolvedConfiguration.model_validate_json(stored.desired_json)
         if desired.version != version:
@@ -173,4 +190,5 @@ class OpenWebuiModGlobalService:
             committed = OpenWebuiModResolvedConfiguration.model_validate_json(stored.committed_json)
             if committed.version != version or stored.desired_json != stored.committed_json:
                 raise HTTPException(409, "Global mod settings changed; reload before restarting.")
+        await cls._notify(redis)
         return OpenWebuiModCommitResult(version=version, startup_epoch=stored.startup_epoch)

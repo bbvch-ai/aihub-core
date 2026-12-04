@@ -21,6 +21,8 @@ finish successfully before admitting user traffic; application readiness alone d
 
 Compose and Kubernetes use the same runtime. Set `AIHUB_SYSADMIN_API_URL` on every Open WebUI host to the internal
 SysAdmin base URL including `/api/v1`. SysAdmin needs MongoDB, Redis and the same private S3 store as the main API.
+SysAdmin and Open WebUI reuse their existing clients against the deployment's Redis instance for mod-change
+notifications; no additional service, dependency or configuration is required.
 Keep identical host/API releases and credentials across replicas. Scaling identical replicas requires no package
 changes or shared mod volume. Replica counts and scaling rules remain deployment settings; this mod support does
 not resolve the platform-wide API scaling work tracked in Core issue #1203.
@@ -95,7 +97,11 @@ provide the compiler through a readiness-filtered Kubernetes Service. Disabling 
 
 Global state has three distinct views: saved desired settings, a committed configuration/startup generation, and
 recent worker observations. MongoDB stores desired and committed snapshots together with compare-and-swap updates.
-Every worker polls SysAdmin every two seconds and fetches hash-verified archives from the shared private store.
+After committed state changes, SysAdmin publishes a notification on Redis channel `openwebui:mods:changed`.
+Each worker subscribes independently and fetches the committed snapshot on a notification, at startup and when
+its subscription is acknowledged, including after reconnect. A recovery fetch every sixty seconds covers missed
+or unpublished notifications; transient refresh failures retry after two seconds. Failed publication does not
+undo an accepted commit. Workers fetch hash-verified archives from the shared private store.
 New and replacement workers load only the committed snapshot, including during scale-out with empty local caches.
 
 Ordinary global callable changes are committed on save and reach new work without a restart. While startup changes
@@ -119,7 +125,8 @@ individual reports and actual deployment inventory as well. Tenant-mod failure b
 SysAdmin remains available when every Open WebUI worker is down. Disable/remove a failing global selection or correct
 its settings, save, and confirm if startup changes are pending. Reinstalling new code still needs a healthy compiler.
 After recovery, verify deployment readiness and a real chat. The UI distinguishes an accepted restart confirmation
-from recovery: worker rows expire after fifteen seconds and do not establish the expected replica/worker count.
+from recovery: workers report every five seconds independently of configuration refreshes, and their rows expire
+after fifteen seconds. Reports do not establish the expected replica/worker count.
 No reports means unknown, and a status-service outage may also produce no reports. Compare observations with the
 deployment's actual inventory; one healthy worker is not proof of fleet completion.
 
@@ -152,18 +159,19 @@ in the target test environment. Run the same acceptance cases for Compose and Ku
 
 | Case | Required result |
 | --- | --- |
-| Initialization and routing | Both initialization jobs finish; public control/internal paths are rejected; authenticated private polling, compilation and real chat work. |
+| Initialization and routing | Both initialization jobs finish; public control/internal paths are rejected; authenticated private snapshot retrieval, compilation and real chat work. |
 | Identical replicas, 1 → multiple → 1 | Cold caches and independent volumes load the same committed state. Pending startup edits stay pending. Tenant access checks work regardless of the responding API/host replica. |
 | Save and apply | Concurrent settings saves have one winner; a stale draft remains a conflict after installation. Repeating the same restart confirmation does not advance the generation again. |
 | Concurrent installation | Two first installs of different packages with the same ID produce one success and one replacement-confirmation conflict. Neither deletes the other's archives. |
 | Failed global initialization | A deliberately broken test package blocks new workers. SysAdmin can disable it while every host is unready, including when its archive is unavailable. Corrected state restores readiness and chat. |
 | Authority outage | Loaded workers retain their configuration; new workers wait. Restoring SysAdmin/storage lets them recover without activating desired-only edits. |
+| Notification recovery | Every worker refreshes after a committed change. Reconnecting subscriptions fetch current state; the sixty-second recovery fetch covers missed or failed publication. Worker reports continue independently. |
 | Worker replacement and observations | Verify single-worker container and multiworker supervision where used. Check every expected worker against deployment inventory; expired reports never imply fleet completion. |
 | Restore and compatible upgrade | Restore MongoDB and S3 together and verify real requests. Exercise the documented disable/apply/upgrade/reinstall sequence before an incompatible host change. |
 
 Local tests and chart renders do not establish ingress-controller behavior, real storage/identity integration or
 production capacity. The deployment owner verifies these and any native Open WebUI scaling constraints before
-increasing replicas. Polling performance and whole-platform API scaling remain separate acceptance work.
+increasing replicas. Whole-platform API scaling remains separate acceptance work.
 
 ## Persistence and backups
 

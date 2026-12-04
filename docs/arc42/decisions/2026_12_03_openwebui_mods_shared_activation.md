@@ -24,11 +24,18 @@ whole desired configuration. An explicit confirmation commits the exact saved ve
 once. Repeated confirmation of that version is idempotent; concurrent stale saves/confirmations fail.
 
 The existing independent SysAdmin API serves committed state and archives through service-authenticated internal
-routes. Every ASGI worker polls every two seconds, verifies hashes/compatibility/callable fingerprints, and retains
-its startup generation until exit. A changed generation causes a hard self-exit. Uvicorn replaces child workers;
-the container restart policy replaces a single worker. No orchestrator API, Docker socket, parent PID handling or
-deployment-specific runtime branch is needed. Polling provides recovery from missed requests without a second
-message delivery mechanism or database/message dual-write contract.
+routes. After committed state changes, it publishes a notification on Redis Pub/Sub channel
+`openwebui:mods:changed`. Every Open WebUI worker subscribes and fetches committed state on notification, startup and
+subscription acknowledgement, including after reconnect. A recovery fetch every sixty seconds covers missed or
+unpublished notifications; transient refresh failures retry after two seconds. MongoDB remains authoritative, so
+failed publication does not undo an accepted commit. This reuses the existing clients and each deployment's Redis
+instance, without new dependencies or deployment configuration.
+
+Before activating a changed configuration, workers verify archive hashes, host compatibility and callable
+fingerprints. A worker retains its startup generation until exit; a changed generation causes a hard self-exit.
+Uvicorn replaces child workers; the container restart policy replaces a single worker. No orchestrator API, Docker
+socket, parent PID handling or deployment-specific runtime
+branch is needed.
 
 Cold startup waits for authoritative state and successful initialization of every enabled global mod. A live worker
 may retain its loaded configuration during a temporary authority outage. Failed activation preserves prior handlers
@@ -36,8 +43,9 @@ and reports unready. Native lifespan and database/Redis readiness remain require
 failing selections or correct settings independently of host health; installing new code still needs a healthy
 host compiler. Tenant failure isolation is unchanged.
 
-Workers report a process UUID, instance/PID, loaded version, startup generation, readiness and error. Redis expires
-each observation after fifteen seconds. These reports are not expected membership or proof of fleet completion.
+Workers report a process UUID, instance/PID, loaded version, startup generation, readiness and error every five
+seconds, independently of configuration refreshes. Redis expires each observation after fifteen seconds. These
+reports are not expected membership or proof of fleet completion.
 UI state separates save, commit acceptance and observed recovery; absent observations remain unknown. Deployment
 tooling supplies the actual inventory and controls traffic admission.
 

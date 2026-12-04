@@ -111,8 +111,9 @@ class OpenWebuiModController(Controller):
         @self.router.post(route + "/restart", tags=self.tags, status_code=202)
         async def restart_openwebui_for_mods(
             version: Annotated[int, Query(ge=0)],
+            redis: Annotated[Redis, Depends(use_redis)],
         ) -> OpenWebuiModCommitResult:
-            return await OpenWebuiModGlobalService.restart(version)
+            return await OpenWebuiModGlobalService.restart(version, redis)
 
         return self
 

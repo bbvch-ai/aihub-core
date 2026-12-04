@@ -3,9 +3,11 @@ from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
+from swiss_ai_hub.core.infrastructure.openwebui import OpenWebuiModHost
 from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModGlobalEntity
 
-from tests.openwebui_mods.helpers import BASE, install_mod
+from tests.openwebui_mods.helpers import BASE, install_live_global_mod, install_mod
+from tests.openwebui_mods.mod_test_redis import ModTestRedis
 from tests.openwebui_mods.test_mod_global import save
 
 
@@ -23,10 +25,20 @@ def test_simultaneous_initial_reads_create_one_empty_record(client: TestClient) 
     assert all(state.desired_json == state.committed_json for state in results)
 
 
+@pytest.mark.parametrize("startup", [False, True])
 def test_concurrent_saves_have_one_winner_without_lost_settings(
-    client: TestClient, archive: bytes, publication: bytes, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
+    archive: bytes,
+    publication: bytes,
+    host: OpenWebuiModHost,
+    redis: ModTestRedis,
+    monkeypatch: pytest.MonkeyPatch,
+    startup: bool,
 ) -> None:
-    install_mod(client, archive, publication, backend_restart_required=True)
+    if startup:
+        install_mod(client, archive, publication, backend_restart_required=True)
+    else:
+        install_live_global_mod(client, archive, publication, host)
     barrier = Barrier(2)
     replace = OpenWebuiModGlobalEntity.replace
 
@@ -48,10 +60,11 @@ def test_concurrent_saves_have_one_winner_without_lost_settings(
     winner = next(response.json() for response in responses if response.status_code == 200)
     assert client.get(BASE + "/global").json() == winner
     assert OpenWebuiModGlobalEntity.current().revision == 1
+    assert redis.messages == ([] if startup else [("openwebui:mods:changed", "changed")])
 
 
 def test_concurrent_activation_is_idempotent(
-    client: TestClient, archive: bytes, publication: bytes, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, archive: bytes, publication: bytes, redis: ModTestRedis, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     install_mod(client, archive, publication, backend_restart_required=True)
     save(client, [{"mod_id": "chat-tools"}])
@@ -69,11 +82,14 @@ def test_concurrent_activation_is_idempotent(
     assert responses[0].json() == responses[1].json()
     assert responses[0].json()["startup_epoch"] == 1
     assert OpenWebuiModGlobalEntity.current().revision == 2
+    assert redis.messages == [("openwebui:mods:changed", "changed")] * 2
     assert client.post(BASE + "/global/restart?version=1").json()["startup_epoch"] == 1
+    assert redis.messages == [("openwebui:mods:changed", "changed")] * 3
+    assert OpenWebuiModGlobalEntity.current().revision == 2
 
 
 def test_save_cannot_overwrite_concurrent_activation(
-    client: TestClient, archive: bytes, publication: bytes, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, archive: bytes, publication: bytes, redis: ModTestRedis, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     install_mod(client, archive, publication, backend_restart_required=True)
     save(client, [{"mod_id": "chat-tools"}])
@@ -110,3 +126,4 @@ def test_save_cannot_overwrite_concurrent_activation(
         assert state["configuration"]["version"] == state["committed_version"] == state["startup_epoch"] == 1
         assert state["restart_required"] is False
     assert OpenWebuiModGlobalEntity.current().revision == 2
+    assert redis.messages == ([] if saved.status_code == 200 else [("openwebui:mods:changed", "changed")])

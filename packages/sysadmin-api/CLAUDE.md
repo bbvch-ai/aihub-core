@@ -31,7 +31,10 @@ Code that lives in this package (must require sysadmin role + be sysadmin-only):
 - Private Open WebUI worker delivery (`OpenWebuiModInternalController`) serves committed global settings and immutable
   archives, and accepts expiring worker heartbeats. It authenticates the shared SCIM bearer token and is excluded from
   public ingress and OpenAPI. Global desired and committed snapshots share one Mongo CAS record; saving startup changes
-  does not activate them until the explicit restart action commits a new startup epoch.
+  does not activate them until the explicit restart action commits a new startup epoch. After committing changes,
+  SysAdmin publishes a Redis notification without configuration data. Successful restart retries notify again without
+  advancing the epoch. Notification failure does not undo the commit; workers recover missed changes through periodic
+  fetches.
 
 Code that does NOT live here (lives in `packages/api`):
 

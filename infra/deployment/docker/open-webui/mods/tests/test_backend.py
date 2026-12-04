@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from urllib.parse import quote
 from zipfile import ZipFile
 
@@ -71,6 +71,7 @@ class BackendTests(unittest.TestCase):
         )
         with patch("aihub_mods.global_mod_client.httpx.AsyncClient", return_value=global_http):
             self.host = ModHost(self.hub, self.compatibility, Path(self.temporary.name, "compiler"))
+        self.enterContext(patch.object(self.host.global_runtime, "_listen", new=AsyncMock()))
         self.host.install(self.app, verified_user)
         self.client = self.enterContext(TestClient(self.app))
         self.client.cookies.set("token", "reader")

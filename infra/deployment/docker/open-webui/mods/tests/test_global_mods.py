@@ -5,27 +5,49 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from typing import ClassVar
+from unittest.mock import AsyncMock, Mock, patch
 from zipfile import ZipFile
 
 import httpx
-from fastapi import FastAPI, HTTPException
-
 from aihub_mods.callable_registry import CallableRegistry
 from aihub_mods.global_mod_configuration import GlobalModConfiguration
 from aihub_mods.global_mod_snapshot import GlobalModSnapshot
 from aihub_mods.hub_client import HubClient
 from aihub_mods.mod_host import ModHost
 from aihub_mods.mod_selection import ModSelection
+from fastapi import FastAPI, HTTPException
 
 
 class WorkerExit(BaseException):
     pass
 
 
+class Subscription:
+    def __init__(self, acknowledge: bool) -> None:
+        self.acknowledge = acknowledge
+        self.messages = asyncio.Queue()
+        self.closed = False
+
+    async def aclose(self):
+        self.closed = True
+
+    async def subscribe(self, channel):
+        if self.acknowledge:
+            self.messages.put_nowait({"type": "subscribe", "channel": channel})
+
+    async def listen(self):
+        while True:
+            message = await self.messages.get()
+            if isinstance(message, Exception):
+                raise message
+            yield message
+
+
 class GlobalModTests(unittest.IsolatedAsyncioTestCase):
     TARGET = "open_webui.fixture:operation"
-    FINGERPRINT = {"source_sha256": "a" * 64}
+    FINGERPRINT: ClassVar[dict[str, str]] = {"source_sha256": "a" * 64}
 
     def setUp(self) -> None:
         self.compatibility = b'{"host_protocol":1,"openwebui":"fixture"}'
@@ -35,8 +57,31 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
         self.requests: list[str] = []
         self.unavailable = False
         self.report_unavailable = False
+        self.acknowledge = True
+        self.subscriptions: list[Subscription] = []
+        self.redis = SimpleNamespace(initialize=AsyncMock(), pubsub=self.subscribe, aclose=AsyncMock())
+        self.redis_factory = Mock(return_value=self.redis)
+        self.enterContext(
+            patch.dict("sys.modules", {"open_webui.utils.redis": SimpleNamespace(get_redis_client=self.redis_factory)})
+        )
         self.enterContext(patch.dict(CallableRegistry.catalog, {self.TARGET: self.FINGERPRINT}))
         self.enterContext(patch.object(CallableRegistry, "global_handlers", {}))
+
+    def subscribe(self) -> Subscription:
+        subscription = Subscription(self.acknowledge)
+        self.subscriptions.append(subscription)
+        return subscription
+
+    def notify(self, **message) -> None:
+        for subscription in self.subscriptions:
+            if not subscription.closed:
+                subscription.messages.put_nowait({"type": "message", "data": "changed", **message})
+
+    @staticmethod
+    async def until(predicate) -> None:
+        async with asyncio.timeout(1):
+            while not predicate():
+                await asyncio.sleep(0.001)
 
     def transport(self, request: httpx.Request) -> httpx.Response:
         self.assertEqual(request.headers["Authorization"], "Bearer fixture-token")
@@ -66,7 +111,9 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
             headers={"Authorization": "Bearer fixture-token"},
             transport=httpx.MockTransport(self.transport),
         )
-        host.global_runtime.POLL_SECONDS = 0.01
+        host.global_runtime.RECONCILE_SECONDS = 0.01
+        host.global_runtime.RETRY_SECONDS = 0.01
+        host.global_runtime.HEARTBEAT_SECONDS = 0.01
 
         async def close() -> None:
             if not client.http.is_closed:
@@ -170,6 +217,126 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
         source_reads = [path for path in self.requests if path.startswith("archives/sources/")]
         self.assertEqual(len(source_reads), 2)
 
+    async def test_push_refreshes_every_worker_from_authority_without_periodic_fetches(self) -> None:
+        runtimes = [(await self.host()).global_runtime for _ in range(3)]
+        for runtime in runtimes:
+            runtime.RECONCILE_SECONDS = 60
+            await runtime.start(FastAPI())
+            await runtime.mark_ready()
+        await self.until(lambda: self.requests.count("global") == 6)
+        self.requests.clear()
+        await asyncio.sleep(0.04)
+        self.assertNotIn("global", self.requests)
+        self.assertGreaterEqual(len(self.requests), 3, "Idle workers must still send heartbeats")
+        self.commit([self.stage()])
+        self.notify(data='{"version":999,"startup_epoch":999}')
+        await self.until(lambda: all(runtime.version == 1 for runtime in runtimes))
+        self.assertEqual(self.requests.count("global"), 3)
+        self.assertTrue(all(runtime.startup_epoch == 0 for runtime in runtimes))
+        self.redis_factory.assert_called_with(async_mode=True)
+
+    async def test_subscribe_acknowledgement_fetches_changes_missed_during_startup(self) -> None:
+        self.acknowledge = False
+        runtime = (await self.host()).global_runtime
+        runtime.RECONCILE_SECONDS = 60
+        await runtime.start(FastAPI())
+        await self.until(lambda: bool(self.subscriptions))
+        self.commit([])
+        self.notify(type="subscribe")
+        await self.until(lambda: runtime.version == 1)
+        self.assertEqual(self.requests.count("global"), 2)
+
+    async def test_notification_during_fetch_remains_pending(self) -> None:
+        runtime = (await self.host()).global_runtime
+        runtime.RECONCILE_SECONDS = 60
+        await runtime.start(FastAPI())
+        await self.until(lambda: self.requests.count("global") == 2)
+        fetched, release = asyncio.Event(), asyncio.Event()
+        original = runtime.client.snapshot
+
+        async def delayed_snapshot():
+            snapshot = await original()
+            if not fetched.is_set():
+                fetched.set()
+                await release.wait()
+            return snapshot
+
+        with patch.object(runtime.client, "snapshot", side_effect=delayed_snapshot):
+            self.commit([])
+            self.notify()
+            await asyncio.wait_for(fetched.wait(), 1)
+            self.commit([])
+            self.notify()
+            release.set()
+            await self.until(lambda: runtime.version == 2)
+        self.assertEqual(self.requests.count("global"), 4)
+
+    async def test_reconnect_refreshes_without_another_publication_and_closes_only_subscription(self) -> None:
+        runtime = (await self.host()).global_runtime
+        runtime.RECONCILE_SECONDS = 60
+        await runtime.start(FastAPI())
+        await self.until(lambda: self.requests.count("global") == 2)
+        first = self.subscriptions[0]
+        self.commit([])
+        first.messages.put_nowait(ConnectionError("fixture disconnect"))
+        await self.until(lambda: runtime.version == 1)
+        self.assertTrue(first.closed)
+        self.assertEqual(len(self.subscriptions), 2)
+        await runtime.close()
+        self.assertTrue(all(subscription.closed for subscription in self.subscriptions))
+        self.assertTrue(all(task.done() for task in runtime.tasks))
+        self.redis.aclose.assert_not_awaited()
+
+    async def test_missing_notification_recovers_on_slow_reconciliation(self) -> None:
+        runtime = (await self.host()).global_runtime
+        runtime.RECONCILE_SECONDS = 0.04
+        await runtime.start(FastAPI())
+        await self.until(lambda: self.requests.count("global") == 2)
+        self.commit([])
+        await self.until(lambda: runtime.version == 1)
+        self.assertEqual(self.requests.count("global"), 3)
+
+    async def test_cancelled_cold_start_finishes_when_subscription_cleanup_fails(self) -> None:
+        self.unavailable = True
+        host = await self.host()
+        app = FastAPI()
+        host.install(app, lambda: None)
+
+        async def start():
+            async with app.router.lifespan_context(app):
+                self.fail("Unavailable authority must block startup")
+
+        task = asyncio.create_task(start())
+        try:
+            await self.until(lambda: bool(self.subscriptions) and host.global_runtime.retry)
+            with patch.object(self.subscriptions[0], "aclose", side_effect=ConnectionError("cleanup failed")) as close:
+                task.cancel()
+                done, _ = await asyncio.wait({task}, timeout=1)
+                self.assertIn(task, done, "Subscription cleanup must not swallow startup cancellation")
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                close.assert_awaited_once()
+            self.assertTrue(all(background.done() for background in host.global_runtime.tasks))
+            self.assertTrue(host.global_runtime.client.http.is_closed)
+            self.redis.aclose.assert_not_awaited()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def test_archive_outage_retries_promptly_without_another_notification(self) -> None:
+        selection = self.stage()
+        runtime = (await self.host()).global_runtime
+        runtime.RECONCILE_SECONDS = 60
+        await runtime.start(FastAPI())
+        await self.until(lambda: self.requests.count("global") == 2)
+        self.commit([selection])
+        with patch.object(runtime.client, "archive", side_effect=httpx.ConnectError("offline")):
+            self.notify()
+            await self.until(lambda: runtime.error is not None)
+            self.assertEqual(runtime.version, 0)
+        await self.until(lambda: runtime.version == 1)
+        self.assertIsNone(runtime.error)
+
     async def test_live_changes_preserve_admitted_work_and_fresh_request_state(self) -> None:
         selection = self.stage()
         self.commit([selection])
@@ -208,6 +375,7 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
         self.commit([self.stage(code="raise RuntimeError('broken global mod')")])
         host = await self.host()
         runtime = host.global_runtime
+        runtime.RECONCILE_SECONDS = 60
         with patch.object(host.runtime, "load_package", wraps=host.runtime.load_package) as load:
             task = asyncio.create_task(runtime.start(FastAPI()))
             try:
@@ -221,6 +389,7 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
                 await runtime.refresh()
                 self.assertEqual(load.await_count, 1)
                 self.commit([])
+                self.notify()
                 await asyncio.wait_for(task, 1)
                 await runtime.mark_ready()
                 self.assertTrue(runtime.ready)
@@ -354,9 +523,8 @@ class GlobalModTests(unittest.IsolatedAsyncioTestCase):
             await runtime.client.archive("sources", "a" * 64)
         with self.assertRaisesRegex(ValueError, "revision"):
             await runtime.client.archive("sources", "../invalid")
-        with patch.object(runtime.client, "MAX_ARCHIVE_BYTES", 1):
-            with self.assertRaisesRegex(ValueError, "size"):
-                await runtime.client.archive("sources", "a" * 64)
+        with patch.object(runtime.client, "MAX_ARCHIVE_BYTES", 1), self.assertRaisesRegex(ValueError, "size"):
+            await runtime.client.archive("sources", "a" * 64)
 
     async def test_compatibility_and_native_target_drift_prevent_import(self) -> None:
         for compatibility, drift in [({"host_protocol": 999}, False), (None, True)]:

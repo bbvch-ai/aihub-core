@@ -4,12 +4,11 @@ import logging
 import os
 import socket
 from collections.abc import Callable
+from contextlib import suppress
 from typing import Any
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI, Request
-
 from aihub_mods.backend_package import BackendPackage
 from aihub_mods.callable_registry import CallableRegistry
 from aihub_mods.frontend_archive import FrontendArchive
@@ -17,12 +16,16 @@ from aihub_mods.global_mod_client import GlobalModClient
 from aihub_mods.global_mod_context import GlobalModContext
 from aihub_mods.mod_runtime import ModRuntime
 from aihub_mods.mod_selection import ModSelection
+from fastapi import FastAPI, Request
 
 
 class GlobalModRuntime:
     """Each process keeps its startup epoch; supervisors replace it after a committed restart."""
 
-    POLL_SECONDS = 2
+    CHANNEL = "openwebui:mods:changed"
+    RECONCILE_SECONDS = 60
+    HEARTBEAT_SECONDS = 5
+    RETRY_SECONDS = 2
 
     def __init__(self, client: GlobalModClient, runtime: ModRuntime, compatibility: bytes) -> None:
         self.client = client
@@ -39,7 +42,9 @@ class GlobalModRuntime:
         self.selected: list[tuple[BackendPackage, ModSelection]] = []
         self.lock = asyncio.Lock()
         self.app: FastAPI | None = None
-        self.poller: asyncio.Task[None] | None = None
+        self.changed = asyncio.Event()
+        self.retry = False
+        self.tasks: list[asyncio.Task[None]] = []
 
     @property
     def ready(self) -> bool:
@@ -47,19 +52,60 @@ class GlobalModRuntime:
 
     async def start(self, app: FastAPI) -> None:
         self.app = app
+        # Listen before initialization, so a broken cold start can receive its correction.
+        self.tasks = [asyncio.create_task(self._listen()), asyncio.create_task(self._heartbeat())]
+        await self.refresh()
         while not self.initialized:
-            await self.refresh()
-            if not self.initialized:
-                await asyncio.sleep(self.POLL_SECONDS)
-        self.poller = asyncio.create_task(self._poll())
+            await self._wait_and_refresh()
+        self.tasks.append(asyncio.create_task(self._reconcile()))
 
-    async def _poll(self) -> None:
+    async def _reconcile(self) -> None:
         while True:
-            await asyncio.sleep(self.POLL_SECONDS)
-            await self.refresh()
+            await self._wait_and_refresh()
+
+    async def _wait_and_refresh(self) -> None:
+        try:
+            await asyncio.wait_for(self.changed.wait(), self.RETRY_SECONDS if self.retry else self.RECONCILE_SECONDS)
+        except TimeoutError:
+            pass
+        # Clear before fetching: a notification arriving during activation must remain pending.
+        self.changed.clear()
+        await self.refresh()
+
+    async def _listen(self) -> None:
+        from open_webui.utils.redis import get_redis_client
+
+        redis = get_redis_client(async_mode=True)
+        if redis is None:
+            logging.getLogger(__name__).warning("Redis is not configured; global mods use periodic reconciliation")
+            return
+        while True:
+            pubsub = None
+            try:
+                await redis.initialize()
+                # The native factory shares its client; only this subscription belongs to the mod host.
+                pubsub = redis.pubsub()
+                await pubsub.subscribe(self.CHANNEL)
+                async for message in pubsub.listen():
+                    if message["type"] in {"subscribe", "message"}:
+                        # The subscribe acknowledgement also reconciles after every reconnect.
+                        self.changed.set()
+            except Exception:
+                logging.getLogger(__name__).exception("Global mod notifications disconnected; reconnecting")
+            finally:
+                if pubsub is not None:
+                    with suppress(Exception):
+                        await pubsub.aclose()
+            await asyncio.sleep(self.RETRY_SECONDS)
+
+    async def _heartbeat(self) -> None:
+        while True:
+            await asyncio.sleep(self.HEARTBEAT_SECONDS)
+            await self.report()
 
     async def refresh(self) -> None:
         async with self.lock:
+            self.retry = True
             try:
                 snapshot = await self.client.snapshot()
                 if self.startup_epoch is None:
@@ -70,8 +116,9 @@ class GlobalModRuntime:
                 configuration = snapshot.configuration
                 if configuration.version != self.attempted_version:
                     await self._activate(configuration.version, configuration.mods)
+                self.retry = configuration.version != self.attempted_version
             except Exception:
-                logging.getLogger(__name__).exception("Could not refresh global mods; retrying on the next poll")
+                logging.getLogger(__name__).exception("Could not refresh global mods; retrying")
                 if not self.initialized:
                     self.error = "Waiting for authoritative global mod configuration. See Open WebUI logs."
             await self.report()
@@ -165,9 +212,9 @@ class GlobalModRuntime:
         )
 
     async def close(self) -> None:
-        if self.poller is not None:
-            self.poller.cancel()
-            await asyncio.gather(self.poller, return_exceptions=True)
+        for task in self.tasks:
+            task.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
         self.native_ready = False
         await self.report()
         CallableRegistry.global_handlers = {}

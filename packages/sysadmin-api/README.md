@@ -19,8 +19,13 @@ Owned by this package: `TenantAdminController` under `/admin/tenants/*` and `Ope
 `/admin/openwebui-mods/*`, both gated by the SysAdmin role. Mod routes manage source/publication archives, host
 compatibility, versioned tenant configuration, bundled initialization and global backend activation/restarts.
 Publishing delegates compilation to the authenticated Open WebUI host; service credentials stay on the backend.
-Global desired/committed snapshots use one MongoDB record with compare-and-swap updates. The private
-`/internal/openwebui-mods/*` controller delivers committed state/immutable archives and accepts Redis worker
+Global desired/committed snapshots use one MongoDB record with compare-and-swap updates. After committing changes,
+SysAdmin publishes a Redis notification so subscribed Open WebUI workers fetch the committed snapshot. Desired-only
+saves do not notify. Successful restart retries notify again without advancing the startup epoch. Notifications carry
+no settings; notification failure does not undo the commit. Workers fetch committed state every sixty seconds to
+recover missed changes.
+
+The private `/internal/openwebui-mods/*` controller delivers committed state/immutable archives and accepts Redis worker
 heartbeats using the platform SCIM credential. Public ingress excludes it. This service remains independent of
 Open WebUI readiness, so a sysadmin can disable failing global selections when every host is down.
 See the [mod contract](https://docs.ai-hub.bbv.ch/docs/3_sdk/6_feature_overview/1_openwebui_mods/).

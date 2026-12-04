@@ -68,11 +68,18 @@ is not executed during compilation. TypeScript is transpiled with syntax diagnos
 included. `backend/initialize.py` prepares bundled publications through SysAdmin without
 rewriting tenant settings, and reconciles globally selected packages.
 
-Global authority lives in the independent SysAdmin service and MongoDB. Each worker polls the committed snapshot,
-validates immutable archives and reports its process UUID, loaded version, startup generation and readiness to
-SysAdmin. Startup waits until all enabled global mods load. A generation change exits only that worker; the normal
-Uvicorn/container supervisor replaces it. The same code runs in Compose and Kubernetes. Host volumes contain no
-authoritative global state, and scale-out cannot activate uncommitted edits. See the
+MongoDB stores global mod configuration; SysAdmin serves the committed snapshot. After committing changes,
+SysAdmin publishes a Redis notification on `openwebui:mods:changed`. Each worker fetches the committed snapshot on
+notification, startup and subscription acknowledgement, including after reconnect, with a sixty-second recovery fetch
+and a two-second retry after transient refresh failures. It validates immutable archives before activation. The listener
+reuses Open WebUI's cached native Redis client; shutdown closes its own subscription, not the shared client.
+Workers report their process UUID, loaded version, startup generation and readiness to SysAdmin every five seconds
+independently of refreshes; Redis expires observations after fifteen seconds.
+
+Startup waits until all enabled global mods load. A generation change exits only that worker; the normal
+Uvicorn/container supervisor replaces it. The same code runs in Compose and Kubernetes using the existing Redis
+instance and configuration. Host volumes contain no authoritative global state, and scale-out cannot activate
+uncommitted edits. See the
 [shared activation ADR](../../../../../docs/arc42/decisions/2026_12_03_openwebui_mods_shared_activation.md).
 
 ## Verification
