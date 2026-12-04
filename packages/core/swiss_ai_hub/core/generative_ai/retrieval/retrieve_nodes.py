@@ -28,10 +28,17 @@ def retrieve_nodes(
     vector_store: BasePydanticVectorStore,
     additional_filters: list[MetadataFilterPair] | None = None,
     min_similarity: Annotated[float | None, "Dense results below this cosine similarity are dropped"] = None,
+    passages_per_document: Annotated[
+        int | None, "At most this many results per document, and retrieve_k counts documents; None does not group"
+    ] = None,
 ) -> list[NodeWithScore] | None:
     """An empty namespace list is a scope of nothing and returns no nodes; only ``None`` lifts the filter."""
     if retrieve_k <= 0:
         raise ValueError("retrieve_k must be a positive integer")
+    if passages_per_document is not None and passages_per_document <= 0:
+        raise ValueError("passages_per_document must be a positive integer")
+    if passages_per_document is not None and query_mode != VectorStoreQueryMode.DEFAULT:
+        raise ValueError("passages_per_document groups the dense search only; use the default query mode")
     if not node_types:
         raise ValueError("node_types must contain at least one entry")
     if index_namespaces is not None and not index_namespaces:
@@ -77,7 +84,8 @@ def retrieve_nodes(
     question_query = vector_store.query(
         VectorStoreQuery(
             query_embedding=embedding, similarity_top_k=retrieve_k, filters=filters, mode=query_mode, query_str=message
-        )
+        ),
+        **({"milvus_passages_per_document": passages_per_document} if passages_per_document else {}),
     )
 
     nodes = [

@@ -15,7 +15,7 @@ prompt:
     {% chat role="system" %}
     The following documents come from our knowledge collections. Answer from them where they bear on the question. Each document is a `<REFERENCE_DOCUMENT [metadata]>` … `</REFERENCE_DOCUMENT>` block, its sections under their headings.
     <referenced_knowledge>
-    {% for block in context_blocks %}{% if block.block_type == 'text' %}{{ block.text }}{% endif %}{% endfor %}
+    {% for block in context_blocks %}{% if block.block_type == 'text' %}{{ block.text }}{% endif %}{% if block.block_type == 'image' %}{{ block.url | string | image }}{% endif %}{% endfor %}
     </referenced_knowledge>
     {% endchat %}
   missing: '%{collections} could not be searched, because these collections no longer
@@ -44,9 +44,9 @@ config:
     can read is offered. The asking user only gets results from collections they may
     read.
   retrieve_k:
-    label: Sections per Database
-    help: How many sections each searched database returns before the reranker keeps
-      the best.
+    label: Documents per Database
+    help: How many documents each searched database returns, up to two sections each,
+      before the reranker keeps the best.
   every_readable_collection:
     label: Every Collection the User Can Read
     help: Let the model search every knowledge collection the asking user may read,

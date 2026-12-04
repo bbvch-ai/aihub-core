@@ -258,12 +258,16 @@ same content uploaded again reuses them (a record per upload, keyed by its agent
 embeddings keyed by a hash of the extracted text and re-stamped with the current upload's ids on load; best-effort,
 expiring with the bucket). The query used for knowledge retrieval does not consider the files.
 
-**`Knowledge`** (needs `KnowledgeFields`: a reranking model, preset to `reranker/bge`, `retrieve_k` (sections per
-database) and the deployment-fixed `tokens_per_section`): `search(references, query, cite_sources)` →
+**`Knowledge`** (needs `KnowledgeFields`: a reranking model, preset to `reranker/bge`, `retrieve_k` (documents per
+database, `PASSAGES_PER_DOCUMENT` sections each) and the deployment-fixed `tokens_per_section`): `search(references, query, cite_sources)` →
 `Knowledge.Searched` (`KnowledgeSearchedEvent`), one block with the best sections of the collections the user referenced
 (`UserMessageEvent.knowledge_references`, sent by chat clients for `#` references), empty when none were. Each database
-is searched with the embedding model it was indexed with (core's `ReferencedKnowledge`), the results reranked together
-and rendered with `combine_nodes_in_order`. Only collections the injected `AccessChecker` lets the asking user read are
+is searched with the embedding model it was indexed with (core's `ReferencedKnowledge`), grouped by document in Milvus so
+one long document of near-identical pages cannot take every place, the results reranked together and rendered with
+`combine_nodes_in_order`. A question that names a file ("read file test 1") is not matched against file names here:
+reading a named document is `KnowledgeDocumentTools.read_knowledge_document`, whose scope includes `#` references.
+The block is a system message and its template renders figures as images too: llama-index sends a system message as
+text only, and `Conversation.fit` moves those images onto the question (`ContextFigures`). Only collections the injected `AccessChecker` lets the asking user read are
 searched; the rest, and collections that no longer exist, are named in the block so the answer says so. The result is a
 `ControlAndDisplayEvent` whose `grounding_nodes` chat clients list as sources. Blueprints call it from
 `gather_context_step` and compose its block between the memories and the files, reserving

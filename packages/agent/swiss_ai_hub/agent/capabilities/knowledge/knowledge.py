@@ -42,6 +42,7 @@ from swiss_ai_hub.agent.workflow.decorators.step import step
 logger = logging.getLogger(__name__)
 
 SEARCH_KNOWLEDGE_TOOL = "search_knowledge"
+PASSAGES_PER_DOCUMENT = 2
 
 
 @precondition()
@@ -208,9 +209,13 @@ class Knowledge(Capability):
     ) -> list[IngestedNode]:
         """The best sections for the query; ordered by retrieval score when the reranker is unavailable.
 
-        The fallback keeps the turn answering from the referenced collections rather than failing on the ranking.
+        Each document gives at most `PASSAGES_PER_DOCUMENT` sections, so one long document of near-identical pages
+        cannot take every place and keep the other files from the reranker. The fallback keeps the turn answering
+        from the referenced collections rather than failing on the ranking.
         """
-        retrievers = await asyncio.to_thread(ReferencedKnowledge.retrievers, references, config.retrieve_k)
+        retrievers = await asyncio.to_thread(
+            ReferencedKnowledge.retrievers, references, config.retrieve_k, PASSAGES_PER_DOCUMENT
+        )
         nodes = await retrieve_from_all_sources(query, retrievers, t, user)
         if not nodes:
             return []
