@@ -30,7 +30,7 @@ const EXPECTED_KIND_BY_EXTENSION: Record<string, FileContentKind> = {
   '.tiff': 'tiff',
 }
 
-const OFFICE_KINDS: FileContentKind[] = ['word', 'excel', 'powerpoint']
+const OFFICE_KINDS = new Set<FileContentKind>(['word', 'excel', 'powerpoint'])
 
 const startsWith = (bytes: Uint8Array, signature: number[], offset = 0): boolean =>
   signature.every((byte, index) => bytes[offset + index] === byte)
@@ -68,7 +68,7 @@ const detectKind = (bytes: Uint8Array): FileContentKind | null => {
 const matchesExpected = (expected: FileContentKind, actual: FileContentKind | null): boolean => {
   if (actual === expected) return true
   // Some Office files put their part folders beyond the bytes read; a ZIP is still the right container for them.
-  return OFFICE_KINDS.includes(expected) && actual === 'zip'
+  return OFFICE_KINDS.has(expected) && actual === 'zip'
 }
 
 const fileExtension = (file: File): string => `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`

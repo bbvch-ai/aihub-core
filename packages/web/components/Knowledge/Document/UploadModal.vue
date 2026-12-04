@@ -225,7 +225,7 @@ const showContentMismatchToast = ({ file, extension, expected, actual }: FileCon
 }
 
 const keepFilesWithMatchingContent = async (files: File[]): Promise<File[]> => {
-  const mismatches = await Promise.all(files.map(findContentMismatch))
+  const mismatches = await Promise.all(files.map(file => findContentMismatch(file)))
   for (const mismatch of mismatches) {
     if (mismatch) showContentMismatchToast(mismatch)
   }
