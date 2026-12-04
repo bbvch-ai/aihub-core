@@ -226,7 +226,9 @@ const showContentMismatchToast = ({ file, extension, expected, actual }: FileCon
 
 const keepFilesWithMatchingContent = async (files: File[]): Promise<File[]> => {
   const mismatches = await Promise.all(files.map(findContentMismatch))
-  mismatches.forEach(mismatch => mismatch && showContentMismatchToast(mismatch))
+  for (const mismatch of mismatches) {
+    if (mismatch) showContentMismatchToast(mismatch)
+  }
   return files.filter((_, index) => !mismatches[index])
 }
 
@@ -272,10 +274,10 @@ const removeFile = (index: number) => {
   hasError.value = false
 }
 
-const handleFileSelect = (event: Event) => {
+const handleFileSelect = async (event: Event) => {
   const target = event.target as HTMLInputElement
   if (target.files) {
-    addFiles(target.files)
+    await addFiles(target.files)
   }
 }
 
@@ -289,12 +291,12 @@ const handleDragLeave = (event: DragEvent) => {
   isDragOver.value = false
 }
 
-const handleDrop = (event: DragEvent) => {
+const handleDrop = async (event: DragEvent) => {
   event.preventDefault()
   isDragOver.value = false
 
   if (event.dataTransfer?.files) {
-    addFiles(event.dataTransfer.files)
+    await addFiles(event.dataTransfer.files)
   }
 }
 
