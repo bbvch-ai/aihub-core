@@ -1,6 +1,7 @@
 import asyncio
 import inspect
 import logging
+import math
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, cast, get_args, override
 
@@ -23,9 +24,11 @@ from swiss_ai_hub.core.events.agent import (
     AgentInTheLoopResponseEvent,
     BotInTheLoopRequestEvent,
     ControlEvent,
+    DelegatedProgressEvent,
     ExceptionEvent,
     HumanInTheLoopRequestEvent,
     HumanInTheLoopResponseEvent,
+    InTheLoopTimeoutEvent,
     MemoryStorageRequestedEvent,
     StartEvent,
     UserMessageEvent,
@@ -35,7 +38,7 @@ from swiss_ai_hub.core.form.form import Form
 from swiss_ai_hub.core.form.normalization import transform_formkit_arrays
 from swiss_ai_hub.core.generative_ai import AgentMemory, GatewayGuardrails
 from swiss_ai_hub.core.i18n import LocaleHandler
-from swiss_ai_hub.core.rpc import AgentConfigClient
+from swiss_ai_hub.core.rpc import AgentConfigClient, CallableAgentsClient
 from swiss_ai_hub.core.secrets import SecretEncryptionService
 from swiss_ai_hub.core.streams import StreamManager
 from swiss_ai_hub.core.topic_managers import AgentClassTopicManager, AgentThreadTopicManager, AgentTopicManager
@@ -111,6 +114,7 @@ class AgentDispatcher(BaseDispatcher):
 
         # Client for fetching agent configuration via NATS RPC
         self._config_client = AgentConfigClient(nc=nc)
+        self._callable_agents = CallableAgentsClient(nc=nc)
         # Filled by `_decrypted` on the first config holding ciphertext, never here: `secret_field_paths` builds the
         # form, which a config not overriding `as_form()` cannot do.
         self._secret_field_paths: set[str] | None = None
@@ -119,7 +123,8 @@ class AgentDispatcher(BaseDispatcher):
 
     @override
     async def start(self):
-        """Makes sure the class's stream can hold in-the-loop deadlines before the first request asks for one."""
+        """Makes sure the class's stream can hold in-the-loop deadlines, and delegated starts that expire, before the
+        first request needs them."""
         stream_name, stream_subject = self.topic_manager.get_stream()
         await StreamManager(
             self.js,
@@ -127,6 +132,7 @@ class AgentDispatcher(BaseDispatcher):
             stream_subject,
             extra_subjects=[self.topic_manager.get_subject_for_all_in_the_loop_deadlines()],
             allow_msg_schedules=True,
+            allow_msg_ttl=True,
         ).ensure_stream_exists()
         await super().start()
 
@@ -192,6 +198,7 @@ class AgentDispatcher(BaseDispatcher):
 
         if event.is_in_the_loop_timeout_event:
             await self._display_fired_timeout(event, instance_topic)
+            await self._stop_timed_out_callee(cast(InTheLoopTimeoutEvent, event), run_context, instance_topic)
 
         if event.is_start_event:
             await self._start_run(cast(StartEvent, event), run_context, instance_topic, run_agent_config)
@@ -441,6 +448,28 @@ class AgentDispatcher(BaseDispatcher):
         )
         await self._publish_on(answer, AgentThreadTopicManager.from_agent_topic(delegation.caller))
 
+    async def _show_step_to_delegating_run(
+        self,
+        step_method: Annotated[Callable, "The step about to run."],
+        run_context: Annotated[RunContext, "Per-run context, holding the delegation if there is one."],
+        topic: Annotated[AgentInstanceTopic, "This run."],
+    ) -> None:
+        """A run a model called as a tool has a display nobody watches, so its steps are shown under that tool call."""
+        delegation_data = await run_context.get(self._DELEGATED_BY_KEY)
+        if not delegation_data or not delegation_data.get("tool_call_id"):
+            return
+        delegation = AgentDelegation.model_validate(delegation_data)
+        locale = await run_context.get("locale", LocaleHandler.DEFAULT_LOCALE)
+        name = getattr(step_method, Agent.STEP_NAME_ANNOTATION, None)
+        progress = DelegatedProgressEvent(
+            request_event_id=delegation.request_event_id,
+            tool_call_id=delegation.tool_call_id,
+            agent_class=topic.agent_class,
+            agent_id=topic.agent_id,
+            step=name.in_locale(locale) if name else step_method.__name__.replace("_", " "),
+        )
+        await self._publish_on(progress, AgentThreadTopicManager.from_agent_topic(delegation.caller))
+
     async def _display_fired_timeout(
         self,
         event: Annotated[ControlEvent, "A timeout event NATS delivered at its deadline."],
@@ -451,6 +480,25 @@ class AgentDispatcher(BaseDispatcher):
         topic_manager = self.get_topic_manager_for_thread(topic)
         subject = topic_manager.get_subject_for_display_event_in_thread(event.event_name, event.event_id)
         await self.nc_publisher.publish_event(event, subject)
+
+    async def _stop_timed_out_callee(
+        self,
+        timeout: Annotated[InTheLoopTimeoutEvent, "A timeout that settled its request."],
+        run_context: Annotated[RunContext, "The asking run's context, holding the callee of an agent request."],
+        topic: Annotated[AgentInstanceTopic, "The asking run."],
+    ) -> None:
+        """
+        Ends the run an agent request timed out on: the asking run has moved on without it, so anything it still did
+        would be work and side effects nobody waits for. Its dispatcher tears it down on the exception, and the answer
+        that teardown sends back finds the request settled by this timeout and is dropped.
+        """
+        callee = await self.in_the_loop_deadlines.callee_of(timeout, run_context)
+        if callee is None:
+            return
+        stop = ExceptionEvent(
+            message=f"{topic.agent_class}/{topic.agent_id} stopped waiting after {timeout.timeout_seconds:g} s"
+        )
+        await self._publish_on(stop, AgentThreadTopicManager.from_agent_topic(callee))
 
     @override
     async def is_step_ready(
@@ -551,6 +599,7 @@ class AgentDispatcher(BaseDispatcher):
         await self.step_store.report_execution_context_with_events(
             topic.execution_context_id, step_method.__name__, events_and_kwargs.events
         )
+        await self._show_step_to_delegating_run(step_method, run_context, topic)
 
         agent_instance = self.agent()
         guardrails = await RunAnonymisation.requested_guardrails(agent_config, run_context)
@@ -577,6 +626,10 @@ class AgentDispatcher(BaseDispatcher):
             # user) even for steps that return None (e.g. side-effect-only steps).
             result_events = self._normalize_step_result(result)
             await self.agent_run_tracer.trace_step_stop(step_span, result_events, topic)
+            # A run stopped while this step ran must not act on its result, such as delegating to yet another agent.
+            if await self.step_store.is_execution_context_crashed(topic.execution_context_id):
+                logger.info(f"Dropped the result of {step_method.__name__}: run {topic.execution_context_id} ended")
+                return
 
             # A result the broker refuses (one above its payload limit) fails the step like an exception
             # inside it: otherwise nothing ends the run and the chat waits forever.
@@ -639,6 +692,15 @@ class AgentDispatcher(BaseDispatcher):
         if event.is_aitl_request_event:
             logger.debug(f"Handling special event: AgentInTheLoopRequestEvent: {event.event_name}")
             await self.trigger_agent_in_the_loop(cast(AgentInTheLoopRequestEvent, event), topic)
+        elif event.is_hitl_request_event and await self._is_called_as_a_tool(topic):
+            await self.publish_event(
+                ExceptionEvent(
+                    message=f"{topic.agent_class}/{topic.agent_id} needs to ask the user, which an agent "
+                    f"called as a tool cannot: {cast(HumanInTheLoopRequestEvent, event).question}"
+                ),
+                topic,
+            )
+            return
         elif event.is_hitl_request_event or event.is_bitl_request_event:
             await self.in_the_loop_deadlines.arm(
                 cast(HumanInTheLoopRequestEvent | BotInTheLoopRequestEvent, event),
@@ -652,6 +714,11 @@ class AgentDispatcher(BaseDispatcher):
         if event.is_memory_storage_request_event:
             logger.debug(f"Handling special event: MemoryStorageRequestedEvent: {event.event_name}")
             await self.trigger_memory_storage(cast(MemoryStorageRequestedEvent, event), topic)
+
+    async def _is_called_as_a_tool(self, topic: Annotated[AgentInstanceTopic, "This run."]) -> bool:
+        """Whether a model in another run called this one as a tool, so nobody sees what it shows."""
+        delegation_data = await RunContext.for_topic(self.redis, topic).get(self._DELEGATED_BY_KEY)
+        return bool(delegation_data and delegation_data.get("tool_call_id"))
 
     async def trigger_memory_storage(
         self,
@@ -784,6 +851,9 @@ class AgentDispatcher(BaseDispatcher):
             user_data = await run_context.get("user")
             return UserIdentity.model_validate(user_data) if user_data else None
 
+        if CallableAgentsClient in (param.annotation, *get_args(param.annotation)):
+            return self._callable_agents
+
         if param.annotation == EventDisplayer:
             return EventDisplayer(
                 self.js_publisher,
@@ -876,6 +946,7 @@ class AgentDispatcher(BaseDispatcher):
             exception_event_names=(
                 aitl_request_event.exception or AgentInTheLoopExceptionEvent
             ).parent_event_names_from_class(),
+            tool_call_id=aitl_request_event.tool_call_id,
         )
 
         await self.in_the_loop_deadlines.arm(aitl_request_event, self.get_topic_manager_for_thread(topic), run_context)
@@ -890,5 +961,9 @@ class AgentDispatcher(BaseDispatcher):
         )
         subject = target_topic.to_subject()
         logger.debug(f"Publishing to Agent in the Loop to subject {subject}")
-        await self.js_publisher.publish_event(start_event, subject, RunAnonymisation.delegation_headers())
+        # A start nobody picked up by the deadline expires, so an agent back online later does not run it for nobody.
+        ttl_seconds = math.ceil(aitl_request_event.timeout_seconds) if aitl_request_event.timeout_seconds else None
+        await self.js_publisher.publish_event(
+            start_event, subject, RunAnonymisation.delegation_headers(), ttl_seconds=ttl_seconds
+        )
         self.agent_run_tracer.close_aitl_wrapper_span(aitl_wrapper_span)

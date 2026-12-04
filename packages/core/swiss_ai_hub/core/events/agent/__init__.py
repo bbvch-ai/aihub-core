@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.aitl.exception.agent_in_the_loop_exception_event import (
         AgentInTheLoopExceptionEvent,
     )
+    from swiss_ai_hub.core.events.agent.aitl.progress.delegated_progress_event import DelegatedProgressEvent
     from swiss_ai_hub.core.events.agent.aitl.request.agent_in_the_loop_request_event import AgentInTheLoopRequestEvent
     from swiss_ai_hub.core.events.agent.aitl.response.agent_in_the_loop_response_event import (
         AgentInTheLoopResponseEvent,
@@ -195,6 +196,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.user.inline_image_settings import InlineImageSettings
     from swiss_ai_hub.core.events.agent.user.knowledge_reference import KnowledgeReference
     from swiss_ai_hub.core.events.agent.user.response_schema import ResponseSchema
+    from swiss_ai_hub.core.events.agent.user.response_schema_validator import ResponseSchemaValidator
     from swiss_ai_hub.core.events.agent.user.response_schema_violation import ResponseSchemaViolation
     from swiss_ai_hub.core.events.agent.user.stored_image import StoredImage
     from swiss_ai_hub.core.events.agent.user.user_message_event import UserMessageEvent
@@ -208,6 +210,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.web_search.web_searched_event import WebSearchedEvent
 
 __all__ = [
+    "DelegatedProgressEvent",
     "AgentDelegation",
     "AgentInTheLoopTimeoutEvent",
     "BotInTheLoopTimeoutEvent",
@@ -350,6 +353,7 @@ __all__ = [
     "ToolResultEvent",
     "KnowledgeReference",
     "ResponseSchema",
+    "ResponseSchemaValidator",
     "ResponseSchemaViolation",
     "KnowledgeSearchedEvent",
     "SearchKnowledgeEvent",
@@ -365,6 +369,7 @@ __all__ = [
 ]
 
 _LAZY_IMPORTS: dict[str, str] = {
+    "DelegatedProgressEvent": "swiss_ai_hub.core.events.agent.aitl.progress.delegated_progress_event",
     "AgentDelegation": "swiss_ai_hub.core.events.agent.aitl.agent_delegation",
     "AgentInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.aitl.timeout.agent_in_the_loop_timeout_event",
     "BotInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.bitl.timeout.bot_in_the_loop_timeout_event",
@@ -509,6 +514,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "ToolResultEvent": "swiss_ai_hub.core.events.agent.tool_loop.tool_result_event",
     "KnowledgeReference": "swiss_ai_hub.core.events.agent.user.knowledge_reference",
     "ResponseSchema": "swiss_ai_hub.core.events.agent.user.response_schema",
+    "ResponseSchemaValidator": "swiss_ai_hub.core.events.agent.user.response_schema_validator",
     "ResponseSchemaViolation": "swiss_ai_hub.core.events.agent.user.response_schema_violation",
     "KnowledgeSearchedEvent": "swiss_ai_hub.core.events.agent.knowledge.knowledge_searched_event",
     "SearchKnowledgeEvent": "swiss_ai_hub.core.events.agent.knowledge.search_knowledge_event",

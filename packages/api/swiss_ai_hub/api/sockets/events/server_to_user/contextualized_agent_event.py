@@ -29,6 +29,7 @@ from swiss_ai_hub.core.events.agent import (
     ConversationContextualizedEvent,
     ConversationTitleEvent,
     CronStartEvent,
+    DelegatedProgressEvent,
     DisplayEvent,
     EmbeddingEvent,
     ExceptionEvent,
@@ -125,6 +126,7 @@ DisplayEvents = (
     | Annotated[HumanInTheLoopChatTimeoutEvent, Tag("HumanInTheLoopChatTimeoutEvent")]
     | Annotated[HumanInTheLoopConfirmationTimeoutEvent, Tag("HumanInTheLoopConfirmationTimeoutEvent")]
     | Annotated[HumanInTheLoopInputTimeoutEvent, Tag("HumanInTheLoopInputTimeoutEvent")]
+    | Annotated[DelegatedProgressEvent, Tag("DelegatedProgressEvent")]
     | Annotated[HumanInTheLoopTimeoutEvent, Tag("HumanInTheLoopTimeoutEvent")]
     | Annotated[BotInTheLoopTimeoutEvent, Tag("BotInTheLoopTimeoutEvent")]
     | Annotated[HumanInTheLoopInputResponseEvent, Tag("HumanInTheLoopInputResponseEvent")]

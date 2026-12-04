@@ -350,3 +350,6 @@ search_web_event:
 web_searched_event:
   name: Web Searched
   description: The agent searched the web and read the best hits.
+delegated_progress_event:
+  name: "Delegated Agent Working"
+  description: "A step of the agent this tool call asked has started."

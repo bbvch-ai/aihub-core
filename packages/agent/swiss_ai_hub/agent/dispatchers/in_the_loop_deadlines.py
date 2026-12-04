@@ -15,6 +15,7 @@ from swiss_ai_hub.core.events.agent import (
     InTheLoopTimeoutEvent,
 )
 from swiss_ai_hub.core.topic_managers import AgentClassTopicManager, AgentThreadTopicManager
+from swiss_ai_hub.core.topics import AgentInstanceTopic
 
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 
@@ -34,6 +35,7 @@ class InTheLoopDeadlines:
 
     _DEADLINE_KEY = "_in_the_loop_deadline:{request_event_id}"
     _SETTLED_KEY = "_in_the_loop_settled:{request_event_id}"
+    _CALLEE_KEY = "_in_the_loop_callee:{request_event_id}"
 
     def __init__(self, js: JetStreamContext, topic_manager: AgentClassTopicManager):
         self.js = js
@@ -55,6 +57,11 @@ class InTheLoopDeadlines:
         deadline_subject = self.topic_manager.get_subject_for_in_the_loop_deadline(request.event_id)
         target = thread_topic_manager.get_subject_for_control_event_in_thread(timeout.event_name, timeout.event_id)
         await run_context.set(self._DEADLINE_KEY.format(request_event_id=request.event_id), deadline_subject)
+        if request.is_aitl_request_event:
+            callee = cast(AgentInTheLoopRequestEvent, request).other_agent_topic
+            await run_context.set(
+                self._CALLEE_KEY.format(request_event_id=request.event_id), callee.model_dump(mode="json")
+            )
         await self.js.publish(
             deadline_subject,
             timeout.model_dump_json(serialize_as_any=True).encode(),
@@ -89,6 +96,14 @@ class InTheLoopDeadlines:
             logger.info(f"Dropped {event.event_name}: request {request_event_id} was settled already")
             return False
         return True
+
+    async def callee_of(
+        self,
+        timeout: Annotated[InTheLoopTimeoutEvent, "A timeout that settled its request."],
+        run_context: RunContext,
+    ) -> Annotated[AgentInstanceTopic | None, "The run an agent request timed out on; None for a human or bot one."]:
+        callee = await run_context.get(self._CALLEE_KEY.format(request_event_id=timeout.request_event_id))
+        return AgentInstanceTopic.model_validate(callee) if callee else None
 
     async def cancel_answered(
         self,

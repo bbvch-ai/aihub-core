@@ -367,6 +367,26 @@ the model:
   when the profile turned web fetch on and the message links pages, listed in the description within the 1024-character
   limit). It reads only those pages: a call naming any other URL is refused whole, since a URL the model wrote could
   carry the conversation to a site an instruction hidden in a page or file named.
+- **Tool families**: a capability with `tool_family = True` owns every tool named `{tool_name}__{member}`, returns its
+  members per run from the async `tool_definitions(context)` and each member's options from
+  `member_options(name, run_context)`; the profile disables or rules on the family by `tool_name`. **`AgentTools`**
+  (`ask_agent`, needs `AgentToolFields`: `agent_tools: AgentToolsConfig | None`) offers one `ask_agent__{profile}` per
+  online conversational agent the asking user may use, and one `ask_agent__{profile}__{event}` per other start event an
+  agent announces (not `CronStartEvent`, nor an event converting its API input such as inline files), whose parameters
+  are the event's `api_input_schema`; `AgentToolStart` checks the model's arguments against it
+  (`ResponseSchemaValidator`), keeps only the inputs it names and rebuilds the event by name. The agents come from
+  `CallableAgentsClient` (injected by the dispatcher; the API sends each class's start events once, as
+  `CallableStartEvent`s that carry an input schema only when a model can fill the event in), filtered by
+  `AccessChecker`, the profile's `only_listed`/`agents` and never the caller, and are kept in the run context by
+  `OfferedAgents`, at most `MAX_OFFERED_TOOLS` (40) with the listed agents first; none at `AgentToolsConfig.max_depth`
+  (2, fixed). A typed start event of an agent the profile does not list defaults to `EVERY_CALL`, and a tool-loop rule
+  on the whole family meets each agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call
+  is an `AgentInTheLoop` delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`;
+  the answer text (a typed stop event's own fields as JSON when it has none), a fixed failure sentence (the callee's
+  error is logged, never shown to the model) or the timeout is the tool result. A start event's `Nats-TTL` is dropped
+  once for a stream an older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the
+  caller as `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
+  `2026_11_27_agents_called_as_tools_through_tool_families`.
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
   ending the run. `@ToolOptions.of(...)` on the function sets its label, approval summary, default approval, whether
@@ -524,8 +544,8 @@ summary, the oldest results dropped only as a last resort; the request and the l
 `ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an event above
 its payload limit silently; then the oldest results are dropped until it fits. A gathering loop whose blueprint reads
 the calls themselves passes `hands_back_results=False`, so `gathered` stays empty (the Knowledge Extraction Agent).
-Examples: `playground/minimal_workflow/tool_loop_workflow/` and `UniversalAgent`. ADR
-`2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
+Examples: `playground/minimal_workflow/tool_loop_workflow/`, `playground/minimal_workflow/agent_tools_workflow/` and
+`UniversalAgent`. ADR `2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
 
 **Inline citations**: every document an agent hands the model carries a short stable id (`CitationId` in core: `s` + six
 hex digits, from the node's document id: the knowledge document, or the attached file's upload id) on its
@@ -574,22 +594,22 @@ event metadata and stores it as function attributes — it does not modify the f
 
 The dispatcher resolves `@step()` parameters by type annotation. Declare what you need, the dispatcher provides it:
 
-| Type Annotation                          | What Gets Injected                                                                                                                                                                                                                                                      |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Event subclass (e.g., `MyEvent`)         | Matched from event history by type                                                                                                                                                                                                                                      |
-| `AgentConfig` subclass                   | The merged runtime config for this run                                                                                                                                                                                                                                  |
-| `StepConfig` subclass                    | Step-specific config extracted from AgentConfig                                                                                                                                                                                                                         |
-| `RunContext`                             | Per-run ephemeral state (Redis)                                                                                                                                                                                                                                         |
-| `ThreadContext`                          | Per-thread persistent state (Redis)                                                                                                                                                                                                                                     |
-| `Redis`                                  | The raw Valkey client, for cross-run state that needs `SET NX`/TTL                                                                                                                                                                                                      |
-| `UserIdentity` or `UserIdentity \| None` | The invoking user, for per-user LLM cost attribution. Read from the start event's own `user` field, so a start event that does not declare one always yields `None`. Annotate it `\| None` on programmatically-started blueprints, which may genuinely have no identity |
-| `AccessChecker \| None`                  | The asking user's access rules, built from the run's user (role rules read live, tenant ceiling from the identity). `None` on a run without a user, so annotate it `\| None = None`. Scopes what a step reads to that user, e.g. `UserScopedRetrievers.narrow`          |
-| `EventDisplayer`                         | Emit display events for frontend visualization                                                                                                                                                                                                                          |
-| `LocaleHandler` or `AgentLocaleHandler`  | i18n handler in the run's locale                                                                                                                                                                                                                                        |
-| `AgentMemory`                            | User and organization memory access. Built from the profile's own extraction model via `AgentConfig.memory_llm_model_name` (issue #1590), falling back to `MEM0_LLM_NAME`                                                                                               |
-| `AgentInstanceTopic`                     | NATS topic info for this event                                                                                                                                                                                                                                          |
-| `AgentClassTopic`                        | NATS topic info (class level)                                                                                                                                                                                                                                           |
-| `PartialAgentTopic`                      | NATS topic info (partial/wildcard)                                                                                                                                                                                                                                      |
+| Type Annotation                          | What Gets Injected                                                                                                                                                                                                                                                                       |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Event subclass (e.g., `MyEvent`)         | Matched from event history by type                                                                                                                                                                                                                                                       |
+| `AgentConfig` subclass                   | The merged runtime config for this run                                                                                                                                                                                                                                                   |
+| `StepConfig` subclass                    | Step-specific config extracted from AgentConfig                                                                                                                                                                                                                                          |
+| `RunContext`                             | Per-run ephemeral state (Redis)                                                                                                                                                                                                                                                          |
+| `ThreadContext`                          | Per-thread persistent state (Redis)                                                                                                                                                                                                                                                      |
+| `Redis`                                  | The raw Valkey client, for cross-run state that needs `SET NX`/TTL                                                                                                                                                                                                                       |
+| `UserIdentity` or `UserIdentity \| None` | The invoking user, for per-user LLM cost attribution. Read from the start event's `user` field, which `StartEvent` declares, so a run started without one (a schedule) yields `None`. Annotate it `\| None` on programmatically-started blueprints, which may genuinely have no identity |
+| `AccessChecker \| None`                  | The asking user's access rules, built from the run's user (role rules read live, tenant ceiling from the identity). `None` on a run without a user, so annotate it `\| None = None`. Scopes what a step reads to that user, e.g. `UserScopedRetrievers.narrow`                           |
+| `EventDisplayer`                         | Emit display events for frontend visualization                                                                                                                                                                                                                                           |
+| `LocaleHandler` or `AgentLocaleHandler`  | i18n handler in the run's locale                                                                                                                                                                                                                                                         |
+| `AgentMemory`                            | User and organization memory access. Built from the profile's own extraction model via `AgentConfig.memory_llm_model_name` (issue #1590), falling back to `MEM0_LLM_NAME`                                                                                                                |
+| `AgentInstanceTopic`                     | NATS topic info for this event                                                                                                                                                                                                                                                           |
+| `AgentClassTopic`                        | NATS topic info (class level)                                                                                                                                                                                                                                                            |
+| `PartialAgentTopic`                      | NATS topic info (partial/wildcard)                                                                                                                                                                                                                                                       |
 
 Source: `AgentDispatcher._get_parameter_value()` in `dispatchers/agent_dispatcher.py`.
 
@@ -873,7 +893,7 @@ config seeder needed.
   `precondition_workflow`, `bounded_loop`, `context_workflow`, `configured_workflow`, `custom_start_stop_events`,
   `discoverable_workflow`, `displaying_workflow`, `multi_locale_workflow`, `optional_workflow`,
   `organization_memory_workflow`, `semantic_workflow`, `user_memory_workflow`, `multistep_human_in_the_loop_workflow`,
-  `tool_loop_workflow`, `long_running_agent`, `llama_index_workflow`, `mcp_react_workflow`
+  `tool_loop_workflow`, `agent_tools_workflow`, `long_running_agent`, `llama_index_workflow`, `mcp_react_workflow`
 - `playground/performance/` — Load testing with PerformanceTestingAgent
 
 ## Testing

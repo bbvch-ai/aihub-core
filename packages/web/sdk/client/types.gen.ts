@@ -795,6 +795,12 @@ export type AgentDelegation = {
    * The same for the caller's exception event.
    */
   exception_event_names: Array<string>;
+  /**
+   * Tool Call Id
+   *
+   * The caller's tool call, under which this run's progress is shown.
+   */
+  tool_call_id?: string | null;
 };
 
 /**
@@ -1111,6 +1117,12 @@ export type AgentInTheLoopRequestEvent = {
    * Whether to share the display context with the other agent for UI consistency.
    */
   share_display_id?: boolean;
+  /**
+   * Tool Call Id
+   *
+   * The tool call the delegation answers, when a model chose it in a tool loop.
+   */
+  tool_call_id?: string | null;
   /**
    * Timeout Seconds
    *
@@ -4763,6 +4775,7 @@ export type ContextualizedAgentEvent = {
     | HumanInTheLoopChatTimeoutEvent
     | HumanInTheLoopConfirmationTimeoutEvent
     | HumanInTheLoopInputTimeoutEvent
+    | DelegatedProgressEvent
     | HumanInTheLoopTimeoutEvent
     | BotInTheLoopTimeoutEvent
     | HumanInTheLoopInputResponseEvent
@@ -5440,15 +5453,15 @@ export type CronStartEvent = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * Always None — scheduled runs are system-initiated and carry no execution identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The locale the scheduled run reports its display output in.
    */
   locale?: string;
-  /**
-   * Always None — scheduled runs are system-initiated and carry no execution identity.
-   */
-  user?: UserIdentity | null;
   /**
    * Scheduled For
    *
@@ -5999,6 +6012,79 @@ export type DatePicker = {
    * Validation
    */
   readonly validation: string;
+  [key: string]: unknown;
+};
+
+/**
+ * DelegatedProgressEvent
+ *
+ * A step a delegated agent started, shown in the delegating run.
+ *
+ * A delegation a model chose as a tool runs on a thread and display of its own, so its answer reaches the model
+ * and not the user. This is what the user sees of it instead: each step as it starts, under the tool call.
+ */
+export type DelegatedProgressEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the delegating `AgentInTheLoopRequestEvent`.
+   */
+  request_event_id: string;
+  /**
+   * Tool Call Id
+   *
+   * The tool call the delegation answers, if any.
+   */
+  tool_call_id?: string | null;
+  /**
+   * Agent Class
+   *
+   * The delegated agent's class.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * The delegated agent's profile.
+   */
+  agent_id: string;
+  /**
+   * Step
+   *
+   * The step that started, in the run's locale.
+   */
+  step: string;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
   [key: string]: unknown;
 };
 
@@ -16442,15 +16528,15 @@ export type RagStartEvent = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The user's locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
-   */
-  user?: UserIdentity | null;
   /**
    * Messages
    *
@@ -19425,6 +19511,16 @@ export type StartEvent = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.
+   */
+  user?: UserIdentity | null;
+  /**
+   * Locale
+   *
+   * The locale the run answers in.
+   */
+  locale?: string;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -19694,15 +19790,15 @@ export type StoreUserMemoryRequestedEvent = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User the memories belong to.
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * Originating run's locale, so extraction prompts stay in the user's language.
    */
   locale?: string;
-  /**
-   * User the memories belong to.
-   */
-  user: UserIdentity;
   /**
    * Messages
    *
@@ -22471,15 +22567,15 @@ export type UserMessageEvent = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User who sent the message
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User who sent the message
-   */
-  user: UserIdentity;
   /**
    * Messages
    *
@@ -23738,6 +23834,12 @@ export type AgentInTheLoopRequestEventWritable = {
    * Whether to share the display context with the other agent for UI consistency.
    */
   share_display_id?: boolean;
+  /**
+   * Tool Call Id
+   *
+   * The tool call the delegation answers, when a model chose it in a tool loop.
+   */
+  tool_call_id?: string | null;
   /**
    * Timeout Seconds
    *
@@ -25524,6 +25626,7 @@ export type ContextualizedAgentEventWritable = {
     | HumanInTheLoopChatTimeoutEventWritable
     | HumanInTheLoopConfirmationTimeoutEventWritable
     | HumanInTheLoopInputTimeoutEventWritable
+    | DelegatedProgressEventWritable
     | HumanInTheLoopTimeoutEventWritable
     | BotInTheLoopTimeoutEventWritable
     | HumanInTheLoopInputResponseEventWritable
@@ -25910,15 +26013,15 @@ export type CronStartEventWritable = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * Always None — scheduled runs are system-initiated and carry no execution identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The locale the scheduled run reports its display output in.
    */
   locale?: string;
-  /**
-   * Always None — scheduled runs are system-initiated and carry no execution identity.
-   */
-  user?: UserIdentity | null;
   /**
    * Scheduled For
    *
@@ -26075,6 +26178,66 @@ export type DatePickerWritable = {
    * Whether to allow manual input
    */
   manualInput?: boolean;
+  [key: string]: unknown;
+};
+
+/**
+ * DelegatedProgressEvent
+ *
+ * A step a delegated agent started, shown in the delegating run.
+ *
+ * A delegation a model chose as a tool runs on a thread and display of its own, so its answer reaches the model
+ * and not the user. This is what the user sees of it instead: each step as it starts, under the tool call.
+ */
+export type DelegatedProgressEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * Request Event Id
+   *
+   * `event_id` of the delegating `AgentInTheLoopRequestEvent`.
+   */
+  request_event_id: string;
+  /**
+   * Tool Call Id
+   *
+   * The tool call the delegation answers, if any.
+   */
+  tool_call_id?: string | null;
+  /**
+   * Agent Class
+   *
+   * The delegated agent's class.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * The delegated agent's profile.
+   */
+  agent_id: string;
+  /**
+   * Step
+   *
+   * The step that started, in the run's locale.
+   */
+  step: string;
   [key: string]: unknown;
 };
 
@@ -31958,15 +32121,15 @@ export type RagStartEventWritable = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
+   */
+  user?: UserIdentity | null;
+  /**
    * Locale
    *
    * The user's locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.
-   */
-  user?: UserIdentity | null;
   /**
    * Messages
    *
@@ -34370,6 +34533,16 @@ export type StartEventWritable = {
    * The run that delegated this one through `AgentInTheLoop`, answered when this run ends.
    */
   delegated_by?: AgentDelegation | null;
+  /**
+   * The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.
+   */
+  user?: UserIdentity | null;
+  /**
+   * Locale
+   *
+   * The locale the run answers in.
+   */
+  locale?: string;
   [key: string]: unknown;
 };
 
@@ -34588,15 +34761,15 @@ export type StoreUserMemoryRequestedEventWritable = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User the memories belong to.
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * Originating run's locale, so extraction prompts stay in the user's language.
    */
   locale?: string;
-  /**
-   * User the memories belong to.
-   */
-  user: UserIdentity;
   /**
    * Messages
    *
@@ -36122,15 +36295,15 @@ export type UserMessageEventWritable = {
    */
   delegated_by?: AgentDelegation | null;
   /**
+   * User who sent the message
+   */
+  user: UserIdentity;
+  /**
    * Locale
    *
    * The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.
    */
   locale?: string;
-  /**
-   * User who sent the message
-   */
-  user: UserIdentity;
   /**
    * Messages
    *

@@ -1,4 +1,5 @@
 from enum import StrEnum
+from typing import Self
 
 
 class ToolApprovalPolicy(StrEnum):
@@ -12,3 +13,8 @@ class ToolApprovalPolicy(StrEnum):
     EVERY_CALL = "every_call"
     ONCE_PER_RUN = "once_per_run"
     ONCE_PER_THREAD = "once_per_thread"
+
+    def stricter(self, other: Self) -> Self:
+        """The policy that asks the user more often of the two."""
+        order = (self.NEVER, self.ONCE_PER_THREAD, self.ONCE_PER_RUN, self.EVERY_CALL)
+        return max(self, type(self)(other), key=order.index)

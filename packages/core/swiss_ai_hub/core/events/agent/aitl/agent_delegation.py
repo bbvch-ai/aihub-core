@@ -29,3 +29,6 @@ class AgentDelegation(BaseModel):
         list[str],
         Field(min_length=1, description="The same for the caller's exception event."),
     ]
+    tool_call_id: Annotated[
+        str | None, Field(description="The caller's tool call, under which this run's progress is shown.")
+    ] = None

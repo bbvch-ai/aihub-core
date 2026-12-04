@@ -2,10 +2,12 @@ from typing import Annotated, Any, ClassVar
 
 from pydantic import Field
 
+from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.events.agent.aitl.agent_delegation import AgentDelegation
 from swiss_ai_hub.core.events.agent.control_and_display_event import ControlAndDisplayEvent
 from swiss_ai_hub.core.events.api_payload_context import ApiPayloadContext
 from swiss_ai_hub.core.events.base_event import BaseEvent
+from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
 
 class StartEvent(ControlAndDisplayEvent):
@@ -33,6 +35,14 @@ class StartEvent(ControlAndDisplayEvent):
         AgentDelegation | None,
         Field(description="The run that delegated this one through `AgentInTheLoop`, answered when this run ends."),
     ] = None
+    user: Annotated[
+        UserIdentity | None,
+        Field(
+            description="The user the run acts for; none on a scheduled run. Declared here because every caller sets "
+            "it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.",
+        ),
+    ] = None
+    locale: Annotated[str, Field(description="The locale the run answers in.")] = LocaleHandler.DEFAULT_LOCALE
 
     def to_context_dict(self) -> dict[str, Any]:
         """

@@ -368,3 +368,6 @@ search_web_event:
 web_searched_event:
   name: Web durchsucht
   description: Der Agent hat das Web durchsucht und die besten Treffer gelesen.
+delegated_progress_event:
+  name: "Beauftragter Agent arbeitet"
+  description: "Ein Schritt des Agenten, den dieser Werkzeugaufruf gefragt hat, hat begonnen."

@@ -1,0 +1,27 @@
+---
+tool:
+  label: Einen Agenten fragen
+  approval_summary: '{agent} fragen: {message}'
+  approval_summary_structured: '{agent} mit {event} starten'
+  message: 'Die Anfrage an den Agenten, vollständig und für sich verständlich: Der
+    Agent sieht dieses Gespräch nicht, nenne also jedes Detail, das er braucht.'
+  description: Frage den Agenten %{agent}. %{purpose}
+  structured: 'Startet ihn mit seinen eigenen Eingaben, genau so ausgefüllt, wie die
+    Parameter sie beschreiben: %{purpose}'
+result:
+  not_offered: Dieser Agent ist in diesem Gespräch nicht verfügbar.
+  invalid_arguments: 'Der Agent wurde nicht gestartet, die Argumente passen nicht
+    zu seinen Eingaben: %{problems}. Korrigiere sie und rufe ihn erneut auf.'
+  no_answer: Der Agent hat nicht innerhalb von %{seconds} s geantwortet. Antworte
+    ohne ihn und sage das.
+  failed: Der Agent ist ohne Antwort gescheitert. Antworte ohne ihn und sage das.
+  empty: Der Agent ist ohne Antwort fertig geworden. Antworte ohne ihn und sage das.
+steps:
+  ask_as_tool:
+    name: Anderen Agenten fragen
+    description: Startet den Agenten, den das Modell gewählt hat, für den fragenden
+      Benutzer
+  answer_tool_call:
+    name: Antwort des Agenten zurückgeben
+    description: Gibt die Antwort des Agenten an die Werkzeugschleife des Modells
+      zurück
