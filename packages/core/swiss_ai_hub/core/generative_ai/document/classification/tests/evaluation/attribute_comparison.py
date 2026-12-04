@@ -15,9 +15,24 @@ class AttributeComparison:
     has no one right extent: "trois mois" and "trois mois avant son échéance" state the same period. It matches when it
     holds its label, or is a part of it that keeps at least two words and every number. A list of passages that misses
     some but invents none is incomplete, not wrong.
+
+    A name is compared without a leading form of address: nothing tells the model whether "Herr" belongs to "Herr Jonas
+    Wyss", so it copies it on some runs and not on others, and a filter matching by containment finds either.
     """
 
     _NUMBER: ClassVar[re.Pattern[str]] = re.compile(r"\d+")
+    _FORM_OF_ADDRESS: ClassVar[re.Pattern[str]] = re.compile(
+        r"^(?:herr|frau|monsieur|madame|mademoiselle|mme|mlle|signora|signor|sig\.ra|sig\.|mrs\.?|mr\.?|ms\.?)\s+",
+        re.IGNORECASE,
+    )
+    NAME_KEYS: ClassVar[frozenset[str]] = frozenset(
+        {
+            DocumentAttribute.ISSUER.value,
+            DocumentAttribute.RECIPIENT.value,
+            DocumentAttribute.PARTIES.value,
+            DocumentAttribute.PARTICIPANTS.value,
+        }
+    )
     PASSAGE_KEYS: ClassVar[frozenset[str]] = frozenset(
         {
             DocumentAttribute.NOTICE_PERIOD.value,
@@ -35,7 +50,15 @@ class AttributeComparison:
             return AttributeOutcome.EMPTY if cls._is_empty(raw) else AttributeOutcome.NOT_UNDERSTOOD
         if key in cls.PASSAGE_KEYS:
             return cls._passages_outcome(expected, stored)
+        if key in cls.NAME_KEYS:
+            expected, stored = cls._without_form_of_address(expected), cls._without_form_of_address(stored)
         return AttributeOutcome.CORRECT if cls._equal(expected, stored) else AttributeOutcome.WRONG
+
+    @classmethod
+    def _without_form_of_address(cls, value: Any) -> Any:
+        if isinstance(value, list):
+            return [cls._without_form_of_address(item) for item in value]
+        return cls._FORM_OF_ADDRESS.sub("", value.strip()) if isinstance(value, str) else value
 
     @classmethod
     def _passages_outcome(cls, expected: Any, stored: Any) -> AttributeOutcome:

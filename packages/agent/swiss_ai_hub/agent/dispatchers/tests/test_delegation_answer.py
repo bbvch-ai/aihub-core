@@ -4,7 +4,14 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from swiss_ai_hub.core.events.agent import AgentDelegation, ExceptionEvent, StopEvent
+from swiss_ai_hub.core.events import BaseEvent
+from swiss_ai_hub.core.events.agent import (
+    AgentDelegation,
+    AgentInTheLoopExceptionEvent,
+    AgentInTheLoopResponseEvent,
+    ExceptionEvent,
+    StopEvent,
+)
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
 from swiss_ai_hub.agent.dispatchers.agent_dispatcher import AgentDispatcher
@@ -38,8 +45,21 @@ def _dispatcher() -> SimpleNamespace:
     return SimpleNamespace(_DELEGATED_BY_KEY="delegated_by", _publish_on=publish_on, published=published)
 
 
-def _delegated() -> _RunContext:
-    delegation = AgentDelegation(caller=CALLER, request_event_id="request", depth=1)
+class DelegationAnswerTestResponseEvent(AgentInTheLoopResponseEvent):
+    """A caller's own response class, as a custom `AgentInTheLoop` helper declares it."""
+
+
+def _delegated(
+    response: list[str] | None = None,
+    exception: list[str] | None = None,
+) -> _RunContext:
+    delegation = AgentDelegation(
+        caller=CALLER,
+        request_event_id="request",
+        depth=1,
+        response_event_names=response or AgentInTheLoopResponseEvent.parent_event_names_from_class(),
+        exception_event_names=exception or AgentInTheLoopExceptionEvent.parent_event_names_from_class(),
+    )
     return _RunContext({"delegated_by": delegation.model_dump(mode="json")})
 
 
@@ -75,3 +95,35 @@ async def test_a_run_nobody_delegated_answers_nobody():
     await AgentDispatcher._answer_delegating_run(dispatcher, StopEvent(), _RunContext({}))
 
     assert dispatcher.published == []
+
+
+@pytest.mark.asyncio
+async def test_the_answer_carries_the_caller_s_own_response_class():
+    """The caller's steps match answers by exact class, so a base response would never reach a custom one's step."""
+    dispatcher = _dispatcher()
+    names = DelegationAnswerTestResponseEvent.parent_event_names_from_class()
+
+    await AgentDispatcher._answer_delegating_run(dispatcher, StopEvent(), _delegated(response=names))
+
+    [(answer, _)] = dispatcher.published
+    assert type(answer) is DelegationAnswerTestResponseEvent
+    assert answer.request_event_id == "request"
+
+
+@pytest.mark.asyncio
+async def test_a_class_the_delegate_does_not_know_keeps_its_name_for_the_caller():
+    """The delegate rarely imports the caller's classes; the answer must still reach the caller under their names."""
+    dispatcher = _dispatcher()
+    names = ["CallerOnlyExceptionEvent", *AgentInTheLoopExceptionEvent.parent_event_names_from_class()]
+
+    await AgentDispatcher._answer_delegating_run(
+        dispatcher, ExceptionEvent(message="boom"), _delegated(exception=names)
+    )
+
+    [(answer, _)] = dispatcher.published
+    assert answer.event_name == "CallerOnlyExceptionEvent"
+    assert answer.is_aitl_exception_event
+    sent = BaseEvent.deserialize_event(answer.model_dump_json(serialize_as_any=True))
+    assert sent.event_name == "CallerOnlyExceptionEvent"
+    assert sent._parent_event_names == names
+    assert sent.request_event_id == "request"

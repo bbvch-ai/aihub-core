@@ -46,7 +46,6 @@ graph TB
             NATS2["NATS :4222<br/>(JetStream)"]
             Milv["Milvus :19530"]
             Valk["Valkey :6379"]
-            Neo["Neo4j :7687"]
             CH2["ClickHouse"]
             etcd2["etcd"]
         end
@@ -140,8 +139,8 @@ outside. LiteLLM, the vLLM inference servers (GPU only), Speaches, Presidio, Min
 pipeline workers communicate over this network. Traefik also attaches to backend so it can forward proxied requests.
 
 The **data** network connects databases, caches, and the message broker: PostgreSQL (both instances), FerretDB, Milvus,
-Neo4j, ClickHouse, NATS, Valkey, and etcd. Services that need database access (API, Langfuse, Dagster, LiteLLM) attach
-to both backend and data.
+ClickHouse, NATS, Valkey, and etcd. Services that need database access (API, Langfuse, Dagster, LiteLLM) attach to both
+backend and data.
 
 The **storage** network connects the SeaweedFS cluster components (master, volume, filer, S3 gateway) and services that
 use SeaweedFS for data persistence (Milvus for vector segment storage, Langfuse for trace artifacts, the API for file

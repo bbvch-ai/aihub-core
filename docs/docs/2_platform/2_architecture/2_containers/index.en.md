@@ -52,10 +52,10 @@ speech respectively.
 ## Data tier
 
 The platform's stateful stores, each chosen for a specific job: PostgreSQL for relational data, FerretDB for documents,
-Valkey for ephemeral agent state, Neo4j for graph-based memory, Milvus for vectors, ClickHouse for analytics, and
-SeaweedFS for S3-compatible object storage. The view also shows their internal dependencies — Milvus and SeaweedFS both
-use etcd for metadata, FerretDB runs on its own backing Postgres, and ClickHouse offloads to S3 — which is why "the
-database tier" is more interconnected than it first appears.
+Valkey for ephemeral agent state, Milvus for vectors, ClickHouse for analytics, and SeaweedFS for S3-compatible object
+storage. The view also shows their internal dependencies — Milvus and SeaweedFS both use etcd for metadata, FerretDB
+runs on its own backing Postgres, and ClickHouse offloads to S3 — which is why "the database tier" is more
+interconnected than it first appears.
 
 <likec4-view view-id="tier_data" style="display:block;height:520px"></likec4-view>
 

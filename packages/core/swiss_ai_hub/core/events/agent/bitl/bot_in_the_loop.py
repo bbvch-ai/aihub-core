@@ -38,6 +38,7 @@ class BotInTheLoop:
         """
         return cls.request(
             **kwargs,
+            timeout=cls.timeout,
             topic=PartialAgentTopic(
                 event_type=AgentTopicManager.CONTROL_EVENT,
                 event_name=BotInTheLoopResponseEvent.__name__,

@@ -134,8 +134,7 @@ Docker images (parsed from all compose files) against a classification in `licen
 (GPL, AGPL, SSPL, OSL-3.0, EUPL) fail the build. Permissive licenses (MIT, Apache, BSD, ISC, PSF, MPL) pass
 automatically. Licenses requiring review (EPL, CDDL, CC-BY-SA) must be explicitly approved.
 
-The license checker maintains an override list for packages where `pip-licenses` reports incorrect metadata. Neo4j
-Community Edition (GPL) is manually approved because it runs as a separate container, not as a linked library.
+The license checker maintains an override list for packages where `pip-licenses` reports incorrect metadata.
 
 ## Error handling
 

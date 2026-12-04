@@ -34,8 +34,6 @@ class BackupSettings(BaseSettings):
     MILVUS_PORT: Annotated[int, Field(gt=0)] = 19530
     MILVUS_ROOT_PASSWORD: SecretStr
 
-    NEO4J_CONTAINER: str = "neo4j"
-
     CLICKHOUSE_HOST: str = "clickhouse"
     CLICKHOUSE_PORT: Annotated[int, Field(gt=0)] = 8123
     CLICKHOUSE_USER: str = "clickhouse"

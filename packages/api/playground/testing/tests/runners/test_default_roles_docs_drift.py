@@ -41,3 +41,10 @@ class TestDefaultRolesPageMatchesCode:
         assert (
             _documented_default("AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES") == fields["FIRST_ADMIN_USER_ROLES"].default
         )
+
+    def test_shows_the_new_tenant_signup_default(self):
+        fields = UserSignupSettings.model_fields
+        assert (
+            _documented_default("AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES")
+            == fields["NEW_TENANT_LATER_MEMBER_ROLES"].default
+        )

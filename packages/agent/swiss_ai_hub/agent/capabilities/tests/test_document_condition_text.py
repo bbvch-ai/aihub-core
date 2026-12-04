@@ -3,7 +3,13 @@
 from datetime import date
 
 import pytest
-from swiss_ai_hub.core.generative_ai import PathDateRange
+from swiss_ai_hub.core.generative_ai import (
+    DocumentAttribute,
+    DocumentAttributeCondition,
+    DocumentMetadataFilter,
+    DocumentType,
+    PathDateRange,
+)
 
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
@@ -37,6 +43,19 @@ def test_an_open_bound_is_worded_as_one_side() -> None:
 def test_a_period_no_code_could_read_is_worded_as_written() -> None:
     assert DocumentConditionText.period_words("last spring", None, T) == "dated on or after last spring"
     assert DocumentConditionText.period_words(None, None, T) == ""
+
+
+def test_the_judge_reads_the_filter_when_the_reading_wrote_no_condition() -> None:
+    large_invoices = DocumentMetadataFilter(
+        types=[DocumentType.INVOICE],
+        conditions=[DocumentAttributeCondition(attribute=DocumentAttribute.TOTAL_AMOUNT, at_least="1000")],
+    )
+
+    judged = DocumentConditionText.for_judge(None, None, large_invoices, T)
+
+    assert judged is not None and "invoice" in judged and "1000" in judged
+    assert DocumentConditionText.for_judge("invoices over 1000", None, large_invoices, T) == "invoices over 1000"
+    assert DocumentConditionText.for_judge(None, None, None, T) is None
 
 
 @pytest.mark.parametrize("locale", ["de", "en", "fr", "it"])

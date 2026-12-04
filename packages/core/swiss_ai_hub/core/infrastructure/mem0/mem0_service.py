@@ -3,8 +3,6 @@ import asyncio
 from mem0.configs.base import MemoryConfig
 
 from swiss_ai_hub.core.generative_ai.resources.models.llm.embedding_query_clamp import EmbeddingQueryClamp
-from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
-from swiss_ai_hub.core.infrastructure.mem0.graph.patched_memory_graph import PatchedMemoryGraph
 from swiss_ai_hub.core.infrastructure.mem0.memory_not_found_error import MemoryNotFoundError
 from swiss_ai_hub.core.infrastructure.mem0.patched_async_memory import PatchedAsyncMemory
 from swiss_ai_hub.core.infrastructure.mem0.patched_milvus_db import PatchedMilvusDB
@@ -25,7 +23,6 @@ class Mem0Service:
     def __init__(
         self,
         config: MemoryConfig,
-        t: LocaleHandler,
         max_search_query_tokens: int | None = None,
         requested_guardrails: tuple[str, ...] = (),
     ):
@@ -36,10 +33,6 @@ class Mem0Service:
         self._memory.llm = PatchedOpenAILLM.from_llm(self._memory.llm)
         self._memory.llm.requested_guardrails = requested_guardrails
         self._memory.embedding_model = PatchedOpenAIEmbedding.from_embedding(self._memory.embedding_model)
-        # When the graph store is disabled, mem0 sets enable_graph=False and self.graph=None — nothing to wrap.
-        if self._memory.enable_graph:
-            self._memory.graph = PatchedMemoryGraph.from_graph(self._memory.graph, t=t)
-            self._memory.graph.llm.requested_guardrails = requested_guardrails
 
     @property
     def config(self):
@@ -94,23 +87,6 @@ class Mem0Service:
             metadata=metadata,
             infer=infer,
         )
-
-        # mem0 omits the "relations" key entirely when the graph store is disabled (main.py returns only
-        # {"results": ...}); default to an empty structure so graph-off writes don't KeyError.
-        relations = added_memory.get("relations") or {}
-        added_entities, deleted_entities = [], []
-        for relation in relations.get("added_entities", []):
-            if isinstance(relation, list):
-                added_entities.extend(relation)
-            else:
-                added_entities.append(relation)
-        for relation in relations.get("deleted_entities", []):
-            if isinstance(relation, list):
-                deleted_entities.extend(relation)
-            else:
-                deleted_entities.append(relation)
-
-        added_memory["relations"] = {"added_entities": added_entities, "deleted_entities": deleted_entities}
 
         return MemoryAdded.model_validate(
             {

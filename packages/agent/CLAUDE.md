@@ -301,6 +301,20 @@ block after the knowledge and before the files; RAG's sufficiency guard weighs i
 question is not rejected for retrieval finding nothing. `UniversalAgent` offers it as a tool with
 `web_references=WebFetch.links_of(event)`.
 
+**`WebSearch`** (needs `WebSearchFields`: `web_search: WebSearchConfig | None`, off unless the profile turns it on, with
+`max_results`, `read_top_results`, `engines`, `language`, `safe_search`, `time_range` and the page limits):
+`search(queries, web, cite_sources)` → `WebSearch.Searched` (`WebSearchedEvent`), the hits as `results` and one block
+with the best `read_top_results` read whole through `WebPageFetcher` (so `RequestGuard` and `browser-proxy` apply) and
+the snippets of the rest, marked as such. Hits come from core's `SearxngClient` (one request per query, at most three,
+taken in turns, each site once). It serves the Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that
+turned it on (`chat_feature_config_field = "web_search"`, published as `Agent.feature_config_fields()` and applied by
+the provisioner), and `web_search_step` searches nothing unless `RequestedFeatures.contains(WEB_SEARCH, ...)`. Its steps
+are named `web_search_*`, since `Knowledge` already has `search_*`. Hits without a host are dropped by the client, and
+`WebSearchedEvent.unresponsive_engines` names the engines that refused, so a blocked search does not pass for an empty
+one. The pages of one search share `PAGES_CHARACTER_BUDGET` (40,000 characters, `WebSearchConfig.page_characters`),
+because the result carries every page twice and events escape non-ASCII text, while NATS refuses an event over 1 MB.
+`UniversalAgent` offers it as the `search_web` tool. ADR `2026_11_25_agents_search_the_web_through_searxng`.
+
 **`ToolLoop`** (needs `ToolLoopFields`: iteration and call limits, the per-result token cap, disabled tools and approval
 rules; the runner publishes its form with the blueprint's tools as options, so `as_form()` spreads nothing): the model
 decides which tools of a tool set to use, until it is done. A blueprint declares sets as class attributes, each named
@@ -459,6 +473,19 @@ the model:
     sample's interpretation and the semantic ranking read; the user's condition is cut before the period is appended.
     When the period leaves nothing, the answer gives the counts, up to ten left-out paths and their years. Without a
     period the run, the judge input and the summary are unchanged.
+  - **Type and attributes** (#2348, ADR `2026_11_26_documents_selected_by_ingested_type_and_attributes`). The KEA's
+    reading adds `document_types` and `attribute_conditions`, written against the types in scope and their attributes
+    (`SelectionFacets.document_types`, from the catalog); `ExtractionRequestPlainAnswer.metadata_filter` keeps the
+    readable ones (a type or attribute name outside the catalog is dropped, never the reading) and `selection` carries
+    it. `WholeScopeRequest.read` applies `with_metadata_the_user_named`: a type the user's turns never name is dropped,
+    and so is a condition whose value the row condition (`instructions`) states but `document_condition` does not
+    ("lines from Hooli on the statements"). `ExtractionRun.metadata_filter` carries it to the judge: when the reading
+    wrote no `document_condition`, the judge reads the filter in words (`DocumentConditionText.for_judge`), so unknown
+    documents are never read unjudged. The form shows it under Document Condition (`DocumentConditionText.metadata`),
+    dropping that part drops it, and `SelectedExtraction.of` sets the confirmed filter on a discovered selection. The
+    selector's `DocumentMetadataCounts` ride on `ExtractionRun.metadata` into the summary (`summary.metadata`,
+    `summary.metadata_excluded`), the sample's notices and the "nothing selected" answer; `_criteria` names the filter.
+    Without a named type or value the run is unchanged.
   - **Rows and tables by reference** (#2220). A document's rows go to core's `ExtractionFileStore` (`agent-files`
     bucket) and its `DocumentExtractedEvent` carries `rows_key`, `row_count` and `unsure_count`; `ExtractionTable` loads
     them, writes the CSV (`ExtractedTableCsv`) and puts a preview of at most 100 rows (cells cut there only) and the
@@ -767,13 +794,15 @@ constructing NATS subjects at each specificity level. See `packages/core/swiss_a
 - `HumanInTheLoopRequestEvent` / `ResponseEvent` — HITL pause/resume
 - `BotInTheLoopRequestEvent` / `ResponseEvent` — bot channel escalation
 - `AgentInTheLoopRequestEvent` / `ResponseEvent` — agent-to-agent delegation
-- `X.timeout` (`HumanInTheLoopTimeoutEvent`, `AgentInTheLoopTimeoutEvent`, `BotInTheLoopTimeoutEvent`) — a request with
-  `timeout_seconds` gets its timeout event scheduled as a NATS message (`InTheLoopDeadlines`) onto the run's own control
-  subject; a step declaring it takes the fallback path, and the first of answer and timeout wins: the loser is dropped
-  before it is stored, so the run's history never holds both, and the winner's redelivery passes again. A deadline is
-  rounded up to the whole second and at most `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent
-  streams' 30-day message age). A delegated run's dispatcher answers its caller from `StartEvent.delegated_by` through
-  JetStream when it ends. ADR `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`
+- `X.timeout` (`HumanInTheLoopInputTimeoutEvent` / `…ConfirmationTimeoutEvent` / `…ChatTimeoutEvent`,
+  `AgentInTheLoopTimeoutEvent`, `BotInTheLoopTimeoutEvent`; one class per kind, and a custom helper overriding `timeout`
+  gets its own, since steps match by exact class) — a request with `timeout_seconds` gets its timeout event scheduled as
+  a NATS message (`InTheLoopDeadlines`) onto the run's own control subject; a step declaring it takes the fallback path,
+  and the first of answer and timeout wins: the loser is dropped before it is stored, so the run's history never holds
+  both, and the winner's redelivery passes again. A deadline is rounded up to the whole second and at most
+  `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent streams' 30-day message age). A delegated run's
+  dispatcher answers its caller from `StartEvent.delegated_by` through JetStream when it ends, under the caller's own
+  `response` / `exception` class names. ADR `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`
 - Custom events: inherit from `ControlEvent`, define payload fields
 
 **`UserMessageEvent` is a chat UI contract.** It is the entry point every chat interface (OpenWebUI, Teams, Slack,

@@ -99,7 +99,47 @@ async def test_the_first_answer_wins_and_cancels_the_timeout():
 
     assert await deadlines.settles(answer, run_context)
     assert await deadlines.settles(request.timed_out(), run_context) is False
+    assert js.purged == [], "settling must not touch NATS: the answer is not handled yet"
+
+    await deadlines.cancel_answered(answer, run_context)
+
     assert js.purged == [("agent_LoopAgent_stream", f"agent_deadline.LoopAgent.{request.event_id}")]
+
+
+class _UnreachableJetStream(_JetStream):
+    async def purge_stream(self, name: str, subject: str) -> None:
+        raise TimeoutError("nats: timeout")
+
+
+@pytest.mark.asyncio
+async def test_an_unreachable_stream_cannot_cost_the_answer():
+    """The subscriber acks before handling, so an answer whose handling fails is gone: settling must not depend on
+    NATS, and a purge failing after the answer was handled leaves only a timeout that is dropped when it fires."""
+    js = _UnreachableJetStream()
+    deadlines = InTheLoopDeadlines(js, AgentClassTopicManager(agent_class="LoopAgent"))
+    run_context = _RunContext()
+    request = HumanInTheLoop.confirmation.invoke("Go?", timeout_seconds=60)
+    await deadlines.arm(request, THREAD, run_context)
+    answer = HumanInTheLoopConfirmationResponseEvent(response=True, request_event=request)
+
+    assert await deadlines.settles(answer, run_context)
+    with pytest.raises(TimeoutError):
+        await deadlines.cancel_answered(answer, run_context)
+    assert await deadlines.settles(request.timed_out(), run_context) is False
+
+
+@pytest.mark.asyncio
+async def test_a_timeout_that_won_purges_nothing():
+    deadlines, js = _deadlines()
+    run_context = _RunContext()
+    request = HumanInTheLoop.confirmation.invoke("Go?", timeout_seconds=60)
+    await deadlines.arm(request, THREAD, run_context)
+    timeout = request.timed_out()
+
+    assert await deadlines.settles(timeout, run_context)
+    await deadlines.cancel_answered(timeout, run_context)
+
+    assert js.purged == []
 
 
 @pytest.mark.asyncio
@@ -159,7 +199,8 @@ def test_a_deadline_longer_than_the_stream_keeps_messages_is_refused():
 
 
 @pytest.mark.asyncio
-async def test_a_run_ending_with_a_question_open_cancels_its_deadline_and_no_other():
+async def test_a_run_ending_cancels_every_deadline_it_armed():
+    """An answer whose steps ended the run may not have purged its own timeout before the run context was gone."""
     deadlines, js = _deadlines()
     run_context = _RunContext()
     answered = HumanInTheLoop.confirmation.invoke("Go?", timeout_seconds=60)
@@ -167,8 +208,9 @@ async def test_a_run_ending_with_a_question_open_cancels_its_deadline_and_no_oth
     await deadlines.arm(answered, THREAD, run_context)
     await deadlines.arm(open_question, THREAD, run_context)
     await deadlines.settles(HumanInTheLoopConfirmationResponseEvent(response=True, request_event=answered), run_context)
-    js.purged.clear()
 
     await deadlines.cancel_open(run_context)
 
-    assert js.purged == [("agent_LoopAgent_stream", f"agent_deadline.LoopAgent.{open_question.event_id}")]
+    assert sorted(subject for _, subject in js.purged) == sorted(
+        f"agent_deadline.LoopAgent.{request.event_id}" for request in (answered, open_question)
+    )

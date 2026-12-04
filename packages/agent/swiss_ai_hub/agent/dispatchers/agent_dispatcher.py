@@ -202,6 +202,7 @@ class AgentDispatcher(BaseDispatcher):
             await self._start_run(cast(StartEvent, event), run_context, instance_topic, run_agent_config)
 
         await self._trigger_ready_steps(event, run_context, thread_context, instance_topic, run_agent_config)
+        await self.in_the_loop_deadlines.cancel_answered(event, run_context)
 
     @staticmethod
     async def _answered_by_run_user(
@@ -420,15 +421,28 @@ class AgentDispatcher(BaseDispatcher):
         event: Annotated[ControlEvent, "The terminal (stop or exception) event of this run."],
         run_context: Annotated[RunContext, "Per-run context, still holding the delegation."],
     ) -> None:
-        """Hands this run's outcome to the run that delegated it, durably, so either side may restart meanwhile."""
+        """
+        Hands this run's outcome to the run that delegated it, durably, so either side may restart meanwhile.
+
+        The answer goes out under the caller's own response or exception class names, which this process need not
+        have registered: the event is built as the closest class it knows and keeps those names, and the caller,
+        whose steps wait for exactly that class, deserializes it as such.
+        """
         delegation_data = await run_context.get(self._DELEGATED_BY_KEY)
         if not delegation_data:
             return
         delegation = AgentDelegation.model_validate(delegation_data)
-        answer = (
-            AgentInTheLoopResponseEvent(stop_event=event, request_event_id=delegation.request_event_id)
-            if event.is_stop_event
-            else AgentInTheLoopExceptionEvent(exception_event=event, request_event_id=delegation.request_event_id)
+        if event.is_stop_event:
+            names, outcome = delegation.response_event_names, {"stop_event": event}
+        else:
+            names, outcome = delegation.exception_event_names, {"exception_event": event}
+        answer = BaseEvent.deserialize_event(
+            {
+                "_event_name": names[0],
+                "_parent_event_names": names,
+                "request_event_id": delegation.request_event_id,
+                **outcome,
+            }
         )
         await self._publish_on(answer, AgentThreadTopicManager.from_agent_topic(delegation.caller))
 
@@ -901,6 +915,12 @@ class AgentDispatcher(BaseDispatcher):
             caller=topic,
             request_event_id=aitl_request_event.event_id,
             depth=depth,
+            response_event_names=(
+                aitl_request_event.response or AgentInTheLoopResponseEvent
+            ).parent_event_names_from_class(),
+            exception_event_names=(
+                aitl_request_event.exception or AgentInTheLoopExceptionEvent
+            ).parent_event_names_from_class(),
             tool_call_id=aitl_request_event.tool_call_id,
         )
 

@@ -111,6 +111,15 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.hitl.response.human_in_the_loop_response_event import (
         HumanInTheLoopResponseEvent,
     )
+    from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_chat_timeout_event import (
+        HumanInTheLoopChatTimeoutEvent,
+    )
+    from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_confirmation_timeout_event import (
+        HumanInTheLoopConfirmationTimeoutEvent,
+    )
+    from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_input_timeout_event import (
+        HumanInTheLoopInputTimeoutEvent,
+    )
     from swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_timeout_event import HumanInTheLoopTimeoutEvent
     from swiss_ai_hub.core.events.agent.imap.drafted_reply_ref import DraftedReplyRef
     from swiss_ai_hub.core.events.agent.imap.mail_attachment_ref import MailAttachmentRef
@@ -196,12 +205,18 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.web_fetch.web_fetch_failure import WebFetchFailure
     from swiss_ai_hub.core.events.agent.web_fetch.web_fetch_failure_reason import WebFetchFailureReason
     from swiss_ai_hub.core.events.agent.web_fetch.web_pages_fetched_event import WebPagesFetchedEvent
+    from swiss_ai_hub.core.events.agent.web_search.search_web_event import SearchWebEvent
+    from swiss_ai_hub.core.events.agent.web_search.web_search_result import WebSearchResult
+    from swiss_ai_hub.core.events.agent.web_search.web_searched_event import WebSearchedEvent
 
 __all__ = [
     "DelegatedProgressEvent",
     "AgentDelegation",
     "AgentInTheLoopTimeoutEvent",
     "BotInTheLoopTimeoutEvent",
+    "HumanInTheLoopChatTimeoutEvent",
+    "HumanInTheLoopConfirmationTimeoutEvent",
+    "HumanInTheLoopInputTimeoutEvent",
     "HumanInTheLoopTimeoutEvent",
     "InTheLoopTimeoutEvent",
     "CompleteConversationEvent",
@@ -346,6 +361,9 @@ __all__ = [
     "WebFetchFailure",
     "WebFetchFailureReason",
     "WebPagesFetchedEvent",
+    "SearchWebEvent",
+    "WebSearchResult",
+    "WebSearchedEvent",
     "ExtractRecordsEvent",
     "RecordsExtractedEvent",
 ]
@@ -355,6 +373,9 @@ _LAZY_IMPORTS: dict[str, str] = {
     "AgentDelegation": "swiss_ai_hub.core.events.agent.aitl.agent_delegation",
     "AgentInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.aitl.timeout.agent_in_the_loop_timeout_event",
     "BotInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.bitl.timeout.bot_in_the_loop_timeout_event",
+    "HumanInTheLoopChatTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_chat_timeout_event",
+    "HumanInTheLoopConfirmationTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_confirmation_timeout_event",
+    "HumanInTheLoopInputTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_input_timeout_event",
     "HumanInTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.hitl.timeout.human_in_the_loop_timeout_event",
     "InTheLoopTimeoutEvent": "swiss_ai_hub.core.events.agent.control.timeout.in_the_loop_timeout_event",
     "CompleteConversationEvent": "swiss_ai_hub.core.events.agent.conversation.complete_conversation_event",
@@ -501,6 +522,9 @@ _LAZY_IMPORTS: dict[str, str] = {
     "WebFetchFailure": "swiss_ai_hub.core.events.agent.web_fetch.web_fetch_failure",
     "WebFetchFailureReason": "swiss_ai_hub.core.events.agent.web_fetch.web_fetch_failure_reason",
     "WebPagesFetchedEvent": "swiss_ai_hub.core.events.agent.web_fetch.web_pages_fetched_event",
+    "SearchWebEvent": "swiss_ai_hub.core.events.agent.web_search.search_web_event",
+    "WebSearchResult": "swiss_ai_hub.core.events.agent.web_search.web_search_result",
+    "WebSearchedEvent": "swiss_ai_hub.core.events.agent.web_search.web_searched_event",
     "ExtractRecordsEvent": "swiss_ai_hub.core.events.agent.record_extraction.extract_records_event",
     "RecordsExtractedEvent": "swiss_ai_hub.core.events.agent.record_extraction.records_extracted_event",
 }

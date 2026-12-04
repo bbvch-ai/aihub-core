@@ -31,7 +31,11 @@ supported line.
 - **Timeout events.** `HumanInTheLoopTimeoutEvent`, `AgentInTheLoopTimeoutEvent` and `BotInTheLoopTimeoutEvent`, all
   `InTheLoopTimeoutEvent(ControlAndDisplayEvent)` naming the request, exposed as `X.timeout` next to `X.response`. Every
   request has `timeout_seconds` (default `None`, wait for as long as the run lives) and builds its own timeout event
-  (`timed_out()`). One class per kind, because steps match their inputs by exact class.
+  (`timed_out()`). One class per kind, because steps match their inputs by exact class: HITL has one per question kind
+  (`HumanInTheLoopInputTimeoutEvent`, `…ConfirmationTimeoutEvent`, `…ChatTimeoutEvent`, each a
+  `HumanInTheLoopTimeoutEvent`), so a confirmation's fallback step does not fire when an input question times out.
+  `invoke` hands the helper's `timeout` to the request, so a custom helper that overrides `timeout` gets its own class,
+  as it does with `response`; a request built without a helper times out as its kind.
 - **The deadline is a scheduled message.** Before a request with a deadline is published, `InTheLoopDeadlines.arm`
   publishes its timeout event to `agent_deadline.{class}.{request_event_id}` with `Nats-Schedule: @at <deadline>` and
   `Nats-Schedule-Target` set to the asking run's control subject. The schedule subject is outside `agent.>` because the
@@ -41,11 +45,13 @@ supported line.
   that wins purges the schedule. Requests without a deadline are not tracked.
 - **The fired timeout is displayed by the dispatcher.** A scheduled message reaches JetStream consumers only, not Core
   subscribers, so the dispatcher publishes the display copy itself when it handles one.
-- **The delegate answers.** `StartEvent.delegated_by` (`AgentDelegation`: caller run, request id, depth) is set by
-  `trigger_agent_in_the_loop`. The delegated run's dispatcher publishes `AgentInTheLoopResponseEvent` or
-  `AgentInTheLoopExceptionEvent` into the caller's run through JetStream when it tears down. It records the delegation
-  before fetching its config, so a delegate failing on its config still answers. The caller holds no subscription and no
-  timer. An API caller cannot set `delegated_by` (`_api_server_fields`, overridden in `_api_server_data`).
+- **The delegate answers.** `StartEvent.delegated_by` (`AgentDelegation`: caller run, request id, depth, and the
+  caller's response and exception event names) is set by `trigger_agent_in_the_loop`. The delegated run's dispatcher
+  publishes the response or exception into the caller's run through JetStream when it tears down, under the caller's own
+  class names (`BaseEvent.deserialize_event`, which keeps a name the delegate has not registered), so a step waiting for
+  a custom helper's `response` still fires. It records the delegation before fetching its config, so a delegate failing
+  on its config still answers. The caller holds no subscription and no timer. An API caller cannot set `delegated_by`
+  (`_api_server_fields`, overridden in `_api_server_data`).
 - **`share_run_id` is removed.** Two runs sharing one run context cannot both answer and tear down; nothing used it.
 - **Statistics** count timeouts per kind, `has_timeouts` on runs, displays and threads, and a request answered by a
   timeout, or a delegation answered by a failure, is no longer open.

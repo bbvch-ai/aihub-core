@@ -351,11 +351,16 @@ class PersistedAgentEventEntity(Document):
     @classmethod
     @trace_fn
     def open_human_in_the_loop_requests_for_thread(cls, thread_id: str) -> list["PersistedAgentEventEntity"]:
-        """The thread's requests no response answers yet, oldest first. Matched by the request each response names,
-        never by counting: one unmatched count once sent a new message as the answer to an answered request."""
+        """The thread's requests neither a response nor a timeout settled yet, oldest first. Matched by the request
+        each response or timeout names, never by counting: one unmatched count once sent a new message as the answer
+        to an answered request. A timed-out request counts as settled, or the next chat message would be sent as its
+        answer and dropped by the run, whose timeout already won."""
         answered = {
             (response.event_data.get("request_event") or {}).get("event_id")
             for response in cls.human_in_the_loop_response_events_for_thread(thread_id)
+        } | {
+            timeout.event_data.get("request_event_id")
+            for timeout in cls.human_in_the_loop_timeout_events_for_thread(thread_id)
         }
         return [
             request
@@ -375,6 +380,15 @@ class PersistedAgentEventEntity(Document):
             )
             .order_by("event_data__created_at")
         )
+
+    @classmethod
+    @trace_fn
+    def human_in_the_loop_timeout_events_for_thread(cls, thread_id: str) -> list["PersistedAgentEventEntity"]:
+        """
+        Of either event type: a fired timeout is a scheduled message, which reaches JetStream consumers only, so the
+        persister, a NATS Core subscriber, saves just the display copy the dispatcher publishes.
+        """
+        return list(cls.objects().filter(thread_id=thread_id, event_parents__contains="HumanInTheLoopTimeoutEvent"))
 
     @classmethod
     @trace_fn

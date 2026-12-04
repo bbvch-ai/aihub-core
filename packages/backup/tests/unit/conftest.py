@@ -16,7 +16,6 @@ def settings() -> BackupSettings:
         MILVUS_HOST="localhost",
         MILVUS_PORT=19530,
         MILVUS_ROOT_PASSWORD=SecretStr("testpass"),
-        NEO4J_CONTAINER="neo4j",
         CLICKHOUSE_HOST="clickhouse",
         CLICKHOUSE_PORT=8123,
         CLICKHOUSE_USER="clickhouse",

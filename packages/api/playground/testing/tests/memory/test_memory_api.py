@@ -662,7 +662,7 @@ class TestMemoryDTOStructure:
 class TestUserMemoryIntegration:
     """Integration tests using real infrastructure for user memory (not mocked).
 
-    NOTE: These tests interact with real Milvus/Neo4j/Mem0Service and are marked as slow.
+    NOTE: These tests interact with real Milvus/Mem0Service and are marked as slow.
     They test the full stack: UserMemory → Mem0Service → Vector DB → API → Service
     """
 
