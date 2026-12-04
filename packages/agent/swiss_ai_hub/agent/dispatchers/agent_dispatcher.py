@@ -28,6 +28,7 @@ from swiss_ai_hub.core.events.agent import (
     ExceptionEvent,
     HumanInTheLoopRequestEvent,
     HumanInTheLoopResponseEvent,
+    InTheLoopTimeoutEvent,
     MemoryStorageRequestedEvent,
     StartEvent,
     UserMessageEvent,
@@ -197,6 +198,7 @@ class AgentDispatcher(BaseDispatcher):
 
         if event.is_in_the_loop_timeout_event:
             await self._display_fired_timeout(event, instance_topic)
+            await self._stop_timed_out_callee(cast(InTheLoopTimeoutEvent, event), run_context, instance_topic)
 
         if event.is_start_event:
             await self._start_run(cast(StartEvent, event), run_context, instance_topic, run_agent_config)
@@ -479,6 +481,25 @@ class AgentDispatcher(BaseDispatcher):
         subject = topic_manager.get_subject_for_display_event_in_thread(event.event_name, event.event_id)
         await self.nc_publisher.publish_event(event, subject)
 
+    async def _stop_timed_out_callee(
+        self,
+        timeout: Annotated[InTheLoopTimeoutEvent, "A timeout that settled its request."],
+        run_context: Annotated[RunContext, "The asking run's context, holding the callee of an agent request."],
+        topic: Annotated[AgentInstanceTopic, "The asking run."],
+    ) -> None:
+        """
+        Ends the run an agent request timed out on: the asking run has moved on without it, so anything it still did
+        would be work and side effects nobody waits for. Its dispatcher tears it down on the exception, and the answer
+        that teardown sends back finds the request settled by this timeout and is dropped.
+        """
+        callee = await self.in_the_loop_deadlines.callee_of(timeout, run_context)
+        if callee is None:
+            return
+        stop = ExceptionEvent(
+            message=f"{topic.agent_class}/{topic.agent_id} stopped waiting after {timeout.timeout_seconds:g} s"
+        )
+        await self._publish_on(stop, AgentThreadTopicManager.from_agent_topic(callee))
+
     @override
     async def is_step_ready(
         self,
@@ -605,6 +626,10 @@ class AgentDispatcher(BaseDispatcher):
             # user) even for steps that return None (e.g. side-effect-only steps).
             result_events = self._normalize_step_result(result)
             await self.agent_run_tracer.trace_step_stop(step_span, result_events, topic)
+            # A run stopped while this step ran must not act on its result, such as delegating to yet another agent.
+            if await self.step_store.is_execution_context_crashed(topic.execution_context_id):
+                logger.info(f"Dropped the result of {step_method.__name__}: run {topic.execution_context_id} ended")
+                return
 
             # A result the broker refuses (one above its payload limit) fails the step like an exception
             # inside it: otherwise nothing ends the run and the chat waits forever.
