@@ -54,7 +54,8 @@ async def answers_an_agent_call(
 
 class AgentTools(Capability):
     """
-    Other agents the asking user may use, each offered to the model as a tool of its own (`ask_agent__{profile}`).
+    Other agents the asking user may use, each offered to the model as a tool of its own
+    (`ask_agent__{profile}_{hash}`, see `OfferedAgents._tool_name`).
 
     The model calls one with a self-contained request; the agent runs with the asking user on a thread and display of
     its own through `AgentInTheLoop`, so its answer reaches the model as the tool result and only its steps reach the
@@ -108,16 +109,17 @@ class AgentTools(Capability):
         kind = "approval_summary_structured" if offered.is_structured else "approval_summary"
         summary = AgentLocaleString.from_i18n_path(f"agent.agent_tools.tool.{kind}")
         return ToolOptions(
-            label=offered.name,
+            label=offered.label,
             approval_summary=LocaleString(
                 **{
                     locale: summary.in_locale(locale)
-                    .replace("{agent}", offered.name.in_locale(locale))
+                    .replace("{agent}", offered.label.in_locale(locale))
                     .replace("{event}", offered.event_name or "")
                     for locale in LocaleString.model_fields
                 }
             ),
             default_approval=offered.approval,
+            list_arguments=offered.is_structured,
         )
 
     @staticmethod
@@ -212,7 +214,7 @@ class AgentTools(Capability):
     def _description(offer: AgentToolOffer, t: LocaleHandler) -> str:
         text = t(
             "agent.agent_tools.tool.description",
-            agent=offer.offered.name.in_locale(t.locale),
+            agent=offer.offered.label.in_locale(t.locale),
             purpose=offer.description.in_locale(t.locale),
         )
         if offer.offered.is_structured:

@@ -20,7 +20,7 @@
 
       <!-- Render repeaters separately (not supported by FormKit standard) -->
       <FormKitRepeater
-        v-for="rep in repeaterElements"
+        v-for="rep in visibleRepeaters"
         :key="rep.path"
         :model-value="getRepeaterData(rep.path)"
         :name="rep.name"
@@ -45,6 +45,7 @@ import {
   buildFormKitSchema,
   extractRepeaterConfigs,
   getNestedValue,
+  isRepeaterEnabled,
   hydrateFormData,
   serializeFormData,
   setNestedValue,
@@ -126,6 +127,8 @@ const schema = computed<FormKitSchemaDefinition>(() => {
 const repeaterElements = computed<RepeaterConfig[]>(() => {
   return extractRepeaterConfigs(props.form as FormElement[])
 })
+
+const visibleRepeaters = computed(() => repeaterElements.value.filter(rep => isRepeaterEnabled(rep, data.value)))
 
 function getRepeaterData(path: string): Record<string, unknown>[] {
   return getNestedValue(data.value, path)

@@ -13,6 +13,9 @@ export interface RepeaterConfig {
   defaultItem: Record<string, unknown>
   min?: number
   max?: number
+  // Data paths of the "Enable X" toggles of the nullable groups the repeater sits in. A repeater is
+  // rendered outside its group, so it is shown only while every one of them is on.
+  enabledBy: string[]
 }
 
 export interface GroupConfig {
@@ -579,12 +582,43 @@ export function transformElementForRepeater(
 }
 
 /**
+ * Whether a repeater is shown: every nullable group it sits in must be switched on. A repeater is
+ * rendered outside its group, so the group's own toggle would otherwise leave it on screen while the
+ * group is off, inviting edits that are dropped on save.
+ */
+export function isRepeaterEnabled(repeater: RepeaterConfig, data: Record<string, unknown>): boolean {
+  return repeater.enabledBy.every(path =>
+    path.split('.').reduce<unknown>(
+      (value, key) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined),
+      data,
+    ) === true,
+  )
+}
+
+/**
+ * The repeaters inside a group, at the group's data path. A nullable group adds its own "Enable X"
+ * toggle to the ones its repeaters must all have switched on; the toggle sits next to the group.
+ */
+function extractGroupRepeaterConfigs(
+  group: FormElement,
+  locale: string,
+  parentPath: string,
+  enabledBy: string[],
+): RepeaterConfig[] {
+  const name = group.name as string
+  const at = (key: string): string => (parentPath ? `${parentPath}.${key}` : key)
+  const gates = group.nullable === true ? [...enabledBy, at(nullableToggleName(name))] : enabledBy
+  return extractRepeaterConfigs(group.children as FormElement[], locale, at(name), gates)
+}
+
+/**
  * Extracts repeater configurations from a form definition.
  */
 export function extractRepeaterConfigs(
   formElements: FormElement[],
   locale = 'en',
   parentPath = '',
+  enabledBy: string[] = [],
 ): RepeaterConfig[] {
   if (!formElements || formElements.length === 0) return []
 
@@ -616,17 +650,11 @@ export function extractRepeaterConfigs(
           defaultItem: seedFormDefaults({}, itemChildren),
           min: element.min as number | undefined,
           max: element.max as number | undefined,
+          enabledBy,
         })
       }
       else if (formkitType === 'group' && element.children) {
-        // Recursively search for repeaters inside groups, passing the current path
-        const groupPath = parentPath ? `${parentPath}.${elementName}` : elementName
-        const nestedRepeaters = extractRepeaterConfigs(
-          element.children as FormElement[],
-          locale,
-          groupPath,
-        )
-        repeaters.push(...nestedRepeaters)
+        repeaters.push(...extractGroupRepeaterConfigs(element, locale, parentPath, enabledBy))
       }
     }
     catch (error) {
