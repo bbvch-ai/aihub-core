@@ -47,7 +47,9 @@ deadlines; this builds on it.
   declines and approval rules are stored under the tool name, so the name must not depend on what else a run offers: a
   profile id is unique only within its class, and an order-dependent suffix let a remembered approval for one agent pass
   to another agent with the same id in a later run. Two targets under one name stop the offer with an error. The
-  approval dialog and the tool's description name the agent as `{profile name} ({class}/{id})`.
+  approval dialog and the tool's description name the agent as `{profile name} ({class}/{id})`. The dialog for a typed
+  start event lists every input it sends under that line (`ToolOptions.list_arguments`): such calls tend to act on
+  things, so the user approves what is sent, not only where.
 - **The call** is an `AgentInTheLoop` delegation with the asking user, on a thread and display of its own, the profile's
   `timeout_seconds`, and the `tool_call_id`. Its answer text (`StopEvent.answer_text()`), or for a typed stop event
   without one its own fields as JSON, failure or timeout becomes the tool result; the run continues either way.

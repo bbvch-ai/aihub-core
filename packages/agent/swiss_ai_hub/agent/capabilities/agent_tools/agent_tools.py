@@ -119,6 +119,7 @@ class AgentTools(Capability):
                 }
             ),
             default_approval=offered.approval,
+            list_arguments=offered.is_structured,
         )
 
     @staticmethod

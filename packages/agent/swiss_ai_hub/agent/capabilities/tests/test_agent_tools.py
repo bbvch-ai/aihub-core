@@ -307,6 +307,7 @@ class TestOffered:
         assert law.default_approval == ToolApprovalPolicy.EVERY_CALL
         assert hr.default_approval == ToolApprovalPolicy.NEVER
         assert law.summary_in({"message": "Is it legal?"}, "en") == "Ask law agent (RAGAgent/law): Is it legal?"
+        assert not law.list_arguments
 
     @pytest.mark.asyncio
     async def test_an_api_that_does_not_list_the_agents_in_time_costs_the_turn_its_agent_tools_only(self):
@@ -640,14 +641,16 @@ class TestStructured:
         assert request.start_event.model_dump()["contract_number"] == 3
 
     @pytest.mark.asyncio
-    async def test_the_approval_names_the_agent_and_the_event_it_starts(self):
+    async def test_the_approval_names_the_agent_and_the_event_it_starts_and_lists_every_input(self):
+        """The user approves what is sent, not only where: an unlisted agent's typed call is asked for on every call."""
         run_context, _ = await self._offered(CONTRACTS)
 
         options = await CallerAgent.tools.options_in_run(CHECK_TOOL, run_context)
 
-        assert (
-            options.summary_in({"contract_number": 7}, "en")
-            == "Start contracts agent (ContractAgent/contracts) with ContractCheckEvent"
+        assert options.summary_in({"contract_number": 7, "clause": "liability"}, "en") == (
+            "Start contracts agent (ContractAgent/contracts) with ContractCheckEvent\n"
+            "- contract_number: 7\n"
+            "- clause: liability"
         )
 
     @pytest.mark.asyncio
