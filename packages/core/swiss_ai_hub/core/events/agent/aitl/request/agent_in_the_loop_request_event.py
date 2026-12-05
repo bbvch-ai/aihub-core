@@ -37,6 +37,7 @@ class AgentInTheLoopRequestEvent(DisplayEvent, ControlEvent):
 
     _response: type[AgentInTheLoopResponseEvent] | None = PrivateAttr(None)
     _exception: type[AgentInTheLoopExceptionEvent] | None = PrivateAttr(None)
+    _timeout: type[AgentInTheLoopTimeoutEvent] | None = PrivateAttr(None)
 
     start_event: Annotated[
         StartEvent | UserMessageEvent,
@@ -74,11 +75,13 @@ class AgentInTheLoopRequestEvent(DisplayEvent, ControlEvent):
         self,
         response: type[AgentInTheLoopResponseEvent] | None = None,
         exception: type[AgentInTheLoopExceptionEvent] | None = None,
+        timeout: type[AgentInTheLoopTimeoutEvent] | None = None,
         **data,
     ):
         super().__init__(**data)
         self._response = response
         self._exception = exception
+        self._timeout = timeout
 
     @property
     def response(self) -> type[AgentInTheLoopResponseEvent] | None:
@@ -89,7 +92,8 @@ class AgentInTheLoopRequestEvent(DisplayEvent, ControlEvent):
         return self._exception
 
     def timed_out(self) -> AgentInTheLoopTimeoutEvent:
-        """What the run receives at this request's deadline."""
+        """What the run receives at this request's deadline: the asking helper's timeout class, else the base one."""
         if self.timeout_seconds is None:
             raise ValueError(f"{self.event_name} {self.event_id} has no timeout, so it never times out")
-        return AgentInTheLoopTimeoutEvent(request_event_id=self.event_id, timeout_seconds=self.timeout_seconds)
+        timeout_class = self._timeout or AgentInTheLoopTimeoutEvent
+        return timeout_class(request_event_id=self.event_id, timeout_seconds=self.timeout_seconds)

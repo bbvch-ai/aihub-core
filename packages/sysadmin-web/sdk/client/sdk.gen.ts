@@ -2,8 +2,10 @@
 
 import type {
   Client,
+  ClientMeta,
   Composable,
   Options as Options2,
+  RequestResult,
   TDataShape,
 } from "./client";
 import { client } from "./client.gen";
@@ -54,6 +56,9 @@ import type {
   GetRoleResponse,
   GetRolesData,
   GetRolesResponse,
+  GetTenantAccessMatrixData,
+  GetTenantAccessMatrixError,
+  GetTenantAccessMatrixResponse,
   GetTenantData,
   GetTenantError,
   GetTenantResponse,
@@ -97,7 +102,7 @@ export type Options<
    * You can pass arbitrary values through the `meta` object. This can be
    * used to access values that aren't defined as part of the SDK function.
    */
-  meta?: Record<string, unknown>;
+  meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
 /**
@@ -111,7 +116,7 @@ export const getHealth = <
   DefaultT extends GetHealthResponse = GetHealthResponse,
 >(
   options: Options<TComposable, GetHealthData, GetHealthResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetHealthResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetHealthResponse | DefaultT,
@@ -129,7 +134,7 @@ export const listTenants = <
   DefaultT extends ListTenantsResponse = ListTenantsResponse,
 >(
   options: Options<TComposable, ListTenantsData, ListTenantsResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, ListTenantsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     ListTenantsResponse | DefaultT,
@@ -138,8 +143,16 @@ export const listTenants = <
   >({
     responseTransformer: listTenantsResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/tenants/",
     ...options,
@@ -160,7 +173,11 @@ export const createTenantMetadata = <
     CreateTenantMetadataResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  CreateTenantMetadataResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     CreateTenantMetadataResponse | DefaultT,
@@ -169,8 +186,16 @@ export const createTenantMetadata = <
   >({
     responseTransformer: createTenantMetadataResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/tenants/",
     ...options,
@@ -196,7 +221,11 @@ export const listUnconfiguredTenants = <
     ListUnconfiguredTenantsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  ListUnconfiguredTenantsResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     ListUnconfiguredTenantsResponse | DefaultT,
@@ -204,8 +233,16 @@ export const listUnconfiguredTenants = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/tenants/unconfigured",
     ...options,
@@ -227,7 +264,11 @@ export const getDefaultAccessRules = <
     GetDefaultAccessRulesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetDefaultAccessRulesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetDefaultAccessRulesResponse | DefaultT,
@@ -235,10 +276,62 @@ export const getDefaultAccessRules = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/tenants/default-access-rules",
+    ...options,
+  });
+
+/**
+ * Get Tenant Access Matrix
+ *
+ * The selected active tenants' effective access (none, user or admin) to every resource of the
+ * instance.
+ */
+export const getTenantAccessMatrix = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetTenantAccessMatrixResponse =
+    GetTenantAccessMatrixResponse,
+>(
+  options: Options<
+    TComposable,
+    GetTenantAccessMatrixData,
+    GetTenantAccessMatrixResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  GetTenantAccessMatrixResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetTenantAccessMatrixResponse | DefaultT,
+    GetTenantAccessMatrixError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/admin/tenants/access-matrix",
     ...options,
   });
 
@@ -261,7 +354,11 @@ export const deleteTenantMetadata = <
     DeleteTenantMetadataResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  DeleteTenantMetadataResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).delete<
     TComposable,
     DeleteTenantMetadataResponse | DefaultT,
@@ -269,8 +366,16 @@ export const deleteTenantMetadata = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/tenants/{tenant_id}",
     ...options,
@@ -286,7 +391,7 @@ export const getTenant = <
   DefaultT extends GetTenantResponse = GetTenantResponse,
 >(
   options: Options<TComposable, GetTenantData, GetTenantResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetTenantResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetTenantResponse | DefaultT,
@@ -295,8 +400,16 @@ export const getTenant = <
   >({
     responseTransformer: getTenantResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/tenants/{tenant_id}",
     ...options,
@@ -317,7 +430,11 @@ export const updateTenantMetadata = <
     UpdateTenantMetadataResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  UpdateTenantMetadataResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).patch<
     TComposable,
     UpdateTenantMetadataResponse | DefaultT,
@@ -326,8 +443,16 @@ export const updateTenantMetadata = <
   >({
     responseTransformer: updateTenantMetadataResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/tenants/{tenant_id}",
     ...options,
@@ -354,7 +479,7 @@ export const provisionTenant = <
     ProvisionTenantResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, ProvisionTenantResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     ProvisionTenantResponse | DefaultT,
@@ -363,8 +488,16 @@ export const provisionTenant = <
   >({
     responseTransformer: provisionTenantResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/admin/tenants/provision",
     ...options,
@@ -395,7 +528,7 @@ export const getMyIdentity = <
     GetMyIdentityResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetMyIdentityResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetMyIdentityResponse | DefaultT,
@@ -403,8 +536,16 @@ export const getMyIdentity = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/my-account/identity",
     ...options,
@@ -425,7 +566,7 @@ export const getMyTenants = <
     GetMyTenantsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetMyTenantsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetMyTenantsResponse | DefaultT,
@@ -433,8 +574,16 @@ export const getMyTenants = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/my-tenants",
     ...options,
@@ -450,7 +599,7 @@ export const getUser = <
   DefaultT extends GetUserResponse = GetUserResponse,
 >(
   options: Options<TComposable, GetUserData, GetUserResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetUserResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetUserResponse | DefaultT,
@@ -458,8 +607,16 @@ export const getUser = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/users/{user_id}",
     ...options,
@@ -475,7 +632,7 @@ export const getUsers = <
   DefaultT extends GetUsersResponse = GetUsersResponse,
 >(
   options: Options<TComposable, GetUsersData, GetUsersResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetUsersResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetUsersResponse | DefaultT,
@@ -483,8 +640,16 @@ export const getUsers = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/users/",
     ...options,
@@ -500,7 +665,7 @@ export const assignRole = <
   DefaultT extends AssignRoleResponse = AssignRoleResponse,
 >(
   options: Options<TComposable, AssignRoleData, AssignRoleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, AssignRoleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     AssignRoleResponse | DefaultT,
@@ -508,8 +673,16 @@ export const assignRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/users/{user_id}/roles",
     ...options,
@@ -529,7 +702,7 @@ export const revokeRole = <
   DefaultT extends RevokeRoleResponse = RevokeRoleResponse,
 >(
   options: Options<TComposable, RevokeRoleData, RevokeRoleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, RevokeRoleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).delete<
     TComposable,
     RevokeRoleResponse | DefaultT,
@@ -537,8 +710,16 @@ export const revokeRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/users/{user_id}/roles/{role_name}",
     ...options,
@@ -554,7 +735,7 @@ export const deleteRole = <
   DefaultT extends DeleteRoleResponse2 = DeleteRoleResponse2,
 >(
   options: Options<TComposable, DeleteRoleData, DeleteRoleResponse2, DefaultT>,
-) =>
+): RequestResult<TComposable, DeleteRoleResponse2 | DefaultT, DefaultT> =>
   (options.client ?? client).delete<
     TComposable,
     DeleteRoleResponse2 | DefaultT,
@@ -562,8 +743,16 @@ export const deleteRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/roles/{role_id}",
     ...options,
@@ -579,7 +768,7 @@ export const getRole = <
   DefaultT extends GetRoleResponse = GetRoleResponse,
 >(
   options: Options<TComposable, GetRoleData, GetRoleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetRoleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetRoleResponse | DefaultT,
@@ -587,8 +776,16 @@ export const getRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/roles/{role_id}",
     ...options,
@@ -604,7 +801,7 @@ export const updateRole = <
   DefaultT extends UpdateRoleResponse = UpdateRoleResponse,
 >(
   options: Options<TComposable, UpdateRoleData, UpdateRoleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, UpdateRoleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).patch<
     TComposable,
     UpdateRoleResponse | DefaultT,
@@ -612,8 +809,16 @@ export const updateRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/roles/{role_id}",
     ...options,
@@ -633,7 +838,7 @@ export const getRoles = <
   DefaultT extends GetRolesResponse = GetRolesResponse,
 >(
   options: Options<TComposable, GetRolesData, GetRolesResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, GetRolesResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetRolesResponse | DefaultT,
@@ -641,8 +846,16 @@ export const getRoles = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/roles/",
     ...options,
@@ -658,7 +871,7 @@ export const createRole = <
   DefaultT extends CreateRoleResponse = CreateRoleResponse,
 >(
   options: Options<TComposable, CreateRoleData, CreateRoleResponse, DefaultT>,
-) =>
+): RequestResult<TComposable, CreateRoleResponse | DefaultT, DefaultT> =>
   (options.client ?? client).post<
     TComposable,
     CreateRoleResponse | DefaultT,
@@ -666,8 +879,16 @@ export const createRole = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/roles/",
     ...options,
@@ -693,7 +914,11 @@ export const getAccessCapabilities = <
     GetAccessCapabilitiesResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetAccessCapabilitiesResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).post<
     TComposable,
     GetAccessCapabilitiesResponse | DefaultT,
@@ -702,8 +927,16 @@ export const getAccessCapabilities = <
   >({
     responseTransformer: getAccessCapabilitiesResponseTransformer,
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/access/capabilities",
     ...options,
@@ -728,7 +961,7 @@ export const getAccessPresets = <
     GetAccessPresetsResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetAccessPresetsResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetAccessPresetsResponse | DefaultT,
@@ -736,8 +969,16 @@ export const getAccessPresets = <
     DefaultT
   >({
     security: [
-      { scheme: "bearer", type: "http" },
-      { scheme: "bearer", type: "http" },
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
     ],
     url: "/{tenant_id}/access/presets",
     ...options,
@@ -756,7 +997,7 @@ export const getAuthProviders = <
     GetAuthProvidersResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetAuthProvidersResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetAuthProvidersResponse | DefaultT,
@@ -777,7 +1018,7 @@ export const getAuthProvider = <
     GetAuthProviderResponse,
     DefaultT
   >,
-) =>
+): RequestResult<TComposable, GetAuthProviderResponse | DefaultT, DefaultT> =>
   (options.client ?? client).get<
     TComposable,
     GetAuthProviderResponse | DefaultT,

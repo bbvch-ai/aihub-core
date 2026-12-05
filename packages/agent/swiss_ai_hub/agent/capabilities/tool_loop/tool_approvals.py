@@ -10,6 +10,22 @@ from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
 class ToolApprovals:
     """Which calls need the user's approval, and which approvals the user already gave for the run or conversation."""
 
+    _DELEGATED_BY_KEY = "delegated_by"
+
+    @staticmethod
+    async def nobody_to_ask(run_context: RunContext) -> bool:
+        """
+        Whether a model in another run called this one as a tool. Such a run has a thread of its own that no one
+        sees, so an approval it asked for would never come; the dispatcher fails a run that asks.
+        """
+        delegation = await run_context.get(ToolApprovals._DELEGATED_BY_KEY)
+        return bool(delegation and delegation.get("tool_call_id"))
+
+    @staticmethod
+    def ever_asks(name: str, options: ToolOptions, config: ToolLoopConfig, family: str | None = None) -> bool:
+        """Whether a call can need an approval in a fresh run, where no approval has carried over yet."""
+        return ToolApprovals.policy(name, options, config, family) != ToolApprovalPolicy.NEVER
+
     @staticmethod
     def policy(
         name: str, options: ToolOptions, config: ToolLoopConfig, family: str | None = None

@@ -20,14 +20,13 @@ def mem0_service() -> Mem0Service:
         patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedAsyncMemory") as mock_memory_cls,
         patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedOpenAILLM"),
         patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedOpenAIEmbedding"),
-        patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedMemoryGraph"),
     ):
         mock_memory = MagicMock()
         mock_memory.get = AsyncMock()
         mock_memory.delete = AsyncMock()
         mock_memory.update = AsyncMock()
         mock_memory_cls.return_value = mock_memory
-        service = Mem0Service(config=MagicMock(), t=MagicMock())
+        service = Mem0Service(config=MagicMock())
     return service
 
 

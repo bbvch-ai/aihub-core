@@ -27,6 +27,7 @@ def non_sysadmin_client():
         .list_tenants()
         .list_unconfigured_tenants()
         .get_default_access_rules()
+        .get_tenant_access_matrix()
         .get_tenant()
         .create_tenant_metadata()
         .update_tenant_metadata()
@@ -41,6 +42,7 @@ def non_sysadmin_client():
         ("get", f"{BASE}/", None),
         ("get", f"{BASE}/unconfigured", None),
         ("get", f"{BASE}/default-access-rules", None),
+        ("get", f"{BASE}/access-matrix", None),
         ("get", f"{BASE}/some-tenant-id", None),
         ("post", f"{BASE}/", {"tenant_id": "x", "name": "X"}),
         ("patch", f"{BASE}/some-tenant-id", {"name": "X"}),

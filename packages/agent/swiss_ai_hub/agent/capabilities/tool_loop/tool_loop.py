@@ -290,6 +290,13 @@ class ToolLoop(Capability):
         if await ToolApprovals.needs_approval(
             call.name, options, loop.tool_loop, run_context, thread_context, user, family
         ):
+            if await ToolApprovals.nobody_to_ask(run_context):
+                return ToolResultEvent(
+                    tool_call_id=call.tool_call_id,
+                    name=call.name,
+                    content=t("agent.tool_loop.prompt.needs_approval", tool=call.name),
+                    is_error=True,
+                )
             summary = options.summary_in(arguments, t.locale)
             request = ToolApprovalRequestEvent(
                 question=t(
@@ -494,9 +501,12 @@ class ToolLoop(Capability):
         for name in requested:
             if loop.tool_loop.is_disabled(name):
                 withheld.add_by_profile(tool_set.options(name).label_in(name, context.t.locale))
+        nobody_to_ask = await ToolApprovals.nobody_to_ask(run_context)
         offered = []
         for name, definition in (await tool_set.definitions(context, loop.tool_loop)).items():
             if tool_set.family_of(name) not in requested:
+                continue
+            if nobody_to_ask and await ToolLoop._ever_asks(name, tool_set, loop.tool_loop, run_context):
                 continue
             options = tool_set.options(tool_set.family_of(name))
             if options.chat_feature and not await RequestedFeatures.contains(
@@ -506,6 +516,11 @@ class ToolLoop(Capability):
                 continue
             offered.append(definition)
         return offered, withheld
+
+    @staticmethod
+    async def _ever_asks(name: str, tool_set: ToolSet, config: ToolLoopConfig, run_context: RunContext) -> bool:
+        options = await tool_set.options_in_run(name, run_context)
+        return ToolApprovals.ever_asks(name, options, config, tool_set.family_of(name))
 
     @staticmethod
     def _unavailable(tool_call_id: str, name: str, t: LocaleHandler) -> ToolResultEvent:

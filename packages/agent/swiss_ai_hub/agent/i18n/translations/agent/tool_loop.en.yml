@@ -43,6 +43,9 @@ prompt:
     one. Answer now from the conversation and what you already know, and say so when
     the answer depends on documents you could not search.
   unknown_tool: There is no tool named %{tool}. Use one of the tools offered to you.
+  needs_approval: "%{tool} needs the user's approval, and no one can give it here:\
+    \ you were called by another assistant. Answer without it, and say which tool\
+    \ you could not use."
   declined: 'Not run: the user declined %{tool}. Begin your answer by telling the
     user that you did not use %{tool} because they declined it, then answer from what
     you already know and offer to use it if they allow it. The information may well

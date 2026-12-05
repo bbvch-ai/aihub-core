@@ -47,8 +47,14 @@ async def _answer(classes: list, profiles: dict) -> ListCallableAgentsResponse:
         patch(f"{MODULE}.AgentClassEntity.online_threshold", AsyncMock(return_value=NOW - timedelta(minutes=5))),
         patch(f"{MODULE}.AgentClassEntity.get_all", AsyncMock(return_value=classes)),
         patch(
-            f"{MODULE}.AgentConfigEntityDocument.find_for_name",
-            AsyncMock(side_effect=lambda agent_class: profiles[agent_class]),
+            f"{MODULE}.AgentConfigEntityDocument.find_for_classes",
+            AsyncMock(
+                side_effect=lambda agent_classes: [
+                    SimpleNamespace(agent_class=agent_class, **vars(profile))
+                    for agent_class in agent_classes
+                    for profile in profiles[agent_class]
+                ]
+            ),
         ),
     ):
         return await CallableAgentsResponder.online_agents()

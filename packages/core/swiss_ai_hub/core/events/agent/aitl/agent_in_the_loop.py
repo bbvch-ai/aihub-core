@@ -84,4 +84,5 @@ class AgentInTheLoop:
             tool_call_id=tool_call_id,
             response=cls.response,
             exception=cls.exception,
+            timeout=cls.timeout,
         )

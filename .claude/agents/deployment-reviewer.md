@@ -47,7 +47,7 @@ infra/configs/{service}/*.{stage}{.gpu}.*    → ~80 generated config files
 | -------------- | -------------------------- | ------ | ------------------------------------------------------------------------------- |
 | `proxy`        | External ingress           | Yes    | traefik, api, web, open-webui, langfuse-web                                     |
 | `backend`      | Application services       | Yes    | litellm, langfuse-\*, mineru-api, vLLM (GPU), otel                              |
-| `data`         | Databases and messaging    | Yes    | postgres, ferretdb, milvus, neo4j, valkey, nats, clickhouse                     |
+| `data`         | Databases and messaging    | Yes    | postgres, ferretdb, milvus, valkey, nats, clickhouse                            |
 | `storage`      | SeaweedFS cluster          | Yes    | seaweedfs-\*, etcd                                                              |
 | `egress`       | Outbound internet only     | **No** | browser-proxy, searxng, rclone (containers can't reach each other)              |
 | `code-sandbox` | Single-tenant sandbox zone | Yes    | open-terminal plus exactly its callers (see `code-sandbox` in the template)     |

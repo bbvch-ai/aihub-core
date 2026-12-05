@@ -14,6 +14,7 @@ result:
     input: %{problems}. Correggili e chiamalo di nuovo.'
   no_answer: L'agente non ha risposto entro %{seconds} s. Rispondi senza di lui e dillo.
   failed: L'agente ha fallito senza rispondere. Rispondi senza di lui e dillo.
+  empty: L'agente ha terminato senza rispondere. Rispondi senza di lui e dillo.
 steps:
   ask_as_tool:
     name: Chiedere a un altro agente

@@ -15,15 +15,12 @@ OVERRIDE_MODEL = "text-generation/small-model"
 
 @pytest.fixture
 def settings(monkeypatch) -> Mem0Settings:
-    """Mem0Settings with the env the sub-settings (LiteLLM/Milvus/Neo4j) require to build a config."""
+    """Mem0Settings with the env the sub-settings (LiteLLM/Milvus) require to build a config."""
     monkeypatch.setenv("LITE_LLM_PROXY_BASE_URL", "http://litellm:4000")
     monkeypatch.setenv("LITE_LLM_PROXY_API_KEY", "test-key")
     monkeypatch.setenv("MILVUS_URL", "http://milvus:19530")
     monkeypatch.setenv("MILVUS_DIMENSION", "1024")
     monkeypatch.setenv("MILVUS_ROOT_PASSWORD", "test-pw")
-    monkeypatch.setenv("NEO4J_URL", "bolt://neo4j:7687")
-    monkeypatch.setenv("NEO4J_USERNAME", "neo4j")
-    monkeypatch.setenv("NEO4J_PASSWORD", "test-pw")
     return Mem0Settings(LLM_NAME="llm", EMBEDDING_MODEL_NAME="embed", RERANKING_MODEL_NAME="rerank")
 
 
@@ -45,11 +42,3 @@ def test_override_leaves_embedding_and_reranking_global(settings):
 
     assert config.embedder.config["model"] == "embed"
     assert config.reranker.config["model"] == "rerank"
-
-
-def test_override_composes_with_the_graph_toggle(settings):
-    """The two options are independent; agent-facing memory always passes both."""
-    config = settings.get_config(enable_graph=False, llm_name=OVERRIDE_MODEL)
-
-    assert config.llm.config["model"] == OVERRIDE_MODEL
-    assert not config.graph_store.config

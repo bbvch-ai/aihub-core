@@ -58,7 +58,9 @@ Model pickers in the Admin UI read three more keys from `model_info`:
   `MinerU2.5-2509-1.2B` sets it to `false`: it is served over the chat API, so its `mode` stays `chat`, but it cannot
   hold a conversation. `GET /models/mode/{mode}` leaves such models out unless the call sets
   `include_special_purpose=true`, and an agent or process profile or a knowledge database that names one is refused when
-  saved. A model without the key counts as general-purpose.
+  saved. OpenWebUI's model picker leaves it out for regular users too: the platform creates no OpenWebUI model entry for
+  it, so only OpenWebUI administrators still see it. The OpenAI-compatible `GET /openai/models` still lists it. A model
+  without the key counts as general-purpose.
 - **`supports_reasoning`:** whether the model can produce a thinking phase at all, next to the existing
   `supports_function_calling`, `supports_response_schema` and `supports_vision`. A picker that requires a capability
   treats a flag that is not set as unsupported.

@@ -37,10 +37,17 @@ plugins (including OIDC auth), layouts, theme, tailwind config, primevue config,
 Only sysadmin-specific assets live here:
 
 - `pages/tenants*` — tenant list + per-tenant overview / roles / users
+- `pages/access-matrix.vue` — read-only matrix of every resource against up to `max_tenants` (7) active tenants, picked
+  in the tenant filter and applied when its list closes (a tenant removed from the closed filter applies at once)
 - `components/TenantAdmin/{Card,Configure,Edit}.vue` — sysadmin tenant cards/forms
-- `composables/tenant-admin/*` — Pinia-Colada queries + mutations for sysadmin endpoints
-- `layouts/sysadmin.vue` — the sysadmin shell (top bar with "Exit to main app"). Opted-in per page via
-  `definePageMeta({ layout: 'sysadmin' })` so we don't override the inherited web `default.vue` for the inherited routes
+- `components/AccessMatrix/{Table,ResourceLabel,RowCells,LevelMark,Legend}.vue` — the matrix as a collapsible tree in
+  the style of a tenant's "What these rules grant" view, its label column, each row's tenant cells, level marks and
+  legend
+- `composables/tenant-admin/*`, `composables/access-matrix/*` — Pinia-Colada queries + mutations for sysadmin endpoints,
+  and `useAccessMatrixTree` (tree, search, section filter, expansion, header aggregates)
+- `layouts/sysadmin.vue` — the sysadmin shell (top bar with Tenants / Access matrix navigation and "Exit to main app").
+  Opted-in per page via `definePageMeta({ layout: 'sysadmin' })` so we don't override the inherited web `default.vue`
+  for the inherited routes
 - `middleware/sysadmin.global.ts` — refuses non-sysadmins
 - `i18n/locales/*.yaml` — `tenant_admin:` translations only
 

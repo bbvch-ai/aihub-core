@@ -498,49 +498,6 @@ services:
       - data
 
   # ===================================================================
-  # Neo4j Stack (Graph Database)
-  # ===================================================================
-  # Neo4j provides graph database capabilities for relationship-based
-  # data modeling and querying.
-  # ===================================================================
-
-  # License: GPL-3.0 — third-party (see LICENSE_REPORT.md)
-  neo4j:
-    container_name: neo4j
-    image: ghcr.io/bbvch-ai/aihub-core/neo4j:5.26.32-community-trixie
-    restart: always
-    ports: [7474:7474, 7687:7687]
-    volumes:
-      - ${VOLUME_ROOT:-./.docker-volumes}/neo4j/logs:/logs:z
-      - ${VOLUME_ROOT:-./.docker-volumes}/neo4j/config:/config:z
-      - ${VOLUME_ROOT:-./.docker-volumes}/neo4j/data:/data:z
-      - ${VOLUME_ROOT:-./.docker-volumes}/neo4j/plugins:/plugins:z
-    environment:
-      NEO4J_AUTH: ${NEO4J_USERNAME}/${NEO4J_PASSWORD}
-      # CVE-2026-114938 (Java4Shell): Neo4j bundles the same affected OpenJDK and Base64-decodes the HTTP Basic
-      # header before authenticating. The image entrypoint appends this setting, keeping its default JVM flags.
-      NEO4J_server_jvm_additional: -XX:-UseBASE64Intrinsics
-    healthcheck:
-      test:
-        - CMD
-        - wget
-        - --no-verbose
-        - --tries=1
-        - --spider
-        - http://localhost:7474
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 40s
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: 2
-    networks:
-      - data  # Graph database for Mem0 memory storage
-
-  # ===================================================================
   # Langfuse Stack (LLM Observability & Evaluation)
   # ===================================================================
   # Langfuse provides tracing, evaluation, and observability for LLM apps.
@@ -1104,8 +1061,6 @@ services:
         condition: service_healthy
       seaweedfs-s3:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       clickhouse:
         condition: service_healthy
       milvus-standalone:
@@ -1143,7 +1098,6 @@ services:
       BACKUP_MILVUS_HOST: milvus-standalone
       BACKUP_MILVUS_PORT: '19530'
       BACKUP_MILVUS_ROOT_PASSWORD: ${MILVUS_ROOT_PASSWORD}
-      BACKUP_NEO4J_CONTAINER: neo4j
       BACKUP_CLICKHOUSE_HOST: clickhouse
       BACKUP_CLICKHOUSE_USER: clickhouse
       BACKUP_LANGFUSE_CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD}
@@ -1543,6 +1497,10 @@ services:
       PRESIDIO_ANALYZER_API_KEY: ${PRESIDIO_ANALYZER_API_KEY}
       PRESIDIO_ANALYZER_TIMEOUT_SECONDS: ${PRESIDIO_ANALYZER_TIMEOUT_SECONDS:-150}  # optional, like the analyzer sizing
       PII_ANONYMISE_EXTERNAL_MODELS: ${PII_ANONYMISE_EXTERNAL_MODELS}
+      LITELLM_STORE_PROMPTS_IN_SPEND_LOGS: ${LITELLM_STORE_PROMPTS_IN_SPEND_LOGS}
+      # LiteLLM needs the unit: a bare number disables the cleanup with only a warning at run time. The env value must
+      # hold days only: LiteLLM reads the leading number and unit, so `90h` would become 90 hours.
+      LITELLM_SPEND_LOG_RETENTION_PERIOD: ${LITELLM_SPEND_LOG_RETENTION_DAYS}d
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-backend:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
       SET_VERBOSE: false

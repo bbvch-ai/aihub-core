@@ -1,6 +1,6 @@
 ---
 title: Proxy-Server
-source_sha: efac4ae443008a50a4bbe8609a50ec9a80b8275ddc454868e5f80689fde27580
+source_sha: 863399afcf915c74b24fc5e6a95a5dcc0cff24238a2f4cbd0818aa1860e71f38
 ---
 
 # LLM-Proxy
@@ -61,8 +61,10 @@ Die Modellauswahl in der Admin-UI liest drei weitere Schlüssel aus `model_info`
   Modellauswahl deshalb nie anbietet. Nur das OCR-Modell `MinerU2.5-2509-1.2B` setzt ihn auf `false`: Es wird über die
   Chat-API bereitgestellt, sein `mode` bleibt also `chat`, aber es kann kein Gespräch führen. `GET /models/mode/{mode}`
   lässt solche Modelle weg, ausser der Aufruf setzt `include_special_purpose=true`, und ein Agenten- oder Prozessprofil
-  oder eine Wissensdatenbank, die eines nennt, wird beim Speichern abgewiesen. Ein Modell ohne den Schlüssel gilt als
-  Allzweckmodell.
+  oder eine Wissensdatenbank, die eines nennt, wird beim Speichern abgewiesen. Auch die Modellauswahl von OpenWebUI
+  lässt es für normale Benutzer weg: Die Plattform legt dafür keinen Modelleintrag in OpenWebUI an, sodass nur
+  OpenWebUI-Administratoren es noch sehen. Das OpenAI-kompatible `GET /openai/models` listet es weiterhin. Ein Modell
+  ohne den Schlüssel gilt als Allzweckmodell.
 - **`supports_reasoning`:** ob das Modell überhaupt eine Denkphase erzeugen kann, neben den bestehenden
   `supports_function_calling`, `supports_response_schema` und `supports_vision`. Eine Modellauswahl, die eine Fähigkeit
   verlangt, behandelt ein nicht gesetztes Flag als nicht unterstützt.

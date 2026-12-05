@@ -22,7 +22,8 @@ tenant_admin:
     users: Benutzer
   keycloak_unreachable: Keycloak ist nicht erreichbar — die Tenant-Liste ist möglicherweise
     unvollständig. Bitte erneut versuchen.
-  load_error: Die Daten dieses Tenants konnten nicht geladen werden. Bitte erneut versuchen.
+  load_error: Die Daten dieses Tenants konnten nicht geladen werden. Bitte erneut
+    versuchen.
   state:
     orphaned_label: Verwaist
     orphaned_tooltip: Dieser Tenant hat Metadaten, aber keine passende Keycloak-Gruppe.
@@ -75,6 +76,68 @@ tenant_admin:
   tenant_saved:
     summary: Tenant gespeichert
     detail: Tenant erfolgreich aktualisiert.
+  top_navigation:
+    tenants: Tenants
+    access_matrix: Zugriffsmatrix
+  access_matrix:
+    title: Zugriffsmatrix
+    description: 'Jede Ressource dieser Instanz gegenüber den aktiven Tenants, die
+      im Tenant-Filter gewählt sind, nach Dienst gruppiert wie die Ansicht eines Tenants,
+      was seine Regeln gewähren. Jede Zelle zeigt, was die Zugriffsregeln des Tenants
+      gewähren, begrenzt durch die Dienste, die der Tenant nutzen darf. Fahren Sie
+      für Details über eine Zelle. Nur lesend: Zugriffe ändern Sie in den Einstellungen
+      des Tenants.'
+    columns:
+      resource: Ressource
+    legend:
+      none: Kein Zugriff
+      user: Benutzerzugriff
+      admin: Adminzugriff
+      blocked: 'Blockiert: Die Regeln gewähren mehr (gestrichelt), aber ein vorgelagerter
+        Dienst ist für den Tenant gesperrt'
+    levels:
+      none: Keiner
+      user: Benutzer
+      admin: Admin
+    filters:
+      name_placeholder: Nach Name oder Regel filtern
+      sections: Alle Dienste
+      tenants: Tenants
+      tenants_selected: '{count} Tenants'
+      tenants_limit: Bis zu {max} Tenants gleichzeitig, übernommen beim Schliessen
+        der Liste.
+      no_tenant_selected: Wählen Sie im Tenant-Filter mindestens einen Tenant, um
+        die Matrix anzuzeigen.
+      expand_all: Alle aufklappen
+      collapse_all: Alle zuklappen
+    open_tenant: Tenant öffnen
+    cell:
+      grants: 'Gewährt: {capabilities}'
+      service_gate: 'Dienstfreigabe: {capabilities}'
+      section_closed: Zeilen darunter können über einen anderen Dienst trotzdem nutzbar
+        sein.
+      blocked: 'Die Regeln gewähren {granted}, aber der Tenant kann nicht nutzen:
+        {services}'
+      blocked_folder: 'Die Regeln gewähren {granted}, aber Benutzer können diesen
+        Ordner nicht direkt öffnen. Agenten, deren Profil den Ordner aufführt, können
+        ihn trotzdem lesen. Für den Tenant gesperrt: {services}'
+      aggregate: '{granted} von {total} gewährt'
+    row:
+      toggle: Inhalt von {name} ein- oder ausblenden
+      visibility_rule: Benutzerzugriff auch überall, wo eine Regel auf {rule} passt
+      unaddressable_label: Keine Regel möglich
+      unaddressable_tooltip: Dieser Name lässt sich in keiner Zugriffsregel schreiben,
+        daher kann keinem Tenant Zugriff darauf gewährt werden.
+      no_class_rule: Zugriff wird pro Prozess gewährt, nicht pro Prozesstyp. Das Erstellen
+        von Prozessen ist die Zeile «Instanzen erstellen» dieses Abschnitts.
+      database_rule: Diese Zeile zeigt nur «Verwalten», das einzige Recht auf eine
+        ganze Datenbank (Admin-Regel). Lesen wird pro Ordner gewährt; siehe die Ordnerzeilen.
+    no_matching_rows: Keine Zeilen entsprechen den Filtern.
+    unavailable:
+      model: Das Modell-Gateway war nicht erreichbar, daher fehlen die Modelle in
+        der Matrix.
+    load_error: Die Zugriffsmatrix konnte nicht geladen werden. Bitte erneut versuchen.
+    no_tenants: Es gibt keine aktiven Tenants.
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

@@ -30,7 +30,7 @@ v2, LlamaIndex 0.14.x, MongoEngine, nats-py, OpenTelemetry, Langfuse, Redis/Valk
 
 **Bots** (`packages/bot/`): microsoft-agents SDK v0.5.0, FastAPI
 
-**Infrastructure**: Docker Compose, Traefik, NATS JetStream, Milvus, SeaweedFS, PostgreSQL, FerretDB, Neo4j
+**Infrastructure**: Docker Compose, Traefik, NATS JetStream, Milvus, SeaweedFS, PostgreSQL, FerretDB
 
 ## MCP Server Routing
 
@@ -87,7 +87,6 @@ Python backend:
 - OpenTelemetry Python: `/websites/opentelemetry-python_readthedocs_io_en_stable`
 - Langfuse docs: `/langfuse/langfuse-docs`
 - Langfuse Python SDK: `/langfuse/langfuse-python`
-- Neo4j Python driver: `/neo4j/neo4j-python-driver`
 - Transformers: `/huggingface/transformers`
 - MinerU: `/opendatalab/mineru`
 - Ruff: `/websites/astral_sh_ruff`

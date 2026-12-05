@@ -31,9 +31,11 @@ formkit config. Do NOT duplicate any of those here.
 
 What belongs here:
 
-- Sysadmin-only pages (tenant CRUD)
-- Components used ONLY by sysadmin pages (`TenantAdmin/{Card,Configure,Edit}.vue`)
-- Composables used ONLY by sysadmin pages (`tenant-admin/use*`)
+- Sysadmin-only pages (tenant CRUD, the read-only access matrix)
+- Components used ONLY by sysadmin pages (`TenantAdmin/{Card,Configure,Edit}.vue`,
+  `AccessMatrix/{Table,ResourceLabel,RowCells,LevelMark,Legend}.vue`)
+- Composables used ONLY by sysadmin pages (`tenant-admin/use*`, `access-matrix/useTenantAccessMatrix`,
+  `access-matrix/useAccessMatrixTree`)
 - The `sysadmin.vue` layout used by sysadmin pages (top bar with "Exit"). Opted-in per page via
   `definePageMeta({ layout: 'sysadmin' })`. We deliberately do NOT name it `default.vue` because that would override the
   web layer's own `default.vue` and pollute every inherited route with the sysadmin shell.
@@ -56,8 +58,9 @@ sysadmin on every request; non-sysadmins are bounced to the main app's tenant se
 `window.location.replace()` using `runtimeConfig.public.mainApp.url` (the main UI origin, not the API origin — they
 differ in dev).
 
-The sysadmin-specific routes added by this package live at `/tenants/*` (no leading `/sysadmin/` prefix — the entire app
-IS the sysadmin app, so the URL doesn't need to re-declare that fact).
+The sysadmin-specific routes added by this package live at `/tenants/*` and `/access-matrix` (no leading `/sysadmin/`
+prefix — the entire app IS the sysadmin app, so the URL doesn't need to re-declare that fact). A new top-level page must
+also be added to `SYSADMIN_SECTION` in `middleware/sysadmin.global.ts`, which redirects everything else to `/tenants`.
 
 ## SDK strategy
 
@@ -105,7 +108,16 @@ no plugin override needed here.
 - LLM usage links: `composables/useLiteLlmUsage.ts` (`litellm.url` from `LITELLM_ADMIN_URL`; empty hides the header link
   and the one on each tenant's overview. LiteLLM v1.106.4 cannot open Customer Usage filtered from a URL, so both land
   on its usage page)
-- Sysadmin layout: `layouts/sysadmin.vue`
+- Sysadmin layout: `layouts/sysadmin.vue` (top-bar navigation between Tenants and Access matrix)
+- Access matrix: `pages/access-matrix.vue` + `components/AccessMatrix/` (data from `GET /admin/tenants/access-matrix`,
+  built on the main API). A PrimeVue `TreeTable` nested like the grant view (service sections, then classes, databases
+  and model capabilities, then instances, namespaces and models). The frozen expander column takes its row's background
+  through `pt.bodyCell` (`!bg-inherit`), because PrimeVue paints frozen cells in the header colour; nothing visible in a
+  tenant cell may be positioned or create a stacking context (opacity, transform), or it paints over that sticky column;
+  and no `<button>` may precede the expander in a row, since TreeTable's arrow keys toggle the row's first button. All
+  tenants share one TreeTable column whose cell `RowCells` draws every tenant's mark as plain elements with a native
+  `title`: a column, component and `v-tooltip` per tenant cell took 14 s to expand 500 rows x 40 tenants (2 s now).
+  PrimeVue injects `.pi { font-size }` after the built CSS, so icon sizes need `!text-[…]`
 - ESLint config: `eslint.config.js` (Nuxt + import/order + SonarJS; no Tailwind linting by design)
 - License terms: `LICENSE` (AGPL-3.0-or-later)
 - Repo-wide license matrix: `LICENSES.md` (root)

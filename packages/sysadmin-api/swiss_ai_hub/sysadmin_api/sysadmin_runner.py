@@ -9,6 +9,7 @@ from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Mount
 from swiss_ai_hub.api.i18n.middleware.i18n_middleware import I18nMiddleware
+from swiss_ai_hub.api.runners.lifetime.initialize_db import validate_new_tenant_later_member_roles
 from swiss_ai_hub.core.infrastructure import AIHubSettings, MongoSettings, NatsSettings, RedisSettings
 from swiss_ai_hub.core.infrastructure.openwebui.openwebui_provisioner import OpenWebuiProvisioner
 from swiss_ai_hub.core.persistence.access.access_change_hook import AccessChangeHook
@@ -23,7 +24,7 @@ class SysadminApiRunner:
 
     Deliberately does NOT inherit ``swiss_ai_hub.api.ApiRunner``. The main API's
     runner builds an MCP server and wires a lifespan that connects Milvus, S3,
-    Neo4j, WebSocket plumbing, discovery services and provisioners — none of
+    WebSocket plumbing, discovery services and provisioners — none of
     which the sysadmin plane needs, and inheriting it forced a fragile
     "lite vs full lifespan" override.
 
@@ -38,7 +39,7 @@ class SysadminApiRunner:
     and FastAPI resolves dependencies eagerly. ``I18nMiddleware`` is wired so
     ``use_locale`` resolves cleanly for the same reason.
 
-    Adding more infra (Milvus, S3, Neo4j, WebSocket, discovery) here is fine
+    Adding more infra (Milvus, S3, WebSocket, discovery) here is fine
     when a future mounted controller needs it — match the source pattern in
     ``packages/api/.../lifetime_manager.py`` and extend the closure below.
     """
@@ -123,6 +124,8 @@ class SysadminApiRunner:
             (``use_nats``, ``use_redis``) reach via ``request.app.state``.
             """
             print(AIHubSettings().startup_banner)
+            # Every tenant created here stores these roles for good, so a wrong name must stop the start.
+            validate_new_tenant_later_member_roles()
             logger.info("Sysadmin API starting: MongoDB + NATS + Redis")
             connect(
                 db=AIHubSettings().MONGO_MAIN_DB_NAME,

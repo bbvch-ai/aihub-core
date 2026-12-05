@@ -15,6 +15,7 @@ from swiss_ai_hub.core.events.agent import (
     InTheLoopTimeoutEvent,
 )
 from swiss_ai_hub.core.topic_managers import AgentClassTopicManager, AgentThreadTopicManager
+from swiss_ai_hub.core.topics import AgentInstanceTopic
 
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 
@@ -34,6 +35,7 @@ class InTheLoopDeadlines:
 
     _DEADLINE_KEY = "_in_the_loop_deadline:{request_event_id}"
     _SETTLED_KEY = "_in_the_loop_settled:{request_event_id}"
+    _CALLEE_KEY = "_in_the_loop_callee:{request_event_id}"
 
     def __init__(self, js: JetStreamContext, topic_manager: AgentClassTopicManager):
         self.js = js
@@ -55,6 +57,11 @@ class InTheLoopDeadlines:
         deadline_subject = self.topic_manager.get_subject_for_in_the_loop_deadline(request.event_id)
         target = thread_topic_manager.get_subject_for_control_event_in_thread(timeout.event_name, timeout.event_id)
         await run_context.set(self._DEADLINE_KEY.format(request_event_id=request.event_id), deadline_subject)
+        if request.is_aitl_request_event:
+            callee = cast(AgentInTheLoopRequestEvent, request).other_agent_topic
+            await run_context.set(
+                self._CALLEE_KEY.format(request_event_id=request.event_id), callee.model_dump(mode="json")
+            )
         await self.js.publish(
             deadline_subject,
             timeout.model_dump_json(serialize_as_any=True).encode(),
@@ -72,16 +79,15 @@ class InTheLoopDeadlines:
         """
         Lets the first answer or timeout of a request with a deadline through, and only that one.
 
-        A request without a deadline is never tracked here, so its answers pass as they always did. The winner
-        cancels the pending timeout; a timeout that fired anyway, or a backup restore replaying an overdue one, finds
-        the request settled and is dropped. The winner is recorded by its event id, so its own redelivery (after a
-        failed purge or a crash before its steps ran) passes again instead of being taken for the loser.
+        A request without a deadline is never tracked here, so its answers pass as they always did. A timeout that
+        fires after the answer, or a backup restore replaying an overdue one, finds the request settled and is
+        dropped. The winner is recorded by its event id, so its own redelivery passes again instead of being taken for
+        the loser. Nothing is purged here: see `cancel_answered`.
         """
         request_event_id = self.request_answered_by(event)
         if request_event_id is None:
             return True
-        deadline_subject = await run_context.get(self._DEADLINE_KEY.format(request_event_id=request_event_id))
-        if deadline_subject is None:
+        if await run_context.get(self._DEADLINE_KEY.format(request_event_id=request_event_id)) is None:
             return True
         settled_key = self._SETTLED_KEY.format(request_event_id=request_event_id)
         if not await run_context.set_if_absent(settled_key, event.event_id):
@@ -89,20 +95,46 @@ class InTheLoopDeadlines:
                 return True
             logger.info(f"Dropped {event.event_name}: request {request_event_id} was settled already")
             return False
-        if not event.is_in_the_loop_timeout_event:
-            await self.js.purge_stream(self.topic_manager.get_stream()[0], subject=deadline_subject)
         return True
+
+    async def callee_of(
+        self,
+        timeout: Annotated[InTheLoopTimeoutEvent, "A timeout that settled its request."],
+        run_context: RunContext,
+    ) -> Annotated[AgentInstanceTopic | None, "The run an agent request timed out on; None for a human or bot one."]:
+        callee = await run_context.get(self._CALLEE_KEY.format(request_event_id=timeout.request_event_id))
+        return AgentInstanceTopic.model_validate(callee) if callee else None
+
+    async def cancel_answered(
+        self,
+        event: Annotated[BaseEvent, "A control event that settled its request and has been handled."],
+        run_context: RunContext,
+    ) -> None:
+        """
+        Purges the pending timeout of a request its answer settled, once the answer is stored and its steps triggered.
+
+        Only an optimisation, since a timeout firing after the answer is dropped anyway, so it runs last. Run before
+        the answer was handled, a purge that failed would end the handling: the subscriber acks before it handles, so
+        the answer would never be redelivered, and the timeout, dropped as the loser, could not stand in for it.
+        """
+        if event.is_in_the_loop_timeout_event:
+            return
+        request_event_id = self.request_answered_by(event)
+        if request_event_id is None:
+            return
+        deadline_subject = await run_context.get(self._DEADLINE_KEY.format(request_event_id=request_event_id))
+        if deadline_subject is not None:
+            await self.js.purge_stream(self.topic_manager.get_stream()[0], subject=deadline_subject)
 
     async def cancel_open(self, run_context: RunContext) -> None:
         """
-        Purges the deadlines a run leaves open when it ends: unanswered, a fired timeout would only be dropped, but it
-        would sit in the stream until then.
+        Purges the deadlines a run leaves behind when it ends: a fired timeout would only be dropped, but it would sit
+        in the stream until then. Settled ones too, since an answer whose steps ended the run may not have reached
+        `cancel_answered` before the run context was gone; purging one already purged is a no-op.
         """
-        stored = await run_context.get_all()
         deadline_prefix = self._DEADLINE_KEY.split("{")[0]
-        settled_prefix = self._SETTLED_KEY.split("{")[0]
-        for key, deadline_subject in stored.items():
-            if key.startswith(deadline_prefix) and settled_prefix + key.removeprefix(deadline_prefix) not in stored:
+        for key, deadline_subject in (await run_context.get_all()).items():
+            if key.startswith(deadline_prefix):
                 await self.js.purge_stream(self.topic_manager.get_stream()[0], subject=deadline_subject)
 
     @staticmethod

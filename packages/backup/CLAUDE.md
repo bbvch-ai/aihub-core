@@ -2,8 +2,8 @@
 
 **Purpose**: Backup and restore orchestration for all stateful AI-Hub services PLUS continuous Postgres health
 maintenance for the dagster DB. Independent Dagster instance (3 containers: gRPC code server, daemon, webserver) with
-SQLite storage. Backs up PostgreSQL (x2), Milvus, Neo4j, ClickHouse, Valkey, and NATS JetStream to S3 (SeaweedFS).
-Prunes verbose `event_logs` rows weekly and runs `pg_repack` monthly to keep the platform Postgres bounded over time.
+SQLite storage. Backs up PostgreSQL (x2), Milvus, ClickHouse, Valkey, and NATS JetStream to S3 (SeaweedFS). Prunes
+verbose `event_logs` rows weekly and runs `pg_repack` monthly to keep the platform Postgres bounded over time.
 
 ## Folder Structure
 
@@ -40,7 +40,6 @@ packages/backup/swiss_ai_hub/backup/
 │   ├── postgres.py           # pg_dumpall/pg_dump + DocumentDB catalog COPY workaround
 │   ├── psql_script.py        # PsqlScript: restricted, stop-on-error psql input for SQL read from backups
 │   ├── milvus.py             # milvus-backup CLI (subprocess)
-│   ├── neo4j.py              # neo4j-admin via temp sibling container
 │   ├── clickhouse.py         # BACKUP/RESTORE TO Disk('backup_s3', ...) SQL
 │   ├── valkey.py             # BGSAVE + RDB copy, AOF reconstruction on restore
 │   └── nats.py               # nats CLI stream backup/restore

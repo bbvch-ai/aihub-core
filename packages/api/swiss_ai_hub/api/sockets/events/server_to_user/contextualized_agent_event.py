@@ -43,10 +43,13 @@ from swiss_ai_hub.core.events.agent import (
     GuardRejectionEvent,
     HumanInTheLoopChatRequestEvent,
     HumanInTheLoopChatResponseEvent,
+    HumanInTheLoopChatTimeoutEvent,
     HumanInTheLoopConfirmationRequestEvent,
     HumanInTheLoopConfirmationResponseEvent,
+    HumanInTheLoopConfirmationTimeoutEvent,
     HumanInTheLoopInputRequestEvent,
     HumanInTheLoopInputResponseEvent,
+    HumanInTheLoopInputTimeoutEvent,
     HumanInTheLoopQuestionsRequestEvent,
     HumanInTheLoopRequestEvent,
     HumanInTheLoopResponseEvent,
@@ -79,6 +82,7 @@ from swiss_ai_hub.core.events.agent import (
     RunToolLoopEvent,
     SandboxFileDisplayedEvent,
     SearchKnowledgeEvent,
+    SearchWebEvent,
     SemanticEvent,
     SensitiveInfoAcceptEvent,
     SensitiveInfoRejectEvent,
@@ -101,6 +105,7 @@ from swiss_ai_hub.core.events.agent import (
     UnreadMailListedEvent,
     UserMessageEvent,
     WebPagesFetchedEvent,
+    WebSearchedEvent,
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
@@ -118,6 +123,9 @@ DisplayEvents = (
     | Annotated[AgentInTheLoopRequestEvent, Tag("AgentInTheLoopRequestEvent")]
     | Annotated[AgentInTheLoopExceptionEvent, Tag("AgentInTheLoopExceptionEvent")]
     | Annotated[AgentInTheLoopTimeoutEvent, Tag("AgentInTheLoopTimeoutEvent")]
+    | Annotated[HumanInTheLoopChatTimeoutEvent, Tag("HumanInTheLoopChatTimeoutEvent")]
+    | Annotated[HumanInTheLoopConfirmationTimeoutEvent, Tag("HumanInTheLoopConfirmationTimeoutEvent")]
+    | Annotated[HumanInTheLoopInputTimeoutEvent, Tag("HumanInTheLoopInputTimeoutEvent")]
     | Annotated[DelegatedProgressEvent, Tag("DelegatedProgressEvent")]
     | Annotated[HumanInTheLoopTimeoutEvent, Tag("HumanInTheLoopTimeoutEvent")]
     | Annotated[BotInTheLoopTimeoutEvent, Tag("BotInTheLoopTimeoutEvent")]
@@ -139,6 +147,7 @@ DisplayEvents = (
     | Annotated[MemoryStorageRequestedEvent, Tag("MemoryStorageRequestedEvent")]
     | Annotated[SearchKnowledgeEvent, Tag("SearchKnowledgeEvent")]
     | Annotated[FetchWebPagesEvent, Tag("FetchWebPagesEvent")]
+    | Annotated[SearchWebEvent, Tag("SearchWebEvent")]
     | Annotated[ExtractRecordsEvent, Tag("ExtractRecordsEvent")]
     | Annotated[ReadAttachedFilesEvent, Tag("ReadAttachedFilesEvent")]
     | Annotated[AttachedFilesReadEvent, Tag("AttachedFilesReadEvent")]
@@ -156,6 +165,7 @@ DisplayEvents = (
     | Annotated[AttachedFileEvent, Tag("AttachedFileEvent")]
     | Annotated[KnowledgeSearchedEvent, Tag("KnowledgeSearchedEvent")]
     | Annotated[WebPagesFetchedEvent, Tag("WebPagesFetchedEvent")]
+    | Annotated[WebSearchedEvent, Tag("WebSearchedEvent")]
     | Annotated[RecordsExtractedEvent, Tag("RecordsExtractedEvent")]
     | Annotated[ToolResultEvent, Tag("ToolResultEvent")]
     | Annotated[ToolLoopStatusEvent, Tag("ToolLoopStatusEvent")]

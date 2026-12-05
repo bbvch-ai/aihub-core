@@ -2,8 +2,9 @@
 
 ## Status
 
-Accepted, amended 2026-08-26 by issue #1713. Amends `2025_12_18_adopt_mem0_for_agent_memory` — originally for the
-**user-memory** scope only, and since #1713 for organization memory as well.
+Accepted, amended 2026-08-26 by issue #1713. Superseded by `2026_12_02_remove_neo4j_graph_store`, which removes the
+graph store and Neo4j entirely. Amends `2025_12_18_adopt_mem0_for_agent_memory` — originally for the **user-memory**
+scope only, and since #1713 for organization memory as well.
 
 The "keep the graph for organization memory" half of the original decision is **superseded**. Everything from here to
 the Amendment section records the original 2026-07-07 reasoning and is kept for history; read it together with the

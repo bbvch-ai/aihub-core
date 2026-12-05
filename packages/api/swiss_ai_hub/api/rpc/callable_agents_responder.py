@@ -47,24 +47,29 @@ class CallableAgentsResponder:
 
     @staticmethod
     async def online_agents() -> ListCallableAgentsResponse:
-        """Each class's start events once, not per profile: a class with many profiles repeated them all."""
+        """
+        Each class's start events once, not per profile: a class with many profiles repeated them all. The profiles
+        of every online class come in one query, since an agent asks on each chat message.
+        """
         threshold = await AgentClassEntity.online_threshold()
-        agents: list[CallableAgent] = []
-        start_events: dict[str, list[CallableStartEvent]] = {}
-        for class_entity in await AgentClassEntity.get_all():
-            if not class_entity.is_online_since(threshold):
-                continue
-            start_events[class_entity.agent_class] = [
-                CallableStartEvent.from_specs(spec.to_specs()) for spec in class_entity.start_events
-            ]
-            for config in await AgentConfigEntityDocument.find_for_name(agent_class=class_entity.agent_class):
-                agents.append(
-                    CallableAgent(
-                        agent_class=class_entity.agent_class,
-                        agent_id=config.agent_id,
-                        name=config.name,
-                        description=config.description,
-                        is_conversational=class_entity.is_conversational,
-                    )
-                )
+        online = {
+            class_entity.agent_class: class_entity
+            for class_entity in await AgentClassEntity.get_all()
+            if class_entity.is_online_since(threshold)
+        }
+        start_events = {
+            agent_class: [CallableStartEvent.from_specs(spec.to_specs()) for spec in class_entity.start_events]
+            for agent_class, class_entity in online.items()
+        }
+        configs = await AgentConfigEntityDocument.find_for_classes(list(online)) if online else []
+        agents = [
+            CallableAgent(
+                agent_class=config.agent_class,
+                agent_id=config.agent_id,
+                name=config.name,
+                description=config.description,
+                is_conversational=online[config.agent_class].is_conversational,
+            )
+            for config in configs
+        ]
         return ListCallableAgentsResponse(agents=agents, start_events=start_events)

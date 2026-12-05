@@ -292,14 +292,33 @@ refuses non-public addresses for the address it connects to; `RequestGuard.reaso
 `X-Squid-Error` (`ERR_ACCESS_DENIED` → blocked host, `ERR_DNS_FAIL` → not found), so its 403 never reads as the site
 denying access. `route.fetch` tunnels plain `http://` with `CONNECT` too, and the proxy's error pages are empty, or a
 refusal surfaces as `Route.fetch: aborted`. `PageContentConverter` keeps the main content as markdown (Trafilatura).
-Each page becomes one `IngestedNode` (`FetchedWebPage.to_ingested_node`, id from the URL, `source_origin` the URL chat
-clients link), rendered with `combine_nodes_in_order` and cited like retrieved knowledge; the result is a
+When that is under a tenth of the page's text, it reads the page whole, without menus, banners and dialogs, a paragraph
+per block and its headings as markdown headings: on a news front page article detection keeps one teaser or a login
+notice (srf.ch/news kept 188 of 25,000 characters), and the headlines are what tells one story from the next. It walks
+the tree without changing it, since lxml refuses to store back control characters a page encodes, such as `&#12;`. A
+page is empty below 25 visible characters, counted in characters because Chinese and Japanese leave no spaces between
+words. Each page becomes one `IngestedNode` (`FetchedWebPage.to_ingested_node`, id from the URL, `source_origin` the URL
+chat clients link), rendered with `combine_nodes_in_order` and cited like retrieved knowledge; the result is a
 `SemanticEvent`, so the fetch shows in the trace as a retrieval. Failing to reach the browser raises (a platform fault,
 not an unreadable page). `RAGAgent`, `ExpertRAGAgent`, `LLMWrappingAgent` and `WebFetchAgent` call it from
 `gather_context_step`, reserving `WebFetchFields.web_fetch_reserve(links)` in `AttachedFiles.read`, and compose its
 block after the knowledge and before the files; RAG's sufficiency guard weighs it too, so a page that answers the
 question is not rejected for retrieval finding nothing. `UniversalAgent` offers it as a tool with
 `web_references=WebFetch.links_of(event)`.
+
+**`WebSearch`** (needs `WebSearchFields`: `web_search: WebSearchConfig | None`, off unless the profile turns it on, with
+`max_results`, `read_top_results`, `engines`, `language`, `safe_search`, `time_range` and the page limits):
+`search(queries, web, cite_sources)` → `WebSearch.Searched` (`WebSearchedEvent`), the hits as `results` and one block
+with the best `read_top_results` read whole through `WebPageFetcher` (so `RequestGuard` and `browser-proxy` apply) and
+the snippets of the rest, marked as such. Hits come from core's `SearxngClient` (one request per query, at most three,
+taken in turns, each site once). It serves the Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that
+turned it on (`chat_feature_config_field = "web_search"`, published as `Agent.feature_config_fields()` and applied by
+the provisioner), and `web_search_step` searches nothing unless `RequestedFeatures.contains(WEB_SEARCH, ...)`. Its steps
+are named `web_search_*`, since `Knowledge` already has `search_*`. Hits without a host are dropped by the client, and
+`WebSearchedEvent.unresponsive_engines` names the engines that refused, so a blocked search does not pass for an empty
+one. The pages of one search share `PAGES_CHARACTER_BUDGET` (40,000 characters, `WebSearchConfig.page_characters`),
+because the result carries every page twice and events escape non-ASCII text, while NATS refuses an event over 1 MB.
+`UniversalAgent` offers it as the `search_web` tool. ADR `2026_11_25_agents_search_the_web_through_searxng`.
 
 **`ToolLoop`** (needs `ToolLoopFields`: iteration and call limits, the per-result token cap, disabled tools and approval
 rules; the runner publishes its form with the blueprint's tools as options, so `as_form()` spreads nothing): the model
@@ -459,6 +478,19 @@ the model:
     sample's interpretation and the semantic ranking read; the user's condition is cut before the period is appended.
     When the period leaves nothing, the answer gives the counts, up to ten left-out paths and their years. Without a
     period the run, the judge input and the summary are unchanged.
+  - **Type and attributes** (#2348, ADR `2026_11_26_documents_selected_by_ingested_type_and_attributes`). The KEA's
+    reading adds `document_types` and `attribute_conditions`, written against the types in scope and their attributes
+    (`SelectionFacets.document_types`, from the catalog); `ExtractionRequestPlainAnswer.metadata_filter` keeps the
+    readable ones (a type or attribute name outside the catalog is dropped, never the reading) and `selection` carries
+    it. `WholeScopeRequest.read` applies `with_metadata_the_user_named`: a type the user's turns never name is dropped,
+    and so is a condition whose value the row condition (`instructions`) states but `document_condition` does not
+    ("lines from Hooli on the statements"). `ExtractionRun.metadata_filter` carries it to the judge: when the reading
+    wrote no `document_condition`, the judge reads the filter in words (`DocumentConditionText.for_judge`), so unknown
+    documents are never read unjudged. The form shows it under Document Condition (`DocumentConditionText.metadata`),
+    dropping that part drops it, and `SelectedExtraction.of` sets the confirmed filter on a discovered selection. The
+    selector's `DocumentMetadataCounts` ride on `ExtractionRun.metadata` into the summary (`summary.metadata`,
+    `summary.metadata_excluded`), the sample's notices and the "nothing selected" answer; `_criteria` names the filter.
+    Without a named type or value the run is unchanged.
   - **Rows and tables by reference** (#2220). A document's rows go to core's `ExtractionFileStore` (`agent-files`
     bucket) and its `DocumentExtractedEvent` carries `rows_key`, `row_count` and `unsure_count`; `ExtractionTable` loads
     them, writes the CSV (`ExtractedTableCsv`) and puts a preview of at most 100 rows (cells cut there only) and the
@@ -767,13 +799,15 @@ constructing NATS subjects at each specificity level. See `packages/core/swiss_a
 - `HumanInTheLoopRequestEvent` / `ResponseEvent` — HITL pause/resume
 - `BotInTheLoopRequestEvent` / `ResponseEvent` — bot channel escalation
 - `AgentInTheLoopRequestEvent` / `ResponseEvent` — agent-to-agent delegation
-- `X.timeout` (`HumanInTheLoopTimeoutEvent`, `AgentInTheLoopTimeoutEvent`, `BotInTheLoopTimeoutEvent`) — a request with
-  `timeout_seconds` gets its timeout event scheduled as a NATS message (`InTheLoopDeadlines`) onto the run's own control
-  subject; a step declaring it takes the fallback path, and the first of answer and timeout wins: the loser is dropped
-  before it is stored, so the run's history never holds both, and the winner's redelivery passes again. A deadline is
-  rounded up to the whole second and at most `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent
-  streams' 30-day message age). A delegated run's dispatcher answers its caller from `StartEvent.delegated_by` through
-  JetStream when it ends. ADR `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`
+- `X.timeout` (`HumanInTheLoopInputTimeoutEvent` / `…ConfirmationTimeoutEvent` / `…ChatTimeoutEvent`,
+  `AgentInTheLoopTimeoutEvent`, `BotInTheLoopTimeoutEvent`; one class per kind, and a custom helper overriding `timeout`
+  gets its own, since steps match by exact class) — a request with `timeout_seconds` gets its timeout event scheduled as
+  a NATS message (`InTheLoopDeadlines`) onto the run's own control subject; a step declaring it takes the fallback path,
+  and the first of answer and timeout wins: the loser is dropped before it is stored, so the run's history never holds
+  both, and the winner's redelivery passes again. A deadline is rounded up to the whole second and at most
+  `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent streams' 30-day message age). A delegated run's
+  dispatcher answers its caller from `StartEvent.delegated_by` through JetStream when it ends, under the caller's own
+  `response` / `exception` class names. ADR `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`
 - Custom events: inherit from `ControlEvent`, define payload fields
 
 **`UserMessageEvent` is a chat UI contract.** It is the entry point every chat interface (OpenWebUI, Teams, Slack,

@@ -139,7 +139,7 @@ import { AgentConfigImportError } from '@core/composables/agent/useImportAgentIn
 import type { FullAgentInstanceDto, WorkflowGraph } from '@core/sdk/client'
 
 // Nuxt collects middleware from every matched record, so this guards the whole /service/agents subtree.
-definePageMeta({ middleware: 'agent-admin' })
+definePageMeta({ middleware: 'suite-app', suiteAppPath: '/service/agents' })
 
 type AgentGroup = {
   agentClass: string

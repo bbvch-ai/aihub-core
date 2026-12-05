@@ -12,15 +12,14 @@ LOG_SEPARATOR = "=" * 44
 
 
 class ServiceDeps(BaseModel, frozen=True):
-    """Containers a backup/restore handler needs running (or stopped for offline handlers)."""
+    """Containers a backup/restore handler needs running."""
 
-    containers: tuple[str, ...] | None
+    containers: tuple[str, ...]
     timeout: int
 
 
 SERVICE_DEPS: dict[str, ServiceDeps] = {
     "PostgreSQL": ServiceDeps(containers=("postgres", "postgres-ferretdb"), timeout=60),
-    "Neo4j": ServiceDeps(containers=None, timeout=0),
     "ClickHouse": ServiceDeps(containers=("clickhouse",), timeout=60),
     "Valkey": ServiceDeps(containers=("valkey",), timeout=60),
     "NATS": ServiceDeps(containers=("nats",), timeout=60),
@@ -39,8 +38,6 @@ def _assert_no_overlapping_deps(deps: dict[str, ServiceDeps]) -> None:
     """Parallel backup requires disjoint container deps across handlers."""
     seen: dict[str, str] = {}
     for service, dep in deps.items():
-        if dep.containers is None:
-            continue
         for container in dep.containers:
             if container in seen:
                 raise ValueError(

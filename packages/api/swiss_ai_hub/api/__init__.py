@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.api.routes.access.access_controller import AccessController
     from swiss_ai_hub.api.routes.access.dto.access_capabilities_dto import AccessCapabilitiesResponse
     from swiss_ai_hub.api.routes.access.dto.access_capabilities_request import AccessCapabilitiesRequest
+    from swiss_ai_hub.api.routes.access.dto.access_matrix_response import AccessMatrixResponse
     from swiss_ai_hub.api.routes.access.dto.access_preset_dto import AccessPresetDTO
     from swiss_ai_hub.api.routes.agent.agent_controller import AgentController
     from swiss_ai_hub.api.routes.auth_provider.auth_provider_controller import AuthProviderController
@@ -33,6 +34,7 @@ __all__ = [
     "AccessCapabilitiesRequest",
     "AccessCapabilitiesResponse",
     "AccessController",
+    "AccessMatrixResponse",
     "AccessPresetDTO",
     "AgentController",
     "ApiHealthController",
@@ -59,6 +61,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "AccessCapabilitiesRequest": "swiss_ai_hub.api.routes.access.dto.access_capabilities_request",
     "AccessCapabilitiesResponse": "swiss_ai_hub.api.routes.access.dto.access_capabilities_dto",
     "AccessController": "swiss_ai_hub.api.routes.access.access_controller",
+    "AccessMatrixResponse": "swiss_ai_hub.api.routes.access.dto.access_matrix_response",
     "AccessPresetDTO": "swiss_ai_hub.api.routes.access.dto.access_preset_dto",
     "AgentController": "swiss_ai_hub.api.routes.agent.agent_controller",
     "ApiHealthController": "swiss_ai_hub.api.routes.health.api_health_controller",
