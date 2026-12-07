@@ -133,6 +133,13 @@ wiederherstellen möchte. Dies ist eine bewusste Sicherheitsmassnahme — ein au
 Wiederherstellung könnte das System in einem inkonsistenten Zustand hinterlassen.
 :::
 
+::: tip Releases mit Datenmigration erstellen ein eigenes Backup
+Bevor ein solches Release migriert, sichert es selbst die Dokumentdatenbank (FerretDB). Diese Backups vor der Migration
+werden getrennt von den täglichen Backups aufbewahrt, erscheinen nicht in `full_restore_job` und werden separat
+wiederhergestellt. Um eine Datenmigration rückgängig zu machen, ist keine vollständige Wiederherstellung nötig, siehe
+[Releases mit Datenmigration](../6_updates_and_maintenance/#releases-mit-datenmigration).
+:::
+
 ::: warning Ein Backup von vor einem Langfuse-Upgrade ist kein Rollback-Ziel
 Die Wiederherstellung prüft nur, ob die erwarteten Artefakte **vorhanden** sind. Sie enthält keine
 Schema-Versionsmarkierung und stellt ein unter einer älteren Langfuse-Version erstelltes Backup daher problemlos in

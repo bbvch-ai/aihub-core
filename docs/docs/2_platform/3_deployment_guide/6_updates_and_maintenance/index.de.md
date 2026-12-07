@@ -105,6 +105,9 @@ docker compose pull
 docker compose up -d
 ```
 
+Ein Release mit Datenmigration sichert die Dokumentdatenbank, bevor es migriert, siehe
+[Releases mit Datenmigration](#releases-mit-datenmigration).
+
 Abwärtskompatible Updates (Patch- und Minor-Versionen) erfordern lediglich das Pulling neuer Images und einen Neustart.
 Die `docker-compose.yml` des Release-Bundles referenziert bereits die korrekten versionsgebundenen Image-Tags.
 Kundenseitiger Code läuft unverändert weiter.
@@ -338,6 +341,85 @@ unabhängig voneinander zurück — ohne Konsistenzprüfung zwischen beiden und 
 Erstellen Sie vor einem Release-Update, das Langfuse anhebt, ein Backup, das Sie als einmalig betrachten, und planen Sie
 die Wiederherstellung vorwärts statt als Rollback.
 :::
+
+### Releases mit Datenmigration
+
+Manche Releases ändern die Form gespeicherter Plattformdaten. Ihre Datenmigrationen laufen im einmaligen Dienst
+`migrate`, auf den alle anderen Dienste warten. Eine Migration läuft so einmal pro Update, und eine fehlgeschlagene
+stoppt `docker compose up`, bevor ein Dienst Anfragen bedient. Das Herunterladen des vorherigen Bundles setzt den Code
+zurück, nicht die Daten, deshalb brauchen diese Releases die folgenden Schritte. Sie gelten ab dem ersten Release, das
+den Dienst `migrate` enthält; frühere Releases haben keinen, und es gelten die Schritte unter
+[Versionstags](#versionstags). Die Begründung jeder Regel steht im ADR
+[`2026_09_22_migrate_from_mongoengine_to_beanie`](/arc42/decisions/2026_09_22_migrate_from_mongoengine_to_beanie.md), in
+dessen Nachtrag vom 2026-12-07.
+
+#### Das Backup vor der Migration
+
+Hat ein Update Migrationen anzuwenden, sichert die Plattform zuerst die Dokumentdatenbank (FerretDB) in den
+Backup-Bucket, migriert dann und startet danach die Dienste. Währenddessen läuft nichts anderes, deshalb braucht das
+Backup keine Ausfallzeit über das Update hinaus, und ein Update ohne Migrationen erstellt kein Backup. Diese Backups
+werden getrennt von den täglichen Backups aufbewahrt (siehe [Backup und Wiederherstellung](../4_backup_and_recovery/))
+und erscheinen nicht in `full_restore_job`.
+
+Dauert das Sichern der Dokumentdatenbank bei jedem solchen Update für Ihre Installation zu lange, setzen Sie
+`MIGRATION_PRE_BACKUP_ENABLED=false` in `.env` und erstellen vor jedem Update ein eigenes Backup, etwa einen VM-Snapshot
+oder einen Lauf von `backup_job`. `migrate` verweigert dann das Anwenden von Migrationen, bis Sie dieses Backup für den
+Lauf bestätigen:
+
+```bash
+docker compose run --rm -e MIGRATION_BACKUP_CONFIRMED=true migrate
+docker compose up -d
+```
+
+#### Zurückrollen
+
+Rollen Sie in dieser Reihenfolge zurück. Die Rückwärtsmigrationen liegen im **neueren** Release, deshalb laufen sie,
+bevor dessen Dateien ersetzt werden:
+
+```bash
+# 1. With the newer release still in place, undo its migrations back to the version you return to
+PREVIOUS="v1.2.3"
+docker compose run --rm migrate rollback --to-version "${PREVIOUS}"
+
+# 2. Then deploy the previous bundle as under "Version tags"
+curl -L "https://github.com/bbvch-ai/aihub-core/releases/download/${PREVIOUS}/swissaihub-${PREVIOUS}.tar.gz" \
+  | tar -xz -C /tmp/swissaihub-rollback
+cp .env /tmp/swissaihub-rollback/.env
+cp -r /tmp/swissaihub-rollback/* .
+docker compose pull
+docker compose up -d
+```
+
+`rollback` ändert nichts und bricht mit einem Fehler ab, wenn keine Version angegeben ist, wenn die Version kein
+getaggtes Release ist (Nightly-Builds sind keine Rollback-Ziele) oder wenn eine Migration dazwischen nicht rückgängig zu
+machen ist. Der letzte Fall ist ein Release, das Daten entfernt hat, die die ältere Version noch liest: Die Plattform
+liefert eine solche Änderung ein Release nach dem Code aus, der das Feld nicht mehr liest. Ein Rollback um ein Release
+funktioniert deshalb immer, ein weiteres möglicherweise nicht. Stellen Sie in diesem Fall stattdessen das Backup vor der
+Migration wieder her, siehe unten.
+
+Jeder Lauf von `rollback` wird protokolliert: wer ihn ausgeführt hat, aus welchem Release und mit welcher Zielversion.
+
+#### Das Backup vor der Migration wiederherstellen
+
+Stellen Sie es wieder her, wenn `rollback` nicht helfen kann. Starten Sie die Wiederherstellung des Backups vor der
+Migration in der Dagster-Oberfläche des Backups, wählen Sie das zu Beginn des Updates erstellte Backup und stellen Sie
+dann das vorherige Bundle wie in Schritt 2 oben bereit. Starten Sie das neuere Release nach der Wiederherstellung nicht
+erneut: Sein Schritt `migrate` würde dieselben Migrationen noch einmal anwenden. Das Backup entstand, während kein
+Dienst lief, deshalb gehen bei einer Wiederherstellung direkt nach dem Update keine Daten verloren; je länger das neuere
+Release Benutzern gedient hat, desto mehr ihrer Daten verwirft die Wiederherstellung.
+
+#### Wenn `migrate` das Update stoppt
+
+| `migrate` meldet                                                          | Was passiert ist                                                                      | Was zu tun ist                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Die Datenbank steht auf einer Migration, die dieses Release nicht enthält | Ein älteres Release wurde gegen Daten gestartet, die ein neueres Release migriert hat | Stellen Sie das neuere Release wieder bereit, führen Sie dessen `rollback --to-version` aus und stellen Sie dann das ältere bereit. Es gibt keine Übersteuerung: Das ältere Release würde seine Migrationen ein zweites Mal anwenden. |
+| Ein Backup muss bestätigt werden                                          | Migrationen stehen an, und `MIGRATION_PRE_BACKUP_ENABLED=false` ist gesetzt           | Erstellen Sie ein eigenes Backup und führen Sie `migrate` einmal mit `MIGRATION_BACKUP_CONFIRMED=true` aus                                                                                                                            |
+| Das Backup vor der Migration ist fehlgeschlagen                           | Das Update stoppte vor dem Migrieren, die Daten sind unverändert                      | Beheben Sie die Ursache (oft fehlender Platz im Backup-Bucket) und führen Sie das Update erneut aus                                                                                                                                   |
+| Eine Migration ist fehlgeschlagen                                         | Das Update stoppte, bevor ein Dienst startete                                         | Beheben Sie die Ursache und führen Sie das Update erneut aus: Migrationen sind für erneute Läufe geschrieben. Führen Sie **kein** `rollback` aus; es würde stattdessen die vorherige, gesunde Migration rückgängig machen.            |
+
+Eine vollständige Wiederherstellung mit `full_restore_job` setzt alle Dienste auf den Zeitpunkt eines täglichen Backups
+zurück und verwirft alle seither geschriebenen Daten. Um eine Datenmigration rückgängig zu machen, ist sie nicht nötig:
+Das Backup vor der Migration deckt die einzigen Daten ab, die eine Migration ändert.
 
 ______________________________________________________________________
 
