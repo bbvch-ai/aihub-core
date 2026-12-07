@@ -96,8 +96,7 @@
         :group="sub"
         :depth="depth + 1"
         :readonly="readonly"
-        @add="(rules) => emit('add', rules)"
-        @remove="(rules) => emit('remove', rules)"
+        @toggle="(capability, value) => emit('toggle', capability, value)"
       />
     </div>
   </div>
@@ -119,22 +118,16 @@ const props = withDefaults(defineProps<{
   readonly: false,
 })
 
-// Never disabled while the catalog is re-evaluated: a row's own box already shows its pending tick, so a click acts
-// on the right state. Only `locked` can lag — a box a broad rule now covers stays tickable until the next evaluation
-// lands, and ticking it merely writes a rule the broad one already grants.
 const isDisabled = (cap: Capability) => props.readonly || !cap.toggleable || cap.locked
 
 const emit = defineEmits<{
-  add: [rules: string[]]
-  remove: [rules: string[]]
+  toggle: [capability: Capability, value: boolean]
 }>()
 
 // Two lists, two meanings. `companion_rules` is written and cleared with the row — a knowledge database
 // owns its namespaces, and the grammar has no single form covering a node and its subtree, so that row
 // needs both. `revoked_rules` is only ever cleared: an agent class does not own the profiles built from it,
-// so ticking must never write `<class>.>`, while unticking still takes an old ceiling's copy of it. Each
-// direction emits one payload because the parent writes them through a single `v-model`, which cannot
-// absorb two writes in the same tick — the second would read a model value the first had not yet updated.
+// so ticking must never write `<class>.>`, while unticking still takes an old ceiling's copy of it.
 // The badge counts only what ticking grants; what unticking additionally takes is left to the tooltip,
 // which also restates the badge in full because a long rule is truncated there.
 const ruleLabel = (cap: Capability) =>
@@ -149,8 +142,6 @@ const ruleTooltip = (cap: Capability) =>
 
 const onToggle = (cap: Capability, value: boolean) => {
   if (props.readonly || !cap.rule) return
-  const granted = [cap.rule, ...(cap.companion_rules ?? [])]
-  if (value) emit('add', granted)
-  else emit('remove', [...granted, ...(cap.revoked_rules ?? [])])
+  emit('toggle', cap, value)
 }
 </script>

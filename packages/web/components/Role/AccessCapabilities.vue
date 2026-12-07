@@ -21,8 +21,7 @@
         :group="group"
         :depth="0"
         :readonly="readonly"
-        @add="(rules) => emit('add', rules)"
-        @remove="(rules) => emit('remove', rules)"
+        @toggle="onToggle"
       />
     </div>
     <p
@@ -39,6 +38,8 @@ import { useI18n } from 'vue-i18n'
 
 import AccessCapabilityGroup from './AccessCapabilityGroup.vue'
 
+import type { Capability } from '@core/sdk/client'
+
 import { useAccessCapabilities } from '@/composables/access/useAccessCapabilities'
 
 const { t } = useI18n()
@@ -54,14 +55,17 @@ const props = withDefaults(defineProps<{
   readonly: false,
 })
 
+// One payload per tick, the whole next rule set: collapsing or splitting a wildcard both adds and removes rules, and
+// the parent writes them through a single `v-model`, which cannot absorb two writes in the same tick.
 const emit = defineEmits<{
-  add: [rules: string[]]
-  remove: [rules: string[]]
+  change: [rules: string[]]
 }>()
 
-const { capabilities, capabilitiesAreLoading } = useAccessCapabilities(
+const { capabilities, capabilitiesAreLoading, toggled } = useAccessCapabilities(
   () => props.rules,
   () => props.restrictToTenant,
   () => props.isSysAdmin,
 )
+
+const onToggle = (capability: Capability, value: boolean) => emit('change', toggled(capability, value))
 </script>

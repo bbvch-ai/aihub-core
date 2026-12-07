@@ -1,61 +1,20 @@
-import {
-  type AccessCapabilitiesResponse,
-  type Capability,
-  type CapabilityGroup,
-  getAccessCapabilities,
-} from '@core/sdk/client'
+import { type AccessCapabilitiesResponse, type Capability, getAccessCapabilities } from '@core/sdk/client'
 
 import type { MaybeRefOrGetter } from 'vue'
 
-// A burst of wildcard edits (several knowledge databases ticked in a row) is evaluated once, after the admin pauses.
-const RE_EVALUATION_DEBOUNCE_MS = 500
+import { AccessCapabilityDraft } from '@core/utils/accessCapabilityDraft'
 
 interface EvaluatedCapabilities {
   rules: string[]
   response: AccessCapabilitiesResponse
 }
 
-const ownedRules = (capability: Capability): string[] =>
-  capability.rule ? [capability.rule, ...(capability.companion_rules ?? [])] : []
-
-const collectOwnedRules = (group: CapabilityGroup, into: Set<string>): Set<string> => {
-  group.capabilities?.forEach(capability => ownedRules(capability).forEach(rule => into.add(rule)))
-  group.groups?.forEach(subgroup => collectOwnedRules(subgroup, into))
-  return into
-}
-
-const changedRules = (before: string[], after: string[]): string[] => {
-  const beforeSet = new Set(before)
-  const afterSet = new Set(after)
-  return [...before.filter(rule => !afterSet.has(rule)), ...after.filter(rule => !beforeSet.has(rule))]
-}
-
-// A row's own rules say what its box means, so a row whose rules were written or cleared since the last evaluation
-// can show its new state at once. What that change does to *other* rows — a broad rule locking the rows it covers —
-// is only known to the server, and shows when the next evaluation lands.
-const withPendingToggle = (capability: Capability, evaluated: Set<string>, current: Set<string>): Capability => {
-  const owned = ownedRules(capability)
-  if (owned.every(rule => evaluated.has(rule) === current.has(rule))) return capability
-  return { ...capability, granted: owned.every(rule => current.has(rule)), locked: false }
-}
-
-const withPendingToggles = (
-  group: CapabilityGroup,
-  evaluated: Set<string>,
-  current: Set<string>,
-): CapabilityGroup => ({
-  ...group,
-  capabilities: group.capabilities?.map(capability => withPendingToggle(capability, evaluated, current)),
-  groups: group.groups?.map(subgroup => withPendingToggles(subgroup, evaluated, current)),
-})
-
 /**
  * Evaluates the capability catalog (services / agents / processes) against a draft rule set.
  *
- * An evaluation enumerates every agent, process, knowledge database and model, which takes seconds, so it runs only
- * when the boxes alone cannot show the result: a wildcard rule written or cleared (it locks or frees the rows it
- * covers), or a rule no row owns (typed by hand, or a whole rule set loaded). Ticking a plain row is drawn on top of
- * the last catalog without asking the server; the read-only `?>` summaries catch up on the next evaluation or save.
+ * An evaluation enumerates every agent, process, knowledge database and model and takes seconds, so the API is asked
+ * only when the editor opens and again after saving (the save mutations invalidate this query). Every edit in between
+ * is previewed in the browser by `AccessCapabilityDraft`, and `toggled` turns a tick into the next draft.
  */
 export function useAccessCapabilities(
   rules: MaybeRefOrGetter<string[]>,
@@ -70,25 +29,22 @@ export function useAccessCapabilities(
   const targetTenantId = computed(() => tenantId.value ?? 'active')
 
   const currentRules = computed<string[]>(() => toValue(rules))
-  const currentRulesKey = computed(() => JSON.stringify(currentRules.value))
-  // The rules the catalog was last asked for. It only moves when a change needs the server, which is what keeps
-  // plain ticks off the network.
-  const requestedRules = ref<string[]>([...currentRules.value])
+  // Fixed when the editor opens, so edits never change the key and never trigger a request. It still tells two
+  // editors apart: a cached catalog of one role is never shown for another.
+  const openedWithRules = JSON.stringify(currentRules.value)
 
   const {
     data: evaluated,
-    isLoading,
-    error,
-    refetch,
+    isLoading: capabilitiesAreLoading,
   } = useQuery<EvaluatedCapabilities>({
     key: () => [
       'tenant', targetTenantId.value, 'access-capabilities',
-      toValue(restrictToTenant), toValue(isSysAdmin), JSON.stringify(requestedRules.value),
+      toValue(restrictToTenant), toValue(isSysAdmin), openedWithRules,
     ],
     staleTime: 0,
     query: async () => {
-      // The current rules rather than the requested ones: a refetch after saving must evaluate what was saved,
-      // ticks included. Kept with the result, since the pending ticks drawn on top are measured against them.
+      // The current rules rather than those the editor opened with: the refetch after saving must evaluate what was
+      // saved. Kept with the result, since the preview re-evaluates only the rows edited since.
       const evaluatedRules = [...currentRules.value]
       const response = await getAccessCapabilities({
         composable: '$fetch',
@@ -104,39 +60,18 @@ export function useAccessCapabilities(
     placeholderData: previousData => previousData,
   })
 
-  const rowOwnedRules = computed(() => {
-    const owned = new Set<string>()
-    evaluated.value?.response.groups.forEach(group => collectOwnedRules(group, owned))
-    return owned
-  })
+  const draft = computed(() => evaluated.value
+    ? new AccessCapabilityDraft(evaluated.value.response, evaluated.value.rules, currentRules.value)
+    : undefined)
 
-  const needsEvaluation = computed(() => {
-    if (!evaluated.value) return false
-    return changedRules(evaluated.value.rules, currentRules.value)
-      .some(rule => rule.includes('>') || rule.includes('*') || !rowOwnedRules.value.has(rule))
-  })
+  const capabilities = computed<AccessCapabilitiesResponse | undefined>(() => draft.value?.view())
 
-  // Also watches the evaluation itself: rules loaded or edited while a catalog was on its way only show as
-  // unowned once it lands. Rules that are already the requested ones but were evaluated as something else (a
-  // refetch saw newer rules) have no new key to move to, so they are fetched again under the same one.
-  watchDebounced([currentRulesKey, needsEvaluation, isLoading], () => {
-    // A failed evaluation is not retried here, or it would be retried forever: the next edit asks again.
-    if (!needsEvaluation.value || isLoading.value || error.value) return
-    if (JSON.stringify(requestedRules.value) === currentRulesKey.value) void refetch()
-    else requestedRules.value = [...currentRules.value]
-  }, { debounce: RE_EVALUATION_DEBOUNCE_MS })
-
-  const capabilities = computed<AccessCapabilitiesResponse | undefined>(() => {
-    if (!evaluated.value) return undefined
-    const evaluatedRules = new Set<string>(evaluated.value.rules)
-    const current = new Set<string>(currentRules.value)
-    return { groups: evaluated.value.response.groups.map(group => withPendingToggles(group, evaluatedRules, current)) }
-  })
-
-  const capabilitiesAreLoading = computed(() => isLoading.value || (needsEvaluation.value && !error.value))
+  const toggled = (capability: Capability, value: boolean): string[] =>
+    draft.value?.toggled(capability, value) ?? currentRules.value
 
   return {
     capabilities,
     capabilitiesAreLoading,
+    toggled,
   }
 }

@@ -12,8 +12,8 @@ export const useUpdateTenantMetadata = defineMutation(() => {
       })
       queryCache.invalidateQueries({ key: ['admin-tenants'] })
       queryCache.invalidateQueries({ key: ['my-tenants'] })
-      // The ceiling editor stays open after saving and only re-evaluates its catalog on wildcard edits, so the
-      // read-only summaries would otherwise keep showing the rules as they were before the plain ticks just saved.
+      // The ceiling editor stays open after saving, and its catalog is only previewed in the browser while it is
+      // edited: this is what makes the API evaluate the saved rules again.
       queryCache.invalidateQueries({ predicate: entry => entry.key[2] === 'access-capabilities' })
     },
   })

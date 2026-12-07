@@ -42,7 +42,7 @@ packages/web/
 ├── sdk/client/              # Auto-generated HeyAPI TypeScript client (NEVER edit)
 ├── themes/                  # aihub-theme.ts (PrimeVue Aura preset customization)
 ├── types/                   # Shared TypeScript types (NavItem, DashboardWidget, etc.)
-└── utils/                   # Plain helpers with no Vue/Nuxt context (apiResponseGuard — SDK onResponse hook; ssoSessionCheck — once-per-session SSO probe flag; markdownSanitizeSchema — MDC allowlist)
+└── utils/                   # Plain helpers with no Vue/Nuxt context (apiResponseGuard — SDK onResponse hook; ssoSessionCheck — once-per-session SSO probe flag; markdownSanitizeSchema — MDC allowlist; accessRuleMatcher + accessCapabilityDraft — in-browser preview of capability edits)
 ```
 
 ## Auth and locale
@@ -204,11 +204,11 @@ Custom input components receive props via `context` (not Vue props): read from `
 
 **Number inputs refuse digits past their maximum.** PrimeVue's `InputNumber` applies `max` only on blur, so typed and
 pasted digits used to show values no save accepts and, past 2^53, garbled numbers (aihub-core-private#76).
-`formkit.config.ts` therefore replaces `primeInputNumber` with `BoundedInputNumber`, and `ModelBoundNumber` and the
-role usage limit wrap their input the same way: `useNumberInputCeiling` handlers on the wrapper in the **capture**
-phase, so they run before PrimeVue's own. Any `InputNumber` placed by hand needs the same wrapper. Without a `max`, a
-field is held to the values whose digits, fraction included, fit a double: the FormKit wrapper rounds to
-`maxFractionDigits` (6 by default from the backend) by multiplying, which garbles anything above about 9 billion.
+`formkit.config.ts` therefore replaces `primeInputNumber` with `BoundedInputNumber`, and `ModelBoundNumber` and the role
+usage limit wrap their input the same way: `useNumberInputCeiling` handlers on the wrapper in the **capture** phase, so
+they run before PrimeVue's own. Any `InputNumber` placed by hand needs the same wrapper. Without a `max`, a field is
+held to the values whose digits, fraction included, fit a double: the FormKit wrapper rounds to `maxFractionDigits` (6
+by default from the backend) by multiplying, which garbles anything above about 9 billion.
 
 **Repeater elements** must be extracted separately and rendered via `<FormKitRepeater>` — the standard `repeater` type
 is not supported inside `<FormKitSchema>`. A repeater inside a nullable group is therefore drawn outside it, so
