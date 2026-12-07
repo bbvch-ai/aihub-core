@@ -11,7 +11,14 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Mount
 from swiss_ai_hub.api.i18n.middleware.i18n_middleware import I18nMiddleware
 from swiss_ai_hub.api.runners.lifetime.initialize_db import validate_new_tenant_later_member_roles
-from swiss_ai_hub.core.infrastructure import AIHubSettings, MongoSettings, NatsSettings, RedisSettings, create_s3_client
+from swiss_ai_hub.core.infrastructure import (
+    AIHubSettings,
+    FastApiInstrumentationService,
+    MongoSettings,
+    NatsSettings,
+    RedisSettings,
+    create_s3_client,
+)
 from swiss_ai_hub.core.infrastructure.openwebui.openwebui_provisioner import OpenWebuiProvisioner
 from swiss_ai_hub.core.persistence.access.access_change_hook import AccessChangeHook
 from swiss_ai_hub.core.routes import Controller
@@ -134,6 +141,8 @@ class SysadminApiRunner:
                 await nc.drain()
                 await redis.close()
                 disconnect()
+
+        FastApiInstrumentationService.instrument(api_app)
 
         return Starlette(
             routes=[Mount(self.api_path, app=api_app)],
