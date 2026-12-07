@@ -143,6 +143,8 @@
 <script setup lang="ts">
 import { capitalCase } from 'change-case'
 
+import type { FileContentMismatch } from '@core/types/FileContentMismatch'
+
 interface Props {
   visible: boolean
   database: string
@@ -172,6 +174,7 @@ const emit = defineEmits<{
 
 const { uploadFile } = useFileUpload()
 const { supportedFileTypes } = useSupportedFileTypes()
+const toast = useToast()
 const { tenantId } = useTenant()
 const queryCache = useQueryCache()
 
@@ -197,7 +200,74 @@ const canUpload = computed(() => {
   return selectedFiles.value.length > 0 && !isUploading.value
 })
 
-const addFiles = (files: FileList | File[]) => {
+const showPasswordProtectedToast = (file: File) => {
+  toast.add({
+    severity: 'error',
+    summary: t('knowledge.documents.upload.errors.password_protected.summary'),
+    detail: t('knowledge.documents.upload.errors.password_protected.detail', { name: file.name }),
+    life: 10000,
+  })
+}
+
+// Re-saving does not remove a password, so the usual "save it again" advice would send the user round in circles.
+const showContentMismatchToast = ({ file, extension, expected, actual }: FileContentMismatch) => {
+  if (actual === 'encrypted_office') {
+    showPasswordProtectedToast(file)
+    return
+  }
+  const expectedKind = t(`knowledge.documents.upload.file_kinds.${expected}`)
+  const detail = actual
+    ? t('knowledge.documents.upload.errors.content_mismatch.detail', {
+        name: file.name,
+        extension,
+        actual: t(`knowledge.documents.upload.file_kinds.${actual}`),
+        expected: expectedKind,
+      })
+    : t('knowledge.documents.upload.errors.content_mismatch.detail_unknown', {
+        name: file.name,
+        extension,
+        expected: expectedKind,
+      })
+
+  toast.add({
+    severity: 'error',
+    summary: t('knowledge.documents.upload.errors.content_mismatch.summary'),
+    detail,
+    life: 10000,
+  })
+}
+
+const showUnreadableFileToast = (file: File) => {
+  toast.add({
+    severity: 'error',
+    summary: t('knowledge.documents.upload.errors.unreadable.summary'),
+    detail: t('knowledge.documents.upload.errors.unreadable.detail', { name: file.name }),
+    life: 10000,
+  })
+}
+
+// Settled rather than all: one file the browser cannot read (an online-only cloud placeholder, a file deleted or
+// locked after it was picked) must not discard the rest of the selection.
+const keepFilesWithMatchingContent = async (files: File[]): Promise<File[]> => {
+  const checks = await Promise.allSettled(files.map(file => findFileContentMismatch(file)))
+  return files.filter((file, index) => {
+    const check = checks[index]
+    if (check.status === 'rejected') {
+      showUnreadableFileToast(file)
+      return false
+    }
+    if (check.value) {
+      showContentMismatchToast(check.value)
+      return false
+    }
+    return true
+  })
+}
+
+const isAlreadySelected = (file: File): boolean =>
+  selectedFiles.value.some(existing => existing.name === file.name && existing.size === file.size)
+
+const addFiles = async (files: FileList | File[]) => {
   errorMessage.value = ''
   hasError.value = false
 
@@ -208,7 +278,7 @@ const addFiles = (files: FileList | File[]) => {
   for (const file of Array.from(files)) {
     const fileExtension = `.${file.name.split('.').pop()?.toLowerCase()}`
 
-    const isDuplicate = selectedFiles.value.some(existing => existing.name === file.name && existing.size === file.size)
+    const isDuplicate = isAlreadySelected(file)
     const isSupported = supportedTypes.includes(fileExtension)
 
     if (!isDuplicate && isSupported) {
@@ -219,8 +289,10 @@ const addFiles = (files: FileList | File[]) => {
     }
   }
 
-  if (validFiles.length > 0) {
-    selectedFiles.value.push(...validFiles)
+  // Checked again after the content check: a second drop or selection of the same file may have finished first.
+  const readableFiles = (await keepFilesWithMatchingContent(validFiles)).filter(file => !isAlreadySelected(file))
+  if (readableFiles.length > 0) {
+    selectedFiles.value.push(...readableFiles)
   }
 
   if (invalidFiles.length > 0) {
@@ -238,11 +310,14 @@ const removeFile = (index: number) => {
   hasError.value = false
 }
 
-const handleFileSelect = (event: Event) => {
+const handleFileSelect = async (event: Event) => {
   const target = event.target as HTMLInputElement
-  if (target.files) {
-    addFiles(target.files)
-  }
+  if (!target.files) return
+  // Clearing the input is what lets the browser fire change again when the user re-picks a file they just fixed.
+  // The FileList is live and empties with it, so it is copied first.
+  const files = Array.from(target.files)
+  target.value = ''
+  await addFiles(files)
 }
 
 const handleDragOver = (event: DragEvent) => {
@@ -255,12 +330,12 @@ const handleDragLeave = (event: DragEvent) => {
   isDragOver.value = false
 }
 
-const handleDrop = (event: DragEvent) => {
+const handleDrop = async (event: DragEvent) => {
   event.preventDefault()
   isDragOver.value = false
 
   if (event.dataTransfer?.files) {
-    addFiles(event.dataTransfer.files)
+    await addFiles(event.dataTransfer.files)
   }
 }
 
