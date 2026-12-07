@@ -49,6 +49,7 @@ from playground.minimal_workflow.agent_tools_workflow.tests.test_agent_tools_wor
 )
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities import AgentToolChoice, AgentToolsConfig, ToolApprovalPolicy
+from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import OfferedAgents
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.dispatchers.agent_dispatcher import AgentDispatcher
 from swiss_ai_hub.agent.runners.agent_test_runner import AgentTestRunner
@@ -59,7 +60,7 @@ class ChainedAssistant(AgentAskingAssistant):
 
 
 B = AgentRef(agent_class="ChainedAssistant", agent_id="assistant_b")
-B_TOOL = "ask_agent__assistant_b"
+B_TOOL = OfferedAgents._tool_name("ask_agent", CallableAgent.model_construct(**B.model_dump()))
 BLUEPRINTS: dict[str, type[Agent]] = {"ChainedAssistant": ChainedAssistant, "NumberDoublingAgent": NumberDoublingAgent}
 
 

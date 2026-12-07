@@ -211,7 +211,9 @@ field is held to the values whose digits, fraction included, fit a double: the F
 `maxFractionDigits` (6 by default from the backend) by multiplying, which garbles anything above about 9 billion.
 
 **Repeater elements** must be extracted separately and rendered via `<FormKitRepeater>` — the standard `repeater` type
-is not supported inside `<FormKitSchema>`.
+is not supported inside `<FormKitSchema>`. A repeater inside a nullable group is therefore drawn outside it, so
+`RepeaterConfig.enabledBy` lists the "Enable X" toggles of the groups around it and `isRepeaterEnabled` hides it (and
+its wizard step) while any of them is off.
 
 ## Real-Time Events (WebSocket)
 

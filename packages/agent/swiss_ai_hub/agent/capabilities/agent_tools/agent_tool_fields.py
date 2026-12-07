@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import Field
 from swiss_ai_hub.core.form.form import Form
@@ -16,3 +16,8 @@ class AgentToolFields(Form):
             title="Ask Other Agents",
         ),
     ] = None
+
+    @classmethod
+    def agent_tools_form_elements(cls) -> dict[str, Any]:
+        """The form elements for this class's own fields, for a subclass's `as_form()` to spread."""
+        return {"agent_tools": AgentToolsConfig.as_form()}

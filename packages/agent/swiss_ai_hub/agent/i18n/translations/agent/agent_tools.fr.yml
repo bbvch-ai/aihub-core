@@ -3,15 +3,15 @@ tool:
   label: Demander à un agent
   approval_summary: 'Demander à {agent} : {message}'
   approval_summary_structured: Lancer {agent} avec {event}
-  message: "La demande à l'agent, complète et autonome : l'agent ne voit pas cette\
-    \ conversation, donnez donc tous les détails dont il a besoin."
+  message: 'La demande à l''agent, complète et autonome : l''agent ne voit pas cette conversation,
+    donnez donc tous les détails dont il a besoin.'
   description: Demander à l'agent %{agent}. %{purpose}
   structured: 'Le lance avec ses propres entrées, remplies exactement comme les paramètres
     les décrivent : %{purpose}'
 result:
   not_offered: Cet agent n'est pas disponible dans cette conversation.
-  invalid_arguments: "L'agent n'a pas été lancé, les arguments ne correspondent pas\
-    \ à ses entrées : %{problems}. Corrigez-les et appelez-le à nouveau."
+  invalid_arguments: 'L''agent n''a pas été lancé, les arguments ne correspondent pas à ses
+    entrées : %{problems}. Corrigez-les et appelez-le à nouveau.'
   no_answer: L'agent n'a pas répondu en %{seconds} s. Répondez sans lui et dites-le.
   failed: L'agent a échoué sans répondre. Répondez sans lui et dites-le.
   empty: L'agent a terminé sans répondre. Répondez sans lui et dites-le.
@@ -22,3 +22,27 @@ steps:
   answer_tool_call:
     name: Rendre la réponse de l'agent
     description: Rend la réponse de l'agent à la boucle d'outils du modèle
+config:
+  agent:
+    label: Agent
+    help: Un profil d'agent que le modèle peut interroger. L'assistant lui-même n'est jamais
+      proposé.
+  approval:
+    label: Approbation
+    help: Vaut aussi pour le démarrage de cet agent avec ses propres entrées. Une règle d'approbation
+      plus stricte de la boucle d'outils sur « Demander à un agent » s'applique à la place.
+  only_listed:
+    label: Seulement les agents listés
+    help: Ne propose que les agents listés ici. Sinon, le modèle peut interroger tout agent
+      auquel l'utilisateur a accès.
+  default_approval:
+    label: Approbation pour les autres agents
+    help: Quand un appel à un agent non listé ici nécessite l'approbation de l'utilisateur.
+      Démarrer un tel agent avec ses propres entrées demande toujours, et une règle d'approbation
+      plus stricte de la boucle d'outils sur « Demander à un agent » s'applique à la place.
+  timeout_seconds:
+    label: Attendre une réponse (secondes)
+    help: Combien de temps le modèle attend un agent. Ensuite, il apprend que l'agent n'a
+      pas répondu et continue sans lui.
+  agents_help: Agents avec leur propre approbation. Avec « Seulement les agents listés »,
+    les seuls proposés.
