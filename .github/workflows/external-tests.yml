@@ -85,6 +85,8 @@ jobs:
           swiss_llm_cloud_whisper_api_key: ${{ secrets.SWISS_LLM_CLOUD_WHISPER_API_KEY }}
           swiss_llm_cloud_ocr_api_base_url: ${{ secrets.SWISS_LLM_CLOUD_OCR_API_BASE_URL }}
           swiss_llm_cloud_ocr_api_key: ${{ secrets.SWISS_LLM_CLOUD_OCR_API_KEY }}
+          stoney_cloud_api_base_url: ${{ secrets.STONEY_CLOUD_API_BASE_URL }}
+          stoney_cloud_api_key: ${{ secrets.STONEY_CLOUD_API_KEY }}
           regenerate_compose: 'true'
   report-nightly-failure:
     name: Report Nightly Failure
