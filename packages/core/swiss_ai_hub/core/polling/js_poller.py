@@ -55,6 +55,7 @@ class JSPoller:
             "ones (e.g. one-shot replay consumers) so the server reclaims them even if the client "
             "is killed (SIGKILL/OOM) before it can run its own cleanup.",
         ] = None,
+        opt_start_seq: Annotated[int | None, "First stream sequence delivered, with BY_START_SEQUENCE"] = None,
     ):
         """Ensure the durable consumer exists with the specified configuration."""
         try:
@@ -70,6 +71,8 @@ class JSPoller:
                 config_params["filter_subject"] = filter_subject
             if inactive_threshold is not None:
                 config_params["inactive_threshold"] = inactive_threshold
+            if opt_start_seq is not None:
+                config_params["opt_start_seq"] = opt_start_seq
 
             await self.js.add_consumer(self.stream_name, config=ConsumerConfig(**config_params))
 

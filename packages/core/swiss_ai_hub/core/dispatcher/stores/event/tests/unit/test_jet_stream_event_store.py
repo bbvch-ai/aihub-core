@@ -18,6 +18,7 @@ from swiss_ai_hub.core.dispatcher.stores.event.jet_stream_event_store import (
     SUBSCRIPTION_CONSUMER_INACTIVE_THRESHOLD_SECONDS,
     JetStreamEventStore,
 )
+from swiss_ai_hub.core.dispatcher.stores.event.tests.unit.fake_sorted_set_redis import FakeSortedSetRedis
 from swiss_ai_hub.core.topic_managers.abstract_stream_topic_manager import AbstractStreamTopicManager
 
 
@@ -37,7 +38,8 @@ def mock_nc() -> MagicMock:
 @pytest.fixture
 def mock_js() -> MagicMock:
     js = MagicMock()
-    js.stream_info = AsyncMock(return_value=MagicMock())  # stream already exists
+    # The stream already exists and holds messages 1-50.
+    js.stream_info = AsyncMock(return_value=MagicMock(state=MagicMock(first_seq=1, last_seq=50, messages=50)))
     js.subscribe = AsyncMock(return_value=MagicMock(unsubscribe=AsyncMock()))
     js.consumer_info = AsyncMock(side_effect=NotFoundError())  # replay consumer doesn't exist yet
     js.add_consumer = AsyncMock()
@@ -55,7 +57,9 @@ def topic_manager() -> MagicMock:
 
 @pytest.fixture
 def event_store(mock_nc: MagicMock, mock_js: MagicMock, topic_manager: MagicMock) -> JetStreamEventStore:
-    return JetStreamEventStore(nc=mock_nc, js=mock_js, topic_manager=topic_manager, topic=MagicMock())
+    return JetStreamEventStore(
+        nc=mock_nc, js=mock_js, topic_manager=topic_manager, topic=MagicMock(), redis=FakeSortedSetRedis()
+    )
 
 
 class TestReplayConsumerCreation:

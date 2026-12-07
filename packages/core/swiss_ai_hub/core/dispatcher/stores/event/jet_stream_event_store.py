@@ -7,8 +7,11 @@ from cachetools import TTLCache
 from nats.aio.client import Client as NATS
 from nats.js import JetStreamContext
 from nats.js.api import AckPolicy, DeliverPolicy
+from redis.asyncio import Redis
 
 from swiss_ai_hub.core.dispatcher.stores.event.execution_context_event_store import ExecutionContextEventStore
+from swiss_ai_hub.core.dispatcher.stores.event.in_progress_run_registry import InProgressRunRegistry
+from swiss_ai_hub.core.dispatcher.stores.event.replayed_runs import ReplayedRuns
 from swiss_ai_hub.core.events.base_event import BaseEvent
 from swiss_ai_hub.core.polling.js_poller import JSPoller
 from swiss_ai_hub.core.streams.stream_manager import StreamManager
@@ -41,6 +44,12 @@ REPLAY_CONSUMER_INACTIVE_THRESHOLD_SECONDS = 5 * 60
 # the consumer explicitly.
 SUBSCRIPTION_CONSUMER_INACTIVE_THRESHOLD_SECONDS = 30 * 60
 
+# The replay always covers the last messages of the stream as well, whatever the registry says. A start event
+# published shortly before this process subscribed may not have been recorded yet by the process handling it,
+# and one published while no process of the class was running is recorded only once it is handled. Both sit at
+# the end of the stream. Ten thousand messages are a few tens of MiB for NATS to load, against the whole stream.
+REPLAY_TAIL_MESSAGES = 10_000
+
 
 class JetStreamEventStore:
     """
@@ -56,12 +65,14 @@ class JetStreamEventStore:
     JetStreamEventStore solves these challenges by:
     - Using NATS JetStream's persistent storage for durability
     - Maintaining an in-memory cache for fast lookups
-    - Automatically replaying ALL historical messages when starting up
+    - Replaying the history of every run still in progress when starting up
     - Ensuring consistent event ordering based on timestamps
     - Providing synchronization primitives for waiting on events
 
     ### Key Features
-    1. **Full History Replay**: Automatically replays all historical events when starting up.
+    1. **In-Progress Replay**: Replays from the start event of the oldest run still in progress, as recorded in
+       the shared `InProgressRunRegistry`, and keeps only runs that have not ended. Replaying the whole stream
+       made NATS load all of it into memory on every restart (issue #2500).
     2. **In-Memory Caching**: Stores events in memory for fast access while maintaining JetStream
        as the authoritative source.
     3. **Event Synchronization**: Provides mechanisms to wait for specific events to arrive.
@@ -69,7 +80,7 @@ class JetStreamEventStore:
     5. **Automatic Cleanup**: Uses TTLCache to automatically expire old execution contexts after configurable periods.
 
     ### Lifecycle
-    - **Initialization**: On startup, subscribes to JetStream and replays all historical events.
+    - **Initialization**: On startup, subscribes to new events and replays the runs still in progress.
     - **Operation**: Maintains events in memory, categorized by execution context and event type.
     - **Cleanup**: Automatically expires old execution contexts from memory after the configured TTL.
 
@@ -85,6 +96,7 @@ class JetStreamEventStore:
         js: Annotated[JetStreamContext, "JetStream context for persistent storage"],
         topic_manager: Annotated[AbstractStreamTopicManager, "Topic manager with stream capabilities"],
         topic: Annotated[type[Topic], "Topic under which these events were published"],
+        redis: Annotated[Redis, "Redis shared by every process of the class, holding the runs in progress"],
         # 30 days default TTL
         ttl_seconds: Annotated[int, "Time-to-live for cached execution context data in seconds"] = 60 * 60 * 24 * 30,
     ):
@@ -112,6 +124,9 @@ class JetStreamEventStore:
         self.stream_name, self.stream_subject = self.topic_manager.get_stream()
         self.control_subject = self.topic_manager.get_subject_for_all_control_events()
 
+        self.in_progress_runs = InProgressRunRegistry(redis, self.stream_name)
+        self._started_during_initialization: set[str] = set()
+
         uuid_hex = uuid.uuid4().hex
         self.subscription_durable_name = f"event-store-{uuid_hex}"
         self.replay_durable_name = f"event-store-replay-{uuid_hex}"
@@ -120,8 +135,11 @@ class JetStreamEventStore:
         """
         Initialize the event store by:
         1. Ensuring the required stream exists
-        2. Replaying historical events from JetStream
-        3. Setting up a subscription for new events
+        2. Subscribing to new events
+        3. Replaying the history of the runs still in progress
+
+        The subscription comes first and delivers only events published from then on, so the replay and the
+        subscription overlap rather than leave a gap; the overlap is dropped by event id.
         """
         async with self.init_lock:
             if self.is_initialized:
@@ -131,67 +149,118 @@ class JetStreamEventStore:
             logger.debug(f"Starting JetStream Event Store with stream subject {self.stream_subject}")
             logger.debug(f"Starting JetStream Event Store with control subject {self.control_subject}")
 
-            # Step 1: Ensure the stream exists
             stream_manager = StreamManager(self.js, self.stream_name, self.stream_subject)
             await stream_manager.ensure_stream_exists()
             logger.debug(f"Ensured stream {self.stream_name} exists")
 
-            # Step 2: Subscribe to new events
             self.subscription = await self.js.subscribe(
                 subject=self.control_subject,
                 durable=self.subscription_durable_name,
                 stream=self.stream_name,
                 cb=self._handle_new_event,
+                deliver_policy=DeliverPolicy.NEW,
                 inactive_threshold=SUBSCRIPTION_CONSUMER_INACTIVE_THRESHOLD_SECONDS,
             )
-
             logger.debug(f"Subscribed to {self.control_subject} for new events")
 
-            # Step 3: Replay historical events
             try:
-                poller = JSPoller(
-                    js=self.js,
-                    stream_name=self.stream_name,
-                    stream_subject=self.control_subject,
-                    consumer_name=self.replay_durable_name,
-                )
-
-                await poller.ensure_consumer_exists(
-                    deliver_policy=DeliverPolicy.ALL,
-                    ack_policy=AckPolicy.NONE,
-                    filter_subject=self.control_subject,
-                    inactive_threshold=REPLAY_CONSUMER_INACTIVE_THRESHOLD_SECONDS,
-                )
-
-                try:
-                    msg_count = 0
-                    async for polled_msg in poller.replay(batch_size=100, timeout=1.0):
-                        try:
-                            topic = self.topic.from_subject(polled_msg.subject)
-                            event = polled_msg.event
-                            event._jetstream_sequence = polled_msg.sequence
-                            self._add_event_to_store(topic.execution_context_id, event)
-                            msg_count += 1
-                        except Exception as e:
-                            logger.exception(f"Error processing replayed message: {e}")
-
-                    logger.info(f"Replayed {msg_count} historical events")
-                finally:
-                    # Best-effort prompt cleanup for the normal (non-killed) path. This is a
-                    # backstop, not the primary fix: it cannot run if the process is SIGKILLed, which
-                    # is why the consumer is also created with `inactive_threshold` above so the
-                    # JetStream server reaps it independently of the client's fate.
-                    try:
-                        await self.js.delete_consumer(self.stream_name, self.replay_durable_name)
-                    except Exception as e:
-                        logger.warning(f"Error deleting temporary consumer: {e}")
-
-                self.is_initialized = True
-                logger.info("Event store initialization complete")
-
+                await self._replay_in_progress_runs()
             except Exception as e:
                 logger.exception(f"Error initializing event store: {e}")
                 raise
+
+            self._started_during_initialization.clear()
+            self.is_initialized = True
+            logger.info("Event store initialization complete")
+
+    async def _replay_in_progress_runs(self) -> None:
+        recorded = await self.in_progress_runs.in_progress()
+        state = (await self.js.stream_info(self.stream_name)).state
+        recorded = await self._forget_expired_runs(recorded, state.first_seq)
+
+        if state.last_seq == 0 or state.messages == 0:
+            logger.info(f"Stream {self.stream_name} is empty, nothing to replay")
+            return
+
+        start_sequence = max(state.first_seq, min([*recorded.values(), state.last_seq - REPLAY_TAIL_MESSAGES + 1]))
+        logger.info(
+            f"Replaying {self.stream_name} from sequence {start_sequence} of {state.first_seq}-{state.last_seq} "
+            f"for {len(recorded)} runs in progress"
+        )
+
+        replayed = await self._replay_from(start_sequence)
+        await self._keep_only_runs_in_progress(replayed, recorded)
+
+    async def _forget_expired_runs(
+        self,
+        recorded: Annotated[dict[str, int], "Runs in progress by the sequence of their start event"],
+        first_sequence: Annotated[int, "First sequence the stream still holds"],
+    ) -> dict[str, int]:
+        """The stream's `max_age` has deleted the start event of such a run, so it can no longer complete."""
+        expired = [run for run, sequence in recorded.items() if sequence < first_sequence]
+        if expired:
+            logger.warning(f"Forgetting {len(expired)} runs whose start event has expired from {self.stream_name}")
+            await self.in_progress_runs.forget(*expired)
+        return {run: sequence for run, sequence in recorded.items() if sequence >= first_sequence}
+
+    async def _replay_from(self, start_sequence: Annotated[int, "First stream sequence to replay"]) -> ReplayedRuns:
+        poller = JSPoller(
+            js=self.js,
+            stream_name=self.stream_name,
+            stream_subject=self.control_subject,
+            consumer_name=self.replay_durable_name,
+        )
+        await poller.ensure_consumer_exists(
+            deliver_policy=DeliverPolicy.BY_START_SEQUENCE,
+            opt_start_seq=start_sequence,
+            ack_policy=AckPolicy.NONE,
+            filter_subject=self.control_subject,
+            inactive_threshold=REPLAY_CONSUMER_INACTIVE_THRESHOLD_SECONDS,
+        )
+
+        replayed = ReplayedRuns()
+        msg_count = 0
+        try:
+            async for polled_msg in poller.replay(batch_size=100, timeout=1.0):
+                try:
+                    topic = self.topic.from_subject(polled_msg.subject)
+                    event = polled_msg.event
+                    event._jetstream_sequence = polled_msg.sequence
+                    self._add_event_to_store(topic.execution_context_id, event)
+                    replayed.observe(topic.execution_context_id, event)
+                    msg_count += 1
+                except Exception as e:
+                    logger.exception(f"Error processing replayed message: {e}")
+            logger.info(f"Replayed {msg_count} historical events")
+        finally:
+            # Best-effort prompt cleanup for the normal (non-killed) path. This is a
+            # backstop, not the primary fix: it cannot run if the process is SIGKILLed, which
+            # is why the consumer is also created with `inactive_threshold` above so the
+            # JetStream server reaps it independently of the client's fate.
+            try:
+                await self.js.delete_consumer(self.stream_name, self.replay_durable_name)
+            except Exception as e:
+                logger.warning(f"Error deleting temporary consumer: {e}")
+        return replayed
+
+    async def _keep_only_runs_in_progress(
+        self,
+        replayed: Annotated[ReplayedRuns, "What the replay learned about each run"],
+        recorded: Annotated[dict[str, int], "Runs the registry held before the replay"],
+    ) -> None:
+        """
+        Drops the replayed history of runs that are over, so finished runs are not held in memory for the cache's
+        TTL, and heals the registry: runs that ended without being forgotten are removed, and runs that started
+        unrecorded are added.
+        """
+        in_progress = set(recorded) | self._started_during_initialization
+        finished = replayed.finished(in_progress)
+        for execution_context_id in finished:
+            self.execution_context_stores.pop(execution_context_id, None)
+        await self.in_progress_runs.forget(*(replayed.ended & set(recorded)))
+        for execution_context_id, sequence in replayed.started_unrecorded(set(recorded)).items():
+            await self.in_progress_runs.record(execution_context_id, sequence)
+        logger.info(f"Kept {len(replayed.seen - finished)} of {len(replayed.seen)} replayed runs as in progress")
 
     async def stop(self):
         """
@@ -239,6 +308,10 @@ class JetStreamEventStore:
                 self._background_tasks.add(task)
                 task.add_done_callback(self._background_tasks.discard)
 
+    @staticmethod
+    def _is_run_start(event: Annotated[BaseEvent, "Event to classify"]) -> bool:
+        return event.is_start_event or event.is_process_start_event
+
     async def _notify_condition(self, condition):
         """Helper to notify a condition and clean it up."""
         async with condition:
@@ -257,6 +330,10 @@ class JetStreamEventStore:
             logger.debug(f"Deserialized event: {event.event_name}")
 
             self._add_event_to_store(store_execution_context_id, event)
+            if self._is_run_start(event):
+                if not self.is_initialized:
+                    self._started_during_initialization.add(store_execution_context_id)
+                await self.in_progress_runs.record(store_execution_context_id, event._jetstream_sequence)
 
             # Acknowledge the message
             await msg.ack()
@@ -277,12 +354,17 @@ class JetStreamEventStore:
     ) -> bool:
         """
         Ensures that the event is stored in the event store.
-        If not already stored, waits until it is stored or the timeout expires.
+        If not already stored, waits until the subscription delivers it, so the events published before it have
+        arrived too. If that times out, the event was published before this process subscribed and lies outside
+        its replay, so it is stored as handed in.
 
-        Returns True if the event is stored, False if the timeout expired.
+        Returns True if the subscription delivered the event, False if it had to be stored directly.
         """
         event_name = event.event_name
         event_id = event.event_id
+
+        if self._is_run_start(event):
+            await self.in_progress_runs.record(store_execution_context_id, event._jetstream_sequence)
 
         execution_context_store = self._get_execution_context_store(store_execution_context_id)
         if event_id in execution_context_store.events.get(event_name, {}):
@@ -308,7 +390,8 @@ class JetStreamEventStore:
                     await asyncio.wait_for(condition.wait(), timeout=timeout)
                     return True
                 except TimeoutError:
-                    logger.warning(f"Timeout waiting for event {event_key} to be stored")
+                    logger.warning(f"Timeout waiting for event {event_key} to be stored, storing it directly")
+                    self._add_event_to_store(store_execution_context_id, event)
                     return False
         finally:
             # Clean up
@@ -349,9 +432,10 @@ class JetStreamEventStore:
         self, store_execution_context_id: Annotated[str, "Unique identifier for the jetstream store context"]
     ):
         """
-        Removes all events for a specific execution context.
+        Removes all events for a specific execution context, which has ended, so it is no longer in progress.
         """
         if store_execution_context_id in self.execution_context_stores:
             del self.execution_context_stores[store_execution_context_id]
+        await self.in_progress_runs.forget(store_execution_context_id)
 
         logger.debug(f"Deleted all events for execution context {store_execution_context_id}")

@@ -87,6 +87,7 @@ class BaseDispatcher(abc.ABC):
             self.js,
             self.topic_manager,
             self.topic,
+            self.redis,
         )
         self.step_store = StepStore(redis)
 
@@ -158,7 +159,7 @@ class BaseDispatcher(abc.ABC):
 
     async def start(self):
         """
-        Ensures that the event store holds all past events for this workflow and hence has a commplete state.
+        Ensures that the event store holds every event of the runs still in progress, and hence has a complete state.
         """
         async with self._init_lock:
             if self._initialized:
