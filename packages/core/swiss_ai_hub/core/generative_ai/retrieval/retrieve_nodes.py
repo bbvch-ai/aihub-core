@@ -18,6 +18,22 @@ from swiss_ai_hub.core.generative_ai.retrievers.metadata_filter_pair import Meta
 from swiss_ai_hub.core.persistence.rag.vectors.node_metadata import NAMESPACE, TYPE
 
 
+def _check_arguments(
+    retrieve_k: int,
+    passages_per_document: int | None,
+    query_mode: VectorStoreQueryMode,
+    node_types: list[str],
+) -> None:
+    if retrieve_k <= 0:
+        raise ValueError("retrieve_k must be a positive integer")
+    if passages_per_document is not None and passages_per_document <= 0:
+        raise ValueError("passages_per_document must be a positive integer")
+    if passages_per_document is not None and query_mode != VectorStoreQueryMode.DEFAULT:
+        raise ValueError("passages_per_document groups the dense search only; use the default query mode")
+    if not node_types:
+        raise ValueError("node_types must contain at least one entry")
+
+
 def retrieve_nodes(
     message: str,
     embed_model: BaseEmbedding,
@@ -33,14 +49,7 @@ def retrieve_nodes(
     ] = None,
 ) -> list[NodeWithScore] | None:
     """An empty namespace list is a scope of nothing and returns no nodes; only ``None`` lifts the filter."""
-    if retrieve_k <= 0:
-        raise ValueError("retrieve_k must be a positive integer")
-    if passages_per_document is not None and passages_per_document <= 0:
-        raise ValueError("passages_per_document must be a positive integer")
-    if passages_per_document is not None and query_mode != VectorStoreQueryMode.DEFAULT:
-        raise ValueError("passages_per_document groups the dense search only; use the default query mode")
-    if not node_types:
-        raise ValueError("node_types must contain at least one entry")
+    _check_arguments(retrieve_k, passages_per_document, query_mode, node_types)
     if index_namespaces is not None and not index_namespaces:
         return []
 
