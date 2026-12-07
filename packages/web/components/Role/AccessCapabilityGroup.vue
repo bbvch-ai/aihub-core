@@ -56,7 +56,7 @@
           :disabled="isDisabled(cap)"
           size="small"
           class="mt-0.5"
-          @update:model-value="(value) => onToggle(cap, value)"
+          @update:model-value="onToggle(cap)"
         />
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="flex items-center gap-1.5 text-sm leading-tight">
@@ -96,7 +96,7 @@
         :group="sub"
         :depth="depth + 1"
         :readonly="readonly"
-        @toggle="(capability, value) => emit('toggle', capability, value)"
+        @toggle="(capability) => emit('toggle', capability)"
       />
     </div>
   </div>
@@ -121,7 +121,7 @@ const props = withDefaults(defineProps<{
 const isDisabled = (cap: Capability) => props.readonly || !cap.toggleable || cap.locked
 
 const emit = defineEmits<{
-  toggle: [capability: Capability, value: boolean]
+  toggle: [capability: Capability]
 }>()
 
 // Two lists, two meanings. `companion_rules` is written and cleared with the row — a knowledge database
@@ -140,8 +140,8 @@ const ruleTooltip = (cap: Capability) =>
     cap.revoked_rules?.length ? t('role.capability_also_cleared', { rules: cap.revoked_rules.join(', ') }) : null,
   ].filter(Boolean).join('\n'))
 
-const onToggle = (cap: Capability, value: boolean) => {
+const onToggle = (cap: Capability) => {
   if (props.readonly || !cap.rule) return
-  emit('toggle', cap, value)
+  emit('toggle', cap)
 }
 </script>

@@ -67,5 +67,5 @@ const { capabilities, capabilitiesAreLoading, toggled } = useAccessCapabilities(
   () => props.isSysAdmin,
 )
 
-const onToggle = (capability: Capability, value: boolean) => emit('change', toggled(capability, value))
+const onToggle = (capability: Capability) => emit('change', toggled(capability))
 </script>

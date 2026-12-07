@@ -76,9 +76,12 @@ export class AccessCapabilityDraft {
     return { groups: this.evaluated.groups.map(group => this.groupView(group)) }
   }
 
-  /** The draft after ticking or unticking a row, collapsing or splitting its siblings' wildcard. */
-  toggled(capability: Capability, value: boolean): string[] {
-    return value ? this.ticked(capability) : this.unticked(capability)
+  /**
+   * The draft after flipping a row as `view()` showed it, collapsing or splitting its siblings' wildcard. Only an
+   * enabled box can be clicked, so its new value is always the opposite of what it showed.
+   */
+  toggled(capability: Capability): string[] {
+    return capability.granted ? this.unticked(capability) : this.ticked(capability)
   }
 
   private groupView(group: CapabilityGroup): CapabilityGroup {

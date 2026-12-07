@@ -1,8 +1,7 @@
 import { type AccessCapabilitiesResponse, type Capability, getAccessCapabilities } from '@core/sdk/client'
+import { AccessCapabilityDraft } from '@core/utils/accessCapabilityDraft'
 
 import type { MaybeRefOrGetter } from 'vue'
-
-import { AccessCapabilityDraft } from '@core/utils/accessCapabilityDraft'
 
 interface EvaluatedCapabilities {
   rules: string[]
@@ -66,8 +65,8 @@ export function useAccessCapabilities(
 
   const capabilities = computed<AccessCapabilitiesResponse | undefined>(() => draft.value?.view())
 
-  const toggled = (capability: Capability, value: boolean): string[] =>
-    draft.value?.toggled(capability, value) ?? currentRules.value
+  const toggled = (capability: Capability): string[] =>
+    draft.value?.toggled(capability) ?? currentRules.value
 
   return {
     capabilities,
