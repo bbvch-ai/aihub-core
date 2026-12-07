@@ -29,7 +29,7 @@ def test_the_longer_of_two_overlapping_secrets_is_redacted_whole():
     assert redactor.redact_text("got secret-value-and-more") == f"got {_MASK}"
 
 
-@pytest.mark.parametrize("secret", [r"Corp\Mailbox-2026", "it's \"quoted\"-2026", "Pässwort-2026\t"])
+@pytest.mark.parametrize("secret", [r"Corp\Mailbox-2026", 'it\'s "quoted"-2026', "Pässwort-2026\t"])
 @pytest.mark.parametrize(
     "render",
     [
