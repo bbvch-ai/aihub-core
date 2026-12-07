@@ -13,7 +13,7 @@ from swiss_ai_hub.core.generative_ai import IngestedNode
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
 from swiss_ai_hub.agent.agents.llm_wrapping_agent.llm_wrapping_agent import LLMWrappingAgent
-from swiss_ai_hub.agent.capabilities.knowledge.knowledge import PASSAGES_PER_DOCUMENT, Knowledge
+from swiss_ai_hub.agent.capabilities.knowledge.knowledge import Knowledge
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_config import KnowledgeConfig
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields import KnowledgeFields
 
@@ -158,14 +158,15 @@ async def test_nothing_found_tells_the_model_so():
 
 
 @pytest.mark.asyncio
-async def test_the_search_keeps_each_document_to_a_few_sections():
+async def test_each_document_gives_at_most_as_many_sections_as_the_reranker_keeps():
     with (
         patch(f"{MODULE}.ReferencedKnowledge.retrievers", return_value=["retriever"]) as retrievers,
         patch(f"{MODULE}.retrieve_from_all_sources", new=AsyncMock(return_value=[])),
     ):
         await Knowledge._find([POLICIES], "How many vacation days?", KnowledgeConfig(), LocaleHandler("en"), None)
 
-    retrievers.assert_called_once_with([POLICIES], KnowledgeConfig().retrieve_k, PASSAGES_PER_DOCUMENT)
+    config = KnowledgeConfig()
+    retrievers.assert_called_once_with([POLICIES], config.retrieve_k, config.reranking_model.top_n)
 
 
 @pytest.mark.asyncio

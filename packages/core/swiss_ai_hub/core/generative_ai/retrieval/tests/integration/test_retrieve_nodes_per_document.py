@@ -82,10 +82,10 @@ class TestRetrieveNodesPerDocument:
         assert set(_documents_found(vector_store, retrieve_k=10)) == {"rich_data_file"}
 
     def test_grouped_every_document_gets_its_place(self, vector_store: BasePydanticVectorStore) -> None:
-        found = _documents_found(vector_store, retrieve_k=10, passages_per_document=2)
+        found = _documents_found(vector_store, retrieve_k=10, passages_per_document=5)
 
         assert {document: found.count(document) for document in set(found)} == {
-            "rich_data_file": 2,
+            "rich_data_file": 5,
             "maths_docx": 2,
             "test_1_docx": 1,
         }

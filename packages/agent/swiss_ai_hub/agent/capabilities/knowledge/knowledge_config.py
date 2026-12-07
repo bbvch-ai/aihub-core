@@ -23,8 +23,8 @@ class KnowledgeConfig(Form):
     retrieve_k: Annotated[
         int | InputNumber,
         Field(
-            description="How many documents each searched database returns, up to two sections each, before the "
-            "reranker picks the best."
+            description="How many documents each searched database returns, each with up to as many sections as the "
+            "reranker keeps, before the reranker picks the best."
         ),
         Ge(1),
     ] = 10

@@ -135,7 +135,8 @@ Befehl lässt sich in einem eigenen Feld scrollen.
 | **Sammlungen**                                 | —        | Datenbanken, die das Modell durchsuchen darf, jeweils ganz oder auf einige ihrer Sammlungen eingeschränkt. |
 
 Unter **Wissenssuche** legen **Dokumente pro Datenbank** und das **Reranking-Modell** fest, wie die Suche ihre Funde
-ordnet. Jedes Dokument liefert höchstens zwei Abschnitte, damit ein langes Dokument die anderen nicht verdrängt. Um
+ordnet. Jedes Dokument liefert höchstens so viele Abschnitte, wie das Reranking behält, damit ein langes Dokument die
+anderen nicht verdrängt. Um
 eine Datei beim Namen zu lesen («lies test 1»), **Mit ganzen Dokumenten arbeiten** einschalten: Der Assistent liest das
 Dokument dann selbst.
 

@@ -48,8 +48,8 @@ config:
     Ergebnisse aus Sammlungen, die er lesen darf.
   retrieve_k:
     label: Dokumente pro Datenbank
-    help: Wie viele Dokumente jede durchsuchte Datenbank liefert, mit je höchstens zwei
-      Abschnitten, bevor das Reranking die besten behält.
+    help: Wie viele Dokumente jede durchsuchte Datenbank liefert, mit je höchstens so vielen
+      Abschnitten, wie das Reranking behält, bevor das Reranking die besten behält.
   every_readable_collection:
     label: Jede Sammlung, die der Benutzer lesen darf
     help: Das Modell darf jede Wissenssammlung durchsuchen, die der fragende Benutzer

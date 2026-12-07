@@ -47,8 +47,8 @@ config:
     raccolte che può leggere.
   retrieve_k:
     label: Documenti per database
-    help: Quanti documenti restituisce ogni database consultato, con al massimo due sezioni
-      ciascuno, prima che il riordinamento conservi le migliori.
+    help: Quanti documenti restituisce ogni database consultato, ciascuno con al massimo tante
+      sezioni quante il riordinamento ne conserva, prima che il riordinamento conservi le migliori.
   every_readable_collection:
     label: Ogni raccolta leggibile dall'utente
     help: Il modello può consultare ogni raccolta di conoscenza che l'utente può leggere,

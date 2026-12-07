@@ -259,7 +259,7 @@ embeddings keyed by a hash of the extracted text and re-stamped with the current
 expiring with the bucket). The query used for knowledge retrieval does not consider the files.
 
 **`Knowledge`** (needs `KnowledgeFields`: a reranking model, preset to `reranker/bge`, `retrieve_k` (documents per
-database, `PASSAGES_PER_DOCUMENT` sections each) and the deployment-fixed `tokens_per_section`): `search(references, query, cite_sources)` →
+database, each with up to the reranker's `top_n` sections) and the deployment-fixed `tokens_per_section`): `search(references, query, cite_sources)` →
 `Knowledge.Searched` (`KnowledgeSearchedEvent`), one block with the best sections of the collections the user referenced
 (`UserMessageEvent.knowledge_references`, sent by chat clients for `#` references), empty when none were. Each database
 is searched with the embedding model it was indexed with (core's `ReferencedKnowledge`), grouped by document in Milvus so
