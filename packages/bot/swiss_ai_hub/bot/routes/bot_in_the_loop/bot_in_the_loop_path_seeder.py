@@ -15,7 +15,7 @@ class BotInTheLoopPathSeeder:
     """
 
     @staticmethod
-    def seed(settings: BotInTheLoopSettings, path: str) -> bool:
+    async def seed(settings: BotInTheLoopSettings, path: str) -> bool:
         missing = settings.missing_credentials
         if missing:
             if len(missing) < AZURE_CREDENTIAL_COUNT:
@@ -32,7 +32,7 @@ class BotInTheLoopPathSeeder:
             APP_TENANTID=settings.TENANT_ID,
         )
         slack_token = settings.SLACK_TOKEN.get_secret_value() or None
-        PathEntity.upsert(path=path, credentials=credentials, slack_token=slack_token)
+        await PathEntity.upsert(path=path, credentials=credentials, slack_token=slack_token)
         logger.info(
             "Bot-in-the-loop credentials for %s taken from the deployment (app %s, Slack token %s)",
             path,
