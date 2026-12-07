@@ -31,13 +31,13 @@ def _all_default_roles_stored() -> dict[str, MagicMock]:
 def _stored(roles: dict[str, MagicMock], *, create_default_roles: bool = True) -> Iterator[Mock]:
     """Serves ``roles`` by name as the tenant's stored roles and yields the patched ``create_tenant_role``."""
 
-    def objects(name: str, tenant_id: str) -> Mock:
+    async def get_role(name: str, tenant_id: str) -> MagicMock | None:
         assert tenant_id == TENANT
-        return Mock(first=Mock(return_value=roles.get(name)))
+        return roles.get(name)
 
     with (
         patch(f"{_MODULE}.AIHubSettings", return_value=Mock(CREATE_DEFAULT_ROLES=create_default_roles)),
-        patch.object(RoleEntity, "objects", side_effect=objects),
+        patch.object(RoleEntity, "get_role", side_effect=get_role),
         patch.object(RoleEntity, "create_tenant_role") as create_tenant_role,
     ):
         yield create_tenant_role
@@ -55,7 +55,7 @@ class TestInitializeDefaultRolesForTenant:
             await initialize_default_roles_for_tenant(TENANT)
 
         assert roles["AIHubUser"].access_rules == narrowed
-        roles["AIHubUser"].save.assert_not_called()
+        roles["AIHubUser"].save_changes.assert_not_called()
         create_tenant_role.assert_not_called()
 
     @pytest.mark.asyncio
@@ -69,7 +69,7 @@ class TestInitializeDefaultRolesForTenant:
 
         assert roles["AIHubKnowledgeAdmin"].access_rules == ["aihub.admin.knowledge.>"]
         for role in roles.values():
-            role.save.assert_not_called()
+            role.save_changes.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_a_missing_default_role_is_created_with_its_definition(self):

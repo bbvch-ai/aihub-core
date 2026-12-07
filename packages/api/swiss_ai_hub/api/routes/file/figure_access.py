@@ -71,12 +71,12 @@ class FigureAccess:
             return
 
         thread = await FigureAccess._thread(thread_id)
-        if not ThreadAccess.can_view_entity(thread, user):
+        if not await ThreadAccess.can_view_entity(thread, user):
             raise FigureAccess._not_available()
 
         reference = f"s3://{container}/{file_path}"
         agent = await asyncio.to_thread(FigureAccess._agent_that_showed, thread_id, reference)
-        if agent is None or not FigureAccess._may_use(user, *agent):
+        if agent is None or not await FigureAccess._may_use(user, *agent):
             raise FigureAccess._not_available()
 
         await redis.set(cache_key, "1", ex=FigureAccess.CACHE_SECONDS)
@@ -126,9 +126,9 @@ class FigureAccess:
         return None
 
     @staticmethod
-    def _may_use(user: UserIdentity, agent_class: str, agent_id: str) -> bool:
+    async def _may_use(user: UserIdentity, agent_class: str, agent_id: str) -> bool:
         try:
-            return AccessChecker.from_user(user).has_access_to_agent(agent_class, agent_id)
+            return (await AccessChecker.from_user(user)).has_access_to_agent(agent_class, agent_id)
         except ValueError:
             return False
 

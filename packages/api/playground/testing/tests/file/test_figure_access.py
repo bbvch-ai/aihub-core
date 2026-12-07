@@ -64,7 +64,7 @@ def events() -> MagicMock:
 
 @pytest.fixture
 def agent_access() -> MagicMock:
-    with patch(f"{_MODULE}.AccessChecker.from_user") as from_user:
+    with patch(f"{_MODULE}.AccessChecker.from_user", new=AsyncMock(return_value=MagicMock())) as from_user:
         from_user.return_value.has_access_to_agent.return_value = True
         yield from_user.return_value.has_access_to_agent
 

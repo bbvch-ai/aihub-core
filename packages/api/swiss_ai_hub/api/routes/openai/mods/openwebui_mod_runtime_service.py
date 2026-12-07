@@ -43,7 +43,7 @@ class OpenWebuiModRuntimeService:
 
     @classmethod
     async def _configuration(cls, user: UserIdentity) -> OpenWebuiModConfiguration:
-        tenant = await run_in_threadpool(TenantMetadataEntity.get_metadata_by_tenant_id, cls._tenant_id(user))
+        tenant = await TenantMetadataEntity.get_metadata_by_tenant_id(cls._tenant_id(user))
         if tenant is None:
             raise HTTPException(status_code=404, detail="Tenant not found.")
         try:

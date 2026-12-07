@@ -1,7 +1,7 @@
 from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
@@ -37,19 +37,21 @@ def _stub_entity(
     ``counts`` and ``delete_returns`` are consumed in order across calls so a single
     test can simulate the pre-check / post-check race without hand-wiring state.
     """
-    monkeypatch.setattr(TenantMetadataEntity, "snapshot_tenant_metadata", lambda tenant_id: deepcopy(tenant))
+    monkeypatch.setattr(
+        TenantMetadataEntity, "snapshot_tenant_metadata", AsyncMock(side_effect=lambda tenant_id: deepcopy(tenant))
+    )
 
     count_iter = iter(counts)
-    monkeypatch.setattr(TenantMetadataEntity, "count_tenants", lambda: next(count_iter))
+    monkeypatch.setattr(TenantMetadataEntity, "count_tenants", AsyncMock(side_effect=lambda: next(count_iter)))
 
     delete_iter = iter(delete_returns)
-    delete_mock = MagicMock(side_effect=lambda tenant_id: next(delete_iter))
+    delete_mock = AsyncMock(side_effect=lambda tenant_id: next(delete_iter))
     monkeypatch.setattr(TenantMetadataEntity, "delete_tenant_metadata", delete_mock)
 
-    cascade_mock = MagicMock()
+    cascade_mock = AsyncMock()
     monkeypatch.setattr(TenantMetadataEntity, "cascade_delete_tenant_data", cascade_mock)
 
-    restore_mock = MagicMock(return_value=tenant)
+    restore_mock = AsyncMock(return_value=tenant)
     monkeypatch.setattr(TenantMetadataEntity, "restore_tenant_metadata", restore_mock)
 
     return {"delete": delete_mock, "cascade": cascade_mock, "restore": restore_mock}
@@ -162,7 +164,7 @@ async def test_delete_tenant_snapshots_before_delete_so_restore_survives_entity_
         delete_returns=[True],
     )
 
-    def mutate_access_rules_on_delete(tenant_id: str) -> bool:
+    async def mutate_access_rules_on_delete(tenant_id: str) -> bool:
         tenant["access_rules"].clear()
         tenant["openwebui_mods_json"] = '{"version":4,"mods":[]}'
         tenant["lcdm_tenant_id"] = 6
@@ -195,7 +197,7 @@ async def test_delete_tenant_restores_a_copy_of_the_roles_for_later_members(
         delete_returns=[True],
     )
 
-    def mutate_later_member_roles_on_delete(tenant_id: str) -> bool:
+    async def mutate_later_member_roles_on_delete(tenant_id: str) -> bool:
         tenant["later_member_roles"].clear()
         return True
 

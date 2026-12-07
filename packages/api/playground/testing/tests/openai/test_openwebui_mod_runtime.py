@@ -2,7 +2,9 @@ import hashlib
 import hmac
 import json
 import time
-from collections.abc import Generator
+from collections.abc import AsyncIterator, Generator
+from contextlib import asynccontextmanager
+from functools import partial
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,7 +23,7 @@ from swiss_ai_hub.core.infrastructure.openwebui import (
     OpenWebuiModPackage,
     OpenWebuiModPublication,
 )
-from swiss_ai_hub.core.persistence import RoleEntity, TenantMetadataEntity, UserTenantRoleEntity
+from swiss_ai_hub.core.persistence import BeanieInitializer, RoleEntity, TenantMetadataEntity, UserTenantRoleEntity
 from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModEntity
 
 from swiss_ai_hub.api.routes.openai.openai_controller import OpenaiController
@@ -29,6 +31,8 @@ from swiss_ai_hub.api.routes.openai.openai_controller import OpenaiController
 BASE = "/one/openai/mods"
 SIGNING_SECRET = "test-mod-forwarding-secret-" * 4
 RESOLVE_ACTIVE_TENANT = AuthHandler._resolve_active_tenant
+# Read before the package's autouse tenant mocks replace it, so the runtime reads the stored tenants.
+STORED_METADATA = TenantMetadataEntity.get_metadata_by_tenant_id
 HOST_COMPATIBILITY = json.loads(
     (Path(__file__).resolve().parents[6] / "infra/deployment/docker/open-webui/mods/compatibility.json").read_text()
 )
@@ -45,6 +49,33 @@ def headers(user: str = "reader") -> dict[str, str]:
         "X-OpenWebUI-Signature": hmac.new(SIGNING_SECRET.encode(), message, hashlib.sha256).hexdigest(),
         "X-AIHub-Mod-Compatibility": json.dumps(HOST_COMPATIBILITY),
     }
+
+
+@asynccontextmanager
+async def _beanie_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Tenant metadata is a Beanie document, bound to the client of the loop the app serves on."""
+    beanie_client = BeanieInitializer.create_client()
+    await BeanieInitializer.initialize(beanie_client)
+    yield
+    await beanie_client.close()
+
+
+async def _seed_tenants() -> None:
+    await TenantMetadataEntity.delete_all()
+    for tenant_id in ["one", "two"]:
+        await TenantMetadataEntity.create_tenant_metadata(
+            tenant_id, tenant_id, access_rules=["aihub.user.service.openai"]
+        )
+
+
+def set_mods(client: TestClient, value: str, tenant_id: str | None = "one") -> None:
+    query = {} if tenant_id is None else {"_id": tenant_id}
+    update = {"$set": {"openwebui_mods_json": value}}
+    client.portal.call(partial(TenantMetadataEntity.get_pymongo_collection().update_many, query, update))
+
+
+def stored_mods(client: TestClient, tenant_id: str = "one") -> str | None:
+    return client.portal.call(STORED_METADATA, tenant_id).openwebui_mods_json
 
 
 @pytest.fixture
@@ -84,8 +115,7 @@ def bundled_packages(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch, storage: MagicMock, compatibility: dict) -> Generator[TestClient]:
     connect(db=AIHubSettings().MONGO_MAIN_DB_NAME, host=MongoSettings().CONNECTION_STRING.get_secret_value())
-    for entity in [TenantMetadataEntity, OpenWebuiModEntity]:
-        entity.drop_collection()
+    OpenWebuiModEntity.drop_collection()
     for name in OpenWebuiModBundles.names():
         content = OpenWebuiModBundles.source(name)
         package = OpenWebuiModPackage.from_zip(content)
@@ -109,14 +139,8 @@ def client(monkeypatch: pytest.MonkeyPatch, storage: MagicMock, compatibility: d
         storage.put_object(Key=f"sources/{package.revision}.zip", Body=content)
         storage.put_object(Key=f"publications/{publication.revision}.zip", Body=bundle)
     storage.put_object.reset_mock()
-    for tenant_id in ["one", "two"]:
-        TenantMetadataEntity(id=tenant_id, name=tenant_id, access_rules=["aihub.user.service.openai"]).save()
     monkeypatch.setenv("AUTH_OPEN_WEBUI_SIGNING_SECRET", SIGNING_SECRET)
-    monkeypatch.setattr(
-        TenantMetadataEntity,
-        "get_metadata_by_tenant_id",
-        lambda tenant_id: TenantMetadataEntity.objects(id=tenant_id).first(),
-    )
+    monkeypatch.setattr(TenantMetadataEntity, "get_metadata_by_tenant_id", STORED_METADATA)
     monkeypatch.setattr(
         KeycloakAdminService,
         "is_user_member_of_tenant",
@@ -131,27 +155,32 @@ def client(monkeypatch: pytest.MonkeyPatch, storage: MagicMock, compatibility: d
             )
         ),
     )
-    monkeypatch.setattr(UserTenantRoleEntity, "get_roles_for_user_in_tenant", lambda user_id, tenant_id: [user_id])
+    monkeypatch.setattr(
+        UserTenantRoleEntity,
+        "get_roles_for_user_in_tenant",
+        AsyncMock(side_effect=lambda user_id, tenant_id: [user_id]),
+    )
     monkeypatch.setattr(
         RoleEntity,
         "get_access_rules_for_roles",
-        lambda roles, **kwargs: [] if roles == ["denied"] else ["aihub.user.service.openai"],
+        AsyncMock(side_effect=lambda roles, **kwargs: [] if roles == ["denied"] else ["aihub.user.service.openai"]),
     )
 
-    def verify_token(value: str) -> None:
+    async def verify_token(value: str) -> None:
         if value != "service-token":
             raise HTTPException(401, "Invalid service token")
 
     monkeypatch.setattr(TokenAuthHandler, "verify_token", staticmethod(verify_token))
     ordinary_auth = AsyncMock(side_effect=AssertionError("Runtime archives must use forwarded server authentication"))
-    app = FastAPI()
+    app = FastAPI(lifespan=_beanie_lifespan)
     app.state.s3_client = storage
     OpenaiController(auth=ordinary_auth).with_openwebui_mods().mount(app, SimpleNamespace())
     with TestClient(app) as test_client:
+        test_client.portal.call(_seed_tenants)
         yield test_client
+        test_client.portal.call(TenantMetadataEntity.delete_all)
     ordinary_auth.assert_not_called()
-    for entity in [TenantMetadataEntity, OpenWebuiModEntity]:
-        entity.drop_collection()
+    OpenWebuiModEntity.drop_collection()
     disconnect()
 
 
@@ -204,7 +233,7 @@ def published(client: TestClient, compatibility: dict, storage: MagicMock) -> di
             {"mod_id": "tools", "settings": {"label": "Original"}},
         ],
     )
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json=configuration.model_dump_json())
+    set_mods(client, configuration.model_dump_json())
     return publication
 
 
@@ -232,7 +261,7 @@ def test_runtime_resolves_current_configuration_without_user_contexts(
         assert response.content == published[kind]
         assert response.headers["cache-control"] == "no-store"
         assert response.headers["x-content-type-options"] == "nosniff"
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json='{"version":8,"mods":[]}')
+    set_mods(client, '{"version":8,"mods":[]}')
     updated = resolve_configuration(client, compatibility)
     assert updated["configuration"] == {"version": 8, "mods": []}
     assert updated["revision"] != current["revision"]
@@ -251,7 +280,7 @@ def test_runtime_applies_bundled_defaults_only_to_unconfigured_tenants(
     assert mods[0]["has_backend"] is False
     publication = mods[0]["publication"]
     assert client.get(f"{BASE}/publications/{publication}/frontend", headers=headers()).status_code == 200
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json='{"mods":[]}')
+    set_mods(client, '{"mods":[]}')
     assert resolve_configuration(client, compatibility)["configuration"]["mods"] == []
     assert client.get(f"{BASE}/publications/{publication}/frontend", headers=headers()).status_code == 403
 
@@ -262,13 +291,13 @@ def test_revision_is_shared_between_users_and_ignores_save_version_and_json_key_
     published: dict,
 ) -> None:
     resolve_configuration(client, compatibility)
-    configuration = json.loads(TenantMetadataEntity.objects.get(id="one").openwebui_mods_json)
+    configuration = json.loads(stored_mods(client))
     configuration["mods"][0]["settings"] = {"label": "Original", "nested": {"first": 1, "second": 2}}
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json=json.dumps(configuration))
+    set_mods(client, json.dumps(configuration))
     first = resolve_configuration(client, compatibility)
     configuration["version"] += 1
     configuration["mods"][0]["settings"] = {"nested": {"second": 2, "first": 1}, "label": "Original"}
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json=json.dumps(configuration))
+    set_mods(client, json.dumps(configuration))
     second = resolve_configuration(client, compatibility, user="another")
     assert second["configuration"]["version"] == first["configuration"]["version"] + 1
     assert first["revision"] == second["revision"]
@@ -283,25 +312,25 @@ def test_revision_tracks_settings_publications_and_mod_order(
 ) -> None:
     current = resolve_configuration(client, compatibility)
     revisions = {current["revision"]}
-    configuration = json.loads(TenantMetadataEntity.objects.get(id="one").openwebui_mods_json)
+    configuration = json.loads(stored_mods(client))
     configuration["mods"][0]["settings"]["label"] = "Updated"
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json=json.dumps(configuration))
+    set_mods(client, json.dumps(configuration))
     revisions.add(resolve_configuration(client, compatibility)["revision"])
     publish_mod(compatibility, storage, version="2")
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json=json.dumps(configuration))
+    set_mods(client, json.dumps(configuration))
     revisions.add(resolve_configuration(client, compatibility)["revision"])
     publish_mod(compatibility, storage, mod_id="extra")
     configuration["mods"].append({"mod_id": "extra"})
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json=json.dumps(configuration))
+    set_mods(client, json.dumps(configuration))
     revisions.add(resolve_configuration(client, compatibility)["revision"])
     configuration["mods"].reverse()
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json=json.dumps(configuration))
+    set_mods(client, json.dumps(configuration))
     revisions.add(resolve_configuration(client, compatibility)["revision"])
     assert len(revisions) == 5
 
 
 def test_revision_includes_tenant_and_host_even_for_empty_selections(client: TestClient, compatibility: dict) -> None:
-    TenantMetadataEntity.objects.update(set__openwebui_mods_json='{"mods":[]}')
+    set_mods(client, '{"mods":[]}', tenant_id=None)
     first = resolve_configuration(client, compatibility)
     other_tenant = resolve_configuration(client, compatibility, base=BASE.replace("/one/", "/two/"))
     other_host = resolve_configuration(client, {**compatibility, "source_commit": "c" * 40})
@@ -338,7 +367,7 @@ def test_initialized_defaults_need_no_admin_visit_or_runtime_publication(
     current = resolve_configuration(client, compatibility)
     mod = current["configuration"]["mods"][0]
     assert mod["mod_id"] == "builtin-default" and mod["enabled"]
-    assert TenantMetadataEntity.objects.get(id="one").openwebui_mods_json is None
+    assert stored_mods(client) is None
     assert resolve_configuration(client, compatibility) == current
     assert storage.put_object.call_count == 0
     route = f"{BASE}/publications/{mod['publication']}"
@@ -431,11 +460,9 @@ def test_runtime_requires_service_token_and_signed_identity(
 
 
 def test_disabled_mod_is_not_exposed(client: TestClient, compatibility: dict, published: dict) -> None:
-    tenant = TenantMetadataEntity.objects.get(id="one")
-    configuration = json.loads(tenant.openwebui_mods_json)
+    configuration = json.loads(stored_mods(client))
     configuration["mods"][0]["enabled"] = False
-    tenant.openwebui_mods_json = json.dumps(configuration)
-    tenant.save()
+    set_mods(client, json.dumps(configuration))
     assert resolve_configuration(client, compatibility)["configuration"]["mods"] == []
     for kind in ["source", "frontend"]:
         assert client.get(f"{BASE}/publications/{published['revision']}/{kind}", headers=headers()).status_code == 403
@@ -471,7 +498,7 @@ def test_asset_authorization_reads_only_the_requested_custom_publication(
     for mod_id in ["extra", "another"]:
         publish_mod(compatibility, storage, mod_id=mod_id)
         configuration["mods"].append({"mod_id": mod_id})
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json=json.dumps(configuration))
+    set_mods(client, json.dumps(configuration))
     find_publication = MagicMock(wraps=OpenWebuiModEntity.find_publication)
     monkeypatch.setattr(OpenWebuiModEntity, "find_publication", find_publication)
     response = client.head(f"{BASE}/publications/{published['revision']}/frontend", headers=headers())
@@ -516,7 +543,7 @@ def test_asset_authorization_requires_a_host_compatible_selection(
 ) -> None:
     replacement = publish_mod({**compatibility, "source_commit": "c" * 40}, storage, version="2")
     configuration = {"mods": [{"mod_id": "tools"}]}
-    TenantMetadataEntity.objects(id="one").update_one(set__openwebui_mods_json=json.dumps(configuration))
+    set_mods(client, json.dumps(configuration))
     assert client.post(BASE + "/configuration", headers=headers(), json=compatibility).status_code == 409
     for kind in ["source", "frontend"]:
         response = client.get(f"{BASE}/publications/{replacement['revision']}/{kind}", headers=headers())
@@ -557,13 +584,7 @@ def test_frontend_replacement_collision_does_not_block_backend_configuration(
         manifest["replacements"] = {"src/lib/Menu.svelte": "frontend/Menu.svelte.mjs"}
         installed.publication_manifest_json = json.dumps(manifest)
         installed.save()
-    TenantMetadataEntity.objects(id="one").update_one(
-        set__openwebui_mods_json=json.dumps(
-            {
-                "mods": [{"mod_id": "tools"}, {"mod_id": "other"}],
-            }
-        )
-    )
+    set_mods(client, json.dumps({"mods": [{"mod_id": "tools"}, {"mod_id": "other"}]}))
     configuration = resolve_configuration(client, compatibility)["configuration"]
     assert [mod["mod_id"] for mod in configuration["mods"]] == ["tools", "other"]
 

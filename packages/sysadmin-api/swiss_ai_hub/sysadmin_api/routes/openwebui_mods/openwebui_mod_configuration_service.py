@@ -17,7 +17,7 @@ from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_service impor
 class OpenWebuiModConfigurationService:
     @staticmethod
     async def _tenant(tenant_id: str) -> TenantMetadataEntity:
-        tenant = await run_in_threadpool(TenantMetadataEntity.get_metadata_by_tenant_id, tenant_id)
+        tenant = await TenantMetadataEntity.get_metadata_by_tenant_id(tenant_id)
         if tenant is None:
             raise HTTPException(status_code=404, detail="Tenant not found.")
         return tenant
@@ -48,11 +48,8 @@ class OpenWebuiModConfigurationService:
             raise HTTPException(status_code=409, detail="Mod settings changed. Reload before saving.")
         await cls._validate_mods(configuration)
         updated = configuration.model_copy(update={"version": configuration.version + 1})
-        saved = await run_in_threadpool(
-            TenantMetadataEntity.replace_openwebui_mods,
-            tenant_id,
-            tenant.openwebui_mods_json,
-            updated.model_dump_json(),
+        saved = await TenantMetadataEntity.replace_openwebui_mods(
+            tenant_id, tenant.openwebui_mods_json, updated.model_dump_json()
         )
         if not saved:
             raise HTTPException(status_code=409, detail="Tenant or mod settings changed. Reload before saving.")

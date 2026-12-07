@@ -9,6 +9,7 @@ from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.infrastructure.openwebui import OpenWebuiModBundles, OpenWebuiModHost
+from swiss_ai_hub.core.persistence import TenantMetadataEntity
 from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModEntity
 from swiss_ai_hub.core.testing.auth_utils import TestAuthHandler
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
@@ -78,3 +79,19 @@ def install_live_global_mod(
         backend_targets={target: fingerprint},
         **changes,
     )
+
+
+# Read before the package's autouse tenant mocks replace it, so these tests reach the stored tenants.
+STORED_METADATA = TenantMetadataEntity.get_metadata_by_tenant_id
+
+
+def stored_tenant(client: TestClient, tenant_id: str = "one") -> TenantMetadataEntity:
+    return client.portal.call(STORED_METADATA, tenant_id)
+
+
+def raw_tenants(client: TestClient) -> list[dict[str, Any]]:
+    return client.portal.call(_raw_tenants)
+
+
+async def _raw_tenants() -> list[dict[str, Any]]:
+    return await TenantMetadataEntity.get_pymongo_collection().find().sort("_id").to_list()

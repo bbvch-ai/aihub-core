@@ -178,7 +178,7 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
     validate_new_tenant_later_member_roles()
     settings = StartupTenantSettings()
 
-    existing_tenant = TenantMetadataEntity.get_startup_tenant_metadata()
+    existing_tenant = await TenantMetadataEntity.get_startup_tenant_metadata()
     if existing_tenant:
         logger.info(
             f"Startup tenant '{existing_tenant.name}' (id={existing_tenant.id}) already exists, skipping creation"
@@ -192,7 +192,7 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
     # outage, and naming the rules explicitly opts out of the lookup altogether.
     access_rules = settings.access_rules_list or await DefaultTenantAccessRulesService.derive()
 
-    tenant = TenantMetadataEntity.ensure_startup_tenant_metadata_exists(
+    tenant = await TenantMetadataEntity.ensure_startup_tenant_metadata_exists(
         tenant_id=settings.ID,
         name=settings.NAME,
         description=settings.DESCRIPTION,
@@ -233,11 +233,11 @@ async def initialize_default_roles_for_tenant(tenant_id: str) -> None:
         return
 
     for role_def in _DEFAULT_ROLE_DEFINITIONS:
-        if RoleEntity.objects(name=role_def.name, tenant_id=tenant_id).first():
+        if await RoleEntity.get_role(role_def.name, tenant_id):
             logger.info(f"Role '{role_def.name}' already exists for tenant '{tenant_id}', skipping creation")
             continue
         try:
-            RoleEntity.create_tenant_role(
+            await RoleEntity.create_tenant_role(
                 name=role_def.name,
                 description=role_def.description,
                 access_rules=role_def.access_rules,
@@ -259,12 +259,12 @@ async def finalize_role_setup(redis: Redis) -> None:
 async def _validate_signup_roles() -> None:
     """Checks that the roles the startup tenant hands out exist there."""
     settings = UserSignupSettings()
-    startup_tenant = TenantMetadataEntity.get_startup_tenant_metadata()
+    startup_tenant = await TenantMetadataEntity.get_startup_tenant_metadata()
     tenant_id = str(startup_tenant.id) if startup_tenant else ""
     stored = startup_tenant.later_member_roles if startup_tenant else None
     all_configured_roles = set(settings.later_member_roles_for(stored) + settings.first_admin_user_roles_list)
 
-    existing_roles = set(RoleEntity.filter_existing_roles(list(all_configured_roles), tenant_id))
+    existing_roles = set(await RoleEntity.filter_existing_roles(list(all_configured_roles), tenant_id))
     missing_roles = all_configured_roles - existing_roles
     if missing_roles:
         later_source = (
@@ -330,7 +330,7 @@ async def initialize_superuser_token(redis: Redis) -> None:
             "Ensure the realm import creates a user with this email."
         )
 
-    BearerToken.upsert_static_token(
+    await BearerToken.upsert_static_token(
         name=_SUPERUSER_TOKEN_NAME,
         token_value=settings.TOKEN.get_secret_value(),
         expiry_date=datetime.now(UTC) + _SUPERUSER_TOKEN_TTL,
@@ -471,9 +471,9 @@ async def encrypt_plaintext_agent_secrets() -> None:
 # Transitional: creating a process instance is now guarded on the bare `aihub.admin.process` root, which the
 # `aihub.admin.process.>` wildcard that tenants and roles used to receive does not match. Delete it and
 # `ProcessRootRuleMigration` once deployments have upgraded past it.
-def add_process_root_rule() -> None:
+async def add_process_root_rule() -> None:
     """Adds the process root rule to every tenant ceiling and role that holds only the process wildcard."""
-    migrated = ProcessRootRuleMigration.run()
+    migrated = await ProcessRootRuleMigration.run()
     if migrated:
         logger.info(f"Added the process root rule next to the process wildcard in: {', '.join(migrated)}")
 
@@ -483,9 +483,9 @@ def add_process_root_rule() -> None:
 # default rule an admin had removed (aihub-core-private#401). It still puts the root back on a role that was seeded
 # before v0.321.0 and then had only the root removed, so delete it and `KnowledgeRootRuleMigration` one release after
 # it ships.
-def add_knowledge_root_rule() -> None:
+async def add_knowledge_root_rule() -> None:
     """Adds the knowledge root rule to every knowledge admin role still exactly as seeded before v0.321.0."""
-    migrated = KnowledgeRootRuleMigration.run()
+    migrated = await KnowledgeRootRuleMigration.run()
     if migrated:
         logger.info(f"Added the knowledge root rule next to the knowledge wildcard in: {', '.join(migrated)}")
 
@@ -493,9 +493,9 @@ def add_knowledge_root_rule() -> None:
 # Transitional: deleting a role now removes its name from every user, but names left by deletions before that would
 # re-grant a role created later under the same name to every former holder (aihub-core-private#488). Delete it and
 # `StaleRoleNameMigration` once deployments have upgraded past it.
-def remove_stale_role_names() -> None:
+async def remove_stale_role_names() -> None:
     """Removes from every user the role names that no longer match a role in their tenant."""
-    migrated = StaleRoleNameMigration.run()
+    migrated = await StaleRoleNameMigration.run()
     if migrated:
         logger.info(f"Removed role names without a matching role from: {'; '.join(migrated)}")
 

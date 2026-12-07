@@ -9,10 +9,9 @@ from fastapi.testclient import TestClient
 from keycloak import KeycloakGetError
 from swiss_ai_hub.core.auth import KeycloakAdminService
 from swiss_ai_hub.core.infrastructure.openwebui import OpenWebuiModHost
-from swiss_ai_hub.core.persistence import TenantMetadataEntity
 
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_service import OpenWebuiModService
-from tests.openwebui_mods.helpers import install_mod
+from tests.openwebui_mods.helpers import install_mod, raw_tenants, stored_tenant
 
 BASE = "/api/v1/admin/openwebui-mods"
 TENANT = BASE + "/tenants/one"
@@ -39,13 +38,13 @@ def test_configuration_is_tenant_scoped_and_preserves_other_metadata(
     assert default["version"] == 0
     assert [mod["mod_id"] for mod in default["mods"] if mod["enabled"]] == ["builtin-default"]
     assert default["mods"][0]["enabled"] is True
-    assert "openwebui_mods_json" not in TenantMetadataEntity.objects.get(id="one").to_mongo()
+    assert "openwebui_mods_json" not in raw_tenants(client)[0]
     saved = client.put(TENANT, json={"version": 0, "mods": [selection]})
     assert saved.status_code == 200, saved.text
     assert saved.json() == {"version": 1, "mods": [selection]}
     assert client.get(TENANT).json() == saved.json()
     assert client.get(BASE + "/tenants/two").json() == default
-    tenant = TenantMetadataEntity.objects.get(id="one")
+    tenant = stored_tenant(client)
     assert tenant.access_rules == ["aihub.user.>"]
 
 
@@ -66,7 +65,7 @@ def test_uploaded_mod_is_configured_in_database_independently_of_deployment_defa
     assert next(mod for mod in catalog if mod["manifest"]["id"] == selection["mod_id"])["builtin"] is False
     saved = client.put(TENANT, json={"version": defaults["version"], "mods": [selection]})
     assert saved.status_code == 200, saved.text
-    assert json.loads(TenantMetadataEntity.objects.get(id="one").openwebui_mods_json)["mods"] == [selection]
+    assert json.loads(stored_tenant(client).openwebui_mods_json)["mods"] == [selection]
     monkeypatch.setenv("OPENWEBUI_MODS_DEFAULTS", "[]")
     assert client.get(TENANT).json() == saved.json()
     assert all(not mod["enabled"] for mod in client.get(BASE + "/tenants/two").json()["mods"])
@@ -89,7 +88,7 @@ def test_concurrent_default_reads_return_the_same_unsaved_configuration(client: 
     with ThreadPoolExecutor(max_workers=8) as executor:
         configurations = list(executor.map(read, range(8)))
     assert all(configuration == configurations[0] for configuration in configurations)
-    assert TenantMetadataEntity.objects.get(id="one").openwebui_mods_json is None
+    assert stored_tenant(client).openwebui_mods_json is None
 
 
 def test_disable_and_reenable_preserve_settings(client: TestClient, selection: dict[str, Any]) -> None:
@@ -253,8 +252,8 @@ def test_replacement_does_not_validate_or_rewrite_saved_settings(
     client: TestClient, selection: dict[str, Any], archive: bytes, publication: bytes
 ) -> None:
     assert client.put(TENANT, json={"mods": [selection]}).status_code == 200
-    before = TenantMetadataEntity.objects.get(id="one").openwebui_mods_json
+    before = stored_tenant(client).openwebui_mods_json
     install_mod(client, archive, publication, version="2", settings_fields={"new_required_field": {"required": True}})
-    assert TenantMetadataEntity.objects.get(id="one").openwebui_mods_json == before
+    assert stored_tenant(client).openwebui_mods_json == before
     form = client.get(BASE + "/catalog").json()[0]["settings_form"]
     assert any(field["name"] == "new_required_field" and field["required"] for field in form)

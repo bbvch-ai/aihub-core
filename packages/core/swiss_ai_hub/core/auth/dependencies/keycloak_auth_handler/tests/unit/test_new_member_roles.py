@@ -58,43 +58,50 @@ class TestUserSignupSettings:
 
 
 class TestResolveRolesForNewMember:
-    def test_the_first_member_of_a_tenant_becomes_its_admin_even_when_it_stores_roles(self):
+    @pytest.mark.asyncio
+    async def test_the_first_member_of_a_tenant_becomes_its_admin_even_when_it_stores_roles(self):
         with patch.object(UserTenantRoleEntity, "get_user_ids_in_tenant", return_value=[]):
-            roles = KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant(["AIHubTenantUser"]))
+            roles = await KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant(["AIHubTenantUser"]))
 
         assert roles == ["AIHubAdmin", "AIHubUser"]
 
+    @pytest.mark.asyncio
     @pytest.mark.usefixtures("existing_members")
-    def test_later_members_of_a_new_tenant_get_the_roles_it_stored(self):
-        roles = KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant(["AIHubTenantUser"]))
+    async def test_later_members_of_a_new_tenant_get_the_roles_it_stored(self):
+        roles = await KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant(["AIHubTenantUser"]))
 
         assert roles == ["AIHubTenantUser"]
 
+    @pytest.mark.asyncio
     @pytest.mark.usefixtures("existing_members")
-    def test_later_members_of_an_older_tenant_get_the_regular_roles(self):
-        assert KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant(None)) == ["AIHubUser"]
+    async def test_later_members_of_an_older_tenant_get_the_regular_roles(self):
+        assert await KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant(None)) == ["AIHubUser"]
 
+    @pytest.mark.asyncio
     @pytest.mark.usefixtures("existing_members")
-    def test_later_members_of_a_tenant_without_metadata_get_the_regular_roles(self):
-        assert KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, None) == ["AIHubUser"]
+    async def test_later_members_of_a_tenant_without_metadata_get_the_regular_roles(self):
+        assert await KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, None) == ["AIHubUser"]
 
+    @pytest.mark.asyncio
     @pytest.mark.usefixtures("existing_members")
-    def test_a_deployment_can_choose_other_regular_roles_for_older_tenants(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_a_deployment_can_choose_other_regular_roles_for_older_tenants(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setenv("AIHUB_USER_SIGNUP_REGULAR_USER_ROLES", "AIHubUser,Sales")
 
-        assert KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant(None)) == ["AIHubUser", "Sales"]
-        assert KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant(["AIHubTenantUser"])) == [
+        assert await KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant(None)) == ["AIHubUser", "Sales"]
+        assert await KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant(["AIHubTenantUser"])) == [
             "AIHubTenantUser"
         ]
 
+    @pytest.mark.asyncio
     @pytest.mark.usefixtures("existing_members")
-    def test_a_stored_empty_list_wins(self):
-        assert KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant([])) == []
+    async def test_a_stored_empty_list_wins(self):
+        assert await KeycloakAuthHandler._resolve_roles_for_new_member(TENANT, _tenant([])) == []
 
 
 class TestEnsureMembershipForTenant:
+    @pytest.mark.asyncio
     @pytest.mark.usefixtures("existing_members")
-    def test_a_new_member_of_a_new_tenant_is_stored_with_its_roles(self):
+    async def test_a_new_member_of_a_new_tenant_is_stored_with_its_roles(self):
         with (
             patch.object(UserTenantRoleEntity, "get_roles_for_user_in_tenant", return_value=[]),
             patch.object(
@@ -102,29 +109,31 @@ class TestEnsureMembershipForTenant:
             ) as get_metadata,
             patch.object(UserTenantRoleEntity, "create_or_update") as create_or_update,
         ):
-            KeycloakAuthHandler._ensure_membership_for_tenant(USER, TENANT)
+            await KeycloakAuthHandler._ensure_membership_for_tenant(USER, TENANT)
 
-        create_or_update.assert_called_once_with(user_id=USER, tenant_id=TENANT, roles=["AIHubTenantUser"])
-        get_metadata.assert_called_once_with(TENANT)
+        create_or_update.assert_awaited_once_with(user_id=USER, tenant_id=TENANT, roles=["AIHubTenantUser"])
+        get_metadata.assert_awaited_once_with(TENANT)
 
+    @pytest.mark.asyncio
     @pytest.mark.usefixtures("existing_members")
-    def test_a_new_member_of_a_tenant_without_metadata_gets_the_regular_roles(self):
+    async def test_a_new_member_of_a_tenant_without_metadata_gets_the_regular_roles(self):
         with (
             patch.object(UserTenantRoleEntity, "get_roles_for_user_in_tenant", return_value=[]),
             patch.object(TenantMetadataEntity, "get_metadata_by_tenant_id", return_value=None),
             patch.object(UserTenantRoleEntity, "create_or_update") as create_or_update,
         ):
-            KeycloakAuthHandler._ensure_membership_for_tenant(USER, TENANT)
+            await KeycloakAuthHandler._ensure_membership_for_tenant(USER, TENANT)
 
-        create_or_update.assert_called_once_with(user_id=USER, tenant_id=TENANT, roles=["AIHubUser"])
+        create_or_update.assert_awaited_once_with(user_id=USER, tenant_id=TENANT, roles=["AIHubUser"])
 
+    @pytest.mark.asyncio
     @pytest.mark.usefixtures("existing_members")
-    def test_a_member_who_has_roles_keeps_them(self):
+    async def test_a_member_who_has_roles_keeps_them(self):
         with (
             patch.object(UserTenantRoleEntity, "get_roles_for_user_in_tenant", return_value=["AIHubUser"]),
             patch.object(TenantMetadataEntity, "get_metadata_by_tenant_id", return_value=_tenant(["AIHubTenantUser"])),
             patch.object(UserTenantRoleEntity, "create_or_update") as create_or_update,
         ):
-            KeycloakAuthHandler._ensure_membership_for_tenant(USER, TENANT)
+            await KeycloakAuthHandler._ensure_membership_for_tenant(USER, TENANT)
 
-        create_or_update.assert_not_called()
+        create_or_update.assert_not_awaited()

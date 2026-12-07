@@ -1,55 +1,53 @@
 """The startup migration that gives knowledge admin roles seeded before the create-database guard its root rule."""
 
-from unittest.mock import Mock, patch
-
 import pytest
 from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 
 from swiss_ai_hub.api.runners.lifetime.knowledge_root_rule_migration import KnowledgeRootRuleMigration
 
+pytestmark = pytest.mark.beanie
+
 _SEEDED_BEFORE_ROOT = ["aihub.admin.agent.>", "aihub.admin.knowledge.>"]
+_ROLE_NAME = "AIHubKnowledgeAdmin"
 
 
-def _role(tenant_id: str, *rules: str) -> Mock:
-    role = Mock()
-    role.name = "AIHubKnowledgeAdmin"
-    role.tenant_id = tenant_id
-    role.access_rules = list(rules)
-    return role
+async def _seed(tenant_id: str, *rules: str) -> None:
+    await RoleEntity.create_tenant_role(_ROLE_NAME, "desc", list(rules), tenant_id)
 
 
-def _run(*roles: Mock) -> list[str]:
-    with patch.object(RoleEntity, "objects", return_value=list(roles)) as objects:
-        migrated = KnowledgeRootRuleMigration.run()
-    objects.assert_called_once_with(name="AIHubKnowledgeAdmin")
-    return migrated
+async def _rules(tenant_id: str) -> list[str]:
+    return (await RoleEntity.get_role(_ROLE_NAME, tenant_id)).access_rules
 
 
-def test_adds_the_root_to_roles_still_as_seeded_in_every_tenant():
-    startup = _role("default", *_SEEDED_BEFORE_ROOT)
-    other = _role("admin", *reversed(_SEEDED_BEFORE_ROOT))
+async def test_adds_the_root_to_roles_still_as_seeded_in_every_tenant():
+    await _seed("default", *_SEEDED_BEFORE_ROOT)
+    await _seed("admin", *reversed(_SEEDED_BEFORE_ROOT))
 
-    migrated = _run(startup, other)
+    migrated = await KnowledgeRootRuleMigration.run()
 
-    assert startup.access_rules == [*_SEEDED_BEFORE_ROOT, "aihub.admin.knowledge"]
-    assert other.access_rules == [*reversed(_SEEDED_BEFORE_ROOT), "aihub.admin.knowledge"]
-    startup.save.assert_called_once()
-    other.save.assert_called_once()
-    assert migrated == ["role AIHubKnowledgeAdmin (default)", "role AIHubKnowledgeAdmin (admin)"]
+    assert await _rules("default") == [*_SEEDED_BEFORE_ROOT, "aihub.admin.knowledge"]
+    assert await _rules("admin") == [*reversed(_SEEDED_BEFORE_ROOT), "aihub.admin.knowledge"]
+    assert sorted(migrated) == ["role AIHubKnowledgeAdmin (admin)", "role AIHubKnowledgeAdmin (default)"]
 
 
-def test_a_seeded_role_whose_root_was_removed_gets_it_back_until_the_migration_is_deleted():
+async def test_a_seeded_role_whose_root_was_removed_gets_it_back_until_the_migration_is_deleted():
     """Known limitation, kept visible on purpose: without the root, such a role is exactly the old seeded state.
 
     Removing the root from a role seeded before v0.321.0 cannot be told apart from never having had it, so the
     migration adds it again at every start. That is why it lives for one release only.
     """
-    role = _role("default", *_SEEDED_BEFORE_ROOT, "aihub.admin.knowledge")
-    role.access_rules.remove("aihub.admin.knowledge")
+    await _seed("default", *_SEEDED_BEFORE_ROOT)
 
-    _run(role)
+    await KnowledgeRootRuleMigration.run()
 
-    assert role.access_rules == [*_SEEDED_BEFORE_ROOT, "aihub.admin.knowledge"]
+    assert await _rules("default") == [*_SEEDED_BEFORE_ROOT, "aihub.admin.knowledge"]
+
+
+async def test_only_knowledge_admin_roles_are_touched():
+    await RoleEntity.create_tenant_role("Other", "desc", list(_SEEDED_BEFORE_ROOT), "default")
+
+    assert await KnowledgeRootRuleMigration.run() == []
+    assert (await RoleEntity.get_role("Other", "default")).access_rules == _SEEDED_BEFORE_ROOT
 
 
 @pytest.mark.parametrize(
@@ -63,12 +61,11 @@ def test_a_seeded_role_whose_root_was_removed_gets_it_back_until_the_migration_i
         pytest.param([*_SEEDED_BEFORE_ROOT, "aihub.admin.knowledge"], id="already-has-the-root"),
     ],
 )
-def test_leaves_a_role_an_admin_has_edited_alone(rules: list[str]):
+async def test_leaves_a_role_an_admin_has_edited_alone(rules: list[str]):
     """aihub-core-private#401: this runs on every start, so it must never put back a rule an admin removed."""
-    role = _role("default", *rules)
+    await _seed("default", *rules)
 
-    migrated = _run(role)
+    migrated = await KnowledgeRootRuleMigration.run()
 
-    assert role.access_rules == rules
-    role.save.assert_not_called()
+    assert await _rules("default") == rules
     assert migrated == []

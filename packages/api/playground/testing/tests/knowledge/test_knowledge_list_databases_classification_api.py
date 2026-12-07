@@ -5,6 +5,7 @@ too. Only someone who may request classification is offered it.
 """
 
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import Request
@@ -43,7 +44,7 @@ class _AuthHandler(AuthHandler):
 
 
 def _listed_database(monkeypatch: pytest.MonkeyPatch, rules: set[str]) -> dict:
-    monkeypatch.setattr(RoleEntity, "get_access_rules_for_roles", lambda roles, tenant_id: set(rules))
+    monkeypatch.setattr(RoleEntity, "get_access_rules_for_roles", AsyncMock(return_value=set(rules)))
     monkeypatch.setattr(
         KnowledgeService,
         "get_databases",

@@ -20,12 +20,12 @@ class KnowledgeRootRuleMigration:
     SEEDED_BEFORE_ROOT = frozenset({f"{AccessChecker.ADMIN_PREFIX}agent.>", f"{AccessChecker.ADMIN_PREFIX}knowledge.>"})
 
     @staticmethod
-    def run() -> list[str]:
+    async def run() -> list[str]:
         """Adds the root to the roles still as seeded before it existed; returns the roles it rewrote."""
         migrated: list[str] = []
-        for role in RoleEntity.objects(name=KnowledgeRootRuleMigration.ROLE_NAME):
+        for role in await RoleEntity.find({"name": KnowledgeRootRuleMigration.ROLE_NAME}).to_list():
             if set(role.access_rules) == KnowledgeRootRuleMigration.SEEDED_BEFORE_ROOT:
                 role.access_rules = [*role.access_rules, KnowledgeRootRuleMigration.ROOT]
-                role.save()
+                await role.save_changes()
                 migrated.append(f"role {role.name} ({role.tenant_id})")
         return migrated

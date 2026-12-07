@@ -49,7 +49,7 @@ class AccessMatrixService:
 
     @staticmethod
     async def _active_tenants() -> list[TenantMetadataEntity]:
-        entities = list(TenantMetadataEntity.objects.only("id", "name", "access_rules"))
+        entities = await TenantMetadataEntity.get_all_metadata()
         existing_ids = await KeycloakAdminService.filter_existing_tenant_ids([entity.id for entity in entities])
         return sorted((entity for entity in entities if entity.id in existing_ids), key=lambda e: e.name.lower())
 

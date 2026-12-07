@@ -35,7 +35,7 @@ class TokenController(TenantScopedController):
             token_data: CreateTokenRequest,
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.?>"))],
         ) -> CreateTokenResponse:
-            return TokenService.create_token(name=token_data.name, expiry_date=token_data.expiry_date, user=user)
+            return await TokenService.create_token(name=token_data.name, expiry_date=token_data.expiry_date, user=user)
 
         return self
 
@@ -50,7 +50,7 @@ class TokenController(TenantScopedController):
         async def list_tokens_endpoint(
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.?>"))],
         ) -> list[TokenResponse]:
-            return TokenService.list_tokens(user)
+            return await TokenService.list_tokens(user)
 
         return self
 
@@ -65,7 +65,7 @@ class TokenController(TenantScopedController):
             token_id: str,
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.?>"))],
         ) -> RevokeTokenResponse:
-            TokenService.revoke_token(token_id, user)
+            await TokenService.revoke_token(token_id, user)
             return RevokeTokenResponse(detail="Token revoked successfully.")
 
         return self
