@@ -643,15 +643,17 @@ class StreamingStateManager:
         self._answer_chunks.append(content)
         self.start_text_block(content)
 
-    def record_run_answer(self, answer: Annotated[str, "The answer the run's stop event carries"]) -> None:
+    def record_run_answer(
+        self, answer: Annotated[Optional[str], "The answer the stop event carries, None when it carries none"]
+    ) -> None:
         """Hold the run's own answer until the stream ends, since chunks may still surface after the stop event"""
         self._run_answer = answer
 
     def restore_lost_answer(self) -> None:
-        """Put back an answer whose chunks were lost on the way, from the whole answer the run's stop event carries.
+        """Put back an answer whose chunks never reached the pipe, from the whole answer the run's stop event carries.
 
-        Display events travel over plain NATS, so chunks dropped in transit left Open WebUI an answer with gaps, or
-        only the thinking. Streamed text the run's answer does not contain was rewritten on purpose and stays.
+        Without it, missing chunks left Open WebUI an answer with gaps, or only the thinking. Streamed text the run's
+        answer does not contain was rewritten on purpose and stays.
         """
         if not (self._run_answer or "").strip() or not self._is_missing_chunks_of(self._run_answer):
             return
@@ -2036,23 +2038,33 @@ class FollowUpQuestionsEventHandler(EventHandler):
         return True
 
 
-class LLMStopEventHandler(EventHandler):
-    """Keeps the whole answer the run ended with, to put back chunks of it that never arrived"""
+class StopEventHandler(EventHandler):
+    """Keeps the whole answer the run ended with, to put back chunks of it that never arrived.
+
+    The stream also carries the stop events of agents the run called, so every stop event replaces the answer kept
+    before it: the run's own stop comes last, and one that carries no answer leaves none to restore.
+    """
 
     async def can_handle(
         self, event: Annotated[dict[str, Any], "Event to check"]
-    ) -> Annotated[bool, "True if the event ends an LLM run"]:
-        return "LLMStopEvent" in [event.get("_event_name"), *event.get("_parent_event_names", [])]
+    ) -> Annotated[bool, "True if the event ends a run"]:
+        return "StopEvent" in [event.get("_event_name"), *event.get("_parent_event_names", [])]
 
     async def handle(
         self,
-        event: Annotated[dict[str, Any], "LLM stop event"],
+        event: Annotated[dict[str, Any], "Stop event"],
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
-        replies = [message for message in event.get("output_messages") or [] if message.get("role") == "assistant"]
-        if replies and isinstance(replies[-1].get("content"), str):
-            context.state_manager.record_run_answer(replies[-1]["content"])
+        context.state_manager.record_run_answer(self._answer_of(event))
         return True
+
+    @staticmethod
+    def _answer_of(event: Annotated[dict[str, Any], "Stop event"]) -> Annotated[Optional[str], "The run's answer"]:
+        """A RAG run carries its answer in `answer`, an LLM run as the last assistant reply in `output_messages`"""
+        if isinstance(event.get("answer"), str):
+            return event["answer"]
+        replies = [message for message in event.get("output_messages") or [] if message.get("role") == "assistant"]
+        return replies[-1]["content"] if replies and isinstance(replies[-1].get("content"), str) else None
 
 
 class DefaultEventHandler(EventHandler):
@@ -2120,7 +2132,7 @@ class EventProcessorFactory:
             RetrieveOrganizationMemoryEventHandler(),
             ConversationTitleEventHandler(),
             FollowUpQuestionsEventHandler(),
-            LLMStopEventHandler(),
+            StopEventHandler(),
             DefaultEventHandler(),
         ]
 

@@ -52,6 +52,18 @@ def _stop(answer: str) -> dict[str, Any]:
     }
 
 
+def _rag_stop(answer: str | None) -> dict[str, Any]:
+    return {
+        "_event_name": "RAGSuccessStopEvent",
+        "_parent_event_names": ["RAGSuccessStopEvent", "RAGStopEvent", "StopEvent", "DisplayEvent"],
+        "answer": answer,
+    }
+
+
+def _plain_stop() -> dict[str, Any]:
+    return {"_event_name": "StopEvent", "_parent_event_names": ["StopEvent", "DisplayEvent"]}
+
+
 async def _streamed(pipe: Any, monkeypatch: pytest.MonkeyPatch, *events: dict[str, Any]) -> list[dict[str, Any]]:
     body = "".join(f"data: {json.dumps(event)}\n\n" for event in events) + "data: [DONE]\n\n"
     real_client = httpx.AsyncClient
@@ -156,6 +168,39 @@ async def test_a_lost_answer_after_a_tool_call_comes_back_behind_the_tool_call(
     assert shape[1][0] == "message"
     assert shape[1][1].index('<details type="tool_calls"') < shape[1][1].index(ANSWER)
     assert shape[1][1].count("Water the rose deeply twice a week.") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_rag_answer_whose_chunks_were_all_lost_is_stored_from_its_stop_event(
+    pipe: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    items = await _streamed(pipe, monkeypatch, _thought("Thinking\n"), _rag_stop(ANSWER))
+
+    assert _shape(items) == [("reasoning", "Thinking"), ("message", ANSWER)]
+
+
+@pytest.mark.asyncio
+async def test_a_rag_answer_missing_a_chunk_in_the_middle_is_stored_whole(
+    pipe: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    items = await _streamed(
+        pipe,
+        monkeypatch,
+        _chunk("Water the rose deeply twice a week."),
+        _chunk(" Water at the base in the morning."),
+        _rag_stop(WHOLE_ANSWER),
+    )
+
+    assert _shape(items) == [("message", WHOLE_ANSWER)]
+
+
+@pytest.mark.asyncio
+async def test_a_called_agents_answer_is_not_stored_for_a_run_that_ends_without_one(
+    pipe: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    items = await _streamed(pipe, monkeypatch, _thought("Asking another agent\n"), _stop(ANSWER), _plain_stop())
+
+    assert _shape(items) == [("reasoning", "Asking another agent")]
 
 
 @pytest.mark.asyncio
