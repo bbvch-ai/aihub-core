@@ -96,7 +96,6 @@
         :group="sub"
         :depth="depth + 1"
         :readonly="readonly"
-        :busy="busy"
         @add="(rules) => emit('add', rules)"
         @remove="(rules) => emit('remove', rules)"
       />
@@ -115,16 +114,15 @@ const props = withDefaults(defineProps<{
   group: CapabilityGroup
   depth?: number
   readonly?: boolean
-  // While the catalog is re-evaluated the rows on screen are the previous result: `granted` and `locked`
-  // may already be outdated, so a click would add or remove based on the wrong state.
-  busy?: boolean
 }>(), {
   depth: 0,
   readonly: false,
-  busy: false,
 })
 
-const isDisabled = (cap: Capability) => props.readonly || props.busy || !cap.toggleable || cap.locked
+// Never disabled while the catalog is re-evaluated: a row's own box already shows its pending tick, so a click acts
+// on the right state. Only `locked` can lag — a box a broad rule now covers stays tickable until the next evaluation
+// lands, and ticking it merely writes a rule the broad one already grants.
+const isDisabled = (cap: Capability) => props.readonly || !cap.toggleable || cap.locked
 
 const emit = defineEmits<{
   add: [rules: string[]]
