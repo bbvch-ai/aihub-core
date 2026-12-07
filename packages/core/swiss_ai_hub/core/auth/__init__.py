@@ -4,6 +4,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
     from swiss_ai_hub.core.auth.access.access_level import AccessLevel
     from swiss_ai_hub.core.auth.dependencies.auth_handler import AuthHandler
+    from swiss_ai_hub.core.auth.dependencies.open_webui_auth_handler.open_webui_auth_handler import OpenWebuiAuthHandler
     from swiss_ai_hub.core.auth.dependencies.open_webui_session_auth_handler.open_webui_session_auth_handler import (
         OpenWebuiSessionAuthHandler,
     )
@@ -35,6 +36,7 @@ __all__ = [
     "KeycloakGroup",
     "KeycloakSettings",
     "KeycloakUser",
+    "OpenWebuiAuthHandler",
     "OpenWebuiSessionAuthHandler",
     "SuperuserSettings",
     "TenantIdentity",
@@ -52,6 +54,7 @@ _LAZY_IMPORTS = {
     "KeycloakGroup": "swiss_ai_hub.core.auth.keycloak.models.keycloak_group",
     "KeycloakSettings": "swiss_ai_hub.core.auth.keycloak.keycloak_settings",
     "KeycloakUser": "swiss_ai_hub.core.auth.keycloak.models.keycloak_user",
+    "OpenWebuiAuthHandler": "swiss_ai_hub.core.auth.dependencies.open_webui_auth_handler.open_webui_auth_handler",
     "OpenWebuiSessionAuthHandler": (
         "swiss_ai_hub.core.auth.dependencies.open_webui_session_auth_handler.open_webui_session_auth_handler"
     ),

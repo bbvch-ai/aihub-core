@@ -15,8 +15,23 @@ onto any Apache-2.0 dependency.
 
 ## What's in it
 
-Owned by this package: `TenantAdminController` (six endpoints under `/admin/tenants/*`) — tenant lifecycle management,
-sysadmin-gated.
+Owned by this package: `TenantAdminController` under `/admin/tenants/*` and `OpenWebuiModController` under
+`/admin/openwebui-mods/*`, both gated by the SysAdmin role. Mod routes manage source/publication archives, host
+compatibility, versioned tenant configuration, bundled initialization and global backend activation/restarts.
+Publishing delegates compilation to the authenticated Open WebUI host; service credentials stay on the backend.
+Global desired/committed snapshots use one MongoDB record with compare-and-swap updates. After committing changes,
+SysAdmin publishes a Redis notification so subscribed Open WebUI workers fetch the committed snapshot. Desired-only
+saves do not notify. Successful restart retries notify again without advancing the startup epoch. Notifications carry
+no settings; notification failure does not undo the commit. Workers fetch committed state every sixty seconds to
+recover missed changes.
+
+The private `/internal/openwebui-mods/*` controller delivers committed state/immutable archives and accepts Redis worker
+heartbeats using the platform SCIM credential. Public ingress excludes it. This service remains independent of
+Open WebUI readiness, so a sysadmin can disable failing global selections when every host is down.
+See the [mod contract](https://docs.ai-hub.bbv.ch/docs/3_sdk/6_feature_overview/1_openwebui_mods/).
+
+Access capabilities, presets, default tenant rules and the tenant access matrix are evaluated by the main API through
+`PlatformAccessProxy`, preserving the caller's authorization. These features require the main API to be reachable.
 
 Re-mounted from `packages/api` (Apache-2.0) so sysadmin-web's inherited composables resolve same-origin against
 sysadmin-api: `MyAccountController.get_my_identity()`, `MyTenantController.get_my_tenants()`, `UserController` (get/list
@@ -30,11 +45,12 @@ sysadmin operations beyond tenant lifecycle).
 
 - Port: `8000` inside the container, exposed as `sysadmin.${DOMAIN}/api/v1` via Traefik path-prefix routing on the
   sysadmin subdomain.
-- Auth: Same Keycloak realm + same `aihub-frontend` client as the main `api`. The `AIHubSysAdmin` realm role gate
-  applies to every endpoint.
-- Runtime infra: MongoDB + NATS + Redis + `AccessChangeHook` (medium lifespan). `SysadminApiRunner` in
+- Auth: Same Keycloak realm + same `aihub-frontend` client as the main `api`. Public administration uses the
+  `AIHubSysAdmin` realm role. The private mod delivery controller uses the service credential described above.
+- Runtime infra: MongoDB + NATS + Redis + S3 + `AccessChangeHook` (medium lifespan). `SysadminApiRunner` in
   `swiss_ai_hub/sysadmin_api/sysadmin_runner.py` wires the subset of dependencies needed by the controllers it mounts —
-  deliberately omits Milvus / S3 / WebSocket / discovery / provisioners / RPC responders. See ADR
+  deliberately omits Milvus / WebSocket / discovery / provisioners / RPC responders. S3 uses the existing
+  deployment credentials; the private `openwebui-mods` bucket is created on first upload. See ADR
   `2026_05_26_sysadmin_api_full_self_contained_lifespan.md`.
 - Local dev: `make run-dev` runs the API on port `8001` (so the main `api` on `8000` is unaffected).
 
@@ -53,7 +69,7 @@ and are imported here, not duplicated.
 
 1. Create the controller and service under `swiss_ai_hub/sysadmin_api/routes/<domain>/` (one file per class). Use
    `Security(self.sys_admin_user())` from the `Controller` base class — every endpoint in this package must be
-   sysadmin-gated.
+   sysadmin-gated unless it belongs to the explicitly private service-delivery controller.
 2. Add an i18n entry for `name`/`description` under `swiss_ai_hub/sysadmin_api/i18n/translations/sysadmin/controllers.*`
    using `SysadminApiLocaleString` (the sysadmin counterpart of `ApiLocaleString` — keeps AGPL strings out of the
    Apache-2.0 `packages/api`).

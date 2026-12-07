@@ -8,7 +8,7 @@ lint:
 	pnpm lint
 
 test:
-	@echo "No frontend tests configured. See CLAUDE.md"
+	node --test tests/*.test.mjs
 
 dev:
 	pnpm dev

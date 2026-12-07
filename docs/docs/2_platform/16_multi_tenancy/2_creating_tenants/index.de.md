@@ -1,6 +1,6 @@
 ---
 title: Einrichten von Mandanten
-source_sha: 29f0b1ee640e161a3fa8af0987df9338f05cf06b50ae4fdad0c25229d6f88a31
+source_sha: 190719598d066beccbddafdcc71487c567e888fa6b86ed33f5c3e94f0addc8b1
 ---
 
 # Einrichten von Mandanten
@@ -170,6 +170,9 @@ Rollen spätere Mitglieder erhalten (`AIHubTenantUser`). Der Mandant wird sofort
 auswählbar.
 
 ![Der neu erstellte Mandant wird in der Mandantenliste als „Aktiv“ angezeigt](../../../../media/platform/creating_tenants/05_tenant_active.png)
+
+Die Open-WebUI-Einstellungen des Mandanten verwalten Chat-Modifikationen, einschliesslich des lokalisierten Mods
+Chat disclaimer. Die Konfiguration ist unter [Open WebUI-Modifikationen](../../10_chat_ui/16_openwebui_mods/) beschrieben.
 
 > Es gibt kein separates „Umfang“-Feld im Erstellungsformular. Mandantengrenzen werden durch **Zugriffsregeln**
 > ausgedrückt, die Sie zum Zeitpunkt der Erstellung festlegen oder später über die Registerkarte **Übersicht** des

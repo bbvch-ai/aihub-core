@@ -43,6 +43,8 @@ import type {
   ChatCompletionWithAssistantsData,
   ChatCompletionWithAssistantsError,
   ChatCompletionWithAssistantsResponse,
+  CheckOpenwebuiModPublicationData,
+  CheckOpenwebuiModPublicationError,
   CreateAgentInstanceData,
   CreateAgentInstanceError,
   CreateAgentInstanceResponse,
@@ -106,6 +108,9 @@ import type {
   DeleteUserMemoryData,
   DeleteUserMemoryError,
   DeleteUserMemoryResponse,
+  DownloadOpenwebuiModArchiveData,
+  DownloadOpenwebuiModArchiveError,
+  DownloadOpenwebuiModArchiveResponse,
   GenerateImageData,
   GenerateImageError,
   GenerateImageResponse,
@@ -150,8 +155,6 @@ import type {
   GetAuthProviderResponse,
   GetAuthProvidersData,
   GetAuthProvidersResponse,
-  GetChatDisclaimerData,
-  GetChatDisclaimerResponse,
   GetDatabasesData,
   GetDatabasesResponse,
   GetDatasetData,
@@ -325,6 +328,9 @@ import type {
   RequestClassificationData,
   RequestClassificationError,
   RequestClassificationResponse,
+  ResolveOpenwebuiModConfigurationData,
+  ResolveOpenwebuiModConfigurationError,
+  ResolveOpenwebuiModConfigurationResponse,
   ResolveOpenwebuiReferencesData,
   ResolveOpenwebuiReferencesError,
   ResolveOpenwebuiReferencesResponse,
@@ -3313,25 +3319,30 @@ export const getTenantAccessMatrix = <
   });
 
 /**
- * Get Chat Disclaimer
+ * Resolve Openwebui Mod Configuration
  *
- * Read the current tenant's chat disclaimer in the user's requested language.
+ * Resolves current tenant selections using Open WebUI's service token and signed user headers.
  */
-export const getChatDisclaimer = <
+export const resolveOpenwebuiModConfiguration = <
   TComposable extends Composable = "$fetch",
-  DefaultT extends GetChatDisclaimerResponse = GetChatDisclaimerResponse,
+  DefaultT extends ResolveOpenwebuiModConfigurationResponse =
+    ResolveOpenwebuiModConfigurationResponse,
 >(
   options: Options<
     TComposable,
-    GetChatDisclaimerData,
-    GetChatDisclaimerResponse,
+    ResolveOpenwebuiModConfigurationData,
+    ResolveOpenwebuiModConfigurationResponse,
     DefaultT
   >,
-): RequestResult<TComposable, GetChatDisclaimerResponse | DefaultT, DefaultT> =>
-  (options.client ?? client).get<
+): RequestResult<
+  TComposable,
+  ResolveOpenwebuiModConfigurationResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).post<
     TComposable,
-    GetChatDisclaimerResponse | DefaultT,
-    unknown,
+    ResolveOpenwebuiModConfigurationResponse | DefaultT,
+    ResolveOpenwebuiModConfigurationError,
     DefaultT
   >({
     security: [
@@ -3340,13 +3351,81 @@ export const getChatDisclaimer = <
         scheme: "bearer",
         type: "http",
       },
+    ],
+    url: "/{tenant_id}/openai/mods/configuration",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Download Openwebui Mod Archive
+ */
+export const downloadOpenwebuiModArchive = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends DownloadOpenwebuiModArchiveResponse =
+    DownloadOpenwebuiModArchiveResponse,
+>(
+  options: Options<
+    TComposable,
+    DownloadOpenwebuiModArchiveData,
+    DownloadOpenwebuiModArchiveResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  DownloadOpenwebuiModArchiveResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).get<
+    TComposable,
+    DownloadOpenwebuiModArchiveResponse | DefaultT,
+    DownloadOpenwebuiModArchiveError,
+    DefaultT
+  >({
+    security: [
       {
-        key: "OAuth2AuthorizationCodeBearer",
+        key: "HTTPBearer",
         scheme: "bearer",
         type: "http",
       },
     ],
-    url: "/{tenant_id}/openai/chat-disclaimer",
+    url: "/{tenant_id}/openai/mods/publications/{revision}/{kind}",
+    ...options,
+  });
+
+/**
+ * Check Openwebui Mod Publication
+ *
+ * Reauthorizes a cached archive without downloading it again.
+ */
+export const checkOpenwebuiModPublication = <
+  TComposable extends Composable = "$fetch",
+  DefaultT = undefined,
+>(
+  options: Options<
+    TComposable,
+    CheckOpenwebuiModPublicationData,
+    unknown,
+    DefaultT
+  >,
+): RequestResult<TComposable, unknown | DefaultT, DefaultT> =>
+  (options.client ?? client).head<
+    TComposable,
+    unknown | DefaultT,
+    CheckOpenwebuiModPublicationError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/openai/mods/publications/{revision}/frontend",
     ...options,
   });
 
