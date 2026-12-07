@@ -23,9 +23,11 @@
     "layouts/",
     "middleware/",
     "pages/",
+    "plugins/",
     "sdk/"
   ],
   "scripts": {
+    "test": "node --test tests/*.test.mjs",
     "dev": "nuxi prepare && nuxi dev .app --port 3334 --dotenv ../../../.env",
     "dev:prepare": "nuxi prepare && nuxt prepare .app",
     "build": "nuxt generate .app",
@@ -37,13 +39,13 @@
     "@swiss-ai-hub/web": "workspace:*"
   },
   "devDependencies": {
-    "@hey-api/openapi-ts": "^0.97.1",
+    "@hey-api/openapi-ts": "^0.99.0",
     "@nuxt/eslint": "^1.15.2",
     "eslint": "^9.39.4",
     "eslint-plugin-import": "^2.32.0",
-    "eslint-plugin-sonarjs": "^4.0.3",
+    "eslint-plugin-sonarjs": "^4.2.2",
     "nuxt": "3.21.10",
     "typescript": "^5.9.3",
-    "vue": "3.5.44"
+    "vue": "3.5.46"
   }
 }

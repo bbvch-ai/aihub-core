@@ -48,6 +48,9 @@ prompt:
     du nicht durchsuchen konntest.
   unknown_tool: Es gibt kein Werkzeug namens %{tool}. Verwende eines der angebotenen
     Werkzeuge.
+  needs_approval: '%{tool} braucht die Zustimmung der Benutzerin oder des Benutzers,
+    und hier kann sie niemand geben: Du wurdest von einem anderen Assistenten aufgerufen.
+    Antworte ohne das Werkzeug und sage, welches du nicht verwenden konntest.'
   declined: 'Nicht ausgeführt: Der Benutzer hat %{tool} abgelehnt. Beginne deine Antwort
     damit, dass du %{tool} nicht verwendet hast, weil der Benutzer es abgelehnt hat,
     antworte dann mit dem, was du bereits weisst, und biete an, es zu verwenden, wenn

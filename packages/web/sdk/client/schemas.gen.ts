@@ -88,6 +88,284 @@ export const AccessLevelSchema = {
   description: "Defines the possible outcomes of a permission check.",
 } as const;
 
+export const AccessMatrixCellSchema = {
+  properties: {
+    level: {
+      $ref: "#/components/schemas/AccessMatrixLevel",
+      description: "Effective level, after the service gates.",
+    },
+    rule_level: {
+      $ref: "#/components/schemas/AccessMatrixLevel",
+      description:
+        "What the rules grant, capped at the row's maximum, before the gates.",
+    },
+    closed_gates: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Closed Gates",
+      description:
+        "Service names whose closed gate lowered `level` below `rule_level`.",
+      default: [],
+    },
+  },
+  type: "object",
+  required: ["level", "rule_level"],
+  title: "AccessMatrixCell",
+  description: "One subject's access to one resource.",
+} as const;
+
+export const AccessMatrixLevelSchema = {
+  type: "string",
+  enum: ["none", "user", "admin"],
+  title: "AccessMatrixLevel",
+  description:
+    "A cell's access level as a string, because ``AccessLevel`` is an int enum and would reach the generated\nTypeScript client as bare numbers.",
+} as const;
+
+export const AccessMatrixResourceTypeSchema = {
+  type: "string",
+  enum: ["service", "agent", "process", "knowledge", "model"],
+  title: "AccessMatrixResourceType",
+  description: "The kinds of resource an access-matrix row stands for.",
+} as const;
+
+export const AccessMatrixResponseSchema = {
+  properties: {
+    tenants: {
+      items: {
+        $ref: "#/components/schemas/AccessMatrixTenant",
+      },
+      type: "array",
+      title: "Tenants",
+      description:
+        "The evaluated tenants, sorted by name: those requested that are active, or the first `max_tenants` active tenants when none were requested.",
+    },
+    rows: {
+      items: {
+        $ref: "#/components/schemas/AccessMatrixRow",
+      },
+      type: "array",
+      title: "Rows",
+      description:
+        "Service sections in label order; each row is followed by its whole subtree, siblings sorted by label.",
+    },
+    unavailable_types: {
+      items: {
+        $ref: "#/components/schemas/AccessMatrixResourceType",
+      },
+      type: "array",
+      title: "Unavailable Types",
+      description:
+        "Resource types that could not be enumerated, so their rows are missing.",
+      default: [],
+    },
+    max_tenants: {
+      type: "integer",
+      title: "Max Tenants",
+      description: "The most tenants one request may name in `tenant_ids`.",
+    },
+  },
+  type: "object",
+  required: ["tenants", "rows", "max_tenants"],
+  title: "AccessMatrixResponse",
+  description:
+    "The selected active tenants' effective access to every resource of the deployment.",
+} as const;
+
+export const AccessMatrixRowSchema = {
+  properties: {
+    key: {
+      type: "string",
+      title: "Key",
+      description:
+        "Stable row id: `<type>:<name>` for a top-level row, `<type>:<parent>:<name>` for a child (`service:<name>:<template>`, `agent:<class>:<id>`, `knowledge:<db>:<ns>`, `model:<cap>:<name>`).",
+    },
+    type: {
+      $ref: "#/components/schemas/AccessMatrixResourceType",
+      description:
+        "The kind of resource; the page groups by section (the top-level service row), not by type.",
+    },
+    label: {
+      type: "string",
+      title: "Label",
+      description: "Localised display name.",
+    },
+    technical_name: {
+      type: "string",
+      title: "Technical Name",
+      description:
+        "Service name, class, id, database, namespace, or `capability/model`.",
+    },
+    icon: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Icon",
+      description: "Iconify icon, if the resource has one.",
+    },
+    description: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Description",
+      description:
+        "The capability catalogue's description of the row: set for a service's resource-wide capabilities and for a model that does more than answer chats.",
+    },
+    user_capability: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "User Capability",
+      description:
+        "What user access grants on this row, in the capability catalogue's words; null if none.",
+    },
+    admin_capability: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Admin Capability",
+      description:
+        "What admin access grants on this row, in the capability catalogue's words; null if none.",
+    },
+    parent_key: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Parent Key",
+      description: "Key of the parent row; null for top-level rows.",
+    },
+    depth: {
+      type: "integer",
+      title: "Depth",
+      description:
+        "0 for a service section, 1 for its capabilities and resource classes/databases/model capabilities, 2 for instances/namespaces/models.",
+      default: 0,
+    },
+    rule: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Rule",
+      description:
+        "The permission this row checks, in user form, except on a knowledge database, which checks its admin rule because managing is all a rule grants on a whole database. Null for a header row (no rule exists at that level) or for a resource whose identifier cannot be named in a rule.",
+    },
+    visibility_rule: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Visibility Rule",
+      description:
+        "An existence query that lifts no access to user access. Only agent classes have one: a class is shown to a tenant that holds any rule beneath it.",
+    },
+    user_gates: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "User Gates",
+      description:
+        "Services through which the resource can be used; any one open grants use. Empty: none.",
+      default: [],
+    },
+    admin_gate: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Admin Gate",
+      description:
+        "The service whose routes administer the resource; null when there is none.",
+    },
+    max_level: {
+      $ref: "#/components/schemas/AccessMatrixLevel",
+      description:
+        "The highest level the row can show, because no route of it acts on admin access.",
+      default: "admin",
+    },
+    unaddressable: {
+      type: "boolean",
+      title: "Unaddressable",
+      description:
+        "The identifier (or its parent's) cannot be named in an access rule, so no cell is shown.",
+      default: false,
+    },
+    cells: {
+      additionalProperties: {
+        $ref: "#/components/schemas/AccessMatrixCell",
+      },
+      type: "object",
+      title: "Cells",
+      description:
+        "Keyed by subject id (tenant id). Empty for header rows and unaddressable rows.",
+    },
+  },
+  type: "object",
+  required: ["key", "type", "label", "technical_name", "cells"],
+  title: "AccessMatrixRow",
+  description:
+    "A resource with its evaluated cells. A subclass rather than a wrapper so the generated client type stays\nflat.",
+} as const;
+
+export const AccessMatrixTenantSchema = {
+  properties: {
+    id: {
+      type: "string",
+      title: "Id",
+      description: "Tenant id (slug), the key of each row's cells.",
+    },
+    name: {
+      type: "string",
+      title: "Name",
+      description: "Tenant display name.",
+    },
+  },
+  type: "object",
+  required: ["id", "name"],
+  title: "AccessMatrixTenant",
+  description: "A column of the access matrix.",
+} as const;
+
 export const AccessPresetDTOSchema = {
   properties: {
     rule: {
@@ -770,6 +1048,70 @@ export const AgentConfigDTOSchema = {
     "Encapsulates the data transfer object for an agent INSTANCE's configuration.\n\nContains instance-level data (agent_id, name, description, icon) and the\nconfiguration form. Values come from both:\n- AgentClassEntity: class-level form schema\n- AgentConfigEntityDocument: instance-specific name, description, icon, agent_id\n\nNOTE: This represents config for an INSTANCE (with agent_id), not an agent CLASS.",
 } as const;
 
+export const AgentDelegationSchema = {
+  properties: {
+    caller: {
+      $ref: "#/components/schemas/AgentInstanceTopic",
+      description: "The delegating run, where the answer is published.",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the caller's `AgentInTheLoopRequestEvent`.",
+    },
+    depth: {
+      type: "integer",
+      minimum: 1,
+      title: "Depth",
+      description:
+        "1 for a run delegated to by a run nobody delegated to, and so on.",
+    },
+    response_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Response Event Names",
+      description:
+        "The caller's response event and its parents, most specific first: the delegate publishes its answer under them, as the caller's steps match answers by class and the delegate need not know it.",
+    },
+    exception_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Exception Event Names",
+      description: "The same for the caller's exception event.",
+    },
+    tool_call_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Tool Call Id",
+      description:
+        "The caller's tool call, under which this run's progress is shown.",
+    },
+  },
+  type: "object",
+  required: [
+    "caller",
+    "request_event_id",
+    "depth",
+    "response_event_names",
+    "exception_event_names",
+  ],
+  title: "AgentDelegation",
+  description:
+    "Who started a run through `AgentInTheLoop`, carried on the delegated run's start event.\n\nThe delegated run's dispatcher answers the caller from it when the run stops or fails, through JetStream, so the\nanswer survives a restart of either side. Its `depth` lets a caller stop a chain of delegations from growing;\nnothing here enforces a limit, so a step that delegates by hand bounds its own chain.",
+} as const;
+
 export const AgentEventSchema = {
   properties: {
     event_id: {
@@ -1168,17 +1510,25 @@ export const AgentInTheLoopRequestEventSchema = {
         "Whether to share the display context with the other agent for UI consistency.",
       default: true,
     },
-    share_run_id: {
-      type: "boolean",
-      title: "Share Run Id",
+    tool_call_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Tool Call Id",
       description:
-        "Whether to share the run context with the other agent. Warning: In almost all cases, you will not want to share the run! The response subscription is scoped to the delegated run id, so sharing it makes every subscriber of a fan-out fire on every delegate.",
-      default: false,
+        "The tool call the delegation answers, when a model chose it in a tool loop.",
     },
     timeout_seconds: {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
         },
         {
           type: "null",
@@ -1186,7 +1536,7 @@ export const AgentInTheLoopRequestEventSchema = {
       ],
       title: "Timeout Seconds",
       description:
-        "How long to wait for the delegated agent before synthesizing a failure. `None` (the default) waits forever, which is what a delegate that never starts — an offline agent, a mistyped agent_id — costs the caller: no stop event is ever published, so the caller's run never resumes. Set it when the caller cannot tolerate that, and note it only covers a delegate that does not answer: the timer lives in the caller's dispatcher process, so it dies with the response subscription it guards.",
+        "How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.",
     },
     _event_name: {
       type: "string",
@@ -1293,6 +1643,81 @@ export const AgentInTheLoopResponseEventSchema = {
   title: "AgentInTheLoopResponseEvent",
   description:
     "A response from an agent after completing a delegated task.\n\n### Why AgentInTheLoopResponseEvent?\nWhen an agent completes a task delegated through an `AgentInTheLoopRequestEvent`, the response:\n- Influences the workflow (since it's a `ControlEvent`), allowing the original agent to resume based on the result\n- Is visible to the UI (since it's also a `DisplayEvent`), enabling monitoring of agent interactions",
+} as const;
+
+export const AgentInTheLoopTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "AgentInTheLoopTimeoutEvent",
+  description:
+    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.",
 } as const;
 
 export const AgentInstanceTopicSchema = {
@@ -2802,6 +3227,81 @@ export const Body_upload_user_fileSchema = {
   type: "object",
   required: ["file"],
   title: "Body_upload_user_file",
+} as const;
+
+export const BotInTheLoopTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "BotInTheLoopTimeoutEvent",
+  description:
+    "Nobody answered the question a `BotInTheLoopRequestEvent` posted to Slack or Teams in time.",
 } as const;
 
 export const BucketMetadataFiltersSchema = {
@@ -6466,6 +6966,27 @@ export const ContextualizedAgentEventSchema = {
           $ref: "#/components/schemas/AgentInTheLoopExceptionEvent",
         },
         {
+          $ref: "#/components/schemas/AgentInTheLoopTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopChatTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopConfirmationTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopInputTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/DelegatedProgressEvent",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopTimeoutEvent",
+        },
+        {
+          $ref: "#/components/schemas/BotInTheLoopTimeoutEvent",
+        },
+        {
           $ref: "#/components/schemas/HumanInTheLoopInputResponseEvent",
         },
         {
@@ -7485,12 +8006,17 @@ export const CronStartEventSchema = {
       ],
       description: "Display description for the event",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
       description:
-        "The locale the scheduled run reports its display output in.",
-      default: "de",
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
     user: {
       anyOf: [
@@ -7503,6 +8029,13 @@ export const CronStartEventSchema = {
       ],
       description:
         "Always None — scheduled runs are system-initiated and carry no execution identity.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The locale the scheduled run reports its display output in.",
+      default: "de",
     },
     scheduled_for: {
       type: "string",
@@ -8357,6 +8890,105 @@ export const DatePickerSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/DatePicker",
 } as const;
 
+export const DelegatedProgressEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the delegating `AgentInTheLoopRequestEvent`.",
+    },
+    tool_call_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Tool Call Id",
+      description: "The tool call the delegation answers, if any.",
+    },
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "The delegated agent's class.",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description: "The delegated agent's profile.",
+    },
+    step: {
+      type: "string",
+      title: "Step",
+      description: "The step that started, in the run's locale.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "agent_class",
+    "agent_id",
+    "step",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "DelegatedProgressEvent",
+  description:
+    "A step a delegated agent started, shown in the delegating run.\n\nA delegation a model chose as a tool runs on a thread and display of its own, so its answer reaches the model\nand not the user. This is what the user sees of it instead: each step as it starts, under the tool call.",
+} as const;
+
 export const DeleteAllMemoriesResponseSchema = {
   properties: {
     status: {
@@ -8481,6 +9113,12 @@ export const DisplayStatisticsSchema = {
       description: "Has error events",
       default: false,
     },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
+      default: false,
+    },
     has_pending: {
       type: "boolean",
       title: "Has Pending",
@@ -8579,6 +9217,98 @@ export const DisplayStatisticsSchema = {
   title: "DisplayStatistics",
   description:
     "Statistics for a display, including its runs, intended for API response.",
+} as const;
+
+export const DocumentAttributeSchema = {
+  type: "string",
+  enum: [
+    "document_date",
+    "document_reference_number",
+    "document_issuer",
+    "document_issuer_tax_id",
+    "document_recipient",
+    "document_parties",
+    "document_total_amount",
+    "document_currency",
+    "document_due_date",
+    "document_period",
+    "document_related_references",
+    "document_valid_until",
+    "document_notice_period",
+    "document_service_levels",
+    "document_product",
+    "document_participants",
+    "document_jurisdiction",
+  ],
+  title: "DocumentAttribute",
+  description:
+    'Attributes shared across document types; each value is also the metadata key the attribute is stored under.\n\nShared rather than per type, so one filter such as "dated 2025" works across every type that carries a date.\nWhat an attribute means for one type is the type\'s business, see `DocumentTypeDefinition.meanings`.',
+} as const;
+
+export const DocumentAttributeConditionSchema = {
+  properties: {
+    attribute: {
+      $ref: "#/components/schemas/DocumentAttribute",
+      description: "The attribute the condition is on.",
+    },
+    contains: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Contains",
+      description:
+        "Text the value contains, case ignored, e.g. 'Hooli' for the issuer or the parties, 'CHF' for the currency; null for a date or an amount.",
+    },
+    at_least: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "At Least",
+      description:
+        "Lowest value of a date (YYYY-MM-DD) or an amount (a number); null when open or for text.",
+    },
+    at_most: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "At Most",
+      description:
+        "Highest value of a date (YYYY-MM-DD) or an amount (a number); null when open or for text.",
+    },
+    currency: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Currency",
+      description:
+        "The currency an amount is stated in, as its ISO code, e.g. 'CHF' for 'over CHF 10'000'; null when the request names none, and always for a date or text.",
+    },
+  },
+  type: "object",
+  required: ["attribute"],
+  title: "DocumentAttributeCondition",
+  description:
+    'One condition on an attribute ingestion\'s classification stored, matched by code against the stored value.\n\nText matches when the value contains it, case ignored, since a request names "Hooli" where the document says\n"Hooli AG". Dates and amounts match a range, a stored date by the whole span it covers ("März 2025"), so a value\nthat overlaps the range is kept. A condition is matched only after `readable()` brought it into one form.',
 } as const;
 
 export const DocumentBlockSchema = {
@@ -8701,6 +9431,25 @@ export const DocumentDTOSchema = {
       title: "Is Ingested",
       description: "Whether the document has been fully ingested.",
     },
+    ingestion_state: {
+      $ref: "#/components/schemas/DocumentIngestionState",
+      description:
+        "Ingested; processing (waiting for or running an attempt); retrying (an attempt failed and another is scheduled); or failed (no further attempt until the file changes or the pipeline is updated).",
+      default: "ingested",
+    },
+    ingestion_failed_attempts: {
+      anyOf: [
+        {
+          type: "integer",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Ingestion Failed Attempts",
+      description:
+        "Failed ingestion attempts so far, while retrying or failed.",
+    },
     content: {
       anyOf: [
         {
@@ -8771,6 +9520,42 @@ export const DocumentDeletionResultSchema = {
   description: "Outcome of a single document deletion within a batch request.",
 } as const;
 
+export const DocumentIngestionStateSchema = {
+  type: "string",
+  enum: ["ingested", "processing", "retrying", "failed"],
+  title: "DocumentIngestionState",
+  description:
+    "Where a document stands in ingestion, as the knowledge list shows it.\n\n`processing` covers both waiting for and running an attempt: the pipeline records nothing when a run starts,\nbecause a successful parse rewrites the whole record. Only a failure is written, by the pipeline's retry sensor.",
+} as const;
+
+export const DocumentMetadataFilterSchema = {
+  properties: {
+    types: {
+      items: {
+        $ref: "#/components/schemas/DocumentType",
+      },
+      type: "array",
+      title: "Types",
+      description:
+        "The document is one of these types; empty when any type counts.",
+      default: [],
+    },
+    conditions: {
+      items: {
+        $ref: "#/components/schemas/DocumentAttributeCondition",
+      },
+      type: "array",
+      title: "Conditions",
+      description: "Every condition must hold for the document to match.",
+      default: [],
+    },
+  },
+  type: "object",
+  title: "DocumentMetadataFilter",
+  description:
+    "The documents a request wants by the type and attributes ingestion classified them with (#2348).\n\nMatched by code against the stored values, never by a model, and never narrowing on doubt: a document that was not\nclassified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is\nunknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its\nsecondary types.",
+} as const;
+
 export const DocumentParsingMetadataSchema = {
   properties: {
     filename: {
@@ -8809,6 +9594,31 @@ export const DocumentParsingResponseSchema = {
   title: "DocumentParsingResponse",
   description:
     "Response schema for document conversion.\n\nFollows the OpenWebUI External Document Loader specification.\nCan return either a single document or a list of documents (one per page).",
+} as const;
+
+export const DocumentTypeSchema = {
+  type: "string",
+  enum: [
+    "invoice",
+    "credit_note",
+    "offer",
+    "order",
+    "delivery_note",
+    "receipt",
+    "account_statement",
+    "payment_reminder",
+    "contract",
+    "service_level_agreement",
+    "letter",
+    "report",
+    "documentation",
+    "policy",
+    "email_thread",
+    "other",
+  ],
+  title: "DocumentType",
+  description:
+    "The closed set of document types ingestion classifies into.\n\nClosed on purpose: a filter over a fixed vocabulary is reliable, an open one the model invents per document is not.\n`OTHER` is everything outside the set: adding a type raises `OTHER`'s version in `DocumentTypeCatalog`, so a\nbackfill re-classifies only the documents marked `OTHER`.",
 } as const;
 
 export const DocumentUploadRequestSchema = {
@@ -11686,6 +12496,21 @@ export const HumanInTheLoopChatRequestEventSchema = {
       title: "Hitl Type",
       default: "chat",
     },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -11792,6 +12617,81 @@ export const HumanInTheLoopChatResponseEventSchema = {
   required: ["response", "request_event", "_event_name", "_parent_event_names"],
   title: "HumanInTheLoopChatResponseEvent",
   description: "Response containing chat-style input from a human operator.",
+} as const;
+
+export const HumanInTheLoopChatTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopChatTimeoutEvent",
+  description:
+    "A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or confirmation question of the same run times out.",
 } as const;
 
 export const HumanInTheLoopChoiceOptionSchema = {
@@ -11922,6 +12822,21 @@ export const HumanInTheLoopConfirmationRequestEventSchema = {
       title: "Hitl Type",
       default: "confirmation",
     },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -12030,6 +12945,81 @@ export const HumanInTheLoopConfirmationResponseEventSchema = {
   description: "Response containing yes/no confirmation from a human operator.",
 } as const;
 
+export const HumanInTheLoopConfirmationTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopConfirmationTimeoutEvent",
+  description:
+    "A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or chat question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopInputRequestEventSchema = {
   properties: {
     event_id: {
@@ -12087,6 +13077,21 @@ export const HumanInTheLoopInputRequestEventSchema = {
       const: "input",
       title: "Hitl Type",
       default: "input",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     _event_name: {
       type: "string",
@@ -12196,6 +13201,81 @@ export const HumanInTheLoopInputResponseEventSchema = {
     "Response containing free-form text input from a human operator.",
 } as const;
 
+export const HumanInTheLoopInputTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopInputTimeoutEvent",
+  description:
+    "A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also\nfire when a confirmation or chat question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopQuestionsRequestEventSchema = {
   properties: {
     event_id: {
@@ -12253,6 +13333,21 @@ export const HumanInTheLoopQuestionsRequestEventSchema = {
       const: "chat",
       title: "Hitl Type",
       default: "chat",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     questions: {
       items: {
@@ -12354,6 +13449,21 @@ export const HumanInTheLoopRequestEventSchema = {
       title: "Hitl Type",
       description:
         "HITL type: 'input' (free-form text), 'confirmation' (yes/no), 'chat' (chat-style).",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     _event_name: {
       type: "string",
@@ -12475,6 +13585,81 @@ export const HumanInTheLoopResponseEventSchema = {
   title: "HumanInTheLoopResponseEvent",
   description:
     "Base response from a human operator after a HITL request.\n\nUse the specific subclasses:\n- `HumanInTheLoopInputResponseEvent` for text input responses (popup dialog)\n- `HumanInTheLoopConfirmationResponseEvent` for yes/no confirmation responses (popup dialog)\n- `HumanInTheLoopChatResponseEvent` for chat-style responses (regular message)",
+} as const;
+
+export const HumanInTheLoopTimeoutEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: [
+    "request_event_id",
+    "timeout_seconds",
+    "_event_name",
+    "_parent_event_names",
+  ],
+  title: "HumanInTheLoopTimeoutEvent",
+  description:
+    "The person asked by a `HumanInTheLoopRequestEvent` did not answer within its `timeout_seconds`.",
 } as const;
 
 export const HumanProcessStepDTOSchema = {
@@ -15337,6 +16522,8 @@ export const JSONSchemaSchema = {
     "Structured Outputs configuration options, including a JSON Schema.",
 } as const;
 
+export const JsonValueSchema = {} as const;
+
 export const KnobSchema = {
   properties: {
     is_formkit_element: {
@@ -16208,12 +17395,24 @@ export const KnowledgeDocumentSelectionSchema = {
       description:
         "Leaves out the selected documents whose path dates them outside this period, such as a year folder, 2026-03 or 20260406 in a file name; a document whose path gives no clear date is kept.",
     },
+    metadata_filter: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/DocumentMetadataFilter",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "Leaves out the selected documents whose ingested type or attributes fail this filter, after the period; a document that was not classified, or whose value is empty, is kept.",
+    },
   },
   type: "object",
   required: ["any_of"],
   title: "KnowledgeDocumentSelection",
   description:
-    "The documents a request is about, described rather than listed: a document is selected when it meets any of the\ncriteria.\n\nDescribing the set keeps a model's tool call short however many files match, and lets the caller apply its own glob\nand limits when it resolves the set, so a model can only narrow what it was given. A selection has one period,\napplied after the entries to all they selected, because a request names its period once.",
+    "The documents a request is about, described rather than listed: a document is selected when it meets any of the\ncriteria.\n\nDescribing the set keeps a model's tool call short however many files match, and lets the caller apply its own glob\nand limits when it resolves the set, so a model can only narrow what it was given. A selection has one period,\napplied after the entries to all they selected, because a request names its period once, and so is its metadata\nfilter.",
 } as const;
 
 export const KnowledgeReferenceSchema = {
@@ -21959,6 +23158,121 @@ export const OpenChatHitlResponseSchema = {
     "Response indicating whether there's an open chat HITL request for a thread.",
 } as const;
 
+export const OpenWebuiModActivationSchema = {
+  properties: {
+    mod_id: {
+      type: "string",
+      maxLength: 64,
+      pattern: "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      title: "Mod Id",
+    },
+    enabled: {
+      type: "boolean",
+      title: "Enabled",
+      default: true,
+    },
+    settings: {
+      additionalProperties: {
+        $ref: "#/components/schemas/JsonValue",
+      },
+      type: "object",
+      title: "Settings",
+    },
+    publication: {
+      type: "string",
+      pattern: "^[a-f0-9]{64}$",
+      title: "Publication",
+    },
+    has_backend: {
+      type: "boolean",
+      title: "Has Backend",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["mod_id", "publication", "has_backend"],
+  title: "OpenWebuiModActivation",
+} as const;
+
+export const OpenWebuiModCompatibilitySchema = {
+  properties: {
+    openwebui: {
+      type: "string",
+      maxLength: 64,
+      minLength: 1,
+      title: "Openwebui",
+    },
+    source_commit: {
+      type: "string",
+      pattern: "^[a-f0-9]{40}$",
+      title: "Source Commit",
+    },
+    svelte: {
+      type: "string",
+      maxLength: 64,
+      minLength: 1,
+      title: "Svelte",
+    },
+    host_protocol: {
+      type: "integer",
+      minimum: 1,
+      title: "Host Protocol",
+    },
+    python: {
+      type: "string",
+      pattern: "^3\\.\\d+$",
+      title: "Python",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["openwebui", "source_commit", "svelte", "host_protocol", "python"],
+  title: "OpenWebuiModCompatibility",
+} as const;
+
+export const OpenWebuiModResolvedConfigurationSchema = {
+  properties: {
+    version: {
+      type: "integer",
+      title: "Version",
+    },
+    mods: {
+      items: {
+        $ref: "#/components/schemas/OpenWebuiModActivation",
+      },
+      type: "array",
+      title: "Mods",
+    },
+  },
+  type: "object",
+  required: ["version", "mods"],
+  title: "OpenWebuiModResolvedConfiguration",
+} as const;
+
+export const OpenWebuiModRuntimeConfigurationSchema = {
+  properties: {
+    tenant_id: {
+      type: "string",
+      title: "Tenant Id",
+    },
+    compatibility: {
+      $ref: "#/components/schemas/OpenWebuiModCompatibility",
+    },
+    configuration: {
+      $ref: "#/components/schemas/OpenWebuiModResolvedConfiguration",
+    },
+    revision: {
+      type: "string",
+      pattern: "^[a-f0-9]{64}$",
+      title: "Revision",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["tenant_id", "compatibility", "configuration", "revision"],
+  title: "OpenWebuiModRuntimeConfiguration",
+} as const;
+
 export const OpenWebuiWebhookPayloadSchema = {
   properties: {
     action: {
@@ -23457,12 +24771,17 @@ export const RAGStartEventSchema = {
       ],
       description: "Display description for the event",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
       description:
-        "The user's locale, guiding language or regional adaptations.",
-      default: "de",
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
     user: {
       anyOf: [
@@ -23475,6 +24794,13 @@ export const RAGStartEventSchema = {
       ],
       description:
         "User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The user's locale, guiding language or regional adaptations.",
+      default: "de",
     },
     messages: {
       items: {
@@ -25900,6 +27226,12 @@ export const RunStatisticsSchema = {
       description: "Has error events",
       default: false,
     },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
+      default: false,
+    },
     has_pending: {
       type: "boolean",
       title: "Has Pending",
@@ -28115,6 +29447,36 @@ export const StartEventSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/UserIdentity",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description: "The locale the run answers in.",
+      default: "de",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -28477,16 +29839,28 @@ export const StoreUserMemoryRequestedEventSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User the memories belong to.",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "Originating run's locale, so extraction prompts stay in the user's language.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User the memories belong to.",
     },
     messages: {
       items: {
@@ -29551,6 +30925,12 @@ export const ThreadDTOSchema = {
       description: "There are ExceptionEvent in the thread",
       default: false,
     },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
+      default: false,
+    },
     is_hitl: {
       type: "boolean",
       title: "Is Hitl",
@@ -30330,6 +31710,21 @@ export const ToolApprovalRequestEventSchema = {
       const: "confirmation",
       title: "Hitl Type",
       default: "confirmation",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     tool_call_id: {
       type: "string",
@@ -32119,6 +33514,7 @@ export const UsageLimitDTOSchema = {
     },
     limit: {
       type: "integer",
+      maximum: 1000000000,
       minimum: 1,
       title: "Limit",
       description: "Max calls per period for this pattern.",
@@ -32410,16 +33806,28 @@ export const UserMessageEventSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User who sent the message",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User who sent the message",
     },
     messages: {
       items: {
@@ -34260,17 +35668,25 @@ export const AgentInTheLoopRequestEventWritableSchema = {
         "Whether to share the display context with the other agent for UI consistency.",
       default: true,
     },
-    share_run_id: {
-      type: "boolean",
-      title: "Share Run Id",
+    tool_call_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Tool Call Id",
       description:
-        "Whether to share the run context with the other agent. Warning: In almost all cases, you will not want to share the run! The response subscription is scoped to the delegated run id, so sharing it makes every subscriber of a fan-out fire on every delegate.",
-      default: false,
+        "The tool call the delegation answers, when a model chose it in a tool loop.",
     },
     timeout_seconds: {
       anyOf: [
         {
           type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
         },
         {
           type: "null",
@@ -34278,7 +35694,7 @@ export const AgentInTheLoopRequestEventWritableSchema = {
       ],
       title: "Timeout Seconds",
       description:
-        "How long to wait for the delegated agent before synthesizing a failure. `None` (the default) waits forever, which is what a delegate that never starts — an offline agent, a mistyped agent_id — costs the caller: no stop event is ever published, so the caller's run never resumes. Set it when the caller cannot tolerate that, and note it only covers a delegate that does not answer: the timer lives in the caller's dispatcher process, so it dies with the response subscription it guards.",
+        "How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.",
     },
   },
   additionalProperties: true,
@@ -34341,6 +35757,59 @@ export const AgentInTheLoopResponseEventWritableSchema = {
   title: "AgentInTheLoopResponseEvent",
   description:
     "A response from an agent after completing a delegated task.\n\n### Why AgentInTheLoopResponseEvent?\nWhen an agent completes a task delegated through an `AgentInTheLoopRequestEvent`, the response:\n- Influences the workflow (since it's a `ControlEvent`), allowing the original agent to resume based on the result\n- Is visible to the UI (since it's also a `DisplayEvent`), enabling monitoring of agent interactions",
+} as const;
+
+export const AgentInTheLoopTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "AgentInTheLoopTimeoutEvent",
+  description:
+    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.",
 } as const;
 
 export const AgentProcessStepDTOWritableSchema = {
@@ -35269,6 +36738,59 @@ export const BaseStoreMemoryEventWritableSchema = {
   title: "BaseStoreMemoryEvent",
   description:
     "Abstract base class for memory storage events.\n\n### Why BaseStoreMemoryEvent?\nThis event serves dual purposes in the Swiss AI Agent Protocol:\n- As a control event, it notifies downstream systems that memory state has changed\n- As a display event, it provides transparency to users about what was learned or stored\n\nAgents emit this event after persisting insights to long-term memory storage. The event captures\nboth the semantic changes (added/updated/deleted memories) and the knowledge graph updates\n(new/removed relations between entities). This transparency is crucial for user trust - they can\nsee what the agent learned and verify accuracy.\n\nThe event structure follows mem0's MemoryAdded response format, enabling real-time UI updates,\naudit trails, and triggering downstream workflows that depend on memory state.\n\nConcrete subclasses differentiate between user-scoped and organization-scoped memory storage.",
+} as const;
+
+export const BotInTheLoopTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "BotInTheLoopTimeoutEvent",
+  description:
+    "Nobody answered the question a `BotInTheLoopRequestEvent` posted to Slack or Teams in time.",
 } as const;
 
 export const CascadeSelectWritableSchema = {
@@ -36830,6 +38352,27 @@ export const ContextualizedAgentEventWritableSchema = {
           $ref: "#/components/schemas/AgentInTheLoopExceptionEventWritable",
         },
         {
+          $ref: "#/components/schemas/AgentInTheLoopTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopChatTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopConfirmationTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopInputTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/DelegatedProgressEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/HumanInTheLoopTimeoutEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/BotInTheLoopTimeoutEventWritable",
+        },
+        {
           $ref: "#/components/schemas/HumanInTheLoopInputResponseEventWritable",
         },
         {
@@ -37490,12 +39033,17 @@ export const CronStartEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
       description:
-        "The locale the scheduled run reports its display output in.",
-      default: "de",
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
     user: {
       anyOf: [
@@ -37508,6 +39056,13 @@ export const CronStartEventWritableSchema = {
       ],
       description:
         "Always None — scheduled runs are system-initiated and carry no execution identity.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The locale the scheduled run reports its display output in.",
+      default: "de",
     },
     scheduled_for: {
       type: "string",
@@ -37788,6 +39343,81 @@ export const DatePickerWritableSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/DatePicker",
 } as const;
 
+export const DelegatedProgressEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the delegating `AgentInTheLoopRequestEvent`.",
+    },
+    tool_call_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Tool Call Id",
+      description: "The tool call the delegation answers, if any.",
+    },
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "The delegated agent's class.",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description: "The delegated agent's profile.",
+    },
+    step: {
+      type: "string",
+      title: "Step",
+      description: "The step that started, in the run's locale.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "agent_class", "agent_id", "step"],
+  title: "DelegatedProgressEvent",
+  description:
+    "A step a delegated agent started, shown in the delegating run.\n\nA delegation a model chose as a tool runs on a thread and display of its own, so its answer reaches the model\nand not the user. This is what the user sees of it instead: each step as it starts, under the tool call.",
+} as const;
+
 export const DisplayEventWritableSchema = {
   properties: {
     event_id: {
@@ -37842,6 +39472,12 @@ export const DisplayStatisticsWritableSchema = {
       type: "boolean",
       title: "Has Errors",
       description: "Has error events",
+      default: false,
+    },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
       default: false,
     },
     has_pending: {
@@ -39579,6 +41215,21 @@ export const HumanInTheLoopChatRequestEventWritableSchema = {
       title: "Hitl Type",
       default: "chat",
     },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
+    },
   },
   additionalProperties: true,
   type: "object",
@@ -39653,6 +41304,59 @@ export const HumanInTheLoopChatResponseEventWritableSchema = {
   description: "Response containing chat-style input from a human operator.",
 } as const;
 
+export const HumanInTheLoopChatTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopChatTimeoutEvent",
+  description:
+    "A chat question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or confirmation question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopConfirmationRequestEventWritableSchema = {
   properties: {
     event_id: {
@@ -39710,6 +41414,21 @@ export const HumanInTheLoopConfirmationRequestEventWritableSchema = {
       const: "confirmation",
       title: "Hitl Type",
       default: "confirmation",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
   },
   additionalProperties: true,
@@ -39785,6 +41504,59 @@ export const HumanInTheLoopConfirmationResponseEventWritableSchema = {
   description: "Response containing yes/no confirmation from a human operator.",
 } as const;
 
+export const HumanInTheLoopConfirmationTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopConfirmationTimeoutEvent",
+  description:
+    "A yes/no question went unanswered. Its own class, like its response, so a step waiting for it does not also fire\nwhen an input or chat question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopInputRequestEventWritableSchema = {
   properties: {
     event_id: {
@@ -39842,6 +41614,21 @@ export const HumanInTheLoopInputRequestEventWritableSchema = {
       const: "input",
       title: "Hitl Type",
       default: "input",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
   },
   additionalProperties: true,
@@ -39917,6 +41704,59 @@ export const HumanInTheLoopInputResponseEventWritableSchema = {
     "Response containing free-form text input from a human operator.",
 } as const;
 
+export const HumanInTheLoopInputTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopInputTimeoutEvent",
+  description:
+    "A free-text question went unanswered. Its own class, like its response, so a step waiting for it does not also\nfire when a confirmation or chat question of the same run times out.",
+} as const;
+
 export const HumanInTheLoopQuestionsRequestEventWritableSchema = {
   properties: {
     event_id: {
@@ -39974,6 +41814,21 @@ export const HumanInTheLoopQuestionsRequestEventWritableSchema = {
       const: "chat",
       title: "Hitl Type",
       default: "chat",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     questions: {
       items: {
@@ -40052,6 +41907,21 @@ export const HumanInTheLoopRequestEventWritableSchema = {
       title: "Hitl Type",
       description:
         "HITL type: 'input' (free-form text), 'confirmation' (yes/no), 'chat' (chat-style).",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
   },
   additionalProperties: true,
@@ -40133,6 +42003,59 @@ export const HumanInTheLoopResponseEventWritableSchema = {
   title: "HumanInTheLoopResponseEvent",
   description:
     "Base response from a human operator after a HITL request.\n\nUse the specific subclasses:\n- `HumanInTheLoopInputResponseEvent` for text input responses (popup dialog)\n- `HumanInTheLoopConfirmationResponseEvent` for yes/no confirmation responses (popup dialog)\n- `HumanInTheLoopChatResponseEvent` for chat-style responses (regular message)",
+} as const;
+
+export const HumanInTheLoopTimeoutEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    request_event_id: {
+      type: "string",
+      title: "Request Event Id",
+      description: "`event_id` of the request that went unanswered.",
+    },
+    timeout_seconds: {
+      type: "number",
+      title: "Timeout Seconds",
+      description: "How long the run waited before giving up.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["request_event_id", "timeout_seconds"],
+  title: "HumanInTheLoopTimeoutEvent",
+  description:
+    "The person asked by a `HumanInTheLoopRequestEvent` did not answer within its `timeout_seconds`.",
 } as const;
 
 export const IconSelectorWritableSchema = {
@@ -47013,12 +48936,17 @@ export const RAGStartEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
-    locale: {
-      type: "string",
-      title: "Locale",
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
       description:
-        "The user's locale, guiding language or regional adaptations.",
-      default: "de",
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
     },
     user: {
       anyOf: [
@@ -47031,6 +48959,13 @@ export const RAGStartEventWritableSchema = {
       ],
       description:
         "User on whose behalf the RAG run is executed, when there is one. Optional because a delegating agent forwards whatever identity its own start event carries, and a scheduled run carries none — there is no service account to substitute. The RAG agent's user-memory steps are what read it, and they are skipped without it rather than attributing one caller's memories to a shared identity.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description:
+        "The user's locale, guiding language or regional adaptations.",
+      default: "de",
     },
     messages: {
       items: {
@@ -49027,6 +50962,12 @@ export const RunStatisticsWritableSchema = {
       description: "Has error events",
       default: false,
     },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
+      default: false,
+    },
     has_pending: {
       type: "boolean",
       title: "Has Pending",
@@ -50960,6 +52901,36 @@ export const StartEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/UserIdentity",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The user the run acts for; none on a scheduled run. Declared here because every caller sets it, the API as much as a delegating agent, and an undeclared one reaches the agent as an untyped dict.",
+    },
+    locale: {
+      type: "string",
+      title: "Locale",
+      description: "The locale the run answers in.",
+      default: "de",
+    },
   },
   additionalProperties: true,
   type: "object",
@@ -51248,16 +53219,28 @@ export const StoreUserMemoryRequestedEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User the memories belong to.",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "Originating run's locale, so extraction prompts stay in the user's language.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User the memories belong to.",
     },
     messages: {
       items: {
@@ -51952,6 +53935,12 @@ export const ThreadDTOWritableSchema = {
       type: "boolean",
       title: "Has Errors",
       description: "There are ExceptionEvent in the thread",
+      default: false,
+    },
+    has_timeouts: {
+      type: "boolean",
+      title: "Has Timeouts",
+      description: "A human, agent or bot did not answer a request in time",
       default: false,
     },
     is_hitl: {
@@ -52655,6 +54644,21 @@ export const ToolApprovalRequestEventWritableSchema = {
       const: "confirmation",
       title: "Hitl Type",
       default: "confirmation",
+    },
+    timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Timeout Seconds",
+      description:
+        "How long to wait for the person's answer before the run receives a `HumanInTheLoopTimeoutEvent` instead. `None` waits for as long as the run lives.",
     },
     tool_call_id: {
       type: "string",
@@ -53554,16 +55558,28 @@ export const UserMessageEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    delegated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegation",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The run that delegated this one through `AgentInTheLoop`, answered when this run ends.",
+    },
+    user: {
+      $ref: "#/components/schemas/UserIdentity",
+      description: "User who sent the message",
+    },
     locale: {
       type: "string",
       title: "Locale",
       description:
         "The user’s locale, defaults to a system-wide default locale, guiding language or regional adaptations.",
       default: "de",
-    },
-    user: {
-      $ref: "#/components/schemas/UserIdentity",
-      description: "User who sent the message",
     },
     messages: {
       items: {

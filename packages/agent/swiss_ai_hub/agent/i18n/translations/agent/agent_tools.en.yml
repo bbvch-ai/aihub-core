@@ -1,0 +1,47 @@
+---
+tool:
+  label: Ask an Agent
+  approval_summary: 'Ask {agent}: {message}'
+  approval_summary_structured: Start {agent} with {event}
+  message: 'The request to the agent, complete and self-contained: the agent does not see
+    this conversation, so include every detail it needs.'
+  description: Ask the agent %{agent}. %{purpose}
+  structured: 'Starts it with its own inputs, filled in exactly as the parameters describe:
+    %{purpose}'
+result:
+  not_offered: This agent is not available in this conversation.
+  invalid_arguments: 'The agent was not started, the arguments do not fit its inputs: %{problems}.
+    Correct them and call it again.'
+  no_answer: The agent did not answer within %{seconds} s. Answer without it, and say so.
+  failed: The agent failed and gave no answer. Answer without it, and say so.
+  empty: The agent finished without an answer. Answer without it, and say so.
+steps:
+  ask_as_tool:
+    name: Ask Another Agent
+    description: Starts the agent the model chose, for the asking user
+  answer_tool_call:
+    name: Return the Agent's Answer
+    description: Hands the agent's answer back to the model's tool loop
+config:
+  agent:
+    label: Agent
+    help: An agent profile the model may ask. The assistant itself is never offered.
+  approval:
+    label: Approval
+    help: Also covers starting this agent with its own inputs. A stricter tool-loop approval
+      rule on Ask an Agent applies instead.
+  only_listed:
+    label: Only the Agents Listed
+    help: Offer only the agents listed here. Otherwise the model may ask every agent the user
+      has access to.
+  default_approval:
+    label: Approval for Other Agents
+    help: When a call to an agent not listed here needs the user's approval. Starting such
+      an agent with its own inputs always asks, and a stricter tool-loop approval rule on
+      Ask an Agent applies instead.
+  timeout_seconds:
+    label: Wait for an Answer (Seconds)
+    help: How long the model waits for an agent. After that it is told the agent did not answer
+      and continues without it.
+  agents_help: Agents with an approval of their own. With Only the Agents Listed on, the only
+    ones offered.

@@ -19,11 +19,11 @@ application startup before serving requests. Schema versions would be stored in 
 
 ### Backup and restoration gaps
 
-The platform stores persistent data across seven distinct systems (PostgreSQL, FerretDB, Milvus, SeaweedFS, NATS
-JetStream, Valkey, Neo4j). All data resides under a single volume root directory, making filesystem-level backups
-possible, but the platform provides no built-in mechanism to create application-consistent snapshots across all stores
-simultaneously. A backup taken while an agent is mid-run may capture an inconsistent state between JetStream (event
-log), FerretDB (persisted events), and Valkey (step tracking). Platform-level backup using internal S3 snapshots and
+The platform stores persistent data across six distinct systems (PostgreSQL, FerretDB, Milvus, SeaweedFS, NATS
+JetStream, Valkey). All data resides under a single volume root directory, making filesystem-level backups possible, but
+the platform provides no built-in mechanism to create application-consistent snapshots across all stores simultaneously.
+A backup taken while an agent is mid-run may capture an inconsistent state between JetStream (event log), FerretDB
+(persisted events), and Valkey (step tracking). Platform-level backup using internal S3 snapshots and
 infrastructure-level off-site replication via SeaweedFS are both tracked as P0 items and are in progress. **Planned
 mitigation**: A two-tier backup strategy is being implemented. Tier 1: Offen-based automated daily backups to S3 for all
 stateful volumes. Tier 2: SeaweedFS asynchronous replication for off-site disaster recovery of object storage. **Update

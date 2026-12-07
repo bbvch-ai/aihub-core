@@ -188,6 +188,10 @@ chat:
   document: Documento
   image: Immagine
 event:
+  delegatedProgress:
+    summary: "{agent} ha iniziato: {step}"
+  inTheLoopTimeout:
+    summary: Nessuna risposta entro {seconds} s, l'esecuzione è proseguita senza.
   list:
     firstInteraction: 'Prima interazione:'
     lastInteraction: 'Ultima interazione:'
@@ -562,6 +566,12 @@ document:
     number_of_pages: Numero di pagine
     download: Scarica
     is_processing: Elaborazione in corso
+    ingestion_retrying: Nuovo tentativo
+    ingestion_retrying_hint: L'elaborazione non è riuscita {count} volta/e. Viene
+      ripetuta automaticamente.
+    ingestion_failed: Elaborazione non riuscita
+    ingestion_failed_hint: L'elaborazione non è riuscita {count} volta/e e non viene
+      più ripetuta. Verrà ripetuta quando il file cambia o la pipeline viene aggiornata.
     actions: Azioni
     selected_count: '{count} documento/i selezionato/i'
   delete:
@@ -609,6 +619,38 @@ knowledge:
         unsupported_file_type: 'Un file ha un tipo non supportato. I tipi supportati
           sono: {supportedTypes} | {count} file hanno un tipo non supportato. I tipi
           supportati sono: {supportedTypes}'
+        content_mismatch:
+          summary: Il contenuto del file non corrisponde al nome
+          detail: "«{name}» termina con {extension}, ma il contenuto è stato riconosciuto\
+            \ come: {actual}. Apri il file nell'applicazione da cui proviene e salvalo\
+            \ o esportalo di nuovo nel formato {expected}, oppure caricalo con l'estensione\
+            \ che corrisponde al contenuto."
+          detail_unknown: «{name}» termina con {extension}, ma il contenuto non corrisponde
+            al formato {expected}. Apri il file nell'applicazione da cui proviene
+            e salvalo o esportalo di nuovo nel formato {expected}.
+        unreadable:
+          summary: Impossibile leggere il file
+          detail: Impossibile leggere «{name}», quindi non è stato aggiunto. Se si
+            trova in OneDrive o in un'altra cartella cloud, rendilo prima disponibile
+            offline. Altrimenti verifica che il file esista ancora e non sia aperto
+            in un'altra applicazione, quindi selezionalo di nuovo.
+        password_protected:
+          summary: "Il file è protetto da password"
+          detail: "«{name}» è protetto da password, quindi il suo contenuto non può essere letto. Aprilo nell'applicazione da cui proviene, rimuovi la password (in Microsoft Office: File › Informazioni › Proteggi › Crittografa con password, quindi cancella la password), salvalo e caricalo di nuovo."
+      file_kinds:
+        pdf: PDF
+        word: documento Word
+        excel: cartella di lavoro Excel
+        powerpoint: presentazione PowerPoint
+        legacy_office: vecchio formato Office (.doc, .xls, .ppt)
+        zip: archivio ZIP
+        png: immagine PNG
+        jpeg: immagine JPEG
+        gif: immagine GIF
+        webp: immagine WebP
+        bmp: immagine BMP
+        tiff: immagine TIFF
+        html: pagina web (HTML)
       actions:
         upload: Carica
         cancel: Annulla
@@ -790,6 +832,7 @@ dashboard:
   users: Utenti AI-Hub
   unknown_agent: Agente sconosciuto
   add_widget: Aggiungi widget
+  remove_widget: Rimuovi widget
   select_data_type: Seleziona tipo di dati
   select_agent: Seleziona un agente (Opzionale)
   create: Crea
@@ -1163,7 +1206,11 @@ memory:
       title: Eliminazione fallita
       message: Impossibile eliminare tutti i ricordi. Riprova.
 openwebui:
-  default_disclaimer: L’IA può commettere errori. Verifica le risposte.
+  mods:
+    changed_title: Le personalizzazioni della chat sono cambiate
+    changed_detail: Ricarica la pagina nel browser quando vuoi usare l’interfaccia aggiornata. Il testo non inviato o le modifiche non salvate potrebbero andare persi.
+    failed_title: Alcune personalizzazioni della chat non sono state caricate
+    failed_detail: Ricarica la pagina nel browser per riprovare. Se il problema persiste, contatta il tuo amministratore. Il testo non inviato o le modifiche non salvate potrebbero andare persi.
   memories:
     title: Ricordi dell'Agente
     select_agent: Seleziona Agente

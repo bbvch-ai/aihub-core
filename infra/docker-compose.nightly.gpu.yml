@@ -700,48 +700,6 @@ services:
       - data
 
   # ===================================================================
-  # Neo4j Stack (Graph Database)
-  # ===================================================================
-  # Neo4j provides graph database capabilities for relationship-based
-  # data modeling and querying.
-  # ===================================================================
-
-  # License: GPL-3.0 — third-party (see LICENSE_REPORT.md)
-  neo4j:
-    container_name: neo4j
-    image: ghcr.io/bbvch-ai/aihub-core/neo4j:5.26.32-community-trixie
-    restart: always
-    volumes:
-      - ${VOLUME_ROOT:-./.docker-volumes}/neo4j/logs:/logs
-      - ${VOLUME_ROOT:-./.docker-volumes}/neo4j/config:/config
-      - ${VOLUME_ROOT:-./.docker-volumes}/neo4j/data:/data
-      - ${VOLUME_ROOT:-./.docker-volumes}/neo4j/plugins:/plugins
-    environment:
-      NEO4J_AUTH: ${NEO4J_USERNAME}/${NEO4J_PASSWORD}
-      # CVE-2026-114938 (Java4Shell): Neo4j bundles the same affected OpenJDK and Base64-decodes the HTTP Basic
-      # header before authenticating. The image entrypoint appends this setting, keeping its default JVM flags.
-      NEO4J_server_jvm_additional: -XX:-UseBASE64Intrinsics
-    healthcheck:
-      test:
-        - CMD
-        - wget
-        - --no-verbose
-        - --tries=1
-        - --spider
-        - http://localhost:7474
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 40s
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: 2
-    networks:
-      - data  # Graph database for Mem0 memory storage
-
-  # ===================================================================
   # Langfuse Stack (LLM Observability & Evaluation)
   # ===================================================================
   # Langfuse provides tracing, evaluation, and observability for LLM apps.
@@ -1159,7 +1117,7 @@ services:
   # License: Apache-2.0 — third-party (see LICENSE_REPORT.md)
   nats:
     container_name: nats
-    image: ghcr.io/bbvch-ai/aihub-core/nats:2.11.4
+    image: ghcr.io/bbvch-ai/aihub-core/nats:2.14.10
     restart: always
     command: -c /etc/nats/nats-server.conf
     environment:
@@ -1356,8 +1314,6 @@ services:
         condition: service_healthy
       seaweedfs-s3:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       clickhouse:
         condition: service_healthy
       milvus-standalone:
@@ -1395,7 +1351,6 @@ services:
       BACKUP_MILVUS_HOST: milvus-standalone
       BACKUP_MILVUS_PORT: '19530'
       BACKUP_MILVUS_ROOT_PASSWORD: ${MILVUS_ROOT_PASSWORD}
-      BACKUP_NEO4J_CONTAINER: neo4j
       BACKUP_CLICKHOUSE_HOST: clickhouse
       BACKUP_CLICKHOUSE_USER: clickhouse
       BACKUP_LANGFUSE_CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD}
@@ -1830,6 +1785,10 @@ services:
       PRESIDIO_ANALYZER_API_KEY: ${PRESIDIO_ANALYZER_API_KEY}
       PRESIDIO_ANALYZER_TIMEOUT_SECONDS: ${PRESIDIO_ANALYZER_TIMEOUT_SECONDS:-150}  # optional, like the analyzer sizing
       PII_ANONYMISE_EXTERNAL_MODELS: ${PII_ANONYMISE_EXTERNAL_MODELS}
+      LITELLM_STORE_PROMPTS_IN_SPEND_LOGS: ${LITELLM_STORE_PROMPTS_IN_SPEND_LOGS}
+      # LiteLLM needs the unit: a bare number disables the cleanup with only a warning at run time. The env value must
+      # hold days only: LiteLLM reads the leading number and unit, so `90h` would become 90 hours.
+      LITELLM_SPEND_LOG_RETENTION_PERIOD: ${LITELLM_SPEND_LOG_RETENTION_DAYS}d
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-backend:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
       SET_VERBOSE: false
@@ -2205,15 +2164,12 @@ services:
   # License: Open WebUI License (modified BSD-3-Clause) — third-party (see LICENSE_REPORT.md)
   open-webui:
     container_name: open-webui
-    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-1
+    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-2
     restart: always
-    volumes:
-      - ${VOLUME_ROOT:-./.docker-volumes}/open-webui:/app/backend/data
-      - ./configs/openwebui/disclaimer/loader.js:/app/build/static/loader.js:ro
-      - ./configs/openwebui/style/custom.css:/app/build/static/custom.css:ro
+    volumes: ['${VOLUME_ROOT:-./.docker-volumes}/open-webui:/app/backend/data']
     configs:
-      - source: openwebui-disclaimer
-        target: /app/build/static/aihub-disclaimer.json
+      - source: openwebui-mods
+        target: /app/build/static/aihub-mods.json
     depends_on:
       otel-collector:
         condition: service_started
@@ -2231,6 +2187,8 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      sysadmin-api:
+        condition: service_started
     environment:
       # --- General Settings ---
       WEBUI_NAME: Swiss AI-Hub
@@ -2340,6 +2298,7 @@ services:
 
       # --- AI-Hub Internal Connection ---
       AIHUB_BASE_URL: http://api:8000
+      AIHUB_SYSADMIN_API_URL: http://sysadmin-api:8000/api/v1
       AIHUB_FRONTEND_URL: https://${DOMAIN}
       AIHUB_SUPERUSER_API_KEY: ${SUPERUSER_TOKEN}
       OPEN_WEBUI_SIGNING_SECRET: ${AUTH_OPEN_WEBUI_SIGNING_SECRET}
@@ -2453,7 +2412,7 @@ services:
       USER_PERMISSIONS_FEATURES_CODE_INTERPRETER: true
       USER_PERMISSIONS_FEATURES_NOTES: true
     healthcheck:
-      test: [CMD, curl, -f, http://localhost:8080/health]
+      test: [CMD, curl, -f, http://localhost:8080/_aihub/mods/ready]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -2481,11 +2440,14 @@ services:
       - traefik.http.routers.openwebui-static.priority=2000
       - traefik.http.routers.openwebui-static.entrypoints=websecure
       - traefik.http.routers.openwebui-static.middlewares=openwebui-static-middleware
+      # Control is internal-only, including the stripped alias and encoded slashes decoded by ASGI.
       - traefik.http.routers.openwebui-path.rule=Host(`openwebui.${DOMAIN}`) && PathPrefix(`/openwebui`)
+        && !PathRegexp(`(?i)^/(openwebui(/|%2f))?_aihub(/|%2f)mods(/|%2f)control`)
       - traefik.http.routers.openwebui-path.priority=3000
       - traefik.http.routers.openwebui-path.entrypoints=websecure
       - traefik.http.routers.openwebui-path.middlewares=openwebui-strip-middleware
-      - traefik.http.routers.openwebui-default.rule=Host(`openwebui.${DOMAIN}`)
+      - traefik.http.routers.openwebui-default.rule=Host(`openwebui.${DOMAIN}`) &&
+        !PathRegexp(`(?i)^/(openwebui(/|%2f))?_aihub(/|%2f)mods(/|%2f)control`)
       - traefik.http.routers.openwebui-default.priority=500
       - traefik.http.routers.openwebui-default.entrypoints=websecure
       - traefik.http.routers.openwebui-default.middlewares=openwebui-default-middleware
@@ -2504,7 +2466,7 @@ services:
       - traefik.http.middlewares.openwebui-strip-prefix.stripprefix.prefixes=/openwebui
       - traefik.http.middlewares.openwebui-default-middleware.chain.middlewares=security-headers@file,openwebui-iframe,openwebui-forwarded-headers
       - traefik.http.middlewares.openwebui-iframe.headers.customResponseHeaders.Content-Security-Policy=frame-ancestors
-        'self' https://${DOMAIN}
+        'self' https://${DOMAIN} https://sysadmin.${DOMAIN}
       - traefik.http.middlewares.openwebui-iframe.headers.customResponseHeaders.X-Frame-Options=SAMEORIGIN
       - traefik.http.middlewares.openwebui-forwarded-headers.headers.customrequestheaders.X-Forwarded-Proto=https
       - traefik.http.middlewares.openwebui-forwarded-headers.headers.customrequestheaders.X-Forwarded-Host=openwebui.${DOMAIN}
@@ -2547,6 +2509,27 @@ services:
         max-file: 2
     networks:
       - data
+
+  # License: Open WebUI License (modified BSD-3-Clause) — third-party (see LICENSE_REPORT.md)
+  openwebui-mods-init:
+    image: ghcr.io/bbvch-ai/aihub-core/open-webui:v0.12.5-playwright1.63.0-2
+    restart: 'no'
+    depends_on:
+      open-webui:
+        condition: service_healthy
+      sysadmin-api:
+        condition: service_started
+    environment:
+      AIHUB_SYSADMIN_API_URL: http://sysadmin-api:8000/api/v1
+      AIHUB_SUPERUSER_API_KEY: ${SUPERUSER_TOKEN}
+    entrypoint: [python, -m, aihub_mods.initialize]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: 2
+    networks:
+      - backend
   # ===================================================================
   # Dagster Stack (Data Pipeline Orchestration)
   # ===================================================================
@@ -2724,7 +2707,6 @@ services:
       MILVUS_ROOT_PASSWORD: ${MILVUS_ROOT_PASSWORD}
       MONGO_PASSWORD: ${MONGO_PASSWORD}
       NATS_TOKEN: ${NATS_TOKEN}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
       OAUTH_COOKIE_SECRET_ATTU: ${OAUTH_COOKIE_SECRET_ATTU}
       OAUTH_COOKIE_SECRET_BACKUP: ${OAUTH_COOKIE_SECRET_BACKUP}
       OAUTH_COOKIE_SECRET_DAGSTER: ${OAUTH_COOKIE_SECRET_DAGSTER}
@@ -2869,8 +2851,6 @@ services:
         condition: service_started
       milvus-standalone:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       mineru-api:
         condition: service_healthy
       openwebui-init:
@@ -2976,6 +2956,7 @@ services:
       OPENWEBUI_WEBHOOK_SECRET: ${OPENWEBUI_WEBHOOK_SECRET}
       OPENWEBUI_SERVICE_ACCOUNT_ID: ${OPENWEBUI_SERVICE_ACCOUNT_ID}
       OPENWEBUI_CONVERSATION_METADATA_MODEL: text-generation/Qwen3-VL-30B-A3B-Instruct-FP8
+      OPENWEBUI_MODS_DEFAULTS: ${OPENWEBUI_MODS_DEFAULTS:-[]}
 
       # NATs
       NATS_ENDPOINT: nats://nats:4222
@@ -3001,11 +2982,6 @@ services:
       DISCOVERY_ROUND_TIMEOUT_SECONDS: ${DISCOVERY_ROUND_TIMEOUT_SECONDS}
       DISCOVERY_MISSED_ROUNDS_BEFORE_OFFLINE: ${DISCOVERY_MISSED_ROUNDS_BEFORE_OFFLINE}
       DISCOVERY_MAX_SILENCE_SECONDS: ${DISCOVERY_MAX_SILENCE_SECONDS}
-
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
 
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
@@ -3214,6 +3190,12 @@ services:
       # Mongo DB — durable storage for tenant metadata, roles, dashboards
       MONGO_CONNECTION_STRING: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@ferretdb:27017/
 
+      # Private Open WebUI mod source archives
+      S3_STORAGE_ENDPOINT: http://seaweedfs-s3:9000
+      S3_STORAGE_ACCESS_KEY: ${S3_STORAGE_ACCESS_KEY}
+      S3_STORAGE_SECRET_KEY: ${S3_STORAGE_SECRET_KEY}
+      S3_STORAGE_URL_SIGNING_SECRET: ${S3_STORAGE_SECRET_KEY}
+
       # NATS + Redis — required by the medium lifespan in
       # sysadmin_runner.py (ADR 2026_05_26_sysadmin_api_full_self_contained_lifespan).
       # FastAPI eagerly resolves `use_nats` / `use_redis` for mounted endpoints
@@ -3232,6 +3214,7 @@ services:
       OPENWEBUI_SCIM_TOKEN: ${OPENWEBUI_SCIM_TOKEN}
       OPENWEBUI_WEBHOOK_SECRET: ${OPENWEBUI_WEBHOOK_SECRET}
       OPENWEBUI_SERVICE_ACCOUNT_ID: ${OPENWEBUI_SERVICE_ACCOUNT_ID}
+      OPENWEBUI_MODS_DEFAULTS: ${OPENWEBUI_MODS_DEFAULTS:-[]}
 
       # OpenTelemetry Configuration
       OTEL_ENABLED: ${OTEL_ENABLED}
@@ -3255,6 +3238,7 @@ services:
       - traefik.enable=true
       - traefik.docker.network=proxy
       - traefik.http.routers.sysadmin-api.rule=Host(`sysadmin.${DOMAIN}`) && PathPrefix(`/api/v1`)
+        && !PathRegexp(`(?i)^/api(/|%2f)v1(/|%2f)internal(/|%2f|$)`)
       - traefik.http.routers.sysadmin-api.priority=6000
       - traefik.http.routers.sysadmin-api.entrypoints=websecure
       - traefik.http.routers.sysadmin-api.middlewares=security-headers@file
@@ -3283,6 +3267,7 @@ services:
       MAIN_APP_URL: https://${DOMAIN}
       # LiteLLM's admin UI (oauth2proxy-litellm), the target of the LLM usage links.
       LITELLM_ADMIN_URL: https://litellm.${DOMAIN}
+      WEBUI_URL: https://openwebui.${DOMAIN}
     healthcheck:
       test: [CMD, wget, --spider, -q, http://127.0.0.1:8080/]
       interval: 30s
@@ -3316,6 +3301,7 @@ services:
       - traefik.http.routers.sysadmin-web-index.entrypoints=websecure
       - traefik.http.routers.sysadmin-web-index.middlewares=sysadmin-web-standard-middleware
       - traefik.http.routers.sysadmin-web-default.rule=Host(`sysadmin.${DOMAIN}`)
+        && !PathRegexp(`(?i)^/api(/|%2f)v1(/|%2f)internal(/|%2f|$)`)
       - traefik.http.routers.sysadmin-web-default.priority=100
       - traefik.http.routers.sysadmin-web-default.entrypoints=websecure
       - traefik.http.routers.sysadmin-web-default.middlewares=sysadmin-web-standard-middleware
@@ -3390,11 +3376,6 @@ services:
       MILVUS_URL: http://milvus-standalone:19530
       MILVUS_DIMENSION: ${MILVUS_DIMENSION}
       MILVUS_ROOT_PASSWORD: ${MILVUS_ROOT_PASSWORD}
-
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
 
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
@@ -3485,11 +3466,6 @@ services:
       MILVUS_DIMENSION: ${MILVUS_DIMENSION}
       MILVUS_ROOT_PASSWORD: ${MILVUS_ROOT_PASSWORD}
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -3556,11 +3532,6 @@ services:
       MILVUS_URL: http://milvus-standalone:19530
       MILVUS_DIMENSION: ${MILVUS_DIMENSION}
       MILVUS_ROOT_PASSWORD: ${MILVUS_ROOT_PASSWORD}
-
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
 
       # S3 Storage (attached files, parse cache)
       S3_STORAGE_ENDPOINT: http://seaweedfs-s3:9000
@@ -3758,11 +3729,6 @@ services:
       REDIS_URL: redis://valkey:6379
       REDIS_TOKEN: ${REDIS_TOKEN}
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -3855,11 +3821,6 @@ services:
       REDIS_URL: redis://valkey:6379
       REDIS_TOKEN: ${REDIS_TOKEN}
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -3947,11 +3908,6 @@ services:
       REDIS_URL: redis://valkey:6379
       REDIS_TOKEN: ${REDIS_TOKEN}
 
-      # Neo4j (organization memory graph store)
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -4010,11 +3966,6 @@ services:
 
       # Mongo DB
       MONGO_CONNECTION_STRING: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@ferretdb:27017/
-
-      # Neo4j (organization memory graph store)
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
 
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
@@ -4176,11 +4127,6 @@ services:
       REDIS_URL: redis://valkey:6379
       REDIS_TOKEN: ${REDIS_TOKEN}
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -4305,11 +4251,6 @@ services:
 
       # Mongo DB
       MONGO_CONNECTION_STRING: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@ferretdb:27017/
-
-      # Neo4j (mem0 constructs Neo4j settings even when the user-memory graph is disabled)
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
 
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
@@ -4764,11 +4705,6 @@ services:
       S3_STORAGE_URL_SIGNING_SECRET: ${S3_STORAGE_URL_SIGNING_SECRET}
       ANONYMOUS_FILE_ACCESS_SERVICE_STORAGE_BACKEND: s3
 
-      # Neo4j
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-
       # Mem0
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
@@ -5079,15 +5015,10 @@ services:
         condition: service_started
       traefik:
         condition: service_started
-      neo4j:
-        condition: service_healthy
     environment:
       NATS_ENDPOINT: nats://nats:4222
       NATS_TOKEN: ${NATS_TOKEN}
       MONGO_CONNECTION_STRING: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@ferretdb:27017/
-      NEO4J_URL: bolt://neo4j:7687
-      NEO4J_USERNAME: ${NEO4J_USERNAME}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
       MEM0_LLM_NAME: ${MEM0_LLM_NAME}
       MEM0_EMBEDDING_MODEL_NAME: ${MEM0_EMBEDDING_MODEL_NAME}
       MEM0_RERANKING_MODEL_NAME: ${MEM0_RERANKING_MODEL_NAME}
@@ -5243,6 +5174,6 @@ networks:
     driver: bridge
     internal: true
 configs:
-  openwebui-disclaimer:
+  openwebui-mods:
     content: |-
       {"parentOrigin": "https://${DOMAIN}"}

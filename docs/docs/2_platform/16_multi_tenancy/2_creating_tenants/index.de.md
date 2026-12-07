@@ -1,6 +1,6 @@
 ---
 title: Einrichten von Mandanten
-source_sha: d549a67948d2cb982553d91be624c1ac5b1bfaabe76408e531be0374e5d951e6
+source_sha: 190719598d066beccbddafdcc71487c567e888fa6b86ed33f5c3e94f0addc8b1
 ---
 
 # Einrichten von Mandanten
@@ -142,6 +142,10 @@ nicht eingeben – erreichen Sie sie über die Hauptanwendung auf eine von zwei 
 Beide Wege führen Sie zur Seite **Mandanten** (`/tenants`), die jeden Mandanten und seinen Status auflistet (Aktiv,
 Verwaist, Nicht konfiguriert — siehe [Mandantenstatus](#mandantenstatus)).
 
+Die obere Leiste wechselt zwischen **Tenants** und der **Zugriffsmatrix** (`/access-matrix`), die den Zugriff von bis zu
+sieben Mandanten auf jede Ressource nebeneinander zeigt (siehe
+[Zugriffsmatrix](../4_access_control/#zugriffsmatrix-sysadmin)).
+
 ### Schritt 3 – Mandanten konfigurieren
 
 Klicken Sie auf der Seite **Mandanten** auf die gestrichelte Karte **Neuer Mandant**. (Wenn die Karte deaktiviert ist,
@@ -166,6 +170,9 @@ Rollen spätere Mitglieder erhalten (`AIHubTenantUser`). Der Mandant wird sofort
 auswählbar.
 
 ![Der neu erstellte Mandant wird in der Mandantenliste als „Aktiv“ angezeigt](../../../../media/platform/creating_tenants/05_tenant_active.png)
+
+Die Open-WebUI-Einstellungen des Mandanten verwalten Chat-Modifikationen, einschliesslich des lokalisierten Mods
+Chat disclaimer. Die Konfiguration ist unter [Open WebUI-Modifikationen](../../10_chat_ui/16_openwebui_mods/) beschrieben.
 
 > Es gibt kein separates „Umfang“-Feld im Erstellungsformular. Mandantengrenzen werden durch **Zugriffsregeln**
 > ausgedrückt, die Sie zum Zeitpunkt der Erstellung festlegen oder später über die Registerkarte **Übersicht** des

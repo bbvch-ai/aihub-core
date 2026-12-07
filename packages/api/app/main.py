@@ -105,9 +105,13 @@ runner.mount(
     .send_process_open_form(),
     TokenController(auth=auth).create_token().list_tokens().revoke_token(),
     RoleController(auth=auth).get_role().get_roles().create_role().update_role().delete_role(),
-    AccessController(auth=auth).get_access_capabilities().get_access_presets().get_default_tenant_rules(),
+    AccessController(auth=auth)
+    .get_access_capabilities()
+    .get_access_presets()
+    .get_default_tenant_rules()
+    .get_tenant_access_matrix(),
     OpenaiController(auth=auth)
-    .get_chat_disclaimer()
+    .with_openwebui_mods()
     .get_models()
     .get_model_with_assistants()
     .get_embeddings()

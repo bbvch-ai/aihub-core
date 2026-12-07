@@ -18,21 +18,27 @@
         {{ overrideLabelText }}
       </label>
     </div>
-    <InputNumber
-      :model-value="hasOverride && !overriding ? null : (props.context.value ?? null)"
-      :input-id="props.context.id"
-      :min="min"
-      :max="effectiveMax"
-      :step="step"
-      :min-fraction-digits="minFractionDigits"
-      :max-fraction-digits="maxFractionDigits"
-      :use-grouping="useGrouping"
-      :locale="numberLocale"
-      :placeholder="placeholder"
-      :disabled="props.context.disabled || (hasOverride && !overriding)"
-      class="w-full"
-      @update:model-value="value => props.context.node.input(value ?? null)"
-    />
+    <!-- Capture phase, so the ceiling refuses a digit before PrimeVue's own keypress and paste handlers insert it. -->
+    <div
+      @keypress.capture="onKeypress"
+      @paste.capture="onPaste"
+    >
+      <InputNumber
+        :model-value="hasOverride && !overriding ? null : (props.context.value ?? null)"
+        :input-id="props.context.id"
+        :min="min"
+        :max="effectiveMax"
+        :step="step"
+        :min-fraction-digits="minFractionDigits"
+        :max-fraction-digits="maxFractionDigits"
+        :use-grouping="useGrouping"
+        :locale="numberLocale"
+        :placeholder="placeholder"
+        :disabled="props.context.disabled || (hasOverride && !overriding)"
+        class="w-full"
+        @update:model-value="value => props.context.node.input(value ?? null)"
+      />
+    </div>
     <!-- FormKit's own help class: each form styles .formkit-help differently, and the hint must match the help text
          below it wherever it renders. -->
     <!-- eslint-disable tailwindcss/no-custom-classname -->
@@ -116,6 +122,12 @@ const effectiveMax = computed(() => {
   const staticMax = props.context.max
   if (filledMaximum.value === null) return staticMax
   return staticMax === undefined ? filledMaximum.value : Math.min(staticMax, filledMaximum.value)
+})
+
+const { onKeypress, onPaste } = useNumberInputCeiling({
+  maximum: () => effectiveMax.value,
+  locale: () => numberLocale.value,
+  maxFractionDigits: () => maxFractionDigits.value,
 })
 
 // With an override label the unset state is this component's own: the checkbox decides whether the field holds a

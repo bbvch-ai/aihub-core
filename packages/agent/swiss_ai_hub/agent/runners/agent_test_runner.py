@@ -215,7 +215,14 @@ class AgentTestRunner(AgentRunner):
 
         topic_manager = AgentClassTopicManager(agent_class=agent_class)
         stream_name, stream_subject = topic_manager.get_stream()
-        stream_manager = StreamManager(self.js, stream_name, stream_subject)
+        stream_manager = StreamManager(
+            self.js,
+            stream_name,
+            stream_subject,
+            extra_subjects=[topic_manager.get_subject_for_all_in_the_loop_deadlines()],
+            allow_msg_schedules=True,
+            allow_msg_ttl=True,
+        )
         await stream_manager.ensure_stream_exists()
 
     @property

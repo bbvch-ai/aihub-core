@@ -44,6 +44,9 @@ prompt:
     ce que tu sais déjà, et dis-le lorsque la réponse dépend de documents que tu n'as
     pas pu consulter.
   unknown_tool: Il n'existe aucun outil nommé %{tool}. Utilise l'un des outils proposés.
+  needs_approval: "%{tool} nécessite l'accord de l'utilisateur, et personne ne peut\
+    \ le donner ici : vous avez été appelé par un autre assistant. Répondez sans cet\
+    \ outil et dites lequel vous n'avez pas pu utiliser."
   declined: "Non exécuté : l'utilisateur a refusé %{tool}. Commence ta réponse en\
     \ disant que tu n'as pas utilisé %{tool} parce que l'utilisateur l'a refusé, puis\
     \ réponds avec ce que tu sais déjà et propose de l'utiliser s'il l'autorise. L'information\

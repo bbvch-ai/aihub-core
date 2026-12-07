@@ -1,7 +1,13 @@
 from typing import Annotated
 
 from pydantic import BaseModel, Field
-from swiss_ai_hub.core.generative_ai import BucketNamespacePair, PathDateCounts, PathDateRange
+from swiss_ai_hub.core.generative_ai import (
+    BucketNamespacePair,
+    DocumentMetadataCounts,
+    DocumentMetadataFilter,
+    PathDateCounts,
+    PathDateRange,
+)
 
 
 class ExtractionRun(BaseModel):
@@ -27,6 +33,13 @@ class ExtractionRun(BaseModel):
         str | None,
         Field(description="Which documents count; a document that clearly fails it is skipped after its first part."),
     ] = None
+    metadata_filter: Annotated[
+        DocumentMetadataFilter | None,
+        Field(
+            description="The type and attribute filter the documents were selected by; the judge reads it in words "
+            "when the run has no document condition."
+        ),
+    ] = None
     collections: Annotated[
         list[BucketNamespacePair],
         Field(description="The collections the run may read, so a confirmed sample is checked against them."),
@@ -47,4 +60,8 @@ class ExtractionRun(BaseModel):
     path_dates: Annotated[
         PathDateCounts | None,
         Field(description="How the period sorted the selected documents by their paths, for the table's summary."),
+    ] = None
+    metadata: Annotated[
+        DocumentMetadataCounts | None,
+        Field(description="How the type and attribute filter sorted the selected documents, for the table's summary."),
     ] = None

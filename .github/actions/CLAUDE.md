@@ -91,8 +91,10 @@ cache key. Runs `nuxi prepare` before linting to generate Nuxt type stubs.
 - `install_ffmpeg`: installs FFmpeg with apt, caching the downloaded `.deb` files in `~/apt-archives` per runner image
   (the Ubuntu mirror takes anywhere from seconds to several minutes for them)
 - `huggingface_api_key`: added to `.env.dev` for model downloads
-- `swiss_llm_cloud_*`: Swiss LLM Cloud secrets (API, embedding, reranking, whisper, OCR) added to `.env.dev`. Only
-  `external-tests.yml` passes them; the PR checks run without provider credentials.
+- `swiss_llm_cloud_*` / `stoney_cloud_*`: provider secrets (Swiss LLM Cloud API, embedding, reranking, whisper, OCR;
+  stoney-cloud API) added to `.env.dev`. Only `external-tests.yml` passes them; the PR checks run without provider
+  credentials. Every provider the LiteLLM `.env.dev` variant routes a model to needs its secrets here, because the
+  external smoke test calls every `text-generation/*` model the proxy lists.
 - `pytest_markers`: the `-m` expression (default `not flaky`; PR checks pass `not flaky and not external`).
 - `shard_index` / `shard_count`: split the module's tests with pytest-split (`least_duration`, timings from the module's
   committed `.test_durations`). Above one shard the job uploads `{working_directory}-shard-{index}` (raw

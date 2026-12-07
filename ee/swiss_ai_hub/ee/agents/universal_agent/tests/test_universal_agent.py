@@ -47,7 +47,7 @@ def _message(*messages: ChatMessage) -> UserMessageEvent:
     )
 
 
-def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_and_the_sandbox_in_one_loop():
+def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_the_sandbox_and_other_agents_in_one_loop():
     UniversalAgent.validate_workflow(UniversalAgentConfig)
 
     assert {capability.__name__ for capability in UniversalAgent.installed_capabilities()} == {
@@ -59,6 +59,7 @@ def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_and_th
         "WebFetch",
         "WebSearch",
         "RecordExtraction",
+        "AgentTools",
     }
     assert UniversalAgent.tools.names() == [
         "search_knowledge",
@@ -67,6 +68,7 @@ def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_and_th
         "fetch_web_pages",
         "search_web",
         "extract_records",
+        "ask_agent",
         "run_command",
         "get_process_status",
         "send_process_input",
@@ -229,3 +231,59 @@ async def test_an_earlier_table_reaches_the_loop_as_one_line():
     request = await UniversalAgent().contextualize_step(event, agent_config=_config(), t=T)
 
     assert request.history[2].content == "[A table of 4 extracted rows was shown here.]\n\nSummary"
+
+
+def test_asking_other_agents_is_a_setting_that_starts_off():
+    """A profile saved before the setting existed, and a new one left alone, asks no other agent."""
+    from swiss_ai_hub.core.form import Group
+
+    groups = {element.name: element for element in UniversalAgentConfig.as_form().to_formkit_form()}
+
+    assert _config().agent_tools is None
+    assert isinstance(groups["agent_tools"], Group)
+    assert groups["agent_tools"].nullable is True
+    assert groups["agent_tools"].default_enabled is False
+
+
+def test_a_profile_naming_its_agents_and_their_approval_is_stored_and_submitted_as_such():
+    from swiss_ai_hub.agent.capabilities import AgentToolChoice, AgentToolsConfig
+    from swiss_ai_hub.core.agents import AgentRef
+
+    law = AgentRef(agent_class="RAGAgent", agent_id="law")
+    config = _config(
+        agent_tools=AgentToolsConfig(
+            only_listed=True, agents=[AgentToolChoice(agent=law, approval="every_call")], timeout_seconds=60
+        )
+    )
+    schema = UniversalAgentConfig.as_form().to_configurable_submission_model().model_json_schema()
+
+    stored = UniversalAgentConfig.model_validate(config.model_dump(mode="json"))
+    assert stored.agent_tools.admits("RAGAgent", "law")
+    assert not stored.agent_tools.admits("RAGAgent", "hr")
+    assert stored.agent_tools.approval_for("RAGAgent", "law") == "every_call"
+    assert "agent_tools" in schema["properties"]
+
+
+def test_the_setting_offers_an_agent_picker_per_row_and_every_approval_policy():
+    from swiss_ai_hub.agent.capabilities import ToolApprovalPolicy
+    from swiss_ai_hub.core.form import AgentSelector, Select
+
+    group = {element.name: element for element in UniversalAgentConfig.as_form().to_formkit_form()}["agent_tools"]
+    elements = {element.name: element for element in group.children}
+    row = {element.name: element for element in elements["agents"].children}
+    policies = [policy.value for policy in ToolApprovalPolicy]
+
+    assert elements["agents"].label == "Agents to Ask"
+    assert isinstance(row["agent"], AgentSelector)
+    assert [option["value"] for option in row["approval"].options] == policies
+    assert isinstance(elements["default_approval"], Select)
+    assert [option["value"] for option in elements["default_approval"].options] == policies
+
+
+def test_how_long_a_chain_of_agents_may_grow_is_not_the_profile_s_to_raise():
+    form = UniversalAgentConfig.as_form()
+    group = {element.name: element for element in form.to_formkit_form()}["agent_tools"]
+    schema = form.to_configurable_submission_model().model_json_schema()
+
+    assert "max_depth" not in {element.name for element in group.children}
+    assert "max_depth" not in str(schema)

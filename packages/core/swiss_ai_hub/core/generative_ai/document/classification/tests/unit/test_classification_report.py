@@ -91,6 +91,31 @@ def test_a_copied_passage_matches_when_either_contains_the_other(
     assert AttributeComparison.outcome(key, expected, stored, stored) == outcome
 
 
+@pytest.mark.parametrize(
+    ("key", "expected", "stored", "outcome"),
+    [
+        ("document_recipient", "Herr Jonas Wyss", "Jonas Wyss", AttributeOutcome.CORRECT),
+        ("document_recipient", "Luc Perret", "Monsieur Luc Perret", AttributeOutcome.CORRECT),
+        ("document_recipient", "Madame Claire Favre", "Mme Claire Favre", AttributeOutcome.CORRECT),
+        ("document_issuer", "Mr. John Smith", "John Smith", AttributeOutcome.CORRECT),
+        (
+            "document_participants",
+            ["Frau Anna Keller", "Bob Lee"],
+            ["Bob Lee", "Anna Keller"],
+            AttributeOutcome.CORRECT,
+        ),
+        ("document_recipient", "Herr Jonas Wyss", "Herr Luc Perret", AttributeOutcome.WRONG),
+        ("document_recipient", "Herrmann AG", "Herrmann AG", AttributeOutcome.CORRECT),
+        ("document_recipient", "Herrmann AG", "Mann AG", AttributeOutcome.WRONG),
+        ("document_reference_number", "Herr 12", "12", AttributeOutcome.WRONG),
+    ],
+)
+def test_a_name_is_compared_without_its_form_of_address(
+    key: str, expected: Any, stored: Any, outcome: AttributeOutcome
+) -> None:
+    assert AttributeComparison.outcome(key, expected, stored, stored) == outcome
+
+
 def _result(
     document_type: DocumentType,
     predicted: str | None,

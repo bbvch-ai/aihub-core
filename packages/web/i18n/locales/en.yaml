@@ -188,6 +188,10 @@ chat:
   document: Document
   image: Image
 event:
+  delegatedProgress:
+    summary: "{agent} started: {step}"
+  inTheLoopTimeout:
+    summary: No answer within {seconds} s, the run continued without it.
   list:
     firstInteraction: 'First Interaction:'
     lastInteraction: 'Last Interaction:'
@@ -556,6 +560,11 @@ document:
     number_of_pages: Number of Pages
     download: Download
     is_processing: Processing
+    ingestion_retrying: Retrying
+    ingestion_retrying_hint: Ingestion failed {count} time(s). It is retried automatically.
+    ingestion_failed: Ingestion failed
+    ingestion_failed_hint: Ingestion failed {count} time(s) and is not retried any
+      more. It is retried when the file changes or the pipeline is updated.
     actions: Actions
     selected_count: '{count} document(s) selected'
   delete:
@@ -602,6 +611,38 @@ knowledge:
         unsupported_file_type: 'One file has an unsupported type. Supported types
           are: {supportedTypes} | {count} files have an unsupported type. Supported
           types are: {supportedTypes}'
+        content_mismatch:
+          summary: File content doesn't match its name
+          detail: '«{name}» ends in {extension}, but its content was detected as:
+            {actual}. Open the file in the application it came from and save or export
+            it again as {expected}, or upload it with the extension that matches its
+            content.'
+          detail_unknown: «{name}» ends in {extension}, but its content is not a valid
+            {expected}. Open the file in the application it came from and save or
+            export it again as {expected}.
+        unreadable:
+          summary: File could not be read
+          detail: «{name}» could not be read, so it was not added. If it is stored
+            in OneDrive or another cloud folder, make it available offline first.
+            Otherwise check that the file still exists and is not open in another
+            application, then select it again.
+        password_protected:
+          summary: "File is password-protected"
+          detail: "«{name}» is password-protected, so its content cannot be read. Open it in the application it came from, remove the password (in Microsoft Office: File › Info › Protect › Encrypt with Password, then clear the password), save it and upload it again."
+      file_kinds:
+        pdf: PDF
+        word: Word document
+        excel: Excel workbook
+        powerpoint: PowerPoint presentation
+        legacy_office: older Office format (.doc, .xls, .ppt)
+        zip: ZIP archive
+        png: PNG image
+        jpeg: JPEG image
+        gif: GIF image
+        webp: WebP image
+        bmp: BMP image
+        tiff: TIFF image
+        html: web page (HTML)
       actions:
         upload: Upload
         cancel: Cancel
@@ -778,6 +819,7 @@ dashboard:
   users: AI-Hub Users
   unknown_agent: Unknown Agent
   add_widget: Add Widget
+  remove_widget: Remove Widget
   select_data_type: Select Data type
   select_agent: Select an Agent (Optional)
   create: Create
@@ -1144,7 +1186,11 @@ memory:
       title: Delete Failed
       message: Failed to delete all memories. Please try again.
 openwebui:
-  default_disclaimer: AI can make mistakes. Please verify answers.
+  mods:
+    changed_title: Chat customizations have changed
+    changed_detail: Refresh the page in your browser when you are ready to use the updated interface. Refreshing may discard unsent input or unsaved changes.
+    failed_title: Some chat customizations could not load
+    failed_detail: Refresh the page in your browser to try again. If the problem persists, please contact your administrator. Refreshing may discard unsent input or unsaved changes.
   memories:
     title: Agent Memories
     select_agent: Select Agent

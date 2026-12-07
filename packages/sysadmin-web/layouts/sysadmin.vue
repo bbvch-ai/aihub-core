@@ -1,13 +1,33 @@
 <template>
   <div class="flex min-h-screen w-full flex-col bg-white dark:bg-surface-900">
-    <div class="fixed z-50 flex h-[50px] w-full items-center justify-between border-b border-surface-200 bg-surface-50 px-4 dark:border-surface-700 dark:bg-surface-950">
-      <div class="flex items-center gap-3">
+    <div class="fixed z-50 flex h-[50px] w-full items-center justify-between gap-4 border-b border-surface-200 bg-surface-50 px-4 dark:border-surface-700 dark:bg-surface-950">
+      <div class="flex min-w-0 flex-1 items-center gap-3">
         <i class="pi pi-building text-lg text-primary" />
-        <h1 class="text-sm font-semibold text-surface-900 dark:text-surface-50">
+        <h1 class="truncate text-sm font-semibold text-surface-900 dark:text-surface-50">
           {{ t('tenant_admin.title') }}
         </h1>
+        <nav class="ml-4 flex items-center gap-1">
+          <Button
+            :label="t('tenant_admin.top_navigation.tenants')"
+            icon="pi pi-building"
+            :severity="isOnTenants ? 'primary' : 'secondary'"
+            variant="text"
+            size="small"
+            as="router-link"
+            :to="localePath('/tenants')"
+          />
+          <Button
+            :label="t('tenant_admin.top_navigation.access_matrix')"
+            icon="pi pi-table"
+            :severity="isOnAccessMatrix ? 'primary' : 'secondary'"
+            variant="text"
+            size="small"
+            as="router-link"
+            :to="localePath('/access-matrix')"
+          />
+        </nav>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2">
         <Button
           v-if="isLlmUsageAvailable"
           v-tooltip.bottom="{ value: t('tenant_admin.llm_usage.chf_note'), showDelay: 0 }"
@@ -47,10 +67,15 @@
 
 <script setup lang="ts">
 const { t } = useI18n()
+const localePath = useLocalePath()
+const route = useRoute()
 const { exitToMainApp } = useMainAppNavigation()
 const { usageUrl: llmUsageUrl, isAvailable: isLlmUsageAvailable } = useLiteLlmUsage()
 
 const isDark = useDarkMode()
+
+const isOnTenants = computed(() => route.path.startsWith(localePath('/tenants')))
+const isOnAccessMatrix = computed(() => route.path.startsWith(localePath('/access-matrix')))
 
 function toggleDarkMode() {
   isDark.value = !isDark.value

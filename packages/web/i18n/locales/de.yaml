@@ -190,6 +190,10 @@ chat:
   document: Dokument
   image: Bild
 event:
+  delegatedProgress:
+    summary: "{agent} hat begonnen: {step}"
+  inTheLoopTimeout:
+    summary: Keine Antwort innerhalb von {seconds} s, der Lauf ging ohne sie weiter.
   list:
     firstInteraction: 'Erste Interaktion:'
     lastInteraction: 'Letzte Interaktion:'
@@ -562,6 +566,13 @@ document:
     number_of_pages: Anzahl der Seiten
     download: Download
     is_processing: Verarbeitung läuft
+    ingestion_retrying: Neuer Versuch
+    ingestion_retrying_hint: Die Verarbeitung ist {count}-mal fehlgeschlagen. Sie
+      wird automatisch wiederholt.
+    ingestion_failed: Verarbeitung fehlgeschlagen
+    ingestion_failed_hint: Die Verarbeitung ist {count}-mal fehlgeschlagen und wird
+      nicht mehr wiederholt. Sie wird erneut versucht, wenn sich die Datei ändert
+      oder die Pipeline aktualisiert wird.
     actions: Aktionen
     selected_count: '{count} Dokument(e) ausgewählt'
   delete:
@@ -608,6 +619,40 @@ knowledge:
         unsupported_file_type: 'Eine Datei hat einen nicht unterstützten Dateityp.
           Unterstützte Typen sind: {supportedTypes} | {count} Dateien haben einen
           nicht unterstützten Dateityp. Unterstützte Typen sind: {supportedTypes}'
+        content_mismatch:
+          summary: Dateiinhalt passt nicht zum Dateinamen
+          detail: '«{name}» endet auf {extension}, der Inhalt wurde aber erkannt als:
+            {actual}. Öffnen Sie die Datei in der Anwendung, aus der sie stammt, und
+            speichern oder exportieren Sie sie erneut im Format {expected}, oder laden
+            Sie sie mit der Dateiendung hoch, die zum Inhalt passt.'
+          detail_unknown: «{name}» endet auf {extension}, der Inhalt entspricht aber
+            nicht dem Format {expected}. Öffnen Sie die Datei in der Anwendung, aus
+            der sie stammt, und speichern oder exportieren Sie sie erneut im Format
+            {expected}.
+        unreadable:
+          summary: Datei konnte nicht gelesen werden
+          detail: «{name}» konnte nicht gelesen werden und wurde nicht hinzugefügt.
+            Liegt die Datei in OneDrive oder einem anderen Cloud-Ordner, machen Sie
+            sie zuerst offline verfügbar. Prüfen Sie andernfalls, ob die Datei noch
+            existiert und nicht in einer anderen Anwendung geöffnet ist, und wählen
+            Sie sie erneut aus.
+        password_protected:
+          summary: "Datei ist passwortgeschützt"
+          detail: "«{name}» ist passwortgeschützt, daher kann ihr Inhalt nicht gelesen werden. Öffnen Sie die Datei in der Anwendung, aus der sie stammt, entfernen Sie das Passwort (in Microsoft Office: Datei › Informationen › Schützen › Mit Kennwort verschlüsseln, dann das Kennwort löschen), speichern Sie sie und laden Sie sie erneut hoch."
+      file_kinds:
+        pdf: PDF
+        word: Word-Dokument
+        excel: Excel-Arbeitsmappe
+        powerpoint: PowerPoint-Präsentation
+        legacy_office: älteres Office-Format (.doc, .xls, .ppt)
+        zip: ZIP-Archiv
+        png: PNG-Bild
+        jpeg: JPEG-Bild
+        gif: GIF-Bild
+        webp: WebP-Bild
+        bmp: BMP-Bild
+        tiff: TIFF-Bild
+        html: Webseite (HTML)
       actions:
         upload: Hochladen
         cancel: Abbrechen
@@ -790,6 +835,7 @@ dashboard:
   users: AI-Hub Benutzer
   unknown_agent: Unbekannter Agent
   add_widget: Widget hinzufügen
+  remove_widget: Widget entfernen
   select_data_type: Datentyp auswählen
   select_agent: Einen Agenten auswählen (Optional)
   create: Erstellen
@@ -1166,7 +1212,11 @@ memory:
       message: Alle Erinnerungen konnten nicht gelöscht werden. Bitte versuchen Sie
         es erneut.
 openwebui:
-  default_disclaimer: KI kann Fehler machen. Bitte überprüfen Sie die Antworten.
+  mods:
+    changed_title: Chat-Anpassungen wurden geändert
+    changed_detail: Laden Sie die Seite im Browser neu, wenn Sie die aktualisierte Oberfläche verwenden möchten. Dabei können ungesendete Eingaben oder nicht gespeicherte Änderungen verloren gehen.
+    failed_title: Einige Chat-Anpassungen konnten nicht geladen werden
+    failed_detail: Laden Sie die Seite im Browser neu, um es erneut zu versuchen. Falls das Problem weiterhin besteht, wenden Sie sich bitte an Ihren Administrator. Dabei können ungesendete Eingaben oder nicht gespeicherte Änderungen verloren gehen.
   memories:
     title: Agent-Erinnerungen
     select_agent: Agent auswählen

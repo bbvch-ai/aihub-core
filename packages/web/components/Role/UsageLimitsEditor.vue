@@ -135,14 +135,22 @@
               </div>
             </td>
             <td class="py-2">
-              <InputText
-                v-model.number="newLimit"
-                type="number"
-                min="1"
-                :placeholder="t('role.usage_limit_value')"
-                size="small"
-                class="w-full"
-              />
+              <!-- Capture phase, so the ceiling refuses a digit before PrimeVue's own keypress and paste handlers insert it. -->
+              <div
+                @keypress.capture="onLimitKeypress"
+                @paste.capture="onLimitPaste"
+              >
+                <InputNumber
+                  v-model="newLimit"
+                  :min="1"
+                  :max="limitMaximum"
+                  :max-fraction-digits="0"
+                  :locale="numberLocale"
+                  :placeholder="t('role.usage_limit_value')"
+                  size="small"
+                  class="w-full"
+                />
+              </div>
             </td>
             <td class="py-2">
               <select
@@ -177,11 +185,20 @@
 </template>
 
 <script setup lang="ts">
+import { UsageLimitDTOSchema } from '@core/sdk/client/schemas.gen'
 import { useI18n } from 'vue-i18n'
 
 import type { UsageLimitDTO } from '@core/sdk/client'
 
 const { t } = useI18n()
+const { numberLocale } = useNumberLocale()
+
+const limitMaximum = schemaMaximum(UsageLimitDTOSchema, 'limit')
+const { onKeypress: onLimitKeypress, onPaste: onLimitPaste } = useNumberInputCeiling({
+  maximum: () => limitMaximum,
+  locale: () => numberLocale.value,
+  maxFractionDigits: () => 0,
+})
 
 const patternHelp = ref()
 const AGENT_PREFIX = 'aihub.user.agent.'
@@ -204,7 +221,7 @@ const periodOptions = computed(() =>
 const getPeriodLabel = (period: string): string => t(`period.${period}`)
 
 const newPattern = ref('>')
-const newLimit = ref<number>(100)
+const newLimit = ref<number | null>(100)
 const newPeriod = ref<string>('1d')
 
 const canAdd = computed(() => {
@@ -216,9 +233,10 @@ const canAdd = computed(() => {
 })
 
 const add = () => {
-  if (!canAdd.value) return
+  const limit = newLimit.value
+  if (!canAdd.value || !limit) return
   const fullPattern = `${AGENT_PREFIX}${newPattern.value}`
-  limits.value.push({ pattern: fullPattern, limit: newLimit.value, period: newPeriod.value })
+  limits.value.push({ pattern: fullPattern, limit, period: newPeriod.value })
   newPattern.value = '>'
   newLimit.value = 100
   newPeriod.value = '1d'

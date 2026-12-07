@@ -44,6 +44,11 @@ What you get out of the box:
 
 It builds on [`swiss-ai-hub-core`](https://pypi.org/project/swiss-ai-hub-core/) (installed automatically).
 
+The Open WebUI mod runtime endpoints authorize current tenant selections and private archive delivery through the
+existing service token and signed user identity. Browser tokens cannot access backend source. Runtime resolution
+uses compatible published artifacts; initialization prepares missing bundled publications. See the
+[mod contract](https://docs.ai-hub.bbv.ch/docs/3_sdk/6_feature_overview/1_openwebui_mods/).
+
 ## Should you use this package?
 
 **Probably not directly — most deployments use the pre-built Docker image,** which ships the full API ready to go:
@@ -229,8 +234,8 @@ docker compose -f docker-compose.my-api.yml up -d
 Reuse the platform's secrets (from its `.env`) for the `${…}` values, and match the actual network names of your
 deployment. Drop the `proxy` network and Traefik labels if you front the API with your own ingress instead.
 
-> **Network reference.** `proxy` = external ingress via Traefik. `data` = NATS, Valkey, FerretDB, Milvus, Neo4j.
-> `backend` = LiteLLM, OTEL collector. `storage` = SeaweedFS/S3.
+> **Network reference.** `proxy` = external ingress via Traefik. `data` = NATS, Valkey, FerretDB, Milvus. `backend` =
+> LiteLLM, OTEL collector. `storage` = SeaweedFS/S3.
 
 ______________________________________________________________________
 

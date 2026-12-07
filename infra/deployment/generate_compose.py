@@ -53,6 +53,13 @@ CHAT_FLAG_KEYS = (
     "supports_reasoning",
     GENERAL_PURPOSE_KEY,
 )
+# Each deployment sets these through its env; a literal here would ship one value to every deployment.
+SPEND_LOG_ENV_SETTINGS = {
+    "store_prompts_in_spend_logs": "os.environ/LITELLM_STORE_PROMPTS_IN_SPEND_LOGS",
+    "maximum_spend_logs_retention_period": "os.environ/LITELLM_SPEND_LOG_RETENTION_PERIOD",
+}
+SPEND_LOG_CLEANUP_CRON_KEY = "maximum_spend_logs_cleanup_cron"
+SPEND_LOG_CLEANUP_INTERVAL_KEY = "maximum_spend_logs_retention_interval"
 
 # Configuration specs: (template_path, output_dir, output_name_pattern)
 CONFIG_SPECS = [
@@ -143,8 +150,6 @@ KEYCLOAK_MANAGED_TEMPLATES = [
 # Static directories copied verbatim (no Jinja2 rendering).
 # (source_dir relative to DEPLOYMENT_DIR, output_dir relative to ROOT_DIR)
 STATIC_COPY_DIRS = [
-    ("templates/openwebui-disclaimer", "configs/openwebui/disclaimer"),
-    ("templates/openwebui-style", "configs/openwebui/style"),
     ("templates/openwebui_functions", "configs/openwebui/functions"),
     ("templates/litellm_functions", "configs/litellm"),
     ("templates/oauth2-proxy", "configs/oauth2-proxy"),
@@ -330,6 +335,7 @@ def generate_config(template, context, output_path):
         _validate_openwebui_function_calling(rendered, output_path)
         _validate_hosting_locations(rendered, output_path)
         _validate_chat_model_flags(rendered, output_path)
+        _validate_spend_log_settings(rendered, output_path)
     output_path.write_text(rendered, encoding="utf-8")
 
 
@@ -367,6 +373,27 @@ def _validate_chat_model_flags(rendered, output_path):
                     f"{entry.get('model_name')}: {key} is {model_info.get(key)!r} in {output_path.name}, "
                     "expected true or false"
                 )
+
+
+def _validate_spend_log_settings(rendered, output_path):
+    """Spend-log prompt storage and retention come from each deployment's env and stay declared in the file, so a value
+    saved through LiteLLM's UI never overrides them; a cron, because an interval restarts with every proxy restart."""
+    general_settings = yaml.safe_load(rendered).get("general_settings") or {}
+    for key, expected in SPEND_LOG_ENV_SETTINGS.items():
+        if general_settings.get(key) != expected:
+            raise ValueError(
+                f"general_settings.{key} is {general_settings.get(key)!r} in {output_path.name}, expected {expected!r}"
+            )
+    cron = general_settings.get(SPEND_LOG_CLEANUP_CRON_KEY)
+    if not isinstance(cron, str) or not cron.strip():
+        raise ValueError(
+            f"general_settings.{SPEND_LOG_CLEANUP_CRON_KEY} is {cron!r} in {output_path.name}, expected a cron expression"
+        )
+    if SPEND_LOG_CLEANUP_INTERVAL_KEY in general_settings:
+        raise ValueError(
+            f"general_settings.{SPEND_LOG_CLEANUP_INTERVAL_KEY} is set in {output_path.name}, "
+            f"expected only {SPEND_LOG_CLEANUP_CRON_KEY}"
+        )
 
 
 def generate_keycloak_realm(env, context, output_path):

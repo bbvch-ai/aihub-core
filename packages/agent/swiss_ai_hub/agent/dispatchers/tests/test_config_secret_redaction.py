@@ -105,7 +105,9 @@ def _dispatcher(config: AgentConfig, group: str | None, exporter: InMemorySpanEx
         locale_handler=Mock(spec=AgentLocaleHandler),
     )
     dispatcher.step_store = Mock(
-        was_called_with_events=AsyncMock(return_value=False), report_execution_context_with_events=AsyncMock()
+        was_called_with_events=AsyncMock(return_value=False),
+        report_execution_context_with_events=AsyncMock(),
+        is_execution_context_crashed=AsyncMock(return_value=False),
     )
     trace_store = Mock(
         get_user_input=AsyncMock(return_value=""),

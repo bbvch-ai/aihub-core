@@ -106,7 +106,7 @@ agent class runs as its own container, subscribing to its own subjects.
 
 **What it contains.** The dispatcher that replays event history to decide which steps to run, the `@step` decorator and
 step registry, a dependency injector that resolves step parameters by type, the precondition evaluator, and the durable
-`RunContext` / `ThreadContext` state stores (in Valkey). At runtime an agent reaches RAG (Milvus), memory (Neo4j), the
+`RunContext` / `ThreadContext` state stores (in Valkey). At runtime an agent reaches RAG (Milvus), memory (Milvus), the
 LLM gateway (LiteLLM), and any external MCP tools it's configured with.
 
 <likec4-view view-id="centered_agent" style="display:block;height:560px"></likec4-view>
@@ -151,7 +151,7 @@ FerretDB with a TTL.
 **`packages/backup`** is the platform's backup, restore, and PostgreSQL-maintenance plane — a self-contained Dagster
 instance (independent of the ingestion pipeline) that snapshots every stateful store to S3.
 
-**Why it exists.** The platform spreads state across seven very different stores — PostgreSQL, FerretDB, Milvus, Neo4j,
+**Why it exists.** The platform spreads state across six very different stores — PostgreSQL, FerretDB, Milvus,
 ClickHouse, Valkey, and NATS JetStream — each with its own backup mechanism. A single, scheduled, auditable service that
 knows how to snapshot and restore each one is far safer than ad-hoc per-store scripts. Running it as its own Dagster
 instance keeps backup scheduling independent of pipeline workloads.

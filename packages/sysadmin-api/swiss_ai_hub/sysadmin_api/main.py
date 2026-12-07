@@ -18,6 +18,10 @@ from swiss_ai_hub.core.infrastructure import enable_logging
 from swiss_ai_hub.core.routes import HealthController
 
 from swiss_ai_hub.sysadmin_api import SysadminAccessController, SysadminApiRunner, TenantAdminController
+from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_controller import OpenWebuiModController
+from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_internal_controller import (
+    OpenWebuiModInternalController,
+)
 
 enable_logging()
 
@@ -30,10 +34,23 @@ auth = TokenAndOauth2Handler.from_auth_settings()
 
 runner.mount(
     HealthController(auth=auth).get_health(),
+    OpenWebuiModInternalController(auth=auth).global_configuration().archives().workers(),
+    OpenWebuiModController(auth=auth)
+    .get_host()
+    .global_configuration()
+    .catalog()
+    .get_builtins()
+    .install_builtin()
+    .get_configuration()
+    .replace_configuration()
+    .inspect()
+    .install(),
     TenantAdminController(auth=auth)
     .list_tenants()
     .list_unconfigured_tenants()
     .get_default_access_rules()
+    # Before get_tenant(): its "/{tenant_id}" route would otherwise take "access-matrix".
+    .get_tenant_access_matrix()
     .get_tenant()
     .create_tenant_metadata()
     .provision_tenant()

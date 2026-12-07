@@ -288,7 +288,7 @@ class TestTraceStepOk:
 
 
 class TestAitlWrapperSpan:
-    """Tests for start_aitl_wrapper_span / end_aitl_wrapper_span — AITL bridge spans."""
+    """Tests for start_aitl_wrapper_span / close_aitl_wrapper_span — AITL bridge spans."""
 
     @pytest.fixture
     def caller_topic(self) -> AgentInstanceTopic:
@@ -357,28 +357,15 @@ class TestAitlWrapperSpan:
         assert "traceparent" in carrier
         assert await trace_store.get_aitl_target_agent_class(target_run_id) == "WorkerAgent"
 
-    @pytest.mark.asyncio
-    async def test_end_sets_ok_status(self, tracer: AgentRunTracer, caller_topic: AgentInstanceTopic) -> None:
+    def test_close_claims_no_outcome_it_cannot_know(self) -> None:
+        """The delegated run answers through JetStream later; its own spans carry how it ended."""
         mock_span = MagicMock()
-        await tracer.end_aitl_wrapper_span(mock_span, success=True, target_topic=caller_topic)
-        mock_span.set_status.assert_called_once_with(StatusCode.OK)
-        mock_span.end.assert_called_once()
 
-    @pytest.mark.asyncio
-    async def test_end_sets_error_status(self, tracer: AgentRunTracer, caller_topic: AgentInstanceTopic) -> None:
-        mock_span = MagicMock()
-        await tracer.end_aitl_wrapper_span(mock_span, success=False, target_topic=caller_topic)
-        mock_span.set_status.assert_called_once_with(StatusCode.ERROR, "Delegated agent failed")
-        mock_span.end.assert_called_once()
+        AgentRunTracer.close_aitl_wrapper_span(mock_span)
 
-    @pytest.mark.asyncio
-    async def test_end_sets_output_from_cached_llm_answer(
-        self, tracer: AgentRunTracer, caller_topic: AgentInstanceTopic, trace_store: TraceStore
-    ) -> None:
-        mock_span = MagicMock()
-        await trace_store.store_output(caller_topic.execution_context_id, "The delegated agent's answer")
-        await tracer.end_aitl_wrapper_span(mock_span, success=True, target_topic=caller_topic)
-        mock_span.set_attribute.assert_called_once_with(SpanAttributes.OUTPUT_VALUE, "The delegated agent's answer")
+        mock_span.end.assert_called_once()
+        mock_span.set_status.assert_not_called()
+        mock_span.set_attribute.assert_not_called()
 
 
 class TestAitlParentContext:

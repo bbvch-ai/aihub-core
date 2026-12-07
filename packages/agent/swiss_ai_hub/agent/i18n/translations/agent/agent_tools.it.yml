@@ -1,0 +1,48 @@
+---
+tool:
+  label: Chiedere a un agente
+  approval_summary: 'Chiedere a {agent}: {message}'
+  approval_summary_structured: Avviare {agent} con {event}
+  message: 'La richiesta all''agente, completa e autonoma: l''agente non vede questa conversazione,
+    quindi fornisci ogni dettaglio necessario.'
+  description: Chiedi all'agente %{agent}. %{purpose}
+  structured: 'Lo avvia con i suoi input, compilati esattamente come li descrivono i parametri:
+    %{purpose}'
+result:
+  not_offered: Questo agente non è disponibile in questa conversazione.
+  invalid_arguments: 'L''agente non è stato avviato, gli argomenti non corrispondono ai suoi
+    input: %{problems}. Correggili e chiamalo di nuovo.'
+  no_answer: L'agente non ha risposto entro %{seconds} s. Rispondi senza di lui e dillo.
+  failed: L'agente ha fallito senza rispondere. Rispondi senza di lui e dillo.
+  empty: L'agente ha terminato senza rispondere. Rispondi senza di lui e dillo.
+steps:
+  ask_as_tool:
+    name: Chiedere a un altro agente
+    description: Avvia l'agente scelto dal modello, per l'utente che chiede
+  answer_tool_call:
+    name: Restituire la risposta dell'agente
+    description: Restituisce la risposta dell'agente al ciclo di strumenti del modello
+config:
+  agent:
+    label: Agente
+    help: Un profilo di agente che il modello può interpellare. L'assistente stesso non viene
+      mai offerto.
+  approval:
+    label: Approvazione
+    help: Vale anche per l'avvio di questo agente con i propri input. Una regola di approvazione
+      più severa del ciclo di strumenti su «Chiedere a un agente» si applica al suo posto.
+  only_listed:
+    label: Solo gli agenti elencati
+    help: Offre solo gli agenti elencati qui. Altrimenti il modello può interpellare ogni
+      agente a cui l'utente ha accesso.
+  default_approval:
+    label: Approvazione per gli altri agenti
+    help: Quando una chiamata a un agente non elencato qui richiede l'approvazione dell'utente.
+      Avviare un tale agente con i propri input chiede sempre, e una regola di approvazione
+      più severa del ciclo di strumenti su «Chiedere a un agente» si applica al suo posto.
+  timeout_seconds:
+    label: Attendere una risposta (secondi)
+    help: Quanto a lungo il modello attende un agente. Dopo, viene informato che l'agente
+      non ha risposto e prosegue senza.
+  agents_help: Agenti con una propria approvazione. Con «Solo gli agenti elencati» attivo,
+    gli unici offerti.

@@ -1,6 +1,77 @@
 ---
+http_error:
+  code:
+    409: Modifications en conflit. Vérifiez les paramètres actuels avant d’enregistrer.
+    413: Ce fichier est trop volumineux.
+    415: Ce type de fichier n’est pas pris en charge.
+    422: Certaines valeurs envoyées ne sont pas valides.
+openwebui_mods:
+  global:
+    settings_help: Ces valeurs sont accessibles au code backend activé globalement. N’incluez aucun secret.
+    navigation: Mods globaux Open WebUI
+    title: Modifications globales d’Open WebUI
+    description: Gérez les modifications du backend pour tous les locataires, y compris
+      les tâches sans utilisateur connecté. Les modifications du frontend restent
+      propres à chaque locataire.
+    catalog_help: 'Ces paquets installés prennent en charge une activation globale du backend.'
+    catalog_unavailable: Le catalogue actuel ne propose aucun paquet de ce mod compatible
+      avec l’activation globale. Vous pouvez toujours désactiver la sélection enregistrée.
+    mod_restart: La modification de ce paquet nécessite un redémarrage d’Open WebUI.
+    pending: Les modifications enregistrées attendent d’être appliquées avec un redémarrage.
+    saved_version: Version enregistrée
+    committed_version: Version validée
+    startup_epoch: Génération de démarrage
+    reporting: '{ready} des {total} processus ayant transmis un état sont prêts pour
+      la configuration validée.'
+    no_reports: Aucun état récent des processus. L’état d’exécution est inconnu.
+    reporting_help: Seuls les états récents des processus sont affichés. Vérifiez
+      l’état de votre déploiement pour confirmer que toutes les répliques fonctionnent.
+    status_unavailable: L’état n’a pas pu être actualisé. Les détails des processus
+      ci-dessous peuvent être obsolètes.
+    worker: Instance du processus
+    worker_process: Processus {pid}
+    worker_version: Version signalée
+    worker_status: État
+    worker_ready: Prêt
+    worker_starting: Démarrage
+    worker_previous: Configuration précédente
+    worker_error: Erreur
+    last_report: Dernier état reçu
+    refresh_status: Actualiser l’état
+    restart: Appliquer les modifications enregistrées et redémarrer
+    restarting: Envoi de la demande de redémarrage…
+    restart_confirm: Appliquer les modifications enregistrées et redémarrer les processus
+      Open WebUI sur toutes les répliques ? Les discussions et tâches en cours peuvent
+      être interrompues. Les modifications non enregistrées ne seront pas appliquées.
+    restart_accepted: Demande de redémarrage acceptée pour la version {version}, génération
+      de démarrage {epoch}. Le rétablissement des processus est indiqué séparément
+      ci-dessous.
+    restart_error: La demande de redémarrage n’a pas pu être confirmée. Actualisez
+      l’état avant de réessayer.
+  catalog_help: 'Les paquets installés sont partagés par tous les tenants. Activez-les séparément pour chaque tenant.'
+  automatic_version: Mise à jour avec AI Hub
+  title: Paramètres Open WebUI
+  description: Choisissez les modifications de ce tenant. Les changements enregistrés
+    s’appliquent au prochain rechargement du chat.
+  enable: Activer {name}
+  settings: Paramètres
+  settings_help: Ces valeurs sont accessibles au mod dans le navigateur. N’incluez aucun secret.
+  retry: Réessayer
+  saved: Paramètres Open WebUI enregistrés
+  save_error: Échec de l’enregistrement. Vos modifications sont conservées.
+  load_error: Impossible de charger les modifications. Veuillez réessayer.
+  upload: Importer un ZIP
+  upload_error: Impossible d’importer ce paquet.
+  backend_notice: Ce paquet contient du code Python exécuté dans Open WebUI. N’activez
+    que du code de confiance.
+  frontend_notice: Ce paquet exécute du code dans les chats des utilisateurs. N’activez
+    que du code de confiance.
+  install: 'Installer'
+  replace: 'Remplacer le mod installé'
+  installed: '{name} installé'
+  replace_help: 'Ceci remplace la version {version} partout où ce mod est activé. Les paramètres enregistrés sont conservés. Les utilisateurs actifs devront peut-être recharger la page.'
 tenant_admin:
-  title: Administration des tenants
+  title: Administration système
   exit: Quitter
   tenants_title: Tenants
   select_description: Gérer les tenants, les règles d'accès et les paramètres système.
@@ -32,8 +103,8 @@ tenant_admin:
       ses rôles et utilisateurs ne peuvent donc pas être chargés.
     not_member_message: Votre compte n'est pas membre du groupe Keycloak /tenants/{tenantId},
       les rôles et utilisateurs de ce tenant ne peuvent donc pas être chargés. Demandez
-      à un administrateur Keycloak d'ajouter à ce groupe le compte avec lequel vous êtes
-      connecté.
+      à un administrateur Keycloak d'ajouter à ce groupe le compte avec lequel vous
+      êtes connecté.
   card:
     more_rules: +{count} autres
   configure:
@@ -48,9 +119,6 @@ tenant_admin:
       instance. Enregistrer maintenant créerait un locataire sans aucun accès — vérifiez
       que l'API de la plateforme et la passerelle de modèles sont accessibles.
   form:
-    chat_disclaimer: Avertissement du chat
-    chat_disclaimer_help: Affiché sous le champ de saisie du chat. Maximum 100 caractères
-      par langue.
     name: Nom du tenant
     description: Description
   table:
@@ -75,6 +143,69 @@ tenant_admin:
   tenant_saved:
     summary: Tenant enregistré
     detail: Tenant mis à jour avec succès.
+  top_navigation:
+    tenants: Tenants
+    access_matrix: Matrice d'accès
+  access_matrix:
+    title: Matrice d'accès
+    description: "Chaque ressource de cette instance face aux tenants actifs choisis\
+      \ dans le filtre des tenants, regroupée par service comme la vue d'un tenant\
+      \ de ce que ses règles accordent. Chaque cellule montre ce que les règles d'accès\
+      \ du tenant accordent, limité par les services que le tenant peut utiliser.\
+      \ Survolez une cellule pour les détails. Lecture seule : modifiez les accès\
+      \ dans les paramètres du tenant."
+    columns:
+      resource: Ressource
+    legend:
+      none: Aucun accès
+      user: Accès utilisateur
+      admin: Accès administrateur
+      blocked: 'Bloqué : les règles accordent davantage (en pointillé), mais un service
+        en amont est fermé pour le tenant'
+    levels:
+      none: Aucun
+      user: Utilisateur
+      admin: Admin
+    filters:
+      name_placeholder: Filtrer par nom ou règle
+      sections: Tous les services
+      tenants: Tenants
+      tenants_selected: '{count} tenants'
+      tenants_limit: Jusqu'à {max} tenants à la fois, appliqués à la fermeture de
+        la liste.
+      no_tenant_selected: Choisissez au moins un tenant dans le filtre des tenants
+        pour afficher la matrice.
+      expand_all: Tout déplier
+      collapse_all: Tout replier
+    open_tenant: Ouvrir le tenant
+    cell:
+      grants: 'Accorde : {capabilities}'
+      service_gate: 'Accès au service : {capabilities}'
+      section_closed: Les lignes en dessous peuvent rester utilisables via un autre
+        service.
+      blocked: 'Les règles accordent {granted}, mais le tenant ne peut pas utiliser
+        : {services}'
+      blocked_folder: 'Les règles accordent {granted}, mais les utilisateurs ne peuvent
+        pas ouvrir ce dossier directement. Les agents dont le profil liste le dossier
+        peuvent encore le lire. Fermé pour le tenant : {services}'
+      aggregate: '{granted} sur {total} accordés'
+    row:
+      toggle: Afficher ou masquer le contenu de {name}
+      visibility_rule: Accès utilisateur aussi partout où une règle correspond à {rule}
+      unaddressable_label: Aucune règle possible
+      unaddressable_tooltip: Ce nom ne peut pas être écrit dans une règle d'accès,
+        aucun tenant ne peut donc y avoir accès.
+      no_class_rule: L'accès est accordé par processus, pas par type de processus.
+        La création de processus est la ligne « Créer des instances » de cette section.
+      database_rule: Cette ligne n'affiche que « Gérer », le seul droit sur toute
+        une base de données (règle admin). La lecture est accordée par dossier ; voir
+        les lignes des dossiers.
+    no_matching_rows: Aucune ligne ne correspond aux filtres.
+    unavailable:
+      model: La passerelle de modèles n'a pas pu être atteinte, les modèles manquent
+        donc dans la matrice.
+    load_error: La matrice d'accès n'a pas pu être chargée. Veuillez réessayer.
+    no_tenants: Il n'y a aucun tenant actif.
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

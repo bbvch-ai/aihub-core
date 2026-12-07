@@ -351,9 +351,23 @@ hitl_questions_request_event:
   name: Fragen zur Bestätigung
   description: Der Agent bittet den Benutzer, die Teile einer Anfrage zu bestätigen
     oder zu korrigieren, als Formular, wo der Client eines zeigt, sonst als Chat-Nachricht.
+hitl_timeout_event:
+  name: Keine Antwort erhalten
+  description: Niemand hat die Frage rechtzeitig beantwortet, der Agent fährt ohne
+    Antwort fort.
+aitl_timeout_event:
+  name: Beauftragter Agent antwortet nicht
+  description: Der Agent, an den eine Aufgabe übergeben wurde, hat nicht rechtzeitig
+    geantwortet.
+bitl_timeout_event:
+  name: Keine Antwort im Kanal
+  description: Niemand hat die Frage in Slack oder Teams rechtzeitig beantwortet.
 search_web_event:
   name: Im Web suchen
   description: Das Web wird durchsucht
 web_searched_event:
   name: Web durchsucht
   description: Der Agent hat das Web durchsucht und die besten Treffer gelesen.
+delegated_progress_event:
+  name: "Beauftragter Agent arbeitet"
+  description: "Ein Schritt des Agenten, den dieser Werkzeugaufruf gefragt hat, hat begonnen."

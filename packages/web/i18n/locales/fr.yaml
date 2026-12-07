@@ -188,6 +188,10 @@ chat:
   document: Document
   image: Image
 event:
+  delegatedProgress:
+    summary: "{agent} a commencé : {step}"
+  inTheLoopTimeout:
+    summary: Pas de réponse en {seconds} s, l'exécution a continué sans elle.
   list:
     firstInteraction: 'Première interaction:'
     lastInteraction: 'Dernière interaction:'
@@ -561,6 +565,11 @@ document:
     number_of_pages: Nombre de pages
     download: Télécharger
     is_processing: Traitement en cours
+    ingestion_retrying: Nouvel essai
+    ingestion_retrying_hint: Le traitement a échoué {count} fois. Il est relancé automatiquement.
+    ingestion_failed: Échec du traitement
+    ingestion_failed_hint: Le traitement a échoué {count} fois et n'est plus relancé.
+      Il sera relancé lorsque le fichier changera ou que le pipeline sera mis à jour.
     actions: Actions
     selected_count: '{count} document(s) sélectionné(s)'
   delete:
@@ -609,6 +618,38 @@ knowledge:
         unsupported_file_type: "Un fichier est d'un type non pris en charge. Les types\
           \ pris en charge sont : {supportedTypes} | {count} fichiers sont d'un type\
           \ non pris en charge. Les types pris en charge sont : {supportedTypes}"
+        content_mismatch:
+          summary: Le contenu du fichier ne correspond pas à son nom
+          detail: "« {name} » se termine par {extension}, mais son contenu a été détecté\
+            \ comme : {actual}. Ouvrez le fichier dans l'application d'origine et\
+            \ enregistrez-le ou exportez-le à nouveau au format {expected}, ou importez-le\
+            \ avec l'extension qui correspond à son contenu."
+          detail_unknown: « {name} » se termine par {extension}, mais son contenu
+            ne correspond pas au format {expected}. Ouvrez le fichier dans l'application
+            d'origine et enregistrez-le ou exportez-le à nouveau au format {expected}.
+        unreadable:
+          summary: Le fichier n'a pas pu être lu
+          detail: « {name} » n'a pas pu être lu et n'a donc pas été ajouté. S'il se
+            trouve dans OneDrive ou un autre dossier cloud, rendez-le d'abord disponible
+            hors connexion. Sinon, vérifiez que le fichier existe toujours et qu'il
+            n'est pas ouvert dans une autre application, puis sélectionnez-le à nouveau.
+        password_protected:
+          summary: "Le fichier est protégé par mot de passe"
+          detail: "« {name} » est protégé par mot de passe, son contenu ne peut donc pas être lu. Ouvrez-le dans l'application d'origine, supprimez le mot de passe (dans Microsoft Office : Fichier › Informations › Protéger › Chiffrer avec mot de passe, puis effacez le mot de passe), enregistrez-le et importez-le à nouveau."
+      file_kinds:
+        pdf: PDF
+        word: document Word
+        excel: classeur Excel
+        powerpoint: présentation PowerPoint
+        legacy_office: ancien format Office (.doc, .xls, .ppt)
+        zip: archive ZIP
+        png: image PNG
+        jpeg: image JPEG
+        gif: image GIF
+        webp: image WebP
+        bmp: image BMP
+        tiff: image TIFF
+        html: page web (HTML)
       actions:
         upload: Télécharger
         cancel: Annuler
@@ -789,6 +830,7 @@ dashboard:
   users: Utilisateurs AI-Hub
   unknown_agent: Agent inconnu
   add_widget: Ajouter un widget
+  remove_widget: Supprimer le widget
   select_data_type: Sélectionner le type de données
   select_agent: Sélectionner un agent (Facultatif)
   create: Créer
@@ -1164,7 +1206,11 @@ memory:
       title: Suppression échouée
       message: Échec de la suppression de tous les souvenirs. Veuillez réessayer.
 openwebui:
-  default_disclaimer: L’IA peut faire des erreurs. Veuillez vérifier les réponses.
+  mods:
+    changed_title: Les personnalisations du chat ont changé
+    changed_detail: Actualisez la page dans votre navigateur quand vous souhaitez utiliser la nouvelle interface. Les saisies non envoyées ou les modifications non enregistrées peuvent être perdues.
+    failed_title: Certaines personnalisations du chat n’ont pas pu être chargées
+    failed_detail: Actualisez la page dans votre navigateur pour réessayer. Si le problème persiste, veuillez contacter votre administrateur. Les saisies non envoyées ou les modifications non enregistrées peuvent être perdues.
   memories:
     title: Souvenirs de l'Agent
     select_agent: Sélectionner l'Agent
