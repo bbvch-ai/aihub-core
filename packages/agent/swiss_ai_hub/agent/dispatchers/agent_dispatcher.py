@@ -2,6 +2,7 @@ import asyncio
 import inspect
 import logging
 import math
+import traceback
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, cast, get_args, override
 
@@ -39,7 +40,7 @@ from swiss_ai_hub.core.form.normalization import transform_formkit_arrays
 from swiss_ai_hub.core.generative_ai import AgentMemory, GatewayGuardrails
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.rpc import AgentConfigClient, CallableAgentsClient
-from swiss_ai_hub.core.secrets import SecretEncryptionService
+from swiss_ai_hub.core.secrets import SecretEncryptionService, SecretRedactor
 from swiss_ai_hub.core.streams import StreamManager
 from swiss_ai_hub.core.topic_managers import AgentClassTopicManager, AgentThreadTopicManager, AgentTopicManager
 from swiss_ai_hub.core.topics import AgentInstanceTopic, PartialAgentTopic
@@ -275,6 +276,13 @@ class AgentDispatcher(BaseDispatcher):
             self._secret_field_paths = self.agent_config_type.secret_field_paths()
         return SecretEncryptionService.from_settings().decrypt_paths(config, self._secret_field_paths)
 
+    def _secret_redactor(self, config: Annotated[AgentConfig, "The run's config, secrets decrypted"]) -> SecretRedactor:
+        """Built per step from the run's own config, since one dispatcher serves runs of many profiles at once. The
+        secret paths are only known once a config held ciphertext; until then no config of this class has secrets."""
+        if self._secret_field_paths is None:
+            return SecretRedactor.none()
+        return SecretRedactor.from_config(config.model_dump(), self._secret_field_paths)
+
     @classmethod
     def _holds_ciphertext(cls, value: Annotated[Any, "A config, or any value nested in one"]) -> bool:
         if isinstance(value, dict):
@@ -296,9 +304,12 @@ class AgentDispatcher(BaseDispatcher):
         cannot carry cross-field rules) would otherwise abort each event silently — the subscriber only
         logs, and the message is acked already — leaving the chat hanging forever with nothing to show.
         """
-        logger.exception(
-            f"Cannot resolve the configuration of {self.agent.__name__}/{topic.agent_id}, aborting the run: {cause}"
-        )
+        message = f"Cannot resolve the configuration of {self.agent.__name__}/{topic.agent_id}, aborting the run"
+        if isinstance(cause, ValidationError):
+            # Pydantic renders the offending values, decrypted credentials included, into the error and its traceback.
+            logger.error(f"{message}: {self._describe_config_failure(cause)}")
+        else:
+            logger.exception(f"{message}: {cause}")
         await self.publish_event(
             ExceptionEvent(message=f"The agent configuration is invalid: {self._describe_config_failure(cause)}"),
             AgentInstanceTopic.from_agent_class_topic(agent_class_topic=topic, agent_id=topic.agent_id),
@@ -311,7 +322,7 @@ class AgentDispatcher(BaseDispatcher):
 
         An agent config carries credentials — `ImapClientConfig.password` is a plain string — and
         Pydantic renders the offending value into `str(error)`. This text reaches the user's chat, so
-        the values must not travel with it; the full error stays in the log line above.
+        the values must not travel with it, neither here nor in the log line above.
         """
         if not isinstance(cause, ValidationError):
             return str(cause)
@@ -606,7 +617,9 @@ class AgentDispatcher(BaseDispatcher):
 
         # Every LLM call the step makes, its delegations and memory writes included, reads the guardrails from here.
         with GatewayGuardrails.requesting(*guardrails):
-            await self._run_step(step_method, agent_instance, events_and_kwargs, topic)
+            await self._run_step(
+                step_method, agent_instance, events_and_kwargs, topic, self._secret_redactor(agent_config)
+            )
 
     async def _run_step(
         self,
@@ -614,18 +627,21 @@ class AgentDispatcher(BaseDispatcher):
         agent_instance: Annotated[Agent, "A fresh instance of the agent, as steps are stateless."],
         events_and_kwargs: Annotated[EventsAndKwargs, "The step's resolved arguments."],
         topic: Annotated[AgentInstanceTopic, "Topic info for the current run and thread."],
+        redactor: Annotated[SecretRedactor, "The run's decrypted config secrets, kept out of spans and logs."],
     ) -> None:
-        async with self.agent_run_tracer.trace_step_start(topic, step_method, events_and_kwargs.kwargs) as step_span:
+        async with self.agent_run_tracer.trace_step_start(
+            topic, step_method, events_and_kwargs.kwargs, redactor
+        ) as step_span:
             try:
                 result = await step_method(agent_instance, **events_and_kwargs.kwargs)
             except Exception as e:
-                await self._report_step_failure(step_method, e, topic, step_span)
+                await self._report_step_failure(step_method, e, topic, step_span, redactor)
                 return
 
             # Always finalize the span so Langfuse receives trace metadata (name, session,
             # user) even for steps that return None (e.g. side-effect-only steps).
             result_events = self._normalize_step_result(result)
-            await self.agent_run_tracer.trace_step_stop(step_span, result_events, topic)
+            await self.agent_run_tracer.trace_step_stop(step_span, result_events, topic, redactor)
             # A run stopped while this step ran must not act on its result, such as delegating to yet another agent.
             if await self.step_store.is_execution_context_crashed(topic.execution_context_id):
                 logger.info(f"Dropped the result of {step_method.__name__}: run {topic.execution_context_id} ended")
@@ -637,7 +653,7 @@ class AgentDispatcher(BaseDispatcher):
                 for event in result_events or []:
                     await self._handle_step_result_event(event, topic)
             except Exception as e:
-                await self._report_step_failure(step_method, e, topic, step_span)
+                await self._report_step_failure(step_method, e, topic, step_span, redactor)
                 return
             self.agent_run_tracer.trace_step_ok(step_span)
 
@@ -647,19 +663,26 @@ class AgentDispatcher(BaseDispatcher):
         error: Annotated[Exception, "What it failed with, raised by the step or by publishing its result."],
         topic: Annotated[AgentInstanceTopic, "Topic info for the current run and thread."],
         step_span: Annotated[Span, "The step's span, marked as failed."],
+        redactor: Annotated[SecretRedactor, "The run's decrypted config secrets, kept out of spans and logs."],
     ) -> None:
-        self.agent_run_tracer.trace_step_error(step_span, error)
+        self.agent_run_tracer.trace_step_error(step_span, error, redactor)
         # The SDK wraps a gateway failure as "Error code: N - {…}", which is what both the
         # log line and the chat UI used to show. Unwrapping it here is what makes an agent
         # error say "Invalid model name passed in model=…" instead.
-        cause = ModelGatewayErrorHandler.cause_of(error)
+        cause = redactor.redact_text(ModelGatewayErrorHandler.cause_of(error))
         if getattr(step_method, Agent.STOP_ON_ERROR_ANNOTATION, False):
             await self.publish_event(ExceptionEvent(message=cause), topic)
         # One record, not two: this used to log the exception twice — once bare, once with
         # the step name — so every agent failure arrived in the backend as two identical
         # tracebacks, doubling both the volume and any count taken from it. The run id is
         # on the record because a traceback that cannot be tied to a run is not actionable.
-        logger.exception(f"Step '{step_method.__name__}' failed in run {topic.execution_context_id}: {cause}")
+        message = f"Step '{step_method.__name__}' failed in run {topic.execution_context_id}: {cause}"
+        traceback_text = "".join(traceback.format_exception(error))
+        if redactor.reveals(traceback_text):
+            # The record's exc_info would render the secret again, so the traceback goes in redacted as text.
+            logger.error(f"{message}\n{redactor.redact_text(traceback_text)}")
+            return
+        logger.exception(message)
 
     @staticmethod
     def _normalize_step_result(result: Any) -> list[BaseEvent] | None:

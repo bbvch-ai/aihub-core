@@ -11,6 +11,7 @@ from opentelemetry.trace import NonRecordingSpan, SpanContext, StatusCode, Trace
 from pydantic import BaseModel
 from swiss_ai_hub.core.dispatcher import TraceStore
 from swiss_ai_hub.core.events.agent import StartEvent
+from swiss_ai_hub.core.secrets import SecretRedactor
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
 from swiss_ai_hub.agent.tracing.agent_run_tracer import AgentRunTracer
@@ -144,7 +145,7 @@ class TestTraceStepStart:
         ):
             mock_ctx.attach.return_value = "token"
 
-            async with tracer.trace_step_start(topic, dummy_step, {"arg": "val"}) as span:
+            async with tracer.trace_step_start(topic, dummy_step, {"arg": "val"}, SecretRedactor.none()) as span:
                 assert span is mock_span
 
         mock_tracer.start_span.assert_called_once()
@@ -167,7 +168,7 @@ class TestTraceStepStart:
             mock_ctx.attach.return_value = "token"
 
             with pytest.raises(ValueError):
-                async with tracer.trace_step_start(topic, dummy_step, {}) as _:
+                async with tracer.trace_step_start(topic, dummy_step, {}, SecretRedactor.none()) as _:
                     raise ValueError("step failed")
 
             mock_ctx.detach.assert_called_once_with("token")
@@ -195,7 +196,7 @@ class TestTraceStepStart:
         ):
             mock_ctx.attach.return_value = "token"
 
-            async with tracer.trace_step_start(topic, dummy_step, {"event": event}) as span:
+            async with tracer.trace_step_start(topic, dummy_step, {"event": event}, SecretRedactor.none()) as span:
                 assert span is mock_span
 
         attributes = mock_tracer.start_span.call_args.kwargs["attributes"]
@@ -218,7 +219,7 @@ class TestTraceStepStop:
 
         mock_span = MagicMock()
 
-        await tracer.trace_step_stop(mock_span, None, topic)
+        await tracer.trace_step_stop(mock_span, None, topic, SecretRedactor.none())
 
         mock_span.set_attributes.assert_called_once()
         attrs = mock_span.set_attributes.call_args[0][0]
@@ -248,7 +249,7 @@ class TestTraceStepStop:
         semantic_event.token_count_total = None
 
         mock_span = MagicMock()
-        await tracer.trace_step_stop(mock_span, [semantic_event], topic)
+        await tracer.trace_step_stop(mock_span, [semantic_event], topic, SecretRedactor.none())
 
         # Now test the final step reads the cached output
         stop_event = MagicMock()
@@ -257,7 +258,7 @@ class TestTraceStepStop:
         stop_event.to_trace_dict.return_value = {"type": "stop"}
 
         mock_span2 = MagicMock()
-        await tracer.trace_step_stop(mock_span2, [stop_event], topic)
+        await tracer.trace_step_stop(mock_span2, [stop_event], topic, SecretRedactor.none())
 
         attrs = mock_span2.set_attributes.call_args_list[-1][0][0]
         assert attrs["langfuse.trace.output"] == "final answer"
@@ -270,7 +271,7 @@ class TestTraceStepError:
         mock_span = MagicMock()
         error = RuntimeError("something broke")
 
-        tracer.trace_step_error(mock_span, error)
+        tracer.trace_step_error(mock_span, error, SecretRedactor.none())
 
         mock_span.set_status.assert_called_once_with(StatusCode.ERROR, "something broke")
 
@@ -422,7 +423,7 @@ class TestTraceStepStartAitl:
         ):
             mock_ctx.attach.return_value = "token"
 
-            async with tracer.trace_step_start(topic, dummy_step, {}) as span:
+            async with tracer.trace_step_start(topic, dummy_step, {}, SecretRedactor.none()) as span:
                 assert span is mock_span
 
         call_kwargs = mock_tracer.start_span.call_args
@@ -444,7 +445,7 @@ class TestTraceStepStopAitl:
         await trace_store.store_aitl_parent_context(eci, _FAKE_TRACEPARENT, topic.agent_class)
 
         mock_span = MagicMock()
-        await tracer.trace_step_stop(mock_span, None, topic)
+        await tracer.trace_step_stop(mock_span, None, topic, SecretRedactor.none())
 
         attrs = mock_span.set_attributes.call_args[0][0]
         assert "langfuse.trace.name" not in attrs
@@ -468,7 +469,7 @@ class TestTraceStepStopAitl:
         await trace_store.store_aitl_parent_context(eci, _FAKE_TRACEPARENT, "DifferentAgent")
 
         mock_span = MagicMock()
-        await tracer.trace_step_stop(mock_span, None, topic)
+        await tracer.trace_step_stop(mock_span, None, topic, SecretRedactor.none())
 
         attrs = mock_span.set_attributes.call_args[0][0]
         assert "langfuse.trace.name" in attrs
@@ -487,7 +488,7 @@ class TestTraceStepStopAitl:
         await trace_store.store_aitl_parent_context(eci, _FAKE_TRACEPARENT, topic.agent_class)
 
         mock_span = MagicMock()
-        await tracer.trace_step_stop(mock_span, None, topic)
+        await tracer.trace_step_stop(mock_span, None, topic, SecretRedactor.none())
 
         attrs = mock_span.set_attributes.call_args[0][0]
         assert attrs["langfuse.session.id"] == topic.thread_id
@@ -578,7 +579,7 @@ class TestTraceStepStartRunContext:
         ):
             mock_ctx.attach.return_value = "token"
 
-            async with tracer.trace_step_start(topic, dummy_step, {}) as span:
+            async with tracer.trace_step_start(topic, dummy_step, {}, SecretRedactor.none()) as span:
                 assert span is mock_span
 
         call_kwargs = mock_tracer.start_span.call_args
@@ -602,7 +603,7 @@ class TestTraceStepStartRunContext:
         ):
             mock_ctx.attach.return_value = "token"
 
-            async with tracer.trace_step_start(topic, dummy_step, {}) as span:
+            async with tracer.trace_step_start(topic, dummy_step, {}, SecretRedactor.none()) as span:
                 assert span is mock_span
 
         call_kwargs = mock_tracer.start_span.call_args

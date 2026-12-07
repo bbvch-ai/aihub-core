@@ -741,6 +741,10 @@ await runner.run_forever()
   holding a value with the ciphertext prefix computes `secret_field_paths()` (cached per dispatcher) and needs
   `AIHUB_CONFIG_ENCRYPTION_KEY`; never compute it at construction, since configs that do not override `as_form()` cannot
   build a form. ADR `2026_11_02_agent_config_secrets_decrypted_at_validation`
+- Redacts those secrets per step (`_secret_redactor`, a core `SecretRedactor` built from the step's own config, since
+  one dispatcher serves many profiles at once): `AgentRunTracer` applies it to step-span inputs, outputs and error
+  statuses, and `_report_step_failure` to the `ExceptionEvent` message and the log line, whose traceback is logged as
+  redacted text when it would quote a secret
 - For each event: finds waiting steps via `get_steps_waiting_for_event()`, checks preconditions, executes ready steps
 - Builds kwargs via dependency injection (events from history + injected services)
 - Instantiates a fresh `agent()` for each step execution (stateless)
@@ -753,8 +757,8 @@ await runner.run_forever()
   `_report_step_failure` publishes an `ExceptionEvent` for a `stop_on_error` step, so the run ends instead of waiting
   for an event the broker refused
 - If the config cannot be fetched, merged or validated: publishes an `ExceptionEvent` and aborts the run, so the chat
-  shows an error instead of hanging forever. The message carries field locations and reasons only — an agent config
-  holds credentials (e.g. `ImapClientConfig.password`) and this text reaches the user's chat
+  shows an error instead of hanging forever. The message and the log line carry field locations and reasons only — an
+  agent config holds credentials (e.g. `ImapClientConfig.password`) and this text reaches the user's chat
 
 ## Topic Hierarchy
 
