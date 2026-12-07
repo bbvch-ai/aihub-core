@@ -41,6 +41,9 @@ export function useAccessCapabilities(
       toValue(restrictToTenant), toValue(isSysAdmin), openedWithRules,
     ],
     staleTime: 0,
+    // Returning to the tab would otherwise re-evaluate the draft mid-edit, a request of seconds the admin never asked for.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     query: async () => {
       // The current rules rather than those the editor opened with: the refetch after saving must evaluate what was
       // saved. Kept with the result, since the preview re-evaluates only the rows edited since.
