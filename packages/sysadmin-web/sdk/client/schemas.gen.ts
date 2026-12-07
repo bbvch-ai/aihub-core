@@ -1395,6 +1395,7 @@ export const UsageLimitDTOSchema = {
     },
     limit: {
       type: "integer",
+      maximum: 1000000000,
       minimum: 1,
       title: "Limit",
       description: "Max calls per period for this pattern.",
