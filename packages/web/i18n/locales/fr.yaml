@@ -631,6 +631,9 @@ knowledge:
             trouve dans OneDrive ou un autre dossier cloud, rendez-le d'abord disponible
             hors connexion. Sinon, vérifiez que le fichier existe toujours et qu'il
             n'est pas ouvert dans une autre application, puis sélectionnez-le à nouveau.
+        password_protected:
+          summary: "Le fichier est protégé par mot de passe"
+          detail: "« {name} » est protégé par mot de passe, son contenu ne peut donc pas être lu. Ouvrez-le dans l'application d'origine, supprimez le mot de passe (dans Microsoft Office : Fichier › Informations › Protéger › Chiffrer avec mot de passe, puis effacez le mot de passe), enregistrez-le et importez-le à nouveau."
       file_kinds:
         pdf: PDF
         word: document Word

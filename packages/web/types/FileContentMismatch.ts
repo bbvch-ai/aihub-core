@@ -4,6 +4,7 @@ export type FileContentKind
     | 'excel'
     | 'powerpoint'
     | 'legacy_office'
+    | 'encrypted_office'
     | 'zip'
     | 'png'
     | 'jpeg'

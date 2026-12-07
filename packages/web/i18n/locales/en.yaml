@@ -624,6 +624,9 @@ knowledge:
             in OneDrive or another cloud folder, make it available offline first.
             Otherwise check that the file still exists and is not open in another
             application, then select it again.
+        password_protected:
+          summary: "File is password-protected"
+          detail: "«{name}» is password-protected, so its content cannot be read. Open it in the application it came from, remove the password (in Microsoft Office: File › Info › Protect › Encrypt with Password, then clear the password), save it and upload it again."
       file_kinds:
         pdf: PDF
         word: Word document

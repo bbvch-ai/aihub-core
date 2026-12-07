@@ -634,6 +634,9 @@ knowledge:
             sie zuerst offline verfügbar. Prüfen Sie andernfalls, ob die Datei noch
             existiert und nicht in einer anderen Anwendung geöffnet ist, und wählen
             Sie sie erneut aus.
+        password_protected:
+          summary: "Datei ist passwortgeschützt"
+          detail: "«{name}» ist passwortgeschützt, daher kann ihr Inhalt nicht gelesen werden. Öffnen Sie die Datei in der Anwendung, aus der sie stammt, entfernen Sie das Passwort (in Microsoft Office: Datei › Informationen › Schützen › Mit Kennwort verschlüsseln, dann das Kennwort löschen), speichern Sie sie und laden Sie sie erneut hoch."
       file_kinds:
         pdf: PDF
         word: Word-Dokument

@@ -174,7 +174,6 @@ const emit = defineEmits<{
 
 const { uploadFile } = useFileUpload()
 const { supportedFileTypes } = useSupportedFileTypes()
-const { findContentMismatch } = useFileContentCheck()
 const toast = useToast()
 const { tenantId } = useTenant()
 const queryCache = useQueryCache()
@@ -201,7 +200,21 @@ const canUpload = computed(() => {
   return selectedFiles.value.length > 0 && !isUploading.value
 })
 
+const showPasswordProtectedToast = (file: File) => {
+  toast.add({
+    severity: 'error',
+    summary: t('knowledge.documents.upload.errors.password_protected.summary'),
+    detail: t('knowledge.documents.upload.errors.password_protected.detail', { name: file.name }),
+    life: 10000,
+  })
+}
+
+// Re-saving does not remove a password, so the usual "save it again" advice would send the user round in circles.
 const showContentMismatchToast = ({ file, extension, expected, actual }: FileContentMismatch) => {
+  if (actual === 'encrypted_office') {
+    showPasswordProtectedToast(file)
+    return
+  }
   const expectedKind = t(`knowledge.documents.upload.file_kinds.${expected}`)
   const detail = actual
     ? t('knowledge.documents.upload.errors.content_mismatch.detail', {
@@ -236,7 +249,7 @@ const showUnreadableFileToast = (file: File) => {
 // Settled rather than all: one file the browser cannot read (an online-only cloud placeholder, a file deleted or
 // locked after it was picked) must not discard the rest of the selection.
 const keepFilesWithMatchingContent = async (files: File[]): Promise<File[]> => {
-  const checks = await Promise.allSettled(files.map(file => findContentMismatch(file)))
+  const checks = await Promise.allSettled(files.map(file => findFileContentMismatch(file)))
   return files.filter((file, index) => {
     const check = checks[index]
     if (check.status === 'rejected') {

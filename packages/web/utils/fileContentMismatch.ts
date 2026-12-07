@@ -35,6 +35,13 @@ const OFFICE_KINDS = new Set<FileContentKind>(['word', 'excel', 'powerpoint'])
 const startsWith = (bytes: Uint8Array, signature: number[], offset = 0): boolean =>
   signature.every((byte, index) => bytes[offset + index] === byte)
 
+const contains = (bytes: Uint8Array, signature: number[]): boolean => {
+  for (let offset = 0; offset <= bytes.length - signature.length; offset++) {
+    if (startsWith(bytes, signature, offset)) return true
+  }
+  return false
+}
+
 const asciiText = (bytes: Uint8Array): string => new TextDecoder('latin1').decode(bytes)
 
 const ZIP_LOCAL_HEADER_SIGNATURE = [0x50, 0x4B, 0x03, 0x04]
@@ -68,6 +75,26 @@ const detectOfficeKind = (bytes: Uint8Array): FileContentKind => {
   return 'zip'
 }
 
+const CFB_SIGNATURE = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+const CFB_SECTOR_SHIFT_OFFSET = 0x1E
+const CFB_FIRST_DIRECTORY_SECTOR_OFFSET = 0x30
+const CFB_DIRECTORY_BYTES = 16 * 1024
+const ENCRYPTED_PACKAGE_STREAM_NAME = Array.from('EncryptedPackage').flatMap(character => [character.charCodeAt(0), 0])
+
+// Office encrypts a password-protected .docx/.xlsx/.pptx into the same compound file container as a legacy .doc. Only
+// the stream names in the container's directory tell them apart, and the header says where that directory starts.
+const readCfbDirectory = async (file: File, header: Uint8Array): Promise<Uint8Array> => {
+  const view = new DataView(header.buffer, header.byteOffset)
+  const sectorSize = 2 ** view.getUint16(CFB_SECTOR_SHIFT_OFFSET, true)
+  const directoryStart = (view.getUint32(CFB_FIRST_DIRECTORY_SECTOR_OFFSET, true) + 1) * sectorSize
+  return new Uint8Array(await file.slice(directoryStart, directoryStart + CFB_DIRECTORY_BYTES).arrayBuffer())
+}
+
+const detectCfbKind = async (file: File, header: Uint8Array): Promise<FileContentKind> => {
+  const directory = await readCfbDirectory(file, header)
+  return contains(directory, ENCRYPTED_PACKAGE_STREAM_NAME) ? 'encrypted_office' : 'legacy_office'
+}
+
 const detectImageKind = (bytes: Uint8Array): FileContentKind | null => {
   if (startsWith(bytes, [0x89, 0x50, 0x4E, 0x47])) return 'png'
   if (startsWith(bytes, [0xFF, 0xD8, 0xFF])) return 'jpeg'
@@ -79,11 +106,11 @@ const detectImageKind = (bytes: Uint8Array): FileContentKind | null => {
 }
 
 // The PDF specification tolerates junk before the header, so it is searched for rather than anchored at byte 0.
-const detectKind = (bytes: Uint8Array): FileContentKind | null => {
+const detectKind = async (file: File, bytes: Uint8Array): Promise<FileContentKind | null> => {
   const header = asciiText(bytes)
   if (header.slice(0, 1024).includes('%PDF-')) return 'pdf'
   if (startsWith(bytes, ZIP_LOCAL_HEADER_SIGNATURE)) return detectOfficeKind(bytes)
-  if (startsWith(bytes, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])) return 'legacy_office'
+  if (startsWith(bytes, CFB_SIGNATURE)) return await detectCfbKind(file, bytes)
   if (/^\s*<(!doctype html|html)/i.test(header.slice(0, 512))) return 'html'
   return detectImageKind(bytes)
 }
@@ -96,16 +123,12 @@ const matchesExpected = (expected: FileContentKind, actual: FileContentKind | nu
 
 const fileExtension = (file: File): string => `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`
 
-export const useFileContentCheck = () => {
-  const findContentMismatch = async (file: File): Promise<FileContentMismatch | null> => {
-    const extension = fileExtension(file)
-    const expected = EXPECTED_KIND_BY_EXTENSION[extension]
-    if (!expected) return null
+export const findFileContentMismatch = async (file: File): Promise<FileContentMismatch | null> => {
+  const extension = fileExtension(file)
+  const expected = EXPECTED_KIND_BY_EXTENSION[extension]
+  if (!expected) return null
 
-    const bytes = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer())
-    const actual = detectKind(bytes)
-    return matchesExpected(expected, actual) ? null : { file, extension, expected, actual }
-  }
-
-  return { findContentMismatch }
+  const bytes = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer())
+  const actual = await detectKind(file, bytes)
+  return matchesExpected(expected, actual) ? null : { file, extension, expected, actual }
 }

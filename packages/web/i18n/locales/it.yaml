@@ -632,6 +632,9 @@ knowledge:
             trova in OneDrive o in un'altra cartella cloud, rendilo prima disponibile
             offline. Altrimenti verifica che il file esista ancora e non sia aperto
             in un'altra applicazione, quindi selezionalo di nuovo.
+        password_protected:
+          summary: "Il file è protetto da password"
+          detail: "«{name}» è protetto da password, quindi il suo contenuto non può essere letto. Aprilo nell'applicazione da cui proviene, rimuovi la password (in Microsoft Office: File › Informazioni › Proteggi › Crittografa con password, quindi cancella la password), salvalo e caricalo di nuovo."
       file_kinds:
         pdf: PDF
         word: documento Word
