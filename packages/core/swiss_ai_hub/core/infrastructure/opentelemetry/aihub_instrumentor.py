@@ -50,9 +50,17 @@ def _url_without_query(url: str) -> str:
     return urlunsplit(urlsplit(url)._replace(query="", fragment=""))
 
 
+def _client_span_name(method: str, url: str) -> str:
+    """
+    Method and host only: span names become metric labels in the trace store, and a path carries user, group and
+    document ids, so one name per URL grows without bound. The full URL stays in the `http.url` attribute.
+    """
+    return f"{method} {urlsplit(url).netloc}"
+
+
 def requests_hook(span: Span, request: PreparedRequest):
     url = _url_without_query(request.url)
-    span.update_name(f"{request.method} {url}")
+    span.update_name(_client_span_name(request.method, url))
     span.set_attributes(
         attributes={
             CustomSpanAttributes.HTTP_URL: url,
@@ -93,7 +101,7 @@ def redis_request_hook(span: Span, instance: Redis, *args, **kwargs):
 
 def httpx_request_hook(span: Span, request: RequestInfo):
     url = _url_without_query(str(request.url))
-    span.update_name(f"{request.method.decode()} {url}")
+    span.update_name(_client_span_name(request.method.decode(), url))
     span.set_attributes(
         attributes={
             CustomSpanAttributes.HTTP_URL: url,
@@ -122,7 +130,7 @@ async def httpx_async_response_hook(span: Span, request: RequestInfo, response: 
 
 def aiohttp_request_hook(span: Span, request: TraceRequestStartParams):
     url = _url_without_query(str(request.url))
-    span.update_name(f"{request.method} {url}")
+    span.update_name(_client_span_name(request.method, url))
     span.set_attributes(
         attributes={
             CustomSpanAttributes.HTTP_URL: url,
