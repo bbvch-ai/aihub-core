@@ -1,8 +1,19 @@
-class FakeSortedSetRedis:
-    """The sorted-set commands `InProgressRunRegistry` uses, with Redis' semantics, held in memory."""
+class FakeRedis:
+    """The Redis commands `InProgressRunRegistry` and `StepStore` use, with Redis' semantics, held in memory."""
 
     def __init__(self) -> None:
         self.sorted_sets: dict[str, dict[str, float]] = {}
+        self.values: dict[str, bytes] = {}
+
+    async def get(self, name: str) -> bytes | None:
+        return self.values.get(name)
+
+    async def set(self, name: str, value: bytes, ex: int | None = None) -> bool:
+        self.values[name] = value
+        return True
+
+    async def exists(self, *names: str) -> int:
+        return sum(name in self.values or name in self.sorted_sets for name in names)
 
     async def zadd(self, name: str, mapping: dict[str, float], lt: bool = False) -> int:
         members = self.sorted_sets.setdefault(name, {})

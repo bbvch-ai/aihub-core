@@ -18,7 +18,7 @@ from swiss_ai_hub.core.dispatcher.stores.event.jet_stream_event_store import (
     SUBSCRIPTION_CONSUMER_INACTIVE_THRESHOLD_SECONDS,
     JetStreamEventStore,
 )
-from swiss_ai_hub.core.dispatcher.stores.event.tests.unit.fake_sorted_set_redis import FakeSortedSetRedis
+from swiss_ai_hub.core.dispatcher.stores.event.tests.unit.fake_redis import FakeRedis
 from swiss_ai_hub.core.topic_managers.abstract_stream_topic_manager import AbstractStreamTopicManager
 
 
@@ -58,7 +58,7 @@ def topic_manager() -> MagicMock:
 @pytest.fixture
 def event_store(mock_nc: MagicMock, mock_js: MagicMock, topic_manager: MagicMock) -> JetStreamEventStore:
     return JetStreamEventStore(
-        nc=mock_nc, js=mock_js, topic_manager=topic_manager, topic=MagicMock(), redis=FakeSortedSetRedis()
+        nc=mock_nc, js=mock_js, topic_manager=topic_manager, topic=MagicMock(), redis=FakeRedis()
     )
 
 

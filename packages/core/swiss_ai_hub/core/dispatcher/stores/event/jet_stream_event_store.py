@@ -12,6 +12,7 @@ from redis.asyncio import Redis
 from swiss_ai_hub.core.dispatcher.stores.event.execution_context_event_store import ExecutionContextEventStore
 from swiss_ai_hub.core.dispatcher.stores.event.in_progress_run_registry import InProgressRunRegistry
 from swiss_ai_hub.core.dispatcher.stores.event.replayed_runs import ReplayedRuns
+from swiss_ai_hub.core.dispatcher.stores.step.step_store import StepStore
 from swiss_ai_hub.core.events.base_event import BaseEvent
 from swiss_ai_hub.core.polling.js_poller import JSPoller
 from swiss_ai_hub.core.streams.stream_manager import StreamManager
@@ -125,6 +126,7 @@ class JetStreamEventStore:
         self.control_subject = self.topic_manager.get_subject_for_all_control_events()
 
         self.in_progress_runs = InProgressRunRegistry(redis, self.stream_name)
+        self._run_markers = StepStore(redis)
         self._started_during_initialization: set[str] = set()
 
         uuid_hex = uuid.uuid4().hex
@@ -174,15 +176,23 @@ class JetStreamEventStore:
             logger.info("Event store initialization complete")
 
     async def _replay_in_progress_runs(self) -> None:
+        is_initialised = await self.in_progress_runs.is_initialised()
         recorded = await self.in_progress_runs.in_progress()
         state = (await self.js.stream_info(self.stream_name)).state
         recorded = await self._forget_expired_runs(recorded, state.first_seq)
+        recorded = await self._forget_torn_down_runs(recorded)
 
         if state.last_seq == 0 or state.messages == 0:
             logger.info(f"Stream {self.stream_name} is empty, nothing to replay")
+            await self.in_progress_runs.mark_initialised()
             return
 
-        start_sequence = max(state.first_seq, min([*recorded.values(), state.last_seq - REPLAY_TAIL_MESSAGES + 1]))
+        if is_initialised:
+            tail_start = state.last_seq - REPLAY_TAIL_MESSAGES + 1
+            start_sequence = max(state.first_seq, min([*recorded.values(), tail_start]))
+        else:
+            logger.warning(f"No runs in progress recorded for {self.stream_name} yet, replaying the whole stream once")
+            start_sequence = state.first_seq
         logger.info(
             f"Replaying {self.stream_name} from sequence {start_sequence} of {state.first_seq}-{state.last_seq} "
             f"for {len(recorded)} runs in progress"
@@ -190,6 +200,34 @@ class JetStreamEventStore:
 
         replayed = await self._replay_from(start_sequence)
         await self._keep_only_runs_in_progress(replayed, recorded)
+        await self.in_progress_runs.mark_initialised()
+
+    async def _forget_torn_down_runs(
+        self, recorded: Annotated[dict[str, int], "Runs in progress by the sequence of their start event"]
+    ) -> dict[str, int]:
+        """
+        A run can be recorded after its teardown, by a late or redelivered start event or by a process walkthrough
+        that crashed, which is marked but not deleted. Left in the registry, it would hold back every replay.
+        """
+        torn_down = [run for run in recorded if await self._is_torn_down(run)]
+        if torn_down:
+            logger.info(f"Forgetting {len(torn_down)} runs of {self.stream_name} that were already torn down")
+            await self.in_progress_runs.forget(*torn_down)
+        return {run: sequence for run, sequence in recorded.items() if run not in torn_down}
+
+    async def _is_torn_down(self, execution_context_id: Annotated[str, "Run to check"]) -> bool:
+        return await self._run_markers.is_execution_context_completed(
+            execution_context_id
+        ) or await self._run_markers.is_execution_context_crashed(execution_context_id)
+
+    async def _record_run_start(
+        self,
+        execution_context_id: Annotated[str, "Run that started"],
+        start_sequence: Annotated[int, "Stream sequence of its start event"],
+    ) -> None:
+        """A start event redelivered after its run's teardown must not put the run back in progress."""
+        if not await self._is_torn_down(execution_context_id):
+            await self.in_progress_runs.record(execution_context_id, start_sequence)
 
     async def _forget_expired_runs(
         self,
@@ -259,7 +297,7 @@ class JetStreamEventStore:
             self.execution_context_stores.pop(execution_context_id, None)
         await self.in_progress_runs.forget(*(replayed.ended & set(recorded)))
         for execution_context_id, sequence in replayed.started_unrecorded(set(recorded)).items():
-            await self.in_progress_runs.record(execution_context_id, sequence)
+            await self._record_run_start(execution_context_id, sequence)
         logger.info(f"Kept {len(replayed.seen - finished)} of {len(replayed.seen)} replayed runs as in progress")
 
     async def stop(self):
@@ -333,7 +371,7 @@ class JetStreamEventStore:
             if self._is_run_start(event):
                 if not self.is_initialized:
                     self._started_during_initialization.add(store_execution_context_id)
-                await self.in_progress_runs.record(store_execution_context_id, event._jetstream_sequence)
+                await self._record_run_start(store_execution_context_id, event._jetstream_sequence)
 
             # Acknowledge the message
             await msg.ack()
@@ -355,8 +393,10 @@ class JetStreamEventStore:
         """
         Ensures that the event is stored in the event store.
         If not already stored, waits until the subscription delivers it, so the events published before it have
-        arrived too. If that times out, the event was published before this process subscribed and lies outside
-        its replay, so it is stored as handed in.
+        arrived too. If that times out, the event is stored as handed in: either it was published before this process
+        subscribed and lies outside its replay, so the subscription never delivers it, or the subscription is running
+        behind. In the second case the event is checked before the events published ahead of it have arrived, as it
+        would have been without storing it, since a step then simply is not ready yet.
 
         Returns True if the subscription delivered the event, False if it had to be stored directly.
         """
@@ -364,7 +404,7 @@ class JetStreamEventStore:
         event_id = event.event_id
 
         if self._is_run_start(event):
-            await self.in_progress_runs.record(store_execution_context_id, event._jetstream_sequence)
+            await self._record_run_start(store_execution_context_id, event._jetstream_sequence)
 
         execution_context_store = self._get_execution_context_store(store_execution_context_id)
         if event_id in execution_context_store.events.get(event_name, {}):

@@ -38,7 +38,14 @@ The processes of a class share an `InProgressRunRegistry`, a Redis sorted set pe
 - **Recording.** A start event is recorded by every process whose live subscription receives it, and by the process
   that handles it from the work queue (`ensure_event_stored`). `ZADD LT` keeps the lowest sequence, so the order of
   those writes does not matter.
-- **Forgetting.** `JetStreamEventStore.delete_all`, which both dispatchers call at teardown, removes the run.
+- **Forgetting.** `JetStreamEventStore.delete_all`, which both dispatchers call at teardown, removes the run. A run
+  whose `StepStore` marker says it completed or crashed is never recorded, so a start event redelivered after the
+  teardown cannot put it back. Such runs found in the registry at startup are forgotten before the replay range is
+  chosen; a crashed process walkthrough is marked but not deleted, so this is how it leaves the registry.
+- **Initialising.** An empty registry means "no run in progress" only after a full replay has filled it. A marker key
+  (`event_store_in_progress_runs_initialised:<stream>`) records that. While it is missing, on the first start after
+  this change and after Valkey has lost its data, the store replays the whole stream once. The replay then records
+  every run that started within it and has not ended, and sets the marker.
 - **Replaying.** At startup the store subscribes to new events first (`DeliverPolicy.NEW`), then replays with
   `DeliverPolicy.BY_START_SEQUENCE` from the lower of the oldest recorded run and the start of the stream's last
   `REPLAY_TAIL_MESSAGES` (10,000) messages.
@@ -59,9 +66,15 @@ The replay also corrects the registry, so a missed write costs at most one full 
 
 ## Consequences
 
-- On restart NATS loads the blocks from the oldest run in progress onwards, not the whole stream. The reproduction's
-  bounded replay of the last tenth corresponds to this.
-- The agents no longer hold finished runs in memory after startup.
+- On restart NATS loads the blocks from the oldest run in progress onwards, not the whole stream. Measured locally
+  against the production NATS image, on a 434 MiB stream with 101 runs in progress, replaying through the real event
+  store raised NATS memory by 24 to 37 MiB, against 292 to 392 MiB for a full replay.
+- The first start after the upgrade still replays the whole stream, once per stream, as every start did before. Every
+  later start is bounded. Rolling the change out while NATS has its current memory limit is no worse than a restart
+  today.
+- A replay no longer brings finished runs back into memory. Runs that finish while a process is running are still
+  kept until the cache's TTL by every process but the one that tears them down, because each process stores every
+  control event its subscription delivers; that is unchanged by this decision.
 - How far back the replay goes depends on the oldest run in progress. In-the-loop deadlines may last up to 28 days
   (`InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS`), and a run waiting on a request without a deadline may wait until its
   events expire. Such a run moves the replay's start back to its start event, up to the full 30-day stream. A run that

@@ -12,7 +12,8 @@ from nats.js.errors import NotFoundError
 from swiss_ai_hub.core.dispatcher.stores.event.in_progress_run_registry import InProgressRunRegistry
 from swiss_ai_hub.core.dispatcher.stores.event.jet_stream_event_store import REPLAY_TAIL_MESSAGES, JetStreamEventStore
 from swiss_ai_hub.core.dispatcher.stores.event.replayed_runs import ReplayedRuns
-from swiss_ai_hub.core.dispatcher.stores.event.tests.unit.fake_sorted_set_redis import FakeSortedSetRedis
+from swiss_ai_hub.core.dispatcher.stores.event.tests.unit.fake_redis import FakeRedis
+from swiss_ai_hub.core.dispatcher.stores.step.step_store import StepStore
 from swiss_ai_hub.core.events.agent.control.control_event import ControlEvent
 from swiss_ai_hub.core.events.agent.control.start.start_event import StartEvent
 from swiss_ai_hub.core.events.agent.control.stop.stop_event import StopEvent
@@ -45,12 +46,15 @@ def topic_class() -> MagicMock:
 
 
 @pytest.fixture
-def redis() -> FakeSortedSetRedis:
-    return FakeSortedSetRedis()
+def redis() -> FakeRedis:
+    """Redis of a deployment whose registry a full replay has already filled."""
+    initialised = FakeRedis()
+    initialised.values[f"{InProgressRunRegistry.INITIALISED_KEY_PREFIX}:{STREAM}"] = b"true"
+    return initialised
 
 
 @pytest.fixture
-def registry(redis: FakeSortedSetRedis) -> InProgressRunRegistry:
+def registry(redis: FakeRedis) -> InProgressRunRegistry:
     return InProgressRunRegistry(redis, STREAM)
 
 
@@ -67,7 +71,7 @@ def js_with_stream(first_seq: int, last_seq: int, messages: list[MagicMock]) -> 
     return js
 
 
-def event_store_on(js: MagicMock, redis: FakeSortedSetRedis) -> JetStreamEventStore:
+def event_store_on(js: MagicMock, redis: FakeRedis) -> JetStreamEventStore:
     topic_manager = MagicMock(spec=AbstractStreamTopicManager)
     topic_manager.get_stream.return_value = (STREAM, "agent.Demo.>")
     topic_manager.get_subject_for_all_control_events.return_value = "agent.Demo.control"
@@ -116,7 +120,7 @@ class TestReplayedRuns:
 
 class TestReplayStart:
     @pytest.mark.asyncio
-    async def test_live_subscription_delivers_only_new_events(self, redis: FakeSortedSetRedis) -> None:
+    async def test_live_subscription_delivers_only_new_events(self, redis: FakeRedis) -> None:
         js = js_with_stream(1, 50, [])
 
         await event_store_on(js, redis).start()
@@ -125,7 +129,7 @@ class TestReplayStart:
 
     @pytest.mark.asyncio
     async def test_replay_starts_at_the_oldest_run_in_progress(
-        self, redis: FakeSortedSetRedis, registry: InProgressRunRegistry
+        self, redis: FakeRedis, registry: InProgressRunRegistry
     ) -> None:
         last_seq = 100_000
         await registry.record("old-run", 1_200)
@@ -137,7 +141,7 @@ class TestReplayStart:
         assert replay_start(js) == 1_200
 
     @pytest.mark.asyncio
-    async def test_without_runs_in_progress_only_the_tail_is_replayed(self, redis: FakeSortedSetRedis) -> None:
+    async def test_without_runs_in_progress_only_the_tail_is_replayed(self, redis: FakeRedis) -> None:
         last_seq = 100_000
         js = js_with_stream(1, last_seq, [])
 
@@ -146,7 +150,7 @@ class TestReplayStart:
         assert replay_start(js) == last_seq - REPLAY_TAIL_MESSAGES + 1
 
     @pytest.mark.asyncio
-    async def test_an_empty_stream_is_not_replayed(self, redis: FakeSortedSetRedis) -> None:
+    async def test_an_empty_stream_is_not_replayed(self, redis: FakeRedis) -> None:
         js = js_with_stream(0, 0, [])
         store = event_store_on(js, redis)
 
@@ -157,7 +161,7 @@ class TestReplayStart:
 
     @pytest.mark.asyncio
     async def test_runs_whose_start_event_expired_are_forgotten(
-        self, redis: FakeSortedSetRedis, registry: InProgressRunRegistry
+        self, redis: FakeRedis, registry: InProgressRunRegistry
     ) -> None:
         await registry.record("expired-run", 3)
         js = js_with_stream(20_000, 40_000, [])
@@ -171,7 +175,7 @@ class TestReplayStart:
 class TestReplayKeepsOnlyRunsInProgress:
     @pytest.mark.asyncio
     async def test_a_run_in_progress_keeps_all_its_events_across_a_restart(
-        self, redis: FakeSortedSetRedis, registry: InProgressRunRegistry
+        self, redis: FakeRedis, registry: InProgressRunRegistry
     ) -> None:
         start, step = StartEvent(), ControlEvent()
         await registry.record("open-run", 10)
@@ -186,7 +190,7 @@ class TestReplayKeepsOnlyRunsInProgress:
 
     @pytest.mark.asyncio
     async def test_events_of_finished_runs_are_not_kept(
-        self, redis: FakeSortedSetRedis, registry: InProgressRunRegistry
+        self, redis: FakeRedis, registry: InProgressRunRegistry
     ) -> None:
         await registry.record("open-run", 4)
         js = js_with_stream(
@@ -207,7 +211,7 @@ class TestReplayKeepsOnlyRunsInProgress:
 
     @pytest.mark.asyncio
     async def test_the_registry_is_healed_from_what_the_replay_saw(
-        self, redis: FakeSortedSetRedis, registry: InProgressRunRegistry
+        self, redis: FakeRedis, registry: InProgressRunRegistry
     ) -> None:
         """A run that ended without being forgotten would pin every later replay to its start; a run that
         started while no process recorded it would lose its history at the next restart."""
@@ -230,7 +234,7 @@ class TestReplayKeepsOnlyRunsInProgress:
 class TestRunLifecycleInRegistry:
     @pytest.mark.asyncio
     async def test_a_start_event_received_live_is_recorded(
-        self, redis: FakeSortedSetRedis, registry: InProgressRunRegistry
+        self, redis: FakeRedis, registry: InProgressRunRegistry
     ) -> None:
         store = event_store_on(js_with_stream(1, 20, []), redis)
         await store.start()
@@ -242,7 +246,7 @@ class TestRunLifecycleInRegistry:
         assert await registry.in_progress() == {"new-run": 21}
 
     @pytest.mark.asyncio
-    async def test_teardown_forgets_the_run(self, redis: FakeSortedSetRedis, registry: InProgressRunRegistry) -> None:
+    async def test_teardown_forgets_the_run(self, redis: FakeRedis, registry: InProgressRunRegistry) -> None:
         store = event_store_on(js_with_stream(1, 20, []), redis)
         await registry.record("run", 5)
 
@@ -252,7 +256,7 @@ class TestRunLifecycleInRegistry:
 
     @pytest.mark.asyncio
     async def test_a_handled_event_the_subscription_never_delivers_is_stored_directly(
-        self, redis: FakeSortedSetRedis, registry: InProgressRunRegistry
+        self, redis: FakeRedis, registry: InProgressRunRegistry
     ) -> None:
         """A start event published while no process ran, and further back than the replayed tail, reaches this
         process only through the work queue. Waiting for the subscription would leave its run without it."""
@@ -265,3 +269,67 @@ class TestRunLifecycleInRegistry:
         events = await store.get_events_of_type("late-run", "StartEvent")
         assert [event.event_id for event in events] == [start.event_id]
         assert await registry.in_progress() == {"late-run": 3}
+
+
+class TestRegistryNotYetFilled:
+    @pytest.mark.asyncio
+    async def test_the_first_start_replays_the_whole_stream_and_records_the_runs_in_progress(self) -> None:
+        """Runs already in progress when the registry is introduced, or after Redis lost it, are known to no one.
+        Replaying only the tail would drop them for good."""
+        fresh_redis = FakeRedis()
+        registry = InProgressRunRegistry(fresh_redis, STREAM)
+        js = js_with_stream(
+            1,
+            100_000,
+            [
+                stored_message("waiting-for-an-answer", StartEvent(), 3),
+                stored_message("finished-run", StartEvent(), 4),
+                stored_message("finished-run", StopEvent(), 5),
+            ],
+        )
+        store = event_store_on(js, fresh_redis)
+
+        await store.start()
+
+        assert replay_start(js) == 1
+        assert set(store.execution_context_stores.keys()) == {"waiting-for-an-answer"}
+        assert await registry.in_progress() == {"waiting-for-an-answer": 3}
+        assert await registry.is_initialised()
+
+    @pytest.mark.asyncio
+    async def test_an_empty_stream_marks_the_registry_as_filled(self) -> None:
+        fresh_redis = FakeRedis()
+
+        await event_store_on(js_with_stream(0, 0, []), fresh_redis).start()
+
+        assert await InProgressRunRegistry(fresh_redis, STREAM).is_initialised()
+
+
+class TestTornDownRuns:
+    @pytest.mark.asyncio
+    async def test_a_start_event_redelivered_after_teardown_is_not_recorded(
+        self, redis: FakeRedis, registry: InProgressRunRegistry
+    ) -> None:
+        store = event_store_on(js_with_stream(1, 20, []), redis)
+        await StepStore(redis).mark_execution_context_as_completed("finished-run")
+        start = StartEvent()
+        start._jetstream_sequence = 4
+
+        await store.ensure_event_stored("finished-run", start, timeout=0.01)
+
+        assert await registry.in_progress() == {}
+
+    @pytest.mark.asyncio
+    async def test_torn_down_runs_in_the_registry_do_not_hold_back_the_replay(
+        self, redis: FakeRedis, registry: InProgressRunRegistry
+    ) -> None:
+        """A crashed process walkthrough is marked but never deleted, so it stays recorded until a start notices."""
+        last_seq = 100_000
+        await registry.record("crashed-walkthrough", 7)
+        await StepStore(redis).mark_execution_context_as_crashed("crashed-walkthrough")
+        js = js_with_stream(1, last_seq, [])
+
+        await event_store_on(js, redis).start()
+
+        assert replay_start(js) == last_seq - REPLAY_TAIL_MESSAGES + 1
+        assert await registry.in_progress() == {}

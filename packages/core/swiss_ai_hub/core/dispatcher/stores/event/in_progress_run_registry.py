@@ -17,6 +17,7 @@ class InProgressRunRegistry:
     """
 
     KEY_PREFIX = "event_store_in_progress_runs"
+    INITIALISED_KEY_PREFIX = "event_store_in_progress_runs_initialised"
 
     def __init__(
         self,
@@ -25,6 +26,17 @@ class InProgressRunRegistry:
     ):
         self.redis = redis
         self.key = f"{self.KEY_PREFIX}:{stream_name}"
+        self.initialised_key = f"{self.INITIALISED_KEY_PREFIX}:{stream_name}"
+
+    async def is_initialised(self) -> bool:
+        """
+        An empty registry means no run is in progress only once a full replay has filled it. Before that, on the
+        first start after the registry was introduced or after Redis lost its data, the runs in progress are unknown.
+        """
+        return bool(await self.redis.exists(self.initialised_key))
+
+    async def mark_initialised(self) -> None:
+        await self.redis.set(self.initialised_key, b"true")
 
     async def record(
         self,
