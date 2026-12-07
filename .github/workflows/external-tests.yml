@@ -93,11 +93,12 @@ jobs:
     needs: [select, external-tests]
     runs-on: ubuntu-latest
     if: ${{ failure() && github.event_name == 'schedule' }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: read
       issues: write
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{
@@ -114,24 +115,28 @@ jobs:
           path: reports
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7.6.0
-      - name: Write the failure report
+      - name: Open an issue per culprit PR, assigned to its author
+        id: culprits
+        continue-on-error: true
         env:
           TEST_MATRIX: ${{ needs.select.outputs.test_matrix }}
-        # A plain report still beats no report: if the detailed one cannot be built, fall back to the run link.
         run: |
           uv run --no-project --with pydantic python .github/scripts/nightly_failure_report.py \
-            --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL" --sha "$GITHUB_SHA" --reports reports \
-            --test-matrix "$TEST_MATRIX" --output body.md \
-            || echo "External provider tests failed on main ($(date -u +%Y-%m-%d)): $RUN_URL" > body.md
-      - name: Record the failure on the tracking issue
+            --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --reports reports \
+            --test-matrix "$TEST_MATRIX" --output-dir issues --post
+      # A plain report still beats no report: if the culprit issues could not be written, record the run link.
+      - name: Record the failure without a culprit
+        if: steps.culprits.outcome == 'failure'
         run: |-
+          marker="<!-- nightly-fallback -->"
+          body="$marker"$'\n'"External provider tests failed on main ($(date -u +%Y-%m-%d)): $RUN_URL"
           gh label create "$TRACKING_LABEL" --repo "$GITHUB_REPOSITORY" --force \
             --description "Nightly third-party provider tests" --color D93F0B
-          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$TRACKING_LABEL" --state open \
-            --json number --jq '.[0].number')
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$TRACKING_LABEL" --state open --limit 500 \
+            --json number,body --jq 'map(select(.body | contains("<!-- nightly-fallback -->")))[0].number // empty')
           if [[ -n "$issue" ]]; then
-            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body-file body.md
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --label "$TRACKING_LABEL" \
-              --title "External provider tests failing on main" --body-file body.md
+              --title "External provider tests failing on main" --body "$body"
           fi
