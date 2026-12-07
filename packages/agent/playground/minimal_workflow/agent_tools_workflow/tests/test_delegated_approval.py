@@ -7,6 +7,7 @@ import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
@@ -109,7 +110,9 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         RoleEntity,
         "get_access_rules_for_roles",
-        classmethod(lambda _cls, role_names, tenant_id: set().union(*(rules.get(name, set()) for name in role_names))),
+        AsyncMock(
+            side_effect=lambda role_names, tenant_id: set().union(*(rules.get(name, set()) for name in role_names))
+        ),
     )
 
 

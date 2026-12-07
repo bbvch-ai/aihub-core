@@ -38,7 +38,7 @@ class TokenAuthHandler(BearerAuthHandler):
         the user's active tenant when the request carries none. Only a token that
         authenticated someone counts as used.
         """
-        access_token = self.verify_token(token_str)
+        access_token = await self.verify_token(token_str)
         keycloak_user, realm_roles = await asyncio.gather(
             KeycloakAdminService.get_user_by_id(access_token.user_oid),
             KeycloakAdminService.get_user_realm_roles(access_token.user_oid),
@@ -51,15 +51,15 @@ class TokenAuthHandler(BearerAuthHandler):
             request=request,
             is_sys_admin=is_sys_admin,
         )
-        access_token.record_use(datetime.now(UTC))
+        await access_token.record_use(datetime.now(UTC))
         return identity
 
     @staticmethod
-    def verify_token(token_str: str) -> BearerToken:
+    async def verify_token(token_str: str) -> BearerToken:
         if not token_str:
             raise HTTPException(status_code=401, detail="Token missing.")
         try:
-            return BearerToken.verify_token(token_str)
+            return await BearerToken.verify_token(token_str)
         except ValueError as e:
             logger.warning(f"Token authentication failed: {e}")
             raise HTTPException(status_code=401, detail=str(e))

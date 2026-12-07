@@ -13,17 +13,17 @@ class StaleRoleNameMigration:
     """
 
     @staticmethod
-    def run() -> list[str]:
+    async def run() -> list[str]:
         """Strips the names without a role; returns the users it rewrote and the names it removed."""
-        existing_roles = {(role.tenant_id, role.name) for role in RoleEntity.objects()}
+        existing_roles = {(role.tenant_id, role.name) for role in await RoleEntity.list_all()}
         migrated: list[str] = []
-        for assignment in UserTenantRoleEntity.objects():
+        for assignment in await UserTenantRoleEntity.find().to_list():
             kept = [name for name in assignment.roles if (assignment.tenant_id, name) in existing_roles]
             if len(kept) == len(assignment.roles):
                 continue
             removed = sorted(set(assignment.roles) - set(kept))
             assignment.roles = kept
             assignment.updated_at = datetime.now(UTC)
-            assignment.save()
+            await assignment.save_changes()
             migrated.append(f"user {assignment.user_id} in tenant {assignment.tenant_id} ({', '.join(removed)})")
         return migrated

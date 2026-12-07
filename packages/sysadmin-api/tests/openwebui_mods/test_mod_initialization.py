@@ -12,10 +12,10 @@ from swiss_ai_hub.core.infrastructure.openwebui import (
     OpenWebuiModHost,
     OpenWebuiModResolver,
 )
-from swiss_ai_hub.core.persistence import TenantMetadataEntity
 from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModEntity
 
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_service import OpenWebuiModService
+from tests.openwebui_mods.helpers import raw_tenants
 
 pytestmark = pytest.mark.usefixtures("tenants")
 
@@ -56,9 +56,9 @@ def test_initializer_validates_publications_without_rewriting_tenant_settings(
     host: OpenWebuiModHost,
 ) -> None:
     install_builtins(client, host)
-    before = list(TenantMetadataEntity._get_collection().find())
+    before = raw_tenants(client)
     install_builtins(client, host)
-    assert list(TenantMetadataEntity._get_collection().find()) == before
+    assert raw_tenants(client) == before
     saved = client.get(BASE + "/tenants/one").json()
     disclaimer = saved["mods"][0]
     assert "publication" not in disclaimer and disclaimer["enabled"]
@@ -66,9 +66,9 @@ def test_initializer_validates_publications_without_rewriting_tenant_settings(
     disclaimer["settings"] = {"text": {"en": "Custom terms"}, "custom": "Later edit"}
     updated = client.put(BASE + "/tenants/one", json=saved)
     assert updated.status_code == 200, updated.text
-    before = list(TenantMetadataEntity._get_collection().find())
+    before = raw_tenants(client)
     install_builtins(client, host)
-    assert list(TenantMetadataEntity._get_collection().find()) == before
+    assert raw_tenants(client) == before
     assert client.get(BASE + "/tenants/one").json() == updated.json()
 
 
@@ -90,7 +90,7 @@ def test_initializer_checks_all_bundles_even_without_enabled_defaults(
     install_builtins(client, host)
     monkeypatch.setenv("OPENWEBUI_MODS_DEFAULTS", "[]")
     install_builtins(client, host)
-    assert all(tenant.openwebui_mods_json is None for tenant in TenantMetadataEntity.objects)
+    assert all("openwebui_mods_json" not in tenant for tenant in raw_tenants(client))
 
 
 def test_builtins_cannot_be_pinned_even_when_disabled(client: TestClient, host: OpenWebuiModHost) -> None:

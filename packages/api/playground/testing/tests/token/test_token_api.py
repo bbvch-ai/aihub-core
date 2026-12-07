@@ -1,11 +1,10 @@
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import pytest
 from bson import ObjectId
 from fastapi.testclient import TestClient
-from mongoengine import connect, disconnect
-from swiss_ai_hub.core.infrastructure import AIHubSettings, MongoSettings
-from swiss_ai_hub.core.persistence import BearerToken
+from swiss_ai_hub.core.persistence.access.entities.bearer_token import BearerToken
 from swiss_ai_hub.core.testing.auth_utils import TEST_USER_OID, TestAuthHandler
 
 from swiss_ai_hub.api.routes.token.token_controller import TokenController
@@ -15,27 +14,15 @@ TOKEN_BASE = "/api/v1/active/tokens"
 DEFAULT_USER_ID = "1234567890"
 
 
-@pytest.fixture(scope="function")
-def mongodb():
-    """Setup a test MongoDB connection and clear data after each test."""
-    yield
-    connect(
-        db=AIHubSettings().MONGO_MAIN_DB_NAME,
-        host=MongoSettings().CONNECTION_STRING.get_secret_value(),
-        uuidRepresentation="standard",
-    )
-    BearerToken.objects.delete()
-    disconnect()
-
-
 @pytest.fixture
-def api_client(mongodb):
-    """Create test client with ApiTokenController mounted."""
+def api_client():
+    """Create test client with ApiTokenController mounted; its tokens are removed on the client's own loop."""
     runner = ApiTestRunner()
     auth = TestAuthHandler()
     runner.mount(TokenController(auth=auth).create_token().list_tokens().revoke_token())
     with TestClient(runner.create_app(), raise_server_exceptions=True) as client:
         yield client
+        client.portal.call(BearerToken.delete_all)
 
 
 @pytest.fixture
@@ -104,22 +91,27 @@ def test_revoke_malformed_token_id(api_client):
 
 def test_revoke_another_users_token(api_client):
     """Another user's token must look exactly like a missing one and stay valid."""
-    foreign = BearerToken.create_new_token("foreign", datetime.now(UTC) + timedelta(days=1), str(ObjectId()))
+    foreign = api_client.portal.call(
+        BearerToken.create_new_token, "foreign", datetime.now(UTC) + timedelta(days=1), str(ObjectId())
+    )
 
     response = api_client.delete(f"{TOKEN_BASE}/{foreign.id}")
 
     assert response.status_code == 404
-    assert BearerToken.objects(id=foreign.id).count() == 1
+    assert api_client.portal.call(BearerToken.get, foreign.id) is not None
 
 
 def test_static_token_is_neither_listed_nor_revocable(api_client):
     """The superuser token is seeded for the superuser account; that user must not be able to cut internal services
     off by revoking it."""
-    static = BearerToken.upsert_static_token(
-        name="superuser-static-token",
-        token_value=f"sk-static-{ObjectId()}",
-        expiry_date=datetime.now(UTC) + timedelta(days=1),
-        user_oid=TEST_USER_OID,
+    static = api_client.portal.call(
+        partial(
+            BearerToken.upsert_static_token,
+            name="superuser-static-token",
+            token_value=f"sk-static-{ObjectId()}",
+            expiry_date=datetime.now(UTC) + timedelta(days=1),
+            user_oid=TEST_USER_OID,
+        )
     )
 
     listed_ids = [token["id"] for token in api_client.get(f"{TOKEN_BASE}/").json()]
@@ -127,7 +119,11 @@ def test_static_token_is_neither_listed_nor_revocable(api_client):
 
     assert str(static.id) not in listed_ids
     assert response.status_code == 404
-    assert BearerToken.objects(id=static.id).count() == 1
+    assert api_client.portal.call(BearerToken.get, static.id) is not None
+
+
+async def _record_use(token_id: str, used_at: datetime) -> None:
+    await (await BearerToken.get(ObjectId(token_id))).record_use(used_at)
 
 
 def test_list_reports_creation_and_last_use(api_client, valid_token_request):
@@ -135,7 +131,7 @@ def test_list_reports_creation_and_last_use(api_client, valid_token_request):
 
     unused = api_client.get(f"{TOKEN_BASE}/").json()[0]
     used_at = datetime.now(UTC)
-    BearerToken.objects.get(id=created["id"]).record_use(used_at)
+    api_client.portal.call(_record_use, created["id"], used_at)
     used = api_client.get(f"{TOKEN_BASE}/").json()[0]
 
     assert unused["id"] == created["id"]

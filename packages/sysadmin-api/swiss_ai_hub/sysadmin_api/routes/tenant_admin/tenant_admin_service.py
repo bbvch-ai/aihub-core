@@ -35,7 +35,7 @@ class TenantAdminService:
         keycloak_groups = await KeycloakAdminService.get_all_tenant_groups()
         keycloak_ids = {g.name for g in keycloak_groups}
         result: list[TenantResponse] = []
-        for entity in TenantMetadataEntity.objects.all():
+        for entity in await TenantMetadataEntity.get_all_metadata():
             state = TenantState.ACTIVE if entity.id in keycloak_ids else TenantState.ORPHANED
             result.append(TenantResponse.from_entity(entity, state=state))
         return result
@@ -46,7 +46,7 @@ class TenantAdminService:
         """Keycloak tenant IDs that don't yet have MongoDB metadata."""
         keycloak_groups = await KeycloakAdminService.get_all_tenant_groups()
         keycloak_ids = {g.name for g in keycloak_groups}
-        configured_ids = {t.id for t in TenantMetadataEntity.objects.only("id")}
+        configured_ids = {t.id for t in await TenantMetadataEntity.get_all_metadata()}
         return sorted(keycloak_ids - configured_ids)
 
     @staticmethod
@@ -57,7 +57,7 @@ class TenantAdminService:
         ``KeycloakGetError`` is used here as control flow: its absence means the group
         exists (ACTIVE), its presence means the group is gone (ORPHANED).
         """
-        entity = TenantMetadataEntity.get_metadata_by_tenant_id(tenant_id)
+        entity = await TenantMetadataEntity.get_metadata_by_tenant_id(tenant_id)
         if not entity:
             raise HTTPException(status_code=404, detail=_TENANT_NOT_FOUND)
 
@@ -89,13 +89,13 @@ class TenantAdminService:
                 detail=f"Keycloak tenant group '{data.tenant_id}' does not exist.",
             )
 
-        if TenantMetadataEntity.get_metadata_by_tenant_id(data.tenant_id):
+        if await TenantMetadataEntity.get_metadata_by_tenant_id(data.tenant_id):
             raise HTTPException(
                 status_code=409,
                 detail=f"Tenant '{data.tenant_id}' is already configured.",
             )
 
-        if TenantMetadataEntity.get_metadata_by_tenant_name(data.name):
+        if await TenantMetadataEntity.get_metadata_by_tenant_name(data.name):
             raise HTTPException(
                 status_code=409,
                 detail=f"Tenant with name '{data.name}' already exists.",
@@ -104,7 +104,7 @@ class TenantAdminService:
         await initialize_default_roles_for_tenant(data.tenant_id)
         await KeycloakAdminService.assign_superuser_to_tenant(data.tenant_id)
 
-        entity = TenantMetadataEntity.create_tenant_metadata(
+        entity = await TenantMetadataEntity.create_tenant_metadata(
             tenant_id=data.tenant_id,
             name=data.name,
             description=data.description,
@@ -118,8 +118,8 @@ class TenantAdminService:
 
     @staticmethod
     @trace_fn
-    def is_configured(tenant_id: str) -> bool:
-        return TenantMetadataEntity.get_metadata_by_tenant_id(tenant_id) is not None
+    async def is_configured(tenant_id: str) -> bool:
+        return await TenantMetadataEntity.get_metadata_by_tenant_id(tenant_id) is not None
 
     @staticmethod
     @trace_fn
@@ -134,7 +134,7 @@ class TenantAdminService:
         tenant becomes its own flat group under ``/tenants/``. A new tenant without explicit rules
         must already carry the instance default ceiling (resolved by the controller).
         """
-        by_name = TenantMetadataEntity.get_metadata_by_tenant_name(data.name)
+        by_name = await TenantMetadataEntity.get_metadata_by_tenant_name(data.name)
         if by_name and by_name.id != data.tenant_id:
             raise HTTPException(
                 status_code=409,
@@ -150,9 +150,9 @@ class TenantAdminService:
             if data.access_rules is not None
             else None
         )
-        if TenantMetadataEntity.get_metadata_by_tenant_id(data.tenant_id):
+        if await TenantMetadataEntity.get_metadata_by_tenant_id(data.tenant_id):
             # Omitted rules leave the ceiling untouched, so a re-sync never overwrites one an admin has customized.
-            entity = TenantMetadataEntity.update_tenant_metadata(
+            entity = await TenantMetadataEntity.update_tenant_metadata(
                 tenant_id=data.tenant_id,
                 name=data.name,
                 description=data.description,
@@ -160,7 +160,7 @@ class TenantAdminService:
                 lcdm_tenant_id=data.lcdm_tenant_id,
             )
         else:
-            entity = TenantMetadataEntity.create_tenant_metadata(
+            entity = await TenantMetadataEntity.create_tenant_metadata(
                 tenant_id=data.tenant_id,
                 name=data.name,
                 description=data.description,
@@ -179,7 +179,7 @@ class TenantAdminService:
 
         Orphaned tenants are read-only (409). ``KeycloakGetError`` signals the orphan.
         """
-        existing = TenantMetadataEntity.get_metadata_by_tenant_id(tenant_id)
+        existing = await TenantMetadataEntity.get_metadata_by_tenant_id(tenant_id)
         if not existing:
             raise HTTPException(status_code=404, detail=_TENANT_NOT_FOUND)
 
@@ -191,7 +191,7 @@ class TenantAdminService:
                 detail=f"Tenant '{tenant_id}' is orphaned (Keycloak group missing) and cannot be edited.",
             )
 
-        entity = TenantMetadataEntity.update_tenant_metadata(
+        entity = await TenantMetadataEntity.update_tenant_metadata(
             tenant_id=tenant_id,
             name=data.name,
             description=data.description,
@@ -223,24 +223,24 @@ class TenantAdminService:
         otherwise be impossible. The invariant ``count >= 1`` holds after all
         concurrent deletes resolve.
         """
-        snapshot = TenantMetadataEntity.snapshot_tenant_metadata(tenant_id)
+        snapshot = await TenantMetadataEntity.snapshot_tenant_metadata(tenant_id)
         if snapshot is None:
             raise HTTPException(status_code=404, detail=_TENANT_NOT_FOUND)
 
-        if TenantMetadataEntity.count_tenants() <= 1:
+        if await TenantMetadataEntity.count_tenants() <= 1:
             raise HTTPException(
                 status_code=409,
                 detail="Cannot delete the last remaining tenant; the platform must always have at least one.",
             )
 
-        if not TenantMetadataEntity.delete_tenant_metadata(tenant_id):
+        if not await TenantMetadataEntity.delete_tenant_metadata(tenant_id):
             raise HTTPException(status_code=404, detail=_TENANT_NOT_FOUND)
 
-        if TenantMetadataEntity.count_tenants() == 0:
-            TenantMetadataEntity.restore_tenant_metadata(snapshot)
+        if await TenantMetadataEntity.count_tenants() == 0:
+            await TenantMetadataEntity.restore_tenant_metadata(snapshot)
             raise HTTPException(
                 status_code=409,
                 detail="Cannot delete the last remaining tenant; a concurrent delete already removed the other.",
             )
 
-        TenantMetadataEntity.cascade_delete_tenant_data(tenant_id)
+        await TenantMetadataEntity.cascade_delete_tenant_data(tenant_id)

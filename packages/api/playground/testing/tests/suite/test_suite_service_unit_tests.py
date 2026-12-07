@@ -33,7 +33,7 @@ def _openai_controller() -> TenantScopedController:
     return _controller("OpenaiController", "/openai")
 
 
-def _suite_paths(
+async def _suite_paths(
     user_access_rules: list[str],
     tenant_access_rules: list[str] = _TENANT_ADMIN_CEILING,
     is_sys_admin: bool = False,
@@ -45,111 +45,129 @@ def _suite_paths(
     )
     runner = SimpleNamespace(controllers=[_agent_controller(), _knowledge_controller(), _openai_controller()])
     with patch.object(AccessChecker, "from_user", return_value=checker):
-        suite = SuiteService.get_suite(SimpleNamespace(), runner, LocaleHandler("en"))
+        suite = await SuiteService.get_suite(SimpleNamespace(), runner, LocaleHandler("en"))
     return [service.path for service in suite.services]
 
 
 class TestAgentAppVisibility:
-    def test_chat_only_user_is_not_offered_the_agent_app(self):
+    @pytest.mark.asyncio
+    async def test_chat_only_user_is_not_offered_the_agent_app(self):
         """The reported bug: `aihub.user.>` satisfies the service gate every agent user must hold to chat."""
-        paths = _suite_paths(["aihub.user.>"])
+        paths = await _suite_paths(["aihub.user.>"])
 
         assert "/service/agents" not in paths
 
-    def test_chat_only_user_keeps_the_services_they_can_use(self):
-        paths = _suite_paths(["aihub.user.>"])
+    @pytest.mark.asyncio
+    async def test_chat_only_user_keeps_the_services_they_can_use(self):
+        paths = await _suite_paths(["aihub.user.>"])
 
         assert "/service/openai" in paths
 
-    def test_platform_admin_is_offered_the_agent_app(self):
-        paths = _suite_paths(["aihub.admin.>"])
+    @pytest.mark.asyncio
+    async def test_platform_admin_is_offered_the_agent_app(self):
+        paths = await _suite_paths(["aihub.admin.>"])
 
         assert "/service/agents" in paths
 
-    def test_class_level_admin_is_offered_the_agent_app(self):
+    @pytest.mark.asyncio
+    async def test_class_level_admin_is_offered_the_agent_app(self):
         """A grant to create instances of one class needs no existing instance to count."""
-        paths = _suite_paths(["aihub.user.>", "aihub.admin.agent.WeatherAgent"])
+        paths = await _suite_paths(["aihub.user.>", "aihub.admin.agent.WeatherAgent"])
 
         assert "/service/agents" in paths
 
-    def test_instance_level_admin_is_offered_the_agent_app(self):
-        paths = _suite_paths(["aihub.user.>", "aihub.admin.agent.WeatherAgent.inst1"])
+    @pytest.mark.asyncio
+    async def test_instance_level_admin_is_offered_the_agent_app(self):
+        paths = await _suite_paths(["aihub.user.>", "aihub.admin.agent.WeatherAgent.inst1"])
 
         assert "/service/agents" in paths
 
-    def test_sys_admin_short_circuit_is_intact(self):
-        paths = _suite_paths([], tenant_access_rules=[], is_sys_admin=True)
+    @pytest.mark.asyncio
+    async def test_sys_admin_short_circuit_is_intact(self):
+        paths = await _suite_paths([], tenant_access_rules=[], is_sys_admin=True)
 
         assert "/service/agents" in paths
 
-    def test_tenant_ceiling_caps_a_user_level_tenant(self):
+    @pytest.mark.asyncio
+    async def test_tenant_ceiling_caps_a_user_level_tenant(self):
         """The user holds the service gate, so only the visibility ceiling can hide the app."""
-        paths = _suite_paths(["aihub.user.>", "aihub.admin.agent.>"], tenant_access_rules=["aihub.user.>"])
+        paths = await _suite_paths(["aihub.user.>", "aihub.admin.agent.>"], tenant_access_rules=["aihub.user.>"])
 
         assert "/service/agents" not in paths
 
 
 class TestKnowledgeAppVisibility:
-    def test_chat_user_is_not_offered_the_knowledge_app(self):
-        paths = _suite_paths(["aihub.user.>"])
+    @pytest.mark.asyncio
+    async def test_chat_user_is_not_offered_the_knowledge_app(self):
+        paths = await _suite_paths(["aihub.user.>"])
 
         assert "/service/knowledge" not in paths
 
-    def test_knowledge_user_is_not_offered_the_knowledge_app(self):
-        paths = _suite_paths(["aihub.user.service.knowledge", "aihub.user.knowledge.>"])
+    @pytest.mark.asyncio
+    async def test_knowledge_user_is_not_offered_the_knowledge_app(self):
+        paths = await _suite_paths(["aihub.user.service.knowledge", "aihub.user.knowledge.>"])
 
         assert "/service/knowledge" not in paths
 
-    def test_platform_admin_is_offered_the_knowledge_app(self):
-        paths = _suite_paths(["aihub.admin.>"])
+    @pytest.mark.asyncio
+    async def test_platform_admin_is_offered_the_knowledge_app(self):
+        paths = await _suite_paths(["aihub.admin.>"])
 
         assert "/service/knowledge" in paths
 
-    def test_root_rule_alone_offers_the_knowledge_app(self):
+    @pytest.mark.asyncio
+    async def test_root_rule_alone_offers_the_knowledge_app(self):
         """`?>` matches the node itself, so the bare root rule of AIHubKnowledgeAdmin counts."""
-        paths = _suite_paths(["aihub.user.>", "aihub.admin.knowledge"])
+        paths = await _suite_paths(["aihub.user.>", "aihub.admin.knowledge"])
 
         assert "/service/knowledge" in paths
 
-    def test_database_level_admin_is_offered_the_knowledge_app(self):
-        paths = _suite_paths(["aihub.user.>", "aihub.admin.knowledge.hr"])
+    @pytest.mark.asyncio
+    async def test_database_level_admin_is_offered_the_knowledge_app(self):
+        paths = await _suite_paths(["aihub.user.>", "aihub.admin.knowledge.hr"])
 
         assert "/service/knowledge" in paths
 
-    def test_collection_level_admin_is_offered_the_knowledge_app(self):
-        paths = _suite_paths(["aihub.user.>", "aihub.admin.knowledge.hr.policies"])
+    @pytest.mark.asyncio
+    async def test_collection_level_admin_is_offered_the_knowledge_app(self):
+        paths = await _suite_paths(["aihub.user.>", "aihub.admin.knowledge.hr.policies"])
 
         assert "/service/knowledge" in paths
 
-    def test_agent_admin_is_not_offered_the_knowledge_app(self):
-        paths = _suite_paths(["aihub.user.>", "aihub.admin.agent.>"])
+    @pytest.mark.asyncio
+    async def test_agent_admin_is_not_offered_the_knowledge_app(self):
+        paths = await _suite_paths(["aihub.user.>", "aihub.admin.agent.>"])
 
         assert "/service/knowledge" not in paths
         assert "/service/agents" in paths
 
-    def test_new_tenant_ceiling_holding_only_the_root_keeps_the_app(self):
-        paths = _suite_paths(
+    @pytest.mark.asyncio
+    async def test_new_tenant_ceiling_holding_only_the_root_keeps_the_app(self):
+        paths = await _suite_paths(
             ["aihub.user.>", "aihub.admin.knowledge.hr"],
             tenant_access_rules=["aihub.user.>", "aihub.admin.knowledge"],
         )
 
         assert "/service/knowledge" in paths
 
-    def test_tenant_ceiling_caps_a_user_level_tenant(self):
+    @pytest.mark.asyncio
+    async def test_tenant_ceiling_caps_a_user_level_tenant(self):
         """The user holds the service gate, so only the visibility ceiling can hide the app."""
-        paths = _suite_paths(["aihub.user.>", "aihub.admin.knowledge.>"], tenant_access_rules=["aihub.user.>"])
+        paths = await _suite_paths(["aihub.user.>", "aihub.admin.knowledge.>"], tenant_access_rules=["aihub.user.>"])
 
         assert "/service/knowledge" not in paths
 
-    def test_sys_admin_short_circuit_is_intact(self):
-        paths = _suite_paths([], tenant_access_rules=[], is_sys_admin=True)
+    @pytest.mark.asyncio
+    async def test_sys_admin_short_circuit_is_intact(self):
+        paths = await _suite_paths([], tenant_access_rules=[], is_sys_admin=True)
 
         assert "/service/knowledge" in paths
 
 
 class TestControllersWithoutVisibilityPermission:
     @pytest.mark.parametrize("rules", [["aihub.user.>"], ["aihub.admin.>"]])
-    def test_are_listed_exactly_as_before(self, rules: list[str]):
-        paths = _suite_paths(rules)
+    @pytest.mark.asyncio
+    async def test_are_listed_exactly_as_before(self, rules: list[str]):
+        paths = await _suite_paths(rules)
 
         assert "/service/openai" in paths

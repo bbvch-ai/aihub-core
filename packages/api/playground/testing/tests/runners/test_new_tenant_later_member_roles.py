@@ -2,15 +2,12 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
-from mongoengine import connect, disconnect, signals
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.infrastructure import UserSignupSettings
-from swiss_ai_hub.core.infrastructure.api.ai_hub_settings import AIHubSettings
 from swiss_ai_hub.core.infrastructure.api.startup_tenant_settings import StartupTenantSettings
-from swiss_ai_hub.core.infrastructure.mongo.mongo_settings import MongoSettings
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 
 from swiss_ai_hub.api.runners.lifetime.initialize_db import _DEFAULT_ROLE_DEFINITIONS, initialize_startup_tenant
@@ -61,7 +58,7 @@ class TestFirstBoot:
             patch.object(
                 TenantMetadataEntity,
                 "ensure_startup_tenant_metadata_exists",
-                new=MagicMock(return_value=Mock(id=STARTUP, name="Startup")),
+                new=AsyncMock(return_value=Mock(id=STARTUP, name="Startup")),
             ) as ensure_exists,
         ):
             await initialize_startup_tenant()
@@ -95,7 +92,7 @@ class TestAnInvalidNewTenantSetting:
             patch.object(
                 TenantMetadataEntity,
                 "ensure_startup_tenant_metadata_exists",
-                new=MagicMock(return_value=Mock(id=STARTUP, name="Startup")),
+                new=AsyncMock(return_value=Mock(id=STARTUP, name="Startup")),
             ) as ensure_exists,
         ):
             await initialize_startup_tenant()
@@ -103,36 +100,16 @@ class TestAnInvalidNewTenantSetting:
         assert ensure_exists.call_args.kwargs["later_member_roles"] is None
 
 
-@pytest.fixture
-def mongo_connection() -> Iterator[None]:
-    connect(
-        db=AIHubSettings().MONGO_MAIN_DB_NAME,
-        host=MongoSettings().CONNECTION_STRING.get_secret_value(),
-    )
-    yield
-    disconnect()
-
-
-@pytest.fixture
-def clean_tenants(mongo_connection: None) -> Iterator[None]:
-    # Muted because an earlier test in the suite may have started the API lifespan, which connects the access hook.
-    with signals.post_save.muted(), signals.post_delete.muted():
-        TenantMetadataEntity.objects.delete()
-        yield
-        TenantMetadataEntity.objects.delete()
-
-
 class TestAnUpgradedStartupTenant:
-    @pytest.mark.usefixtures("clean_tenants")
-    @pytest.mark.asyncio
+    @pytest.mark.beanie
     async def test_keeps_no_stored_roles(self):
         """The startup tenant is looked up by the real `StartupTenantSettings().ID`, so the row must carry it."""
         startup_id = StartupTenantSettings().ID
-        collection = TenantMetadataEntity._get_collection()
-        collection.insert_one({"_id": startup_id, "name": "Startup", "access_rules": ["aihub.admin.>"]})
+        collection = TenantMetadataEntity.get_pymongo_collection()
+        await collection.insert_one({"_id": startup_id, "name": "Startup", "access_rules": ["aihub.admin.>"]})
 
         with _startup(startup_id=startup_id):
             await initialize_startup_tenant()
 
-        assert collection.count_documents({}) == 1
-        assert "later_member_roles" not in collection.find_one({"_id": startup_id})
+        assert await collection.count_documents({}) == 1
+        assert "later_member_roles" not in await collection.find_one({"_id": startup_id})

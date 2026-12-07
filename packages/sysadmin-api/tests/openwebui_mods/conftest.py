@@ -1,6 +1,7 @@
 import hashlib
 import json
-from collections.abc import Generator
+from collections.abc import AsyncIterator, Generator
+from contextlib import asynccontextmanager
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -11,10 +12,11 @@ import pytest
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 from mongoengine import connect, disconnect
+from starlette.applications import Starlette
 from swiss_ai_hub.core.auth import KeycloakAdminService
 from swiss_ai_hub.core.infrastructure import AIHubSettings, MongoSettings
 from swiss_ai_hub.core.infrastructure.openwebui import OpenWebuiModBundles, OpenWebuiModHost
-from swiss_ai_hub.core.persistence import TenantMetadataEntity
+from swiss_ai_hub.core.persistence import BeanieInitializer, TenantMetadataEntity
 from swiss_ai_hub.core.persistence.openwebui import OpenWebuiModEntity, OpenWebuiModGlobalEntity
 
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_controller import OpenWebuiModController
@@ -23,8 +25,17 @@ from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_internal_cont
 )
 from swiss_ai_hub.sysadmin_api.routes.openwebui_mods.openwebui_mod_service import OpenWebuiModService
 from swiss_ai_hub.sysadmin_api.sysadmin_runner import SysadminApiRunner
-from tests.openwebui_mods.helpers import ModTestAuth
+from tests.openwebui_mods.helpers import STORED_METADATA, ModTestAuth
 from tests.openwebui_mods.mod_test_redis import ModTestRedis
+
+
+@asynccontextmanager
+async def _beanie_only(_: Starlette) -> AsyncIterator[None]:
+    """Tenant metadata is a Beanie document; the rest of the sysadmin lifespan (NATS, Redis, S3) is stubbed here."""
+    beanie_client = BeanieInitializer.create_client()
+    await BeanieInitializer.initialize(beanie_client)
+    yield
+    await beanie_client.close()
 
 
 @pytest.fixture
@@ -109,7 +120,11 @@ def client(
     )
     runner._api_app.state.s3_client = storage
     runner._api_app.state.redis = redis
-    yield TestClient(runner.create_app())
+    app = runner.create_app()
+    app.router.lifespan_context = _beanie_only
+    with TestClient(app) as test_client:
+        yield test_client
+        test_client.portal.call(TenantMetadataEntity.delete_all)
     OpenWebuiModEntity.drop_collection()
     OpenWebuiModGlobalEntity.drop_collection()
     disconnect()
@@ -168,16 +183,14 @@ def bundled_packages(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("OPENWEBUI_MODS_DEFAULTS", '["builtin-default"]')
 
 
-@pytest.fixture
-def tenants(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
-    TenantMetadataEntity.drop_collection()
+async def _seed_tenants() -> None:
+    await TenantMetadataEntity.delete_all()
     for tenant_id in ("one", "two"):
-        TenantMetadataEntity(id=tenant_id, name=tenant_id, access_rules=["aihub.user.>"]).save()
-    monkeypatch.setattr(
-        TenantMetadataEntity,
-        "get_metadata_by_tenant_id",
-        lambda tenant_id: TenantMetadataEntity.objects(id=tenant_id).first(),
-    )
+        await TenantMetadataEntity.create_tenant_metadata(tenant_id, tenant_id, access_rules=["aihub.user.>"])
+
+
+@pytest.fixture
+def tenants(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    client.portal.call(_seed_tenants)
+    monkeypatch.setattr(TenantMetadataEntity, "get_metadata_by_tenant_id", STORED_METADATA)
     monkeypatch.setattr(KeycloakAdminService, "get_tenant_group", AsyncMock())
-    yield
-    TenantMetadataEntity.drop_collection()

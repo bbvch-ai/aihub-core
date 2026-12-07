@@ -441,12 +441,11 @@ async def test_a_model_gateway_outage_leaves_out_only_the_models():
     assert any(resource.key == "agent:WeatherAgent:inst1" for resource in resources)
 
 
-def _entities(*entities: tuple[str, str, list[str]]) -> SimpleNamespace:
-    items = [SimpleNamespace(id=i, name=name, access_rules=rules) for i, name, rules in entities]
-    return SimpleNamespace(only=lambda *fields: items)
+def _entities(*entities: tuple[str, str, list[str]]) -> list[SimpleNamespace]:
+    return [SimpleNamespace(id=i, name=name, access_rules=rules) for i, name, rules in entities]
 
 
-async def _tenant_matrix(objects: SimpleNamespace, existing: set[str], tenant_ids: list[str] | None = None):
+async def _tenant_matrix(stored: list[SimpleNamespace], existing: set[str], tenant_ids: list[str] | None = None):
     runner = SimpleNamespace(controllers=_controllers())
     with (
         patch(_AGENT, _AgentService),
@@ -454,7 +453,7 @@ async def _tenant_matrix(objects: SimpleNamespace, existing: set[str], tenant_id
         patch(_KNOWLEDGE, _KnowledgeService),
         patch(_SETTINGS, _settings),
         patch.object(AccessCapabilityService, "available_models_by_capability", _roster),
-        patch.object(TenantMetadataEntity, "objects", objects),
+        patch.object(TenantMetadataEntity, "get_all_metadata", AsyncMock(return_value=stored)),
         patch.object(KeycloakAdminService, "filter_existing_tenant_ids", AsyncMock(return_value=existing)),
     ):
         return await AccessMatrixService.build_tenant_matrix(runner, LocaleHandler("en"), tenant_ids)
@@ -470,7 +469,7 @@ async def test_only_active_tenants_become_columns_sorted_by_name():
     assert all(set(row.cells) == {"a", "b"} for row in response.rows if row.cells)
 
 
-def _numbered_tenants(count: int) -> SimpleNamespace:
+def _numbered_tenants(count: int) -> list[SimpleNamespace]:
     return _entities(*((f"t{index:02}", f"Tenant {index:02}", []) for index in range(count)))
 
 

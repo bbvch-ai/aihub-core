@@ -301,10 +301,10 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
 
         # Before seeding: a default role deleted before deletions revoked it would otherwise be re-created first and
         # reach its former holders again through the names this removes.
-        remove_stale_role_names()
+        await remove_stale_role_names()
         await initialize_startup_tenant()
-        add_process_root_rule()
-        add_knowledge_root_rule()
+        await add_process_root_rule()
+        await add_knowledge_root_rule()
         await finalize_role_setup(redis)
         await initialize_knowledge_buckets()
         await carry_over_bucket_model_columns()
