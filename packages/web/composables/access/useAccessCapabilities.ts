@@ -57,6 +57,10 @@ export function useAccessCapabilities(
 
   const currentRules = computed<string[]>(() => toValue(rules))
   const settledRules = refDebounced<string[]>(currentRules, RE_EVALUATION_DEBOUNCE_MS)
+  // Compared by content: `refDebounced` holds the rules in a deep `ref`, so it hands back a reactive proxy rather
+  // than the array it was given, and a reference check would never see the two settle.
+  const settledRulesKey = computed(() => JSON.stringify(settledRules.value))
+  const currentRulesKey = computed(() => JSON.stringify(currentRules.value))
 
   const {
     data: evaluated,
@@ -64,12 +68,12 @@ export function useAccessCapabilities(
   } = useQuery<EvaluatedCapabilities>({
     key: () => [
       'tenant', targetTenantId.value, 'access-capabilities',
-      toValue(restrictToTenant), toValue(isSysAdmin), JSON.stringify(settledRules.value),
+      toValue(restrictToTenant), toValue(isSysAdmin), settledRulesKey.value,
     ],
     staleTime: 0,
     query: async () => {
       // Kept with the result: the pending ticks drawn on top are the difference between these and the current rules.
-      const evaluatedRules = settledRules.value
+      const evaluatedRules = [...settledRules.value]
       const response = await getAccessCapabilities({
         composable: '$fetch',
         path: { tenant_id: targetTenantId.value },
@@ -91,7 +95,7 @@ export function useAccessCapabilities(
     return { groups: evaluated.value.response.groups.map(group => withPendingToggles(group, evaluatedRules, current)) }
   })
 
-  const capabilitiesAreLoading = computed(() => isLoading.value || settledRules.value !== currentRules.value)
+  const capabilitiesAreLoading = computed(() => isLoading.value || settledRulesKey.value !== currentRulesKey.value)
 
   return {
     capabilities,
