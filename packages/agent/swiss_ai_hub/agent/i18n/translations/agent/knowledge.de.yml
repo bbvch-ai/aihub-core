@@ -15,7 +15,7 @@ prompt:
     {% chat role="system" %}
     Die folgenden Dokumente stammen aus unseren Wissenssammlungen. Beantworte die Frage anhand dieser Dokumente, soweit sie dafür relevant sind. Jedes Dokument ist ein Block `<REFERENCE_DOCUMENT [metadata]>` … `</REFERENCE_DOCUMENT>`, seine Abschnitte stehen unter ihren Überschriften.
     <referenced_knowledge>
-    {% for block in context_blocks %}{% if block.block_type == 'text' %}{{ block.text }}{% endif %}{% endfor %}
+    {% for block in context_blocks %}{% if block.block_type == 'text' %}{{ block.text }}{% endif %}{% if block.block_type == 'image' %}{{ block.url | string | image }}{% endif %}{% endfor %}
     </referenced_knowledge>
     {% endchat %}
   missing: '%{collections} konnten nicht durchsucht werden, weil diese Sammlungen
@@ -47,9 +47,9 @@ config:
     angeboten wird, die der Benutzer lesen darf. Der fragende Benutzer erhält nur
     Ergebnisse aus Sammlungen, die er lesen darf.
   retrieve_k:
-    label: Abschnitte pro Datenbank
-    help: Wie viele Abschnitte jede durchsuchte Datenbank liefert, bevor das Reranking
-      die besten behält.
+    label: Dokumente pro Datenbank
+    help: Wie viele Dokumente jede durchsuchte Datenbank liefert, mit je höchstens so vielen
+      Abschnitten, wie das Reranking behält, bevor das Reranking die besten behält.
   every_readable_collection:
     label: Jede Sammlung, die der Benutzer lesen darf
     help: Das Modell darf jede Wissenssammlung durchsuchen, die der fragende Benutzer

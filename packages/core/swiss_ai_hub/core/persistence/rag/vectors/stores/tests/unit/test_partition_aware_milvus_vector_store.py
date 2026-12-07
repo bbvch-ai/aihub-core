@@ -813,3 +813,40 @@ def test_documents_with_passages_asks_for_one_hit_per_document_and_no_text() -> 
     search = client.search.call_args.kwargs
     assert (search["group_size"], search["limit"], search["output_fields"]) == (1, 2, [DOCUMENT_ID])
     assert found == {"doc1"}
+
+
+def _store_for_dense_search(client: MagicMock) -> PartitionAwareMilvusVectorStore:
+    store = _store_with_client(client)
+    store.__dict__.update(
+        {"search_config": {"metric_type": "IP"}, "embedding_field": "embedding", "doc_id_field": DOCUMENT_ID}
+    )
+    store._parse_from_milvus_results = MagicMock(return_value=([], [], []))
+    return store
+
+
+def test_a_grouped_dense_search_returns_at_most_that_many_passages_per_document() -> None:
+    client = MagicMock()
+    store = _store_for_dense_search(client)
+    query = VectorStoreQuery(query_embedding=[0.1, 0.2], similarity_top_k=10)
+
+    store._default_search(
+        query, 'namespace == "qc"', ["text"], milvus_partition_names=["p1"], milvus_passages_per_document=2
+    )
+
+    kwargs = client.search.call_args.kwargs
+    assert (kwargs["group_by_field"], kwargs["group_size"], kwargs["strict_group_size"]) == (DOCUMENT_ID, 2, False)
+    assert (kwargs["limit"], kwargs["filter"], kwargs["partition_names"]) == (10, 'namespace == "qc"', ["p1"])
+    store._parse_from_milvus_results.assert_called_once_with(client.search.return_value)
+
+
+def test_a_dense_search_without_grouping_is_the_base_class_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    base_search = MagicMock(return_value=([], [], []))
+    monkeypatch.setattr(MilvusVectorStore, "_default_search", base_search)
+    client = MagicMock()
+    store = _store_for_dense_search(client)
+    query = VectorStoreQuery(query_embedding=[0.1, 0.2], similarity_top_k=10)
+
+    store._default_search(query, "", ["text"], milvus_partition_names=["p1"])
+
+    base_search.assert_called_once_with(query, "", ["text"], milvus_partition_names=["p1"])
+    client.search.assert_not_called()

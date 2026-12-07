@@ -132,8 +132,10 @@ the instructions are not.
 | **Every Collection the User Can Read** | Off     | Offer every knowledge collection the asking user may read, instead of the listed ones. |
 | **Collections**                        | —       | Databases the model may search, each whole or narrowed to some of its collections.     |
 
-Under **Knowledge Search**, **Sections per Database** and the **Reranking Model** set how the search ranks what it
-finds.
+Under **Knowledge Search**, **Documents per Database** and the **Reranking Model** set how the search ranks what it
+finds. Each document contributes at most as many sections as the reranker keeps, so one long document cannot crowd
+out the others. To read a
+file by its name ("read test 1"), turn on **Work on Whole Documents**: the assistant then reads the document itself.
 
 ### Tools
 
