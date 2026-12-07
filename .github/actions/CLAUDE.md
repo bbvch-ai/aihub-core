@@ -77,13 +77,19 @@ module. Every required SonarCloud check still reports, with coverage only for th
 `external-tests.yml` run fails, `report-nightly-failure` runs `.github/scripts/nightly_failure_report.py` to find the PR
 that broke each failing test, without re-running anything. It walks back through earlier nightly runs (their
 `*-pytest-report` artifacts) to the first one that failed the test, takes the PRs merged between that run and the last
-green one, and marks a PR as the culprit when it changes the test's code folder or its diff names the test (a parameter
-value, the test function or the test file; never words from the failure message). Each culprit PR gets one issue
-labelled `external-tests` and assigned to its author (bots and people who cannot be assigned are named instead). A
-failing test that no PR matches gets one unassigned issue listing the PRs in its window. A hidden marker in each body
-(`<!-- nightly-culprit:#N -->`, `<!-- nightly-test:... -->`) makes a later failure comment on the open issue instead of
-opening a new one. If the script fails, the job records the run link on one `nightly-fallback` issue. Dry-run it with
-`--run-id <run> --reports <downloaded artifacts> --test-matrix '<json>' --output-dir <dir>` (without `--post`).
+green one, and marks a PR as the culprit when it changes the test's code folder or its diff names the test as a whole
+word (a parameter value that contains a digit, the test function or the test file; never words from the failure
+message). A run where a test was skipped or a module has no report does not count as green for it. Each culprit PR gets
+one issue labelled `external-tests` and assigned to its author (bots and people who cannot be assigned are named
+instead). Failing tests that no PR matches share one unassigned issue per window. When 10 or more tests fail across two
+or more modules, a provider outage is more likely than a code change, so one unassigned issue names the matching PRs
+without assigning anyone. A failed run with no failing test (a module failed before its tests ran) still gets one
+unassigned issue. A hidden marker in each body (`<!-- nightly-culprit:#N -->`, `nightly-unmatched`, `nightly-outage`,
+`nightly-setup`) makes a later failure comment on the existing issue instead of opening a new one, even when that issue
+was closed, so a wrong attribution that was closed is not reopened or reassigned. If the script fails, the job records
+the run link on one `nightly-fallback` issue. Dry-run it with
+`--run-id <run> --reports <downloaded artifacts> --test-matrix '<json>' --output-dir <dir>` (without `--post`); unit
+tests: `uv run --no-project --with pydantic --with pytest pytest .github/scripts/tests` (not run in CI).
 
 **lint_backend**: Uses `ruff format` via reviewdog. Aligned with local development (`make pr-ready` also uses
 `ruff format`).

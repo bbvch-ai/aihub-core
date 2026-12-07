@@ -93,7 +93,7 @@ jobs:
     needs: [select, external-tests]
     runs-on: ubuntu-latest
     if: ${{ failure() && github.event_name == 'schedule' }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: read
@@ -132,8 +132,8 @@ jobs:
           body="$marker"$'\n'"External provider tests failed on main ($(date -u +%Y-%m-%d)): $RUN_URL"
           gh label create "$TRACKING_LABEL" --repo "$GITHUB_REPOSITORY" --force \
             --description "Nightly third-party provider tests" --color D93F0B
-          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$TRACKING_LABEL" --state open \
-            --search "\"nightly-fallback\" in:body" --json number --jq '.[0].number')
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$TRACKING_LABEL" --state open --limit 500 \
+            --json number,body --jq 'map(select(.body | contains("<!-- nightly-fallback -->")))[0].number // empty')
           if [[ -n "$issue" ]]; then
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
           else
