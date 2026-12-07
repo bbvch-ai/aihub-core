@@ -159,7 +159,7 @@ class JSSubscriber(AbstractSubscriber[TEvent]):
 
         if headers:
             try:
-                parent_context = NATSTraceContextPropagator.extract_and_activate_trace_context(headers)
+                parent_context = NATSTraceContextPropagator.extract_trace_context(headers)
             except Exception as e:
                 logger.warning(f"{self.name} failed to extract trace context from headers: {e}")
 
