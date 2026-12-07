@@ -627,6 +627,13 @@ knowledge:
             nicht dem Format {expected}. Öffnen Sie die Datei in der Anwendung, aus
             der sie stammt, und speichern oder exportieren Sie sie erneut im Format
             {expected}.
+        unreadable:
+          summary: Datei konnte nicht gelesen werden
+          detail: «{name}» konnte nicht gelesen werden und wurde nicht hinzugefügt.
+            Liegt die Datei in OneDrive oder einem anderen Cloud-Ordner, machen Sie
+            sie zuerst offline verfügbar. Prüfen Sie andernfalls, ob die Datei noch
+            existiert und nicht in einer anderen Anwendung geöffnet ist, und wählen
+            Sie sie erneut aus.
       file_kinds:
         pdf: PDF
         word: Word-Dokument

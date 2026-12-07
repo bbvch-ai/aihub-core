@@ -37,11 +37,34 @@ const startsWith = (bytes: Uint8Array, signature: number[], offset = 0): boolean
 
 const asciiText = (bytes: Uint8Array): string => new TextDecoder('latin1').decode(bytes)
 
-// A ZIP's local file headers carry the entry names in clear text, so the Office part folders identify the format.
-const detectOfficeKind = (header: string): FileContentKind => {
-  if (header.includes('word/')) return 'word'
-  if (header.includes('xl/')) return 'excel'
-  if (header.includes('ppt/')) return 'powerpoint'
+const ZIP_LOCAL_HEADER_SIGNATURE = [0x50, 0x4B, 0x03, 0x04]
+const ZIP_NAME_LENGTH_OFFSET = 26
+const ZIP_NAME_OFFSET = 30
+
+const OFFICE_KIND_BY_PART_FOLDER: [string, FileContentKind][] = [
+  ['word/', 'word'],
+  ['xl/', 'excel'],
+  ['ppt/', 'powerpoint'],
+]
+
+const zipEntryNameAt = (bytes: Uint8Array, offset: number): string => {
+  const nameStart = offset + ZIP_NAME_OFFSET
+  const nameLength = new DataView(bytes.buffer, bytes.byteOffset).getUint16(offset + ZIP_NAME_LENGTH_OFFSET, true)
+  return asciiText(bytes.subarray(nameStart, nameStart + nameLength))
+}
+
+const officeKindOfEntry = (name: string): FileContentKind | null =>
+  OFFICE_KIND_BY_PART_FOLDER.find(([folder]) => name.startsWith(folder))?.[1] ?? null
+
+// Only the entry names in the local file headers are trusted: the part folder names also turn up by chance inside
+// compressed data, so searching the raw bytes misclassifies some files. Headers are found by their signature rather
+// than by walking the sizes, because entries written with a data descriptor leave the size fields empty.
+const detectOfficeKind = (bytes: Uint8Array): FileContentKind => {
+  for (let offset = 0; offset <= bytes.length - ZIP_NAME_OFFSET; offset++) {
+    if (!startsWith(bytes, ZIP_LOCAL_HEADER_SIGNATURE, offset)) continue
+    const kind = officeKindOfEntry(zipEntryNameAt(bytes, offset))
+    if (kind) return kind
+  }
   return 'zip'
 }
 
@@ -59,7 +82,7 @@ const detectImageKind = (bytes: Uint8Array): FileContentKind | null => {
 const detectKind = (bytes: Uint8Array): FileContentKind | null => {
   const header = asciiText(bytes)
   if (header.slice(0, 1024).includes('%PDF-')) return 'pdf'
-  if (startsWith(bytes, [0x50, 0x4B, 0x03, 0x04])) return detectOfficeKind(header)
+  if (startsWith(bytes, ZIP_LOCAL_HEADER_SIGNATURE)) return detectOfficeKind(bytes)
   if (startsWith(bytes, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])) return 'legacy_office'
   if (/^\s*<(!doctype html|html)/i.test(header.slice(0, 512))) return 'html'
   return detectImageKind(bytes)

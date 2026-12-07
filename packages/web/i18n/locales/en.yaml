@@ -618,6 +618,12 @@ knowledge:
           detail_unknown: «{name}» ends in {extension}, but its content is not a valid
             {expected}. Open the file in the application it came from and save or
             export it again as {expected}.
+        unreadable:
+          summary: File could not be read
+          detail: «{name}» could not be read, so it was not added. If it is stored
+            in OneDrive or another cloud folder, make it available offline first.
+            Otherwise check that the file still exists and is not open in another
+            application, then select it again.
       file_kinds:
         pdf: PDF
         word: Word document

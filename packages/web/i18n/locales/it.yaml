@@ -626,6 +626,12 @@ knowledge:
           detail_unknown: «{name}» termina con {extension}, ma il contenuto non corrisponde
             al formato {expected}. Apri il file nell'applicazione da cui proviene
             e salvalo o esportalo di nuovo nel formato {expected}.
+        unreadable:
+          summary: Impossibile leggere il file
+          detail: Impossibile leggere «{name}», quindi non è stato aggiunto. Se si
+            trova in OneDrive o in un'altra cartella cloud, rendilo prima disponibile
+            offline. Altrimenti verifica che il file esista ancora e non sia aperto
+            in un'altra applicazione, quindi selezionalo di nuovo.
       file_kinds:
         pdf: PDF
         word: documento Word

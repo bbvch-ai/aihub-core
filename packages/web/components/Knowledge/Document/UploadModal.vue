@@ -224,13 +224,35 @@ const showContentMismatchToast = ({ file, extension, expected, actual }: FileCon
   })
 }
 
-const keepFilesWithMatchingContent = async (files: File[]): Promise<File[]> => {
-  const mismatches = await Promise.all(files.map(file => findContentMismatch(file)))
-  for (const mismatch of mismatches) {
-    if (mismatch) showContentMismatchToast(mismatch)
-  }
-  return files.filter((_, index) => !mismatches[index])
+const showUnreadableFileToast = (file: File) => {
+  toast.add({
+    severity: 'error',
+    summary: t('knowledge.documents.upload.errors.unreadable.summary'),
+    detail: t('knowledge.documents.upload.errors.unreadable.detail', { name: file.name }),
+    life: 10000,
+  })
 }
+
+// Settled rather than all: one file the browser cannot read (an online-only cloud placeholder, a file deleted or
+// locked after it was picked) must not discard the rest of the selection.
+const keepFilesWithMatchingContent = async (files: File[]): Promise<File[]> => {
+  const checks = await Promise.allSettled(files.map(file => findContentMismatch(file)))
+  return files.filter((file, index) => {
+    const check = checks[index]
+    if (check.status === 'rejected') {
+      showUnreadableFileToast(file)
+      return false
+    }
+    if (check.value) {
+      showContentMismatchToast(check.value)
+      return false
+    }
+    return true
+  })
+}
+
+const isAlreadySelected = (file: File): boolean =>
+  selectedFiles.value.some(existing => existing.name === file.name && existing.size === file.size)
 
 const addFiles = async (files: FileList | File[]) => {
   errorMessage.value = ''
@@ -243,7 +265,7 @@ const addFiles = async (files: FileList | File[]) => {
   for (const file of Array.from(files)) {
     const fileExtension = `.${file.name.split('.').pop()?.toLowerCase()}`
 
-    const isDuplicate = selectedFiles.value.some(existing => existing.name === file.name && existing.size === file.size)
+    const isDuplicate = isAlreadySelected(file)
     const isSupported = supportedTypes.includes(fileExtension)
 
     if (!isDuplicate && isSupported) {
@@ -254,7 +276,8 @@ const addFiles = async (files: FileList | File[]) => {
     }
   }
 
-  const readableFiles = await keepFilesWithMatchingContent(validFiles)
+  // Checked again after the content check: a second drop or selection of the same file may have finished first.
+  const readableFiles = (await keepFilesWithMatchingContent(validFiles)).filter(file => !isAlreadySelected(file))
   if (readableFiles.length > 0) {
     selectedFiles.value.push(...readableFiles)
   }
@@ -276,9 +299,12 @@ const removeFile = (index: number) => {
 
 const handleFileSelect = async (event: Event) => {
   const target = event.target as HTMLInputElement
-  if (target.files) {
-    await addFiles(target.files)
-  }
+  if (!target.files) return
+  // Clearing the input is what lets the browser fire change again when the user re-picks a file they just fixed.
+  // The FileList is live and empties with it, so it is copied first.
+  const files = Array.from(target.files)
+  target.value = ''
+  await addFiles(files)
 }
 
 const handleDragOver = (event: DragEvent) => {
