@@ -95,6 +95,15 @@ def test_an_unset_ai_hub_address_links_no_stylesheet() -> None:
     assert '&& aihubUrl?starts_with("http")>' in resources
 
 
+def test_the_branding_stylesheet_never_holds_up_the_page() -> None:
+    """Traefik sets no response timeout, so a render-blocking link to a hung hub would leave the sign-in page blank."""
+    resources = (THEME_TEMPLATES / "keycloak-theme-theme-resources.ftl").read_text(encoding="utf-8")
+    link = next(line for line in resources.splitlines() if "/api/v1/branding/default/keycloak.css" in line)
+
+    assert 'media="print"' in link
+    assert "onload=\"this.onload=null;this.media='all'\"" in link
+
+
 def test_tab_title_names_no_brand() -> None:
     messages = (THEME_TEMPLATES / "keycloak-theme-messages_en.properties").read_text(encoding="utf-8")
 

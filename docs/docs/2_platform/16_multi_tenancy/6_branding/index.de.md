@@ -44,8 +44,9 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
 - **Die Anmeldeseite von Keycloak**, das Formular für Benutzername und Passwort, zeigt ebenfalls das Branding der
   Instanz: ihr Logo, die Primärfarbe auf der Schaltfläche «Sign In» und die Akzentfarbe als Streifen über dem Formular.
   Keycloak kann das Branding nicht lesen; die Seite lädt es deshalb als Stylesheet vom Hub
-  (`/api/v1/branding/default/keycloak.css`), und eine Änderung erscheint dort innerhalb einer Minute. Ist der Hub nicht
-  erreichbar, behält die Seite das Standardaussehen. Ihr Browser-Tab zeigt unabhängig vom Branding nur «Sign in», weil
+  (`/api/v1/branding/default/keycloak.css`), und eine Änderung erscheint dort innerhalb einer Minute. Die Seite wartet
+  nicht auf den Hub: Antwortet er langsam, zeigt sie das Standardaussehen, bis das Branding eintrifft; ist er nicht
+  erreichbar, behält sie das Standardaussehen. Ihr Browser-Tab zeigt unabhängig vom Branding nur «Sign in», weil
   Keycloak den Titel des Tabs aus seinem Realm nimmt. Dafür braucht es das eigene Keycloak-Theme des AI Hub, das
   Docker-Compose-Installationen einbinden; Kubernetes-Installationen liefern es noch nicht mit.
 

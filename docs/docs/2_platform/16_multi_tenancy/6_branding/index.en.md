@@ -42,9 +42,10 @@ default, so no tenant has to configure anything.
 - **Keycloak's sign-in page**, the username and password form, shows the instance's branding as well: its logo, the
   primary colour on the Sign in button and the accent colour as a stripe on top of the form. Keycloak cannot read the
   branding, so the page loads it from the hub as a stylesheet (`/api/v1/branding/default/keycloak.css`), and a change
-  shows there within a minute. If the hub cannot be reached, the page keeps the default look. Its browser tab says only
-  "Sign in", whatever the branding, because Keycloak takes the tab title from its realm. All of this needs the AI Hub's
-  own Keycloak theme, which Docker Compose deployments mount; Kubernetes deployments do not ship it yet.
+  shows there within a minute. The page does not wait for the hub: if the hub answers slowly, the page shows the default
+  look until the branding arrives, and if it cannot be reached, the page keeps the default look. Its browser tab says
+  only "Sign in", whatever the branding, because Keycloak takes the tab title from its realm. All of this needs the AI
+  Hub's own Keycloak theme, which Docker Compose deployments mount; Kubernetes deployments do not ship it yet.
 
 ## What cannot be branded
 

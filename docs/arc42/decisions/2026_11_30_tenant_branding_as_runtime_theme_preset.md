@@ -66,8 +66,11 @@ Keycloak, one realm for every tenant.
   dark, and a dark brand colour would vanish on its card), and the accent colour as a stripe on the form. An unbranded
   instance gets an empty stylesheet, so the page looks as before. A cross-origin stylesheet needs neither CORS nor a
   change to Keycloak's CSP, which restricts no styles or images, and Keycloak's `Referrer-Policy: no-referrer` keeps the
-  login URL out of the request. The browser tab says only "Sign in" (`loginTitle` in the theme's messages): the title
-  comes from the realm's display name, which the hub does not write.
+  login URL out of the request. The link loads with `media="print"` and an inline `onload` switches it to `all` once the
+  stylesheet arrives, so the page never waits for the hub: Traefik sets no response timeout, and a hub that hangs would
+  otherwise leave the sign-in page of every app blank. Keycloak's CSP sets no `script-src`, so the handler runs. The
+  browser tab says only "Sign in" (`loginTitle` in the theme's messages): the title comes from the realm's display name,
+  which the hub does not write.
 
 **Alternatives considered:**
 
@@ -82,8 +85,11 @@ Keycloak, one realm for every tenant.
   exist" to anyone, which ADR `2026_10_05_tenant_login_links_resolved_from_api_setting` rules out.
 - **Writing the branding into the Keycloak realm.** The realm's display name would carry the title too, but the API's
   service account would need `manage-realm`, which also lets it change login flows and other realm settings.
-- **A script in the Keycloak theme fetching the branding as JSON.** Needs the Keycloak origin in the API's CORS list,
-  and the page would show the default look until the script ran.
+- **A script in the Keycloak theme fetching the branding as JSON.** Needs the Keycloak origin in the API's CORS list and
+  code in the theme to put each value in place, where a stylesheet needs neither.
+- **A render-blocking link with a response timeout in Traefik.** A timeout short enough for a sign-in page would also
+  cut off the API requests that answer only when their work is done, and the page would still stay blank until it
+  struck.
 - **Copying Keycloak's whole `template.ftl` into the theme.** Would place the link just as well, but a copy of the page
   template drifts from Keycloak's with every upgrade; `theme-resources.ftl` is three short macros.
 
@@ -94,8 +100,9 @@ Keycloak, one realm for every tenant.
 - The OpenWebUI chat keeps its own name and logo: its licence restricts rebranding, and it is configured per instance,
   not per tenant. Keycloak's mails and the rest of its look stay per realm; its sign-in page shows only the instance's
   branding.
-- The stylesheet is render-blocking, so a hub that answers slowly delays Keycloak's sign-in page; one that refuses the
-  connection leaves the default look. Its 60-second cache lets a sysadmin's change through within a minute.
+- Keycloak's sign-in page never waits for the hub. When the stylesheet arrives after the page has rendered, as from a
+  slow hub, a branded instance shows the default look until it does; a hub that hangs or refuses the connection leaves
+  the default look. Its 60-second cache lets a sysadmin's change through within a minute.
 - Right after a sysadmin changes a branding, a tab that already showed the old one shows it for a moment before the
   fresh copy replaces it. The first page of a new tab shows the platform look until its branding arrives.
 - `theme-resources.ftl` must be compared with Keycloak's copy on each Keycloak upgrade.
