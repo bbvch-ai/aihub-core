@@ -151,10 +151,10 @@ agent hands it verbatim and runs no model at all.
 
 The standard parameters under the model picker:
 
-- **Temperature** and **Breadth of word choice (top_p)**: optional. Each has an override checkbox that shows the
-  selected model's recommended default in parentheses; unticked, the disabled field shows that default and the agent
-  uses it. Ticking pre-fills the field with the default for you to adjust. Lower temperatures (0.0–0.3) give more
-  focused, deterministic responses; higher ones (0.7–1.0) more creative, varied responses.
+- **Temperature** and **Breadth of word choice (top_p)**: optional. Each has an override checkbox; unticked, the
+  disabled field shows the selected model's recommended default and the agent uses it. Ticking pre-fills the field with
+  the default for you to adjust. Lower temperatures (0.0–0.3) give more focused, deterministic responses; higher ones
+  (0.7–1.0) more creative, varied responses.
 - **Accept images**: whether images in the conversation are passed to the model; disabled for models without image
   support.
 - **Maximum Input Tokens**: unset, 85% of the chosen model's input window (a margin for token-count differences); a
