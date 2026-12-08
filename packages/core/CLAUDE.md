@@ -435,6 +435,16 @@ Abstract orchestrator that drives workflow execution. Handles:
 - State management: all state in JetStream (events) + Redis (steps via `StepStore`). No instance state on the dispatcher
   — enables horizontal scaling and load balancing via JetStream consumer groups.
 
+`JetStreamEventStore` replays only the runs in progress at startup. Their start sequences live in the shared
+`InProgressRunRegistry` (Redis sorted set per stream). They are recorded when a start event is seen and forgotten in
+`delete_all` at teardown, and never recorded once their `StepStore` marker says they completed or crashed. The replay
+covers the stream's last 10,000 messages and drops runs that are over; a recorded run that started earlier is loaded
+alone (`EarlierRunLoader`, through its own subject) when its next event arrives, so a run nobody resumes costs nothing.
+Until a marker key says the registry was filled, the store replays the whole stream once. Replaying the whole stream OOM-killed NATS on agent restarts (ADR
+`2026_12_07_event_store_replays_only_runs_in_progress`). Keep the live subscription created before the replay
+consumer, with `DeliverPolicy.NEW`: the overlap between the two is deduplicated by event id, but a gap would lose
+events.
+
 `StepStore` splits its keyspace deliberately: per-run step data lives under `steps:{execution_context_id}:*` and is
 cleared by `delete_all` at teardown, while the terminal `completed`/`crashed` markers live under
 `step_markers:{execution_context_id}:*` so they survive it. Those markers are what make a redelivered terminal event a
