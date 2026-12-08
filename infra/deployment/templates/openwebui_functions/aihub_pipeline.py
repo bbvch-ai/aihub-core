@@ -634,7 +634,53 @@ class StreamingStateManager:
         self._deferred_thinking: Annotated[
             Optional[ThinkingBlock], "Thoughts that arrived while an answer was streaming"
         ] = None
+        self._answer_chunks: Annotated[list[str], "Answer text streamed since the last tool call"] = []
+        self._run_answer: Annotated[Optional[str], "The answer the run's stop event carries"] = None
         self._block_factory = ContentBlockFactory()
+
+    def add_answer_chunk(self, content: Annotated[str, "Streamed answer text"]) -> None:
+        """Append streamed answer text, keeping the chunks to check them against the answer the run ends with"""
+        self._answer_chunks.append(content)
+        self.start_text_block(content)
+
+    def record_run_answer(
+        self, answer: Annotated[Optional[str], "The answer the stop event carries, None when it carries none"]
+    ) -> None:
+        """Hold the run's own answer until the stream ends, since chunks may still surface after the stop event"""
+        self._run_answer = answer
+
+    def restore_lost_answer(self) -> None:
+        """Put back an answer whose chunks never reached the pipe, from the whole answer the run's stop event carries.
+
+        Without it, missing chunks left Open WebUI an answer with gaps, or only the thinking. Streamed text the run's
+        answer does not contain was rewritten on purpose and stays.
+        """
+        if not (self._run_answer or "").strip() or not self._is_missing_chunks_of(self._run_answer):
+            return
+        self._close_open_blocks()
+        self._finalize_current_block()
+        last_step = max(
+            (index for index, block in enumerate(self._content_blocks) if isinstance(block, ToolBlock)), default=-1
+        )
+        self._content_blocks = [
+            block
+            for index, block in enumerate(self._content_blocks)
+            if index < last_step or not isinstance(block, TextBlock)
+        ]
+        self._content_blocks.append(self._block_factory.create_text_block(self._run_answer))
+        self._answer_chunks = [self._run_answer]
+
+    def _is_missing_chunks_of(self, answer: Annotated[str, "The run's answer"]) -> Annotated[bool, "Chunks lost"]:
+        """Whether the streamed chunks are the answer's text in order, with some of it missing"""
+        if "".join(self._answer_chunks).strip() == answer.strip():
+            return False
+        position = 0
+        for chunk in self._answer_chunks:
+            found = answer.find(chunk, position)
+            if found < 0:
+                return False
+            position = found + len(chunk)
+        return True
 
     def start_text_block(self, content: Annotated[str, "Initial text content"] = "") -> None:
         """Start a new text block"""
@@ -688,6 +734,7 @@ class StreamingStateManager:
         self._finalize_current_block()
         # A tool call ends the current phase, so deferred thoughts belong before it, not after the run.
         self._flush_deferred_thoughts()
+        self._answer_chunks = []
 
         self._current_block = self._block_factory.create_tool_block(
             tool_id=tool_id, tool_name=tool_name, tool_params=tool_params
@@ -1020,7 +1067,7 @@ class ChunkEventHandler(EventHandler):
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
         content = event.get("content", "")
-        context.state_manager.start_text_block(content)
+        context.state_manager.add_answer_chunk(content)
 
         await context.emitter(
             {
@@ -1991,6 +2038,35 @@ class FollowUpQuestionsEventHandler(EventHandler):
         return True
 
 
+class StopEventHandler(EventHandler):
+    """Keeps the whole answer the run ended with, to put back chunks of it that never arrived.
+
+    The stream also carries the stop events of agents the run called, so every stop event replaces the answer kept
+    before it: the run's own stop comes last, and one that carries no answer leaves none to restore.
+    """
+
+    async def can_handle(
+        self, event: Annotated[dict[str, Any], "Event to check"]
+    ) -> Annotated[bool, "True if the event ends a run"]:
+        return "StopEvent" in [event.get("_event_name"), *event.get("_parent_event_names", [])]
+
+    async def handle(
+        self,
+        event: Annotated[dict[str, Any], "Stop event"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "Always returns True"]:
+        context.state_manager.record_run_answer(self._answer_of(event))
+        return True
+
+    @staticmethod
+    def _answer_of(event: Annotated[dict[str, Any], "Stop event"]) -> Annotated[Optional[str], "The run's answer"]:
+        """A RAG run carries its answer in `answer`, an LLM run as the last assistant reply in `output_messages`"""
+        if isinstance(event.get("answer"), str):
+            return event["answer"]
+        replies = [message for message in event.get("output_messages") or [] if message.get("role") == "assistant"]
+        return replies[-1]["content"] if replies and isinstance(replies[-1].get("content"), str) else None
+
+
 class DefaultEventHandler(EventHandler):
     """Default handler for unrecognized display events"""
 
@@ -2056,6 +2132,7 @@ class EventProcessorFactory:
             RetrieveOrganizationMemoryEventHandler(),
             ConversationTitleEventHandler(),
             FollowUpQuestionsEventHandler(),
+            StopEventHandler(),
             DefaultEventHandler(),
         ]
 
@@ -2166,6 +2243,7 @@ class StreamingService:
                     await self._handle_http_error_from_info(result, event_emitter, state_manager)
                     return False
                 else:
+                    state_manager.restore_lost_answer()
                     if attachments and (links := attachments.download_links(state_manager.serialize_to_html())):
                         state_manager.close_current_block()
                         state_manager.start_text_block(links)
