@@ -54,10 +54,12 @@ class TenantDefaultAccessSettings(EnvironmentSettings):
                 "existing profiles: the tenant may create assistants of these types, and reaches only the "
                 "ones it creates. Every other blueprint stays hidden from that tenant until a sysadmin "
                 "grants it. An allow list rather than exclusions because the discovered-class roster is "
-                "still empty when the startup tenant is seeded."
+                "still empty when the startup tenant is seeded. Listing ``UniversalAgent`` also gives a new "
+                "tenant configured in sysadmin-web, or the startup tenant at its first boot, a default "
+                "Universal Agent assistant."
             ),
         ),
-    ] = "LLMWrappingAgent,FewShotAgent,RAGAgent"
+    ] = "LLMWrappingAgent,FewShotAgent,RAGAgent,UniversalAgent"
 
     @field_validator("AGENT_CLASSES")
     @classmethod

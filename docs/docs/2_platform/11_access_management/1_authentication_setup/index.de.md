@@ -1,6 +1,6 @@
 ---
 title: Authentifizierung einrichten
-source_sha: 0b2520f436a6250fdee8f186b7c12acba5d8a09782e16081abf3588075f71b2b
+source_sha: 504d78bd29159a18fc95309fd58af48236d26c1b429c4d0460753f25fb881682
 ---
 
 # Authentifizierung einrichten
@@ -49,9 +49,9 @@ Wahrheit für die Benutzeridentität.
 
 **Verhalten des ersten Benutzers**: Der erste Benutzer, der einem Mandanten beitritt, erhält automatisch Admin-Rollen.
 Nachfolgende Benutzer erhalten die Rollen, die der Mandant bei seiner Erstellung gespeichert hat, standardmäßig
-`AIHubTenantUser`, die die Standard-Assistenten, Wissensdatenbanken, Prozesse und Modelle des Mandanten freigibt; in
-Mandanten, die vor diesem Release erstellt wurden, erhalten sie `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`, standardmäßig
-`AIHubUser` (konfigurierbar über `UserSignupSettings`; siehe
+`AIHubTenantUser`, die die Standardmodelle, den Standardassistenten des Mandanten und die eigenen Dateien und
+Erinnerungen des Benutzers freigibt; in Mandanten, die vor diesem Release erstellt wurden, erhalten sie
+`AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`, standardmäßig `AIHubUser` (konfigurierbar über `UserSignupSettings`; siehe
 [Standardrollen](/2_platform/11_access_management/3_default_roles/) (Englisch)). Dies gilt pro Mandant, nicht global,
 und wird in der `UserTenantRoleEntity` durchgesetzt, wenn eine neue Mitgliedschaft erstellt wird.
 
@@ -122,8 +122,8 @@ Nur-Sysadmin-Endpunkte schützt.
 **RoleEntity**
 
 - Jede Rolle gehört zu genau einem Mandanten – `tenant_id` ist erforderlich
-- Der Standardrollensatz (`AIHubUser`, `AIHubAdmin`, `AIHubModelUser`, `AIHubTenantUser`, `AIHubAgentUser` usw.) wird
-  pro Mandant bei der Erstellung initialisiert; was jede Rolle gewährt, steht unter
+- Der Standardrollensatz (`AIHubUser`, `AIHubAdmin`, `AIHubTenantUser`, `AIHubAgentUser` usw.) wird pro Mandant bei der
+  Erstellung initialisiert; was jede Rolle gewährt, steht unter
   [Standardrollen](/2_platform/11_access_management/3_default_roles/) (Englisch)
 - Systemweite Rollen existieren nicht mehr; siehe ADR `2026_04_14_tenant_scoped_roles.md`
 

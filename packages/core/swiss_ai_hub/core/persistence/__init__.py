@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from swiss_ai_hub.core.persistence.access.access_change_hook import AccessChangeHook
+    from swiss_ai_hub.core.persistence.access.default_tenant_agent_grant import DefaultTenantAgentGrant
     from swiss_ai_hub.core.persistence.access.entities.bearer_token import BearerToken
     from swiss_ai_hub.core.persistence.access.entities.role_entity import (
         RoleEntity,
@@ -121,6 +122,7 @@ __all__ = [
     "BucketEntity",
     "ConfigSpecsEntity",
     "CREATED_AT",
+    "DefaultTenantAgentGrant",
     "DiscoveryRoundEntity",
     "DOCUMENT_ID",
     "DOCUMENT_STORE_NAME",
@@ -212,6 +214,7 @@ _LAZY_IMPORTS = {
     "BucketEntity": "swiss_ai_hub.core.persistence.rag.datalake.entities.bucket_entity",
     "ConfigSpecsEntity": "swiss_ai_hub.core.persistence.form.config_specs_entity",
     "CREATED_AT": "swiss_ai_hub.core.persistence.rag.vectors.node_metadata",
+    "DefaultTenantAgentGrant": "swiss_ai_hub.core.persistence.access.default_tenant_agent_grant",
     "DiscoveryRoundEntity": "swiss_ai_hub.core.persistence.discovery.discovery_round_entity",
     "DOCUMENT_ID": "swiss_ai_hub.core.persistence.rag.vectors.node_metadata",
     "DOCUMENT_STORE_NAME": "swiss_ai_hub.core.persistence.rag.vectors.node_metadata",

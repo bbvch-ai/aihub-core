@@ -1,11 +1,14 @@
+import re
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
 from keycloak import KeycloakGetError
+from mongoengine import NotUniqueError
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.auth.keycloak.models.keycloak_group import KeycloakGroup
+from swiss_ai_hub.core.persistence import DefaultTenantAgentGrant
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.create_tenant_metadata_request import CreateTenantMetadataRequest
@@ -333,3 +336,125 @@ async def test_configure_tenant_stores_roles_for_later_members(monkeypatch: pyte
     await TenantAdminService.create_tenant_metadata(_make_request())
 
     assert create_mock.call_args.kwargs["later_member_roles"] == ["AIHubTenantUser"]
+
+
+DEFAULT_AGENT_ID_PATTERN = r"general-assistant-[0-9a-f]{12}"
+
+
+def _request_with_rules(access_rules: list[str]) -> CreateTenantMetadataRequest:
+    return CreateTenantMetadataRequest(
+        tenant_id="my-tenant", name="My Tenant", description="desc", access_rules=access_rules
+    )
+
+
+def _record_default_agent_steps(monkeypatch: pytest.MonkeyPatch) -> tuple[list[str], list[dict], list[tuple]]:
+    """Stubs every side effect, recording the order of the steps, the metadata write and the role grants."""
+    _stub_keycloak_group_exists(monkeypatch)
+    _stub_metadata_lookups(monkeypatch)
+    call_order: list[str] = []
+    create_calls: list[dict] = []
+    role_grants: list[tuple] = []
+
+    async def record_roles(tenant_id: str) -> None:
+        call_order.append("roles")
+
+    async def record_superuser(tenant_id: str) -> None:
+        call_order.append("superuser")
+
+    def record_role_rule(tenant_id: str, agent_id: str) -> bool:
+        call_order.append("role_rule")
+        role_grants.append((tenant_id, agent_id))
+        return True
+
+    def record_create(**kwargs) -> MagicMock:
+        call_order.append("metadata")
+        create_calls.append(kwargs)
+        entity = _fake_entity()
+        entity.access_rules = kwargs["access_rules"]
+        entity.lcdm_tenant_id = None
+        return entity
+
+    monkeypatch.setattr(INIT_ROLES_PATH, record_roles)
+    monkeypatch.setattr(KeycloakAdminService, "assign_superuser_to_tenant", record_superuser)
+    monkeypatch.setattr(DefaultTenantAgentGrant, "ensure_role_rule", record_role_rule)
+    monkeypatch.setattr(TenantMetadataEntity, "create_tenant_metadata", record_create)
+    return call_order, create_calls, role_grants
+
+
+@pytest.mark.asyncio
+async def test_a_ceiling_granting_universal_agent_gets_a_default_assistant(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The id and both rules are written at creation, the role rule before the metadata, which stays last."""
+    call_order, create_calls, role_grants = _record_default_agent_steps(monkeypatch)
+
+    await TenantAdminService.create_tenant_metadata(
+        _request_with_rules(["aihub.admin.agent.RAGAgent", "aihub.admin.agent.UniversalAgent"])
+    )
+
+    agent_id = create_calls[0]["default_agent_id"]
+    assert re.fullmatch(DEFAULT_AGENT_ID_PATTERN, agent_id)
+    assert create_calls[0]["access_rules"] == [
+        "aihub.admin.agent.RAGAgent",
+        "aihub.admin.agent.UniversalAgent",
+        f"aihub.admin.agent.UniversalAgent.{agent_id}",
+    ]
+    assert role_grants == [("my-tenant", agent_id)]
+    assert call_order == ["roles", "superuser", "role_rule", "metadata"]
+
+
+@pytest.mark.parametrize(
+    "access_rules",
+    [[], ["aihub.admin.agent.RAGAgent", "aihub.admin.service.>"]],
+    ids=["emptied-ceiling", "universal-agent-unticked"],
+)
+@pytest.mark.asyncio
+async def test_a_ceiling_without_universal_agent_gets_no_default_assistant(
+    monkeypatch: pytest.MonkeyPatch, access_rules: list[str]
+) -> None:
+    call_order, create_calls, role_grants = _record_default_agent_steps(monkeypatch)
+
+    await TenantAdminService.create_tenant_metadata(_request_with_rules(access_rules))
+
+    assert create_calls[0]["default_agent_id"] is None
+    assert create_calls[0]["access_rules"] == access_rules
+    assert role_grants == []
+    assert call_order == ["roles", "superuser", "metadata"]
+
+
+@pytest.mark.asyncio
+async def test_a_wide_ceiling_gets_a_default_assistant_without_an_instance_rule(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, create_calls, role_grants = _record_default_agent_steps(monkeypatch)
+
+    await TenantAdminService.create_tenant_metadata(_request_with_rules(["aihub.admin.>"]))
+
+    assert re.fullmatch(DEFAULT_AGENT_ID_PATTERN, create_calls[0]["default_agent_id"])
+    assert create_calls[0]["access_rules"] == ["aihub.admin.>"]
+    assert role_grants == [("my-tenant", create_calls[0]["default_agent_id"])]
+
+
+@pytest.mark.asyncio
+async def test_a_concurrent_configure_that_stored_first_is_reported_as_already_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _record_default_agent_steps(monkeypatch)
+    monkeypatch.setattr(TenantMetadataEntity, "create_tenant_metadata", MagicMock(side_effect=NotUniqueError("_id")))
+    monkeypatch.setattr(TenantAdminService, "is_configured", lambda tenant_id: True)
+
+    with pytest.raises(HTTPException) as exc:
+        await TenantAdminService.create_tenant_metadata(_request_with_rules(["aihub.admin.agent.UniversalAgent"]))
+
+    assert exc.value.status_code == 409
+    assert "already configured" in exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_a_taken_name_raced_in_concurrently_still_raises_for_the_controller(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _record_default_agent_steps(monkeypatch)
+    monkeypatch.setattr(TenantMetadataEntity, "create_tenant_metadata", MagicMock(side_effect=NotUniqueError("name")))
+    monkeypatch.setattr(TenantAdminService, "is_configured", lambda tenant_id: False)
+
+    with pytest.raises(NotUniqueError):
+        await TenantAdminService.create_tenant_metadata(_request_with_rules(["aihub.admin.agent.UniversalAgent"]))

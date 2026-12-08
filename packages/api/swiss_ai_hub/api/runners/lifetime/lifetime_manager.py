@@ -350,6 +350,11 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         # Re-sync the OpenWebUI knowledge entries users reference with `#` when collections change
         KnowledgeChangeHook.connect(openwebui_provisioner)
 
+        # Only now: the default assistants and their rules are saved after a discovery round, and saves made before
+        # the hooks above were connected would reach OpenWebUI only on a later sync.
+        if hasattr(app.state, "agent_discovery_service"):
+            app.state.agent_discovery_service.enable_default_tenant_agents()
+
         # Yield control back to FastAPI to start serving requests
         yield
 

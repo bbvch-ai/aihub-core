@@ -46,6 +46,12 @@ class TenantMetadataEntity(Document):
     # stays distinguishable from an explicit list.
     later_member_roles = ListField(StringField(), default=None)
     openwebui_mods_json = StringField()
+    # The tenant's default Universal Agent assistant: its id, chosen when the tenant is created so the access rules can
+    # name it before the profile exists, and when the main API created the profile. An id without a timestamp is a
+    # tenant still waiting for it; a timestamp ends the main API's interest for good, so an admin's edit or deletion of
+    # the profile is final. Both are left out of the document of a tenant that gets no default assistant.
+    default_agent_id = StringField()
+    default_agent_created_at = DateTimeField()
     created_at = DateTimeField(default=lambda: datetime.now(UTC))
     updated_at = DateTimeField(default=lambda: datetime.now(UTC))
 
@@ -104,11 +110,16 @@ class TenantMetadataEntity(Document):
         access_rules: list[str] | None = None,
         lcdm_tenant_id: int | None = None,
         later_member_roles: list[str] | None = None,
+        default_agent_id: str | None = None,
     ) -> Self:
         """Stores metadata for an existing Keycloak tenant group.
 
         The caller is responsible for ensuring the Keycloak group exists first —
         this method only touches the metadata collection.
+
+        With a ``default_agent_id`` the row is inserted, never replaced: the access rules already name that id, so a
+        concurrent second create must fail with ``NotUniqueError`` instead of overwriting the first create's id. Without
+        one it is still an upsert, which the LCDM provisioning push relies on.
         """
         tenant = cls(
             id=tenant_id,
@@ -117,8 +128,9 @@ class TenantMetadataEntity(Document):
             access_rules=access_rules or [],
             lcdm_tenant_id=lcdm_tenant_id,
             later_member_roles=later_member_roles,
+            default_agent_id=default_agent_id,
         )
-        tenant.save()
+        tenant.save(force_insert=default_agent_id is not None)
         return tenant
 
     @classmethod
@@ -130,10 +142,12 @@ class TenantMetadataEntity(Document):
         description: str = "",
         access_rules: list[str] | None = None,
         later_member_roles: list[str] | None = None,
+        default_agent_id: str | None = None,
     ) -> Self:
         """Ensures the startup tenant's metadata row exists. Idempotent.
 
-        Does not create or verify the corresponding Keycloak group.
+        Does not create or verify the corresponding Keycloak group. A row another replica stored first is returned as
+        stored, with its own ``default_agent_id``.
         """
         existing = cls.get_metadata_by_tenant_id(tenant_id)
         if existing:
@@ -146,6 +160,7 @@ class TenantMetadataEntity(Document):
                 description=description,
                 access_rules=access_rules,
                 later_member_roles=later_member_roles,
+                default_agent_id=default_agent_id,
             )
         except NotUniqueError:
             existing = cls.get_metadata_by_tenant_id(tenant_id)
@@ -214,6 +229,35 @@ class TenantMetadataEntity(Document):
             tenant.updated_at = datetime.now(UTC)
             tenant.save()
         return tenant
+
+    @classmethod
+    @trace_fn
+    def get_tenants_awaiting_default_agent(cls) -> list[Self]:
+        """Tenants whose default assistant has an id but no profile yet, with only their id and that id loaded."""
+        return list(
+            cls.objects(default_agent_id__ne=None, default_agent_created_at=None).only("id", "default_agent_id")
+        )
+
+    @classmethod
+    @trace_fn
+    def mark_default_agent_created(cls, tenant_id: str) -> bool:
+        """Ends the wait for the tenant's default assistant. An atomic update, so no ``AccessChangeHook`` fires: nothing
+        about access changed. Returns False when the tenant is gone or was already marked."""
+        return (
+            cls.objects(id=tenant_id, default_agent_created_at=None).update_one(
+                set__default_agent_created_at=datetime.now(UTC)
+            )
+            == 1
+        )
+
+    @classmethod
+    @trace_fn
+    def get_default_agent_pairs(cls) -> set[tuple[str, str]]:
+        """Every stored (tenant id, default assistant id), for telling a default profile whose tenant is gone."""
+        return {
+            (tenant.id, tenant.default_agent_id)
+            for tenant in cls.objects(default_agent_id__ne=None).only("id", "default_agent_id")
+        }
 
     @classmethod
     @trace_fn

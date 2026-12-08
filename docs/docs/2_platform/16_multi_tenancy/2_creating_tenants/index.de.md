@@ -1,6 +1,6 @@
 ---
 title: Einrichten von Mandanten
-source_sha: 190719598d066beccbddafdcc71487c567e888fa6b86ed33f5c3e94f0addc8b1
+source_sha: 0971d7b42bd7036365d39ec52d24d1493a97c58c75008239eaf2da190613dc06
 ---
 
 # Einrichten von Mandanten
@@ -167,16 +167,60 @@ konfigurieren** hängt Metadaten an Ihre Keycloak-Gruppe an:
 Klicken Sie auf **Speichern**. Die Plattform initialisiert die Standardrollen des Mandanten, fügt den initialisierten
 Superuser (`SUPERUSER_EMAIL`) der Keycloak-Gruppe des Mandanten hinzu und schreibt die Metadaten, die festhalten, welche
 Rollen spätere Mitglieder erhalten (`AIHubTenantUser`). Der Mandant wird sofort **Aktiv** und ist für seine Mitglieder
-auswählbar.
+auswählbar. Gewähren seine Zugriffsregeln den Universal Agent, erhält er kurz darauf auch einen Standardassistenten;
+siehe [Der Standardassistent](#der-standardassistent).
 
 ![Der neu erstellte Mandant wird in der Mandantenliste als „Aktiv“ angezeigt](../../../../media/platform/creating_tenants/05_tenant_active.png)
 
-Die Open-WebUI-Einstellungen des Mandanten verwalten Chat-Modifikationen, einschliesslich des lokalisierten Mods
-Chat disclaimer. Die Konfiguration ist unter [Open WebUI-Modifikationen](../../10_chat_ui/16_openwebui_mods/) beschrieben.
+Die Open-WebUI-Einstellungen des Mandanten verwalten Chat-Modifikationen, einschliesslich des lokalisierten Mods Chat
+disclaimer. Die Konfiguration ist unter [Open WebUI-Modifikationen](../../10_chat_ui/16_openwebui_mods/) beschrieben.
 
 > Es gibt kein separates „Umfang“-Feld im Erstellungsformular. Mandantengrenzen werden durch **Zugriffsregeln**
 > ausgedrückt, die Sie zum Zeitpunkt der Erstellung festlegen oder später über die Registerkarte **Übersicht** des
 > Mandanten bearbeiten können.
+
+### Der Standardassistent
+
+Ein hier konfigurierter Mandant und der Startup-Mandant einer neuen Installation erhalten einen fertigen Assistenten
+namens „Allgemeiner Assistent“, ein Profil des Universal Agent, damit ihre Mitglieder sofort chatten können. Er wird nur
+erstellt, wenn:
+
+- **die Zugriffsregeln des Mandanten den Universal Agent gewähren.** Die Standardregeln tun das, weil
+  `AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES` `UniversalAgent` enthält. Leere Zugriffsregeln oder Regeln ohne den
+  Universal Agent lassen den Mandanten ohne Assistenten;
+- **der Universal Agent läuft;** und
+- **LiteLLM jedes Modell auflistet, das der Assistent verwendet:** `text-generation/Kimi-K2.6`,
+  `text-generation/gemma-4-31B-it`, `embedding/bge-m3` und `reranker/bge`. Aufgelistet heisst, dass LiteLLM das Modell
+  kennt, nicht, dass sein Anbieter antwortet. Bis alle vier aufgelistet sind, wartet der Mandant, und der Assistent
+  erscheint, sobald sie es sind. GPU-Deployments und Kubernetes-Deployments ohne Infomaniak listen sie nicht auf, ihre
+  Mandanten erhalten daher keinen.
+
+Der Assistent erscheint dann innerhalb von etwa zwei Minuten, nachdem der Universal Agent läuft. Mandanten, die über die
+Mandantenbereitstellung (`POST /admin/tenants/provision`, die der LCDM-Hub-Sync verwendet) übertragen werden, und
+Mandanten, die vor diesem Release bestanden, erhalten keinen.
+
+Der Assistent antwortet in der Sprache des Benutzers, liest die Dateien, die ein Benutzer anhängt, durchsucht die
+Wissensdatenbanken, die der Benutzer lesen darf, und liest die Webseiten, die eine Nachricht verlinkt. Der Chat bietet
+für ihn die Schalter Web Search und Code Interpreter an, beide ausgeschaltet, bis der Benutzer sie für einen Chat
+einschaltet. Er speichert und ruft keine Erinnerungen ab.
+
+Die Rolle `AIHubTenantUser` des Mandanten erhält eine Regel für ihn, `aihub.user.agent.UniversalAgent.<Assistenten-ID>`,
+und die Zugriffsregeln des Mandanten eine auf der Stufe, auf der sie den Universal Agent gewähren. Rollen mit weiteren
+Assistentenregeln, etwa `AIHubUser`, erreichen ihn ebenfalls.
+
+Nach der Erstellung gehört der Assistent den Administratoren des Mandanten:
+
+- **Änderungen und Löschen sind endgültig.** Die Plattform erstellt ihn nie wieder.
+- **Eine gelöschte Rolle `AIHubTenantUser` bleibt gelöscht.** Löscht ein Admin die Rolle, bevor der Assistent existiert,
+  wird der Assistent keiner Rolle gewährt.
+- **Eine entfernte Regel wird einmal wieder hinzugefügt.** Entfernt ein Admin die Regel des Assistenten aus den
+  Zugriffsregeln, bevor der Assistent existiert, fügt die Plattform sie wieder hinzu, solange die Regeln den Universal
+  Agent noch gewähren. Gewähren sie ihn nicht mehr, erhält der Mandant keinen Assistenten.
+- **Das Löschen des Mandanten löscht seinen Assistenten** einige Minuten später.
+
+Mandanten, deren Zugriffsregeln jeden Assistenten gewähren, etwa `aihub.admin.>` oder `aihub.user.agent.>`, erreichen
+auch die Standardassistenten anderer Mandanten und verlieren einen, wenn dessen Mandant gelöscht wird. Siehe
+[Zugriffskontrolle](../4_access_control/).
 
 ## Mandantenumfang festlegen
 
@@ -253,8 +297,9 @@ Benutzer können zu mehreren Mandanten gehören. Jemand könnte sein:
 Wenn sich jemand zum ersten Mal anmeldet, tritt er automatisch dem Startup-Mandanten (dem, den die Plattform beim ersten
 Start initialisiert hat – siehe `AIHUB_STARTUP_TENANT_*`) mit den Registrierungsrollen bei. Auf Installationen, die ab
 diesem Release eingerichtet werden, gibt der Startup-Mandant späteren Mitgliedern `AIHubTenantUser` (die
-Standard-Assistenten, Wissensdatenbanken, Prozesse und Modelle des Mandanten); auf älteren Installationen gibt er ihnen
-`AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`. Konfigurieren Sie die Rollen mit Umgebungsvariablen:
+Standardmodelle, den Standardassistenten des Mandanten und ihre eigenen Dateien und Erinnerungen); auf älteren
+Installationen gibt er ihnen `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`. Konfigurieren Sie die Rollen mit
+Umgebungsvariablen:
 
 ```bash
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
@@ -317,7 +362,8 @@ drei Zuständen beobachtet werden:
   schreibgeschützt mit einer reinen Metadaten-Löschaktion.
 - **Nicht konfiguriert**: Die Keycloak-Gruppe existiert, aber es wurden keine Metadaten angehängt. Endbenutzer können
   den Mandanten noch nicht erreichen. Systemadministratoren sehen ihn im „Mandanten konfigurieren“-Fluss, wo das
-  Anhängen von Metadaten ihn auf „Aktiv“ setzt.
+  Anhängen von Metadaten ihn auf „Aktiv“ setzt und ihm, wie jedem neuen Mandanten, einen
+  [Standardassistenten](#der-standardassistent) gibt.
 
 Die Mandantenadministrations-App (`sysadmin.<Ihre-Domain>`, Route `/tenants`) zeigt alle drei Zustände an. Die Aktion
 „Mandanten konfigurieren“ hängt Metadaten an eine nicht konfigurierte Gruppe an und ist der primäre Weg, über den eine
@@ -333,7 +379,7 @@ falls Sie sie reaktivieren müssen.
 
 **Mandanten löschen**: Entfernen Sie die Metadaten der Plattform für den Mandanten. Die Keycloak-Gruppe selbst bleibt
 unberührt – die Bereinigung der Gruppe ist ein separater Schritt in der Keycloak-Admin-Konsole. Das Löschen ist auf der
-Metadatenseite dauerhaft.
+Metadatenseite dauerhaft. Der Standardassistent des Mandanten wird einige Minuten später gelöscht.
 
 ::: warning Schutz vor letztem Mandanten
 Die Plattform erfordert, dass mindestens ein Mandant verbleibt. Das Löschen wird blockiert, wenn es das System ohne

@@ -267,3 +267,103 @@ def test_only_pickers_are_collected_from_repeater_entries():
     )
 
     assert [(path, type(element).__name__) for path, element, _ in bound] == [("entries.0.model_name", "ModelSelect")]
+
+
+@pytest.mark.asyncio
+async def test_a_form_without_model_bound_fields_saves_while_the_listing_fails():
+    """A gateway outage blocks only forms that hold a model-bound field."""
+    with patch(
+        "swiss_ai_hub.api.util.model_limit_validator.ModelService.get_model_list",
+        AsyncMock(side_effect=RuntimeError("gateway down")),
+    ):
+        await ModelLimitValidator.reject_values_beyond_model_limits(
+            [], {"name": "plain"}, fake_user(), ApiLocaleHandler(locale="en")
+        )
+
+
+def test_violations_against_a_listing_are_what_the_save_refuses():
+    config = _config(SMALL_MODEL, tokens=9000, accept_images=False)
+    bound = ModelLimitValidator.bound_elements(_elements(), config, "")
+    models = {model.model_name: model.model_info for model in _MODELS}
+
+    violations = ModelLimitValidator.violations_against(bound, config, models, ApiLocaleHandler(locale="en"))
+
+    assert list(violations) == ["number_of_input_tokens"]
+    assert SMALL_MODEL in violations["number_of_input_tokens"]
+
+
+class _AttachedFiles(Form):
+    embedding_model: Annotated[str | ModelSelect, Field(description="Embeds attached files")]
+    reranking_model: Annotated[str | ModelSelect, Field(description="Reranks attached files")]
+
+
+class _Knowledge(Form):
+    reranking_model: Annotated[str | ModelSelect, Field(description="Reranks knowledge hits")]
+
+
+class _AssistantConfig(Form):
+    """The shape of the Universal Agent's model pickers: the answering model, attached files and knowledge."""
+
+    llm: Annotated[LLMConfig, Field(description="The answering model")]
+    attached_files: Annotated[_AttachedFiles, Field(description="Attached files")]
+    knowledge: Annotated[_Knowledge, Field(description="Knowledge")]
+
+
+def _assistant_elements() -> list[FormkitElement]:
+    form = _AssistantConfig(
+        llm=LLMConfig.as_form(),
+        attached_files=_AttachedFiles(
+            embedding_model=ModelSelect(label=LocaleString(en="Embedding"), mode="embedding"),
+            reranking_model=ModelSelect(label=LocaleString(en="Reranker"), mode="rerank"),
+        ),
+        knowledge=_Knowledge(reranking_model=ModelSelect(label=LocaleString(en="Reranker"), mode="rerank")),
+    )
+    stored = [element.model_dump(by_alias=True) for element in form.to_formkit_form()]
+    return TypeAdapter(list[ALL_FORM_OPTIONS]).validate_python(stored)
+
+
+def _assistant_config(llm: str, embedding: str, reranker: str) -> dict[str, Any]:
+    return {
+        "llm": {"model_name": llm},
+        "attached_files": {"embedding_model": embedding, "reranking_model": reranker},
+        "knowledge": {"reranking_model": reranker},
+    }
+
+
+def test_the_answering_models_name_is_a_bound_picker():
+    """The default assistant's model check relies on `llm.model_name` being collected as a picker."""
+    config = _assistant_config(SMALL_MODEL, "embedding/bge-m3", "reranker/bge")
+
+    bound = ModelLimitValidator.bound_elements(_assistant_elements(), config, "")
+
+    assert ("llm.model_name", SMALL_MODEL) in {
+        (path, value) for path, element, value in bound if isinstance(element, ModelSelect)
+    }
+
+
+def test_served_violations_name_every_picked_model_the_gateway_does_not_list():
+    config = _assistant_config("text-generation/gone", "embedding/gone", "reranker/gone")
+    bound = ModelLimitValidator.bound_elements(_assistant_elements(), config, "")
+
+    missing = ModelLimitValidator.served_violations(bound, {SMALL_MODEL, "embedding/bge-m3", "reranker/bge"})
+
+    assert missing == {
+        "llm.model_name": "text-generation/gone",
+        "attached_files.embedding_model": "embedding/gone",
+        "attached_files.reranking_model": "reranker/gone",
+        "knowledge.reranking_model": "reranker/gone",
+    }
+
+
+def test_served_violations_are_empty_when_every_picked_model_is_listed():
+    config = _assistant_config(SMALL_MODEL, "embedding/bge-m3", "reranker/bge")
+    bound = ModelLimitValidator.bound_elements(_assistant_elements(), config, "")
+
+    assert ModelLimitValidator.served_violations(bound, {SMALL_MODEL, "embedding/bge-m3", "reranker/bge"}) == {}
+
+
+def test_an_empty_picker_is_not_a_missing_model():
+    config = _assistant_config(SMALL_MODEL, "", "reranker/bge")
+    bound = ModelLimitValidator.bound_elements(_assistant_elements(), config, "")
+
+    assert ModelLimitValidator.served_violations(bound, {SMALL_MODEL, "reranker/bge"}) == {}

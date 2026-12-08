@@ -42,13 +42,43 @@ class ModelLimitValidator:
             return
 
         models = {model.model_name: model.model_info for model in await ModelService.get_model_list(user)}
-        invalid = [
-            message
+        invalid = ModelLimitValidator.violations_against(bound, config, models, t)
+        if invalid:
+            raise HTTPException(
+                status_code=400, detail=f"Configuration validation failed: {'; '.join(invalid.values())}"
+            )
+
+    @staticmethod
+    def violations_against(
+        bound: list[tuple[str, ModelBoundElement, Any]],
+        config: dict[str, Any],
+        models: dict[str, ModelInfoDTO],
+        t: LocaleHandler,
+    ) -> dict[str, str]:
+        """Every field set beyond what its model allows, by dotted path, checked against the given listing.
+
+        Takes the listing rather than a user so a profile the platform creates on no one's behalf is held to the
+        same limits as one a user saves.
+        """
+        return {
+            field_path: message
             for field_path, element, value in bound
             if (message := ModelLimitValidator._violation(field_path, element, value, config, models, t))
-        ]
-        if invalid:
-            raise HTTPException(status_code=400, detail=f"Configuration validation failed: {'; '.join(invalid)}")
+        }
+
+    @staticmethod
+    def served_violations(bound: list[tuple[str, ModelBoundElement, Any]], served: set[str]) -> dict[str, str]:
+        """Every picked model the gateway does not list, by dotted path.
+
+        The save path forgives an unknown model, because the run caps its prompt anyway and a user may simply not be
+        allowed to see it. A profile the platform creates by itself must not name a model that does not exist at all,
+        or it would be an assistant that cannot answer.
+        """
+        return {
+            field_path: value
+            for field_path, element, value in bound
+            if isinstance(element, ModelSelect) and isinstance(value, str) and value and value not in served
+        }
 
     @staticmethod
     def bound_elements(

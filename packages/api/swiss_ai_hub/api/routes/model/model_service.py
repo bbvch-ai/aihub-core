@@ -24,29 +24,39 @@ class ModelService:
         response = await LiteLLMProxySettings().httpx_aclient.get(
             url="v1/model/info", headers=await LiteLLMService.authorization_header_for_user(user)
         )
-        ModelService._raise_for_gateway_error(response)
-        data = response.json()["data"]
-        models: list[ModelDTO] = []
         access_checker = AccessChecker.from_user(user)
-
-        for model_data in data:
-            model = ModelDTO.model_validate(model_data)
-
+        models: list[ModelDTO] = []
+        for model in ModelService._models_in(response):
             capability, _, name = model.model_name.partition("/")
-
-            if not name:
-                logger.warning(f"Model name '{model.model_name}' does not contain a capability prefix.")
-                continue
-
             if not access_checker.has_access_to_model(capability, name):
                 logger.warning(f"User '{user.id}' does not have access to model '{model.model_name}'.")
                 continue
+            models.append(model)
+        return models
 
-            updated_model_info = model.convert_costs_to_microunits()
+    @staticmethod
+    @trace_fn
+    async def get_catalog() -> list[ModelDTO]:
+        """Every model LiteLLM lists, whoever may use it, read with the master key.
 
-            updated_model = model.model_copy(update={"model_info": updated_model_info})
-            models.append(updated_model)
+        For work the platform does on no user's behalf, such as checking that a default assistant's models are
+        served before creating it. Listed means LiteLLM knows the model, not that its provider answers.
+        """
+        response = await LiteLLMProxySettings().httpx_aclient.get(url="v1/model/info")
+        return ModelService._models_in(response)
 
+    @staticmethod
+    def _models_in(response: httpx.Response) -> list[ModelDTO]:
+        """The listed models with their costs in microunits; a model whose name lacks a capability prefix is left
+        out, since no access rule can name it."""
+        ModelService._raise_for_gateway_error(response)
+        models: list[ModelDTO] = []
+        for model_data in response.json()["data"]:
+            model = ModelDTO.model_validate(model_data)
+            if not model.model_name.partition("/")[2]:
+                logger.warning(f"Model name '{model.model_name}' does not contain a capability prefix.")
+                continue
+            models.append(model.model_copy(update={"model_info": model.convert_costs_to_microunits()}))
         return models
 
     @staticmethod
