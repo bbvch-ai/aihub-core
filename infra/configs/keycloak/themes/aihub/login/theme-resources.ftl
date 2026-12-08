@@ -10,7 +10,9 @@
     <#assign aihubUrl = properties["aihubUrl." + realmName]!properties.aihubUrl!"">
     <#-- An unset AIHUB_FRONTEND_ORIGIN leaves "${env.AIHUB_FRONTEND_ORIGIN}" unresolved, which is no address. -->
     <#if pathPrefix == ((url.resourcesPath)!"") && aihubUrl?starts_with("http")>
-        <link href="${aihubUrl}/api/v1/branding/default/keycloak.css" rel="stylesheet" />
+        <#-- Loaded as "print" and switched on once it arrives, so the page never waits for the hub: Traefik sets no
+             response timeout, and a hub that hangs would otherwise leave every app's sign-in page blank. -->
+        <link href="${aihubUrl}/api/v1/branding/default/keycloak.css" rel="stylesheet" media="print" onload="this.onload=null;this.media='all'" />
     </#if>
 </#macro>
 
