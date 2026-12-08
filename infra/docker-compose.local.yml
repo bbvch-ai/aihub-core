@@ -3010,6 +3010,8 @@ services:
       AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES: ${AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES}
       AIHUB_USER_SIGNUP_REGULAR_USER_ROLES: ${AIHUB_USER_SIGNUP_REGULAR_USER_ROLES}
       AIHUB_INTERNAL_API_BASE_URL: http://api:8000
+      # Same tenant as the api's: the login page shows its branding, and users of several tenants fall back to it.
+      AIHUB_STARTUP_TENANT_ID: ${AIHUB_STARTUP_TENANT_ID}
 
       # Mongo DB — durable storage for tenant metadata, roles, dashboards
       MONGO_CONNECTION_STRING: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@ferretdb:27017/
