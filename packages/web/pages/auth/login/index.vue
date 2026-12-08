@@ -16,7 +16,7 @@
     <template v-else-if="welcomePage">
       <Button
         v-if="offersKeycloakLogin"
-        :label="t('auth.login.adminLogin')"
+        :label="t('auth.login.title')"
         variant="text"
         severity="secondary"
         size="small"
@@ -56,7 +56,8 @@ const { login } = useAuth()
 const { welcomePage, authProviders, isLoading } = useAuthProviders()
 
 // A welcome-page instance lists no tenant provider; the direct Keycloak login
-// (empty alias) is all that is left, and it is how administrators get in.
+// (empty alias) is all that is left, and it is how every Keycloak
+// username/password account gets in, not only administrators.
 const offersKeycloakLogin = computed(() => authProviders.value?.some(idp => idp.alias === '') ?? false)
 
 const companyName = 'bbv Software Services AG'
