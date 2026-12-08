@@ -6,3 +6,6 @@ tenant_branding_admin:
   name: Tenant-Branding
   description: Logo, Favicon, Farben, Schrift und Titel eines Tenants festlegen (nur
     Systemadministratoren)
+openwebui_mods:
+  name: Open-WebUI-Anpassungen
+  description: Open-WebUI-Mod-Pakete verwalten (nur Systemadministratoren)

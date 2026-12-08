@@ -3,6 +3,7 @@ import logging
 import colorlog
 
 from swiss_ai_hub.core.infrastructure.logging.log_settings import LogSettings
+from swiss_ai_hub.core.infrastructure.logging.trace_context_log_filter import TraceContextLogFilter
 
 _logging_configured = False
 
@@ -10,6 +11,8 @@ _logging_configured = False
 def enable_logging(level: int | None = None) -> logging.Logger:
     """
     Configure logging with colored output.
+
+    Lines written inside a span carry `[trace_id=… span_id=…]`, which the log store links to the trace.
 
     The log level will be set from the LOG_LEVEL environment variable if not explicitly provided.
     Idempotent — calling multiple times only adds the handler once.
@@ -26,7 +29,6 @@ def enable_logging(level: int | None = None) -> logging.Logger:
         "urllib3",
         "pymongo",
         "httpx",
-        "neo4j",
         "openai",
         "botocore",
         "mem0",
@@ -46,9 +48,11 @@ def enable_logging(level: int | None = None) -> logging.Logger:
         return root_logger
 
     handler = logging.StreamHandler()
+    handler.addFilter(TraceContextLogFilter())
     handler.setFormatter(
         colorlog.ColoredFormatter(
-            "%(log_color)s[%(asctime)s.%(msecs)03d] [%(name)s.%(funcName)s] %(levelname)s: %(message)s",
+            "%(log_color)s[%(asctime)s.%(msecs)03d] [%(name)s.%(funcName)s]%(trace_context)s "
+            "%(levelname)s: %(message)s",
             log_colors={
                 "DEBUG": "cyan",
                 "INFO": "green",

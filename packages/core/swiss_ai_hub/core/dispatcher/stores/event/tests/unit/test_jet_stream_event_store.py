@@ -18,7 +18,16 @@ from swiss_ai_hub.core.dispatcher.stores.event.jet_stream_event_store import (
     SUBSCRIPTION_CONSUMER_INACTIVE_THRESHOLD_SECONDS,
     JetStreamEventStore,
 )
+from swiss_ai_hub.core.dispatcher.stores.event.tests.unit.fake_redis import FakeRedis
 from swiss_ai_hub.core.topic_managers.abstract_stream_topic_manager import AbstractStreamTopicManager
+
+
+def drained_subscription() -> MagicMock:
+    return MagicMock(
+        fetch=AsyncMock(return_value=[]),
+        consumer_info=AsyncMock(return_value=MagicMock(num_pending=0)),
+        unsubscribe=AsyncMock(),
+    )
 
 
 @pytest.fixture
@@ -29,7 +38,8 @@ def mock_nc() -> MagicMock:
 @pytest.fixture
 def mock_js() -> MagicMock:
     js = MagicMock()
-    js.stream_info = AsyncMock(return_value=MagicMock())  # stream already exists
+    # The stream already exists and holds messages 1-50.
+    js.stream_info = AsyncMock(return_value=MagicMock(state=MagicMock(first_seq=1, last_seq=50, messages=50)))
     js.subscribe = AsyncMock(return_value=MagicMock(unsubscribe=AsyncMock()))
     js.consumer_info = AsyncMock(side_effect=NotFoundError())  # replay consumer doesn't exist yet
     js.add_consumer = AsyncMock()
@@ -47,7 +57,9 @@ def topic_manager() -> MagicMock:
 
 @pytest.fixture
 def event_store(mock_nc: MagicMock, mock_js: MagicMock, topic_manager: MagicMock) -> JetStreamEventStore:
-    return JetStreamEventStore(nc=mock_nc, js=mock_js, topic_manager=topic_manager, topic=MagicMock())
+    return JetStreamEventStore(
+        nc=mock_nc, js=mock_js, topic_manager=topic_manager, topic=MagicMock(), redis=FakeRedis()
+    )
 
 
 class TestReplayConsumerCreation:
@@ -57,7 +69,7 @@ class TestReplayConsumerCreation:
     ) -> None:
         """The server-side reap threshold is the primary defense against SIGKILL, which no
         client-side try/finally can catch -- it must always be set on the replay consumer."""
-        mock_js.pull_subscribe = AsyncMock(return_value=MagicMock(fetch=AsyncMock(return_value=[])))
+        mock_js.pull_subscribe = AsyncMock(return_value=drained_subscription())
 
         await event_store.start()
 
@@ -75,7 +87,7 @@ class TestSubscriptionConsumerCreation:
     ) -> None:
         """The live subscription consumer is durable and uuid-named, so a killed process strands it
         forever. The server-side threshold is what reclaims it when no `stop()` ever runs."""
-        mock_js.pull_subscribe = AsyncMock(return_value=MagicMock(fetch=AsyncMock(return_value=[])))
+        mock_js.pull_subscribe = AsyncMock(return_value=drained_subscription())
 
         await event_store.start()
 
@@ -91,7 +103,7 @@ class TestSubscriptionConsumerCleanup:
     ) -> None:
         """`unsubscribe()` only detaches this client; the durable stays registered on the server.
         Every start used to strand one -- the majority of consumers observed on live streams."""
-        mock_js.pull_subscribe = AsyncMock(return_value=MagicMock(fetch=AsyncMock(return_value=[])))
+        mock_js.pull_subscribe = AsyncMock(return_value=drained_subscription())
         await event_store.start()
         subscription = event_store.subscription
         mock_js.delete_consumer.reset_mock()
@@ -106,7 +118,7 @@ class TestSubscriptionConsumerCleanup:
         self, event_store: JetStreamEventStore, mock_js: MagicMock
     ) -> None:
         """Shutdown must not break if the delete fails; the inactive_threshold still reclaims it."""
-        mock_js.pull_subscribe = AsyncMock(return_value=MagicMock(fetch=AsyncMock(return_value=[])))
+        mock_js.pull_subscribe = AsyncMock(return_value=drained_subscription())
         await event_store.start()
         mock_js.delete_consumer = AsyncMock(side_effect=Exception("delete failed"))
 
@@ -121,7 +133,7 @@ class TestReplayConsumerCleanup:
     async def test_replay_consumer_is_deleted_after_a_successful_replay(
         self, event_store: JetStreamEventStore, mock_js: MagicMock
     ) -> None:
-        mock_js.pull_subscribe = AsyncMock(return_value=MagicMock(fetch=AsyncMock(return_value=[])))
+        mock_js.pull_subscribe = AsyncMock(return_value=drained_subscription())
 
         await event_store.start()
 

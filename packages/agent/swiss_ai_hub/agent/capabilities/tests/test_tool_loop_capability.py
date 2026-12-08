@@ -1036,3 +1036,25 @@ class TestDeclaration:
         events, _ = await _decide(_state(), _calling(_tool_call("c1", "echo", '{"text": "a"}')))
 
         assert events[1].label == "Echo"
+
+
+class TestApprovalSummary:
+    SUMMARY = LocaleString(en="Shout {text}")
+
+    def test_a_tool_s_own_summary_stands_alone_unless_it_asks_for_the_arguments(self):
+        options = ToolOptions(approval_summary=self.SUMMARY)
+
+        assert options.summary_in({"text": "a", "volume": 3}, "en") == "Shout a"
+
+    def test_a_tool_without_a_summary_lists_its_arguments(self):
+        assert ToolOptions().summary_in({"text": "a", "volume": 3}, "en") == "- text: a\n- volume: 3"
+
+    def test_a_summary_asking_for_the_arguments_lists_every_one_under_it(self):
+        options = ToolOptions(approval_summary=self.SUMMARY, list_arguments=True)
+
+        assert options.summary_in({"text": "a", "volume": 3}, "en") == "Shout a\n- text: a\n- volume: 3"
+
+    def test_a_call_without_arguments_keeps_its_summary_alone(self):
+        options = ToolOptions(approval_summary=LocaleString(en="Shout"), list_arguments=True)
+
+        assert options.summary_in({}, "en") == "Shout"

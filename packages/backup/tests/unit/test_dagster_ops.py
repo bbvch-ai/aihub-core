@@ -33,7 +33,6 @@ def _build_restore_assets() -> list[dg.AssetsDefinition]:
     service_keys = {
         "PostgreSQL": AssetKey(["restore", "postgres"]),
         "Milvus": AssetKey(["restore", "milvus"]),
-        "Neo4j": AssetKey(["restore", "neo4j"]),
         "ClickHouse": AssetKey(["restore", "clickhouse"]),
         "Valkey": AssetKey(["restore", "valkey"]),
         "NATS": AssetKey(["restore", "nats"]),

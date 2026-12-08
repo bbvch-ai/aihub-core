@@ -349,9 +349,21 @@ hitl_questions_request_event:
   description: L'agent demande à l'utilisateur de confirmer ou de corriger les parties
     d'une demande, sous forme de formulaire si le client en affiche un, sinon comme
     message de chat.
+hitl_timeout_event:
+  name: Pas de réponse à temps
+  description: Personne n'a répondu à la question à temps, l'agent continue sans réponse.
+aitl_timeout_event:
+  name: L'agent délégué n'a pas répondu
+  description: L'agent auquel une tâche a été déléguée n'a pas répondu à temps.
+bitl_timeout_event:
+  name: Pas de réponse dans le canal
+  description: Personne n'a répondu à la question dans Slack ou Teams à temps.
 search_web_event:
   name: Rechercher sur le web
   description: Recherche sur le web
 web_searched_event:
   name: Web recherché
   description: L'agent a cherché sur le web et lu les meilleurs résultats.
+delegated_progress_event:
+  name: "Agent délégué au travail"
+  description: "Une étape de l'agent sollicité par cet appel d'outil a commencé."

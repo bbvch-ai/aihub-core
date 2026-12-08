@@ -94,6 +94,15 @@ so LiteLLM fails to start loudly instead of silently falling back.
 inside `model_info`, but the result is a *string* and nothing coerces it — which would break `context_window` arithmetic
 and make `ModelInfoDTO` silently drop the field. Only `api_base`/`api_key` are safe to drive from env.
 
+The spend-log settings are the deliberate env-driven `general_settings`: `store_prompts_in_spend_logs` and
+`maximum_spend_logs_retention_period` read `LITELLM_STORE_PROMPTS_IN_SPEND_LOGS` and
+`LITELLM_SPEND_LOG_RETENTION_PERIOD`, which compose builds as `"${LITELLM_SPEND_LOG_RETENTION_DAYS}d"` because LiteLLM
+takes a bare number for invalid. Keep both keys declared in the template: LiteLLM lets the file own every key it
+declares, so its UI and database cannot override them. The cleanup runs on `maximum_spend_logs_cleanup_cron`, never
+`maximum_spend_logs_retention_interval`, which counts from each restart and so never ran. `_validate_spend_log_settings`
+in `generate_compose.py` enforces all of it. ADR
+`docs/arc42/decisions/2026_12_01_litellm_spend_logs_keep_no_prompt_text.md`.
+
 `default_temperature`, `default_top_p` and `max_images` are AI-Hub keys curated by hand per chat model, under the same
 literal-number rule.
 
@@ -127,6 +136,15 @@ A LiteLLM upgrade also re-runs
 in `packages/core`: the Hub finds a user's key through `/v2/key/info`, which is outside LiteLLM's published schema. If
 that stops finding keys, every user's first request after a restart fails. See ADR
 `docs/arc42/decisions/2026_11_17_litellm_user_keys_derived_from_the_master_key.md`.
+
+It also re-checks the spend log on a one-off proxy (`docker compose run --rm --no-deps -p 4099:4000 litellm`, so the
+shared `litellm` container is not recreated): `/config/list?config_type=general_settings` shows both spend-log settings
+resolved from env and not stored in the database, the log shows `Spend log cleanup scheduled with cron: 0 2 * * *` (with
+`LITELLM_LOG=INFO`), a chat call's `LiteLLM_SpendLogs` row has `{}` for `proxy_server_request`, `response` and
+`messages` while its cost and the customer's daily totals rise, and a probe row older than the retention disappears at
+the next cleanup run (use a config copy whose cron is `* * * * *`, and a retention longer than the oldest dev row).
+`maximum_spend_logs_cleanup_cron` is not among LiteLLM's typed settings, so a rename upstream would drop the cleanup
+without an error.
 
 `tenant_attribution.py` (also mounted next to `custom_callbacks.py` and listed under `callbacks`) books every call that
 names no LiteLLM customer to `no-tenant`. The Hub names the acting tenant as the customer on the calls it makes for a
@@ -233,7 +251,7 @@ This file drives everything: template rendering, CI/CD service discovery, and im
 
 ```yaml
 # Infrastructure (flat string — always included):
-nats: nats:2.11.4
+nats: nats:2.14.10
 
 # Custom service (dict — per-stage tags):
 api:
@@ -395,7 +413,7 @@ routes through Traefik.
 | --------------- | --------------------------------- | -------- | --- | ------------------------------------------------------------------------------------- |
 | `proxy`         | External ingress via Traefik      | No       | Yes | traefik, api, web, open-webui, langfuse-web                                           |
 | `backend`       | Application/processing services   | Yes\*    | Yes | litellm, langfuse-\*, mineru-api, vLLM (GPU), otel                                    |
-| `data`          | Databases, caches, message broker | Yes\*    | Yes | postgres, ferretdb, milvus, neo4j, valkey, nats, click                                |
+| `data`          | Databases, caches, message broker | Yes\*    | Yes | postgres, ferretdb, milvus, valkey, nats, click                                       |
 | `storage`       | SeaweedFS cluster                 | Yes\*    | Yes | seaweedfs-\*, etcd                                                                    |
 | `egress`        | Outbound internet only            | No       | No  | browser-proxy, searxng, rclone, structured_pipeline, mail agents, release notes agent |
 | `code-sandbox`  | Code-execution sandbox + callers  | Yes\*    | Yes | open-terminal (+ open-webui as caller; agents as a follow-up)                         |

@@ -88,7 +88,8 @@ packages/core/swiss_ai_hub/core/
 ├── infrastructure/encryption/       # ConfigEncryptionSettings: AIHUB_CONFIG_ENCRYPTION_KEY (Fernet), shared by API + runtimes; also keys scheduled-run thread ids
 ├── secrets/                         # Secret configuration fields: encrypted at rest, masked in responses
 │   ├── secret_encryption_service.py  # SecretEncryptionService: enc:v1: ciphertext, masks carrying an identity handle, submitted ciphertext refused, fail-closed
-│   └── secret_path_transformer.py    # SecretPathTransformer: apply a transform at dotted paths, fans out over repeaters
+│   ├── secret_path_transformer.py    # SecretPathTransformer: apply a transform at dotted paths, fans out over repeaters
+│   └── secret_redactor.py            # SecretRedactor: a run's decrypted secret values out of spans and logs (whole value below 8 chars)
 ├── i18n/                            # Internationalization
 │   ├── locale_string.py              # Multi-language container (de, en, fr, it)
 │   ├── locale_handler.py             # Runtime locale resolution with fallback chains
@@ -104,7 +105,6 @@ packages/core/swiss_ai_hub/core/
 │   ├── redis/                       # RedisSettings (Valkey connection)
 │   ├── milvus/                      # MilvusSettings (vector DB)
 │   ├── s3/                          # S3StorageSettings (SeaweedFS)
-│   ├── neo4j/                       # Neo4jSettings (graph DB)
 │   ├── langfuse/                    # LangfuseSettings + LangfuseProvisioner
 │   ├── litellm/                     # LiteLLMProxySettings + LiteLLMService (user key) + LiteLLMCustomerService (acting tenant as LiteLLM customer, ADR 2026_11_09) + LiteLLMUserReconciler / LiteLLMUserAdminService (users and keys follow Keycloak, ADR 2026_11_12)
 │   ├── opentelemetry/               # SmartTracer + trace_fn decorator
@@ -435,6 +435,16 @@ Abstract orchestrator that drives workflow execution. Handles:
 - State management: all state in JetStream (events) + Redis (steps via `StepStore`). No instance state on the dispatcher
   — enables horizontal scaling and load balancing via JetStream consumer groups.
 
+`JetStreamEventStore` replays only the runs in progress at startup. Their start sequences live in the shared
+`InProgressRunRegistry` (Redis sorted set per stream). They are recorded when a start event is seen and forgotten in
+`delete_all` at teardown, and never recorded once their `StepStore` marker says they completed or crashed. The replay
+covers the stream's last 10,000 messages and drops runs that are over; a recorded run that started earlier is loaded
+alone (`EarlierRunLoader`, through its own subject) when its next event arrives, so a run nobody resumes costs nothing.
+Until a marker key says the registry was filled, the store replays the whole stream once. Replaying the whole stream OOM-killed NATS on agent restarts (ADR
+`2026_12_07_event_store_replays_only_runs_in_progress`). Keep the live subscription created before the replay
+consumer, with `DeliverPolicy.NEW`: the overlap between the two is deduplicated by event id, but a gap would lose
+events.
+
 `StepStore` splits its keyspace deliberately: per-run step data lives under `steps:{execution_context_id}:*` and is
 cleared by `delete_all` at teardown, while the terminal `completed`/`crashed` markers live under
 `step_markers:{execution_context_id}:*` so they survive it. Those markers are what make a redelivered terminal event a
@@ -578,11 +588,11 @@ class RoleEntity(Document):
 ```
 
 **Key entities**: `RoleEntity` (access rules; every role belongs to exactly one tenant), `TenantMetadataEntity` (tenant
-display metadata — name, description, access rules; **NOT** the source of truth for tenant existence, Keycloak's
-`/tenants/<id>` group is — verify via `KeycloakAdminService.tenant_exists()`), `UserTenantRoleEntity` (tenant-scoped
-role assignments), `ThreadEntity` (conversations), `PersistedAgentEventEntity` / `PersistedProcessEventEntity` (event
-storage), `AgentConfigEntity` / `ProcessConfigEntity` (configs), `UserDashboardEntity` (dashboard config),
-`NotificationEntity`, `LocaleStringEntity`.
+display metadata — name, description, access rules, roles for later members; **NOT** the source of truth for tenant
+existence, Keycloak's `/tenants/<id>` group is — verify via `KeycloakAdminService.tenant_exists()`),
+`UserTenantRoleEntity` (tenant-scoped role assignments), `ThreadEntity` (conversations), `PersistedAgentEventEntity` /
+`PersistedProcessEventEntity` (event storage), `AgentConfigEntity` / `ProcessConfigEntity` (configs),
+`UserDashboardEntity` (dashboard config), `NotificationEntity`, `LocaleStringEntity`.
 
 **Open HITL requests are matched by id**: `PersistedAgentEventEntity.open_human_in_the_loop_requests_for_thread` returns
 the thread's requests no response names in `request_event.event_id`, oldest first; the request query reads control
@@ -631,7 +641,6 @@ must be loaded explicitly when constructing settings instances.
 | `RedisSettings`        | Valkey/Redis           | `REDIS_`    |
 | `MilvusSettings`       | Milvus vector DB       | `MILVUS_`   |
 | `S3StorageSettings`    | SeaweedFS/S3           | `S3_`       |
-| `Neo4jSettings`        | Neo4j graph DB         | `NEO4J_`    |
 | `LangfuseSettings`     | Langfuse observability | `LANGFUSE_` |
 | `LiteLLMProxySettings` | LiteLLM gateway        | `LITELLM_`  |
 | `MineruSettings`       | Document parsing       | `MINERU_`   |
@@ -663,7 +672,7 @@ Real-time event emission for streaming LLM output to the UI:
 | `guards/`                | Input/output guards                        | `agent_description_guard`, `context_sufficient_guard`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `processors/`            | Retrieval post-processors                  | `ParentSummaryPostProcessor`, `VectorPrevNextPostProcessor`, `ScoreScalerPostProcessor`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `resources/`             | LLM/embedding model configs, token budgets | `LLMConfig`, `EmbeddingModelConfig`, `RerankingModelConfig`; `ModelTokenBudget` / `ModelTokenizer` (`tokenizers/`): an embedding or reranking model whose LiteLLM entry declares `aihub_tokenizer` and `aihub_input_overhead_tokens` is counted in-process with its vendored tokenizer (`tokenizers/vendored/`, own MIT `LICENSE` + `SOURCE.json`); undeclared models keep tiktoken and the safety factors. `LiteLLMBase.token_budget()` builds it, `token_counter` stays tiktoken (ADR `2026_10_30_count_tokens_with_the_models_own_tokenizer`)                                                                                                                                                                                                                                                                                              |
-| `document/`              | Document loading and parsing               | `DocumentExtractor` (S3 → title + content), `DocumentLoaderSelector`, `MineruLoader` and `MarkItDownLoader` (conversions cached by content hash in the `parse-cache` bucket, `MineruParseCache` / `MarkItDownParseCache`; after the cache, `MineruInlineLatex` rewrites the inline LaTeX MinerU writes for ordinary text (`$1^{\text{er}}$`, `$52^{\mathrm{bis}}$`, `$\mathrm{CO}_{2}$`, `$50\%$`) as plain text and leaves formulas alone, so exact search and classification see "1er", "52bis", "CO2"; the agent's `AttachedFileSectionCache` keeps attached files' sections and embeddings there under `attached-files/`, through the exported `ParseCacheBucket`; xlsx streamed by `XlsxMarkdownConverter`, not MarkItDown), `EmlLoader`, `MarkdownStructuralNodeParser`, `DocumentClassifier` (closed-set type + attributes, see below) |
+| `document/`              | Document loading and parsing               | `DocumentExtractor` (S3 → title + content), `DocumentLoaderSelector`, `MineruLoader` and `MarkItDownLoader` (conversions cached by content hash in the `parse-cache` bucket, `MineruParseCache` / `MarkItDownParseCache`; after the cache, `MineruInlineLatex` rewrites the inline LaTeX MinerU writes for ordinary text (`$1^{\text{er}}$`, `$52^{\mathrm{bis}}$`, `$\mathrm{CO}_{2}$`, `$50\%$`) as plain text and leaves formulas alone, so exact search and classification see "1er", "52bis", "CO2"; the agent's `AttachedFileSectionCache` keeps attached files' sections and embeddings there under `attached-files/`, through the exported `ParseCacheBucket`; xlsx streamed by `XlsxMarkdownConverter`, not MarkItDown, with each sheet's pictures from `XlsxSheetImages` as data-URI images that become figures like Word's), `EmlLoader`, `MarkdownStructuralNodeParser`, `DocumentClassifier` (closed-set type + attributes, see below) |
 | `prompting/`             | Few-shot examples, language detection      | `FewShotExample`, `check_language()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `chat_history/`          | Chat context management                    | `limit_chat_history()`, `extend_chat_history_with_user_memory()`, `extend_chat_history_with_organization_memory()`, `usable_input_budget()` / `estimate_prompt_tokens()` (input-size guard — note `limit_chat_history` cannot bound a single oversized message -- `ChatMemoryBuffer.get` falls through to `chat_history[-1:]` (llama-index-core 0.14.22))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `routing/`               | LLM-based event routing                    | `route_to_event_using_llm()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -741,17 +750,30 @@ are walked with `next_offset` until it is None. Each `KnowledgeContentMatch` car
 - **Selections.** `KnowledgeDocumentSelector.resolve(collections, selection, limit, restricting_glob)` turns a
   `KnowledgeDocumentSelection` (`any_of` `KnowledgeDocumentCriteria`: collection, path glob, path regex, content query,
   ids; AND within one, OR across; a path is relative to its collection, so a collection is named by `collection`, as
-  `database/collection` like `KnowledgeDocumentSummary.collection_name`, and one outside the caller's selects nothing) into the documents it describes, sorted and cut at `limit` with `truncated`. One
-  `KnowledgeSearchBudget` covers the listing (`list_documents(..., budget)`) and every content query, and a content
-  query is one id-only search per collection (`KnowledgeContentSearch.matching_ids`, through the trigram index for a
-  literal as `search` does, no text loaded, no per-line check, so it may count a document the line check would drop),
-  with the restricting glob next to the criterion's own, so a model's selection can only narrow the caller's. The
-  record-extraction capability resolves the selection a model wrote this way rather than trusting a list of ids, with
-  its ceiling as `limit`. A selection has one period, `path_date_range` (`PathDateRange`, either bound open, its bounds
-  dumped as ISO text in every mode because events are persisted as BSON, which has no plain date), applied after the
-  entries to their union, before `limit`; the result then carries `path_dates` (`PathDateCounts`: in range, excluded,
-  undated, the years the excluded paths are dated in, and up to ten of them within 2,000 serialized bytes, each cut at
-  200 characters). Without a period the result is unchanged and `path_dates` is None.
+  `database/collection` like `KnowledgeDocumentSummary.collection_name`, and one outside the caller's selects nothing)
+  into the documents it describes, sorted and cut at `limit` with `truncated`. One `KnowledgeSearchBudget` covers the
+  listing (`list_documents(..., budget)`) and every content query, and a content query is one id-only search per
+  collection (`KnowledgeContentSearch.matching_ids`, through the trigram index for a literal as `search` does, no text
+  loaded, no per-line check, so it may count a document the line check would drop), with the restricting glob next to
+  the criterion's own, so a model's selection can only narrow the caller's. The record-extraction capability resolves
+  the selection a model wrote this way rather than trusting a list of ids, with its ceiling as `limit`. A selection has
+  one period, `path_date_range` (`PathDateRange`, either bound open, its bounds dumped as ISO text in every mode because
+  events are persisted as BSON, which has no plain date), applied after the entries to their union, before `limit`; the
+  result then carries `path_dates` (`PathDateCounts`: in range, excluded, undated, the years the excluded paths are
+  dated in, and up to ten of them within 2,000 serialized bytes, each cut at 200 characters). Without a period the
+  result is unchanged and `path_dates` is None. Its `metadata_filter` (`DocumentMetadataFilter`: `types` and
+  `DocumentAttributeCondition`s, #2348, ADR `2026_11_26_documents_selected_by_ingested_type_and_attributes`) is applied
+  next, by code against what classification stored (`KnowledgeDocumentListing.with_metadata`): an unclassified document
+  or an empty value is unknown and kept, so is a type next to a wanted one (`_RELATED_TYPES`: invoice with credit note,
+  offer and receipt, offer with order, contract with policy and SLA) and an attribute the primary type does not carry;
+  text matches by containment ignoring case and punctuation, `|` separating alternatives, and a value spelled nearly
+  like it (`SIMILAR_TEXT_RATIO`, "Hooi AG" for "Hooli") is unknown rather than excluded; dates and amounts by range (a stored date covers its precision's span; a period with one
+  end is excluded only when that end puts it outside), and the selection's period is matched against `document_date`
+  too, unknown where the type has none. The result's `metadata` (`DocumentMetadataCounts`) counts matched, excluded and
+  unknown documents, with left-out paths bounded like `path_dates`'. A filter that would leave out every document is
+  set aside (`set_aside`): every document is kept and the judge decides. `DocumentTypeCatalog.named_in` tells whether a
+  message names a type (its name, the name's last word or a cue word, at a word start), and
+  `DocumentAttributeCondition.stated_in` whether a text states a condition's value (text or amount bound).
 - **Dates in paths** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`).
   `PathDateParser.parse(path, today)` gives the period a path dates its document in, or None, and never narrows on
   doubt. Per segment (the extension stripped from the last, each `DateTextParser.normalized`): ISO and compact days

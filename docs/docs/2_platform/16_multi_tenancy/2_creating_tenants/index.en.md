@@ -133,6 +133,9 @@ development: `http://localhost:3334`). You do not need to type that URL — reac
 Both land you on the **Tenants** page (`/tenants`), which lists every tenant and its state (Active, Orphaned,
 Unconfigured — see [Tenant states](#tenant-states)).
 
+The top bar switches between **Tenants** and the **Access matrix** (`/access-matrix`), which shows up to seven tenants'
+access to every resource side by side (see [Access matrix](../4_access_control/#access-matrix-sysadmin)).
+
 ### Step 3 — Configure the tenant
 
 On the **Tenants** page, click the dashed **New Tenant** card. (If the card is disabled, there are no unconfigured
@@ -150,15 +153,14 @@ Keycloak groups yet — go back to Step 1.) The **Configure Tenant** dialog atta
 
 ![The Configure Tenant dialog with the unconfigured Keycloak group in the Keycloak Tenant ID dropdown](../../../../media/platform/creating_tenants/04_configure_tenant_dialog.png)
 
-Click **Save**. The platform seeds the tenant's default roles, adds the current sysadmin to the tenant, and writes the
-metadata. The tenant immediately becomes **Active** and is selectable by its members.
+Click **Save**. The platform seeds the tenant's default roles, adds the seeded superuser (`SUPERUSER_EMAIL`) to the
+tenant's Keycloak group, and writes the metadata, which records which roles later members receive (`AIHubTenantUser`).
+The tenant immediately becomes **Active** and is selectable by its members.
 
 ![The newly created tenant shown as Active in the Tenants list](../../../../media/platform/creating_tenants/05_tenant_active.png)
 
-> The **Overview** tab also holds the tenant's **chat disclaimer**: a short notice shown below the chat input in
-> OpenWebUI, in German, English, French and Italian, up to 100 characters per language. Leave it unset and the tenant
-> shows the platform's translated default. The notice follows the user's language, falling back to German and then to
-> the first translation that exists.
+The tenant's Open WebUI settings page manages chat modifications, including the localized Chat disclaimer. See
+[Open WebUI modifications](../../10_chat_ui/16_openwebui_mods/) for configuration.
 
 > There is no separate "Scope" field on the create form. Tenant boundaries are expressed through **Access Rules**, which
 > you can set at creation time or edit later from the tenant's **Overview** tab.
@@ -231,7 +233,10 @@ Users can belong to multiple tenants. Someone might be:
 ## Startup tenant behavior
 
 When someone logs in for the first time, they automatically join the startup tenant (the one the platform seeded on
-first boot — see `AIHUB_STARTUP_TENANT_*`) with standard user roles. Configure the roles with environment variables:
+first boot — see `AIHUB_STARTUP_TENANT_*`) with the signup roles. On installations set up from this release on, the
+startup tenant gives later members `AIHubTenantUser` (the tenant's standard assistants, knowledge databases, processes
+and models); on older installations it gives them `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`. Configure the roles with
+environment variables:
 
 ```bash
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
@@ -239,8 +244,12 @@ AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubUser'
 ```
 
 The first member of each tenant receives the admin roles, ensuring someone can administer it immediately. Later members
-receive the regular roles. See [Default Roles and New-User Role Assignment](../../11_access_management/3_default_roles/)
-for what each role grants and how to change them.
+receive the roles the tenant stored when it was created (`AIHubTenantUser`), or the regular roles in a tenant created
+before this release. The first member is whoever signs in to the tenant first, the superuser included: being added to
+the tenant's group at creation does not count. If the superuser or the wrong person signs in first, a sysadmin assigns
+`AIHubAdmin` to the intended admin on the tenant's **Users** tab. See
+[Default Roles and New-User Role Assignment](../../11_access_management/3_default_roles/) for what each role grants and
+how to change them.
 
 This automatic assignment only happens once per user. After that, explicitly add them to other tenants as needed.
 

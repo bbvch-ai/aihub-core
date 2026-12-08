@@ -43,7 +43,8 @@ class StepConfig(Form):
     Supports duality pattern for form rendering and data validation.
     """
 
-    pass
+    # The IMAP, MCP and Jira groups are step configs holding credentials, and a step may validate one on its own.
+    model_config = ConfigDict(arbitrary_types_allowed=True, hide_input_in_errors=True)
 
 
 class AgentConfig(Form):
@@ -111,7 +112,14 @@ class AgentConfig(Form):
         bool | Checkbox,
         Field(description="Anonymise personal data in every LLM call of this profile's runs."),
     ] = False
-    model_config = ConfigDict(arbitrary_types_allowed=True, populate_by_name=True, use_enum_values=True, extra="allow")
+    # Validation errors would otherwise quote the decrypted credentials the config carries.
+    model_config = ConfigDict(
+        arbitrary_types_allowed=True,
+        populate_by_name=True,
+        use_enum_values=True,
+        extra="allow",
+        hide_input_in_errors=True,
+    )
 
     @model_validator(mode="after")
     def validate_locale_strings_have_content(self) -> Self:

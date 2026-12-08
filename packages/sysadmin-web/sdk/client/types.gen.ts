@@ -83,6 +83,231 @@ export const AccessLevel = {
 export type AccessLevel = (typeof AccessLevel)[keyof typeof AccessLevel];
 
 /**
+ * AccessMatrixCell
+ *
+ * One subject's access to one resource.
+ */
+export type AccessMatrixCell = {
+  /**
+   * Effective level, after the service gates.
+   */
+  level: AccessMatrixLevel;
+  /**
+   * What the rules grant, capped at the row's maximum, before the gates.
+   */
+  rule_level: AccessMatrixLevel;
+  /**
+   * Closed Gates
+   *
+   * Service names whose closed gate lowered `level` below `rule_level`.
+   */
+  closed_gates?: Array<string>;
+};
+
+/**
+ * AccessMatrixLevel
+ *
+ * A cell's access level as a string, because ``AccessLevel`` is an int enum and would reach the generated
+ * TypeScript client as bare numbers.
+ */
+export const AccessMatrixLevel = {
+  NONE: "none",
+  USER: "user",
+  ADMIN: "admin",
+} as const;
+
+/**
+ * AccessMatrixLevel
+ *
+ * A cell's access level as a string, because ``AccessLevel`` is an int enum and would reach the generated
+ * TypeScript client as bare numbers.
+ */
+export type AccessMatrixLevel =
+  (typeof AccessMatrixLevel)[keyof typeof AccessMatrixLevel];
+
+/**
+ * AccessMatrixResourceType
+ *
+ * The kinds of resource an access-matrix row stands for.
+ */
+export const AccessMatrixResourceType = {
+  SERVICE: "service",
+  AGENT: "agent",
+  PROCESS: "process",
+  KNOWLEDGE: "knowledge",
+  MODEL: "model",
+} as const;
+
+/**
+ * AccessMatrixResourceType
+ *
+ * The kinds of resource an access-matrix row stands for.
+ */
+export type AccessMatrixResourceType =
+  (typeof AccessMatrixResourceType)[keyof typeof AccessMatrixResourceType];
+
+/**
+ * AccessMatrixResponse
+ *
+ * The selected active tenants' effective access to every resource of the deployment.
+ */
+export type AccessMatrixResponse = {
+  /**
+   * Tenants
+   *
+   * The evaluated tenants, sorted by name: those requested that are active, or the first `max_tenants` active tenants when none were requested.
+   */
+  tenants: Array<AccessMatrixTenant>;
+  /**
+   * Rows
+   *
+   * Service sections in label order; each row is followed by its whole subtree, siblings sorted by label.
+   */
+  rows: Array<AccessMatrixRow>;
+  /**
+   * Unavailable Types
+   *
+   * Resource types that could not be enumerated, so their rows are missing.
+   */
+  unavailable_types?: Array<AccessMatrixResourceType>;
+  /**
+   * Max Tenants
+   *
+   * The most tenants one request may name in `tenant_ids`.
+   */
+  max_tenants: number;
+};
+
+/**
+ * AccessMatrixRow
+ *
+ * A resource with its evaluated cells. A subclass rather than a wrapper so the generated client type stays
+ * flat.
+ */
+export type AccessMatrixRow = {
+  /**
+   * Key
+   *
+   * Stable row id: `<type>:<name>` for a top-level row, `<type>:<parent>:<name>` for a child (`service:<name>:<template>`, `agent:<class>:<id>`, `knowledge:<db>:<ns>`, `model:<cap>:<name>`).
+   */
+  key: string;
+  /**
+   * The kind of resource; the page groups by section (the top-level service row), not by type.
+   */
+  type: AccessMatrixResourceType;
+  /**
+   * Label
+   *
+   * Localised display name.
+   */
+  label: string;
+  /**
+   * Technical Name
+   *
+   * Service name, class, id, database, namespace, or `capability/model`.
+   */
+  technical_name: string;
+  /**
+   * Icon
+   *
+   * Iconify icon, if the resource has one.
+   */
+  icon?: string | null;
+  /**
+   * Description
+   *
+   * The capability catalogue's description of the row: set for a service's resource-wide capabilities and for a model that does more than answer chats.
+   */
+  description?: string | null;
+  /**
+   * User Capability
+   *
+   * What user access grants on this row, in the capability catalogue's words; null if none.
+   */
+  user_capability?: string | null;
+  /**
+   * Admin Capability
+   *
+   * What admin access grants on this row, in the capability catalogue's words; null if none.
+   */
+  admin_capability?: string | null;
+  /**
+   * Parent Key
+   *
+   * Key of the parent row; null for top-level rows.
+   */
+  parent_key?: string | null;
+  /**
+   * Depth
+   *
+   * 0 for a service section, 1 for its capabilities and resource classes/databases/model capabilities, 2 for instances/namespaces/models.
+   */
+  depth?: number;
+  /**
+   * Rule
+   *
+   * The permission this row checks, in user form, except on a knowledge database, which checks its admin rule because managing is all a rule grants on a whole database. Null for a header row (no rule exists at that level) or for a resource whose identifier cannot be named in a rule.
+   */
+  rule?: string | null;
+  /**
+   * Visibility Rule
+   *
+   * An existence query that lifts no access to user access. Only agent classes have one: a class is shown to a tenant that holds any rule beneath it.
+   */
+  visibility_rule?: string | null;
+  /**
+   * User Gates
+   *
+   * Services through which the resource can be used; any one open grants use. Empty: none.
+   */
+  user_gates?: Array<string>;
+  /**
+   * Admin Gate
+   *
+   * The service whose routes administer the resource; null when there is none.
+   */
+  admin_gate?: string | null;
+  /**
+   * The highest level the row can show, because no route of it acts on admin access.
+   */
+  max_level?: AccessMatrixLevel;
+  /**
+   * Unaddressable
+   *
+   * The identifier (or its parent's) cannot be named in an access rule, so no cell is shown.
+   */
+  unaddressable?: boolean;
+  /**
+   * Cells
+   *
+   * Keyed by subject id (tenant id). Empty for header rows and unaddressable rows.
+   */
+  cells: {
+    [key: string]: AccessMatrixCell;
+  };
+};
+
+/**
+ * AccessMatrixTenant
+ *
+ * A column of the access matrix.
+ */
+export type AccessMatrixTenant = {
+  /**
+   * Id
+   *
+   * Tenant id (slug), the key of each row's cells.
+   */
+  id: string;
+  /**
+   * Name
+   *
+   * Tenant display name.
+   */
+  name: string;
+};
+
+/**
  * AccessPresetDTO
  */
 export type AccessPresetDto = {
@@ -617,73 +842,7 @@ export type HealthResponse = {
   checks?: ApiHealthChecks | AgentHealthChecks | ProcessHealthChecks | null;
 };
 
-/**
- * LocaleString
- *
- * A multi-language string container supporting German, English, French, and Italian.
- *
- * LocaleString serves as a data container for translated strings. For form rendering,
- * use the `LocaleInput` FormKit element with the duality pattern.
- *
- * ## Basic Usage (Data Mode)
- *
- * ```python
- * greeting = LocaleString(
- * de="Hallo",
- * en="Hello",
- * fr="Bonjour",
- * it="Ciao",
- * )
- * print(greeting.in_locale("en"))  # "Hello"
- * ```
- *
- * ## Form Duality Pattern
- *
- * For form fields that accept LocaleString values, use the union type pattern:
- *
- * ```python
- * class MyConfig(Form):
- * name: Annotated[LocaleString | LocaleInput, Field(description="Name")]
- *
- * # Form mode - for rendering:
- * config = MyConfig(name=LocaleInput(label=LocaleString(en="Name", de="Name")))
- *
- * # Data mode - from submission:
- * config = MyConfig(name=LocaleString(en="Hello", de="Hallo", fr="Bonjour", it="Ciao"))
- * ```
- *
- * For convenience, use `LocaleString.as_form()` to create a pre-configured `LocaleInput`:
- *
- * ```python
- * config = MyConfig(name=LocaleString.as_form(label=LocaleString(en="Name", de="Name")))
- * ```
- */
-export type LocaleString = {
-  /**
-   * De
-   *
-   * German
-   */
-  de?: string | null;
-  /**
-   * En
-   *
-   * English
-   */
-  en?: string | null;
-  /**
-   * Fr
-   *
-   * French
-   */
-  fr?: string | null;
-  /**
-   * It
-   *
-   * Italian
-   */
-  it?: string | null;
-};
+export type JsonValue = unknown;
 
 /**
  * LoginOptionsResponse
@@ -723,6 +882,278 @@ export type MyTenantsResponse = {
    * Whether the user has system administrator privileges
    */
   is_sys_admin?: boolean;
+};
+
+/**
+ * OpenWebuiModCatalogEntry
+ */
+export type OpenWebuiModCatalogEntry = {
+  /**
+   * Source Revision
+   */
+  source_revision: string;
+  manifest: OpenWebuiModManifest;
+  /**
+   * Builtin
+   */
+  builtin: boolean;
+  /**
+   * Installed At
+   */
+  installed_at: Date;
+  /**
+   * Warnings
+   */
+  warnings: Array<string>;
+  /**
+   * Settings Form
+   */
+  readonly settings_form: Array<{
+    [key: string]: JsonValue;
+  }>;
+  /**
+   * Scopes
+   */
+  readonly scopes: Array<"tenant" | "global">;
+};
+
+/**
+ * OpenWebuiModCommitResult
+ */
+export type OpenWebuiModCommitResult = {
+  /**
+   * Status
+   */
+  status?: "committed";
+  /**
+   * Version
+   */
+  version: number;
+  /**
+   * Startup Epoch
+   */
+  startup_epoch: number;
+};
+
+/**
+ * OpenWebuiModCompatibility
+ */
+export type OpenWebuiModCompatibility = {
+  /**
+   * Openwebui
+   */
+  openwebui: string;
+  /**
+   * Source Commit
+   */
+  source_commit: string;
+  /**
+   * Svelte
+   */
+  svelte: string;
+  /**
+   * Host Protocol
+   */
+  host_protocol: number;
+  /**
+   * Python
+   */
+  python: string;
+};
+
+/**
+ * OpenWebuiModConfiguration
+ */
+export type OpenWebuiModConfiguration = {
+  /**
+   * Version
+   */
+  version?: number;
+  /**
+   * Mods
+   */
+  mods?: Array<OpenWebuiModSelection>;
+};
+
+/**
+ * OpenWebuiModGlobalState
+ */
+export type OpenWebuiModGlobalState = {
+  configuration: OpenWebuiModConfiguration;
+  /**
+   * Committed Version
+   */
+  committed_version: number;
+  /**
+   * Startup Epoch
+   */
+  startup_epoch: number;
+  /**
+   * Restart Required
+   */
+  restart_required: boolean;
+  /**
+   * Workers
+   */
+  workers: Array<OpenWebuiModWorkerState>;
+};
+
+/**
+ * OpenWebuiModHost
+ */
+export type OpenWebuiModHost = {
+  compatibility: OpenWebuiModCompatibility;
+  /**
+   * Components
+   */
+  components: Array<string>;
+  /**
+   * Callables
+   */
+  callables?: {
+    [key: string]: {
+      [key: string]: JsonValue;
+    };
+  };
+};
+
+/**
+ * OpenWebuiModManifest
+ *
+ * Source entry points shared by package validation, publication and the two runtimes.
+ */
+export type OpenWebuiModManifest = {
+  /**
+   * Format
+   */
+  format: 1;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Version
+   */
+  version: string;
+  /**
+   * Description
+   */
+  description?: string;
+  /**
+   * Bootstrap
+   */
+  bootstrap?: string | null;
+  /**
+   * Frontend
+   */
+  frontend?: string | null;
+  /**
+   * Backend
+   */
+  backend?: string | null;
+  /**
+   * Backend Overrides
+   */
+  backend_overrides?: {
+    [key: string]: string;
+  };
+  /**
+   * Backend Restart Required
+   */
+  backend_restart_required?: boolean;
+  /**
+   * Replacements
+   */
+  replacements?: {
+    [key: string]: string;
+  };
+  /**
+   * Default Settings
+   */
+  default_settings?: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Settings Fields
+   */
+  settings_fields?: {
+    [key: string]: {
+      [key: string]: JsonValue;
+    };
+  };
+};
+
+/**
+ * OpenWebuiModSelection
+ */
+export type OpenWebuiModSelection = {
+  /**
+   * Mod Id
+   */
+  mod_id: string;
+  /**
+   * Enabled
+   */
+  enabled?: boolean;
+  /**
+   * Settings
+   */
+  settings?: {
+    [key: string]: JsonValue;
+  };
+};
+
+/**
+ * OpenWebuiModUploadPreview
+ */
+export type OpenWebuiModUploadPreview = {
+  manifest: OpenWebuiModManifest;
+  /**
+   * Installed Version
+   */
+  installed_version: string | null;
+};
+
+/**
+ * OpenWebuiModWorkerState
+ */
+export type OpenWebuiModWorkerState = {
+  /**
+   * Instance Id
+   */
+  instance_id: string;
+  /**
+   * Pid
+   */
+  pid: number;
+  /**
+   * Version
+   */
+  version: number;
+  /**
+   * Startup Epoch
+   */
+  startup_epoch: number;
+  /**
+   * Ready
+   */
+  ready: boolean;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Worker Id
+   */
+  worker_id: string;
+  /**
+   * Updated At
+   */
+  updated_at: number;
 };
 
 /**
@@ -890,10 +1321,6 @@ export type TenantResponse = {
    */
   access_rules: Array<string>;
   /**
-   * Chat disclaimer in each supported language.
-   */
-  chat_disclaimer: LocaleString;
-  /**
    * Lcdm Tenant Id
    *
    * Originating LCDM Hub tenant id (numeric), if this tenant was pushed in from the LCDM Hub.
@@ -1032,10 +1459,6 @@ export type UpdateTenantMetadataRequest = {
    * Access rules granted to this tenant.
    */
   access_rules?: Array<string> | null;
-  /**
-   * Plain text below the chat input, up to 100 characters per language. At least one translation is required.
-   */
-  chat_disclaimer?: LocaleString | null;
 };
 
 /**
@@ -1240,6 +1663,29 @@ export type ValidationError = {
   };
 };
 
+/**
+ * OpenWebuiModCatalogEntry
+ */
+export type OpenWebuiModCatalogEntryWritable = {
+  /**
+   * Source Revision
+   */
+  source_revision: string;
+  manifest: OpenWebuiModManifest;
+  /**
+   * Builtin
+   */
+  builtin: boolean;
+  /**
+   * Installed At
+   */
+  installed_at: Date;
+  /**
+   * Warnings
+   */
+  warnings: Array<string>;
+};
+
 export type GetHealthData = {
   body?: never;
   path?: never;
@@ -1255,6 +1701,318 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type GetOpenwebuiModHostData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/host";
+};
+
+export type GetOpenwebuiModHostResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModHost;
+};
+
+export type GetOpenwebuiModHostResponse =
+  GetOpenwebuiModHostResponses[keyof GetOpenwebuiModHostResponses];
+
+export type GetOpenwebuiGlobalModsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/global";
+};
+
+export type GetOpenwebuiGlobalModsResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModGlobalState;
+};
+
+export type GetOpenwebuiGlobalModsResponse =
+  GetOpenwebuiGlobalModsResponses[keyof GetOpenwebuiGlobalModsResponses];
+
+export type ReplaceOpenwebuiGlobalModsData = {
+  body: OpenWebuiModConfiguration;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/global";
+};
+
+export type ReplaceOpenwebuiGlobalModsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ReplaceOpenwebuiGlobalModsError =
+  ReplaceOpenwebuiGlobalModsErrors[keyof ReplaceOpenwebuiGlobalModsErrors];
+
+export type ReplaceOpenwebuiGlobalModsResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModGlobalState;
+};
+
+export type ReplaceOpenwebuiGlobalModsResponse =
+  ReplaceOpenwebuiGlobalModsResponses[keyof ReplaceOpenwebuiGlobalModsResponses];
+
+export type ReconcileOpenwebuiGlobalModsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/global/reconcile";
+};
+
+export type ReconcileOpenwebuiGlobalModsResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModGlobalState;
+};
+
+export type ReconcileOpenwebuiGlobalModsResponse =
+  ReconcileOpenwebuiGlobalModsResponses[keyof ReconcileOpenwebuiGlobalModsResponses];
+
+export type RestartOpenwebuiForModsData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * Version
+     */
+    version: number;
+  };
+  url: "/admin/openwebui-mods/global/restart";
+};
+
+export type RestartOpenwebuiForModsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type RestartOpenwebuiForModsError =
+  RestartOpenwebuiForModsErrors[keyof RestartOpenwebuiForModsErrors];
+
+export type RestartOpenwebuiForModsResponses = {
+  /**
+   * Successful Response
+   */
+  202: OpenWebuiModCommitResult;
+};
+
+export type RestartOpenwebuiForModsResponse =
+  RestartOpenwebuiForModsResponses[keyof RestartOpenwebuiForModsResponses];
+
+export type ListOpenwebuiModCatalogData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Offset
+     */
+    offset?: number;
+    /**
+     * Limit
+     */
+    limit?: number;
+  };
+  url: "/admin/openwebui-mods/catalog";
+};
+
+export type ListOpenwebuiModCatalogErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ListOpenwebuiModCatalogError =
+  ListOpenwebuiModCatalogErrors[keyof ListOpenwebuiModCatalogErrors];
+
+export type ListOpenwebuiModCatalogResponses = {
+  /**
+   * Response List Openwebui Mod Catalog
+   *
+   * Successful Response
+   */
+  200: Array<OpenWebuiModCatalogEntry>;
+};
+
+export type ListOpenwebuiModCatalogResponse =
+  ListOpenwebuiModCatalogResponses[keyof ListOpenwebuiModCatalogResponses];
+
+export type GetOpenwebuiModBuiltinsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/builtins";
+};
+
+export type GetOpenwebuiModBuiltinsResponses = {
+  /**
+   * Response Get Openwebui Mod Builtins
+   *
+   * Successful Response
+   */
+  200: Array<string>;
+};
+
+export type GetOpenwebuiModBuiltinsResponse =
+  GetOpenwebuiModBuiltinsResponses[keyof GetOpenwebuiModBuiltinsResponses];
+
+export type InstallOpenwebuiBuiltinModData = {
+  body?: never;
+  path: {
+    /**
+     * Mod Id
+     */
+    mod_id: string;
+  };
+  query?: never;
+  url: "/admin/openwebui-mods/builtins/{mod_id}/install";
+};
+
+export type InstallOpenwebuiBuiltinModErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type InstallOpenwebuiBuiltinModError =
+  InstallOpenwebuiBuiltinModErrors[keyof InstallOpenwebuiBuiltinModErrors];
+
+export type InstallOpenwebuiBuiltinModResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModCatalogEntry;
+};
+
+export type InstallOpenwebuiBuiltinModResponse =
+  InstallOpenwebuiBuiltinModResponses[keyof InstallOpenwebuiBuiltinModResponses];
+
+export type GetOpenwebuiModConfigurationData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/openwebui-mods/tenants/{tenant_id}";
+};
+
+export type GetOpenwebuiModConfigurationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetOpenwebuiModConfigurationError =
+  GetOpenwebuiModConfigurationErrors[keyof GetOpenwebuiModConfigurationErrors];
+
+export type GetOpenwebuiModConfigurationResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModConfiguration;
+};
+
+export type GetOpenwebuiModConfigurationResponse =
+  GetOpenwebuiModConfigurationResponses[keyof GetOpenwebuiModConfigurationResponses];
+
+export type ReplaceOpenwebuiModConfigurationData = {
+  body: OpenWebuiModConfiguration;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/openwebui-mods/tenants/{tenant_id}";
+};
+
+export type ReplaceOpenwebuiModConfigurationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ReplaceOpenwebuiModConfigurationError =
+  ReplaceOpenwebuiModConfigurationErrors[keyof ReplaceOpenwebuiModConfigurationErrors];
+
+export type ReplaceOpenwebuiModConfigurationResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModConfiguration;
+};
+
+export type ReplaceOpenwebuiModConfigurationResponse =
+  ReplaceOpenwebuiModConfigurationResponses[keyof ReplaceOpenwebuiModConfigurationResponses];
+
+export type InspectOpenwebuiModData = {
+  body: Blob | File;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/inspect";
+};
+
+export type InspectOpenwebuiModResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModUploadPreview;
+};
+
+export type InspectOpenwebuiModResponse =
+  InspectOpenwebuiModResponses[keyof InspectOpenwebuiModResponses];
+
+export type InstallOpenwebuiModData = {
+  body: Blob | File;
+  path?: never;
+  query?: {
+    /**
+     * Replace
+     */
+    replace?: boolean;
+  };
+  url: "/admin/openwebui-mods/install";
+};
+
+export type InstallOpenwebuiModErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type InstallOpenwebuiModError =
+  InstallOpenwebuiModErrors[keyof InstallOpenwebuiModErrors];
+
+export type InstallOpenwebuiModResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModCatalogEntry;
+};
+
+export type InstallOpenwebuiModResponse =
+  InstallOpenwebuiModResponses[keyof InstallOpenwebuiModResponses];
 
 export type ListTenantsData = {
   body?: never;
@@ -1339,6 +2097,40 @@ export type GetDefaultAccessRulesResponses = {
 
 export type GetDefaultAccessRulesResponse =
   GetDefaultAccessRulesResponses[keyof GetDefaultAccessRulesResponses];
+
+export type GetTenantAccessMatrixData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Tenant Ids
+     *
+     * Tenants to evaluate, at most the response's `max_tenants`; ids of no active tenant are ignored. Omitted: the first active tenants by name.
+     */
+    tenant_ids?: Array<string> | null;
+  };
+  url: "/admin/tenants/access-matrix";
+};
+
+export type GetTenantAccessMatrixErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetTenantAccessMatrixError =
+  GetTenantAccessMatrixErrors[keyof GetTenantAccessMatrixErrors];
+
+export type GetTenantAccessMatrixResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessMatrixResponse;
+};
+
+export type GetTenantAccessMatrixResponse =
+  GetTenantAccessMatrixResponses[keyof GetTenantAccessMatrixResponses];
 
 export type DeleteTenantMetadataData = {
   body?: never;

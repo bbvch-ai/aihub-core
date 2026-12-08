@@ -6,3 +6,7 @@ tenant_branding_admin:
   name: Image de marque du tenant
   description: Définir le logo, le favicon, les couleurs, la police et le titre d'un
     tenant (administrateurs système uniquement)
+openwebui_mods:
+  name: Modifications d’Open WebUI
+  description: Gérer les paquets de modifications d’Open WebUI (administrateurs système
+    uniquement)

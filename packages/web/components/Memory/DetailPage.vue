@@ -29,13 +29,14 @@ const { useMemories, useUpdateMemory, useDeleteMemory } = createMemoryComposable
   type: props.memoryType,
 })
 
-const { paginatedMemories } = useMemories()
+const { memoriesData } = useMemories()
 const { updateMemory } = useUpdateMemory()
 const { deleteMemory } = useDeleteMemory()
 
+// Search the whole list, not one page: this instance's page counter is separate from the list's and stays on page 1.
 const selectedMemory = computed(() => {
   const memoryId = route.params.memory_id as string
-  return paginatedMemories.value.find(m => m.id === memoryId)
+  return memoriesData.value?.memories.find(m => m.id === memoryId)
 })
 
 // Use shared CRUD composable

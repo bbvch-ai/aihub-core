@@ -1,6 +1,6 @@
 ---
 title: Einrichten von Mandanten
-source_sha: 207f6ca847ea8e9f50200219865b470dfafbac25c767f3f831d400ef10706269
+source_sha: 190719598d066beccbddafdcc71487c567e888fa6b86ed33f5c3e94f0addc8b1
 ---
 
 # Einrichten von Mandanten
@@ -142,6 +142,10 @@ nicht eingeben – erreichen Sie sie über die Hauptanwendung auf eine von zwei 
 Beide Wege führen Sie zur Seite **Mandanten** (`/tenants`), die jeden Mandanten und seinen Status auflistet (Aktiv,
 Verwaist, Nicht konfiguriert — siehe [Mandantenstatus](#mandantenstatus)).
 
+Die obere Leiste wechselt zwischen **Tenants** und der **Zugriffsmatrix** (`/access-matrix`), die den Zugriff von bis zu
+sieben Mandanten auf jede Ressource nebeneinander zeigt (siehe
+[Zugriffsmatrix](../4_access_control/#zugriffsmatrix-sysadmin)).
+
 ### Schritt 3 – Mandanten konfigurieren
 
 Klicken Sie auf der Seite **Mandanten** auf die gestrichelte Karte **Neuer Mandant**. (Wenn die Karte deaktiviert ist,
@@ -160,11 +164,15 @@ konfigurieren** hängt Metadaten an Ihre Keycloak-Gruppe an:
 
 ![Der Dialog „Mandanten konfigurieren“ mit der nicht konfigurierten Keycloak-Gruppe im Dropdown „Keycloak Mandanten-ID“](../../../../media/platform/creating_tenants/04_configure_tenant_dialog.png)
 
-Klicken Sie auf **Speichern**. Die Plattform initialisiert die Standardrollen des Mandanten, fügt den aktuellen
-Systemadministrator dem Mandanten hinzu und schreibt die Metadaten. Der Mandant wird sofort **Aktiv** und ist für seine
-Mitglieder auswählbar.
+Klicken Sie auf **Speichern**. Die Plattform initialisiert die Standardrollen des Mandanten, fügt den initialisierten
+Superuser (`SUPERUSER_EMAIL`) der Keycloak-Gruppe des Mandanten hinzu und schreibt die Metadaten, die festhalten, welche
+Rollen spätere Mitglieder erhalten (`AIHubTenantUser`). Der Mandant wird sofort **Aktiv** und ist für seine Mitglieder
+auswählbar.
 
 ![Der neu erstellte Mandant wird in der Mandantenliste als „Aktiv“ angezeigt](../../../../media/platform/creating_tenants/05_tenant_active.png)
+
+Die Open-WebUI-Einstellungen des Mandanten verwalten Chat-Modifikationen, einschliesslich des lokalisierten Mods
+Chat disclaimer. Die Konfiguration ist unter [Open WebUI-Modifikationen](../../10_chat_ui/16_openwebui_mods/) beschrieben.
 
 > Es gibt kein separates „Umfang“-Feld im Erstellungsformular. Mandantengrenzen werden durch **Zugriffsregeln**
 > ausgedrückt, die Sie zum Zeitpunkt der Erstellung festlegen oder später über die Registerkarte **Übersicht** des
@@ -243,17 +251,23 @@ Benutzer können zu mehreren Mandanten gehören. Jemand könnte sein:
 ## Startverhalten des Mandanten
 
 Wenn sich jemand zum ersten Mal anmeldet, tritt er automatisch dem Startup-Mandanten (dem, den die Plattform beim ersten
-Start initialisiert hat – siehe `AIHUB_STARTUP_TENANT_*`) mit Standard-Benutzerrollen bei. Konfigurieren Sie dieses
-Verhalten mit Umgebungsvariablen:
+Start initialisiert hat – siehe `AIHUB_STARTUP_TENANT_*`) mit den Registrierungsrollen bei. Auf Installationen, die ab
+diesem Release eingerichtet werden, gibt der Startup-Mandant späteren Mitgliedern `AIHubTenantUser` (die
+Standard-Assistenten, Wissensdatenbanken, Prozesse und Modelle des Mandanten); auf älteren Installationen gibt er ihnen
+`AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`. Konfigurieren Sie die Rollen mit Umgebungsvariablen:
 
 ```bash
-AIHUB_USER_SIGNUP_DEFAULT_TENANT="default"
-AIHUB_USER_SIGNUP_DEFAULT_ROLES="AIHubUser"
-FIRST_AIHUB_USER_SIGNUP_DEFAULT_ROLES="AIHubAdmin"
+AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
+AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubUser'
 ```
 
-Die erste Person, die sich anmeldet, erhält Admin-Rollen, wodurch sichergestellt wird, dass jemand die Plattform sofort
-administrieren kann. Nachfolgende Benutzer erhalten Standardrollen.
+Das erste Mitglied jedes Mandanten erhält die Admin-Rollen, damit jemand den Mandanten sofort administrieren kann.
+Spätere Mitglieder erhalten die Rollen, die der Mandant bei seiner Erstellung gespeichert hat (`AIHubTenantUser`), in
+einem Mandanten, der vor diesem Release erstellt wurde, dagegen die regulären Rollen. Das erste Mitglied ist, wer sich
+zuerst beim Mandanten anmeldet, auch der Superuser: Dass er beim Erstellen der Gruppe des Mandanten hinzugefügt wird,
+zählt nicht. Meldet sich der Superuser oder die falsche Person zuerst an, weist ein Systemadministrator der vorgesehenen
+Person auf der Registerkarte **Benutzer** des Mandanten die Rolle `AIHubAdmin` zu. Siehe
+[Standardrollen und Rollenzuweisung für neue Benutzer](/2_platform/11_access_management/3_default_roles/) (Englisch).
 
 Diese automatische Zuweisung erfolgt nur einmal pro Benutzer. Danach fügen Sie sie bei Bedarf explizit zu anderen
 Mandanten hinzu.

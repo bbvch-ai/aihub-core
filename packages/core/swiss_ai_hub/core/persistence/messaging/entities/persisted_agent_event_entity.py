@@ -351,11 +351,16 @@ class PersistedAgentEventEntity(Document):
     @classmethod
     @trace_fn
     def open_human_in_the_loop_requests_for_thread(cls, thread_id: str) -> list["PersistedAgentEventEntity"]:
-        """The thread's requests no response answers yet, oldest first. Matched by the request each response names,
-        never by counting: one unmatched count once sent a new message as the answer to an answered request."""
+        """The thread's requests neither a response nor a timeout settled yet, oldest first. Matched by the request
+        each response or timeout names, never by counting: one unmatched count once sent a new message as the answer
+        to an answered request. A timed-out request counts as settled, or the next chat message would be sent as its
+        answer and dropped by the run, whose timeout already won."""
         answered = {
             (response.event_data.get("request_event") or {}).get("event_id")
             for response in cls.human_in_the_loop_response_events_for_thread(thread_id)
+        } | {
+            timeout.event_data.get("request_event_id")
+            for timeout in cls.human_in_the_loop_timeout_events_for_thread(thread_id)
         }
         return [
             request
@@ -378,13 +383,45 @@ class PersistedAgentEventEntity(Document):
 
     @classmethod
     @trace_fn
+    def human_in_the_loop_timeout_events_for_thread(cls, thread_id: str) -> list["PersistedAgentEventEntity"]:
+        """
+        Of either event type: a fired timeout is a scheduled message, which reaches JetStream consumers only, so the
+        persister, a NATS Core subscriber, saves just the display copy the dispatcher publishes.
+        """
+        return list(cls.objects().filter(thread_id=thread_id, event_parents__contains="HumanInTheLoopTimeoutEvent"))
+
+    @classmethod
+    @trace_fn
     def all_events_for_thread(cls, thread_id: str) -> list["PersistedAgentEventEntity"]:
         """
         Retrieves all events (both display and control) for a thread.
         """
         return list(cls.objects().filter(thread_id=thread_id).order_by("event_data__created_at"))
 
-    # Inside ThreadService or potentially PersistedAgentEventEntity as a class method
+    @staticmethod
+    def _request_ids_expression(request_parent: str) -> dict:
+        """Ids of the run's in-the-loop requests, for the `$group` stage that follows the de-duplication by event id."""
+        return {"$addToSet": {"$cond": [{"$in": [request_parent, "$event_parents"]}, "$_id.event_id", "$$REMOVE"]}}
+
+    @staticmethod
+    def _settled_request_ids_expression(settling_parents: list[str]) -> dict:
+        """Ids of the requests the run's responses, failures and timeouts name. AITL answers and every timeout name
+        theirs as `request_event_id`; HITL and BITL responses embed the whole request as `request_event`."""
+        return {
+            "$addToSet": {
+                "$cond": [
+                    {"$or": [{"$in": [parent, "$event_parents"]} for parent in settling_parents]},
+                    {"$ifNull": ["$event_data.request_event_id", "$event_data.request_event.event_id"]},
+                    "$$REMOVE",
+                ]
+            }
+        }
+
+    @staticmethod
+    def _has_open_requests_expression(request_ids_field: str, settled_ids_field: str) -> dict:
+        """Matched by id, never by counting: a late answer to a timed-out request would settle it twice and hide
+        another request that is still open."""
+        return {"$gt": [{"$size": {"$setDifference": [f"${request_ids_field}", f"${settled_ids_field}"]}}, 0]}
 
     @classmethod
     @trace_fn
@@ -456,9 +493,42 @@ class PersistedAgentEventEntity(Document):
                     "aitl_request_events": {
                         "$sum": {"$cond": [{"$in": ["AgentInTheLoopRequestEvent", "$event_parents"]}, 1, 0]}
                     },
+                    # A failed delegation is answered too: counted here, it no longer reads as open forever.
                     "aitl_response_events": {
-                        "$sum": {"$cond": [{"$in": ["AgentInTheLoopResponseEvent", "$event_parents"]}, 1, 0]}
+                        "$sum": {
+                            "$cond": [
+                                {
+                                    "$or": [
+                                        {"$in": ["AgentInTheLoopResponseEvent", "$event_parents"]},
+                                        {"$in": ["AgentInTheLoopExceptionEvent", "$event_parents"]},
+                                    ]
+                                },
+                                1,
+                                0,
+                            ]
+                        }
                     },
+                    "hitl_timeout_events": {
+                        "$sum": {"$cond": [{"$in": ["HumanInTheLoopTimeoutEvent", "$event_parents"]}, 1, 0]}
+                    },
+                    "bitl_timeout_events": {
+                        "$sum": {"$cond": [{"$in": ["BotInTheLoopTimeoutEvent", "$event_parents"]}, 1, 0]}
+                    },
+                    "aitl_timeout_events": {
+                        "$sum": {"$cond": [{"$in": ["AgentInTheLoopTimeoutEvent", "$event_parents"]}, 1, 0]}
+                    },
+                    "hitl_request_ids": cls._request_ids_expression("HumanInTheLoopRequestEvent"),
+                    "hitl_settled_request_ids": cls._settled_request_ids_expression(
+                        ["HumanInTheLoopResponseEvent", "HumanInTheLoopTimeoutEvent"]
+                    ),
+                    "bitl_request_ids": cls._request_ids_expression("BotInTheLoopRequestEvent"),
+                    "bitl_settled_request_ids": cls._settled_request_ids_expression(
+                        ["BotInTheLoopResponseEvent", "BotInTheLoopTimeoutEvent"]
+                    ),
+                    "aitl_request_ids": cls._request_ids_expression("AgentInTheLoopRequestEvent"),
+                    "aitl_settled_request_ids": cls._settled_request_ids_expression(
+                        ["AgentInTheLoopResponseEvent", "AgentInTheLoopExceptionEvent", "AgentInTheLoopTimeoutEvent"]
+                    ),
                     # --- Calculate LLM Cost ---
                     "llm_cost": {
                         "$sum": {
@@ -507,11 +577,17 @@ class PersistedAgentEventEntity(Document):
                     "has_pending": {"$gt": ["$start_events", {"$add": ["$stop_events", "$exception_events"]}]},
                     "has_errors": {"$gt": ["$exception_events", 0]},
                     "is_hitl": {"$gt": ["$hitl_request_events", 0]},
-                    "open_hitl": {"$gt": ["$hitl_request_events", "$hitl_response_events"]},
+                    "open_hitl": cls._has_open_requests_expression("hitl_request_ids", "hitl_settled_request_ids"),
                     "is_bitl": {"$gt": ["$bitl_request_events", 0]},
-                    "open_bitl": {"$gt": ["$bitl_request_events", "$bitl_response_events"]},
+                    "open_bitl": cls._has_open_requests_expression("bitl_request_ids", "bitl_settled_request_ids"),
                     "is_aitl": {"$gt": ["$aitl_request_events", 0]},
-                    "open_aitl": {"$gt": ["$aitl_request_events", "$aitl_response_events"]},
+                    "open_aitl": cls._has_open_requests_expression("aitl_request_ids", "aitl_settled_request_ids"),
+                    "has_timeouts": {
+                        "$gt": [
+                            {"$add": ["$hitl_timeout_events", "$bitl_timeout_events", "$aitl_timeout_events"]},
+                            0,
+                        ]
+                    },
                     "start_event_info": {
                         "$first": {
                             "$filter": {
@@ -541,6 +617,7 @@ class PersistedAgentEventEntity(Document):
                     "open_bitl": 1,
                     "is_aitl": 1,
                     "open_aitl": 1,
+                    "has_timeouts": 1,
                     "llm_cost": 1,
                     "participating_agents_in_run": 1,
                     "start_agent_class": "$start_event_info.agent_class",
@@ -555,6 +632,16 @@ class PersistedAgentEventEntity(Document):
                     "bitl_response_events": 1,
                     "aitl_request_events": 1,
                     "aitl_response_events": 1,
+                    "hitl_timeout_events": 1,
+                    "bitl_timeout_events": 1,
+                    "aitl_timeout_events": 1,
+                    # A display settles requests across its runs, so it needs the ids, not just the run's verdict.
+                    "hitl_request_ids": 1,
+                    "hitl_settled_request_ids": 1,
+                    "bitl_request_ids": 1,
+                    "bitl_settled_request_ids": 1,
+                    "aitl_request_ids": 1,
+                    "aitl_settled_request_ids": 1,
                 }
             },
         ]

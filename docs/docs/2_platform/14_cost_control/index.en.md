@@ -78,7 +78,7 @@ configuration of their chart, following the same rules.
 
 ### How each call is priced
 
-LiteLLM books the cost of every call in its spend log, from the usage the provider returns:
+LiteLLM books the cost of every call in its spend log and its daily totals, from the usage the provider returns:
 
 | Call                    | Cost booked                                                                             |
 | ----------------------- | --------------------------------------------------------------------------------------- |
@@ -100,37 +100,41 @@ price.
 
 ### Three figures for the same calls
 
-| Figure            | Where it is shown                        | Tokens counted from                                                                                                |
-| ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| LiteLLM spend log | LiteLLM's Usage and Customer Usage views | the usage the provider returns                                                                                     |
-| Hub cost events   | cost per conversation, Admin UI          | the usage the provider returns, or a local tokenizer when there is none; always the local tokenizer for embeddings |
-| Langfuse          | traces                                   | the usage in the trace, priced from model definitions created from LiteLLM's prices                                |
+| Figure               | Where it is shown                        | Tokens counted from                                                                                                |
+| -------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| LiteLLM daily totals | LiteLLM's Usage and Customer Usage views | the usage the provider returns                                                                                     |
+| Hub cost events      | cost per conversation, Admin UI          | the usage the provider returns, or a local tokenizer when there is none; always the local tokenizer for embeddings |
+| Langfuse             | traces                                   | the usage in the trace, priced from model definitions created from LiteLLM's prices                                |
 
-The LiteLLM spend log is the one to compare with invoices: it covers every call through the proxy. Hub cost events cover
-agent runs only. Langfuse stores each generation's cost when it records it: when the Hub API starts and finds a price
-changed in LiteLLM, it replaces that model's definition in Langfuse, and generations recorded before keep the cost they
-were given. Models priced per second of audio, such as transcription, are not priced in Langfuse.
+LiteLLM's figures are the ones to compare with invoices: they cover every call through the proxy. Its usage views and
+the `/…/daily/activity` endpoints read its daily totals, which are kept indefinitely. The spend log behind them holds
+one row per call, without the prompt or response text by default, and only for `LITELLM_SPEND_LOG_RETENTION_DAYS` (90
+days by default, see [Data Retention](../21_compliance/1_data_retention/)): reconcile an invoice call by call within
+that window, or from the daily totals after it. Hub cost events cover agent runs only. Langfuse stores each generation's
+cost when it records it: when the Hub API starts and finds a price changed in LiteLLM, it replaces that model's
+definition in Langfuse, and generations recorded before keep the cost they were given. Models priced per second of
+audio, such as transcription, are not priced in Langfuse.
 
 ### Prices of the Docker Compose deployments
 
 Checked against the providers' price lists on 2026-11-17. Prices per million tokens unless noted.
 
-| Model                                           | Provider   | Input              | Output | Source and check                                                    |
-| ----------------------------------------------- | ---------- | ------------------ | ------ | ------------------------------------------------------------------- |
-| `text-generation/gemma-4-31B-it`                | Infomaniak | 0.20               | 0.40   | Infomaniak price page; matches                                      |
-| `text-generation/gemma-4-31B-it` (stoney)       | stoney     | 0.25               | 1.00   | measured from stoney's usage report, which has no public price list |
-| `text-generation/GLM-5.3-Flash`                 | stoney     | 0.30               | 1.50   | measured from stoney's usage report on 2026-11-27                   |
-| `text-generation/DeepSeek-V4.1-Flash`           | stoney     | 0.47               | 1.95   | measured from stoney's usage report on 2026-11-27                   |
-| `text-generation/Ministral-3-14B-Instruct-2512` | Infomaniak | 0.30               | 0.40   | Infomaniak price page; matches                                      |
-| `text-generation/Kimi-K2.6`                     | Infomaniak | 0.60               | 3.00   | Infomaniak price page; matches                                      |
-| `text-generation/Apertus-70B-Instruct-2509`     | Infomaniak | 0.70               | 2.50   | the price page lists only Apertus-v1.5-70B, at this price           |
-| `text-generation/Qwen3.5-122B-A10B-FP8`         | Infomaniak | 0.40               | 3.20   | no longer on the price page; unverified                             |
-| `embedding/bge-m3`                              | Phoeniqs   | 0.4309             | -      | Phoeniqs publishes no price list; unverified                        |
-| `reranker/bge`                                  | Phoeniqs   | 0.0077             | -      | Phoeniqs publishes no price list; unverified                        |
-| `transcription/whisper-large-v3`                | Phoeniqs   | 0.00245 per minute | -      | Phoeniqs publishes no price list; unverified                        |
-| `text-generation/MinerU2.5-2509-1.2B` (OCR)     | stoney     | unpriced           |        | stoney publishes no price; costs 0                                  |
-| `image-generation/flux`                         | not set    | unpriced           |        | no provider is configured by default; costs 0                       |
-| all models of the `*.gpu` variants              | own GPUs   | 0                  | 0      | priced 0 on purpose: the cost is the hardware, not the call         |
+| Model                                           | Provider   | Input             | Output                     | Source and check                                                         |
+| ----------------------------------------------- | ---------- | ----------------- | -------------------------- | ------------------------------------------------------------------------ |
+| `text-generation/gemma-4-31B-it`                | Infomaniak | 0.20              | 0.40                       | Infomaniak price page; matches                                           |
+| `text-generation/gemma-4-31B-it` (stoney)       | stoney     | 0.25              | 1.00                       | measured from stoney's usage report, which has no public price list      |
+| `text-generation/GLM-5.3-Flash`                 | stoney     | 0.30              | 1.50                       | measured from stoney's usage report on 2026-11-27                        |
+| `text-generation/DeepSeek-V4.1-Flash`           | stoney     | 0.47              | 1.95                       | measured from stoney's usage report on 2026-11-27                        |
+| `text-generation/Ministral-3-14B-Instruct-2512` | Infomaniak | 0.30              | 0.40                       | Infomaniak price page; matches                                           |
+| `text-generation/Kimi-K2.6`                     | Infomaniak | 0.60              | 3.00                       | Infomaniak price page; matches                                           |
+| `text-generation/Apertus-70B-Instruct-2509`     | Infomaniak | 0.70              | 2.50                       | the price page lists only Apertus-v1.5-70B, at this price                |
+| `text-generation/Qwen3.5-122B-A10B-FP8`         | Infomaniak | 0.40              | 3.20                       | no longer on the price page; unverified                                  |
+| `embedding/bge-m3`                              | stoney     | 0.10              | -                          | measured from stoney's usage report on 2026-12-07                        |
+| `reranker/bge`                                  | stoney     | 0.10              | -                          | measured from stoney's usage report on 2026-12-07                        |
+| `transcription/whisper-large-v3`                | stoney     | 0.0034 per minute | -                          | measured from stoney's usage report on 2026-12-07                        |
+| `text-generation/MinerU2.5-2509-1.2B` (OCR)     | stoney     | unpriced          |                            | stoney publishes no price; costs 0                                       |
+| `image-generation/flux`                         | stoney     | -                 | 0.0031 per 1024x1024 image | measured from stoney's usage report on 2026-12-07, which bills per pixel |
+| all models of the `*.gpu` variants              | own GPUs   | 0                 | 0                          | priced 0 on purpose: the cost is the hardware, not the call              |
 
 ### Keeping prices up to date
 
@@ -251,8 +255,8 @@ Keycloak, and nothing notifies the Hub, so the API compares LiteLLM's users with
 - **Disabled users.** LiteLLM cannot block a user, so every key of a user disabled in Keycloak is blocked. When the user
   is enabled again, the keys the Hub blocked are unblocked. A key an operator blocked by hand stays blocked.
 - **Removed users.** A user Keycloak no longer has is deleted from LiteLLM together with their keys. Their spend stays
-  in LiteLLM's spend logs and usage views. Before deleting, the Hub asks Keycloak for that user again, so an outage or
-  an incomplete listing deletes no one.
+  in LiteLLM's usage views, and in its spend log until those rows expire. Before deleting, the Hub asks Keycloak for
+  that user again, so an outage or an incomplete listing deletes no one.
 - **Users the Hub did not create.** LiteLLM users with a role other than `internal_user_viewer`, such as users made by
   hand in the LiteLLM UI, are never changed. If Keycloak has no such user, they are listed in the API log as a warning,
   so an operator can remove them.

@@ -73,6 +73,24 @@ a shared input (core, `uv.lock`, root `pyproject.toml`, `infra/`, `Makefile`, `.
 the script) changed, and api also runs for the default-roles docs page its drift test reads; pushes to `main` test every
 module. Every required SonarCloud check still reports, with coverage only for the modules that were tested.
 
+**Nightly failure issues**: a nightly run tests every PR merged since the night before, so when the scheduled
+`external-tests.yml` run fails, `report-nightly-failure` runs `.github/scripts/nightly_failure_report.py` to find the PR
+that broke each failing test, without re-running anything. It walks back through earlier nightly runs (their
+`*-pytest-report` artifacts) to the first one that failed the test, takes the PRs merged between that run and the last
+green one, and marks a PR as the culprit when it changes the test's code folder or its diff names the test as a whole
+word (a parameter value that contains a digit, the test function or the test file; never words from the failure
+message). A run where a test was skipped or a module has no report does not count as green for it. Each culprit PR gets
+one issue labelled `external-tests` and assigned to its author (bots and people who cannot be assigned are named
+instead). Failing tests that no PR matches share one unassigned issue per window. When 10 or more tests fail across two
+or more modules, a provider outage is more likely than a code change, so one unassigned issue names the matching PRs
+without assigning anyone. A failed run with no failing test (a module failed before its tests ran) still gets one
+unassigned issue. A hidden marker in each body (`<!-- nightly-culprit:#N -->`, `nightly-unmatched`, `nightly-outage`,
+`nightly-setup`) makes a later failure comment on the existing issue instead of opening a new one, even when that issue
+was closed, so a wrong attribution that was closed is not reopened or reassigned. If the script fails, the job records
+the run link on one `nightly-fallback` issue. Dry-run it with
+`--run-id <run> --reports <downloaded artifacts> --test-matrix '<json>' --output-dir <dir>` (without `--post`); unit
+tests: `uv run --no-project --with pydantic --with pytest pytest .github/scripts/tests` (not run in CI).
+
 **lint_backend**: Uses `ruff format` via reviewdog. Aligned with local development (`make pr-ready` also uses
 `ruff format`).
 
@@ -85,8 +103,10 @@ cache key. Runs `nuxi prepare` before linting to generate Nuxt type stubs.
 - `install_ffmpeg`: installs FFmpeg with apt, caching the downloaded `.deb` files in `~/apt-archives` per runner image
   (the Ubuntu mirror takes anywhere from seconds to several minutes for them)
 - `huggingface_api_key`: added to `.env.dev` for model downloads
-- `swiss_llm_cloud_*`: Swiss LLM Cloud secrets (API, embedding, reranking, whisper, OCR) added to `.env.dev`. Only
-  `external-tests.yml` passes them; the PR checks run without provider credentials.
+- `swiss_llm_cloud_*` / `stoney_cloud_*`: provider secrets (Swiss LLM Cloud API, embedding, reranking, whisper, OCR;
+  stoney-cloud API) added to `.env.dev`. Only `external-tests.yml` passes them; the PR checks run without provider
+  credentials. Every provider the LiteLLM `.env.dev` variant routes a model to needs its secrets here, because the
+  external smoke test calls every `text-generation/*` model the proxy lists.
 - `pytest_markers`: the `-m` expression (default `not flaky`; PR checks pass `not flaky and not external`).
 - `shard_index` / `shard_count`: split the module's tests with pytest-split (`least_duration`, timings from the module's
   committed `.test_durations`). Above one shard the job uploads `{working_directory}-shard-{index}` (raw

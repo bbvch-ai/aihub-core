@@ -199,6 +199,7 @@ class ToolBlock(ContentBlock):
     tool_name: Annotated[str, "Name of the tool being called"]
     tool_params: Annotated[dict[str, Any], "Parameters passed to the tool"] = Field(default_factory=dict)
     result: Annotated[Optional[str], "What the tool returned, once it has"] = None
+    steps: Annotated[list[str], "Steps of an agent the tool call asked, as it reported them"] = Field(default_factory=list)
     closed: Annotated[bool, "Whether tool execution is complete"] = False
     ended_at: Annotated[Optional[float], "Unix timestamp when tool finished"] = None
 
@@ -218,7 +219,10 @@ class ToolBlock(ContentBlock):
         escaped_params = html.escape(json.dumps(self.tool_params))
         done_status = "true" if self.closed or self.result is not None else "false"
         # Open WebUI shows the result inside the tool's collapsible, in the attribute its own tools use.
-        result_attribute = f' result="{html.escape(json.dumps(self.result, ensure_ascii=False))}"' if self.result is not None else ""
+        shown = self.result
+        if shown is not None and self.steps:
+            shown = "Steps: " + " → ".join(self.steps) + "\n\n" + shown
+        result_attribute = f' result="{html.escape(json.dumps(shown, ensure_ascii=False))}"' if shown is not None else ""
 
         status_text = "Tool Executed" if done_status == "true" else f"Calling {self.tool_name}..."
 
@@ -630,7 +634,53 @@ class StreamingStateManager:
         self._deferred_thinking: Annotated[
             Optional[ThinkingBlock], "Thoughts that arrived while an answer was streaming"
         ] = None
+        self._answer_chunks: Annotated[list[str], "Answer text streamed since the last tool call"] = []
+        self._run_answer: Annotated[Optional[str], "The answer the run's stop event carries"] = None
         self._block_factory = ContentBlockFactory()
+
+    def add_answer_chunk(self, content: Annotated[str, "Streamed answer text"]) -> None:
+        """Append streamed answer text, keeping the chunks to check them against the answer the run ends with"""
+        self._answer_chunks.append(content)
+        self.start_text_block(content)
+
+    def record_run_answer(
+        self, answer: Annotated[Optional[str], "The answer the stop event carries, None when it carries none"]
+    ) -> None:
+        """Hold the run's own answer until the stream ends, since chunks may still surface after the stop event"""
+        self._run_answer = answer
+
+    def restore_lost_answer(self) -> None:
+        """Put back an answer whose chunks never reached the pipe, from the whole answer the run's stop event carries.
+
+        Without it, missing chunks left Open WebUI an answer with gaps, or only the thinking. Streamed text the run's
+        answer does not contain was rewritten on purpose and stays.
+        """
+        if not (self._run_answer or "").strip() or not self._is_missing_chunks_of(self._run_answer):
+            return
+        self._close_open_blocks()
+        self._finalize_current_block()
+        last_step = max(
+            (index for index, block in enumerate(self._content_blocks) if isinstance(block, ToolBlock)), default=-1
+        )
+        self._content_blocks = [
+            block
+            for index, block in enumerate(self._content_blocks)
+            if index < last_step or not isinstance(block, TextBlock)
+        ]
+        self._content_blocks.append(self._block_factory.create_text_block(self._run_answer))
+        self._answer_chunks = [self._run_answer]
+
+    def _is_missing_chunks_of(self, answer: Annotated[str, "The run's answer"]) -> Annotated[bool, "Chunks lost"]:
+        """Whether the streamed chunks are the answer's text in order, with some of it missing"""
+        if "".join(self._answer_chunks).strip() == answer.strip():
+            return False
+        position = 0
+        for chunk in self._answer_chunks:
+            found = answer.find(chunk, position)
+            if found < 0:
+                return False
+            position = found + len(chunk)
+        return True
 
     def start_text_block(self, content: Annotated[str, "Initial text content"] = "") -> None:
         """Start a new text block"""
@@ -684,6 +734,7 @@ class StreamingStateManager:
         self._finalize_current_block()
         # A tool call ends the current phase, so deferred thoughts belong before it, not after the run.
         self._flush_deferred_thoughts()
+        self._answer_chunks = []
 
         self._current_block = self._block_factory.create_tool_block(
             tool_id=tool_id, tool_name=tool_name, tool_params=tool_params
@@ -701,6 +752,21 @@ class StreamingStateManager:
         for index, block in enumerate(self._content_blocks):
             if isinstance(block, ToolBlock) and block.tool_id == tool_id:
                 self._content_blocks[index] = block.model_copy(update={"result": result, "closed": True})
+
+    def add_tool_step(
+        self,
+        tool_id: Annotated[str, "Tool call identifier"],
+        step: Annotated[str, "A step the agent the tool call asked has started"],
+    ) -> Optional[str]:
+        """Note a step under its tool call, wherever the block ended up; the tool's name, or None for an unknown call"""
+        if isinstance(self._current_block, ToolBlock) and self._current_block.tool_id == tool_id:
+            self._current_block = self._current_block.model_copy(update={"steps": [*self._current_block.steps, step]})
+            return self._current_block.tool_name
+        for index, block in enumerate(self._content_blocks):
+            if isinstance(block, ToolBlock) and block.tool_id == tool_id:
+                self._content_blocks[index] = block.model_copy(update={"steps": [*block.steps, step]})
+                return block.tool_name
+        return None
 
     def add_table_block(self, content: Annotated[str, "The table and its summary, as markdown"]) -> None:
         """Pin an extracted table where the run has got to, behind the blocks so far"""
@@ -1001,7 +1067,7 @@ class ChunkEventHandler(EventHandler):
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
         content = event.get("content", "")
-        context.state_manager.start_text_block(content)
+        context.state_manager.add_answer_chunk(content)
 
         await context.emitter(
             {
@@ -1068,6 +1134,26 @@ class ToolResultEventHandler(EventHandler):
         return True
 
 
+class DelegatedProgressEventHandler(EventHandler):
+    """A step of an agent the model asked as a tool: shown as status while it runs, and listed in the tool's block."""
+
+    async def can_handle(
+        self, event: Annotated[dict[str, Any], "Event to check"]
+    ) -> Annotated[bool, "True if delegated progress event"]:
+        return "DelegatedProgressEvent" in [event.get("_event_name"), *event.get("_parent_event_names", [])]
+
+    async def handle(
+        self,
+        event: Annotated[dict[str, Any], "Delegated progress event"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "Always returns True"]:
+        step = event.get("step", "")
+        tool_name = context.state_manager.add_tool_step(event.get("tool_call_id") or "", step)
+        description = f"{tool_name}: {step}" if tool_name else step
+        await context.emitter({"type": "status", "data": {"action": None, "description": description, "done": False}})
+        return True
+
+
 class ToolLoopStatusEventHandler(EventHandler):
     """What the agent's tool loop is doing when nothing else shows it: deciding in the background, or condensing
     earlier results to fit the model's context."""
@@ -1108,6 +1194,9 @@ class HumanInTheLoopHandler(EventHandler):
     # OpenWebUI 0.12+ cancels the question dialog after timeout_ms, clamped to 60-240 s (120 s when unset); a slower
     # answer is still taken from the chat after the text fallback
     QUESTION_DIALOG_TIMEOUT_MS = 240_000
+    UNANSWERED_CONFIRMATION_NOTICE = (
+        "The confirmation dialog could not be shown, so the request was declined. Send your message again to retry."
+    )
 
     async def can_handle(
         self, event: Annotated[dict[str, Any], "Event to check"]
@@ -1150,39 +1239,54 @@ class HumanInTheLoopHandler(EventHandler):
             return True
 
         if hitl_type == "confirmation":
-            event_names = [event.get("_event_name"), *event.get("_parent_event_names", [])]
-            message = (
-                self._tool_approval_message(question)
-                if "ToolApprovalRequestEvent" in event_names
-                else self._capped_markdown(question)
-            )
-            result = await context.caller(
-                {
-                    "type": "confirmation",
-                    "data": {
-                        "title": "Agent Question",
-                        "message": message,
-                    },
-                }
-            )
-        else:
-            result = await context.caller(
-                {
-                    "type": "input",
-                    "data": {
-                        "title": "Agent Question",
-                        "message": self._capped_markdown(question),
-                        "placeholder": "Enter your response...",
-                    },
-                }
-            )
-            # Extract value from input result
-            result = result.get("value", "") if isinstance(result, dict) else str(result)
+            await self._send_response(await self._confirm(event, question, context), event, context)
+            return True
+
+        result = await context.caller(
+            {
+                "type": "input",
+                "data": {
+                    "title": "Agent Question",
+                    "message": self._capped_markdown(question),
+                    "placeholder": "Enter your response...",
+                },
+            }
+        )
+        # Extract value from input result
+        result = result.get("value", "") if isinstance(result, dict) else str(result)
 
         if result is not None and result != "":
             await self._send_response(result, event, context)
 
         return True
+
+    async def _confirm(
+        self,
+        event: Annotated[dict[str, Any], "Confirmation request event"],
+        question: Annotated[str, "Agent question"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "The user's choice, False when the dialog failed"]:
+        """A dialog that failed or got lost declines and says so in the answer: Open WebUI reports that as an error,
+        an empty answer or an exception, and sending nothing would leave the agent waiting on an approval nobody can
+        see while the chat shows the response as completed."""
+        event_names = [event.get("_event_name"), *event.get("_parent_event_names", [])]
+        message = (
+            self._tool_approval_message(question)
+            if "ToolApprovalRequestEvent" in event_names
+            else self._capped_markdown(question)
+        )
+        try:
+            result = await context.caller(
+                {"type": "confirmation", "data": {"title": "Agent Question", "message": message}}
+            )
+        except Exception as e:
+            result = {"error": str(e)}
+        if result is None or result == "" or isinstance(result, dict):
+            logger.warning(f"Confirmation dialog not answered ({result!r}), declining it")
+            context.state_manager.start_text_block(f"\n\n> [!WARNING]\n> {self.UNANSWERED_CONFIRMATION_NOTICE}\n\n")
+            await context.emitter({"type": "replace", "data": {"content": context.state_manager.serialize_to_html()}})
+            return False
+        return result is not False
 
     @staticmethod
     def _tool_approval_message(question: Annotated[str, "Tool approval question"]) -> Annotated[str, "Dialog HTML"]:
@@ -1952,6 +2056,35 @@ class FollowUpQuestionsEventHandler(EventHandler):
         return True
 
 
+class StopEventHandler(EventHandler):
+    """Keeps the whole answer the run ended with, to put back chunks of it that never arrived.
+
+    The stream also carries the stop events of agents the run called, so every stop event replaces the answer kept
+    before it: the run's own stop comes last, and one that carries no answer leaves none to restore.
+    """
+
+    async def can_handle(
+        self, event: Annotated[dict[str, Any], "Event to check"]
+    ) -> Annotated[bool, "True if the event ends a run"]:
+        return "StopEvent" in [event.get("_event_name"), *event.get("_parent_event_names", [])]
+
+    async def handle(
+        self,
+        event: Annotated[dict[str, Any], "Stop event"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "Always returns True"]:
+        context.state_manager.record_run_answer(self._answer_of(event))
+        return True
+
+    @staticmethod
+    def _answer_of(event: Annotated[dict[str, Any], "Stop event"]) -> Annotated[Optional[str], "The run's answer"]:
+        """A RAG run carries its answer in `answer`, an LLM run as the last assistant reply in `output_messages`"""
+        if isinstance(event.get("answer"), str):
+            return event["answer"]
+        replies = [message for message in event.get("output_messages") or [] if message.get("role") == "assistant"]
+        return replies[-1]["content"] if replies and isinstance(replies[-1].get("content"), str) else None
+
+
 class DefaultEventHandler(EventHandler):
     """Default handler for unrecognized display events"""
 
@@ -1999,6 +2132,7 @@ class EventProcessorFactory:
             ChunkEventHandler(),
             ToolEventHandler(),
             ToolResultEventHandler(),
+            DelegatedProgressEventHandler(),
             ToolLoopStatusEventHandler(),
             HumanInTheLoopHandler(),
             ExceptionEventHandler(),
@@ -2016,6 +2150,7 @@ class EventProcessorFactory:
             RetrieveOrganizationMemoryEventHandler(),
             ConversationTitleEventHandler(),
             FollowUpQuestionsEventHandler(),
+            StopEventHandler(),
             DefaultEventHandler(),
         ]
 
@@ -2126,6 +2261,7 @@ class StreamingService:
                     await self._handle_http_error_from_info(result, event_emitter, state_manager)
                     return False
                 else:
+                    state_manager.restore_lost_answer()
                     if attachments and (links := attachments.download_links(state_manager.serialize_to_html())):
                         state_manager.close_current_block()
                         state_manager.start_text_block(links)

@@ -55,6 +55,7 @@ class JSPoller:
             "ones (e.g. one-shot replay consumers) so the server reclaims them even if the client "
             "is killed (SIGKILL/OOM) before it can run its own cleanup.",
         ] = None,
+        opt_start_seq: Annotated[int | None, "First stream sequence delivered, with BY_START_SEQUENCE"] = None,
     ):
         """Ensure the durable consumer exists with the specified configuration."""
         try:
@@ -70,6 +71,8 @@ class JSPoller:
                 config_params["filter_subject"] = filter_subject
             if inactive_threshold is not None:
                 config_params["inactive_threshold"] = inactive_threshold
+            if opt_start_seq is not None:
+                config_params["opt_start_seq"] = opt_start_seq
 
             await self.js.add_consumer(self.stream_name, config=ConsumerConfig(**config_params))
 
@@ -101,6 +104,48 @@ class JSPoller:
                     logger.exception(f"Failed to deserialize event from message: {e}")
                     await msg.nak()
 
+        except TimeoutError:
+            # nats-py signals an empty fetch with a TimeoutError subclass, sometimes with empty text.
+            return
         except Exception as e:
-            if "timeout" not in str(e).lower():
-                logger.exception(f"Error polling messages: {e}")
+            logger.exception(f"Error polling messages: {e!r}")
+
+    async def replay(
+        self,
+        batch_size: Annotated[int, "Number of messages to fetch per batch"] = 100,
+        timeout: Annotated[float, "Timeout in seconds for each fetch operation"] = 1.0,
+    ) -> AsyncIterator[PolledMessage]:
+        """
+        Yield every message the consumer has not delivered yet, then stop.
+
+        An empty fetch does not tell a drained stream from a server that was too slow to answer, so
+        the end is decided by the consumer's `num_pending` instead: stopping on the first empty fetch
+        would hand a caller a partial history without any error. Fetch errors other than a timeout
+        propagate for the same reason.
+        """
+        psub = await self.js.pull_subscribe(self.stream_subject, self.consumer_name)
+
+        try:
+            while True:
+                try:
+                    messages = await psub.fetch(batch=batch_size, timeout=timeout)
+                except TimeoutError:
+                    messages = []
+
+                for msg in messages:
+                    try:
+                        event = BaseEvent.deserialize_event(msg.data)
+                    except Exception as e:
+                        logger.exception(f"Failed to deserialize replayed event: {e!r}")
+                        continue
+                    yield PolledMessage(msg=msg, event=event)
+
+                if messages:
+                    continue
+
+                pending = (await psub.consumer_info()).num_pending
+                if pending == 0:
+                    return
+                logger.warning(f"Replay fetch from {self.stream_name} came back empty with {pending} events pending")
+        finally:
+            await psub.unsubscribe()

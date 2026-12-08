@@ -1,6 +1,77 @@
 ---
+http_error:
+  code:
+    409: Modifiche in conflitto. Controlla le impostazioni attuali prima di salvare.
+    413: Questo file è troppo grande.
+    415: Questo tipo di file non è supportato.
+    422: Alcuni valori inviati non sono validi.
+openwebui_mods:
+  global:
+    settings_help: Questi valori sono accessibili al codice backend attivato globalmente. Non inserire segreti.
+    navigation: Mod globali Open WebUI
+    title: Modifiche globali di Open WebUI
+    description: Gestisci le modifiche del backend per tutti i tenant, comprese le
+      attività senza un utente connesso. Le modifiche del frontend restano specifiche
+      del tenant.
+    catalog_help: 'Questi pacchetti installati supportano l’attivazione globale del backend.'
+    catalog_unavailable: Nel catalogo attuale questo mod non è disponibile per l’attivazione
+      globale. Puoi comunque disattivare la selezione salvata.
+    mod_restart: Le modifiche a questo pacchetto richiedono un riavvio di Open WebUI.
+    pending: Le modifiche salvate sono in attesa di essere applicate con un riavvio.
+    saved_version: Versione salvata
+    committed_version: Versione confermata
+    startup_epoch: Generazione di avvio
+    reporting: '{ready} dei {total} processi che hanno segnalato lo stato sono pronti
+      per la configurazione confermata.'
+    no_reports: Nessuna segnalazione recente dai processi. Lo stato di esecuzione
+      è sconosciuto.
+    reporting_help: Sono mostrate solo le segnalazioni recenti dei processi. Verifica
+      lo stato del deployment per confermare che tutte le repliche siano in esecuzione.
+    status_unavailable: Impossibile aggiornare lo stato. I dettagli dei processi riportati
+      sotto potrebbero essere obsoleti.
+    worker: Istanza del processo
+    worker_process: Processo {pid}
+    worker_version: Versione segnalata
+    worker_status: Stato
+    worker_ready: Pronto
+    worker_starting: Avvio
+    worker_previous: Configurazione precedente
+    worker_error: Errore
+    last_report: Ultima segnalazione
+    refresh_status: Aggiorna stato
+    restart: Applica le modifiche salvate e riavvia
+    restarting: Invio della richiesta di riavvio…
+    restart_confirm: Applicare le modifiche salvate e riavviare i processi Open WebUI
+      su tutte le repliche? Le chat e le attività in corso potrebbero essere interrotte.
+      Le modifiche non salvate non verranno applicate.
+    restart_accepted: Richiesta di riavvio accettata per la versione {version}, generazione
+      di avvio {epoch}. Il ripristino dei processi è riportato separatamente sotto.
+    restart_error: Non è stato possibile confermare la richiesta di riavvio. Aggiorna
+      lo stato prima di riprovare.
+  catalog_help: 'I pacchetti installati sono condivisi da tutti i tenant. Attivali separatamente per ogni tenant.'
+  automatic_version: Aggiornata con AI Hub
+  title: Impostazioni Open WebUI
+  description: Scegli le modifiche per questo tenant. I cambiamenti salvati si applicano
+    al prossimo ricaricamento della chat.
+  enable: Abilita {name}
+  settings: Impostazioni
+  settings_help: Questi valori sono accessibili alla mod nel browser. Non inserire segreti.
+  retry: Riprova
+  saved: Impostazioni Open WebUI salvate
+  save_error: Salvataggio non riuscito. Le tue modifiche sono conservate.
+  load_error: Impossibile caricare le modifiche. Riprova.
+  upload: Carica ZIP
+  upload_error: Impossibile caricare questo pacchetto.
+  backend_notice: Questo pacchetto include codice Python eseguito in Open WebUI. Abilita
+    solo codice attendibile.
+  frontend_notice: Questo pacchetto esegue codice nelle chat degli utenti. Abilita
+    solo codice attendibile.
+  install: 'Installa'
+  replace: 'Sostituisci il mod installato'
+  installed: '{name} installato'
+  replace_help: 'Questo sostituisce la versione {version} ovunque questo mod sia attivo. Le impostazioni salvate vengono mantenute. Gli utenti attivi potrebbero dover ricaricare la pagina.'
 tenant_admin:
-  title: Amministrazione tenant
+  title: Amministrazione di sistema
   exit: Esci
   tenants_title: Tenant
   select_description: Gestisci tenant, regole di accesso e impostazioni di sistema.
@@ -28,12 +99,12 @@ tenant_admin:
     orphaned_tooltip: Questo tenant ha metadati ma nessun gruppo Keycloak corrispondente.
       Gli utenti non possono accedervi.
     not_member_label: Non membro
-    not_member_tooltip: Il tuo account non è nel gruppo Keycloak di questo tenant, quindi
-      i suoi ruoli e utenti non possono essere caricati.
+    not_member_tooltip: Il tuo account non è nel gruppo Keycloak di questo tenant,
+      quindi i suoi ruoli e utenti non possono essere caricati.
     not_member_message: Il tuo account non è membro del gruppo Keycloak /tenants/{tenantId},
       quindi i ruoli e gli utenti di questo tenant non possono essere caricati. Chiedi
-      a un amministratore Keycloak di aggiungere a questo gruppo l'account con cui hai
-      effettuato l'accesso.
+      a un amministratore Keycloak di aggiungere a questo gruppo l'account con cui
+      hai effettuato l'accesso.
   card:
     more_rules: +{count} altre
   configure:
@@ -48,9 +119,6 @@ tenant_admin:
       istanza. Salvare ora creerebbe un tenant senza alcun accesso — verificare che
       l'API della piattaforma e il gateway dei modelli siano raggiungibili.
   form:
-    chat_disclaimer: Avvertenza della chat
-    chat_disclaimer_help: Visualizzata sotto il campo di input della chat. Massimo
-      100 caratteri per lingua.
     name: Nome del tenant
     description: Descrizione
   table:
@@ -75,6 +143,67 @@ tenant_admin:
   tenant_saved:
     summary: Tenant salvato
     detail: Tenant aggiornato con successo.
+  top_navigation:
+    tenants: Tenant
+    access_matrix: Matrice degli accessi
+  access_matrix:
+    title: Matrice degli accessi
+    description: 'Ogni risorsa di questa istanza rispetto ai tenant attivi scelti
+      nel filtro dei tenant, raggruppata per servizio come la vista di un tenant di
+      ciò che le sue regole concedono. Ogni cella mostra cosa concedono le regole
+      di accesso del tenant, limitato dai servizi che il tenant può usare. Passa sopra
+      una cella per i dettagli. Sola lettura: modifica gli accessi nelle impostazioni
+      del tenant.'
+    columns:
+      resource: Risorsa
+    legend:
+      none: Nessun accesso
+      user: Accesso utente
+      admin: Accesso amministratore
+      blocked: 'Bloccato: le regole concedono di più (tratteggiato), ma un servizio
+        a monte è chiuso per il tenant'
+    levels:
+      none: Nessuno
+      user: Utente
+      admin: Admin
+    filters:
+      name_placeholder: Filtra per nome o regola
+      sections: Tutti i servizi
+      tenants: Tenant
+      tenants_selected: '{count} tenant'
+      tenants_limit: Fino a {max} tenant alla volta, applicati alla chiusura dell'elenco.
+      no_tenant_selected: Scegli almeno un tenant nel filtro dei tenant per mostrare
+        la matrice.
+      expand_all: Espandi tutto
+      collapse_all: Comprimi tutto
+    open_tenant: Apri tenant
+    cell:
+      grants: 'Concede: {capabilities}'
+      service_gate: 'Accesso al servizio: {capabilities}'
+      section_closed: Le righe sottostanti possono restare utilizzabili tramite un
+        altro servizio.
+      blocked: 'Le regole concedono {granted}, ma il tenant non può usare: {services}'
+      blocked_folder: 'Le regole concedono {granted}, ma gli utenti non possono aprire
+        direttamente questa cartella. Gli agenti il cui profilo elenca la cartella
+        possono comunque leggerla. Chiuso per il tenant: {services}'
+      aggregate: '{granted} di {total} concessi'
+    row:
+      toggle: Mostra o nascondi il contenuto di {name}
+      visibility_rule: Accesso utente anche ovunque una regola corrisponda a {rule}
+      unaddressable_label: Nessuna regola possibile
+      unaddressable_tooltip: Questo nome non può essere scritto in una regola di accesso,
+        quindi a nessun tenant può esserne concesso l'accesso.
+      no_class_rule: L'accesso è concesso per processo, non per tipo di processo.
+        La creazione di processi è la riga «Crea istanze» di questa sezione.
+      database_rule: Questa riga mostra solo «Gestisci», l'unico diritto su un intero
+        database (regola admin). La lettura è concessa per cartella; vedi le righe
+        delle cartelle.
+    no_matching_rows: Nessuna riga corrisponde ai filtri.
+    unavailable:
+      model: Il gateway dei modelli non era raggiungibile, quindi i modelli mancano
+        nella matrice.
+    load_error: Impossibile caricare la matrice degli accessi. Riprova.
+    no_tenants: Non ci sono tenant attivi.
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

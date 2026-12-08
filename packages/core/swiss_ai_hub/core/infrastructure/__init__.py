@@ -47,6 +47,9 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.infrastructure.open_terminal.open_terminal_settings import OpenTerminalSettings
     from swiss_ai_hub.core.infrastructure.open_terminal.sandbox_home_path import SandboxHomePath
     from swiss_ai_hub.core.infrastructure.opentelemetry.aihub_instrumentor import AihubInstrumentor
+    from swiss_ai_hub.core.infrastructure.opentelemetry.fastapi_instrumentation_service import (
+        FastApiInstrumentationService,
+    )
     from swiss_ai_hub.core.infrastructure.opentelemetry.open_telemetry_settings import OpenTelemetrySettings
     from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.no_trace import no_trace
     from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
@@ -100,6 +103,7 @@ __all__ = [
     "AccessGrant",
     "AIHubSettings",
     "AihubInstrumentor",
+    "FastApiInstrumentationService",
     "StartupTenantSettings",
     "TenantDefaultAccessSettings",
     "LangfuseProvisioner",
@@ -179,6 +183,7 @@ _LAZY_IMPORTS = {
     "AccessGrant": "swiss_ai_hub.core.infrastructure.openwebui.access_grant",
     "AIHubSettings": "swiss_ai_hub.core.infrastructure.api.ai_hub_settings",
     "AihubInstrumentor": "swiss_ai_hub.core.infrastructure.opentelemetry.aihub_instrumentor",
+    "FastApiInstrumentationService": "swiss_ai_hub.core.infrastructure.opentelemetry.fastapi_instrumentation_service",
     "StartupTenantSettings": "swiss_ai_hub.core.infrastructure.api.startup_tenant_settings",
     "TenantDefaultAccessSettings": "swiss_ai_hub.core.infrastructure.api.tenant_default_access_settings",
     "LangfuseProvisioner": "swiss_ai_hub.core.infrastructure.langfuse.langfuse_provisioner",

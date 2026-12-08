@@ -77,6 +77,14 @@ tenant prefix. Three auth dependency patterns are available on the `Controller` 
 - `sys_admin_user()` — for sysadmin-only endpoints; gates on `UserIdentity.is_sys_admin` (the `AIHubSysAdmin` Keycloak
   realm role) and returns 403 otherwise. Used by `TenantAdminController`.
 
+`OpenaiController`'s `/mods` endpoints require `OpenWebuiAuthHandler` (service token plus signed user headers) and the
+OpenAI service permission. `POST /configuration` resolves current tenant selections and returns a deterministic
+revision of tenant, host compatibility and ordered enabled mods/settings; the administrator save counter is excluded.
+Publication GET/HEAD routes require JSON `X-AIHub-Mod-Compatibility` and
+authorize only an exact current selection. HEAD checks the selected publication without reading S3. The normal browser
+auth dependency must not be substituted here: source archives are for the native backend, with no browser source route.
+Backend execution captures current selections per operation; browser view nonces correlate events, not authorization.
+
 **Tenant states**: Tenants now have three observable states surfaced by `TenantAdminController` — **Active** (Keycloak
 group + metadata), **Orphaned** (metadata-only, group missing), **Unconfigured** (group exists, no metadata). The
 `TenantState` enum lives at `routes/tenant_admin/dto/tenant_state.py`. Attaching metadata to an Unconfigured group
@@ -250,6 +258,30 @@ appears when an `aihub.admin.service.X` endpoint exists. The permission-string g
 `agent_/process_/service_{user,admin}_rule` builders) lives on `AccessChecker`, not restated here. A curated plane
 (sysadmin-api) that can't build the catalog locally subclasses `AccessController` and overrides the endpoints to proxy
 them to the main API.
+
+**Tenant access matrix** (#2289): `AccessController.get_tenant_access_matrix` (`GET /access/tenant-matrix`,
+sysadmin-only, proxied by sysadmin-api) shows the effective level (none/user/admin) of up to `MAX_MATRIX_TENANTS` (7)
+active tenants on every resource: `tenant_ids` names them (unknown ids ignored, more than 7 is a 422), and without it
+the first 7 by name are evaluated. The evaluator is linear in tenants and holds the GIL, hence the cap. The agent,
+process and knowledge enumeration is shared with the catalogue through `AccessResourceEnumerator`; knowledge comes from
+`KnowledgeService.get_database_names` (names and labels only, no per-folder document count).
+`AccessMatrixResourceCatalog` builds the rows: service gates and their resource-wide capabilities, agent classes (admin
+= the concrete class rule, user = anything beneath it), agent/process instances, knowledge databases (the admin rule
+only, the grant view's "Manage": admin or none, never user) and namespaces, models (capped at user); process classes and
+model capabilities are headers without cells. Rows nest like the grant view: every top-level row is a service section
+(its gate row), followed by its resource-wide capabilities and then the family keyed by that service name (agent,
+process, knowledge, model); a family whose service is not mounted stays top-level. `description`, `user_capability` and
+`admin_capability` come from the same `@access_catalog_entry` labels and ops constants as the capability catalogue
+(`SERVICE_USE_LABEL`, `AccessCapabilityService.model_note`). Each row lists `user_gates` (any one open grants use) and
+an `admin_gate`: agent instance `agent`+`openai` (openai only for conversational agents), namespace `knowledge`+`file`,
+model `openai` only, the rest their own service. Gates whose controller is not mounted are dropped.
+`AccessMatrixEvaluator` (pure, takes any `{subject_id: AccessChecker}`, the building block for the per-user matrix
+#2290): the admin gate open keeps the rule level; only a user gate open caps it at user; no gate open empties the cell
+and names the closed gates. Not shown: the bot and OpenWebUI's own visibility/knowledge sync check resource rules
+without any service gate, and agents read the folders their profile lists without one (knowledge tools narrow them to
+what the asking user may read; RAG and namespace-selection profiles without `restrict_to_user_access` check no folder
+rule), so a blocked folder cell means users cannot open it, not that no agent reads it. Do not add agent/openai gates to
+folders. Ignores `Controller.additionally_required_permission` (no production mount sets it).
 
 ## Dynamic Endpoint Registration
 

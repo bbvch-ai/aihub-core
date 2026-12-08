@@ -251,3 +251,42 @@ class TestMinimumSimilarity:
 
     def test_sparse_scores_are_not_cosine_and_are_never_cut(self):
         assert _retrieve([0.2, 0.1], VectorStoreQueryMode.SPARSE, 0.35) == ["n0", "n1"]
+
+
+def _retrieve_capturing_call(**options: Any) -> tuple[VectorStoreQuery, dict[str, Any]]:
+    store = MagicMock()
+    store.query.return_value = VectorStoreQueryResult(nodes=[], similarities=[], ids=[])
+    retrieve_nodes(
+        message="q",
+        embed_model=_mock_embed_model(),
+        retrieve_k=10,
+        index_namespaces=["ns1"],
+        query_mode=options.pop("query_mode", VectorStoreQueryMode.DEFAULT),
+        node_types=["content"],
+        vector_store=store,
+        **options,
+    )
+    (query,), kwargs = store.query.call_args
+    return query, kwargs
+
+
+class TestRetrieveNodesPerDocument:
+    def test_grouping_asks_the_store_for_at_most_that_many_passages_per_document(self):
+        query, kwargs = _retrieve_capturing_call(passages_per_document=2)
+
+        assert kwargs == {"milvus_passages_per_document": 2}
+        assert query.similarity_top_k == 10
+
+    def test_without_grouping_the_store_gets_no_grouping_option(self):
+        _, kwargs = _retrieve_capturing_call()
+
+        assert kwargs == {}
+
+    @pytest.mark.parametrize("query_mode", [VectorStoreQueryMode.HYBRID, VectorStoreQueryMode.SPARSE])
+    def test_grouping_is_refused_outside_the_dense_search(self, query_mode: VectorStoreQueryMode):
+        with pytest.raises(ValueError, match="default query mode"):
+            _retrieve_capturing_call(passages_per_document=2, query_mode=query_mode)
+
+    def test_a_non_positive_group_size_is_refused(self):
+        with pytest.raises(ValueError, match="passages_per_document"):
+            _retrieve_capturing_call(passages_per_document=0)

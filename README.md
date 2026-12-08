@@ -96,9 +96,9 @@ wired together.
 <details>
 <summary><strong>Agent memory</strong></summary>
 
-| Component        | Powered by                                                           | Role                                                                                                                         |
-| ---------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Long-term memory | [Mem0](https://github.com/mem0ai/mem0) + [Neo4j](https://neo4j.com/) | Extracts and retrieves facts across sessions; Neo4j graph backend captures entity relationships (people, projects, concepts) |
+| Component        | Powered by                                      | Role                                                                      |
+| ---------------- | ----------------------------------------------- | ------------------------------------------------------------------------- |
+| Long-term memory | [Mem0](https://github.com/mem0ai/mem0) + Milvus | Extracts and retrieves facts across sessions, stored as vectors in Milvus |
 
 </details>
 

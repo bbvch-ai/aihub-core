@@ -3,6 +3,7 @@ from keycloak import KeycloakGetError
 from swiss_ai_hub.api.runners.lifetime.initialize_db import initialize_default_roles_for_tenant
 from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
+from swiss_ai_hub.core.infrastructure import AIHubSettings, UserSignupSettings
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 
@@ -19,9 +20,9 @@ class TenantAdminService:
 
     Tenants live in two places: Keycloak (group under ``/tenants/``) owns existence
     and user membership; MongoDB ``TenantMetadataEntity`` owns display metadata
-    (name, description, access rules, chat disclaimer). A tenant is only accessible to end users
-    when it exists in both. Sysadmins can see orphaned metadata (MongoDB only)
-    and delete it, but cannot edit it.
+    (name, description, access rules, roles for later members, Open WebUI mods). A tenant
+    is only accessible to end users when it exists in both. Sysadmins can see orphaned
+    metadata (MongoDB only) and delete it, but cannot edit it.
     """
 
     @staticmethod
@@ -109,6 +110,9 @@ class TenantAdminService:
             description=data.description,
             access_rules=[AccessChecker.normalize_model_access_rule(rule) for rule in data.access_rules or []],
             lcdm_tenant_id=data.lcdm_tenant_id,
+            later_member_roles=UserSignupSettings().later_member_roles_for_new_tenant(
+                AIHubSettings().CREATE_DEFAULT_ROLES
+            ),
         )
         return TenantResponse.from_entity(entity, state=TenantState.ACTIVE)
 
@@ -162,6 +166,9 @@ class TenantAdminService:
                 description=data.description,
                 access_rules=normalized_rules,
                 lcdm_tenant_id=data.lcdm_tenant_id,
+                later_member_roles=UserSignupSettings().later_member_roles_for_new_tenant(
+                    AIHubSettings().CREATE_DEFAULT_ROLES
+                ),
             )
         return TenantResponse.from_entity(entity, state=TenantState.ACTIVE)
 
@@ -188,7 +195,6 @@ class TenantAdminService:
             tenant_id=tenant_id,
             name=data.name,
             description=data.description,
-            chat_disclaimer=data.chat_disclaimer,
             access_rules=(
                 [AccessChecker.normalize_model_access_rule(rule) for rule in data.access_rules]
                 if data.access_rules is not None
@@ -217,8 +223,8 @@ class TenantAdminService:
         otherwise be impossible. The invariant ``count >= 1`` holds after all
         concurrent deletes resolve.
         """
-        tenant = TenantMetadataEntity.get_metadata_by_tenant_id(tenant_id)
-        if not tenant:
+        snapshot = TenantMetadataEntity.snapshot_tenant_metadata(tenant_id)
+        if snapshot is None:
             raise HTTPException(status_code=404, detail=_TENANT_NOT_FOUND)
 
         if TenantMetadataEntity.count_tenants() <= 1:
@@ -227,20 +233,11 @@ class TenantAdminService:
                 detail="Cannot delete the last remaining tenant; the platform must always have at least one.",
             )
 
-        snapshot = {
-            "tenant_id": tenant.id,
-            "name": tenant.name,
-            "description": tenant.description,
-            "access_rules": list(tenant.access_rules),
-            "chat_disclaimer": tenant.chat_disclaimer.to_locale_string() if tenant.chat_disclaimer else None,
-            "lcdm_tenant_id": tenant.lcdm_tenant_id,
-        }
-
         if not TenantMetadataEntity.delete_tenant_metadata(tenant_id):
             raise HTTPException(status_code=404, detail=_TENANT_NOT_FOUND)
 
         if TenantMetadataEntity.count_tenants() == 0:
-            TenantMetadataEntity.create_tenant_metadata(**snapshot)
+            TenantMetadataEntity.restore_tenant_metadata(snapshot)
             raise HTTPException(
                 status_code=409,
                 detail="Cannot delete the last remaining tenant; a concurrent delete already removed the other.",

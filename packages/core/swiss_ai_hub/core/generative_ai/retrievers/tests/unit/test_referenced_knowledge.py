@@ -91,3 +91,13 @@ def test_a_database_without_a_stored_model_uses_the_deployment_default():
         ),
     ):
         assert ReferencedKnowledge.embedding_model_of("old") == "embedding/default"
+
+
+def test_retrievers_group_by_document_when_asked():
+    with patch.object(ReferencedKnowledge, "embedding_model_of", return_value="embedding/bge-m3"):
+        (grouped,) = ReferencedKnowledge.retrievers(
+            [_reference("hr", "policies")], retrieve_k=10, passages_per_document=2
+        )
+        (ungrouped,) = ReferencedKnowledge.retrievers([_reference("hr", "policies")], retrieve_k=10)
+
+    assert (grouped.passages_per_document, ungrouped.passages_per_document) == (2, None)

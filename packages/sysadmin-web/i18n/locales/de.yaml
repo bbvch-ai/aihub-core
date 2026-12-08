@@ -1,6 +1,77 @@
 ---
+http_error:
+  code:
+    409: Widersprüchliche Änderungen. Prüfen Sie vor dem Speichern die aktuellen Einstellungen.
+    413: Diese Datei ist zu gross.
+    415: Dieser Dateityp wird nicht unterstützt.
+    422: Einige übermittelte Werte sind ungültig.
+openwebui_mods:
+  global:
+    settings_help: Diese Werte stehen dem global aktivierten Backend-Code zur Verfügung. Keine Geheimnisse eintragen.
+    navigation: Globale Open-WebUI-Mods
+    title: Globale Open-WebUI-Anpassungen
+    description: Backend-Anpassungen für alle Mandanten verwalten, auch für Abläufe
+      ohne angemeldeten Benutzer. Frontend-Anpassungen bleiben mandantenspezifisch.
+    catalog_help: 'Diese installierten Pakete unterstützen die globale Backend-Aktivierung.'
+    catalog_unavailable: Diese Mod ist im aktuellen Katalog nicht für die globale
+      Aktivierung verfügbar. Die gespeicherte Auswahl kann weiterhin deaktiviert werden.
+    mod_restart: Änderungen an diesem Paket erfordern einen Neustart von Open WebUI.
+    pending: Gespeicherte Änderungen warten darauf, mit einem Neustart angewendet
+      zu werden.
+    saved_version: Gespeicherte Version
+    committed_version: Freigegebene Version
+    startup_epoch: Startgeneration
+    reporting: '{ready} von {total} meldenden Workern sind für die freigegebene Konfiguration
+      bereit.'
+    no_reports: Keine aktuellen Worker-Meldungen. Der Laufzeitstatus ist unbekannt.
+    reporting_help: Es werden nur aktuelle Worker-Meldungen angezeigt. Prüfen Sie
+      den Status Ihrer Bereitstellung, um sicherzustellen, dass alle Replikate laufen.
+    status_unavailable: Der Status konnte nicht aktualisiert werden. Die folgenden
+      Worker-Details sind möglicherweise veraltet.
+    worker: Worker-Instanz
+    worker_process: Prozess {pid}
+    worker_version: Gemeldete Version
+    worker_status: Status
+    worker_ready: Bereit
+    worker_starting: Startet
+    worker_previous: Bisherige Konfiguration
+    worker_error: Fehler
+    last_report: Letzte Meldung
+    refresh_status: Status aktualisieren
+    restart: Gespeicherte Änderungen anwenden und neu starten
+    restarting: Neustart wird angefordert…
+    restart_confirm: Gespeicherte Änderungen anwenden und Open-WebUI-Worker auf allen
+      Replikaten neu starten? Laufende Chats und Hintergrundaufgaben können unterbrochen
+      werden. Nicht gespeicherte Änderungen werden nicht angewendet.
+    restart_accepted: Die Neustartanforderung für Version {version}, Startgeneration
+      {epoch}, wurde angenommen. Die Wiederherstellung der Worker wird unten separat
+      angezeigt.
+    restart_error: Die Neustartanforderung konnte nicht bestätigt werden. Aktualisieren
+      Sie den Status vor einem erneuten Versuch.
+  catalog_help: 'Installierte Pakete stehen allen Mandanten zur Verfügung. Aktivieren Sie sie für jeden Mandanten separat.'
+  automatic_version: Mit AI Hub aktualisiert
+  title: Open-WebUI-Einstellungen
+  description: Wählen Sie Anpassungen für diesen Mandanten. Gespeicherte Änderungen
+    gelten beim nächsten Neuladen des Chats.
+  enable: '{name} aktivieren'
+  settings: Einstellungen
+  settings_help: Diese Werte sind für den Mod im Browser sichtbar. Keine Geheimnisse eintragen.
+  retry: Erneut versuchen
+  saved: Open-WebUI-Einstellungen gespeichert
+  save_error: Speichern fehlgeschlagen. Ihre Änderungen bleiben erhalten.
+  load_error: Anpassungen konnten nicht geladen werden. Bitte versuchen Sie es erneut.
+  upload: ZIP hochladen
+  upload_error: Dieses Paket konnte nicht hochgeladen werden.
+  backend_notice: Dieses Paket enthält Python-Code, der in Open WebUI ausgeführt wird.
+    Aktivieren Sie nur vertrauenswürdigen Code.
+  frontend_notice: Dieses Paket führt Code in den Chats der Benutzer aus. Aktivieren
+    Sie nur vertrauenswürdigen Code.
+  install: 'Installieren'
+  replace: 'Installierte Mod ersetzen'
+  installed: '{name} installiert'
+  replace_help: 'Dies ersetzt Version {version} überall, wo diese Mod aktiviert ist. Gespeicherte Einstellungen bleiben erhalten. Aktive Benutzer müssen möglicherweise neu laden.'
 tenant_admin:
-  title: Tenant-Verwaltung
+  title: Systemverwaltung
   exit: Beenden
   tenants_title: Tenants
   select_description: Tenants, Zugriffsregeln und Systemeinstellungen verwalten.
@@ -22,7 +93,8 @@ tenant_admin:
     users: Benutzer
   keycloak_unreachable: Keycloak ist nicht erreichbar — die Tenant-Liste ist möglicherweise
     unvollständig. Bitte erneut versuchen.
-  load_error: Die Daten dieses Tenants konnten nicht geladen werden. Bitte erneut versuchen.
+  load_error: Die Daten dieses Tenants konnten nicht geladen werden. Bitte erneut
+    versuchen.
   state:
     orphaned_label: Verwaist
     orphaned_tooltip: Dieser Tenant hat Metadaten, aber keine passende Keycloak-Gruppe.
@@ -48,9 +120,6 @@ tenant_admin:
       geladen werden. Ein jetzt gespeicherter Mandant hätte keinerlei Zugriff — prüfen
       Sie, ob die Plattform-API und das Modell-Gateway erreichbar sind.
   form:
-    chat_disclaimer: Hinweis im Chat
-    chat_disclaimer_help: Wird unter dem Chat-Eingabefeld angezeigt. Maximal 100 Zeichen
-      pro Sprache.
     name: Tenant-Name
     description: Beschreibung
   table:
@@ -75,6 +144,68 @@ tenant_admin:
   tenant_saved:
     summary: Tenant gespeichert
     detail: Tenant erfolgreich aktualisiert.
+  top_navigation:
+    tenants: Tenants
+    access_matrix: Zugriffsmatrix
+  access_matrix:
+    title: Zugriffsmatrix
+    description: 'Jede Ressource dieser Instanz gegenüber den aktiven Tenants, die
+      im Tenant-Filter gewählt sind, nach Dienst gruppiert wie die Ansicht eines Tenants,
+      was seine Regeln gewähren. Jede Zelle zeigt, was die Zugriffsregeln des Tenants
+      gewähren, begrenzt durch die Dienste, die der Tenant nutzen darf. Fahren Sie
+      für Details über eine Zelle. Nur lesend: Zugriffe ändern Sie in den Einstellungen
+      des Tenants.'
+    columns:
+      resource: Ressource
+    legend:
+      none: Kein Zugriff
+      user: Benutzerzugriff
+      admin: Adminzugriff
+      blocked: 'Blockiert: Die Regeln gewähren mehr (gestrichelt), aber ein vorgelagerter
+        Dienst ist für den Tenant gesperrt'
+    levels:
+      none: Keiner
+      user: Benutzer
+      admin: Admin
+    filters:
+      name_placeholder: Nach Name oder Regel filtern
+      sections: Alle Dienste
+      tenants: Tenants
+      tenants_selected: '{count} Tenants'
+      tenants_limit: Bis zu {max} Tenants gleichzeitig, übernommen beim Schliessen
+        der Liste.
+      no_tenant_selected: Wählen Sie im Tenant-Filter mindestens einen Tenant, um
+        die Matrix anzuzeigen.
+      expand_all: Alle aufklappen
+      collapse_all: Alle zuklappen
+    open_tenant: Tenant öffnen
+    cell:
+      grants: 'Gewährt: {capabilities}'
+      service_gate: 'Dienstfreigabe: {capabilities}'
+      section_closed: Zeilen darunter können über einen anderen Dienst trotzdem nutzbar
+        sein.
+      blocked: 'Die Regeln gewähren {granted}, aber der Tenant kann nicht nutzen:
+        {services}'
+      blocked_folder: 'Die Regeln gewähren {granted}, aber Benutzer können diesen
+        Ordner nicht direkt öffnen. Agenten, deren Profil den Ordner aufführt, können
+        ihn trotzdem lesen. Für den Tenant gesperrt: {services}'
+      aggregate: '{granted} von {total} gewährt'
+    row:
+      toggle: Inhalt von {name} ein- oder ausblenden
+      visibility_rule: Benutzerzugriff auch überall, wo eine Regel auf {rule} passt
+      unaddressable_label: Keine Regel möglich
+      unaddressable_tooltip: Dieser Name lässt sich in keiner Zugriffsregel schreiben,
+        daher kann keinem Tenant Zugriff darauf gewährt werden.
+      no_class_rule: Zugriff wird pro Prozess gewährt, nicht pro Prozesstyp. Das Erstellen
+        von Prozessen ist die Zeile «Instanzen erstellen» dieses Abschnitts.
+      database_rule: Diese Zeile zeigt nur «Verwalten», das einzige Recht auf eine
+        ganze Datenbank (Admin-Regel). Lesen wird pro Ordner gewährt; siehe die Ordnerzeilen.
+    no_matching_rows: Keine Zeilen entsprechen den Filtern.
+    unavailable:
+      model: Das Modell-Gateway war nicht erreichbar, daher fehlen die Modelle in
+        der Matrix.
+    load_error: Die Zugriffsmatrix konnte nicht geladen werden. Bitte erneut versuchen.
+    no_tenants: Es gibt keine aktiven Tenants.
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

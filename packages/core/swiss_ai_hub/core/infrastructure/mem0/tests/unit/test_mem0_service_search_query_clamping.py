@@ -36,7 +36,6 @@ def _build_service(max_search_query_tokens: int | None) -> Mem0Service:
         patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedAsyncMemory") as mock_memory_cls,
         patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedOpenAILLM"),
         patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedOpenAIEmbedding"),
-        patch("swiss_ai_hub.core.infrastructure.mem0.mem0_service.PatchedMemoryGraph"),
     ):
         mock_memory = MagicMock()
         mock_memory.search = AsyncMock(return_value={"results": [], "relations": []})
@@ -44,7 +43,7 @@ def _build_service(max_search_query_tokens: int | None) -> Mem0Service:
         config = MagicMock()
         config.embedder.config = {"model": "embedding/bge-m3"}
         config.reranker.config = {"model": "reranker/bge"}
-        return Mem0Service(config=config, t=MagicMock(), max_search_query_tokens=max_search_query_tokens)
+        return Mem0Service(config=config, max_search_query_tokens=max_search_query_tokens)
 
 
 @pytest.fixture
