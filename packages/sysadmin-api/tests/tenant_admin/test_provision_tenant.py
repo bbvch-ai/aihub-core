@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
+from swiss_ai_hub.core.persistence import DefaultTenantAgentGrant
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.create_tenant_metadata_request import CreateTenantMetadataRequest
@@ -212,3 +213,41 @@ async def test_provision_existing_tenant_leaves_roles_for_later_members_alone(
 
     signup_settings.later_member_roles_for_new_tenant.assert_not_called()
     assert "later_member_roles" not in update_mock.call_args.kwargs
+
+
+@pytest.mark.asyncio
+async def test_provision_never_stores_a_default_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """LCDM-pushed tenants get no default assistant, even with Universal Agent in their ceiling: no id, no instance
+    rule, no role rule, and the upsert stays (an LCDM re-push must not fail on an existing row)."""
+    _stub_metadata_lookups(monkeypatch)
+    monkeypatch.setattr(KeycloakAdminService, "create_tenant_group", AsyncMock(return_value=None))
+    monkeypatch.setattr(INIT_ROLES_PATH, AsyncMock(return_value=None))
+    monkeypatch.setattr(KeycloakAdminService, "assign_superuser_to_tenant", AsyncMock(return_value=None))
+    role_rule = MagicMock()
+    monkeypatch.setattr(DefaultTenantAgentGrant, "ensure_role_rule", role_rule)
+    create_mock = MagicMock(return_value=_fake_entity())
+    monkeypatch.setattr(TenantMetadataEntity, "create_tenant_metadata", create_mock)
+
+    await TenantAdminService.provision_tenant(_make_request(access_rules=["aihub.admin.agent.UniversalAgent"]))
+
+    assert create_mock.call_args.kwargs["access_rules"] == ["aihub.admin.agent.UniversalAgent"]
+    assert "default_agent_id" not in create_mock.call_args.kwargs
+    role_rule.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_provision_existing_tenant_touches_no_default_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    _stub_metadata_lookups(monkeypatch, by_id=MagicMock(id="my-tenant"), by_name=MagicMock(id="my-tenant"))
+    monkeypatch.setattr(KeycloakAdminService, "create_tenant_group", AsyncMock(return_value=None))
+    monkeypatch.setattr(INIT_ROLES_PATH, AsyncMock(return_value=None))
+    monkeypatch.setattr(KeycloakAdminService, "assign_superuser_to_tenant", AsyncMock(return_value=None))
+    role_rule = MagicMock()
+    monkeypatch.setattr(DefaultTenantAgentGrant, "ensure_role_rule", role_rule)
+    update_mock = MagicMock(return_value=_fake_entity())
+    monkeypatch.setattr(TenantMetadataEntity, "update_tenant_metadata", update_mock)
+
+    await TenantAdminService.provision_tenant(_make_request(access_rules=["aihub.admin.agent.UniversalAgent"]))
+
+    assert update_mock.call_args.kwargs["access_rules"] == ["aihub.admin.agent.UniversalAgent"]
+    assert "default_agent_id" not in update_mock.call_args.kwargs
+    role_rule.assert_not_called()

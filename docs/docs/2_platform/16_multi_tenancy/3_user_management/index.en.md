@@ -19,9 +19,9 @@ When someone logs in for the first time:
 3. They automatically join the default tenant with the signup role: `AIHubTenantUser` on installations set up from this
    release on, `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES` (by default `AIHubUser`) on upgraded ones (see
    [Default Roles](../../11_access_management/3_default_roles/))
-4. With `AIHubTenantUser`, they can chat with the tenant's models and use its standard assistants, knowledge databases
-   and processes; other assistant types appear once an administrator grants them. With `AIHubUser`, they can use
-   everything the tenant allows
+4. With `AIHubTenantUser`, they can chat with the standard models and the tenant's default assistant, and manage their
+   own files and memories; knowledge databases, processes and other assistants appear once an administrator grants them.
+   With `AIHubUser`, they can use everything the tenant allows
 
 The platform also creates the user's chat account in OpenWebUI as soon as they hold a role in their active tenant, and
 places it in that tenant's groups. The model picker is therefore populated at the first chat visit, without waiting for

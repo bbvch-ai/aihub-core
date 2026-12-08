@@ -105,8 +105,10 @@ Befehl lässt sich in einem eigenen Feld scrollen.
 
 ## Einrichtung
 
-1. **Blueprint freigeben.** Der Universal Agent gehört nicht zum Standardumfang eines neuen Mandanten; ein Sysadmin gibt
-   ihn frei (siehe [Zugriffskontrolle](../../16_multi_tenancy/4_access_control/)).
+1. **Freigabe des Blueprints prüfen.** Der Universal Agent gehört zum Standardumfang eines neuen Mandanten. Mandanten,
+   die konfiguriert wurden, bevor er dazugehörte, und Deployments, die `AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES`
+   selbst setzen, brauchen einen Sysadmin, der ihn freigibt (siehe
+   [Zugriffskontrolle](../../16_multi_tenancy/4_access_control/)).
 2. **Profil erstellen.** Wählen Sie unter **Admin > Agents > Blueprints** den **Universal Agent** und klicken Sie auf
    **Profil erstellen**. Vergeben Sie eine Agent-ID, einen Namen, eine Beschreibung und ein Symbol.
 3. **Anweisungen schreiben.** Beschreiben Sie, wofür dieser Assistent da ist und wie er antworten soll. Die Anweisungen
@@ -136,9 +138,8 @@ Befehl lässt sich in einem eigenen Feld scrollen.
 
 Unter **Wissenssuche** legen **Dokumente pro Datenbank** und das **Reranking-Modell** fest, wie die Suche ihre Funde
 ordnet. Jedes Dokument liefert höchstens so viele Abschnitte, wie das Reranking behält, damit ein langes Dokument die
-anderen nicht verdrängt. Um
-eine Datei beim Namen zu lesen («lies test 1»), **Mit ganzen Dokumenten arbeiten** einschalten: Der Assistent liest das
-Dokument dann selbst.
+anderen nicht verdrängt. Um eine Datei beim Namen zu lesen («lies test 1»), **Mit ganzen Dokumenten arbeiten**
+einschalten: Der Assistent liest das Dokument dann selbst.
 
 ### Werkzeuge
 
@@ -186,6 +187,13 @@ Das Formular ersetzt die Ja/Nein-Freigabe, daher braucht **Tabelle extrahieren**
 ein Profil, das eine setzt, fragt zusätzlich danach. Die Vorlage **Arbeitsplatz-Assistent** lässt die Dokumentwerkzeuge
 ausgeschaltet: Sie ist der allgemeine Assistent für den Alltag, ihre Benutzer brauchen selten eine Tabelle über viele
 Dokumente, und weniger Werkzeuge halten ihre Werkzeugwahl zuverlässig.
+
+Die Vorlage **Allgemeiner Assistent** ist diejenige, die jeder neue Mandant als
+[Standardassistenten](../../16_multi_tenancy/2_creating_tenants/#der-standardassistent) erhält. Sie durchsucht jede
+Wissenssammlung, die der Benutzer lesen kann, liest angehängte Dateien, sucht im Web, wenn der Benutzer Web Search für
+einen Chat einschaltet, und liest die Seiten, die eine Nachricht verlinkt. Gedächtnis, die Dokument- und
+Tabellenwerkzeuge und das Befragen anderer Agenten sind ausgeschaltet. Sie verwendet `text-generation/Kimi-K2.6` zum
+Antworten und `text-generation/gemma-4-31B-it` als Task-Modell.
 
 Die Einstellungen für Gedächtnis und angehängte Dateien sind dieselben wie bei den anderen Chat-Agenten; siehe
 [Gedächtnis](../../15_memory/).

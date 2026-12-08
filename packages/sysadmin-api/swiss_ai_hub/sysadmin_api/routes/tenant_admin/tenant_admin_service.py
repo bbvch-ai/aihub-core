@@ -1,10 +1,12 @@
 from fastapi import HTTPException
 from keycloak import KeycloakGetError
+from mongoengine import NotUniqueError
 from swiss_ai_hub.api.runners.lifetime.initialize_db import initialize_default_roles_for_tenant
-from swiss_ai_hub.core.auth import AccessChecker
+from swiss_ai_hub.core.auth import AccessChecker, AccessLevel
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.infrastructure import AIHubSettings, UserSignupSettings
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
+from swiss_ai_hub.core.persistence import DefaultTenantAgentGrant
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.create_tenant_metadata_request import CreateTenantMetadataRequest
@@ -75,11 +77,15 @@ class TenantAdminService:
         """Attaches metadata to an existing Keycloak tenant group.
 
         Ordering invariant: validation runs first, then the idempotent side effects
-        (role seeding, superuser membership), and the metadata row is written last.
-        On any failure the tenant stays Unconfigured — a retry re-enters here and
-        completes cleanly because the side effects are idempotent. This keeps the
-        three-state invariant (Active / Orphaned / Unconfigured) intact; a
+        (role seeding, superuser membership, the default assistant's role rule), and the
+        metadata row is written last. On any failure the tenant stays Unconfigured — a
+        retry re-enters here and completes cleanly because the side effects are idempotent;
+        a failed attempt leaves at most a rule naming an assistant id nothing uses. This
+        keeps the three-state invariant (Active / Orphaned / Unconfigured) intact; a
         partially-configured state is not reachable.
+
+        A ceiling that grants Universal Agent also gets a default assistant: its id and access rules are written
+        here, and the main API creates the profile once Universal Agent is online and its models are served.
         """
         try:
             await KeycloakAdminService.get_tenant_group(data.tenant_id)
@@ -101,19 +107,37 @@ class TenantAdminService:
                 detail=f"Tenant with name '{data.name}' already exists.",
             )
 
+        access_rules = [AccessChecker.normalize_model_access_rule(rule) for rule in data.access_rules or []]
+        default_agent_id = None
+        default_agent_level = DefaultTenantAgentGrant.ceiling_level(access_rules)
+        if default_agent_level != AccessLevel.ACCESS_DENIED:
+            default_agent_id = DefaultTenantAgentGrant.new_agent_id()
+            access_rules = DefaultTenantAgentGrant.ceiling_with_instance(
+                access_rules, default_agent_level, default_agent_id
+            )
+
         await initialize_default_roles_for_tenant(data.tenant_id)
         await KeycloakAdminService.assign_superuser_to_tenant(data.tenant_id)
+        if default_agent_id:
+            DefaultTenantAgentGrant.ensure_role_rule(data.tenant_id, default_agent_id)
 
-        entity = TenantMetadataEntity.create_tenant_metadata(
-            tenant_id=data.tenant_id,
-            name=data.name,
-            description=data.description,
-            access_rules=[AccessChecker.normalize_model_access_rule(rule) for rule in data.access_rules or []],
-            lcdm_tenant_id=data.lcdm_tenant_id,
-            later_member_roles=UserSignupSettings().later_member_roles_for_new_tenant(
-                AIHubSettings().CREATE_DEFAULT_ROLES
-            ),
-        )
+        try:
+            entity = TenantMetadataEntity.create_tenant_metadata(
+                tenant_id=data.tenant_id,
+                name=data.name,
+                description=data.description,
+                access_rules=access_rules,
+                lcdm_tenant_id=data.lcdm_tenant_id,
+                later_member_roles=UserSignupSettings().later_member_roles_for_new_tenant(
+                    AIHubSettings().CREATE_DEFAULT_ROLES
+                ),
+                default_agent_id=default_agent_id,
+            )
+        except NotUniqueError:
+            # A concurrent configure of the same tenant stored its row first; this one's insert must not replace it.
+            if TenantAdminService.is_configured(data.tenant_id):
+                raise HTTPException(status_code=409, detail=f"Tenant '{data.tenant_id}' is already configured.")
+            raise
         return TenantResponse.from_entity(entity, state=TenantState.ACTIVE)
 
     @staticmethod

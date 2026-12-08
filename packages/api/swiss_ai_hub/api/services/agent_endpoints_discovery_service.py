@@ -52,6 +52,7 @@ from swiss_ai_hub.api.routes.agent.agent_service import AgentService
 from swiss_ai_hub.api.routes.agent.dto.agent_class_dto import AgentClassDTO
 from swiss_ai_hub.api.routes.agent.dto.full_agent_instance_dto import FullAgentInstanceDTO
 from swiss_ai_hub.api.routes.thread.thread_service import ThreadService
+from swiss_ai_hub.api.services.default_tenant_agent_service import DefaultTenantAgentService
 from swiss_ai_hub.api.services.endpoints_discovery_service import EndpointsDiscoveryService
 from swiss_ai_hub.api.services.model_creation_service import ModelCreationService
 
@@ -97,6 +98,12 @@ class AgentEndpointsDiscoveryService(EndpointsDiscoveryService[AgentClassDTO]):
         self._langfuse_provisioner = LangfuseProvisioner()
         self._openwebui_provisioner = OpenWebuiProvisioner(redis=redis)
         self._synced_targets: set[SyncTarget] = set()
+        self._default_tenant_agents_enabled = False
+
+    def enable_default_tenant_agents(self) -> None:
+        """Called by the lifespan once the access and agent-config hooks are connected: a profile or rule saved
+        before that would reach OpenWebUI only on a later sync."""
+        self._default_tenant_agents_enabled = True
 
     @override
     def _class_name_of(self, dto: AgentClassDTO) -> str:
@@ -136,6 +143,17 @@ class AgentEndpointsDiscoveryService(EndpointsDiscoveryService[AgentClassDTO]):
         await self._sync_agent_instances_to_provisioners()
         # Collections a pipeline creates signal nothing here, so the knowledge entries are reconciled every round
         await self._sync_knowledge_to_openwebui()
+        await self._provide_default_tenant_agents()
+
+    async def _provide_default_tenant_agents(self) -> None:
+        """Only the recorder-lease holder creates default assistants, so replicas never race on one tenant."""
+        if not self._default_tenant_agents_enabled or not await self._recorder_lease.held():
+            DefaultTenantAgentService.forget_sweep_state()
+            return
+        try:
+            await DefaultTenantAgentService.reconcile(self.locale_handler)
+        except Exception as e:
+            logger.warning(f"Default tenant assistant reconcile failed (non-fatal): {e}")
 
     async def _sync_knowledge_to_openwebui(self) -> None:
         try:

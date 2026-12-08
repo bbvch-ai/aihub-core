@@ -104,8 +104,9 @@ the instructions are not.
 
 ## Setting it up
 
-1. **Grant the blueprint.** The Universal Agent is not part of a new tenant's default set; a sysadmin grants it (see
-   [Access control](../../16_multi_tenancy/4_access_control/)).
+1. **Check the blueprint is granted.** The Universal Agent is part of a new tenant's default set. Tenants configured
+   before it was, and deployments that set their own `AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES`, need a sysadmin to
+   grant it (see [Access control](../../16_multi_tenancy/4_access_control/)).
 2. **Create a profile.** In **Admin > Agents > Blueprints**, select **Universal Agent** and click **Create Profile**.
    Give it an Agent ID, a name, a description and an icon.
 3. **Write the instructions.** Describe what this assistant is for and how it should answer. They are added after the
@@ -133,9 +134,9 @@ the instructions are not.
 | **Collections**                        | —       | Databases the model may search, each whole or narrowed to some of its collections.     |
 
 Under **Knowledge Search**, **Documents per Database** and the **Reranking Model** set how the search ranks what it
-finds. Each document contributes at most as many sections as the reranker keeps, so one long document cannot crowd
-out the others. To read a
-file by its name ("read test 1"), turn on **Work on Whole Documents**: the assistant then reads the document itself.
+finds. Each document contributes at most as many sections as the reranker keeps, so one long document cannot crowd out
+the others. To read a file by its name ("read test 1"), turn on **Work on Whole Documents**: the assistant then reads
+the document itself.
 
 ### Tools
 
@@ -182,5 +183,11 @@ The form replaces the yes/no approval, so **Extract a table** needs no approval 
 sets one asks for it as well. The **Workplace Assistant** template keeps the document tools off: it is the general
 everyday assistant, its users rarely need a table across many documents, and fewer tools keep its choice of tool
 reliable.
+
+The **General Assistant** template is the one every new tenant gets as its
+[default assistant](../../16_multi_tenancy/2_creating_tenants/#the-default-assistant). It searches every knowledge
+collection the user can read, reads attached files, searches the web when the user switches on Web Search for a chat,
+and reads the pages a message links. Memories, the document and table tools and asking other agents are off. It uses
+`text-generation/Kimi-K2.6` to answer and `text-generation/gemma-4-31B-it` as the task model.
 
 Memory and attached-file settings are the same as on the other chat agents; see [Memory](../../15_memory/).

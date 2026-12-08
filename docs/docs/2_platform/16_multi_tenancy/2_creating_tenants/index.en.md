@@ -155,7 +155,8 @@ Keycloak groups yet — go back to Step 1.) The **Configure Tenant** dialog atta
 
 Click **Save**. The platform seeds the tenant's default roles, adds the seeded superuser (`SUPERUSER_EMAIL`) to the
 tenant's Keycloak group, and writes the metadata, which records which roles later members receive (`AIHubTenantUser`).
-The tenant immediately becomes **Active** and is selectable by its members.
+The tenant immediately becomes **Active** and is selectable by its members. If its access rules grant the Universal
+Agent, it also gets a default assistant shortly afterwards; see [The default assistant](#the-default-assistant).
 
 ![The newly created tenant shown as Active in the Tenants list](../../../../media/platform/creating_tenants/05_tenant_active.png)
 
@@ -164,6 +165,46 @@ The tenant's Open WebUI settings page manages chat modifications, including the 
 
 > There is no separate "Scope" field on the create form. Tenant boundaries are expressed through **Access Rules**, which
 > you can set at creation time or edit later from the tenant's **Overview** tab.
+
+### The default assistant
+
+A tenant configured here, and the startup tenant of a fresh installation, gets a ready-made assistant called "General
+Assistant", a Universal Agent profile, so that its members can start chatting right away. It is created only when:
+
+- **the tenant's access rules grant the Universal Agent.** The default rules do, because
+  `AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES` includes `UniversalAgent`. Empty access rules, or rules without the
+  Universal Agent, leave the tenant without one;
+- **the Universal Agent is running;** and
+- **LiteLLM lists every model the assistant uses:** `text-generation/Kimi-K2.6`, `text-generation/gemma-4-31B-it`,
+  `embedding/bge-m3` and `reranker/bge`. Listed means LiteLLM knows the model, not that its provider answers. Until all
+  four are listed the tenant waits, and the assistant appears once they are. GPU deployments and Kubernetes deployments
+  without Infomaniak do not list them, so their tenants get none.
+
+The assistant then appears within about two minutes of the Universal Agent running. Tenants pushed through tenant
+provisioning (`POST /admin/tenants/provision`, which the LCDM Hub sync uses) and tenants that existed before this
+release get none.
+
+The assistant answers in the user's language, reads the files a user attaches, searches the knowledge databases the user
+may read, and reads the web pages a message links. The chat offers the Web Search and Code Interpreter toggles for it,
+both off until the user switches them on for a chat. It stores and recalls no memories.
+
+The tenant's `AIHubTenantUser` role gets a rule for it, `aihub.user.agent.UniversalAgent.<assistant id>`, and the
+tenant's access rules get one at the level they grant the Universal Agent. Roles with wider assistant rules, such as
+`AIHubUser`, reach it as well.
+
+Once created, the assistant belongs to the tenant's administrators:
+
+- **Edits and deletion are final.** The platform never creates it again.
+- **A deleted `AIHubTenantUser` role stays deleted.** If an admin deletes the role before the assistant exists, no role
+  is granted the assistant.
+- **A removed rule is added back once.** If an admin removes the assistant's rule from the access rules before the
+  assistant exists, the platform adds it back while the rules still grant the Universal Agent. If they no longer grant
+  it, the tenant gets no assistant.
+- **Deleting the tenant deletes its assistant** a few minutes later.
+
+Tenants whose access rules grant every assistant, such as `aihub.admin.>` or `aihub.user.agent.>`, also reach the
+default assistants of other tenants, and lose one when its tenant is deleted. See
+[Access Control](../4_access_control/).
 
 ## Scoping tenants
 
@@ -234,9 +275,9 @@ Users can belong to multiple tenants. Someone might be:
 
 When someone logs in for the first time, they automatically join the startup tenant (the one the platform seeded on
 first boot — see `AIHUB_STARTUP_TENANT_*`) with the signup roles. On installations set up from this release on, the
-startup tenant gives later members `AIHubTenantUser` (the tenant's standard assistants, knowledge databases, processes
-and models); on older installations it gives them `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`. Configure the roles with
-environment variables:
+startup tenant gives later members `AIHubTenantUser` (the standard models, the tenant's default assistant and their own
+files and memories); on older installations it gives them `AIHUB_USER_SIGNUP_REGULAR_USER_ROLES`. Configure the roles
+with environment variables:
 
 ```bash
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
@@ -292,7 +333,8 @@ platform's own metadata store (display name, description, access rules) — they
 - **Orphaned**: metadata is present but the Keycloak group is gone (e.g. an operator removed the group out of band). End
   users cannot reach the tenant. Sysadmins see it as read-only with a delete-metadata action only.
 - **Unconfigured**: the Keycloak group exists but no metadata has been attached. End users cannot reach the tenant yet.
-  Sysadmins see it in the "configure tenant" flow, where attaching metadata promotes it to Active.
+  Sysadmins see it in the "configure tenant" flow, where attaching metadata promotes it to Active and, like any new
+  tenant, gives it a [default assistant](#the-default-assistant).
 
 The Tenant Administration app (`sysadmin.<your-domain>`, route `/tenants`) surfaces all three states. The
 configure-tenant action attaches metadata to an Unconfigured group and is the primary path through which an
@@ -306,7 +348,8 @@ Tenants persist until explicitly deleted. You can:
 customers. No one can access it but the configuration remains if you need to reactivate it.
 
 **Delete a tenant**: Remove the platform's metadata for the tenant. The Keycloak group itself is left untouched —
-cleanup of the group is a separate step in the Keycloak admin console. Deletion is permanent on the metadata side.
+cleanup of the group is a separate step in the Keycloak admin console. Deletion is permanent on the metadata side. The
+tenant's default assistant is deleted a few minutes later.
 
 ::: warning Last-Tenant Protection
 The platform requires at least one tenant to remain. Deletion is blocked when it would leave the system with no

@@ -318,7 +318,10 @@ the subclasses only broadcast, name and register classes.
 - **One rule everywhere**: `is_online_since(threshold)`, the scheduler, `get_online_conversational` and endpoint removal
   all use it. Services read the threshold once per request and pass `is_online` into the DTO factories.
 - **Cold start**: until that many rounds exist, the wall-clock window they would span stands in.
-- **After the round**: the agent service's Langfuse/OpenWebUI syncs run in `_after_round`, outside the timeout.
+- **After the round**: the agent service's Langfuse/OpenWebUI syncs run in `_after_round`, outside the timeout. Last, on
+  the lease holder and once the lifespan has connected the access hooks, `DefaultTenantAgentService.reconcile` creates
+  each new tenant's default Universal Agent assistant and sweeps those of deleted tenants (ADR
+  `2026_12_08_default_universal_agent_per_new_tenant`).
 
 **`ModelCreationService`** + **`EventModelCreationService`**: Convert announced JSON schemas into Pydantic models at
 runtime using `jambo.SchemaConverter.build()`. Agent input models are built from `EventSpecs.api_input_schema`, which

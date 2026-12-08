@@ -73,8 +73,7 @@ kein Deploy anfasst. Die Schritte in dieser Reihenfolge ausführen, **vor dem er
    | `aihub.admin.knowledge.<db>.<namespace>` | `initiate` und `validate` verlangen Admin-Rechte auf dem Namespace. `<db>.>` gilt für alle Namespaces. |
 
    Nicht `AIHubKnowledgeAdmin` verwenden: Diese Rolle kann auch Datenbanken anlegen und löschen. `AIHubUser`
-   (`aihub.user.>`), `AIHubTenantUser` und `AIHubModelUser` reichen ebenfalls nicht, weil keine von ihnen eine
-   Admin-Regel enthält.
+   (`aihub.user.>`) und `AIHubTenantUser` reichen ebenfalls nicht, weil keine von beiden eine Admin-Regel enthält.
 
    Mehr braucht der Schreiber nur, wenn er die Datenbank selbst anlegt. Dafür braucht er zusätzlich
    `aihub.admin.knowledge` und Zugriff auf das Embedding-Modell (`aihub.user.model.embedding.*`). Einfacher ist es, die

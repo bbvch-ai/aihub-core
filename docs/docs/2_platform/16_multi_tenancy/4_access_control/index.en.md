@@ -159,7 +159,7 @@ AIHUB_TENANT_DEFAULT_ACCESS_EXCLUDED_MODELS="text-generation/Apertus-70B-Instruc
 
 # Agent blueprints a new tenant's ceiling grants. Every other blueprint stays hidden from that
 # tenant until a sysadmin grants it.
-AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES="LLMWrappingAgent,FewShotAgent,RAGAgent"
+AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES="LLMWrappingAgent,FewShotAgent,RAGAgent,UniversalAgent"
 
 # Roles given to a tenant's first member and to later members of tenants created before this release
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
@@ -186,9 +186,18 @@ assistant is guarded on.
 
 What the tenant gets is the blueprint, not the assistants already built from it. Assistants are stored in one collection
 shared by the whole deployment, so `aihub.admin.agent.<Class>.>` would mean every assistant of that type anywhere —
-including other tenants'. A new tenant therefore starts with its three blueprints and an empty assistant list, and each
+including other tenants'. A new tenant therefore starts with its four blueprints and an empty assistant list, and each
 assistant it creates is added to its own ceiling as it is created. Granting a tenant one specific assistant that already
 exists stays a deliberate act: tick that assistant's own row in the tenant editor.
+
+The Universal Agent in that list is also what gives a new tenant its
+[default assistant](../2_creating_tenants/#the-default-assistant). A tenant whose ceiling grants the Universal Agent
+blueprint gets one, and one whose ceiling does not, because it was emptied or the class was unticked, gets none. The
+blueprint rule alone does not reach the assistant, since it is one token shorter than the assistant's rule, so the
+tenant's ceiling also gets `aihub.admin.agent.UniversalAgent.<assistant id>` (or the user rule, if the ceiling grants
+the blueprint only at user level). A ceiling that already reaches every assistant, such as `aihub.admin.>`, is left as
+it is. Deployments that set `AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES` themselves keep their list, and their new
+tenants get no default assistant unless it names `UniversalAgent`.
 
 **Knowledge** follows the same reasoning. The tenant gets `aihub.admin.knowledge`, which is what creating a knowledge
 database is guarded on, and no existing database. Databases are also stored deployment-wide, so

@@ -11,6 +11,7 @@ from swiss_ai_hub.core.infrastructure import UserSignupSettings
 from swiss_ai_hub.core.infrastructure.api.ai_hub_settings import AIHubSettings
 from swiss_ai_hub.core.infrastructure.api.startup_tenant_settings import StartupTenantSettings
 from swiss_ai_hub.core.infrastructure.mongo.mongo_settings import MongoSettings
+from swiss_ai_hub.core.persistence import DefaultTenantAgentGrant
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 
 from swiss_ai_hub.api.runners.lifetime.initialize_db import _DEFAULT_ROLE_DEFINITIONS, initialize_startup_tenant
@@ -36,6 +37,7 @@ def _startup(*, create_default_roles: bool = True, startup_id: str = STARTUP) ->
         patch.object(KeycloakAdminService, "create_tenant_group", new=AsyncMock()),
         patch.object(KeycloakAdminService, "get_all_users", new=AsyncMock(return_value=[])),
         patch.object(KeycloakAdminService, "assign_superuser_to_tenant", new=AsyncMock()),
+        patch.object(DefaultTenantAgentGrant, "ensure_role_rule"),
     ):
         yield
 
@@ -80,6 +82,21 @@ class TestAnInvalidNewTenantSetting:
             patch.object(TenantMetadataEntity, "get_startup_tenant_metadata", return_value=None),
             patch.object(TenantMetadataEntity, "ensure_startup_tenant_metadata_exists") as ensure_exists,
             pytest.raises(RuntimeError, match=r"AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES.*\['Sales'\]"),
+        ):
+            await initialize_startup_tenant()
+
+        ensure_exists.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_the_retired_model_user_role_stops_the_first_boot(self, monkeypatch: pytest.MonkeyPatch):
+        """AIHubModelUser is no longer seeded, so a deployment still naming it must change the setting first."""
+        monkeypatch.setenv("AIHUB_USER_SIGNUP_NEW_TENANT_LATER_MEMBER_ROLES", "AIHubModelUser")
+
+        with (
+            _startup(),
+            patch.object(TenantMetadataEntity, "get_startup_tenant_metadata", return_value=None),
+            patch.object(TenantMetadataEntity, "ensure_startup_tenant_metadata_exists") as ensure_exists,
+            pytest.raises(RuntimeError, match=r"\['AIHubModelUser'\]"),
         ):
             await initialize_startup_tenant()
 
