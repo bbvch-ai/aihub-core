@@ -1194,6 +1194,9 @@ class HumanInTheLoopHandler(EventHandler):
     # OpenWebUI 0.12+ cancels the question dialog after timeout_ms, clamped to 60-240 s (120 s when unset); a slower
     # answer is still taken from the chat after the text fallback
     QUESTION_DIALOG_TIMEOUT_MS = 240_000
+    UNANSWERED_CONFIRMATION_NOTICE = (
+        "The confirmation dialog could not be shown, so the request was declined. Send your message again to retry."
+    )
 
     async def can_handle(
         self, event: Annotated[dict[str, Any], "Event to check"]
@@ -1236,39 +1239,54 @@ class HumanInTheLoopHandler(EventHandler):
             return True
 
         if hitl_type == "confirmation":
-            event_names = [event.get("_event_name"), *event.get("_parent_event_names", [])]
-            message = (
-                self._tool_approval_message(question)
-                if "ToolApprovalRequestEvent" in event_names
-                else self._capped_markdown(question)
-            )
-            result = await context.caller(
-                {
-                    "type": "confirmation",
-                    "data": {
-                        "title": "Agent Question",
-                        "message": message,
-                    },
-                }
-            )
-        else:
-            result = await context.caller(
-                {
-                    "type": "input",
-                    "data": {
-                        "title": "Agent Question",
-                        "message": self._capped_markdown(question),
-                        "placeholder": "Enter your response...",
-                    },
-                }
-            )
-            # Extract value from input result
-            result = result.get("value", "") if isinstance(result, dict) else str(result)
+            await self._send_response(await self._confirm(event, question, context), event, context)
+            return True
+
+        result = await context.caller(
+            {
+                "type": "input",
+                "data": {
+                    "title": "Agent Question",
+                    "message": self._capped_markdown(question),
+                    "placeholder": "Enter your response...",
+                },
+            }
+        )
+        # Extract value from input result
+        result = result.get("value", "") if isinstance(result, dict) else str(result)
 
         if result is not None and result != "":
             await self._send_response(result, event, context)
 
         return True
+
+    async def _confirm(
+        self,
+        event: Annotated[dict[str, Any], "Confirmation request event"],
+        question: Annotated[str, "Agent question"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "The user's choice, False when the dialog failed"]:
+        """A dialog that failed or got lost declines and says so in the answer: Open WebUI reports that as an error,
+        an empty answer or an exception, and sending nothing would leave the agent waiting on an approval nobody can
+        see while the chat shows the response as completed."""
+        event_names = [event.get("_event_name"), *event.get("_parent_event_names", [])]
+        message = (
+            self._tool_approval_message(question)
+            if "ToolApprovalRequestEvent" in event_names
+            else self._capped_markdown(question)
+        )
+        try:
+            result = await context.caller(
+                {"type": "confirmation", "data": {"title": "Agent Question", "message": message}}
+            )
+        except Exception as e:
+            result = {"error": str(e)}
+        if result is None or result == "" or isinstance(result, dict):
+            logger.warning(f"Confirmation dialog not answered ({result!r}), declining it")
+            context.state_manager.start_text_block(f"\n\n> [!WARNING]\n> {self.UNANSWERED_CONFIRMATION_NOTICE}\n\n")
+            await context.emitter({"type": "replace", "data": {"content": context.state_manager.serialize_to_html()}})
+            return False
+        return result is not False
 
     @staticmethod
     def _tool_approval_message(question: Annotated[str, "Tool approval question"]) -> Annotated[str, "Dialog HTML"]:
