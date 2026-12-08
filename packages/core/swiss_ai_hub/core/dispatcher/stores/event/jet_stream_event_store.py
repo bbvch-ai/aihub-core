@@ -9,6 +9,7 @@ from nats.js import JetStreamContext
 from nats.js.api import AckPolicy, DeliverPolicy
 from redis.asyncio import Redis
 
+from swiss_ai_hub.core.dispatcher.stores.event.earlier_run_loader import EarlierRunLoader
 from swiss_ai_hub.core.dispatcher.stores.event.execution_context_event_store import ExecutionContextEventStore
 from swiss_ai_hub.core.dispatcher.stores.event.in_progress_run_registry import InProgressRunRegistry
 from swiss_ai_hub.core.dispatcher.stores.event.replayed_runs import ReplayedRuns
@@ -45,10 +46,11 @@ REPLAY_CONSUMER_INACTIVE_THRESHOLD_SECONDS = 5 * 60
 # the consumer explicitly.
 SUBSCRIPTION_CONSUMER_INACTIVE_THRESHOLD_SECONDS = 30 * 60
 
-# The replay always covers the last messages of the stream as well, whatever the registry says. A start event
-# published shortly before this process subscribed may not have been recorded yet by the process handling it,
-# and one published while no process of the class was running is recorded only once it is handled. Both sit at
-# the end of the stream. Ten thousand messages are a few tens of MiB for NATS to load, against the whole stream.
+# The startup replay covers the last messages of the stream. Runs in progress that started earlier are loaded one
+# by one when their next event arrives, so a run nobody resumes (an unanswered form, a run stranded by a killed
+# pod) costs nothing. The tail also holds start events no process has recorded yet: one published shortly before
+# this process subscribed, or while no process of the class was running. Ten thousand messages are a few tens of
+# MiB for NATS to load, against the whole stream.
 REPLAY_TAIL_MESSAGES = 10_000
 
 
@@ -71,9 +73,10 @@ class JetStreamEventStore:
     - Providing synchronization primitives for waiting on events
 
     ### Key Features
-    1. **In-Progress Replay**: Replays from the start event of the oldest run still in progress, as recorded in
-       the shared `InProgressRunRegistry`, and keeps only runs that have not ended. Replaying the whole stream
-       made NATS load all of it into memory on every restart (issue #2500).
+    1. **In-Progress Replay**: Replays the stream's tail and keeps only runs that have not ended. Runs in
+       progress that started earlier, as recorded in the shared `InProgressRunRegistry`, are loaded one by one by
+       the `EarlierRunLoader` when their next event arrives. Replaying the whole stream made NATS load all of it
+       into memory on every restart (issue #2500).
     2. **In-Memory Caching**: Stores events in memory for fast access while maintaining JetStream
        as the authoritative source.
     3. **Event Synchronization**: Provides mechanisms to wait for specific events to arrive.
@@ -127,6 +130,7 @@ class JetStreamEventStore:
 
         self.in_progress_runs = InProgressRunRegistry(redis, self.stream_name)
         self._run_markers = StepStore(redis)
+        self._earlier_runs = EarlierRunLoader(js, self.stream_name, topic_manager)
         self._started_during_initialization: set[str] = set()
 
         uuid_hex = uuid.uuid4().hex
@@ -188,8 +192,7 @@ class JetStreamEventStore:
             return
 
         if is_initialised:
-            tail_start = state.last_seq - REPLAY_TAIL_MESSAGES + 1
-            start_sequence = max(state.first_seq, min([*recorded.values(), tail_start]))
+            start_sequence = max(state.first_seq, state.last_seq - REPLAY_TAIL_MESSAGES + 1)
         else:
             logger.warning(f"No runs in progress recorded for {self.stream_name} yet, replaying the whole stream once")
             start_sequence = state.first_seq
@@ -200,14 +203,37 @@ class JetStreamEventStore:
 
         replayed = await self._replay_from(start_sequence)
         await self._keep_only_runs_in_progress(replayed, recorded)
+        self._load_earlier_runs_on_demand(recorded, replayed, start_sequence)
         await self.in_progress_runs.mark_initialised()
+
+    def _load_earlier_runs_on_demand(
+        self,
+        recorded: Annotated[dict[str, int], "Runs the registry held before the replay"],
+        replayed: Annotated[ReplayedRuns, "What the replay learned about each run"],
+        start_sequence: Annotated[int, "First sequence the replay covered"],
+    ) -> None:
+        """
+        Runs in progress that started before the replay have only their latest events in the store. Those are
+        dropped, and the whole history is loaded when the run's next event arrives.
+        """
+        earlier = {
+            run: sequence
+            for run, sequence in recorded.items()
+            if sequence < start_sequence and run not in replayed.ended
+        }
+        for execution_context_id in earlier:
+            self.execution_context_stores.pop(execution_context_id, None)
+        self._earlier_runs.expect(earlier)
+        if earlier:
+            logger.info(f"{len(earlier)} runs in progress of {self.stream_name} started earlier, loaded on demand")
 
     async def _forget_torn_down_runs(
         self, recorded: Annotated[dict[str, int], "Runs in progress by the sequence of their start event"]
     ) -> dict[str, int]:
         """
         A run can be recorded after its teardown, by a late or redelivered start event or by a process walkthrough
-        that crashed, which is marked but not deleted. Left in the registry, it would hold back every replay.
+        that crashed, which is marked but not deleted. Left in the registry, it would stay there until its start
+        event expires from the stream.
         """
         torn_down = [run for run in recorded if await self._is_torn_down(run)]
         if torn_down:
@@ -398,10 +424,15 @@ class JetStreamEventStore:
         behind. In the second case the event is checked before the events published ahead of it have arrived, as it
         would have been without storing it, since a step then simply is not ready yet.
 
+        A run in progress that started before this process's replay has its history loaded first.
+
         Returns True if the subscription delivered the event, False if it had to be stored directly.
         """
         event_name = event.event_name
         event_id = event.event_id
+
+        for earlier_event in await self._earlier_runs.load_if_awaited(store_execution_context_id):
+            self._add_event_to_store(store_execution_context_id, earlier_event)
 
         if self._is_run_start(event):
             await self._record_run_start(store_execution_context_id, event._jetstream_sequence)
@@ -476,6 +507,7 @@ class JetStreamEventStore:
         """
         if store_execution_context_id in self.execution_context_stores:
             del self.execution_context_stores[store_execution_context_id]
+        self._earlier_runs.forget(store_execution_context_id)
         await self.in_progress_runs.forget(store_execution_context_id)
 
         logger.debug(f"Deleted all events for execution context {store_execution_context_id}")

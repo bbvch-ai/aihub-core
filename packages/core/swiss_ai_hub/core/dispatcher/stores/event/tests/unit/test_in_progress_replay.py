@@ -75,6 +75,7 @@ def event_store_on(js: MagicMock, redis: FakeRedis) -> JetStreamEventStore:
     topic_manager = MagicMock(spec=AbstractStreamTopicManager)
     topic_manager.get_stream.return_value = (STREAM, "agent.Demo.>")
     topic_manager.get_subject_for_all_control_events.return_value = "agent.Demo.control"
+    topic_manager.get_subject_for_control_events_of_execution_context.side_effect = lambda run: f"run.{run}.control"
     return JetStreamEventStore(nc=MagicMock(), js=js, topic_manager=topic_manager, topic=topic_class(), redis=redis)
 
 
@@ -128,9 +129,11 @@ class TestReplayStart:
         assert js.subscribe.call_args.kwargs["deliver_policy"] == DeliverPolicy.NEW
 
     @pytest.mark.asyncio
-    async def test_replay_starts_at_the_oldest_run_in_progress(
+    async def test_a_run_that_started_long_ago_does_not_move_the_replay_back(
         self, redis: FakeRedis, registry: InProgressRunRegistry
     ) -> None:
+        """An abandoned extraction form or a run stranded by a killed pod would otherwise pin every replay near the
+        start of the stream until its start event expires."""
         last_seq = 100_000
         await registry.record("old-run", 1_200)
         await registry.record("newer-run", 90_000)
@@ -138,7 +141,7 @@ class TestReplayStart:
 
         await event_store_on(js, redis).start()
 
-        assert replay_start(js) == 1_200
+        assert replay_start(js) == last_seq - REPLAY_TAIL_MESSAGES + 1
 
     @pytest.mark.asyncio
     async def test_without_runs_in_progress_only_the_tail_is_replayed(self, redis: FakeRedis) -> None:
@@ -333,3 +336,88 @@ class TestTornDownRuns:
 
         assert replay_start(js) == last_seq - REPLAY_TAIL_MESSAGES + 1
         assert await registry.in_progress() == {}
+
+
+class TestEarlierRunsLoadedOnDemand:
+    @pytest.mark.asyncio
+    async def test_a_run_that_started_before_the_replay_is_loaded_alone_when_its_next_event_arrives(
+        self, redis: FakeRedis, registry: InProgressRunRegistry
+    ) -> None:
+        last_seq = 100_000
+        start, form_request, answer = StartEvent(), ControlEvent(), ControlEvent()
+        await registry.record("waiting-for-a-form", 1_200)
+        js = js_with_stream(1, last_seq, [])
+        js.pull_subscribe = AsyncMock(
+            side_effect=[
+                subscription_delivering([]),
+                subscription_delivering(
+                    [
+                        stored_message("waiting-for-a-form", start, 1_200),
+                        stored_message("waiting-for-a-form", form_request, 1_201),
+                    ]
+                ),
+            ]
+        )
+        store = event_store_on(js, redis)
+        await store.start()
+        answer._jetstream_sequence = last_seq + 1
+        store._add_event_to_store("waiting-for-a-form", answer)
+
+        await store.ensure_event_stored("waiting-for-a-form", answer)
+
+        run_consumer = js.add_consumer.call_args_list[1].kwargs["config"]
+        assert run_consumer.filter_subject == "run.waiting-for-a-form.control"
+        assert run_consumer.deliver_policy == DeliverPolicy.BY_START_SEQUENCE
+        assert run_consumer.opt_start_seq == 1_200
+        events = await store.get_events_of_multiple_types("waiting-for-a-form", ["StartEvent", "ControlEvent"])
+        assert [event.event_id for event in events["StartEvent"]] == [start.event_id]
+        assert {event.event_id for event in events["ControlEvent"]} == {form_request.event_id, answer.event_id}
+
+    @pytest.mark.asyncio
+    async def test_a_run_is_loaded_only_once(self, redis: FakeRedis, registry: InProgressRunRegistry) -> None:
+        await registry.record("waiting-for-a-form", 1_200)
+        js = js_with_stream(1, 100_000, [])
+        js.pull_subscribe = AsyncMock(side_effect=[subscription_delivering([]), subscription_delivering([])])
+        store = event_store_on(js, redis)
+        await store.start()
+        first, second = ControlEvent(), ControlEvent()
+        for event in (first, second):
+            store._add_event_to_store("waiting-for-a-form", event)
+
+        await store.ensure_event_stored("waiting-for-a-form", first)
+        await store.ensure_event_stored("waiting-for-a-form", second)
+
+        assert js.add_consumer.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_the_partial_history_the_tail_brought_back_is_dropped_until_the_run_is_loaded(
+        self, redis: FakeRedis, registry: InProgressRunRegistry
+    ) -> None:
+        last_seq = 100_000
+        await registry.record("waiting-for-a-form", 1_200)
+        await registry.record("ended-in-the-tail", 1_300)
+        js = js_with_stream(
+            1,
+            last_seq,
+            [
+                stored_message("waiting-for-a-form", ControlEvent(), last_seq - 5),
+                stored_message("ended-in-the-tail", StopEvent(), last_seq - 4),
+            ],
+        )
+        store = event_store_on(js, redis)
+
+        await store.start()
+
+        assert "waiting-for-a-form" not in store.execution_context_stores
+        assert await registry.in_progress() == {"waiting-for-a-form": 1_200}
+        assert store._earlier_runs._awaiting == {"waiting-for-a-form": 1_200}
+
+    @pytest.mark.asyncio
+    async def test_teardown_stops_waiting_for_the_run(self, redis: FakeRedis, registry: InProgressRunRegistry) -> None:
+        await registry.record("abandoned", 1_200)
+        store = event_store_on(js_with_stream(1, 100_000, []), redis)
+        await store.start()
+
+        await store.delete_all("abandoned")
+
+        assert store._earlier_runs._awaiting == {}
