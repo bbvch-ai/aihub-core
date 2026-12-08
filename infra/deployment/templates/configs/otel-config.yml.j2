@@ -95,10 +95,6 @@ processors:
         - 'attributes["db.system"] == "mongodb"'
         - 'resource.attributes["service.name"] == "litellm" and attributes["service"] == "postgres"'
         - 'resource.attributes["service.name"] == "litellm" and attributes["service"] == "auth"'
-        # Open WebUI (ENABLE_OTEL_TRACES): one ASGI span per socket.io message and stream chunk,
-        # and one SQLAlchemy span per pooled connection checkout.
-        - 'kind == SPAN_KIND_INTERNAL and IsMatch(name, " (http|websocket) (send|receive)$")'
-        - 'name == "connect" and instrumentation_scope.name == "opentelemetry.instrumentation.sqlalchemy"'
 
   # Filter spans for Langfuse: only keep LLM-related traces with OpenInference semantic conventions
   filter/langfuse:

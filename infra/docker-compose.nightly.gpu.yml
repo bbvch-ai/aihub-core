@@ -2217,10 +2217,8 @@ services:
       # Traces always on. Metrics are opt-in: OpenWebUI emits very high-cardinality
       # HTTP-server metrics that dominate SigNoz ingestion (see issue 1496), so they
       # default off (ENABLE_OTEL_METRICS=false in .env.dev/.env.prod) and any deploy
-      # can turn them back on via its own env. ENABLE_OTEL only sets up the SDK; OpenWebUI exports
-      # spans only with ENABLE_OTEL_TRACES, which it defaults to off.
+      # can turn them back on via its own env.
       ENABLE_OTEL: true
-      ENABLE_OTEL_TRACES: true
       ENABLE_OTEL_METRICS: ${ENABLE_OTEL_METRICS}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-backend:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
@@ -5064,14 +5062,6 @@ services:
       BOT_IN_THE_LOOP_APP_PASSWORD: ${BOT_IN_THE_LOOP_APP_PASSWORD}
       BOT_IN_THE_LOOP_TENANT_ID: ${BOT_IN_THE_LOOP_TENANT_ID}
       BOT_IN_THE_LOOP_SLACK_TOKEN: ${BOT_IN_THE_LOOP_SLACK_TOKEN}
-
-      # OpenTelemetry Configuration
-      OTEL_ENABLED: ${OTEL_ENABLED}
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-backend:4317
-      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
-      OTEL_RESOURCE_SERVICE_NAME: bot
-      OTEL_RESOURCE_SERVICE_VERSION: nightly
-      OTEL_RESOURCE_SERVICE_NAMESPACE: swiss-ai-hub
     healthcheck:
       test: [CMD, curl, -f, http://localhost:8001/api/v1/health]
       interval: 30s
