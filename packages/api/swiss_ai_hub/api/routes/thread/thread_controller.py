@@ -297,8 +297,13 @@ class ThreadController(TenantScopedController):
 
             Chat HITLs are HITL requests where the question appears as a regular chat message
             and the user responds by typing a normal chat message (not via popup dialog).
+            A thread that does not exist yet has nothing open: Open WebUI asks before the first
+            message of a new chat creates it.
             """
-            thread = await ThreadController._get_thread_or_404(thread_id, t)
+            try:
+                thread = await ThreadService.get_thread_by_id(thread_id, t=t)
+            except DocumentNotFound:
+                return OpenChatHitlResponse(has_open_chat_hitl=False, hitl_request=None)
             ThreadController._check_view_access(thread, user)
             return ThreadService.get_open_chat_hitl(thread_id)
 
