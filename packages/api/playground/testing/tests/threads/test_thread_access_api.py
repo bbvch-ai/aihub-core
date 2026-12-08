@@ -238,6 +238,15 @@ async def test_access_to_the_process_does_not_allow_changing_or_posting_into_its
 
 
 @pytest.mark.asyncio(loop_scope="module")
+async def test_a_thread_that_does_not_exist_yet_has_no_open_chat_hitl(api_client):
+    """Open WebUI asks before the first message of a new chat creates the thread."""
+    response = await api_client.get(f"/threads/{ObjectId()}/open-chat-hitl", headers={USER_HEADER: MEMBER})
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"has_open_chat_hitl": False, "hitl_request": None}
+
+
+@pytest.mark.asyncio(loop_scope="module")
 @pytest.mark.parametrize("agent_id", ["a.b", "*", "a b"])
 @pytest.mark.parametrize("request_of", ["add_agent", "create_thread"])
 async def test_a_malformed_agent_reference_is_invalid_input(api_client, chat_thread, request_of, agent_id):

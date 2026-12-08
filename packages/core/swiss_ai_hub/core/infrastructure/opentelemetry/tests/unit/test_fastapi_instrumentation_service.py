@@ -1,4 +1,8 @@
-from swiss_ai_hub.api.runners.api_runner import CAPTURED_REQUEST_HEADERS
+import pytest
+
+from swiss_ai_hub.core.infrastructure.opentelemetry.fastapi_instrumentation_service import CAPTURED_REQUEST_HEADERS
+
+pytestmark = pytest.mark.unit
 
 
 def test_captured_request_headers_is_a_bounded_allowlist() -> None:

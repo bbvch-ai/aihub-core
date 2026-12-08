@@ -95,6 +95,7 @@ dependencies = [
     "referencing>=0.37.0",
     "beanie>=2.2.0",
     "psycopg[binary]>=3.3.3",
+    "opentelemetry-instrumentation-fastapi>=0.60b1",
 ]
 
 [dependency-groups]

@@ -1691,6 +1691,8 @@ export const removeUserFromThread = <
  *
  * Chat HITLs are HITL requests where the question appears as a regular chat message
  * and the user responds by typing a normal chat message (not via popup dialog).
+ * A thread that does not exist yet has nothing open: Open WebUI asks before the first
+ * message of a new chat creates it.
  */
 export const getOpenChatHitl = <
   TComposable extends Composable = "$fetch",

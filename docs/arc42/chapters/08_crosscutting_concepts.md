@@ -108,7 +108,13 @@ the current span context into NATS message headers on publish and extracts it on
 `JSPublisher.publish_event()` call creates a span with semantic messaging attributes (`messaging.system`,
 `messaging.destination`, `messaging.operation`) and injects trace context into the message headers. On the subscriber
 side, `JSSubscriber` extracts the trace context before dispatching to the handler, creating a continuous trace from HTTP
-request through NATS to agent step execution.
+request through NATS to agent step execution. The extracted context is passed as the parent of the consumer span and is
+never attached to the subscription task, so unrelated spans started later in that task do not join the message's trace.
+
+Every FastAPI service (API, SysAdmin API, bot) gets server spans from `FastApiInstrumentationService`, so an incoming
+request is the root of its trace. Console log lines written inside a span carry `[trace_id=… span_id=…]` (added by
+`TraceContextLogFilter` in `enable_logging()`), which lets a log store that only sees container stdout link a line to its
+trace.
 
 The OTEL Collector serves as the central telemetry hub. It receives traces from all instrumented services via OTLP (gRPC
 on port 4317, HTTP on port 4318) and routes them through two processing pipelines. A noise filter drops health check
