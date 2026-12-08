@@ -155,16 +155,19 @@ class KnowledgeDocumentToolOutput:
         return flat if len(flat) <= _PASSAGE_CHARS else f"{flat[:_PASSAGE_CHARS]}…"
 
     @staticmethod
-    def excerpt(scope: KnowledgeDocumentRunScope, document: KnowledgeDocument) -> str:
+    def excerpt(scope: KnowledgeDocumentRunScope, document: KnowledgeDocument, citation_id: str | None = None) -> str:
+        """`citation_id` is named apart from the id the tools take: a model told to cite documents by their id cited
+        this hex id, which no chat client links."""
         summary = document.summary
         rest = (
             f" More with start={document.end}."
             if document.end < document.text_length
             else " This is the end of the document."
         )
+        cite = f" Cite it as [{citation_id}], never by its id." if citation_id else ""
         header = (
             f"{summary.path} in {scope.identifier_of(summary.collection)} (id {summary.id}): "
-            f"characters {document.start}-{document.end} of {document.text_length}.{rest}"
+            f"characters {document.start}-{document.end} of {document.text_length}.{rest}{cite}"
         )
         return f"{header}\n\n{document.text}"
 

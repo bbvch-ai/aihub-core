@@ -551,6 +551,7 @@ class ToolLoop(Capability):
             files=request.files,
             knowledge_references=request.knowledge_references,
             web_references=request.web_references,
+            cite_sources=request.cite_sources,
             topic=topic,
             run_context=run_context,
         )

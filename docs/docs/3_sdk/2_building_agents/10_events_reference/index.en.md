@@ -307,6 +307,7 @@ Requests and results of the capabilities every chat blueprint calls (see the age
 | `ReadAttachedFilesEvent`          | `attached_file`                  | Asks for the message's files, fitted to the room left                 |
 | `AttachedFilesReadEvent`          | `attached_file`                  | The files' contents as one context block                              |
 | `AttachedFileEvent`               | `attached_file` (`DisplayEvent`) | One file: the text the model received, its status and its citation id |
+| `KnowledgeDocumentReadEvent`      | `knowledge` (`DisplayEvent`)     | One part a document tool read, listed as a source by its citation id  |
 
 ### Tool-loop events
 
