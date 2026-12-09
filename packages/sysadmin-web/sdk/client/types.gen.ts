@@ -446,6 +446,83 @@ export type AuthProviderResponse = {
 };
 
 /**
+ * Body_upload_tenant_branding_image
+ */
+export type BodyUploadTenantBrandingImage = {
+  /**
+   * File
+   *
+   * Logo: PNG, JPEG or WebP up to 512 KB. Favicon: PNG or ICO up to 128 KB.
+   */
+  file: Blob | File;
+};
+
+/**
+ * BrandingDTO
+ *
+ * A tenant's branding. A null field means the platform default, which the UI supplies itself.
+ */
+export type BrandingDto = {
+  /**
+   * App Title
+   *
+   * Browser tab title and the logo's alternative text
+   */
+  app_title?: string | null;
+  /**
+   * Primary Color
+   *
+   * Hex colour (#rrggbb) of buttons and links
+   */
+  primary_color?: string | null;
+  /**
+   * Accent Color
+   *
+   * Hex colour (#rrggbb) of selected list and menu items
+   */
+  accent_color?: string | null;
+  /**
+   * Font Family
+   *
+   * Font tried before the platform fonts
+   */
+  font_family?: string | null;
+  /**
+   * Logo Image Id
+   *
+   * Logo, served at /branding/images/{image_id}
+   */
+  logo_image_id?: string | null;
+  /**
+   * Favicon Image Id
+   *
+   * Favicon, served at /branding/images/{image_id}
+   */
+  favicon_image_id?: string | null;
+};
+
+/**
+ * BrandingImageSlot
+ *
+ * An image a tenant can brand.
+ *
+ * Only raster formats are accepted: the images are served from the app's own origin, where an SVG opened
+ * directly would run its scripts.
+ */
+export const BrandingImageSlot = { LOGO: "logo", FAVICON: "favicon" } as const;
+
+/**
+ * BrandingImageSlot
+ *
+ * An image a tenant can brand.
+ *
+ * Only raster formats are accepted: the images are served from the app's own origin, where an SVG opened
+ * directly would run its scripts.
+ */
+export type BrandingImageSlot =
+  (typeof BrandingImageSlot)[keyof typeof BrandingImageSlot];
+
+/**
  * Capability
  */
 export type Capability = {
@@ -1336,6 +1413,30 @@ export type UpdateRoleRequest = {
 };
 
 /**
+ * UpdateTenantBrandingRequest
+ *
+ * Changes a tenant's title, colours or font. Omit a field to keep it; send null to return it to the default.
+ */
+export type UpdateTenantBrandingRequest = {
+  /**
+   * App Title
+   */
+  app_title?: string | null;
+  /**
+   * Primary Color
+   */
+  primary_color?: string | null;
+  /**
+   * Accent Color
+   */
+  accent_color?: string | null;
+  /**
+   * Font Family
+   */
+  font_family?: string | null;
+};
+
+/**
  * UpdateTenantMetadataRequest
  *
  * Request model for updating a tenant. All fields are optional.
@@ -2152,6 +2253,142 @@ export type ProvisionTenantResponses = {
 export type ProvisionTenantResponse =
   ProvisionTenantResponses[keyof ProvisionTenantResponses];
 
+export type GetTenantBrandingData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/branding";
+};
+
+export type GetTenantBrandingErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetTenantBrandingError =
+  GetTenantBrandingErrors[keyof GetTenantBrandingErrors];
+
+export type GetTenantBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type GetTenantBrandingResponse =
+  GetTenantBrandingResponses[keyof GetTenantBrandingResponses];
+
+export type UpdateTenantBrandingData = {
+  body: UpdateTenantBrandingRequest;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/branding";
+};
+
+export type UpdateTenantBrandingErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type UpdateTenantBrandingError =
+  UpdateTenantBrandingErrors[keyof UpdateTenantBrandingErrors];
+
+export type UpdateTenantBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type UpdateTenantBrandingResponse =
+  UpdateTenantBrandingResponses[keyof UpdateTenantBrandingResponses];
+
+export type DeleteTenantBrandingImageData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+    /**
+     * Which image to remove
+     */
+    slot: BrandingImageSlot;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/branding/{slot}";
+};
+
+export type DeleteTenantBrandingImageErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type DeleteTenantBrandingImageError =
+  DeleteTenantBrandingImageErrors[keyof DeleteTenantBrandingImageErrors];
+
+export type DeleteTenantBrandingImageResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type DeleteTenantBrandingImageResponse =
+  DeleteTenantBrandingImageResponses[keyof DeleteTenantBrandingImageResponses];
+
+export type UploadTenantBrandingImageData = {
+  body: BodyUploadTenantBrandingImage;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+    /**
+     * Which image to replace
+     */
+    slot: BrandingImageSlot;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/branding/{slot}";
+};
+
+export type UploadTenantBrandingImageErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type UploadTenantBrandingImageError =
+  UploadTenantBrandingImageErrors[keyof UploadTenantBrandingImageErrors];
+
+export type UploadTenantBrandingImageResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type UploadTenantBrandingImageResponse =
+  UploadTenantBrandingImageResponses[keyof UploadTenantBrandingImageResponses];
+
 export type GetMyIdentityData = {
   body?: never;
   path: {
@@ -2640,3 +2877,51 @@ export type GetAuthProviderResponses = {
 
 export type GetAuthProviderResponse =
   GetAuthProviderResponses[keyof GetAuthProviderResponses];
+
+export type GetDefaultBrandingData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/branding/default";
+};
+
+export type GetDefaultBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type GetDefaultBrandingResponse =
+  GetDefaultBrandingResponses[keyof GetDefaultBrandingResponses];
+
+export type GetBrandingImageData = {
+  body?: never;
+  path: {
+    /**
+     * Image Id
+     *
+     * Id from a branding's logo_image_id or favicon_image_id
+     */
+    image_id: string;
+  };
+  query?: never;
+  url: "/branding/images/{image_id}";
+};
+
+export type GetBrandingImageErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetBrandingImageError =
+  GetBrandingImageErrors[keyof GetBrandingImageErrors];
+
+export type GetBrandingImageResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};

@@ -2458,6 +2458,50 @@ export type BotInTheLoopTimeoutEvent = {
 };
 
 /**
+ * BrandingDTO
+ *
+ * A tenant's branding. A null field means the platform default, which the UI supplies itself.
+ */
+export type BrandingDto = {
+  /**
+   * App Title
+   *
+   * Browser tab title and the logo's alternative text
+   */
+  app_title?: string | null;
+  /**
+   * Primary Color
+   *
+   * Hex colour (#rrggbb) of buttons and links
+   */
+  primary_color?: string | null;
+  /**
+   * Accent Color
+   *
+   * Hex colour (#rrggbb) of selected list and menu items
+   */
+  accent_color?: string | null;
+  /**
+   * Font Family
+   *
+   * Font tried before the platform fonts
+   */
+  font_family?: string | null;
+  /**
+   * Logo Image Id
+   *
+   * Logo, served at /branding/images/{image_id}
+   */
+  logo_image_id?: string | null;
+  /**
+   * Favicon Image Id
+   *
+   * Favicon, served at /branding/images/{image_id}
+   */
+  favicon_image_id?: string | null;
+};
+
+/**
  * BucketMetadataFilters
  *
  * The metadata filters a publisher wants applied to one bucket at retrieval time.
@@ -36816,6 +36860,88 @@ export type GetTenantAuthProviderResponses = {
 
 export type GetTenantAuthProviderResponse =
   GetTenantAuthProviderResponses[keyof GetTenantAuthProviderResponses];
+
+export type GetDefaultBrandingData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/branding/default";
+};
+
+export type GetDefaultBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type GetDefaultBrandingResponse =
+  GetDefaultBrandingResponses[keyof GetDefaultBrandingResponses];
+
+export type GetTenantBrandingData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant to read, or `active` for the caller's active tenant
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/branding/tenants/{tenant_id}";
+};
+
+export type GetTenantBrandingErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetTenantBrandingError =
+  GetTenantBrandingErrors[keyof GetTenantBrandingErrors];
+
+export type GetTenantBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type GetTenantBrandingResponse =
+  GetTenantBrandingResponses[keyof GetTenantBrandingResponses];
+
+export type GetBrandingImageData = {
+  body?: never;
+  path: {
+    /**
+     * Image Id
+     *
+     * Id from a branding's logo_image_id or favicon_image_id
+     */
+    image_id: string;
+  };
+  query?: never;
+  url: "/branding/images/{image_id}";
+};
+
+export type GetBrandingImageErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetBrandingImageError =
+  GetBrandingImageErrors[keyof GetBrandingImageErrors];
+
+export type GetBrandingImageResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
 
 export type GetSuiteData = {
   body?: never;

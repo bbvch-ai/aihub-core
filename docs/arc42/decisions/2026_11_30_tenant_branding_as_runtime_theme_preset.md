@@ -1,0 +1,78 @@
+# Tenant Branding as a Runtime Theme Preset
+
+## Context
+
+Enterprise customers and resellers want to present the hub as their own product (#1000, epic #2529). Today every user
+sees the same logo and colours, the browser tab has no title, and there is no favicon at all. The issue leaves the
+theming approach to refinement: PrimeVue design-token presets per tenant, flat CSS custom properties per tenant, or a
+mix.
+
+Three facts shape the answer:
+
+- The web UI already themes through PrimeVue 4: `themes/aihub-theme.ts` defines the preset, and `tailwindcss-primeui`
+  maps the Tailwind `primary-*` and `surface-*` classes to the same `--p-*` CSS variables the preset writes.
+- Every save of `TenantMetadataEntity` re-syncs OpenWebUI access (`AccessChangeHook`), and the sysadmin tenant list
+  loads every row.
+- Anonymous endpoints must not reveal which tenants exist (ADR
+  `2026_10_05_tenant_login_links_resolved_from_api_setting`). Tenant login links send visitors straight to their
+  identity provider, so no page before login knows the visitor's tenant anyway.
+
+Emails and PDF exports were taken out of the issue's scope on 2026-11-23. Invitation and password mails come from
+Keycloak, one realm for every tenant.
+
+## Decision Drivers
+
+- *An unbranded tenant looks exactly as today*, and no tenant has to configure anything.
+- *One mechanism* for PrimeVue components and Tailwind classes.
+- *Reveal nothing about tenants* to visitors who are not signed in.
+- *No script from a tenant*: branding is data, never code or markup the browser executes.
+- *Nothing new to provision*: no bucket, no CDN, no CSP origin.
+
+## Decision
+
+- **Branding is a runtime PrimeVue preset.** The UI turns a tenant's primary colour into a palette (`palette()` from
+  `@primeuix/themes`) and applies `usePreset(AIHubPreset, overrides)`, always on top of the unchanged platform preset,
+  so a colour that was removed does not linger; without colours it restores the default preset. Through
+  `tailwindcss-primeui` the same variables recolour Tailwind classes, so there is no second set of CSS properties. The
+  accent colour drives the highlight tokens (selected items in lists and menus) and the login page panel. The font is a
+  name only, put in front of the platform font list: a font CDN is blocked by the CSP (`font-src 'self' data:`) and
+  would send every page view to a third party.
+- **Branding has its own collections.** `TenantBrandingEntity` (`tenant_branding`, one row per tenant, empty fields mean
+  the default) and `BrandingImageEntity` (`branding_images`). Neither touches `TenantMetadataEntity`, so a logo upload
+  never re-syncs OpenWebUI. Deleting a tenant's metadata cascades to both.
+- **Images live in FerretDB and are served by the API.** A logo is at most 512 KB, a favicon 128 KB, and only PNG, JPEG,
+  WebP or ICO, recognised by their first bytes. SVG is refused: served from the app's own origin, an SVG opened directly
+  runs its scripts. `GET /api/v1/branding/images/{image_id}` is anonymous, same-origin (no CSP change), and marked
+  immutable, because every upload gets a new **random** id. A content hash would have deduplicated uploads but let
+  anyone holding a customer's public logo ask whether that customer is a tenant.
+- **Visitors who are not signed in see only the instance's branding.** `GET /api/v1/branding/default` returns the
+  startup tenant's branding, which is the instance's own (#1110 seeds it from the environment). A tenant's branding is
+  read at `GET /api/v1/branding/tenants/{tenant_id}`, where the auth handler checks membership as on every route
+  carrying `{tenant_id}`. The controller is not a `TenantScopedController`, because every one of those is listed as an
+  app in the navigation.
+- **Sysadmins write it.** `TenantBrandingAdminController` in `packages/sysadmin-api` serves
+  `GET`/`PATCH /admin/tenants/{tenant_id}/branding` and
+  `PUT`/`DELETE /admin/tenants/{tenant_id}/branding/{logo|favicon}`. The editing page is #1003. The sysadmin UI itself
+  stays unbranded: it is the platform's plane, not a tenant's.
+
+**Alternatives considered:**
+
+- **Flat CSS custom properties per tenant.** Would duplicate what the preset already writes and leave PrimeVue
+  components on the old colours unless every token were mapped by hand.
+- **Branding fields on `TenantMetadataEntity`.** Simplest schema, but every save re-syncs OpenWebUI access and the
+  tenant list would carry the images.
+- **Images in a SeaweedFS bucket.** Matches "SeaweedFS for uploads", but needs a bucket provisioned by two services,
+  leaves orphans when an upload replaces another, and its presigned URLs expire, which a favicon link cannot survive.
+  Images this small fit a document easily, and the FerretDB backup already covers them.
+- **A public branding endpoint per tenant.** Would brand the login page behind a tenant link, but answers "does tenant X
+  exist" to anyone, which ADR `2026_10_05_tenant_login_links_resolved_from_api_setting` rules out.
+
+## Consequences
+
+- A tenant is branded through the sysadmin API until #1003 ships its page.
+- Switching tenant re-themes the open page without a reload. Another browser tab picks up a change at its next refetch.
+- The OpenWebUI chat keeps its own name and logo: its licence restricts rebranding, and it is configured per instance,
+  not per tenant. Keycloak's login pages and mails stay per realm.
+- A font that is not installed on a user's device silently falls back to the platform fonts. Shipping font files would
+  need an upload of its own.
+- Binary data now lives in FerretDB for the first time; anything larger than these images still belongs in SeaweedFS.
