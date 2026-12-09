@@ -376,12 +376,7 @@ class ToolLoop(Capability):
     ) -> ToolCallApprovedEvent | ToolResultEvent:
         if not answer.response:
             await run_context.set(DECLINED_KEY.format(tool=request.name), True)
-            return ToolResultEvent(
-                tool_call_id=request.tool_call_id,
-                name=request.name,
-                content=t("agent.tool_loop.prompt.declined", tool=request.name),
-                is_error=True,
-            )
+            return ToolLoop._declined(request.tool_call_id, request.name, t)
         tool_set = type(agent).tool_set_offering(request.name)
         if not await ToolAvailability.allows(request.name, tool_set, loop.tool_loop, run_context, type(agent)):
             return ToolLoop._unavailable(request.tool_call_id, request.name, t)
@@ -412,12 +407,15 @@ class ToolLoop(Capability):
         t: LocaleHandler,
         user: UserIdentity | None,
     ) -> list[ToolCallApprovedEvent | ToolResultEvent | ToolApprovalRequestEvent]:
-        """The next waiting request, asked now. Each is checked again first: one the answer just before it approved
-        for the rest of the run or conversation runs without asking, and the next one in line is looked at."""
+        """The next waiting request, asked now. Each is checked again first: a call to a tool the user declined in this
+        run is declined without asking, as that tool is withdrawn; one the answer just before it approved for the rest
+        of the run or conversation runs without asking; either way the next one in line is looked at."""
         events: list[ToolCallApprovedEvent | ToolResultEvent | ToolApprovalRequestEvent] = []
         while (request := await PendingToolApprovals.next_to_ask(run_context)) is not None:
             tool_set = type(agent).tool_set_offering(request.name)
-            if not await ToolAvailability.allows(request.name, tool_set, loop.tool_loop, run_context, type(agent)):
+            if await run_context.get(DECLINED_KEY.format(tool=request.name), False):
+                events.append(ToolLoop._declined(request.tool_call_id, request.name, t))
+            elif not await ToolAvailability.allows(request.name, tool_set, loop.tool_loop, run_context, type(agent)):
                 events.append(ToolLoop._unavailable(request.tool_call_id, request.name, t))
             else:
                 options = await tool_set.options_in_run(request.name, run_context)
@@ -582,6 +580,15 @@ class ToolLoop(Capability):
     async def _ever_asks(name: str, tool_set: ToolSet, config: ToolLoopConfig, run_context: RunContext) -> bool:
         options = await tool_set.options_in_run(name, run_context)
         return ToolApprovals.ever_asks(name, options, config, tool_set.family_of(name))
+
+    @staticmethod
+    def _declined(tool_call_id: str, name: str, t: LocaleHandler) -> ToolResultEvent:
+        return ToolResultEvent(
+            tool_call_id=tool_call_id,
+            name=name,
+            content=t("agent.tool_loop.prompt.declined", tool=name),
+            is_error=True,
+        )
 
     @staticmethod
     def _unavailable(tool_call_id: str, name: str, t: LocaleHandler) -> ToolResultEvent:

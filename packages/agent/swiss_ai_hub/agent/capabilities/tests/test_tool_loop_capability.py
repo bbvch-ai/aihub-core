@@ -834,13 +834,29 @@ class TestApproval:
         assert run_context.values == {}
 
     @pytest.mark.asyncio
-    async def test_declining_the_first_call_still_asks_the_next(self):
+    async def test_declining_a_tool_declines_its_waiting_calls_without_asking_again(self):
         run_context = _Context()
         first, _ = await self._ask_two(run_context)
 
-        declined, asked = await self._respond(first, False, run_context)
+        events = await self._respond(first, False, run_context)
 
-        assert isinstance(declined, ToolResultEvent) and declined.is_error
+        assert [(type(event), event.tool_call_id) for event in events] == [
+            (ToolResultEvent, "c1"),
+            (ToolResultEvent, "c2"),
+        ]
+        assert all(event.is_error and "declined" in event.content for event in events)
+        assert run_context.values == {"tool_loop:declined:echo": True}
+
+    @pytest.mark.asyncio
+    async def test_declining_one_tool_still_asks_a_waiting_call_to_another(self):
+        run_context = _Context()
+        rules = [ToolApprovalRule(tool=name, policy=ToolApprovalPolicy.EVERY_CALL) for name in ("echo", "broken")]
+        first = await self._gate("echo", run_context, approvals=rules, tool_call_id="c1")
+        await self._gate("broken", run_context, approvals=rules, tool_call_id="c2")
+
+        declined, asked = await self._respond(first, False, run_context, approvals=rules)
+
+        assert isinstance(declined, ToolResultEvent) and declined.tool_call_id == "c1"
         assert isinstance(asked, ToolApprovalRequestEvent) and asked.tool_call_id == "c2"
 
     @pytest.mark.asyncio
