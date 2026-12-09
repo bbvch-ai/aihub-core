@@ -34,7 +34,7 @@ import urllib.parse
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator
 from enum import StrEnum
-from typing import Any, Annotated, Optional, Protocol, Self, Callable
+from typing import Any, Annotated, ClassVar, Optional, Protocol, Self, Callable
 from urllib.parse import urlparse
 
 import httpx
@@ -194,6 +194,8 @@ class ThinkingBlock(ContentBlock):
 class ToolBlock(ContentBlock):
     """Block representing tool/function execution"""
 
+    NO_RESULT: ClassVar[str] = "The tool reported no result."
+
     type: Annotated[BlockType, "Block type"] = Field(default=BlockType.TOOL, frozen=True)
     tool_id: Annotated[str, "Unique identifier for the tool call"]
     tool_name: Annotated[str, "Name of the tool being called"]
@@ -219,9 +221,7 @@ class ToolBlock(ContentBlock):
         escaped_params = html.escape(json.dumps(self.tool_params))
         done_status = "true" if self.closed or self.result is not None else "false"
         # Open WebUI shows the result inside the tool's collapsible, in the attribute its own tools use.
-        shown = self.result
-        if shown is not None and self.steps:
-            shown = "Steps: " + " → ".join(self.steps) + "\n\n" + shown
+        shown = self._shown_result()
         result_attribute = f' result="{html.escape(json.dumps(shown, ensure_ascii=False))}"' if shown is not None else ""
 
         status_text = "Tool Executed" if done_status == "true" else f"Calling {self.tool_name}..."
@@ -232,6 +232,35 @@ class ToolBlock(ContentBlock):
             f"<summary>{status_text}</summary>\n"
             f"</details>\n"
         )
+
+    def to_output_items(self) -> Annotated[list[dict[str, Any]], "The call and its output, as Open WebUI items"]:
+        """The call as Open WebUI stores its own tool calls, so editing the answer shows it apart from the answer text.
+
+        Open WebUI runs a call it finds no output for as one of its own tools, so every call carries its output,
+        marked incomplete when the tool never reported a result.
+        """
+        shown = self._shown_result()
+        call = {
+            "type": "function_call",
+            "id": f"fc_{secrets.token_hex(12)}",
+            "call_id": self.tool_id,
+            "name": self.tool_name,
+            "arguments": json.dumps(self.tool_params, ensure_ascii=False),
+            "status": "completed",
+        }
+        output = {
+            "type": "function_call_output",
+            "id": f"fco_{secrets.token_hex(12)}",
+            "call_id": self.tool_id,
+            "status": "completed" if shown is not None else "incomplete",
+            "output": [{"type": "input_text", "text": shown if shown is not None else self.NO_RESULT}],
+        }
+        return [call, output]
+
+    def _shown_result(self) -> Annotated[Optional[str], "The result, its steps first, or None before it arrives"]:
+        if self.result is None or not self.steps:
+            return self.result
+        return "Steps: " + " → ".join(self.steps) + "\n\n" + self.result
 
     def is_complete(self) -> Annotated[bool, "Always true for tool blocks"]:
         """Tool blocks are always complete once created"""
@@ -430,9 +459,32 @@ class MessageConverter:
     def convert_to_event_format(
         messages: Annotated[list[dict[str, Any]], "Open WebUI messages"],
     ) -> Annotated[list[dict[str, Any]], "AI-Hub formatted messages"]:
-        """Convert Open WebUI messages to AI-Hub format"""
+        """Convert Open WebUI messages to AI-Hub format, one assistant message per earlier answer.
+
+        Open WebUI replays an answer's tool calls as an assistant turn per tool round and a ``tool`` message per
+        result, whole fetched pages included. The agent keeps its own tool turns, so only the answer text goes on,
+        joined back into the single message it was before the answer was stored as items.
+        """
         converter = MessageConverter()
-        return [converter._convert_single_message(msg) for msg in messages]
+        converted: list[dict[str, Any]] = []
+        after_tool_round = False
+        for msg in messages:
+            if MessageConverter._is_tool_round(msg):
+                after_tool_round = True
+                continue
+            message = converter._convert_single_message(msg)
+            if after_tool_round and message["role"] == "assistant" and converted and converted[-1]["role"] == "assistant":
+                converted[-1] = {**converted[-1], "blocks": [*converted[-1]["blocks"], *message["blocks"]]}
+            else:
+                converted.append(message)
+            after_tool_round = False
+        return converted
+
+    @staticmethod
+    def _is_tool_round(msg: Annotated[dict[str, Any], "Open WebUI message"]) -> Annotated[bool, "Only tool calls"]:
+        if msg.get("role") == "tool":
+            return True
+        return msg.get("role") == "assistant" and bool(msg.get("tool_calls")) and not str(msg.get("content") or "").strip()
 
     def _convert_single_message(
         self, msg: Annotated[dict[str, Any], "Single message to convert"]
@@ -853,20 +905,25 @@ class StreamingStateManager:
         return "".join(self._render(block) for block in self._ordered_blocks())
 
     def to_output_items(self) -> Annotated[list[dict[str, Any]], "Open WebUI output items of the answer"]:
-        """The finished answer as Open WebUI's structured output: each thought a reasoning item, the rest message text.
+        """The finished answer as Open WebUI's structured output: each thought a reasoning item, each tool call a
+        call and its output, the rest message text.
 
-        Open WebUI edits an answer item by item, so a thought left inside the answer's HTML would open in the
-        editor as answer text, ``<details>`` markup included.
+        Open WebUI edits an answer item by item, so a thought or tool call left inside the answer's HTML would open
+        in the editor as answer text, ``<details>`` markup and the tool's whole result included.
         """
         items: list[dict[str, Any]] = []
         answer_parts: list[str] = []
         for block in self._ordered_blocks():
-            if isinstance(block, ThinkingBlock):
-                items.extend(self._message_items(answer_parts))
-                answer_parts = []
-                items.append(self._reasoning_item(block))
-            else:
-                answer_parts.append(self._render(block))
+            match block:
+                case ThinkingBlock():
+                    separate = [self._reasoning_item(block)]
+                case ToolBlock():
+                    separate = block.to_output_items()
+                case _:
+                    answer_parts.append(self._render(block))
+                    continue
+            items.extend([*self._message_items(answer_parts), *separate])
+            answer_parts = []
         items.extend(self._message_items(answer_parts))
         return items
 
