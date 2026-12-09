@@ -81,6 +81,8 @@ http_error:
     404: Spiacenti, non siamo riusciti a trovare quella pagina.
     405: Questa azione non è consentita qui.
     408: La richiesta è scaduta. Riprova.
+    413: Il file è troppo grande.
+    415: Questo tipo di file non è supportato.
     429: Troppe richieste.
 
     # 5xx Server Errors
