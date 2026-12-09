@@ -1639,11 +1639,9 @@ async def test_selecting_a_collection_outside_the_scope_fails_the_call_naming_th
         patch(f"{SELECTION_TOOLS}.KnowledgeDocumentSelector.resolve", resolve),
     ):
         tools = _selection_tools()
+        any_of = [KnowledgeDocumentCriteria(path_glob="2025/**"), KnowledgeDocumentCriteria(collection="legal")]
         with pytest.raises(LookupError) as refused:
-            await tools.select_knowledge_documents(
-                any_of=[KnowledgeDocumentCriteria(path_glob="2025/**"), KnowledgeDocumentCriteria(collection="legal")],
-                fields="amount",
-            )
+            await tools.select_knowledge_documents(any_of=any_of, fields="amount")
 
     message = str(refused.value)
     assert message.startswith("No collection 'legal' in scope.")
