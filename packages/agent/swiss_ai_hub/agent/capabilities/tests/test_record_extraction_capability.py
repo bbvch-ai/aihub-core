@@ -204,6 +204,18 @@ def _result(
     return DocumentExtractedEvent(run=run, request_event_id=request_id, document=_summary(path), **{**stored, **fields})
 
 
+_WIDE_FIELDS = [f"field_{index}" for index in range(12)]
+
+
+def _wide_run() -> ExtractionRun:
+    """A run with enough columns that capped cells still add up past the preview's budget."""
+    return ExtractionRun(extraction_id="x1", file_count=1, field_names=_WIDE_FIELDS)
+
+
+def _wide_row(character: str, index: int) -> dict[str, Any]:
+    return {**{name: character * CELL_CHARACTERS for name in _WIDE_FIELDS}, "field_0": f"{index}"}
+
+
 def _selection() -> KnowledgeDocumentSelection:
     return KnowledgeDocumentSelection(any_of=[KnowledgeDocumentCriteria(path_glob="invoices/2025/**")])
 
@@ -304,8 +316,8 @@ class TestTable:
 
     @pytest.mark.asyncio
     async def test_the_preview_stops_at_its_characters(self, store: _Store):
-        run = _run(file_count=1)
-        rows = [{"item": "x" * 900, "amount": index} for index in range(PREVIEW_ROWS)]
+        run = _wide_run()
+        rows = [_wide_row("x", index) for index in range(PREVIEW_ROWS)]
 
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
 
@@ -316,8 +328,8 @@ class TestTable:
 
     @pytest.mark.asyncio
     async def test_the_preview_stops_at_its_serialized_bytes(self, store: _Store):
-        run = _run(file_count=1)
-        rows = [{"item": "ü" * 900, "amount": index} for index in range(PREVIEW_ROWS)]
+        run = _wide_run()
+        rows = [_wide_row("ü", index) for index in range(PREVIEW_ROWS)]
 
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
 
@@ -383,6 +395,31 @@ class TestTable:
         store.rows.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_a_column_empty_in_every_row_is_left_out_of_the_preview_and_named(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": "Rack", "amount": None}, {"item": "Cable", "amount": " "}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.table.splitlines()[2] == "| Path | File | Item |"
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |", "| a.pdf | a.pdf | Cable |"]
+        assert table.columns == ["Path", "File", "Item", "Amount"]
+        assert store.tables[0][2] == ["Path", "File", "Item", "Amount"]
+        assert "**No values found for:** Amount. These columns are left out here; the file still has them." in (
+            table.summary
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_column_with_one_value_stays_in_the_preview(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": "Rack", "amount": None}, {"item": "Cable", "amount": 20}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |  |", "| a.pdf | a.pdf | Cable | 20 |"]
+        assert "No values found" not in table.summary
+
+    @pytest.mark.asyncio
     async def test_a_result_delivered_twice_adds_its_rows_once(self, store: _Store):
         run = _run(file_count=1)
         result = _result(run, "a.pdf", [{"item": "Rack", "amount": 1}], store)
@@ -399,7 +436,7 @@ class TestTable:
             run, [_result(run, "a.pdf", [{"item": "a|b\nc", "amount": None}], store)], T
         )
 
-        assert "| a.pdf | a.pdf | a\\|b c |  |" in table.table
+        assert "| a.pdf | a.pdf | a\\|b c |\n" in f"{table.table}\n"
         assert store.tables[0][3][0][2:] == ["a|b\nc", None]
 
     @pytest.mark.asyncio

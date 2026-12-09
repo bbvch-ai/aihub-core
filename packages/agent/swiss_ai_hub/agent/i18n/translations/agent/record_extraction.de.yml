@@ -103,6 +103,7 @@ summary:
     aus dem jetzt Verfügbaren zu extrahieren.
   preview: '**Hier gezeigt:** die ersten %{shown} von %{rows} Zeilen; die Datei enthält
     alle.'
+  empty_columns: '**Keine Werte gefunden für:** %{columns}. Diese Spalten sind hier weggelassen; die Datei enthält sie.'
   every_row: jede Zeile
   interpretation: '**Spalten:** %{columns} · **Behaltene Zeilen:** %{kept}'
   options_confirm: Antworten Sie *ja*, um alle %{total} Dokumente in einer Antwort

@@ -471,7 +471,7 @@ the model:
     line, at most 200 characters, `progress.skipped_unknown` when empty), no rows stored, a `progress.skipped` thought,
     and `RecordsExtractedEvent.skipped_count`; a skip is never a failure. An "unsure" document is read whole, every row
     is marked `record_match="unsure"` (`document_unsure`), so the Match column shows. The summary reads counts → preview
-    → criteria → document condition with its period → period by path → left-out paths → skipped block → no rows → unsure
+    → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped block → no rows → unsure
     documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the end, and the list budgets
     (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst case without
     notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through `DocumentRecordExtraction._one_line`, so
@@ -502,7 +502,11 @@ the model:
   - **Rows and tables by reference** (#2220). A document's rows go to core's `ExtractionFileStore` (`agent-files`
     bucket) and its `DocumentExtractedEvent` carries `rows_key`, `row_count` and `unsure_count`; `ExtractionTable` loads
     them, writes the CSV (`ExtractedTableCsv`) and puts a preview of at most 100 rows (cells cut there only) and the
-    `ExtractedTableFile` on the event. No event grows with the rows, pinned by `test_event_sizes.py`.
+    `ExtractedTableFile` on the event. The preview cuts cells at `CELL_CHARACTERS` (100) and leaves out columns empty in
+    every row, which the summary names: chat clients squeeze a wide table into the answer's width, so a long cell or a row
+    of empty columns stretched every row many lines deep. The CSV keeps every column and value whole, and is named
+    `ExtractionTable.filename` (the one filtered type and the period, e.g. `invoice_2026-10-10_to_2026-10-20.csv`). No
+    event grows with the rows, pinned by `test_event_sizes.py`.
   - The join is per extraction: every per-document event carries its `ExtractionRun` (id, file count), and
     `assemble_table_step` is triggered by each result and fires once its extraction has a result per document. A failing
     document answers with its failure rather than raising, since the join waits for one result per document.
