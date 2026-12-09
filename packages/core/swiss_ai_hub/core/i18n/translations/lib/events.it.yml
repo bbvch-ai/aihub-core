@@ -9,6 +9,9 @@ attached_file_event:
 knowledge_searched_event:
   name: Conoscenza consultata
   description: L'agente ha cercato nelle raccolte di conoscenza indicate dall'utente.
+knowledge_document_read_event:
+  name: Documento di conoscenza letto
+  description: L'agente ha letto una parte di un documento di conoscenza.
 web_pages_fetched_event:
   name: Pagine web lette
   description: L'agente ha letto le pagine web indicate dall'utente.

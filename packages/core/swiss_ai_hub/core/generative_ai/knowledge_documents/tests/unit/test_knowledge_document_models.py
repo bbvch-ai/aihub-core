@@ -24,6 +24,7 @@ def _ref_doc(
 ) -> SimpleNamespace:
     metadata = SimpleNamespace(
         source=source,
+        source_origin=None,
         document_title=title,
         number_of_pages=pages,
         updated_at=1735689600,
@@ -94,6 +95,7 @@ def test_a_text_range_ends_where_its_text_does() -> None:
     )
 
     assert (document.text, document.start, document.end, document.text_length) == ("a😀b", 4, 7, 10)
+    assert document.source == "s3://kb/Finanzen/a.md"
 
 
 def test_a_summary_names_its_collection_by_the_database_not_the_bucket() -> None:
