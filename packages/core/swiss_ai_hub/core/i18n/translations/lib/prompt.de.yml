@@ -874,7 +874,7 @@ structured_extraction:
     <rules>
     1. Erstellen Sie ein Feld für jede Information, nach der die Anfrage fragt, und keine weiteren. Behalten Sie die Reihenfolge der Anfrage bei.
     2. name: ein kurzer englischer Bezeichner in snake_case, z. B. invoice_number.
-    3. type: einer von string, number, integer, boolean. Verwenden Sie string für Datumsangaben, Währungen, Codes und Kennungen.
+    3. type: einer von string, number, integer, boolean. Verwenden Sie number für Geldbeträge wie Preise, Summen, Steuern und Rabatte; ihre Beschreibung sagt, dass der Betrag ohne Währungszeichen und Tausendertrennzeichen geschrieben wird und dass ein Rabatt oder Abzug sein positiver Betrag ist. Verwenden Sie string für Datumsangaben, Währungscodes, Codes und Kennungen.
     4. description: ein Satz, der beschreibt, was das Feld enthält und in welchem Format, z. B. "Rechnungsdatum als JJJJ-MM-TT".
     5. Erstellen Sie höchstens {{ max_fields }} Felder.
     6. Erstellen Sie keine Felder für Bedingungen, die nur entscheiden, welche Datensätze behalten werden, wie "nur Hardware"; diese werden bei der Extraktion angewendet, nicht gespeichert.

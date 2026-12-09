@@ -1,10 +1,14 @@
 import csv
 import io
+import re
 from typing import Annotated
 
 # Spreadsheet programs run a cell that starts with one of these as a formula, so a document's text could otherwise
 # run code on the reader's machine once the file is opened (CSV injection).
 _FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+# A signed plain number, such as a discount written "-264.00", is no formula in any spreadsheet program, and marking it
+# would turn the amount into text the reader cannot add up.
+_PLAIN_NUMBER = re.compile(r"[+-]?\d+(?:\.\d+)?")
 # Excel reads a CSV without a byte order mark as the system's legacy encoding and garbles umlauts.
 _BYTE_ORDER_MARK = "\ufeff"
 
@@ -28,6 +32,6 @@ class ExtractedTableCsv:
         if value is None:
             return ""
         text = str(value)
-        if isinstance(value, str) and text.startswith(_FORMULA_STARTS):
+        if isinstance(value, str) and text.startswith(_FORMULA_STARTS) and not _PLAIN_NUMBER.fullmatch(text):
             return f"'{text}"
         return text
