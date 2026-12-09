@@ -819,8 +819,10 @@ class TestApproval:
         assert isinstance(first, ToolApprovalRequestEvent)
         assert second is None
         approved, asked = answered
-        assert isinstance(approved, ToolCallApprovedEvent) and approved.tool_call_id == "c1"
-        assert isinstance(asked, ToolApprovalRequestEvent) and asked.tool_call_id == "c2"
+        assert isinstance(approved, ToolCallApprovedEvent)
+        assert approved.tool_call_id == "c1"
+        assert isinstance(asked, ToolApprovalRequestEvent)
+        assert asked.tool_call_id == "c2"
 
     @pytest.mark.asyncio
     async def test_every_waiting_call_is_asked_in_turn_and_nothing_is_left_behind(self):
@@ -830,7 +832,8 @@ class TestApproval:
         _, asked = await self._respond(first, True, run_context)
         last = await self._respond(asked, True, run_context)
 
-        assert isinstance(last, ToolCallApprovedEvent) and last.tool_call_id == "c2"
+        assert isinstance(last, ToolCallApprovedEvent)
+        assert last.tool_call_id == "c2"
         assert run_context.values == {}
 
     @pytest.mark.asyncio
@@ -856,8 +859,10 @@ class TestApproval:
 
         declined, asked = await self._respond(first, False, run_context, approvals=rules)
 
-        assert isinstance(declined, ToolResultEvent) and declined.tool_call_id == "c1"
-        assert isinstance(asked, ToolApprovalRequestEvent) and asked.tool_call_id == "c2"
+        assert isinstance(declined, ToolResultEvent)
+        assert declined.tool_call_id == "c1"
+        assert isinstance(asked, ToolApprovalRequestEvent)
+        assert asked.tool_call_id == "c2"
 
     @pytest.mark.asyncio
     async def test_a_waiting_call_runs_without_asking_once_the_answer_before_it_covers_the_run(self):
@@ -900,7 +905,8 @@ class TestApproval:
         asked = await PendingToolApprovals.next_to_ask(run_context)
 
         assert second is None
-        assert asked is not None and asked.tool_call_id == "c2"
+        assert asked is not None
+        assert asked.tool_call_id == "c2"
 
 
 class TestFunctionTools:
