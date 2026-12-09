@@ -29,10 +29,10 @@ from swiss_ai_hub.core.events.agent import (
 )
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
-    DocumentMetadataFilter,
-    DocumentType,
     DocumentExtractionResult,
     DocumentMatch,
+    DocumentMetadataFilter,
+    DocumentType,
     ExtractedTableFile,
     ExtractedTableMarkup,
     ExtractionFileStore,

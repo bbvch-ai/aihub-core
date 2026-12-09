@@ -259,17 +259,18 @@ embeddings keyed by a hash of the extracted text and re-stamped with the current
 expiring with the bucket). The query used for knowledge retrieval does not consider the files.
 
 **`Knowledge`** (needs `KnowledgeFields`: a reranking model, preset to `reranker/bge`, `retrieve_k` (documents per
-database, each with up to the reranker's `top_n` sections) and the deployment-fixed `tokens_per_section`): `search(references, query, cite_sources)` →
-`Knowledge.Searched` (`KnowledgeSearchedEvent`), one block with the best sections of the collections the user referenced
-(`UserMessageEvent.knowledge_references`, sent by chat clients for `#` references), empty when none were. Each database
-is searched with the embedding model it was indexed with (core's `ReferencedKnowledge`), grouped by document in Milvus so
-one long document of near-identical pages cannot take every place, the results reranked together and rendered with
-`combine_nodes_in_order`. A question that names a file ("read file test 1") is not matched against file names here:
-reading a named document is `KnowledgeDocumentTools.read_knowledge_document`, whose scope includes `#` references.
-The block is a system message and its template renders figures as images too: llama-index sends a system message as
-text only, and `Conversation.fit` moves those images onto the question (`ContextFigures`). Only collections the injected `AccessChecker` lets the asking user read are
-searched; the rest, and collections that no longer exist, are named in the block so the answer says so. The result is a
-`ControlAndDisplayEvent` whose `grounding_nodes` chat clients list as sources. Blueprints call it from
+database, each with up to the reranker's `top_n` sections) and the deployment-fixed `tokens_per_section`):
+`search(references, query, cite_sources)` → `Knowledge.Searched` (`KnowledgeSearchedEvent`), one block with the best
+sections of the collections the user referenced (`UserMessageEvent.knowledge_references`, sent by chat clients for `#`
+references), empty when none were. Each database is searched with the embedding model it was indexed with (core's
+`ReferencedKnowledge`), grouped by document in Milvus so one long document of near-identical pages cannot take every
+place, the results reranked together and rendered with `combine_nodes_in_order`. A question that names a file ("read
+file test 1") is not matched against file names here: reading a named document is
+`KnowledgeDocumentTools.read_knowledge_document`, whose scope includes `#` references. The block is a system message and
+its template renders figures as images too: llama-index sends a system message as text only, and `Conversation.fit`
+moves those images onto the question (`ContextFigures`). Only collections the injected `AccessChecker` lets the asking
+user read are searched; the rest, and collections that no longer exist, are named in the block so the answer says so.
+The result is a `ControlAndDisplayEvent` whose `grounding_nodes` chat clients list as sources. Blueprints call it from
 `gather_context_step` and compose its block between the memories and the files, reserving
 `KnowledgeConfig.context_reserve()` for it in `AttachedFiles.read` when a reference is present. In RAG it adds to the
 configured retrieval rather than replacing it.
@@ -471,12 +472,12 @@ the model:
     line, at most 200 characters, `progress.skipped_unknown` when empty), no rows stored, a `progress.skipped` thought,
     and `RecordsExtractedEvent.skipped_count`; a skip is never a failure. An "unsure" document is read whole, every row
     is marked `record_match="unsure"` (`document_unsure`), so the Match column shows. The summary reads counts → preview
-    → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped block → no rows → unsure
-    documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the end, and the list budgets
-    (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst case without
-    notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through `DocumentRecordExtraction._one_line`, so
-    model output cannot break the summary's list. The Universal Agent's tool arguments carry no document condition (it
-    stays in `instructions`).
+    → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped block →
+    no rows → unsure documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the end, and
+    the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst
+    case without notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through
+    `DocumentRecordExtraction._one_line`, so model output cannot break the summary's list. The Universal Agent's tool
+    arguments carry no document condition (it stays in `instructions`).
   - **Period by path** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`). The selection's
     `path_date_range` is applied by core's `KnowledgeDocumentSelector` and never written into `document_condition`.
     `ExtractionRun` carries it as `period` with the selector's `PathDateCounts` as `path_dates`. `ExtractionPlanner`
@@ -503,8 +504,8 @@ the model:
     bucket) and its `DocumentExtractedEvent` carries `rows_key`, `row_count` and `unsure_count`; `ExtractionTable` loads
     them, writes the CSV (`ExtractedTableCsv`) and puts a preview of at most 100 rows (cells cut there only) and the
     `ExtractedTableFile` on the event. The preview cuts cells at `CELL_CHARACTERS` (100) and leaves out columns empty in
-    every row, which the summary names: chat clients squeeze a wide table into the answer's width, so a long cell or a row
-    of empty columns stretched every row many lines deep. The CSV keeps every column and value whole, and is named
+    every row, which the summary names: chat clients squeeze a wide table into the answer's width, so a long cell or a
+    row of empty columns stretched every row many lines deep. The CSV keeps every column and value whole, and is named
     `ExtractionTable.filename` (the one filtered type and the period, e.g. `invoice_2026-10-10_to_2026-10-20.csv`). No
     event grows with the rows, pinned by `test_event_sizes.py`.
   - The join is per extraction: every per-document event carries its `ExtractionRun` (id, file count), and
