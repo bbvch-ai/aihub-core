@@ -92,7 +92,9 @@ MOA_MERGE_THREAD_SALT = "moa-merge"
 _CITED_ID = r"(?:s[0-9a-f]{6}|[0-9a-f]{24})"
 CITATION_MARKER_PATTERN = re.compile(rf"(\s*)\[\s*({_CITED_ID}(?:\s*[,;]\s*{_CITED_ID})*)\s*\]")
 CITATION_ID_PATTERN = re.compile(_CITED_ID)
-UNFINISHED_CITATION_PATTERN = re.compile(r"\[\s*s[0-9a-f]{0,6}(?:\s*[,;]\s*s[0-9a-f]{0,6})*$")
+# A marker still streaming is held back, or a hex id would show until its closing bracket arrives.
+_CITED_ID_PREFIX = r"(?:s[0-9a-f]{0,6}|[0-9a-f]{1,24})"
+UNFINISHED_CITATION_PATTERN = re.compile(rf"\[\s*{_CITED_ID_PREFIX}(?:\s*[,;]\s*{_CITED_ID_PREFIX})*$")
 
 # A markdown link or image a model wrote, its target optionally in ``<…>`` and followed by a title. A ``[`` right after
 # a word, ``]`` or ``)`` indexes code (``df[col](x)``) rather than opening a link, so it is left alone.

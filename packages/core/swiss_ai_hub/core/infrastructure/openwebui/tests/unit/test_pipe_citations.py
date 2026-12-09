@@ -241,6 +241,16 @@ class TestReadKnowledgeDocumentSources:
         assert answer == "Main types of software testing [1]:"
 
     @pytest.mark.asyncio
+    async def test_a_hex_id_still_streaming_is_not_shown(self, pipe: Any) -> None:
+        context = _context(pipe, _Recorder())
+        await pipe.EventProcessorFactory.create_chain().process(self._read("Main types of testing"), context)
+
+        streaming = await _answer(pipe, context, f"Main types [{self.DOCUMENT_ID[:12]}")
+        finished = await _answer(pipe, context, f"{self.DOCUMENT_ID[12:]}]: unit")
+
+        assert (streaming, finished) == ("Main types ", "Main types [1]: unit")
+
+    @pytest.mark.asyncio
     async def test_a_hex_id_of_no_source_is_dropped(self, pipe: Any) -> None:
         context = _context(pipe, _Recorder())
         await pipe.EventProcessorFactory.create_chain().process(self._read("Main types of testing"), context)
