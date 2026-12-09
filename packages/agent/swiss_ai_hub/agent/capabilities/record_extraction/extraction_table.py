@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import date
 
 from swiss_ai_hub.core.events.agent import RecordsExtractedEvent
 from swiss_ai_hub.core.generative_ai import (
@@ -72,7 +73,7 @@ class ExtractionTable:
         failed = [result for result in ordered if result.failure_reason is not None]
         skipped = [result for result in ordered if result.skipped_reason is not None]
         stored = (
-            await ExtractionFileStore.put_table(run.extraction_id, ExtractionTable._filename(run), columns, found)
+            await ExtractionFileStore.put_table(run.extraction_id, ExtractionTable.filename(run), columns, found)
             if found
             else None
         )
@@ -105,8 +106,26 @@ class ExtractionTable:
         return list(await asyncio.gather(*(load(result) for result in results)))
 
     @staticmethod
-    def _filename(run: ExtractionRun) -> str:
-        return f"table-{run.extraction_id}.csv"
+    def filename(run: ExtractionRun, today: date | None = None) -> str:
+        """Named after what was asked for, so a download folder tells tables apart: the one document type the run was
+        filtered by and the period it covers, or the day it ran without one. The storage key keeps the extraction id,
+        so two runs with the same name never overwrite each other."""
+        types = run.metadata_filter.types if run.metadata_filter is not None else []
+        subject = types[0].value.replace("_", "-") if len(types) == 1 else "table"
+        return f"{subject}_{ExtractionTable._period_part(run, today or date.today())}.csv"
+
+    @staticmethod
+    def _period_part(run: ExtractionRun, today: date) -> str:
+        period = run.period
+        if period is None:
+            return today.isoformat()
+        if period.start is None:
+            return f"until_{period.end}"
+        if period.end is None:
+            return f"from_{period.start}"
+        if period.start == period.end:
+            return period.start.isoformat()
+        return f"{period.start}_to_{period.end}"
 
     @staticmethod
     def preview(columns: list[str], rows: list[list[RecordValue]]) -> tuple[str, int]:

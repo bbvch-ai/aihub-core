@@ -871,7 +871,7 @@ structured_extraction:
     <rules>
     1. Créez un champ pour chaque information demandée par la requête, et aucun autre. Conservez l'ordre de la requête.
     2. name : un court identifiant anglais en snake_case, p. ex. invoice_number.
-    3. type : l'un de string, number, integer, boolean. Utilisez string pour les dates, devises, codes et identifiants.
+    3. type : l'un de string, number, integer, boolean. Utilisez number pour les montants d'argent tels que prix, totaux, taxes et remises ; leur description indique que le montant s'écrit sans symbole monétaire ni séparateur de milliers, et qu'une remise ou déduction est son montant positif. Utilisez string pour les dates, codes de devise, codes et identifiants.
     4. description : une phrase indiquant ce que contient le champ et dans quel format, p. ex. "Date de facture au format AAAA-MM-JJ".
     5. Créez au plus {{ max_fields }} champs.
     6. Ne créez pas de champs pour des conditions qui décident seulement quels enregistrements garder, comme "uniquement le matériel" ; elles s'appliquent lors de l'extraction et ne sont pas stockées.

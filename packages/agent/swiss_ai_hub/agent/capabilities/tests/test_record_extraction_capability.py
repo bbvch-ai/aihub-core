@@ -29,6 +29,8 @@ from swiss_ai_hub.core.events.agent import (
 )
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
+    DocumentMetadataFilter,
+    DocumentType,
     DocumentExtractionResult,
     DocumentMatch,
     ExtractedTableFile,
@@ -208,6 +210,7 @@ def _selection() -> KnowledgeDocumentSelection:
 
 _YEAR_2025 = PathDateRange(start=date(2025, 1, 1), end=date(2025, 12, 31))
 _PERIOD_WORDS = "dated between 2025-01-01 and 2025-12-31"
+UNDATED_TABLE = f"table_{date.today().isoformat()}.csv"
 
 
 def _dated_selection() -> KnowledgeDocumentSelection:
@@ -273,7 +276,7 @@ class TestTable:
         assert store.tables == [
             (
                 "x1",
-                "table-x1.csv",
+                UNDATED_TABLE,
                 ["Path", "File", "Item", "Amount"],
                 [
                     ["invoices/a.pdf", "a.pdf", "Rack", 1200],
@@ -283,7 +286,7 @@ class TestTable:
             )
         ]
         assert table.file is not None
-        assert (table.file.filename, table.file.row_count) == ("table-x1.csv", 3)
+        assert (table.file.filename, table.file.row_count) == (UNDATED_TABLE, 3)
         assert "**Shown here:**" not in table.summary
 
     @pytest.mark.asyncio
@@ -664,6 +667,45 @@ def _conditioned_request() -> DocumentExtractionRequestedEvent:
 
 def _skipped(reason: str = "Supplier: Initech AG") -> DocumentExtractionResult:
     return DocumentExtractionResult.skipped_by(_provenance(), DocumentMatch(verdict="no", reason=reason), 1)
+
+
+class TestTableFilename:
+    def test_the_period_and_the_one_document_type_name_the_file(self):
+        run = _run(
+            period=PathDateRange(start=date(2026, 10, 10), end=date(2026, 10, 20)),
+            metadata_filter=DocumentMetadataFilter(types=[DocumentType.INVOICE]),
+        )
+
+        assert ExtractionTable.filename(run) == "invoice_2026-10-10_to_2026-10-20.csv"
+
+    @pytest.mark.parametrize(
+        ("start", "end", "expected"),
+        [
+            (date(2026, 10, 10), None, "table_from_2026-10-10.csv"),
+            (None, date(2026, 10, 20), "table_until_2026-10-20.csv"),
+            (date(2026, 10, 12), date(2026, 10, 12), "table_2026-10-12.csv"),
+        ],
+    )
+    def test_an_open_or_single_day_period_says_so(self, start: date | None, end: date | None, expected: str):
+        assert ExtractionTable.filename(_run(period=PathDateRange(start=start, end=end))) == expected
+
+    def test_several_types_or_none_name_it_a_table(self):
+        run = _run(
+            period=_YEAR_2025,
+            metadata_filter=DocumentMetadataFilter(types=[DocumentType.INVOICE, DocumentType.CREDIT_NOTE]),
+        )
+
+        assert ExtractionTable.filename(run) == "table_2025-01-01_to_2025-12-31.csv"
+
+    def test_a_type_of_two_words_is_joined_by_a_dash(self):
+        run = _run(period=_YEAR_2025, metadata_filter=DocumentMetadataFilter(types=[DocumentType.DELIVERY_NOTE]))
+
+        assert ExtractionTable.filename(run) == "delivery-note_2025-01-01_to_2025-12-31.csv"
+
+    def test_without_a_period_the_day_it_ran_names_it_never_the_extraction_id(self):
+        name = ExtractionTable.filename(_run("6b190a3ac7c737f8f7a14223"), today=date(2026, 12, 9))
+
+        assert name == "table_2026-12-09.csv"
 
 
 class TestDocumentExtraction:
@@ -1460,7 +1502,7 @@ class TestAsATool:
 
         assert result.tool_call_id == "c1"
         assert "Do not write a table" in result.content
-        assert "the first 1 of its 1 rows, and can download all of them as table-x1.csv" in result.content
+        assert f"the first 1 of its 1 rows, and can download all of them as {UNDATED_TABLE}" in result.content
         assert "| a.pdf | a.pdf | x | 1 |" in result.content
 
     @pytest.mark.asyncio
