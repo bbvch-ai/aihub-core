@@ -105,7 +105,8 @@ summary:
     ce qui est disponible maintenant.
   preview: '**Affiché ici :** les %{shown} premières lignes sur %{rows} ; le fichier
     les contient toutes.'
-  empty_columns: '**Aucune valeur trouvée pour :** %{columns}. Ces colonnes sont omises ici ; le fichier les contient.'
+  empty_columns: '**Aucune valeur trouvée pour :** %{columns}. Ces colonnes sont omises
+    ici ; le fichier les contient.'
   every_row: chaque ligne
   interpretation: '**Colonnes :** %{columns} · **Lignes conservées :** %{kept}'
   options_confirm: Répondez *oui* pour extraire les %{total} documents en une réponse,
@@ -117,8 +118,8 @@ summary:
     sans date dans leur chemin'
   path_dates_years: 'Les chemins écartés sont datés de : %{years}.'
   path_dates_excluded: '**Écartés selon la date de leur chemin :** %{files}'
-  metadata: '**Type et attributs :** %{matched} documents correspondent · %{excluded}
-    écartés · %{unknown} gardés, leur type ou leur valeur n''a pas été enregistré'
+  metadata: "**Type et attributs :** %{matched} documents correspondent · %{excluded}\
+    \ écartés · %{unknown} gardés, leur type ou leur valeur n'a pas été enregistré"
   metadata_excluded: '**Écartés selon leur type ou un attribut :** %{files}'
   metadata_set_aside: '**Type et attributs :** les types et valeurs enregistrés auraient
     écarté les %{excluded} documents, chaque document a donc été lu et vérifié selon
@@ -135,7 +136,7 @@ period:
   from: daté du %{start} ou après
   until: daté du %{end} ou avant
 metadata:
-  types: 'enregistré comme %{types}'
+  types: enregistré comme %{types}
   contains: '%{attribute} contient « %{text} »'
   between: '%{attribute} de %{low} à %{high}'
   at_least: '%{attribute} au moins %{low}'
@@ -160,7 +161,8 @@ form:
   where:
     header: Emplacement
     question: "Quels documents dois-je lire ? J'ai compris : %{value}."
-    hint: Pour n'en lire qu'une partie, nomme une collection, un dossier, un fichier ou une année.
+    hint: Pour n'en lire qu'une partie, nomme une collection, un dossier, un fichier
+      ou une année.
     hint_with_documents: Pour n'en lire qu'une partie, nomme une collection, un dossier
       ou un fichier ; une période va sous Condition sur le document.
     collections: 'Collections : %{collections}'

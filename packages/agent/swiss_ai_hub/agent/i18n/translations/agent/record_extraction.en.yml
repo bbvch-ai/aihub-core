@@ -98,7 +98,8 @@ summary:
     is available now.
   preview: '**Shown here:** the first %{shown} of %{rows} rows; the file holds all
     of them.'
-  empty_columns: '**No values found for:** %{columns}. These columns are left out here; the file still has them.'
+  empty_columns: '**No values found for:** %{columns}. These columns are left out
+    here; the file still has them.'
   every_row: every row
   interpretation: '**Columns:** %{columns} · **Rows kept:** %{kept}'
   options_confirm: Reply *yes* to extract all %{total} documents in one answer, or
@@ -127,7 +128,7 @@ period:
   from: dated on or after %{start}
   until: dated on or before %{end}
 metadata:
-  types: 'recorded as %{types}'
+  types: recorded as %{types}
   contains: '%{attribute} contains "%{text}"'
   between: '%{attribute} from %{low} to %{high}'
   at_least: '%{attribute} at least %{low}'
