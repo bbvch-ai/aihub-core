@@ -15,7 +15,7 @@
         :for="overrideCheckboxId"
         class="cursor-pointer"
       >
-        {{ overrideLabelText }}
+        {{ props.context.overrideLabel }}
       </label>
     </div>
     <!-- Capture phase, so the ceiling refuses a digit before PrimeVue's own keypress and paste handlers insert it. -->
@@ -141,7 +141,6 @@ const appliedDefault = computed(() => modelDefault.value ?? filledBudget.value ?
 const appliedDefaultText = computed(() => appliedDefault.value === null
   ? t('lib.modelBound.providerDefault')
   : formatDefault(appliedDefault.value))
-const overrideLabelText = computed(() => `${props.context.overrideLabel} (${appliedDefaultText.value})`)
 
 // Kept apart from the value: ticking the box for a field whose default is unknown leaves it empty until the admin
 // types one, and it must stay ticked meanwhile.
