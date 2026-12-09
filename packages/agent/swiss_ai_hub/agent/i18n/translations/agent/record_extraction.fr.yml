@@ -105,6 +105,7 @@ summary:
     ce qui est disponible maintenant.
   preview: '**Affiché ici :** les %{shown} premières lignes sur %{rows} ; le fichier
     les contient toutes.'
+  empty_columns: '**Aucune valeur trouvée pour :** %{columns}. Ces colonnes sont omises ici ; le fichier les contient.'
   every_row: chaque ligne
   interpretation: '**Colonnes :** %{columns} · **Lignes conservées :** %{kept}'
   options_confirm: Répondez *oui* pour extraire les %{total} documents en une réponse,
