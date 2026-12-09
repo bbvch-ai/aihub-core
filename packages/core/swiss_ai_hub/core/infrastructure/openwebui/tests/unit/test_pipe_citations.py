@@ -251,13 +251,21 @@ class TestReadKnowledgeDocumentSources:
         assert (streaming, finished) == ("Main types ", "Main types [1]: unit")
 
     @pytest.mark.asyncio
-    async def test_a_hex_id_of_no_source_is_dropped(self, pipe: Any) -> None:
+    async def test_a_hex_id_of_no_source_stays_as_written(self, pipe: Any) -> None:
         context = _context(pipe, _Recorder())
         await pipe.EventProcessorFactory.create_chain().process(self._read("Main types of testing"), context)
 
         answer = await _answer(pipe, context, f"Main types [{self.DOCUMENT_ID}][63c65a2024a3cdb129ce75bc]:")
 
-        assert answer == "Main types [1]:"
+        assert answer == "Main types [1][63c65a2024a3cdb129ce75bc]:"
+
+    @pytest.mark.asyncio
+    async def test_a_document_id_the_user_asked_for_is_kept(self, pipe: Any) -> None:
+        context = _context(pipe, _Recorder())
+
+        answer = await _answer(pipe, context, f"software_testing_basics.md [{self.DOCUMENT_ID}]")
+
+        assert answer == f"software_testing_basics.md [{self.DOCUMENT_ID}]"
 
 
 class TestSameNamedSources:
