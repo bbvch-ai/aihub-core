@@ -35,6 +35,9 @@ Code that lives in this package (must require sysadmin role + be sysadmin-only):
   SysAdmin publishes a Redis notification without configuration data. Successful restart retries notify again without
   advancing the epoch. Notification failure does not undo the commit; workers recover missed changes through periodic
   fetches.
+- Tenant branding (`TenantBrandingAdminController` — `GET`/`PATCH /admin/tenants/{tenant_id}/branding`,
+  `PUT`/`DELETE …/branding/{logo|favicon}`). Branding is its own entity, never written through `TenantMetadataEntity`
+  (whose saves re-sync OpenWebUI). See ADR `2026_11_30_tenant_branding_as_runtime_theme_preset`.
 
 Code that does NOT live here (lives in `packages/api`):
 
@@ -53,6 +56,7 @@ so sysadmin-web's inherited `@swiss-ai-hub/web` composables resolve same-origin 
 | `UserController`                             | `useUsers`, `useUser`                                                |
 | `RoleController`                             | `useRoles`, `useCreateRole`, `useUpdateRole`, `useDeleteRole`        |
 | `AuthProviderController`                     | `useAuthProviders` on inherited `/auth/login`                        |
+| `BrandingController` default + images only   | `useDefaultBranding` on inherited `/auth/login`, branding images     |
 
 The controllers' own permission templates (`user_with_permission(aihub.admin.service.X)`) plus the sysadmin
 short-circuit (ADR `2026_04_15_sysadmin_implicit_admin_access`) keep the auth model coherent — sysadmins implicitly hold
