@@ -585,7 +585,11 @@ export const getKeycloakStylesheet = <
     GetKeycloakStylesheetResponse,
     DefaultT
   >,
-) =>
+): RequestResult<
+  TComposable,
+  GetKeycloakStylesheetResponse | DefaultT,
+  DefaultT
+> =>
   (options.client ?? client).get<
     TComposable,
     GetKeycloakStylesheetResponse | DefaultT,
