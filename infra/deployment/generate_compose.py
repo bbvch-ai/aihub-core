@@ -161,6 +161,11 @@ STATIC_COPY_FILES = [
     ("templates/configs/keycloak-theme-logo.png", "configs/keycloak/themes/aihub/login/resources/img", "logo.png"),
     ("templates/configs/keycloak-theme-info.ftl", "configs/keycloak/themes/aihub/login", "info.ftl"),
     (
+        "templates/configs/keycloak-theme-theme-resources.ftl",
+        "configs/keycloak/themes/aihub/login",
+        "theme-resources.ftl",
+    ),
+    (
         "templates/configs/keycloak-theme-messages_en.properties",
         "configs/keycloak/themes/aihub/login/messages",
         "messages_en.properties",

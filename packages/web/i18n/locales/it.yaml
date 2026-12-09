@@ -88,6 +88,7 @@ http_error:
     502: Si è verificato un errore del server. Riprova.
     503: Il nostro servizio è temporaneamente non disponibile.
     504: Un server non risponde. Riprova.
+  back_to_start: Torna alla pagina iniziale
 user:
   title: Utenti
   logout: Esci
@@ -808,7 +809,7 @@ auth:
     title: Accesso
     description: Effettua il login per accedere all'applicazione
     tagline: Sperimenta il futuro dell'intelligenza artificiale
-    welcome: Benvenuti nell'AI Hub di {companyName}
+    welcome: Benvenuti in {appTitle}
     welcomeProvider: Benvenuti nell'AI Hub — accesso con {provider}
     pleaseLogin: Effettua il login
     pleaseLoginWith: Effettua il login con {provider}
@@ -817,7 +818,6 @@ auth:
     adminLogin: Accesso amministratore
     loginWith: Accedi con {provider}
     customSolutions: Soluzioni AI personalizzate per la tua azienda
-    logoAlt: Logo dell'azienda
 timerange:
   1h: 1 ora
   24h: 1 giorno
