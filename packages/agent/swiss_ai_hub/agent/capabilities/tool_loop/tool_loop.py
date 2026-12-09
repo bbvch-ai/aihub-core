@@ -273,10 +273,11 @@ class ToolLoop(Capability):
         thread_context: ThreadContext,
         t: LocaleHandler,
         user: UserIdentity | None = None,
-    ) -> ToolCallApprovedEvent | ToolApprovalRequestEvent | ToolResultEvent:
+    ) -> ToolCallApprovedEvent | ToolApprovalRequestEvent | ToolResultEvent | None:
         """Let the call through, or ask the user first when the tool's approval policy says so.
 
-        The request is kept in the run's context, since the answer only names it."""
+        The request is kept in the run's context, since the answer only names it. While the run is asking another
+        approval, the request waits its turn and nothing is published yet."""
         tool_set = type(agent).tool_set_offering(call.name)
         # Only an offered tool carries its schema; a disabled, toggled-off or other set's tool must not run.
         if call.json_schema is None or not await ToolAvailability.allows(
@@ -314,8 +315,8 @@ class ToolLoop(Capability):
                 kind=tool_set.kind(call.name),
                 cite_sources=cite_sources,
             )
-            await PendingToolApprovals.keep(request, run_context)
-            return request
+            await PendingToolApprovals.queue(request, run_context)
+            return await PendingToolApprovals.next_to_ask(run_context)
         return ToolCallApprovedEvent(
             tool_call_id=call.tool_call_id,
             name=call.name,
@@ -339,12 +340,17 @@ class ToolLoop(Capability):
         thread_context: ThreadContext,
         t: LocaleHandler,
         user: UserIdentity | None = None,
-    ) -> ToolCallApprovedEvent | ToolResultEvent | None:
+    ) -> (
+        ToolCallApprovedEvent
+        | ToolResultEvent
+        | list[ToolCallApprovedEvent | ToolResultEvent | ToolApprovalRequestEvent]
+        | None
+    ):
         """Run an approved call, remembering the approval as the policy allows; tell the model about a declined one.
 
         Only a request this run is still waiting on is answered, as it was stored, and only by the run's user. The
         copy the client sends back merely names it. The tool is checked again, since the profile governs what runs,
-        not the answer. Anything else is dropped without an event."""
+        not the answer. Anything else is dropped without an event. An answer lets the next waiting request be asked."""
         if user is not None and answer.responded_by != user.id:
             logger.warning("[tool-loop] Dropped an approval not given by the run's user")
             return None
@@ -352,6 +358,22 @@ class ToolLoop(Capability):
         if request is None:
             logger.warning("[tool-loop] Dropped an approval for a request the run is not waiting on")
             return None
+        settled = await ToolLoop._settle(agent, answer, request, loop, run_context, thread_context, t, user)
+        await PendingToolApprovals.release(request.event_id, run_context)
+        following = await ToolLoop._ask_next(agent, loop, run_context, thread_context, t, user)
+        return [settled, *following] if following else settled
+
+    @staticmethod
+    async def _settle(
+        agent: Agent,
+        answer: ToolApprovalResponseEvent,
+        request: ToolApprovalRequestEvent,
+        loop: ToolLoopFields,
+        run_context: RunContext,
+        thread_context: ThreadContext,
+        t: LocaleHandler,
+        user: UserIdentity | None,
+    ) -> ToolCallApprovedEvent | ToolResultEvent:
         if not answer.response:
             await run_context.set(DECLINED_KEY.format(tool=request.name), True)
             return ToolResultEvent(
@@ -380,6 +402,45 @@ class ToolLoop(Capability):
             cite_sources=request.cite_sources,
             approved_by=answer.responded_by,
         )
+
+    @staticmethod
+    async def _ask_next(
+        agent: Agent,
+        loop: ToolLoopFields,
+        run_context: RunContext,
+        thread_context: ThreadContext,
+        t: LocaleHandler,
+        user: UserIdentity | None,
+    ) -> list[ToolCallApprovedEvent | ToolResultEvent | ToolApprovalRequestEvent]:
+        """The next waiting request, asked now. Each is checked again first: one the answer just before it approved
+        for the rest of the run or conversation runs without asking, and the next one in line is looked at."""
+        events: list[ToolCallApprovedEvent | ToolResultEvent | ToolApprovalRequestEvent] = []
+        while (request := await PendingToolApprovals.next_to_ask(run_context)) is not None:
+            tool_set = type(agent).tool_set_offering(request.name)
+            if not await ToolAvailability.allows(request.name, tool_set, loop.tool_loop, run_context, type(agent)):
+                events.append(ToolLoop._unavailable(request.tool_call_id, request.name, t))
+            else:
+                options = await tool_set.options_in_run(request.name, run_context)
+                family = tool_set.family_of(request.name)
+                if await ToolApprovals.needs_approval(
+                    request.name, options, loop.tool_loop, run_context, thread_context, user, family
+                ):
+                    return [*events, request]
+                events.append(
+                    ToolCallApprovedEvent(
+                        tool_call_id=request.tool_call_id,
+                        name=request.name,
+                        arguments=request.arguments,
+                        kind=tool_set.kind(request.name),
+                        cite_sources=request.cite_sources,
+                        approved_by=ToolApprovals.remembered_approver(
+                            request.name, options, loop.tool_loop, user, family
+                        ),
+                    )
+                )
+            await PendingToolApprovals.take(request.event_id, run_context)
+            await PendingToolApprovals.release(request.event_id, run_context)
+        return events
 
     @staticmethod
     @step(
