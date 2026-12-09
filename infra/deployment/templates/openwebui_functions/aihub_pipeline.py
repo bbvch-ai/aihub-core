@@ -88,9 +88,16 @@ MOA_MERGE_THREAD_SALT = "moa-merge"
 
 # Agents cite a source by the id on its ``REFERENCE_DOCUMENT`` tag (``CitationId`` in swiss_ai_hub.core), e.g.
 # ``[s3f9a1c]``. Open WebUI only links numbers, 1-based into the message's source list, so the pipe rewrites them.
-CITATION_MARKER_PATTERN = re.compile(r"(\s*)\[\s*(s[0-9a-f]{6}(?:\s*[,;]\s*s[0-9a-f]{6})*)\s*\]")
-CITATION_ID_PATTERN = re.compile(r"s[0-9a-f]{6}")
-UNFINISHED_CITATION_PATTERN = re.compile(r"\[\s*s[0-9a-f]{0,6}(?:\s*[,;]\s*s[0-9a-f]{0,6})*$")
+# A model also cites a knowledge document by the 24-hex id the document tools take it by, so that id is read too.
+# Unlike an s-id, a bracketed 24-hex id may be text the answer means to show, such as an id the user asked for.
+_HEX_ID = r"[0-9a-f]{24}"
+_CITED_ID = rf"(?:s[0-9a-f]{{6}}|{_HEX_ID})"
+CITATION_MARKER_PATTERN = re.compile(rf"(\s*)\[\s*({_CITED_ID}(?:\s*[,;]\s*{_CITED_ID})*)\s*\]")
+CITATION_ID_PATTERN = re.compile(_CITED_ID)
+HEX_ID_PATTERN = re.compile(_HEX_ID)
+# A marker still streaming is held back, or a hex id would show until its closing bracket arrives.
+_CITED_ID_PREFIX = r"(?:s[0-9a-f]{0,6}|[0-9a-f]{1,24})"
+UNFINISHED_CITATION_PATTERN = re.compile(rf"\[\s*{_CITED_ID_PREFIX}(?:\s*[,;]\s*{_CITED_ID_PREFIX})*$")
 
 # A markdown link or image a model wrote, its target optionally in ``<…>`` and followed by a title. A ``[`` right after
 # a word, ``]`` or ``)`` indexes code (``df[col](x)``) rather than opening a link, so it is left alone.
@@ -505,8 +512,9 @@ class CitationRegistry:
 
     Open WebUI resolves ``[n]`` to the n-th distinct source of the message, counted in the order sources arrived and
     keyed the way ``getSourceIds`` keys them (``ContentRenderer.svelte``). Every source goes through here, memories
-    included, so the numbers stay aligned even for sources no agent cites. An id the pipe never emitted as a source
-    is dropped rather than shown as a dead marker. Two documents sharing a label, such as an attached
+    included, so the numbers stay aligned even for sources no agent cites. A source is also found by its own id, a
+    knowledge document's, which a model sometimes cites instead of the citation id. A citation id the pipe never
+    emitted as a source is dropped rather than shown as a dead marker; a hex id of no source stays as written. Two documents sharing a label, such as an attached
     ``contract.pdf`` and a knowledge document of the same name, would share a number, so the later one is renamed
     ``contract.pdf (2)``.
     """
@@ -542,8 +550,9 @@ class CitationRegistry:
         key = self.key_of(source_data)
         if key not in self._keys:
             self._keys.append(key)
-        if citation_id and citation_id not in self._numbers:
-            self._numbers[citation_id] = self._keys.index(key) + 1
+        for cited_as in (citation_id, source_data.get("source", {}).get("id")):
+            if cited_as and cited_as not in self._numbers:
+                self._numbers[cited_as] = self._keys.index(key) + 1
         return source_data
 
     def _with_unique_label(self, source_data: dict[str, Any]) -> dict[str, Any]:
@@ -575,9 +584,9 @@ class CitationRegistry:
             number = self._numbers.get(citation_id)
             if number is not None and number not in numbers:
                 numbers.append(number)
-        if not numbers:
-            return ""
-        return match.group(1) + "".join(f"[{number}]" for number in numbers)
+        if numbers:
+            return match.group(1) + "".join(f"[{number}]" for number in numbers)
+        return match.group(0) if HEX_ID_PATTERN.search(match.group(2)) else ""
 
 
 class FileLinkRegistry:
@@ -1619,6 +1628,34 @@ class GroundingNodesEventHandler(EventHandler):
         return metadata
 
 
+class KnowledgeDocumentReadEventHandler(EventHandler):
+    """Lists a knowledge document the model read with the document tools as a source, with the part it read.
+
+    It is cited by the id a knowledge search gives the same document and carries the same storage source, so a
+    document both found and read is one source with one number.
+    """
+
+    async def can_handle(
+        self, event: Annotated[dict[str, Any], "Event to check"]
+    ) -> Annotated[bool, "True if knowledge document read event"]:
+        return event.get("_event_name") == "KnowledgeDocumentReadEvent"
+
+    async def handle(
+        self,
+        event: Annotated[dict[str, Any], "Knowledge document read event"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "Always returns True"]:
+        node = {
+            "document_id": event.get("document_id", ""),
+            "document_title": event.get("title", ""),
+            "source": event.get("source") or event.get("path", ""),
+            "source_origin": event.get("source_origin"),
+            "content": event.get("content", ""),
+        }
+        await context.emit_source(GroundingNodesEventHandler.source_data([node]), event.get("citation_id"))
+        return True
+
+
 class AttachedFileEventHandler(EventHandler):
     """Shows each attached file the agent read as a source on the answer, or reports one it could not read.
 
@@ -2139,6 +2176,7 @@ class EventProcessorFactory:
             EmbeddingEventHandler(),
             RetrieverEventHandler(),
             GroundingNodesEventHandler(),
+            KnowledgeDocumentReadEventHandler(),
             AttachedFileEventHandler(),
             FetchWebPagesEventHandler(),
             WebPagesFetchedEventHandler(),

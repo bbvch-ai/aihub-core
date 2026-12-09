@@ -11,6 +11,9 @@ knowledge_searched_event:
   name: Wissen durchsucht
   description: Der Agent hat die Wissenssammlungen durchsucht, auf die der Benutzer
     verwiesen hat.
+knowledge_document_read_event:
+  name: Wissensdokument gelesen
+  description: Der Agent hat einen Teil eines Wissensdokuments gelesen.
 web_pages_fetched_event:
   name: Webseiten gelesen
   description: Der Agent hat die Webseiten gelesen, die der Benutzer verlinkt hat.

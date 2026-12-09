@@ -259,17 +259,18 @@ embeddings keyed by a hash of the extracted text and re-stamped with the current
 expiring with the bucket). The query used for knowledge retrieval does not consider the files.
 
 **`Knowledge`** (needs `KnowledgeFields`: a reranking model, preset to `reranker/bge`, `retrieve_k` (documents per
-database, each with up to the reranker's `top_n` sections) and the deployment-fixed `tokens_per_section`): `search(references, query, cite_sources)` →
-`Knowledge.Searched` (`KnowledgeSearchedEvent`), one block with the best sections of the collections the user referenced
-(`UserMessageEvent.knowledge_references`, sent by chat clients for `#` references), empty when none were. Each database
-is searched with the embedding model it was indexed with (core's `ReferencedKnowledge`), grouped by document in Milvus so
-one long document of near-identical pages cannot take every place, the results reranked together and rendered with
-`combine_nodes_in_order`. A question that names a file ("read file test 1") is not matched against file names here:
-reading a named document is `KnowledgeDocumentTools.read_knowledge_document`, whose scope includes `#` references.
-The block is a system message and its template renders figures as images too: llama-index sends a system message as
-text only, and `Conversation.fit` moves those images onto the question (`ContextFigures`). Only collections the injected `AccessChecker` lets the asking user read are
-searched; the rest, and collections that no longer exist, are named in the block so the answer says so. The result is a
-`ControlAndDisplayEvent` whose `grounding_nodes` chat clients list as sources. Blueprints call it from
+database, each with up to the reranker's `top_n` sections) and the deployment-fixed `tokens_per_section`):
+`search(references, query, cite_sources)` → `Knowledge.Searched` (`KnowledgeSearchedEvent`), one block with the best
+sections of the collections the user referenced (`UserMessageEvent.knowledge_references`, sent by chat clients for `#`
+references), empty when none were. Each database is searched with the embedding model it was indexed with (core's
+`ReferencedKnowledge`), grouped by document in Milvus so one long document of near-identical pages cannot take every
+place, the results reranked together and rendered with `combine_nodes_in_order`. A question that names a file ("read
+file test 1") is not matched against file names here: reading a named document is
+`KnowledgeDocumentTools.read_knowledge_document`, whose scope includes `#` references. The block is a system message and
+its template renders figures as images too: llama-index sends a system message as text only, and `Conversation.fit`
+moves those images onto the question (`ContextFigures`). Only collections the injected `AccessChecker` lets the asking
+user read are searched; the rest, and collections that no longer exist, are named in the block so the answer says so.
+The result is a `ControlAndDisplayEvent` whose `grounding_nodes` chat clients list as sources. Blueprints call it from
 `gather_context_step` and compose its block between the memories and the files, reserving
 `KnowledgeConfig.context_reserve()` for it in `AttachedFiles.read` when a reference is present. In RAG it adds to the
 configured retrieval rather than replacing it.
@@ -430,15 +431,18 @@ the model:
   (`KnowledgeToolScope.narrowed_collections`); the profile's `path_glob` is applied before anything reaches the model,
   so a model can only narrow it. Results are compact pages with the position first, so a cut result never loses where to
   continue, and errors raise so the loop marks the call failed. A disabled profile gets no functions at all
-  (`spec_functions = []` in `__init__`), which is what keeps existing profiles unchanged. The ranking stays within the
-  same scope and glob; the KEA's discovery prompt and the Universal Agent's `prompt.document_search` (added while the
-  document tools are on) say when to search by keyword and when to rank by meaning. `knowledge_documents.discovery` (off
-  by default) belongs to the KEA only: `KnowledgeDocumentConfig.as_form()` leaves it out and the KEA adds
-  `discovery_input()`; it replaced the KEA's top-level `discovery` and the removed `semantic_search` checkbox, whose
-  stored values are ignored. Tools have no per-run store, so each page ranks the whole scope again (one listing, one
-  embedding per model, one grouped search per database) under a 20 s `KnowledgeSearchBudget` and slices it; each page
-  says how many documents were ranked, whether the ranking was cut, and how many have no passages. A Milvus failure or
-  timeout fails the call with a pointer to the keyword tools.
+  (`spec_functions = []` in `__init__`), which is what keeps existing profiles unchanged. `read_knowledge_document`
+  displays each part it reads as core's `KnowledgeDocumentReadEvent`, which the OpenWebUI pipe lists as a source under
+  `CitationId.of(document_id)`, the id a knowledge search gives the same document; the result tells the model to cite
+  that id (when `ToolContext.cite_sources`), never the hex id the tools take, which no chat client links. The ranking
+  stays within the same scope and glob; the KEA's discovery prompt and the Universal Agent's `prompt.document_search`
+  (added while the document tools are on) say when to search by keyword and when to rank by meaning.
+  `knowledge_documents.discovery` (off by default) belongs to the KEA only: `KnowledgeDocumentConfig.as_form()` leaves
+  it out and the KEA adds `discovery_input()`; it replaced the KEA's top-level `discovery` and the removed
+  `semantic_search` checkbox, whose stored values are ignored. Tools have no per-run store, so each page ranks the whole
+  scope again (one listing, one embedding per model, one grouped search per database) under a 20 s
+  `KnowledgeSearchBudget` and slices it; each page says how many documents were ranked, whether the ranking was cut, and
+  how many have no passages. A Milvus failure or timeout fails the call with a pointer to the keyword tools.
 - **`RecordExtraction`** (`capabilities/record_extraction/`, needs `RecordExtractionFields`: the extraction model,
   `max_documents_total`, `max_document_chars`, `max_parallel_extractions`) answers
   `extract(selection, fields, collections, instructions, row_terms, ..., document_terms=, document_condition=)` with
@@ -536,9 +540,13 @@ from its earlier wording instead of reading it. Approval policies: never, every 
 conversation (remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a
 call let through by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry
 over. `gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step`
-takes it back out, so only the stored request runs, once, never the copy the client returns; it also requires
-`responded_by` (stamped by the distributor) to be the run's user, and re-checks `ToolAvailability` (declared, not
-disabled, toggle on), as `gate_step` does. A tool the profile disables is never built
+takes it back out, so only the stored request runs, once, never the copy the client returns. A run asks one approval at
+a time (`PendingToolApprovals.queue` / `next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL
+request and only see later events, so a second request published beside it was never shown and the run waited forever.
+The rest wait in the run context, oldest first; `approval_step` asks the next after each answer, re-checking its policy
+so a just-remembered approval lets it run unasked and a just-declined tool is declined unasked. `approval_step` also
+requires `responded_by` (stamped by the distributor) to be the run's user, and re-checks `ToolAvailability` (declared,
+not disabled, toggle on), as `gate_step` does. A tool the profile disables is never built
 (`ToolSet.function_tools(context, config)`). `run_command`, `send_process_input`, `write_file` and
 `replace_file_content` default to `EVERY_CALL`; the approval picker labels tools by their non-`never` default. At the
 limits the model answers without tools and a fixed notice says it stopped early. The answering turn streams

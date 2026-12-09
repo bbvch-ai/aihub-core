@@ -29,6 +29,9 @@ class ToolContext(BaseModel):
     web_references: Annotated[
         list[str], Field(description="The web pages the message links, pasted or referenced with #.")
     ] = []
+    cite_sources: Annotated[
+        bool, Field(description="Whether the model cites what the tools return, so tools name the ids to cite.")
+    ] = True
     topic: Annotated[
         AgentInstanceTopic | None,
         Field(description="The run's agent and thread, for tools that keep per-thread state."),

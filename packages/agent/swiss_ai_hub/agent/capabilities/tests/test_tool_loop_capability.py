@@ -123,6 +123,18 @@ class _Context:
     async def pop(self, key: str, default: Any = None) -> Any:
         return self.values.pop(key, default)
 
+    async def set_if_absent(self, key: str, value: Any) -> bool:
+        if key in self.values:
+            return False
+        self.values[key] = value
+        return True
+
+    async def delete(self, key: str) -> None:
+        self.values.pop(key, None)
+
+    async def get_all(self) -> dict:
+        return dict(self.values)
+
 
 class _Config(KnowledgeToolFields, KnowledgeFields, ToolLoopFields, AgentConfig):
     pass
@@ -526,12 +538,13 @@ class TestApproval:
         offered: bool = True,
         thread_context: _Context | None = None,
         user: UserIdentity | None = ALICE,
+        tool_call_id: str = "c1",
         **tool_loop: Any,
     ) -> Any:
         return await ToolLoop.gate_step(
             LoopAgent(),
             call=ToolEvent(
-                tool_call_id="c1",
+                tool_call_id=tool_call_id,
                 name=name,
                 parameters={"text": "a"} if parameters is None else parameters,
                 json_schema={"type": "object"} if offered else None,
@@ -787,6 +800,113 @@ class TestApproval:
         options = LoopAgent.tools.options("code")
 
         assert ToolApprovals.policy("code", options, ToolLoopConfig()) == ToolApprovalPolicy.EVERY_CALL
+
+    async def _ask_two(
+        self, run_context: _Context, policy: ToolApprovalPolicy = ToolApprovalPolicy.EVERY_CALL
+    ) -> tuple[Any, Any]:
+        rule = ToolApprovalRule(tool="echo", policy=policy)
+        first = await self._gate("echo", run_context, approvals=[rule], tool_call_id="c1")
+        second = await self._gate("echo", run_context, approvals=[rule], tool_call_id="c2")
+        return first, second
+
+    @pytest.mark.asyncio
+    async def test_a_second_call_needing_approval_waits_until_the_first_is_answered(self):
+        run_context = _Context()
+
+        first, second = await self._ask_two(run_context)
+        answered = await self._respond(first, True, run_context)
+
+        assert isinstance(first, ToolApprovalRequestEvent)
+        assert second is None
+        approved, asked = answered
+        assert isinstance(approved, ToolCallApprovedEvent)
+        assert approved.tool_call_id == "c1"
+        assert isinstance(asked, ToolApprovalRequestEvent)
+        assert asked.tool_call_id == "c2"
+
+    @pytest.mark.asyncio
+    async def test_every_waiting_call_is_asked_in_turn_and_nothing_is_left_behind(self):
+        run_context = _Context()
+        first, _ = await self._ask_two(run_context)
+
+        _, asked = await self._respond(first, True, run_context)
+        last = await self._respond(asked, True, run_context)
+
+        assert isinstance(last, ToolCallApprovedEvent)
+        assert last.tool_call_id == "c2"
+        assert run_context.values == {}
+
+    @pytest.mark.asyncio
+    async def test_declining_a_tool_declines_its_waiting_calls_without_asking_again(self):
+        run_context = _Context()
+        first, _ = await self._ask_two(run_context)
+
+        events = await self._respond(first, False, run_context)
+
+        assert [(type(event), event.tool_call_id) for event in events] == [
+            (ToolResultEvent, "c1"),
+            (ToolResultEvent, "c2"),
+        ]
+        assert all(event.is_error and "declined" in event.content for event in events)
+        assert run_context.values == {"tool_loop:declined:echo": True}
+
+    @pytest.mark.asyncio
+    async def test_declining_one_tool_still_asks_a_waiting_call_to_another(self):
+        run_context = _Context()
+        rules = [ToolApprovalRule(tool=name, policy=ToolApprovalPolicy.EVERY_CALL) for name in ("echo", "broken")]
+        first = await self._gate("echo", run_context, approvals=rules, tool_call_id="c1")
+        await self._gate("broken", run_context, approvals=rules, tool_call_id="c2")
+
+        declined, asked = await self._respond(first, False, run_context, approvals=rules)
+
+        assert isinstance(declined, ToolResultEvent)
+        assert declined.tool_call_id == "c1"
+        assert isinstance(asked, ToolApprovalRequestEvent)
+        assert asked.tool_call_id == "c2"
+
+    @pytest.mark.asyncio
+    async def test_a_waiting_call_runs_without_asking_once_the_answer_before_it_covers_the_run(self):
+        run_context = _Context()
+        first, _ = await self._ask_two(run_context, ToolApprovalPolicy.ONCE_PER_RUN)
+
+        events = await self._respond(first, True, run_context, policy=ToolApprovalPolicy.ONCE_PER_RUN)
+
+        assert [(type(event), event.tool_call_id) for event in events] == [
+            (ToolCallApprovedEvent, "c1"),
+            (ToolCallApprovedEvent, "c2"),
+        ]
+        assert events[1].approved_by == ALICE.id
+        assert "tool_loop:asking_approval" not in run_context.values
+
+    @pytest.mark.asyncio
+    async def test_a_call_needing_no_approval_runs_while_another_is_being_asked(self):
+        run_context = _Context()
+        await self._gate("echo", run_context, approvals=[ToolApprovalRule(tool="echo", policy="every_call")])
+
+        approved = await self._gate("echo", run_context, tool_call_id="c2")
+
+        assert isinstance(approved, ToolCallApprovedEvent)
+
+    @pytest.mark.asyncio
+    async def test_a_dropped_answer_keeps_the_waiting_call_waiting(self):
+        run_context = _Context()
+        first, _ = await self._ask_two(run_context)
+
+        assert await self._respond(first, True, run_context, responded_by="bob") is None
+        assert await PendingToolApprovals.next_to_ask(run_context) is None
+
+    @pytest.mark.asyncio
+    async def test_a_request_lined_up_while_the_turn_is_freed_is_still_asked(self):
+        run_context = _Context()
+        first, second = await self._ask_two(run_context)
+        await PendingToolApprovals.take(first.event_id, run_context)
+        await PendingToolApprovals.release(first.event_id, run_context)
+
+        asked = await PendingToolApprovals.next_to_ask(run_context)
+
+        assert second is None
+        assert asked is not None
+        assert asked.tool_call_id == "c2"
 
 
 class TestFunctionTools:

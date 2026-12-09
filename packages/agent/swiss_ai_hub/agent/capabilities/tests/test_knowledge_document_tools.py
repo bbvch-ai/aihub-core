@@ -7,8 +7,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
+from swiss_ai_hub.core.events.agent import KnowledgeDocumentReadEvent
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
+    CitationId,
     KnowledgeContentLine,
     KnowledgeContentMatch,
     KnowledgeContentSearchResult,
@@ -449,6 +451,30 @@ async def test_reading_returns_one_part_and_says_where_to_continue():
 
     assert load.await_args.args[1:] == ("doc-1", 0, READ_CHARACTERS)
     assert f"characters 0-{READ_CHARACTERS} of 30000. More with start={READ_CHARACTERS}." in text
+
+
+@pytest.mark.asyncio
+async def test_reading_shows_the_part_read_as_a_source_cited_like_the_knowledge_search_cites_it():
+    load = AsyncMock(return_value=_document("invoices/2025/acme.pdf", 0, 100))
+    tools = _tools()
+    with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeDocumentReader.load_document", load):
+        text = await tools.read_knowledge_document(document_id="doc-1")
+
+    read = tools.context.displayer.display_event.await_args.args[0]
+    assert isinstance(read, KnowledgeDocumentReadEvent)
+    assert (read.document_id, read.citation_id, read.content) == ("doc-1", CitationId.of("doc-1"), "x" * 100)
+    assert f"Cite it as [{CitationId.of('doc-1')}], never by its id." in text
+
+
+@pytest.mark.asyncio
+async def test_reading_names_no_id_to_cite_when_the_run_does_not_cite():
+    load = AsyncMock(return_value=_document("invoices/2025/acme.pdf", 0, 100))
+    tools = _tools()
+    tools.context.cite_sources = False
+    with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeDocumentReader.load_document", load):
+        text = await tools.read_knowledge_document(document_id="doc-1")
+
+    assert "Cite it as" not in text
 
 
 @pytest.mark.asyncio
