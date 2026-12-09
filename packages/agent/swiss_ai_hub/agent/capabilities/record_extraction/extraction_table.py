@@ -70,7 +70,7 @@ class ExtractionTable:
             for result, document_rows in zip(ordered, rows, strict=True)
             for row in document_rows
         ]
-        empty = ExtractionTable._empty_columns(columns, found)
+        empty = ExtractionTable._empty_columns(found)
         table, shown = ExtractionTable.preview(*ExtractionTable._without(columns, found, empty))
         failed = [result for result in ordered if result.failure_reason is not None]
         skipped = [result for result in ordered if result.skipped_reason is not None]
@@ -84,7 +84,9 @@ class ExtractionTable:
             columns=columns,
             table=table,
             file=stored,
-            summary=ExtractionTable._summary(run, ordered, failed, len(found), shown, unsure, empty, t),
+            summary=ExtractionTable._summary(
+                run, ordered, failed, len(found), shown, unsure, [columns[index] for index in sorted(empty)], t
+            ),
             file_count=len(ordered),
             failed_count=len(failed),
             skipped_count=len(skipped),
@@ -108,19 +110,22 @@ class ExtractionTable:
         return list(await asyncio.gather(*(load(result) for result in results)))
 
     @staticmethod
-    def _empty_columns(columns: list[str], rows: list[list[RecordValue]]) -> list[str]:
-        """The columns no row has a value in: shown, each takes room from the columns that have one."""
-        return [
-            column
-            for index, column in enumerate(columns)
-            if rows and all(row[index] is None or str(row[index]).strip() == "" for row in rows)
-        ]
+    def _empty_columns(rows: list[list[RecordValue]]) -> set[int]:
+        """The positions of the columns no row has a value in: shown, each takes room from the columns that have one.
+        Positions, not labels, because a field can carry a source column's label ("File")."""
+        if not rows:
+            return set()
+        return {
+            index
+            for index in range(len(rows[0]))
+            if all(row[index] is None or str(row[index]).strip() == "" for row in rows)
+        }
 
     @staticmethod
     def _without(
-        columns: list[str], rows: list[list[RecordValue]], left_out: list[str]
+        columns: list[str], rows: list[list[RecordValue]], left_out: set[int]
     ) -> tuple[list[str], list[list[RecordValue]]]:
-        kept = [index for index, column in enumerate(columns) if column not in left_out]
+        kept = [index for index in range(len(columns)) if index not in left_out]
         return [columns[index] for index in kept], [[row[index] for index in kept] for row in rows]
 
     @staticmethod

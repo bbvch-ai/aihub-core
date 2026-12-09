@@ -410,6 +410,16 @@ class TestTable:
         )
 
     @pytest.mark.asyncio
+    async def test_an_empty_field_labelled_like_a_source_column_leaves_the_source_column_shown(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=["item", "file"])
+        rows = [{"item": "Rack", "file": None}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.table.splitlines()[2] == "| Path | File | Item |"
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |"]
+
+    @pytest.mark.asyncio
     async def test_a_column_with_one_value_stays_in_the_preview(self, store: _Store):
         run = _run(file_count=1)
         rows = [{"item": "Rack", "amount": None}, {"item": "Cable", "amount": 20}]
