@@ -1,6 +1,6 @@
 ---
 test: Dies ist ein Test
-welcome: Willkommen im bbv ai-hub
+welcome: Willkommen bei {appTitle}
 common:
   actions:
     save: Speichern
