@@ -91,6 +91,7 @@ tenant_admin:
     overview: Vue d'ensemble
     roles: Rôles
     users: Utilisateurs
+    branding: Image de marque
   keycloak_unreachable: Keycloak est inaccessible — la liste des tenants peut être
     incomplète. Veuillez réessayer.
   load_error: Les données de ce tenant n'ont pas pu être chargées. Veuillez réessayer.
@@ -206,6 +207,57 @@ tenant_admin:
         donc dans la matrice.
     load_error: La matrice d'accès n'a pas pu être chargée. Veuillez réessayer.
     no_tenants: Il n'y a aucun tenant actif.
+  branding:
+    title: Image de marque
+    app_title: Titre de l'application
+    app_title_help: Affiché dans l'onglet du navigateur, comme texte alternatif du
+      logo et dans le message d'accueil de la page de connexion et du tableau de bord
+      Accueil.
+    primary_color: Couleur principale
+    primary_color_help: Boutons, liens et application active dans la navigation.
+    accent_color: Couleur d'accent
+    accent_color_help: Éléments sélectionnés dans les listes et les menus, et panneau
+      de la page de connexion.
+    font_family: Police
+    font_family_help: Choisissez une suggestion, présente sur presque tous les Windows
+      et Mac, ou saisissez le nom d'une police installée sur les appareils de vos
+      utilisateurs. Si elle manque, ils voient la police de la plateforme.
+    font_not_installed: Cette police n'est pas installée sur cet appareil, l'aperçu
+      affiche donc ici la police de la plateforme.
+    pick_color: Choisir une couleur
+    platform_default: Valeur par défaut de la plateforme
+    use_default: Valeur par défaut
+    invalid_color: 'Saisissez une couleur hexadécimale comme #1a73e8.'
+    invalid_font_family: Uniquement des lettres, chiffres, espaces et traits d'union,
+      64 caractères au plus.
+    logo: Logo
+    logo_help: Affiché dans la barre supérieure et sur la page de connexion. PNG,
+      JPEG ou WebP, 512 Ko au plus. Le SVG n'est pas pris en charge.
+    favicon: Favicon
+    favicon_help: Affiché dans l'onglet du navigateur. PNG ou ICO, 128 Ko au plus.
+    choose_image: Choisir une image
+    image_chosen: "{name}, téléversé lors de l'enregistrement"
+    image_removed: Valeur par défaut après l'enregistrement
+    image_saved: Image téléversée
+    image_invalid_type: Ce type de fichier n'est pas accepté ici.
+    image_too_large: Ce fichier dépasse {size} Ko.
+    where_it_shows: Les membres du tenant voient les modifications au plus tard en
+      rechargeant la page. L'image de marque du tenant de démarrage est aussi celle
+      de l'instance, affichée sur la page de connexion et sur celle de Keycloak.
+    save_error: Impossible d'enregistrer l'image de marque. Veuillez réessayer.
+    reset_to_default: Rétablir les valeurs par défaut
+    discard: Annuler les modifications
+    saved:
+      summary: Image de marque enregistrée
+      detail: L'image de marque du tenant a été mise à jour.
+    preview:
+      app: 'Aperçu : application'
+      login: 'Aperçu : page de connexion (tenant de démarrage uniquement)'
+      heading: Vue d'ensemble
+      text: Voici l'apparence du texte, des liens et des boutons.
+      link: Un lien
+      item: Élément {number}
+      button: Bouton
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

@@ -4,6 +4,7 @@ retrieved knowledge. As a tool it is offered only while the profile has it on, a
 on such profiles.
 """
 
+from enum import StrEnum
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -25,7 +26,14 @@ from swiss_ai_hub.core.events.agent import (
     WebSearchedEvent,
 )
 from swiss_ai_hub.core.i18n import LocaleString
-from swiss_ai_hub.core.infrastructure import SearxngAnswer, SearxngEngine, SearxngResult
+from swiss_ai_hub.core.infrastructure import (
+    SearxngAnswer,
+    SearxngEngine,
+    SearxngLanguage,
+    SearxngResult,
+    SearxngSafeSearch,
+    SearxngTimeRange,
+)
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
@@ -95,6 +103,28 @@ def test_the_request_says_whether_the_profile_searches():
 
 def test_a_few_pages_keep_the_length_the_profile_allows():
     assert WebSearchConfig(max_page_characters=10_000).page_characters(3) == 10_000
+
+
+@pytest.mark.parametrize(
+    ("field", "choices"),
+    [
+        ("engines", SearxngEngine),
+        ("language", SearxngLanguage),
+        ("safe_search", SearxngSafeSearch),
+        ("time_range", SearxngTimeRange),
+    ],
+)
+def test_the_profile_form_offers_every_choice_with_its_value_and_label(field: str, choices: type[StrEnum]):
+    """An option holding the enum member instead of its value was read as an empty `LocaleString`, so the dropdown
+    showed no choices."""
+    options = getattr(WebSearchConfig.as_form(), field).model_dump(mode="json")["options"]
+
+    assert [option.get("value") for option in options] == [choice.value for choice in choices]
+    assert all(_label_in_english(option["label"]) for option in options)
+
+
+def _label_in_english(label: str | dict[str, str | None]) -> str | None:
+    return label if isinstance(label, str) else label["en"]
 
 
 @pytest.mark.asyncio
