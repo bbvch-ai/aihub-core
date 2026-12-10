@@ -49,7 +49,11 @@ auth = TokenAndOauth2Handler.from_auth_settings()
 runner.mount(
     ApiHealthController(auth=auth).get_health().get_ready(),
     AuthProviderController(auth=auth).get_auth_providers().get_auth_provider().get_tenant_auth_provider(),
-    BrandingController(auth=auth).get_default_branding().get_tenant_branding().get_branding_image(),
+    BrandingController(auth=auth)
+    .get_default_branding()
+    .get_keycloak_stylesheet()
+    .get_tenant_branding()
+    .get_branding_image(),
     SuiteController(auth=auth).get_suite(),
     MyTenantController(auth=auth).get_my_tenants().get_my_active_tenant().set_my_active_tenant(),
     MyAccountController(auth=auth)

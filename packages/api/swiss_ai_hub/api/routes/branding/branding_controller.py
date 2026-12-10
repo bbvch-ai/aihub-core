@@ -7,6 +7,7 @@ from swiss_ai_hub.core.routes import Controller
 
 from swiss_ai_hub.api.i18n.api_locale_string import ApiLocaleString
 from swiss_ai_hub.api.routes.branding.branding_service import BrandingService
+from swiss_ai_hub.api.routes.branding.branding_stylesheet_service import BrandingStylesheetService
 from swiss_ai_hub.api.routes.branding.dto.branding_dto import BrandingDTO
 
 # A new upload gets a new id, so the bytes behind an id never change. The policy keeps an image opened
@@ -16,6 +17,8 @@ _IMAGE_HEADERS = {
     "Content-Security-Policy": "default-src 'none'",
     "X-Content-Type-Options": "nosniff",
 }
+# Short, so a sysadmin's change reaches Keycloak's sign-in page within a minute.
+_STYLESHEET_HEADERS = {"Cache-Control": "public, max-age=60", "X-Content-Type-Options": "nosniff"}
 
 
 class BrandingController(Controller):
@@ -23,8 +26,8 @@ class BrandingController(Controller):
 
     Not a ``TenantScopedController``: every one of those becomes an app in the navigation. The tenant route
     still carries ``{tenant_id}``, so the auth handler checks membership as on any tenant route. The
-    anonymous routes reveal nothing about which tenants exist: one returns only the instance's own
-    branding, the other needs an image id that only a member could have read.
+    anonymous routes reveal nothing about which tenants exist: two return only the instance's own
+    branding, the third needs an image id that only a member could have read.
     """
 
     name = ApiLocaleString.from_i18n_path("api.controllers.branding.name")
@@ -41,6 +44,15 @@ class BrandingController(Controller):
         async def get_default_branding() -> BrandingDTO:
             """The instance's own branding, shown on the login page."""
             return BrandingService.get_default_branding()
+
+        return self
+
+    def get_keycloak_stylesheet(self, route: str = "/default/keycloak.css") -> Self:
+        @self.router.get(route, tags=self.tags, response_class=Response, responses={200: {"content": {"text/css": {}}}})
+        async def get_keycloak_stylesheet() -> Response:
+            """The instance's branding as a stylesheet, linked by the hub's theme for Keycloak's sign-in page."""
+            stylesheet = BrandingStylesheetService.keycloak_stylesheet(BrandingService.get_default_branding())
+            return Response(content=stylesheet, media_type="text/css", headers=_STYLESHEET_HEADERS)
 
         return self
 
