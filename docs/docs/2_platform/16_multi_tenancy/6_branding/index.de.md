@@ -13,7 +13,7 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
 
 | Einstellung | Wo sie erscheint                                                                                                                | Standard                          |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| App-Titel   | Browser-Tab, Alternativtext des Logos, Begrüssung auf der Anmeldeseite                                                          | Swiss AI Hub                      |
+| App-Titel   | Browser-Tab, Alternativtext des Logos, Begrüssung auf der Anmeldeseite und auf dem Home-Dashboard                               | Swiss AI Hub                      |
 | Logo        | Kopfleiste der Verwaltungsoberfläche, Anmeldeseite, Anmeldeseite von Keycloak                                                   | Das AI-Hub-Logo                   |
 | Favicon     | Browser-Tab                                                                                                                     | Das AI-Hub-Symbol                 |
 | Primärfarbe | Schaltflächen, Links, der aktive Navigationspunkt, die Schaltfläche «Sign In» bei Keycloak                                      | Schwarz (dunkler Modus: Weiss)    |

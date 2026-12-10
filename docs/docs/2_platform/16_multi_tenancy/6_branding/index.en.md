@@ -13,7 +13,7 @@ default, so no tenant has to configure anything.
 
 | Setting        | Where it shows                                                                                             | Default                     |
 | -------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------- |
-| App title      | Browser tab, the logo's alternative text, the welcome line on the login page                               | Swiss AI Hub                |
+| App title      | Browser tab, the logo's alternative text, the welcome line on the login page and on the Home dashboard     | Swiss AI Hub                |
 | Logo           | Top bar of the admin interface, login page, Keycloak's sign-in page                                        | The AI Hub logo             |
 | Favicon        | Browser tab                                                                                                | The AI Hub icon             |
 | Primary colour | Buttons, links, the active navigation item, the Sign in button on Keycloak's sign-in page                  | Black (dark mode: white)    |
