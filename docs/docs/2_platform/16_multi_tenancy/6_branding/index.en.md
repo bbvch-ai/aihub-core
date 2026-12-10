@@ -36,8 +36,9 @@ default, so no tenant has to configure anything.
   branding: the branding of the startup tenant (`AIHUB_STARTUP_TENANT_ID`). On an instance that runs a single customer,
   that is the customer's brand. On a shared instance it is the operator's brand, never one of the customers'. A tenant
   login link sends its users straight to their identity provider, so they do not see the login page at all.
-- **Error pages**, such as an address that does not exist, keep the branding of the page the user came from, so inside a
-  tenant they show that tenant's. An address opened directly shows the instance's own branding.
+- **Error pages**, such as an address that does not exist, show the branding of the tenant in the address, also when the
+  address is opened directly, for example from a bookmark or a link. An address without a tenant the user belongs to
+  keeps the branding of the page the user came from, or shows the instance's own when it is opened directly.
 - **Once the instance itself is branded**, the login page no longer links to bbv.
 - **Keycloak's sign-in page**, the username and password form, shows the instance's branding as well: its logo, the
   primary colour on the Sign in button and the accent colour as a stripe on top of the form. Keycloak cannot read the
