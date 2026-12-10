@@ -135,7 +135,7 @@
               </div>
             </td>
             <td class="py-2">
-              <!-- Capture phase, so the ceiling refuses a digit before PrimeVue's own keypress and paste handlers insert it. -->
+              <!-- Capture phase, so the ceiling clamps a digit before PrimeVue's own keypress and paste handlers insert it. -->
               <div
                 @keypress.capture="onLimitKeypress"
                 @paste.capture="onLimitPaste"
@@ -193,13 +193,6 @@ import type { UsageLimitDTO } from '@core/sdk/client'
 const { t } = useI18n()
 const { numberLocale } = useNumberLocale()
 
-const limitMaximum = schemaMaximum(UsageLimitDTOSchema, 'limit')
-const { onKeypress: onLimitKeypress, onPaste: onLimitPaste } = useNumberInputCeiling({
-  maximum: () => limitMaximum,
-  locale: () => numberLocale.value,
-  maxFractionDigits: () => 0,
-})
-
 const patternHelp = ref()
 const AGENT_PREFIX = 'aihub.user.agent.'
 const PERIOD_VALUES = ['1h', '1d', '7d', '1mo'] as const
@@ -223,6 +216,16 @@ const getPeriodLabel = (period: string): string => t(`period.${period}`)
 const newPattern = ref('>')
 const newLimit = ref<number | null>(100)
 const newPeriod = ref<string>('1d')
+
+const limitMaximum = schemaMaximum(UsageLimitDTOSchema, 'limit')
+const { onKeypress: onLimitKeypress, onPaste: onLimitPaste } = useNumberInputCeiling({
+  maximum: () => limitMaximum,
+  locale: () => numberLocale.value,
+  maxFractionDigits: () => 0,
+  setValue: (value) => {
+    newLimit.value = value
+  },
+})
 
 const canAdd = computed(() => {
   if (!newPattern.value || !newLimit.value || newLimit.value < 1 || !newPeriod.value) {
