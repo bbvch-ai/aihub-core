@@ -38,8 +38,10 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
   Branding der Instanz selbst: das des Start-Tenants (`AIHUB_STARTUP_TENANT_ID`). Auf einer Instanz für einen einzelnen
   Kunden ist das dessen Marke, auf einer geteilten Instanz die Marke des Betreibers, nie die eines Kunden. Ein
   Tenant-Anmeldelink schickt seine Benutzer direkt zu ihrem Identitätsanbieter; sie sehen die Anmeldeseite gar nicht.
-- **Fehlerseiten**, etwa für eine Adresse, die es nicht gibt, behalten das Branding der Seite, von der man kam;
-  innerhalb eines Tenants zeigen sie also dessen Branding. Eine direkt geöffnete Adresse zeigt das Branding der Instanz.
+- **Fehlerseiten**, etwa für eine Adresse, die es nicht gibt, zeigen das Branding des Tenants in der Adresse, auch wenn
+  die Adresse direkt geöffnet wird, etwa über ein Lesezeichen oder einen Link. Eine Adresse ohne einen Tenant, dem der
+  Benutzer angehört, behält das Branding der Seite, von der man kam, oder zeigt direkt geöffnet das Branding der
+  Instanz.
 - **Sobald die Instanz selbst ein Branding hat**, verlinkt die Anmeldeseite nicht mehr auf bbv.
 - **Die Anmeldeseite von Keycloak**, das Formular für Benutzername und Passwort, zeigt ebenfalls das Branding der
   Instanz: ihr Logo, die Primärfarbe auf der Schaltfläche «Sign In» und die Akzentfarbe als Streifen über dem Formular.
@@ -48,7 +50,9 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
   nicht auf den Hub: Antwortet er langsam, zeigt sie das Standardaussehen, bis das Branding eintrifft; ist er nicht
   erreichbar, behält sie das Standardaussehen. Ihr Browser-Tab zeigt unabhängig vom Branding nur «Sign in», weil
   Keycloak den Titel des Tabs aus seinem Realm nimmt. Dafür braucht es das eigene Keycloak-Theme des AI Hub, das
-  Docker-Compose-Installationen einbinden; Kubernetes-Installationen liefern es noch nicht mit.
+  Docker-Compose-Installationen einbinden; Kubernetes-Installationen liefern es noch nicht mit. Keycloak liest die Texte
+  des Themes, etwa diesen Tab-Titel, nur beim Start; eine Docker-Compose-Installation startet Keycloak deshalb von
+  selbst neu, sobald ein Update das Theme ändert.
 
 ## Was sich nicht anpassen lässt
 
@@ -62,9 +66,35 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
 
 ## Branding festlegen
 
-Bis die Systemadministrations-Oberfläche eine Seite dafür hat (#1003), legt ein Systemadministrator das Branding über
-die Systemadministrations-API unter `https://sysadmin.<domain>/api/v1` fest, mit dem Bearer-Token eines Kontos, das die
-Rolle `AIHubSysAdmin` hat.
+Ein Systemadministrator legt das Branding eines Tenants in der Systemadministrations-Oberfläche unter
+`https://sysadmin.<domain>` fest: den Tenant öffnen und zum Reiter **Branding** wechseln.
+
+- **App-Titel** ist ein Textfeld. Bleibt es leer, gilt der Standard.
+- **Schriftart** schlägt Schriften vor, die auf fast jedem Windows-Gerät und Mac vorhanden sind, und nimmt auch den
+  Namen jeder anderen Schrift, etwa einer Firmenschrift auf verwalteten Geräten. Ist die Schrift auf Ihrem eigenen Gerät
+  nicht installiert, sagt die Seite das, denn die Vorschau zeigt dann die Schrift der Plattform. Bleibt das Feld leer,
+  gilt der Standard.
+- **Primärfarbe** und **Akzentfarbe** nehmen eine Farbe aus der Farbauswahl (das Quadrat vor dem Feld) oder einen
+  Hex-Wert im Feld. **Standard verwenden** leert eines davon.
+- **Logo** und **Favicon** nehmen ein Bild von Ihrem Computer, **Standard verwenden** holt das Standardbild zurück. Eine
+  Datei mit falschem Typ oder zu gross wird schon bei der Auswahl abgelehnt.
+- Die **Vorschau** neben dem Formular zeigt die Oberfläche des Tenants und seine Anmeldeseite mit Ihren Änderungen, im
+  hellen oder dunklen Modus, in dem die Systemadministrations-Oberfläche gerade ist. Der Teil zur Anmeldeseite zählt nur
+  für den Start-Tenant, dessen Branding das der Instanz ist.
+- Vor **Speichern** wird nichts gespeichert, auch keine Bilder. **Änderungen verwerfen** kehrt zum gespeicherten Stand
+  zurück, **Auf Plattform-Standard zurücksetzen** leert alle Felder und Bilder.
+
+Wie bei den Rollen und Benutzern des Tenants muss Ihr Konto Mitglied der Keycloak-Gruppe des Tenants sein. Sonst zeigt
+die Seite einen Hinweis statt des Formulars.
+
+Mitglieder sehen eine Änderung, sobald ihre Oberfläche das Branding neu lädt, spätestens nach fünf Minuten. Ein
+Browser-Tab, der das alte Branding schon gezeigt hat, zeigt es noch einen Moment, bevor das neue es ersetzt. Wird ein
+Tenant gelöscht, werden auch sein Branding und seine Bilder gelöscht.
+
+### Über die API
+
+Skripte und Deployments können dieselben Werte über die Systemadministrations-API unter
+`https://sysadmin.<domain>/api/v1` setzen, mit dem Bearer-Token eines Kontos, das die Rolle `AIHubSysAdmin` hat.
 
 Titel, Farben und Schrift setzen. Weggelassene Felder behalten ihren Wert, ein Feld mit `null` kehrt zum Standard
 zurück:
@@ -85,6 +115,4 @@ curl -X DELETE "https://sysadmin.<domain>/api/v1/admin/tenants/<tenant-id>/brand
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Jeder Aufruf antwortet mit dem ganzen Branding des Tenants. Mitglieder sehen eine Änderung, sobald ihre Oberfläche das
-Branding neu lädt, spätestens nach fünf Minuten. Ein Browser-Tab, der das alte Branding schon gezeigt hat, zeigt es noch
-einen Moment, bevor das neue es ersetzt. Wird ein Tenant gelöscht, werden auch sein Branding und seine Bilder gelöscht.
+Jeder Aufruf antwortet mit dem ganzen Branding des Tenants.

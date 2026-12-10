@@ -518,6 +518,14 @@ Keycloak's file vault, which the entrypoint fills from `KEYCLOAK_SMTP_CLIENT_SEC
 `/opt/keycloak/vault`. Operator setup: `docs/docs/2_platform/3_deployment_guide/11_realm_mail/`. Tests:
 `uv run pytest infra/deployment/tests/test_keycloak_realm_mail.py`.
 
+**Login theme restarts Keycloak**: production Keycloak (`start`) reads a theme's messages and `theme.properties` once
+and keeps them until it restarts, while a changed or new `.ftl` shows at once. The Keycloak image tag rarely changes, so
+a release that changes only the theme would leave the old texts in place (#2718). `generate_compose.py` therefore hashes
+every file it writes under `configs/keycloak/themes/aihub` (`keycloak_theme_files`) into the keycloak service label
+`aihub.keycloak-theme-digest` (non-dev stages only; `start-dev` caches nothing). A new theme changes the label, and
+`docker compose up` recreates Keycloak. A new theme file must come from `CONFIG_SPECS` or `STATIC_COPY_FILES`, or the
+digest misses it. Tests: `uv run pytest infra/deployment/tests/test_keycloak_theme_digest.py`.
+
 **Federated-user gate**: users who sign in through an identity provider must never get a password, or "Forgot password"
 would let them skip Entra's MFA and conditional access and keep access after Entra disables them. A Hardcoded Role
 mapper on every identity provider grants `AIHubFederatedUser` (`managed/10-roles`) on each sign-in, sync mode `FORCE`.

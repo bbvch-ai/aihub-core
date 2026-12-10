@@ -52,8 +52,10 @@ Keycloak, one realm for every tenant.
   app in the navigation.
 - **Sysadmins write it.** `TenantBrandingAdminController` in `packages/sysadmin-api` serves
   `GET`/`PATCH /admin/tenants/{tenant_id}/branding` and
-  `PUT`/`DELETE /admin/tenants/{tenant_id}/branding/{logo|favicon}`. The editing page is #1003. The sysadmin UI itself
-  stays unbranded: it is the platform's plane, not a tenant's.
+  `PUT`/`DELETE /admin/tenants/{tenant_id}/branding/{logo|favicon}`. Their page is the tenant's Branding tab in
+  sysadmin-web (#1003). It holds every change as a draft, chosen images included, until Save, and previews the draft in
+  a mock of the interface whose colours come from the same preset overrides. The sysadmin UI itself stays unbranded: it
+  is the platform's plane, not a tenant's, so the preview sets the theme's variables on the mock alone.
 - **A tab remembers the brandings it has shown.** The UI keeps each branding it fetched in session storage and shows it
   while the fresh copy loads. Without that, every reload and tenant switch would flash the platform look for the length
   of one request. Session storage ends with the tab, so a shared browser keeps no lasting record of which tenants
@@ -70,7 +72,8 @@ Keycloak, one realm for every tenant.
   stylesheet arrives, so the page never waits for the hub: Traefik sets no response timeout, and a hub that hangs would
   otherwise leave the sign-in page of every app blank. Keycloak's CSP sets no `script-src`, so the handler runs. The
   browser tab says only "Sign in" (`loginTitle` in the theme's messages): the title comes from the realm's display name,
-  which the hub does not write.
+  which the hub does not write. Production Keycloak reads theme messages only at start, so the compose service carries a
+  digest of the theme as a label and `docker compose up` recreates Keycloak when a release changes it (#2718).
 
 **Alternatives considered:**
 
@@ -95,7 +98,8 @@ Keycloak, one realm for every tenant.
 
 ## Consequences
 
-- A tenant is branded through the sysadmin API until #1003 ships its page.
+- The preview is a mock, so a change to the interface's layout does not reach it by itself; only its colours, font,
+  title and images follow the real mechanism.
 - Switching tenant re-themes the open page without a reload. Another browser tab picks up a change at its next refetch.
 - The OpenWebUI chat keeps its own name and logo: its licence restricts rebranding, and it is configured per instance,
   not per tenant. Keycloak's mails and the rest of its look stay per realm; its sign-in page shows only the instance's
