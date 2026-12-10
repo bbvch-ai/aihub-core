@@ -22,8 +22,12 @@ class IngestionRetryDecider:
         now: float,
     ) -> IngestionRetryDecision | None:
         """None while a run of the partition is still going, when it has no run at all, or when its newest run
-        succeeded: that run materialized an upstream asset, and automation carries the chain on from there."""
-        if not history or not all(attempt.is_finished for attempt in history) or history[0].succeeded:
+        succeeded within the backoff: that run materialized an upstream asset, and automation carries the chain on from
+        there. A canceled run counts as a failed attempt. Once the backoff has passed after a success, automation has
+        dropped the rest of the chain (its backfill failed while the code location was down), and it is retried."""
+        if not history or not all(attempt.is_finished for attempt in history):
+            return None
+        if history[0].succeeded and not IngestionRetryDecider._stalled(history[0], backoff_seconds, now):
             return None
 
         failure = IngestionRetryDecider._runs_of_latest_failure(history)
@@ -47,6 +51,11 @@ class IngestionRetryDecider:
             attempt_started_at=latest.start_time,
             failed_at=latest.end_time,
         )
+
+    @staticmethod
+    def _stalled(succeeded: IngestionAttempt, backoff_seconds: float, now: float) -> bool:
+        """Whether automation had the backoff to request the next asset after this success, and did not."""
+        return succeeded.end_time is not None and now >= succeeded.end_time + backoff_seconds
 
     @staticmethod
     def _runs_of_latest_failure(history: list[IngestionAttempt]) -> list[IngestionAttempt]:

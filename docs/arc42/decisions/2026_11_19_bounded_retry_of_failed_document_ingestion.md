@@ -66,3 +66,23 @@ failed stayed failed.
   release, so a tick's work grows with the number of files that can never be ingested. Skipping a partition that gave
   up and has had no new run since needs the record to name the failure and version it gave up on; that is left for
   when the number of such files makes ticks slow.
+
+## Amendment 2026-12-10: Canceled and Dropped Runs
+
+Dagster marks a partition failed only when its run ended in `FAILURE`. A run canceled from the queue, as every queued
+run is when its code location restarts, leaves the partition missing, and so does an automation backfill that fails to
+load while the code location is down, before it creates the downstream run. The sensor never saw either: a production
+code server restarting under CPU starvation left 945 documents parsed but never embedded, shown as "Processing" with no
+retry and no failure (aihub-core-private#562).
+
+- **Missing counts like failed.** For each partition the sensor takes the earliest asset that failed or was never
+  materialized, and the run history decides. No run at all, or one still going, is left to automation, as before. A
+  canceled run is finished and did not succeed, so it is a failed attempt with the same budget and record.
+- **A success counts only within the backoff.** A partition whose newest run succeeded is left to automation for
+  `DOCUMENT_INGESTION_RETRY_BACKOFF_MINUTES` after that run ended; after that, automation has dropped the next asset and
+  it is retried from that success.
+- **Cost.** Every partition with a missing asset now costs one run-history read per tick, as a failed one does. A new
+  upload is read only until automation queues it; documents parked by a release gone wrong are read until retried or
+  given up.
+- **Not covered.** A changed file whose new `nodes` run was canceled while an older materialization exists still shows
+  that asset as materialized, so the document stays "Processing" until the file changes again.
