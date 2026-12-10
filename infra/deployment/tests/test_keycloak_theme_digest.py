@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 DEPLOYMENT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DEPLOYMENT_DIR))
@@ -24,8 +24,10 @@ DIGEST_LABEL = "aihub.keycloak-theme-digest="
 
 
 def _environment(deployment_dir: Path) -> Environment:
-    """Configured as generate_compose.main configures it, so rendered bytes match the written files."""
-    return Environment(loader=FileSystemLoader(deployment_dir), keep_trailing_newline=True)
+    """Renders the theme as generate_compose.main does: select_autoescape escapes only .html and .xml templates."""
+    return Environment(
+        loader=FileSystemLoader(deployment_dir), keep_trailing_newline=True, autoescape=select_autoescape()
+    )
 
 
 def _keycloak_labels(compose_name: str) -> list[str]:
