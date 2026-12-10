@@ -1166,7 +1166,7 @@ services:
   # License: BSD-3-Clause — third-party (see LICENSE_REPORT.md)
   valkey:
     container_name: valkey
-    image: ghcr.io/bbvch-ai/aihub-core/valkey:8.0.5
+    image: ghcr.io/bbvch-ai/aihub-core/valkey:8.0.13
     restart: always
     # Password authentication enabled via --requirepass.
     # --appendonly yes enables AOF persistence for durability between RDB snapshots.

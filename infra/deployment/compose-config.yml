@@ -30,7 +30,7 @@ image_tags:
   langfuse_web: langfuse/langfuse:3.225.14
   langfuse_worker: langfuse/langfuse-worker:3.225.14
   nats: nats:2.14.10
-  valkey: valkey:8.0.5
+  valkey: valkey:8.0.13
   ferretdb: ferretdb:2.5.0
   litellm: litellm:v1.106.4
   mineru_api: mineru-api:v2.7.5
