@@ -31,6 +31,8 @@ from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
     DocumentExtractionResult,
     DocumentMatch,
+    DocumentMetadataFilter,
+    DocumentType,
     ExtractedTableFile,
     ExtractedTableMarkup,
     ExtractionFileStore,
@@ -202,12 +204,25 @@ def _result(
     return DocumentExtractedEvent(run=run, request_event_id=request_id, document=_summary(path), **{**stored, **fields})
 
 
+_WIDE_FIELDS = [f"field_{index}" for index in range(12)]
+
+
+def _wide_run() -> ExtractionRun:
+    """A run with enough columns that capped cells still add up past the preview's budget."""
+    return ExtractionRun(extraction_id="x1", file_count=1, field_names=_WIDE_FIELDS)
+
+
+def _wide_row(character: str, index: int) -> dict[str, Any]:
+    return {**{name: character * CELL_CHARACTERS for name in _WIDE_FIELDS}, "field_0": f"{index}"}
+
+
 def _selection() -> KnowledgeDocumentSelection:
     return KnowledgeDocumentSelection(any_of=[KnowledgeDocumentCriteria(path_glob="invoices/2025/**")])
 
 
 _YEAR_2025 = PathDateRange(start=date(2025, 1, 1), end=date(2025, 12, 31))
 _PERIOD_WORDS = "dated between 2025-01-01 and 2025-12-31"
+UNDATED_TABLE = f"table_{date.today().isoformat()}.csv"
 
 
 def _dated_selection() -> KnowledgeDocumentSelection:
@@ -273,7 +288,7 @@ class TestTable:
         assert store.tables == [
             (
                 "x1",
-                "table-x1.csv",
+                UNDATED_TABLE,
                 ["Path", "File", "Item", "Amount"],
                 [
                     ["invoices/a.pdf", "a.pdf", "Rack", 1200],
@@ -283,7 +298,7 @@ class TestTable:
             )
         ]
         assert table.file is not None
-        assert (table.file.filename, table.file.row_count) == ("table-x1.csv", 3)
+        assert (table.file.filename, table.file.row_count) == (UNDATED_TABLE, 3)
         assert "**Shown here:**" not in table.summary
 
     @pytest.mark.asyncio
@@ -301,8 +316,8 @@ class TestTable:
 
     @pytest.mark.asyncio
     async def test_the_preview_stops_at_its_characters(self, store: _Store):
-        run = _run(file_count=1)
-        rows = [{"item": "x" * 900, "amount": index} for index in range(PREVIEW_ROWS)]
+        run = _wide_run()
+        rows = [_wide_row("x", index) for index in range(PREVIEW_ROWS)]
 
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
 
@@ -313,8 +328,8 @@ class TestTable:
 
     @pytest.mark.asyncio
     async def test_the_preview_stops_at_its_serialized_bytes(self, store: _Store):
-        run = _run(file_count=1)
-        rows = [{"item": "ü" * 900, "amount": index} for index in range(PREVIEW_ROWS)]
+        run = _wide_run()
+        rows = [_wide_row("ü", index) for index in range(PREVIEW_ROWS)]
 
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
 
@@ -380,6 +395,41 @@ class TestTable:
         store.rows.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_a_column_empty_in_every_row_is_left_out_of_the_preview_and_named(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": "Rack", "amount": None}, {"item": "Cable", "amount": " "}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.table.splitlines()[2] == "| Path | File | Item |"
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |", "| a.pdf | a.pdf | Cable |"]
+        assert table.columns == ["Path", "File", "Item", "Amount"]
+        assert store.tables[0][2] == ["Path", "File", "Item", "Amount"]
+        assert "**No values found for:** Amount. These columns are left out here; the file still has them." in (
+            table.summary
+        )
+
+    @pytest.mark.asyncio
+    async def test_an_empty_field_labelled_like_a_source_column_leaves_the_source_column_shown(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=["item", "file"])
+        rows = [{"item": "Rack", "file": None}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.table.splitlines()[2] == "| Path | File | Item |"
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |"]
+
+    @pytest.mark.asyncio
+    async def test_a_column_with_one_value_stays_in_the_preview(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": "Rack", "amount": None}, {"item": "Cable", "amount": 20}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |  |", "| a.pdf | a.pdf | Cable | 20 |"]
+        assert "No values found" not in table.summary
+
+    @pytest.mark.asyncio
     async def test_a_result_delivered_twice_adds_its_rows_once(self, store: _Store):
         run = _run(file_count=1)
         result = _result(run, "a.pdf", [{"item": "Rack", "amount": 1}], store)
@@ -396,7 +446,7 @@ class TestTable:
             run, [_result(run, "a.pdf", [{"item": "a|b\nc", "amount": None}], store)], T
         )
 
-        assert "| a.pdf | a.pdf | a\\|b c |  |" in table.table
+        assert "| a.pdf | a.pdf | a\\|b c |\n" in f"{table.table}\n"
         assert store.tables[0][3][0][2:] == ["a|b\nc", None]
 
     @pytest.mark.asyncio
@@ -664,6 +714,45 @@ def _conditioned_request() -> DocumentExtractionRequestedEvent:
 
 def _skipped(reason: str = "Supplier: Initech AG") -> DocumentExtractionResult:
     return DocumentExtractionResult.skipped_by(_provenance(), DocumentMatch(verdict="no", reason=reason), 1)
+
+
+class TestTableFilename:
+    def test_the_period_and_the_one_document_type_name_the_file(self):
+        run = _run(
+            period=PathDateRange(start=date(2026, 10, 10), end=date(2026, 10, 20)),
+            metadata_filter=DocumentMetadataFilter(types=[DocumentType.INVOICE]),
+        )
+
+        assert ExtractionTable.filename(run) == "invoice_2026-10-10_to_2026-10-20.csv"
+
+    @pytest.mark.parametrize(
+        ("start", "end", "expected"),
+        [
+            (date(2026, 10, 10), None, "table_from_2026-10-10.csv"),
+            (None, date(2026, 10, 20), "table_until_2026-10-20.csv"),
+            (date(2026, 10, 12), date(2026, 10, 12), "table_2026-10-12.csv"),
+        ],
+    )
+    def test_an_open_or_single_day_period_says_so(self, start: date | None, end: date | None, expected: str):
+        assert ExtractionTable.filename(_run(period=PathDateRange(start=start, end=end))) == expected
+
+    def test_several_types_or_none_name_it_a_table(self):
+        run = _run(
+            period=_YEAR_2025,
+            metadata_filter=DocumentMetadataFilter(types=[DocumentType.INVOICE, DocumentType.CREDIT_NOTE]),
+        )
+
+        assert ExtractionTable.filename(run) == "table_2025-01-01_to_2025-12-31.csv"
+
+    def test_a_type_of_two_words_is_joined_by_a_dash(self):
+        run = _run(period=_YEAR_2025, metadata_filter=DocumentMetadataFilter(types=[DocumentType.DELIVERY_NOTE]))
+
+        assert ExtractionTable.filename(run) == "delivery-note_2025-01-01_to_2025-12-31.csv"
+
+    def test_without_a_period_the_day_it_ran_names_it_never_the_extraction_id(self):
+        name = ExtractionTable.filename(_run("6b190a3ac7c737f8f7a14223"), today=date(2026, 12, 9))
+
+        assert name == "table_2026-12-09.csv"
 
 
 class TestDocumentExtraction:
@@ -1460,7 +1549,7 @@ class TestAsATool:
 
         assert result.tool_call_id == "c1"
         assert "Do not write a table" in result.content
-        assert "the first 1 of its 1 rows, and can download all of them as table-x1.csv" in result.content
+        assert f"the first 1 of its 1 rows, and can download all of them as {UNDATED_TABLE}" in result.content
         assert "| a.pdf | a.pdf | x | 1 |" in result.content
 
     @pytest.mark.asyncio
@@ -1550,11 +1639,9 @@ async def test_selecting_a_collection_outside_the_scope_fails_the_call_naming_th
         patch(f"{SELECTION_TOOLS}.KnowledgeDocumentSelector.resolve", resolve),
     ):
         tools = _selection_tools()
+        any_of = [KnowledgeDocumentCriteria(path_glob="2025/**"), KnowledgeDocumentCriteria(collection="legal")]
         with pytest.raises(LookupError) as refused:
-            await tools.select_knowledge_documents(
-                any_of=[KnowledgeDocumentCriteria(path_glob="2025/**"), KnowledgeDocumentCriteria(collection="legal")],
-                fields="amount",
-            )
+            await tools.select_knowledge_documents(any_of=any_of, fields="amount")
 
     message = str(refused.value)
     assert message.startswith("No collection 'legal' in scope.")

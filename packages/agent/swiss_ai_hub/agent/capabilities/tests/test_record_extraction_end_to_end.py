@@ -12,7 +12,7 @@ Marked self_hosted: needs the dev stack's NATS and Valkey, nothing else.
 import asyncio
 import time
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, ClassVar
 from unittest.mock import MagicMock
 
@@ -242,7 +242,7 @@ async def test_every_document_is_extracted_and_joined_into_one_table(monkeypatch
     tables = _control(runner, RecordsExtractedEvent)
     assert len(tables) == 1
     assert (tables[0].file_count, tables[0].row_count, tables[0].total_row_count) == (2, 2, 2)
-    assert tables[0].file.filename == f"table-{tables[0].extraction_id}.csv"
+    assert tables[0].file.filename == f"table_{date.today().isoformat()}.csv"
     assert len(store.tables[tables[0].extraction_id]) == 2
     assert all(result.rows_key in store.stored for result in _control(runner, DocumentExtractedEvent))
     assert len(_control(runner, StopEvent)) == 1

@@ -103,6 +103,8 @@ summary:
     aus dem jetzt Verfügbaren zu extrahieren.
   preview: '**Hier gezeigt:** die ersten %{shown} von %{rows} Zeilen; die Datei enthält
     alle.'
+  empty_columns: '**Keine Werte gefunden für:** %{columns}. Diese Spalten sind hier
+    weggelassen; die Datei enthält sie.'
   every_row: jede Zeile
   interpretation: '**Spalten:** %{columns} · **Behaltene Zeilen:** %{kept}'
   options_confirm: Antworten Sie *ja*, um alle %{total} Dokumente in einer Antwort
@@ -119,8 +121,8 @@ summary:
     · %{unknown} behalten, ihr Typ oder Wert wurde nicht erfasst'
   metadata_excluded: '**Wegen Typ oder Attribut ausgelassen:** %{files}'
   metadata_set_aside: '**Typ und Attribute:** Die erfassten Typen und Werte hätten
-    alle %{excluded} Dokumente ausgeschlossen, daher wurde jedes Dokument gelesen und
-    stattdessen an der Bedingung geprüft'
+    alle %{excluded} Dokumente ausgeschlossen, daher wurde jedes Dokument gelesen
+    und stattdessen an der Bedingung geprüft'
 facets:
   folders: '**Nach Ordner:** %{entries}'
   years: '**Nach Jahr im Pfad:** %{entries}'
@@ -133,7 +135,7 @@ period:
   from: datiert am oder nach dem %{start}
   until: datiert am oder vor dem %{end}
 metadata:
-  types: 'erfasst als %{types}'
+  types: erfasst als %{types}
   contains: '%{attribute} enthält «%{text}»'
   between: '%{attribute} von %{low} bis %{high}'
   at_least: '%{attribute} mindestens %{low}'
@@ -157,7 +159,8 @@ form:
   where:
     header: Ablageort
     question: 'Welche Dokumente soll ich lesen? Verstanden habe ich: %{value}.'
-    hint: Um nur einen Teil zu lesen, nenne eine Sammlung, einen Ordner, eine Datei oder ein Jahr.
+    hint: Um nur einen Teil zu lesen, nenne eine Sammlung, einen Ordner, eine Datei
+      oder ein Jahr.
     hint_with_documents: Um nur einen Teil zu lesen, nenne eine Sammlung, einen Ordner
       oder eine Datei; ein Zeitraum gehört unter Dokumentbedingung.
     collections: 'Sammlungen: %{collections}'
