@@ -1,8 +1,8 @@
 import { getAgentInstance } from '@core/sdk/client'
 
-// A deleted agent's address stays reachable from the history, a bookmark or another tab, and its pages have no state
-// for an agent that is not there: the overview used to stop mid-render with its loading bar running forever. So the
-// agent is looked up before any of its pages opens, and a refusal ends on the error page with the API's status.
+// A deleted agent's address stays reachable from the history, a bookmark or another tab, and the agent's pages have no
+// state for an agent that is not there. Only a missing agent (404) or one the user may not see (403) ends on the error
+// page: this is no access control, the API decides that, so any other failure is left to the page's own query.
 // Checked on every navigation of the subtree: on a page load `from` already is the target route, so comparing the
 // two would skip the very navigation that needs the check.
 export default defineNuxtRouteMiddleware(async (to) => {
@@ -19,6 +19,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     })
   }
   catch (error) {
-    return abortNavigation(httpErrorFor(httpStatusOf(error), $i18n))
+    const statusCode = httpStatusOf(error)
+    if (statusCode === 403 || statusCode === 404) return abortNavigation(httpErrorFor(statusCode, $i18n))
   }
 })

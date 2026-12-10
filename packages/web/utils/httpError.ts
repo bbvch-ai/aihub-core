@@ -1,4 +1,7 @@
-// Structural supertype of the app's vue-i18n instance (`useNuxtApp().$i18n`), so this file stays free of Nuxt context.
+import type { NuxtError } from '#app'
+
+// Structural supertype of the app's vue-i18n instance (`useNuxtApp().$i18n`): callers pass it in, so these helpers
+// need no Nuxt app instance.
 type Translator = {
   t: (key: string) => string
   te: (key: string) => boolean
@@ -11,7 +14,7 @@ export function httpStatusOf(error: unknown): number {
 }
 
 // A route middleware that refuses a page hands this to abortNavigation(): fatal, so error.vue replaces the whole app.
-export function httpErrorFor(statusCode: number, i18n: Translator) {
+export function httpErrorFor(statusCode: number, i18n: Translator): NuxtError {
   const key = `http_error.code.${statusCode}`
   return createError({
     statusCode,
