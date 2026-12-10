@@ -38,7 +38,10 @@ const belongsToAddressTenant = computed(() => tenants.value?.some(tenant => tena
 // The address's tenant looks as its own pages do, at once from this tab's copy and then as fetched, so an address
 // opened directly is branded too. Otherwise the look the user was just seeing; with nothing shown yet, the instance's.
 // Without a tenant in the address the query's no-tenant entry is skipped: it may hold another screen's placeholder.
-const { tenantBranding: addressTenantBranding } = useTenantBranding(addressTenantId, belongsToAddressTenant)
+const { tenantBranding: addressTenantBranding } = useTenantBranding({
+  tenantId: addressTenantId,
+  enabled: belongsToAddressTenant,
+})
 const lastApplied = useLastAppliedBranding()
 const { defaultBranding } = useDefaultBranding()
 const { logoUrl, appTitle } = useApplyBranding(

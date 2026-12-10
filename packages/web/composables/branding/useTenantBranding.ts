@@ -5,16 +5,19 @@ import type { MaybeRefOrGetter } from 'vue'
 
 /**
  * The branding of a tenant, the one in the route unless the caller names another. Only members may read it, so it is
- * never asked for before login, and a caller that names the tenant says when the user is known to belong to it.
+ * never asked for before login. A caller that names the tenant must also say when the user is known to belong to it,
+ * so no caller can ask for a tenant the user does not belong to by leaving that out.
  *
  * Not a `defineQuery`: that runs outside any component, where `useRoute()` is the route on screen, while a layout that
  * replaces the error page already gets the route it is heading to. Keyed on the screen's route, the layout read the
  * no-tenant entry, holding whichever branding the query showed before, until the page arrived.
  */
-export function useTenantBranding(
-  tenantId: MaybeRefOrGetter<string | undefined> = useTenant().tenantId,
-  enabled: MaybeRefOrGetter<boolean> = () => Boolean(toValue(tenantId)),
-) {
+export function useTenantBranding(namedTenant?: {
+  tenantId: MaybeRefOrGetter<string | undefined>
+  enabled: MaybeRefOrGetter<boolean>
+}) {
+  const tenantId = namedTenant?.tenantId ?? useTenant().tenantId
+  const enabled = namedTenant?.enabled ?? useTenantReady()
   const { data: tenantBranding } = useQuery({
     key: () => ['tenant', toValue(tenantId) ?? '', 'branding'],
     enabled,
