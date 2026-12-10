@@ -9,25 +9,12 @@ async function isOfferedApp(tenantId: string, appPath: string): Promise<boolean>
   return suite.services.some(service => service.path === appPath)
 }
 
-// An ofetch FetchError carries the HTTP status; anything else (a network failure, the HTML guard's 2xx) reports 500.
-function httpStatusOf(error: unknown): number {
-  const status = (error as { status?: unknown } | null)?.status
-  return typeof status === 'number' && status >= 400 ? status : 500
-}
-
 export default defineNuxtRouteMiddleware(async (to) => {
   const tenantId = to.params.tenant as string | undefined
   if (!tenantId) return
 
   const { $i18n } = useNuxtApp()
-  const refuse = (statusCode: number) => {
-    const key = `http_error.code.${statusCode}`
-    return abortNavigation(createError({
-      statusCode,
-      statusMessage: $i18n.t($i18n.te(key) ? key : 'http_error.code.500'),
-      fatal: true,
-    }))
-  }
+  const refuse = (statusCode: number) => abortNavigation(httpErrorFor(statusCode, $i18n))
 
   const appPath = to.meta.suiteAppPath
   if (typeof appPath !== 'string') {
