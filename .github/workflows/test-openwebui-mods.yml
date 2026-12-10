@@ -45,7 +45,7 @@ jobs:
           cache-from: type=gha,scope=openwebui-mods
           cache-to: type=gha,mode=max,scope=openwebui-mods
       - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413  # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
           package_json_file: e2e/package.json
       - name: Set up Node.js
@@ -80,7 +80,7 @@ jobs:
           --volumes --remove-orphans
       - name: Upload browser test results
         if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: openwebui-mods-test-results
           path: e2e/test-results
