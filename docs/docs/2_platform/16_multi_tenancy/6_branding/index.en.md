@@ -45,7 +45,9 @@ default, so no tenant has to configure anything.
   shows there within a minute. The page does not wait for the hub: if the hub answers slowly, the page shows the default
   look until the branding arrives, and if it cannot be reached, the page keeps the default look. Its browser tab says
   only "Sign in", whatever the branding, because Keycloak takes the tab title from its realm. All of this needs the AI
-  Hub's own Keycloak theme, which Docker Compose deployments mount; Kubernetes deployments do not ship it yet.
+  Hub's own Keycloak theme, which Docker Compose deployments mount; Kubernetes deployments do not ship it yet. Keycloak
+  reads the theme's texts, such as that tab title, only when it starts, so a Docker Compose deployment restarts Keycloak
+  by itself whenever an update changes the theme.
 
 ## What cannot be branded
 

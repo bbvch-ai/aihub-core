@@ -70,7 +70,8 @@ Keycloak, one realm for every tenant.
   stylesheet arrives, so the page never waits for the hub: Traefik sets no response timeout, and a hub that hangs would
   otherwise leave the sign-in page of every app blank. Keycloak's CSP sets no `script-src`, so the handler runs. The
   browser tab says only "Sign in" (`loginTitle` in the theme's messages): the title comes from the realm's display name,
-  which the hub does not write.
+  which the hub does not write. Production Keycloak reads theme messages only at start, so the compose service carries a
+  digest of the theme as a label and `docker compose up` recreates Keycloak when a release changes it (#2718).
 
 **Alternatives considered:**
 

@@ -7,6 +7,7 @@ version-pinned image tags and clean filenames (no stage/hardware suffixes).
 """
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -210,6 +211,35 @@ def env_guard_vars():
     if not names:
         raise SystemExit("ERROR: no generated-secret placeholders found in .env.prod; env-guard would check nothing")
     return sorted(names)
+
+
+# The aihub login theme, as the keycloak service mounts it (relative to ROOT_DIR).
+KEYCLOAK_THEME_DIR = Path("configs/keycloak/themes/aihub")
+
+
+def keycloak_theme_files(env: Environment, config_data: dict) -> dict[str, bytes]:
+    """Every file the generator writes into the login theme, by path relative to ROOT_DIR."""
+    files = {}
+    for template_path, output_dir, name_pattern in CONFIG_SPECS:
+        if Path(output_dir).is_relative_to(KEYCLOAK_THEME_DIR):
+            context = {"stage": "default", "gpu_enabled": False, **config_data}
+            files[f"{output_dir}/{name_pattern}"] = env.get_template(template_path).render(context).encode("utf-8")
+    for src_rel, dst_rel, filename in STATIC_COPY_FILES:
+        if Path(dst_rel).is_relative_to(KEYCLOAK_THEME_DIR):
+            files[f"{dst_rel}/{filename}"] = (DEPLOYMENT_DIR / src_rel).read_bytes()
+    return files
+
+
+def keycloak_theme_digest(env: Environment, config_data: dict) -> str:
+    """Labels the keycloak service, so that `docker compose up` recreates it when the login theme changes.
+
+    Production Keycloak keeps a theme's messages and properties until it restarts, and a deploy that only replaces
+    theme files changes nothing compose compares, so the new texts would never show.
+    """
+    digest = hashlib.sha256()
+    for path, content in sorted(keycloak_theme_files(env, config_data).items()):
+        digest.update(f"{path}\0".encode() + content + b"\0")
+    return digest.hexdigest()[:16]
 
 
 def load_config():
@@ -731,6 +761,7 @@ def main():
     # Shared with the compose template so every rendered variant is also mounted.
     env.globals["litellm_variants"] = LITELLM_VARIANTS
     env.globals["env_guard_vars"] = env_guard_vars()
+    env.globals["keycloak_theme_digest"] = keycloak_theme_digest(env, config_data)
 
     if args.check_env:
         from env_check import check_env_vs_compose
