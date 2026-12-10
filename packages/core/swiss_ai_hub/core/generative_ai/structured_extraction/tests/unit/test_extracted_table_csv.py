@@ -44,6 +44,20 @@ def test_a_text_cell_a_spreadsheet_would_run_as_a_formula_is_prefixed(start: str
     assert _parsed(body)[1] == [f"'{start}HYPERLINK(1)"]
 
 
+@pytest.mark.parametrize("amount", ["-264.00", "-5", "+12.5"])
+def test_a_signed_plain_number_written_as_text_stays_a_number(amount: str):
+    body = ExtractedTableCsv.encode(["discount"], [[amount]])
+
+    assert _parsed(body)[1] == [amount]
+
+
+@pytest.mark.parametrize("cell", ["-$264.00", "-1+2", "-2*3", "+1e5", "-5,00"])
+def test_a_signed_cell_that_is_more_than_a_plain_number_is_still_prefixed(cell: str):
+    body = ExtractedTableCsv.encode(["a"], [[cell]])
+
+    assert _parsed(body)[1] == [f"'{cell}"]
+
+
 def test_the_header_is_guarded_like_the_cells():
     body = ExtractedTableCsv.encode(["=cmd", "Amount"], [])
 

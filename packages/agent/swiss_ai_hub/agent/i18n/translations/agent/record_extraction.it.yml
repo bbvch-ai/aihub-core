@@ -103,6 +103,8 @@ summary:
     estrarre da ciò che è disponibile ora.
   preview: '**Mostrate qui:** le prime %{shown} di %{rows} righe; il file le contiene
     tutte.'
+  empty_columns: '**Nessun valore trovato per:** %{columns}. Queste colonne sono omesse
+    qui; il file le contiene.'
   every_row: ogni riga
   interpretation: '**Colonne:** %{columns} · **Righe mantenute:** %{kept}'
   options_confirm: Risponda *sì* per estrarre tutti i %{total} documenti in una risposta,
@@ -132,7 +134,7 @@ period:
   from: datato il %{start} o dopo
   until: datato il %{end} o prima
 metadata:
-  types: 'registrato come %{types}'
+  types: registrato come %{types}
   contains: '%{attribute} contiene «%{text}»'
   between: '%{attribute} da %{low} a %{high}'
   at_least: '%{attribute} almeno %{low}'
@@ -156,7 +158,8 @@ form:
   where:
     header: Posizione
     question: 'Quali documenti devo leggere? Ho capito: %{value}.'
-    hint: Per leggerne solo una parte, indica una raccolta, una cartella, un file o un anno.
+    hint: Per leggerne solo una parte, indica una raccolta, una cartella, un file
+      o un anno.
     hint_with_documents: Per leggerne solo una parte, indica una raccolta, una cartella
       o un file; un periodo va sotto Condizione sul documento.
     collections: 'Raccolte: %{collections}'

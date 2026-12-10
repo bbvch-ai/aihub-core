@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import date
 
 from swiss_ai_hub.core.events.agent import RecordsExtractedEvent
 from swiss_ai_hub.core.generative_ai import (
@@ -22,9 +23,10 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import Ext
 PREVIEW_ROWS = 100
 PREVIEW_CHARACTERS = 60_000
 PREVIEW_BYTES = 150_000
-# A preview cell holds at most this much of a long value, such as a whole clause, marked so the reader sees the cut;
-# the file keeps it whole.
-CELL_CHARACTERS = 1_000
+# A preview cell holds at most this much of a long value, such as a whole clause or an invoice's list of items, marked
+# so the reader sees the cut; the file keeps it whole. Chat clients squeeze a wide table into the answer's width, so a
+# longer cell wraps into a column many lines deep and stretches its whole row.
+CELL_CHARACTERS = 100
 CELL_CUT_MARK = "…"
 # The summary's worst case without notices (counts, preview, criteria, condition with its period, the period's counts
 # and left-out paths, the skipped and failed blocks full, three file lists full) stays about 5 kB below its cap, so only
@@ -68,11 +70,12 @@ class ExtractionTable:
             for result, document_rows in zip(ordered, rows, strict=True)
             for row in document_rows
         ]
-        table, shown = ExtractionTable.preview(columns, found)
+        empty = ExtractionTable._empty_columns(found)
+        table, shown = ExtractionTable.preview(*ExtractionTable._without(columns, found, empty))
         failed = [result for result in ordered if result.failure_reason is not None]
         skipped = [result for result in ordered if result.skipped_reason is not None]
         stored = (
-            await ExtractionFileStore.put_table(run.extraction_id, ExtractionTable._filename(run), columns, found)
+            await ExtractionFileStore.put_table(run.extraction_id, ExtractionTable.filename(run), columns, found)
             if found
             else None
         )
@@ -81,7 +84,9 @@ class ExtractionTable:
             columns=columns,
             table=table,
             file=stored,
-            summary=ExtractionTable._summary(run, ordered, failed, len(found), shown, unsure, t),
+            summary=ExtractionTable._summary(
+                run, ordered, failed, len(found), shown, unsure, [columns[index] for index in sorted(empty)], t
+            ),
             file_count=len(ordered),
             failed_count=len(failed),
             skipped_count=len(skipped),
@@ -105,8 +110,45 @@ class ExtractionTable:
         return list(await asyncio.gather(*(load(result) for result in results)))
 
     @staticmethod
-    def _filename(run: ExtractionRun) -> str:
-        return f"table-{run.extraction_id}.csv"
+    def _empty_columns(rows: list[list[RecordValue]]) -> set[int]:
+        """The positions of the columns no row has a value in: shown, each takes room from the columns that have one.
+        Positions, not labels, because a field can carry a source column's label ("File")."""
+        if not rows:
+            return set()
+        return {
+            index
+            for index in range(len(rows[0]))
+            if all(row[index] is None or str(row[index]).strip() == "" for row in rows)
+        }
+
+    @staticmethod
+    def _without(
+        columns: list[str], rows: list[list[RecordValue]], left_out: set[int]
+    ) -> tuple[list[str], list[list[RecordValue]]]:
+        kept = [index for index in range(len(columns)) if index not in left_out]
+        return [columns[index] for index in kept], [[row[index] for index in kept] for row in rows]
+
+    @staticmethod
+    def filename(run: ExtractionRun, today: date | None = None) -> str:
+        """Named after what was asked for, so a download folder tells tables apart: the one document type the run was
+        filtered by and the period it covers, or the day it ran without one. The storage key keeps the extraction id,
+        so two runs with the same name never overwrite each other."""
+        types = run.metadata_filter.types if run.metadata_filter is not None else []
+        subject = types[0].value.replace("_", "-") if len(types) == 1 else "table"
+        return f"{subject}_{ExtractionTable._period_part(run, today or date.today())}.csv"
+
+    @staticmethod
+    def _period_part(run: ExtractionRun, today: date) -> str:
+        period = run.period
+        if period is None:
+            return today.isoformat()
+        if period.start is None:
+            return f"until_{period.end}"
+        if period.end is None:
+            return f"from_{period.start}"
+        if period.start == period.end:
+            return period.start.isoformat()
+        return f"{period.start}_to_{period.end}"
 
     @staticmethod
     def preview(columns: list[str], rows: list[list[RecordValue]]) -> tuple[str, int]:
@@ -183,6 +225,7 @@ class ExtractionTable:
         found: int,
         shown: int,
         unsure: int,
+        empty: list[str],
         t: LocaleHandler,
     ) -> str:
         """Counts first and notices last, the failed files before the notices: `capped` cuts from the end, and only
@@ -196,6 +239,8 @@ class ExtractionTable:
         lines = [counts]
         if shown < found:
             lines.append(t(f"{key}.preview", shown=shown, rows=found))
+        if empty:
+            lines.append(t(f"{key}.empty_columns", columns=", ".join(empty)))
         if run.criteria:
             lines.append(t(f"{key}.criteria", criteria=run.criteria))
         lines.extend(ExtractionTable._document_lines(run, results, t))
