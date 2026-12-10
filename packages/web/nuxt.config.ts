@@ -5,6 +5,9 @@ import { defineNuxtConfig } from 'nuxt/config'
 
 import { markdownSanitizeSchema } from './utils/markdownSanitizeSchema'
 
+// MDC writes plugin paths into a generated module as JS string literals, where Windows backslashes become escapes.
+const toModuleImportPath = (path: string): string => path.replaceAll('\\', '/')
+
 export const wrappedPrimeInputs: string[] = [
   'AutoComplete',
   'CascadeSelect',
@@ -80,14 +83,14 @@ export default defineNuxtConfig({
     rehypePlugins: {
       'rehype-sanitize': {
         // Resolved here because extenders of this layer do not depend on rehype-sanitize themselves.
-        src: createRequire(import.meta.url).resolve('rehype-sanitize'),
+        src: toModuleImportPath(createRequire(import.meta.url).resolve('rehype-sanitize')),
         options: markdownSanitizeSchema,
       },
       'local-fragment-links': {
-        src: fileURLToPath(new URL('./utils/rehypeLocalFragmentLinks.ts', import.meta.url)),
+        src: toModuleImportPath(fileURLToPath(new URL('./utils/rehypeLocalFragmentLinks.ts', import.meta.url))),
       },
       'drop-undecodable-urls': {
-        src: fileURLToPath(new URL('./utils/rehypeDropUndecodableUrls.ts', import.meta.url)),
+        src: toModuleImportPath(fileURLToPath(new URL('./utils/rehypeDropUndecodableUrls.ts', import.meta.url))),
       },
     },
     components: {
