@@ -203,13 +203,15 @@ locales.
 Custom input components receive props via `context` (not Vue props): read from `context.value`, write via
 `context.node.input(newValue)`.
 
-**Number inputs refuse digits past their maximum.** PrimeVue's `InputNumber` applies `max` only on blur, so typed and
-pasted digits used to show values no save accepts and, past 2^53, garbled numbers (aihub-core-private#76).
-`formkit.config.ts` therefore replaces `primeInputNumber` with `BoundedInputNumber`, and `ModelBoundNumber` and the role
-usage limit wrap their input the same way: `useNumberInputCeiling` handlers on the wrapper in the **capture** phase, so
-they run before PrimeVue's own. Any `InputNumber` placed by hand needs the same wrapper. Without a `max`, a field is
-held to the values whose digits, fraction included, fit a double: the FormKit wrapper rounds to `maxFractionDigits` (6
-by default from the backend) by multiplying, which garbles anything above about 9 billion.
+**Number inputs clamp to their maximum while typing.** PrimeVue's `InputNumber` applies `max` only on blur, so typed and
+pasted digits used to show values no save accepts and, past 2^53, garbled numbers (aihub-core-private#76). A digit or
+paste that would pass the maximum sets the field to the maximum, as PrimeVue does on blur: typing 20000 where 3600 is
+the most shows 3,600. `formkit.config.ts` therefore replaces `primeInputNumber` with `BoundedInputNumber`, and
+`ModelBoundNumber` and the role usage limit wrap their input the same way: `useNumberInputCeiling` handlers on the
+wrapper in the **capture** phase, so they run before PrimeVue's own. Any `InputNumber` placed by hand needs the same
+wrapper, and a `setValue` that writes its model. Without a `max`, a field is held to the values whose digits, fraction
+included, fit a double: the FormKit wrapper rounds to `maxFractionDigits` (6 by default from the backend) by
+multiplying, which garbles anything above about 9 billion.
 
 **Repeater elements** must be extracted separately and rendered via `<FormKitRepeater>` — the standard `repeater` type
 is not supported inside `<FormKitSchema>`. A repeater inside a nullable group is therefore drawn outside it, so
@@ -305,8 +307,10 @@ A tenant's colours, font, title, logo and favicon are applied at runtime by `use
 `2026_11_30_tenant_branding_as_runtime_theme_preset`). `layouts/default.vue` applies the route tenant's branding, or the
 instance's own (`useDefaultBranding`) where no tenant is in the route. The anonymous layout applies none, so its screens
 apply the instance's own themselves (`Auth/LoginPanel.vue`, `pages/select-tenant.vue`, `pages/auth/callback.vue`), since
-no tenant is known there. `error.vue` replaces the whole app and keeps the branding last applied
-(`useLastAppliedBranding`), since an address that matches no page has no tenant in its route. Rules that follow:
+no tenant is known there. `error.vue` replaces the whole app. An address that matches no page has no tenant in its
+route, so it reads the tenant from the address itself and shows that tenant's branding (`useTenantBranding` with the
+tenant passed in, fetched only once membership is confirmed), else the branding last applied (`useLastAppliedBranding`).
+Rules that follow:
 
 - **Colours go through the preset.** `utils/brandingPreset.ts` turns them into a `usePreset(AIHubPreset, overrides)`
   call, and `tailwindcss-primeui` carries the primary palette to Tailwind's `primary-*` classes. Use `primary`/`surface`

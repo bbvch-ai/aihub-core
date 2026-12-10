@@ -18,7 +18,7 @@
         {{ overrideLabelText }}
       </label>
     </div>
-    <!-- Capture phase, so the ceiling refuses a digit before PrimeVue's own keypress and paste handlers insert it. -->
+    <!-- Capture phase, so the ceiling clamps a digit before PrimeVue's own keypress and paste handlers insert it. -->
     <div
       @keypress.capture="onKeypress"
       @paste.capture="onPaste"
@@ -127,7 +127,10 @@ const effectiveMax = computed(() => {
 const { onKeypress, onPaste } = useNumberInputCeiling({
   maximum: () => effectiveMax.value,
   locale: () => numberLocale.value,
+  minFractionDigits: () => minFractionDigits.value,
   maxFractionDigits: () => maxFractionDigits.value,
+  useGrouping: () => useGrouping.value,
+  setValue: value => props.context.node.input(value),
 })
 
 // With an override label the unset state is this component's own: the checkbox decides whether the field holds a
