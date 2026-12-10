@@ -101,6 +101,9 @@ docker compose pull
 docker compose up -d
 ```
 
+A release that carries a data migration backs up the document database before it migrates, see
+[Releases that carry a data migration](#releases-that-carry-a-data-migration).
+
 Backward-compatible updates (patch and minor versions) only require pulling new images and restarting. The release
 bundle's `docker-compose.yml` already references the correct version-pinned image tags. Customer code continues running
 unchanged.
@@ -317,6 +320,79 @@ check and no post-restore migration step.
 Before updating a release that bumps Langfuse, take a backup you are willing to treat as one-way, and plan forward
 recovery rather than rollback.
 :::
+
+### Releases that carry a data migration
+
+Some releases change the shape of stored platform data. Their data migrations run in the one-shot `migrate` service,
+which every other service waits for, so a migration runs once per update and a failed one stops `docker compose up`
+before anything serves traffic. Downloading the previous bundle rolls back the code, not the data, so these releases
+need the steps below. They apply from the first release that ships the `migrate` service; earlier releases have none,
+and the steps under [Version tags](#version-tags) apply. The reasoning behind each rule is in ADR
+[`2026_09_22_migrate_from_mongoengine_to_beanie`](/arc42/decisions/2026_09_22_migrate_from_mongoengine_to_beanie.md),
+under its 2026-12-07 amendment.
+
+#### The pre-migration backup
+
+When an update has migrations to apply, the platform first backs up the document database (FerretDB) to the backup
+bucket, then migrates, then starts the services. Nothing else runs meanwhile, so the backup needs no downtime beyond the
+update itself, and an update with nothing to migrate takes no backup. These backups are kept apart from the daily
+backups (see [Backup and Recovery](../4_backup_and_recovery/)) and do not appear in `full_restore_job`.
+
+If dumping the document database on every such update takes too long for your deployment, set
+`MIGRATION_PRE_BACKUP_ENABLED=false` in `.env` and take your own backup before each update, for example a VM snapshot or
+a `backup_job` run. `migrate` then refuses to apply migrations until you confirm that backup for the run:
+
+```bash
+docker compose run --rm -e MIGRATION_BACKUP_CONFIRMED=true migrate
+docker compose up -d
+```
+
+#### Rolling back
+
+Roll back in this order. The backward migrations live in the **newer** release, so they run before its files are
+replaced:
+
+```bash
+# 1. With the newer release still in place, undo its migrations back to the version you return to
+PREVIOUS="v1.2.3"
+docker compose run --rm migrate rollback --to-version "${PREVIOUS}"
+
+# 2. Then deploy the previous bundle as under "Version tags"
+curl -L "https://github.com/bbvch-ai/aihub-core/releases/download/${PREVIOUS}/swissaihub-${PREVIOUS}.tar.gz" \
+  | tar -xz -C /tmp/swissaihub-rollback
+cp .env /tmp/swissaihub-rollback/.env
+cp -r /tmp/swissaihub-rollback/* .
+docker compose pull
+docker compose up -d
+```
+
+`rollback` changes nothing and exits with an error when no version is given, when the version is not a tagged release
+(nightly builds are not rollback targets), or when a migration in between cannot be undone. The last case is a release
+that dropped data the older version still reads: the platform ships such a change one release after the code stops
+reading the field, so rolling back one release always works and rolling back further may not. In that case, restore the
+pre-migration backup instead, see below.
+
+Every `rollback` run is logged with who ran it, from which release, and the target version.
+
+#### Restoring the pre-migration backup
+
+Restore it when `rollback` cannot help. Run the pre-migration restore in the backup Dagster UI, choosing the backup
+taken at the start of the update, then deploy the previous bundle as in step 2 above. Do not start the newer release
+again after the restore: its `migrate` step would apply the same migrations once more. The backup was taken while no
+service was running, so restoring it right after the update loses no writes; the longer the newer release has served
+users, the more of their writes the restore drops.
+
+#### If `migrate` stops the update
+
+| `migrate` says                                            | What happened                                                      | What to do                                                                                                                                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The database is at a migration this release does not ship | An older release was started against data a newer release migrated | Deploy the newer release again, run its `rollback --to-version`, then deploy the older one. There is no override: the older release would apply its migrations a second time. |
+| A backup must be confirmed                                | Migrations are pending and `MIGRATION_PRE_BACKUP_ENABLED=false`    | Take your own backup, then run `migrate` once with `MIGRATION_BACKUP_CONFIRMED=true`                                                                                          |
+| The pre-migration backup failed                           | The update stopped before migrating, so the data is unchanged      | Fix the cause (often disk space in the backup bucket) and run the update again                                                                                                |
+| A migration failed                                        | The update stopped before any service started                      | Fix the cause and run the update again: migrations are written to be re-run. Do **not** run `rollback`, which would undo the previous, healthy migration instead.             |
+
+A full restore with `full_restore_job` returns every service to the moment of a daily backup and drops every write made
+since. It is not needed to undo a data migration: the pre-migration backup covers the only data a migration changes.
 
 ______________________________________________________________________
 

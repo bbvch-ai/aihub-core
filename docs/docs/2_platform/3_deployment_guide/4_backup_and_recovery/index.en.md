@@ -130,6 +130,13 @@ the failure and decide whether to retry or restore from a different backup. This
 automatic restart after a partial restore could leave the system in an inconsistent state.
 :::
 
+::: tip Releases that carry a data migration take their own backup
+Before such a release migrates, it backs up the document database (FerretDB) on its own. These pre-migration backups
+are kept apart from the daily backups, do not appear in `full_restore_job`, and are restored on their own. A full
+restore is not needed to undo a data migration, see
+[Releases that carry a data migration](../6_updates_and_maintenance/#releases-that-carry-a-data-migration).
+:::
+
 ::: warning A backup taken before a Langfuse upgrade is not a rollback target
 The restore validates only that the expected artifacts are **present**. It carries no schema-version stamp, so it will
 happily restore a backup taken under an older Langfuse into a stack running a newer one.
