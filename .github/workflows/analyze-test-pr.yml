@@ -213,6 +213,8 @@ jobs:
         run: make check-env
       - name: Check Open WebUI private control routing
         run: uv run pytest infra/deployment/tests/test_openwebui_mod_control.py
+      - name: Check that Keycloak restarts when its login theme changes
+        run: uv run pytest infra/deployment/tests/test_keycloak_theme_digest.py
   pytest-coverage-comment:
     name: Pytest Coverage Comment
     needs: [changes, test-modules, merge-shards]

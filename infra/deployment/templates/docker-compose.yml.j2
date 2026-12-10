@@ -1250,6 +1250,9 @@ services:
         max-file: 2
     {%- if stage != 'dev' %}
     labels:
+      # Production Keycloak keeps the login theme's texts until it restarts. The digest changes with the theme, so
+      # `docker compose up` recreates Keycloak when a release changes it (start-dev on dev caches nothing).
+      - "aihub.keycloak-theme-digest={{ keycloak_theme_digest }}"
       - "traefik.enable=true"
       - "traefik.docker.network=proxy"
       - "traefik.http.routers.keycloak.rule=Host(`auth.${DOMAIN}`) && !PathPrefix(`/admin`) && !PathPrefix(`/realms/master`)"
