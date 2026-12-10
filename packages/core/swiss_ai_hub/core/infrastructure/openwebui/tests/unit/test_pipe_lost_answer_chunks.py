@@ -164,10 +164,10 @@ async def test_a_lost_answer_after_a_tool_call_comes_back_behind_the_tool_call(
     )
 
     shape = _shape(items)
+    assert [item_type for item_type, _ in shape] == ["reasoning", "function_call", "function_call_output", "message"]
     assert shape[0] == ("reasoning", "Let me search for that.")
-    assert shape[1][0] == "message"
-    assert shape[1][1].index('<details type="tool_calls"') < shape[1][1].index(ANSWER)
-    assert shape[1][1].count("Water the rose deeply twice a week.") == 1
+    assert ANSWER in shape[3][1]
+    assert shape[3][1].count("Water the rose deeply twice a week.") == 1
 
 
 @pytest.mark.asyncio
