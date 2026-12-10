@@ -307,8 +307,10 @@ A tenant's colours, font, title, logo and favicon are applied at runtime by `use
 `2026_11_30_tenant_branding_as_runtime_theme_preset`). `layouts/default.vue` applies the route tenant's branding, or the
 instance's own (`useDefaultBranding`) where no tenant is in the route. The anonymous layout applies none, so its screens
 apply the instance's own themselves (`Auth/LoginPanel.vue`, `pages/select-tenant.vue`, `pages/auth/callback.vue`), since
-no tenant is known there. `error.vue` replaces the whole app and keeps the branding last applied
-(`useLastAppliedBranding`), since an address that matches no page has no tenant in its route. Rules that follow:
+no tenant is known there. `error.vue` replaces the whole app. An address that matches no page has no tenant in its
+route, so it reads the tenant from the address itself and shows that tenant's branding (`useTenantBranding` with the
+tenant passed in, fetched only once membership is confirmed), else the branding last applied (`useLastAppliedBranding`).
+Rules that follow:
 
 - **Colours go through the preset.** `utils/brandingPreset.ts` turns them into a `usePreset(AIHubPreset, overrides)`
   call, and `tailwindcss-primeui` carries the primary palette to Tailwind's `primary-*` classes. Use `primary`/`surface`
