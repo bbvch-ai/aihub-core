@@ -5,7 +5,10 @@
     :loading="agentInstanceIsLoading"
     size="large"
   >
-    <div class="flex flex-col gap-12">
+    <div
+      v-if="agentInstance"
+      class="flex flex-col gap-12"
+    >
       <span class="mb-4 block text-sm text-surface-500 [overflow-wrap:anywhere] dark:text-surface-400">
         {{ agentInstance.agent_config.description }}
       </span>

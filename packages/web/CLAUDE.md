@@ -35,7 +35,7 @@ packages/web/
 │   └── ...                  # auth, chat, dashboard, document, evaluation, file, etc.
 ├── i18n/locales/            # de.yaml, en.yaml, fr.yaml, it.yaml
 ├── layouts/                 # default.vue, anonymous.vue, sysadmin.vue (sysadmin-only routes)
-├── middleware/              # auth.global.ts (OIDC guard on all routes)
+├── middleware/              # auth.global.ts (OIDC guard on all routes); suite-app.ts, agent-instance.ts (page guards that refuse onto error.vue)
 ├── pages/                   # File-based routing
 │   ├── [tenant]/service/    # Tenant-scoped admin pages (regular users + tenant admins)
 │   └── sysadmin/            # Sysadmin tenant management (requires AIHubSysAdmin realm role)
@@ -43,7 +43,7 @@ packages/web/
 ├── sdk/client/              # Auto-generated HeyAPI TypeScript client (NEVER edit)
 ├── themes/                  # aihub-theme.ts (PrimeVue Aura preset customization)
 ├── types/                   # Shared TypeScript types (NavItem, DashboardWidget, etc.)
-└── utils/                   # Plain helpers with no Vue/Nuxt context (apiResponseGuard — SDK onResponse hook; ssoSessionCheck — once-per-session SSO probe flag; markdownSanitizeSchema — MDC allowlist; accessRuleMatcher + accessCapabilityDraft — in-browser preview of capability edits)
+└── utils/                   # Plain helpers with no Vue/Nuxt context (apiResponseGuard — SDK onResponse hook; ssoSessionCheck — once-per-session SSO probe flag; httpError — status and fatal error for a middleware's refusal; markdownSanitizeSchema — MDC allowlist; accessRuleMatcher + accessCapabilityDraft — in-browser preview of capability edits)
 ```
 
 ## Auth and locale
