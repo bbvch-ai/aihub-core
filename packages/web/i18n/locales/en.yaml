@@ -1,6 +1,6 @@
 ---
 test: This is test
-welcome: Welcome to bbv ai-hub
+welcome: Welcome to {appTitle}
 common:
   actions:
     save: Save

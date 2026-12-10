@@ -18,7 +18,7 @@ export function useTenantBranding(namedTenant?: {
 }) {
   const tenantId = namedTenant?.tenantId ?? useTenant().tenantId
   const enabled = namedTenant?.enabled ?? useTenantReady()
-  const { data: tenantBranding } = useQuery({
+  const { data: tenantBranding, isPending: tenantBrandingIsLoading } = useQuery({
     key: () => ['tenant', toValue(tenantId) ?? '', 'branding'],
     enabled,
     staleTime: minutesToMilliseconds(5),
@@ -33,5 +33,5 @@ export function useTenantBranding(namedTenant?: {
     // to the platform look would flash it on every reload and tenant switch.
     placeholderData: previousData => readCachedBranding(`tenant:${toValue(tenantId)}`) ?? previousData,
   })
-  return { tenantBranding }
+  return { tenantBranding, tenantBrandingIsLoading }
 }
