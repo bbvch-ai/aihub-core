@@ -27,26 +27,33 @@ const { t, te, locales } = useI18n()
 const localePath = useLocalePath()
 const route = useRoute()
 
-// Keeps the look the user was just seeing, their tenant's included; with nothing shown yet, the instance's own.
+// The tenant comes from the address itself, as an address that matches no page has no route params.
+const addressTenantId = computed(() => {
+  const [first, second] = route.path.split('/').filter(Boolean)
+  return locales.value.some(entry => entry.code === first) ? second : first
+})
+const { tenants } = useTenantMemberships()
+const belongsToAddressTenant = computed(() => tenants.value?.some(tenant => tenant.id === addressTenantId.value) ?? false)
+
+// The address's tenant looks as its own pages do, at once from this tab's copy and then as fetched, so an address
+// opened directly is branded too. Otherwise the look the user was just seeing; with nothing shown yet, the instance's.
+// Without a tenant in the address the query's no-tenant entry is skipped: it may hold another screen's placeholder.
+const { tenantBranding: addressTenantBranding } = useTenantBranding(addressTenantId, belongsToAddressTenant)
 const lastApplied = useLastAppliedBranding()
 const { defaultBranding } = useDefaultBranding()
-const { logoUrl, appTitle } = useApplyBranding(() => lastApplied.value ?? defaultBranding.value)
+const { logoUrl, appTitle } = useApplyBranding(
+  () => (addressTenantId.value ? addressTenantBranding.value : undefined) ?? lastApplied.value ?? defaultBranding.value,
+)
 
 const message = computed(() => {
   const key = `http_error.code.${props.error.statusCode}`
   return te(key) ? t(key) : t('http_error.code.500')
 })
 
-// The tenant comes from the address itself, as an address that matches no page has no route params. Only a tenant
-// the user belongs to is a start page; for anything else the home redirect picks one.
-const { tenants } = useTenantMemberships()
-const startPath = computed(() => {
-  const [first, second] = route.path.split('/').filter(Boolean)
-  const tenantId = locales.value.some(entry => entry.code === first) ? second : first
-  return tenants.value?.some(tenant => tenant.id === tenantId)
-    ? localePath(`/${tenantId}/service/openai`)
-    : localePath('/')
-})
+// Only a tenant the user belongs to is a start page; for anything else the home redirect picks one.
+const startPath = computed(() =>
+  belongsToAddressTenant.value ? localePath(`/${addressTenantId.value}/service/openai`) : localePath('/'),
+)
 
 function leaveErrorPage() {
   clearError({ redirect: startPath.value })

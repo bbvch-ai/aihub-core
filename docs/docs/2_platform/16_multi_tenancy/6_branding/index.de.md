@@ -38,8 +38,10 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
   Branding der Instanz selbst: das des Start-Tenants (`AIHUB_STARTUP_TENANT_ID`). Auf einer Instanz für einen einzelnen
   Kunden ist das dessen Marke, auf einer geteilten Instanz die Marke des Betreibers, nie die eines Kunden. Ein
   Tenant-Anmeldelink schickt seine Benutzer direkt zu ihrem Identitätsanbieter; sie sehen die Anmeldeseite gar nicht.
-- **Fehlerseiten**, etwa für eine Adresse, die es nicht gibt, behalten das Branding der Seite, von der man kam;
-  innerhalb eines Tenants zeigen sie also dessen Branding. Eine direkt geöffnete Adresse zeigt das Branding der Instanz.
+- **Fehlerseiten**, etwa für eine Adresse, die es nicht gibt, zeigen das Branding des Tenants in der Adresse, auch wenn
+  die Adresse direkt geöffnet wird, etwa über ein Lesezeichen oder einen Link. Eine Adresse ohne einen Tenant, dem der
+  Benutzer angehört, behält das Branding der Seite, von der man kam, oder zeigt direkt geöffnet das Branding der
+  Instanz.
 - **Sobald die Instanz selbst ein Branding hat**, verlinkt die Anmeldeseite nicht mehr auf bbv.
 - **Die Anmeldeseite von Keycloak**, das Formular für Benutzername und Passwort, zeigt ebenfalls das Branding der
   Instanz: ihr Logo, die Primärfarbe auf der Schaltfläche «Sign In» und die Akzentfarbe als Streifen über dem Formular.
