@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "aihub-edit-view",
+  "name": "Answer-only editing",
+  "version": "1.0.0",
+  "description": "Edit response changes only the answer text, edited as it reads in the chat. Thoughts and tool calls are shown formatted and read-only, and the JSON editor is removed.",
+  "replacements": {
+    "src/lib/components/chat/Messages/OutputEditView.svelte": "OutputEditView.svelte"
+  }
+}
