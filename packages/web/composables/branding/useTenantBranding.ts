@@ -10,7 +10,7 @@ import { minutesToMilliseconds } from 'date-fns'
  */
 export function useTenantBranding() {
   const { tenantId } = useTenant()
-  const { data: tenantBranding } = useQuery({
+  const { data: tenantBranding, isPending: tenantBrandingIsLoading } = useQuery({
     key: () => ['tenant', tenantId.value ?? '', 'branding'],
     enabled: useTenantReady(),
     staleTime: minutesToMilliseconds(5),
@@ -25,5 +25,5 @@ export function useTenantBranding() {
     // to the platform look would flash it on every reload and tenant switch.
     placeholderData: previousData => readCachedBranding(`tenant:${tenantId.value}`) ?? previousData,
   })
-  return { tenantBranding }
+  return { tenantBranding, tenantBrandingIsLoading }
 }
