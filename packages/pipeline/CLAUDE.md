@@ -1120,17 +1120,21 @@ Four triggering mechanisms work together:
   request, so nothing can be acknowledged and then lost. The run key is numbered by how many runs the target has already
   had, which keeps it stable while an attempt is pending and lets a failed teardown re-drive.
 - **Failed-ingestion retry sensor**: `failed_ingestion_retry_sensor` (`FailedIngestionRetrySensorFor_…`) — eager
-  automation only fires when a file's data version changes, and a failed run changes nothing, so this sensor re-drives
-  failed partitions. It reads each asset's partition statuses from Dagster's status cache (one call per asset) and
-  requests the **earliest** failed asset of a partition (`documents` → `nodes` → `summary_nodes`) through
-  `{ingestor}_retry_failed_ingestion`, letting automation carry the rest. The rules live in `IngestionRetryDecider`
+  automation only fires when a file's data version changes, and a failed or canceled run changes nothing, so this
+  sensor re-drives those partitions. It reads each asset's partition statuses from Dagster's status cache (one call per
+  asset) and requests the **earliest** asset of a partition (`documents` → `nodes` → `summary_nodes`) that failed or
+  was never materialized through `{ingestor}_retry_failed_ingestion`, letting automation carry the rest. Missing counts
+  because Dagster marks a partition failed only for a `FAILURE` run: a run canceled from the queue, as every queued run
+  is when the code location restarts, leaves it missing (aihub-core-private#562). The run history decides: no run, or
+  one still going, is left to automation; a canceled run is a failed attempt. The rules live in `IngestionRetryDecider`
   (pure, unit-tested): a failure starts at the latest run the sensor did not request; retries are counted per
   pipeline version (`aihub/pipeline_version`, the installed `swiss-ai-hub-pipeline` version) up to
   `DOCUMENT_INGESTION_MAX_RETRIES` (3), each `DOCUMENT_INGESTION_RETRY_BACKOFF_MINUTES` (10) after the last attempt
   ended, so a release that fixes a bug retries what it failed and a file that can never be ingested stops. A partition
-  whose newest run succeeded is left to automation (`IngestionAttempt.succeeded`): a changed file's re-parse succeeded
-  while its nodes still show the old failure, and counting that run as a failed attempt showed the document as
-  retrying. Retries run at priority -1, at most 50 per tick. The sensor writes the failure to the document's record
+  whose newest run succeeded is left to automation (`IngestionAttempt.succeeded`) for the backoff after it ended: a
+  changed file's re-parse succeeded while its nodes still show the old failure, and counting that run as a failed
+  attempt showed the document as retrying. Past the backoff, automation has dropped the next asset (its backfill failed
+  while the code location was down) and it is retried. Retries run at priority -1, at most 50 per tick. The sensor writes the failure to the document's record
   (`RefDoc.record_ingestion_failure`: attempts, time, given up; only onto a record dated strictly before the failed
   attempt started, so a re-upload made while the old run was still going is never marked with its failure), inserting a placeholder that carries the failure
   for a synced file that never parsed (`RefDoc.create_failed_placeholder`, insert-only so a concurrent parse is never

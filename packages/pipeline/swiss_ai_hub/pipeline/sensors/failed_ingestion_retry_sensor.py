@@ -61,11 +61,12 @@ def failed_ingestion_retry_sensor(
     encode_partition_keys: bool = True,
     pipeline_version: Annotated[str | None, "Defaults to the installed swiss-ai-hub-pipeline version"] = None,
 ):
-    """Retries a document whose latest ingestion attempt failed, and reports the failure on its record.
+    """Retries a document whose latest ingestion attempt failed or was canceled, and reports it on its record.
 
-    Automation materializes a partition when its file's data version changes, and a failed run changes nothing, so
-    without this a failed document would wait for its file to change. The partition statuses Dagster keeps are the
-    work queue, as the `deleting` flag is for the teardown sensor: whatever is still failed is still owed. Retries are
+    Automation materializes a partition when its file's data version changes, and a failed or canceled run changes
+    nothing, so without this such a document would wait for its file to change. The partition statuses Dagster keeps
+    are the work queue, as the `deleting` flag is for the teardown sensor: whatever is still failed or missing is still
+    owed, and the partition's run history tells a canceled attempt from one automation has yet to request. Retries are
     bounded per pipeline version (see `IngestionRetryDecider`), so a file that can never be ingested stops after
     `max_retries`, and the release that fixes a bug retries what it left failed. A run it did not request clears the
     failure from the record while it is queued or running, so a changed file shows as processing, not as failed.
@@ -92,10 +93,10 @@ def failed_ingestion_retry_sensor(
             if bucket_from_partition_key(key) in db_name_by_bucket
         ]
         _clear_failures_of_fresh_runs(context.instance, set(partition_keys), db_name_by_bucket, encode_partition_keys)
-        failed = _earliest_failed_asset_by_partition(context.instance, asset_keys, partitions, partition_keys)
+        unfinished = _earliest_unfinished_asset_by_partition(context.instance, asset_keys, partitions, partition_keys)
 
         run_requests: list[RunRequest] = []
-        for partition_key, asset_key in failed.items():
+        for partition_key, asset_key in unfinished.items():
             history = [
                 IngestionAttempt.from_run_record(record)
                 for record in context.instance.get_run_records(
@@ -115,36 +116,39 @@ def failed_ingestion_retry_sensor(
         if run_requests:
             yield from run_requests
             return
-        yield SkipReason(f"{len(failed)} failed partition(s), none due for a retry.")
+        yield SkipReason(f"{len(unfinished)} failed or missing partition(s), none due for a retry.")
 
     return _sensor
 
 
-def _earliest_failed_asset_by_partition(
+def _earliest_unfinished_asset_by_partition(
     instance: DagsterInstance,
     asset_keys: Sequence[AssetKey],
     partitions: DynamicPartitionsDefinition,
     partition_keys: list[str],
 ) -> dict[str, AssetKey]:
-    """For each partition whose chain broke, the first asset that failed, unless one before it is still running.
+    """For each partition, the first asset that failed or was never materialized, unless one before it is running.
 
-    Retrying the earliest failed asset alone lets automation carry the rest of the chain as it does for a new file;
-    requesting the downstream assets too would race the automation runs the upstream one triggers.
+    A never materialized asset counts because Dagster marks a partition failed only when its run failed: a run canceled
+    from the queue, as every queued run is when its code location restarts, leaves it missing. The run history decides
+    whether that is a canceled attempt or one automation has yet to request. Retrying the earliest asset alone lets
+    automation carry the rest of the chain as it does for a new file; requesting the downstream assets too would race
+    the automation runs the upstream one triggers.
     """
     status_by_asset = {
         asset_key: instance.get_status_by_partition(asset_key, partition_keys, partitions) or {}
         for asset_key in asset_keys
     }
-    failed: dict[str, AssetKey] = {}
+    unfinished: dict[str, AssetKey] = {}
     for partition_key in partition_keys:
         for asset_key in asset_keys:
             status = status_by_asset[asset_key].get(partition_key)
             if status is AssetPartitionStatus.IN_PROGRESS:
                 break
-            if status is AssetPartitionStatus.FAILED:
-                failed[partition_key] = asset_key
+            if status is None or status is AssetPartitionStatus.FAILED:
+                unfinished[partition_key] = asset_key
                 break
-    return failed
+    return unfinished
 
 
 def _report_without_blocking_other_documents(

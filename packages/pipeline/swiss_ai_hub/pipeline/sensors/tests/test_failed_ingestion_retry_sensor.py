@@ -221,6 +221,35 @@ def test_a_re_parse_that_succeeded_is_left_to_automation_and_not_reported(instan
     report.assert_not_called()
 
 
+def test_a_document_whose_nodes_run_was_canceled_is_retried(instance) -> None:
+    """A code location restart cancels the queued nodes run, which Dagster leaves missing rather than failed."""
+    _finished_run(instance, "parse", _INVOICE, DagsterRunStatus.SUCCESS)
+    _finished_run(instance, "canceled-nodes", _INVOICE, DagsterRunStatus.CANCELED)
+
+    result, report = _tick(instance, {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED}})
+
+    [request] = result.run_requests
+    assert request.asset_selection == [_NODES]
+    assert request.tags[INGESTION_RETRY_ORIGIN_TAG] == "canceled-nodes"
+    assert report.call_args.args[1].failed_attempts == 1
+
+
+def test_a_document_canceled_before_its_parse_is_retried_from_the_documents(instance) -> None:
+    _finished_run(instance, "canceled-chain", _INVOICE, DagsterRunStatus.CANCELED)
+
+    result, _ = _tick(instance, {})
+
+    [request] = result.run_requests
+    assert request.asset_selection == [_DOCUMENTS]
+
+
+def test_a_new_file_automation_has_not_requested_yet_is_left_alone(instance) -> None:
+    result, report = _tick(instance, {})
+
+    assert not result.run_requests
+    report.assert_not_called()
+
+
 def test_a_record_that_cannot_be_written_does_not_stop_other_documents_from_being_retried(instance) -> None:
     _failed_run(instance, "eager-invoice", _INVOICE)
     _failed_run(instance, "eager-contract", _CONTRACT)
