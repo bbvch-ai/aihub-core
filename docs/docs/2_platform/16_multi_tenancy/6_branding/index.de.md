@@ -50,7 +50,9 @@ aus wie die Standardoberfläche der Plattform; kein Tenant muss etwas einrichten
   nicht auf den Hub: Antwortet er langsam, zeigt sie das Standardaussehen, bis das Branding eintrifft; ist er nicht
   erreichbar, behält sie das Standardaussehen. Ihr Browser-Tab zeigt unabhängig vom Branding nur «Sign in», weil
   Keycloak den Titel des Tabs aus seinem Realm nimmt. Dafür braucht es das eigene Keycloak-Theme des AI Hub, das
-  Docker-Compose-Installationen einbinden; Kubernetes-Installationen liefern es noch nicht mit.
+  Docker-Compose-Installationen einbinden; Kubernetes-Installationen liefern es noch nicht mit. Keycloak liest die Texte
+  des Themes, etwa diesen Tab-Titel, nur beim Start; eine Docker-Compose-Installation startet Keycloak deshalb von
+  selbst neu, sobald ein Update das Theme ändert.
 
 ## Was sich nicht anpassen lässt
 
