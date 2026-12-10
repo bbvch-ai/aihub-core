@@ -208,8 +208,9 @@ tenant_admin:
   branding:
     title: Branding
     app_title: Titolo dell'app
-    app_title_help: Mostrato nella scheda del browser e come testo alternativo del
-      logo.
+    app_title_help: Mostrato nella scheda del browser, come testo alternativo del
+      logo e nel messaggio di benvenuto della pagina di accesso e della dashboard
+      Home.
     primary_color: Colore primario
     primary_color_help: Pulsanti, link e app attiva nella navigazione.
     accent_color: Colore d'accento
