@@ -1100,7 +1100,12 @@ hard-code a partition definition name in a factory.
 Four triggering mechanisms work together:
 
 - **Eager automation**: `AutomationCondition.eager()` on downstream assets — materialize immediately when upstream
-  changes. Enabled by `default_automation_sensor(assets, minimum_interval_seconds=60)`.
+  changes. Enabled by `default_automation_sensor(assets, minimum_interval_seconds=60)`, which requests **runs, not
+  backfills** (`emit_backfills=False`). A backfill reloads its assets from the code location on every daemon pass, so
+  a code server restart failed it and Dagster canceled every run it still had queued: 1,334 runs in one incident,
+  leaving 945 documents parsed but never embedded (aihub-core-private#562). A run requested directly reaches the code
+  location only when launched, so a restart fails at most the runs launched meanwhile, which the failed-ingestion
+  retry sensor retries. Do not switch backfills back on.
 - **NATS sensor**: `nats_document_uploaded_sensor` — polls JetStream for `SourceUpdatedEvent` via
   `PipelineTypeTopicManager`. Triggers the observe job when documents are uploaded externally (e.g., via API). **One
   stream per pipeline, not per database**: the subject is keyed on the ingestor
