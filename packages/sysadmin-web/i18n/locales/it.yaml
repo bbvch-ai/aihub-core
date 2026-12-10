@@ -91,6 +91,7 @@ tenant_admin:
     overview: Panoramica
     roles: Ruoli
     users: Utenti
+    branding: Branding
   keycloak_unreachable: Keycloak non è raggiungibile — l'elenco dei tenant potrebbe
     essere incompleto. Riprovare.
   load_error: Non è stato possibile caricare i dati di questo tenant. Riprovare.
@@ -204,6 +205,56 @@ tenant_admin:
         nella matrice.
     load_error: Impossibile caricare la matrice degli accessi. Riprova.
     no_tenants: Non ci sono tenant attivi.
+  branding:
+    title: Branding
+    app_title: Titolo dell'app
+    app_title_help: Mostrato nella scheda del browser, come testo alternativo del
+      logo e nel messaggio di benvenuto della pagina di accesso e della dashboard
+      Home.
+    primary_color: Colore primario
+    primary_color_help: Pulsanti, link e app attiva nella navigazione.
+    accent_color: Colore d'accento
+    accent_color_help: Elementi selezionati in elenchi e menu, e il pannello della
+      pagina di accesso.
+    font_family: Carattere
+    font_family_help: Scegli un suggerimento, presente su quasi tutti i Windows e
+      Mac, o inserisci il nome di un carattere installato sui dispositivi degli utenti.
+      Se manca, vedono il carattere della piattaforma.
+    font_not_installed: Questo carattere non è installato su questo dispositivo, quindi
+      qui l'anteprima mostra il carattere della piattaforma.
+    pick_color: Scegli un colore
+    platform_default: Predefinito della piattaforma
+    use_default: Usa predefinito
+    invalid_color: 'Inserisci un colore esadecimale come #1a73e8.'
+    invalid_font_family: Solo lettere, cifre, spazi e trattini, al massimo 64 caratteri.
+    logo: Logo
+    logo_help: Mostrato nella barra superiore e nella pagina di accesso. PNG, JPEG
+      o WebP, al massimo 512 KB. SVG non è supportato.
+    favicon: Favicon
+    favicon_help: Mostrata nella scheda del browser. PNG o ICO, al massimo 128 KB.
+    choose_image: Scegli immagine
+    image_chosen: '{name}, caricata al salvataggio'
+    image_removed: Predefinito della piattaforma dopo il salvataggio
+    image_saved: Immagine caricata
+    image_invalid_type: Questo tipo di file non è accettato qui.
+    image_too_large: Questo file supera {size} KB.
+    where_it_shows: I membri del tenant vedono le modifiche al più tardi ricaricando
+      la pagina. Il branding del tenant di avvio è anche quello dell'istanza e appare
+      nella pagina di accesso e in quella di Keycloak.
+    save_error: Impossibile salvare il branding. Riprova.
+    reset_to_default: Ripristina il predefinito della piattaforma
+    discard: Annulla modifiche
+    saved:
+      summary: Branding salvato
+      detail: Il branding del tenant è stato aggiornato.
+    preview:
+      app: 'Anteprima: app'
+      login: 'Anteprima: pagina di accesso (solo tenant di avvio)'
+      heading: Panoramica
+      text: Ecco come appaiono testo, link e pulsanti.
+      link: Un link
+      item: Elemento {number}
+      button: Pulsante
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

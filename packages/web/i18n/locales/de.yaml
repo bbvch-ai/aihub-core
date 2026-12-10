@@ -82,6 +82,8 @@ http_error:
     404: Entschuldigung, wir konnten diese Seite nicht finden.
     405: Diese Aktion ist hier nicht erlaubt.
     408: Die Anfrage hat das Zeitlimit überschritten. Bitte versuchen Sie es erneut.
+    413: Die Datei ist zu gross.
+    415: Dieser Dateityp wird nicht unterstützt.
     429: Zu viele Anfragen.
 
     # 5xx Server Errors
