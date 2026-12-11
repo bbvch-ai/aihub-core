@@ -105,6 +105,8 @@ const STATUS_SEVERITY: Record<ScheduleStatus, string> = {
   [ScheduleStatus.PAUSED]: 'secondary',
   [ScheduleStatus.AGENT_OFFLINE]: 'warn',
   [ScheduleStatus.AGENT_NOT_SCHEDULABLE]: 'danger',
+  [ScheduleStatus.PROFILE_MISSING]: 'danger',
+  [ScheduleStatus.OVER_LIMIT]: 'danger',
   [ScheduleStatus.INVALID_SCHEDULE]: 'danger',
 }
 

@@ -27585,7 +27585,7 @@ export const ScheduleDTOSchema = {
       type: "array",
       title: "Next Runs",
       description:
-        "The next occurrences, in UTC; empty while paused or when the cron is invalid.",
+        "The next occurrences, in UTC; empty for every status except ok and agent_offline.",
     },
     last_run_at: {
       anyOf: [
@@ -27745,6 +27745,8 @@ export const ScheduleStatusSchema = {
     "paused",
     "agent_offline",
     "agent_not_schedulable",
+    "profile_missing",
+    "over_limit",
     "invalid_schedule",
   ],
   title: "ScheduleStatus",

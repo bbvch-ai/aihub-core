@@ -18452,7 +18452,7 @@ export type ScheduleDto = {
   /**
    * Next Runs
    *
-   * The next occurrences, in UTC; empty while paused or when the cron is invalid.
+   * The next occurrences, in UTC; empty for every status except ok and agent_offline.
    */
   next_runs: Array<Date>;
   /**
@@ -18563,6 +18563,8 @@ export const ScheduleStatus = {
   PAUSED: "paused",
   AGENT_OFFLINE: "agent_offline",
   AGENT_NOT_SCHEDULABLE: "agent_not_schedulable",
+  PROFILE_MISSING: "profile_missing",
+  OVER_LIMIT: "over_limit",
   INVALID_SCHEDULE: "invalid_schedule",
 } as const;
 

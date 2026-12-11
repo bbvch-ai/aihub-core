@@ -59,6 +59,7 @@ from swiss_ai_hub.api.runners.lifetime.initialize_db import (
     retarget_legacy_organization_memory_profiles,
     strip_retired_agent_config_keys,
     unset_oversized_input_limits,
+    warn_about_renamed_scheduler_settings,
     widen_empty_retriever_namespace_scopes,
 )
 from swiss_ai_hub.api.services.agent_endpoints_discovery_service import AgentEndpointsDiscoveryService
@@ -324,6 +325,7 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         await _provision_non_fatal("Legacy organization memory", adopt_legacy_organization_memories)
         # Before the scheduler starts, so its first tick already reads the schedules moved out of the profiles.
         await move_profile_crons_to_schedules()
+        warn_about_renamed_scheduler_settings()
 
         # Singleton background work, kept correct across N API replicas by a Redis leader lease.
         # Lifts into aihub-daemon (#1203) by moving these lines — all scheduler state is in Redis.

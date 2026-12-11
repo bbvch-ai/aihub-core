@@ -1422,12 +1422,16 @@ schedules:
     agent_offline: Agent offline
     agent_not_schedulable: Kann nicht laufen
     invalid_schedule: Ungültiger Zeitplan
+    profile_missing: Agent gelöscht
+    over_limit: Über dem Laufzeitlimit
   status_help:
     ok: Läuft zum nächsten angezeigten Zeitpunkt.
     paused: Läuft erst wieder nach dem Fortsetzen. In der Pause verpasste Läufe werden nicht gestartet.
     agent_offline: Der Agent läuft nicht, daher werden fällige Läufe übersprungen, bis er wieder da ist.
     agent_not_schedulable: Der Agent unterstützt keine Zeitpläne mehr, daher läuft nichts.
     invalid_schedule: Der gespeicherte Zeitplan ist ungültig und läuft nie. Bearbeiten Sie ihn, um ihn zu korrigieren.
+    profile_missing: Das Agentenprofil existiert nicht mehr, daher läuft nichts. Löschen Sie diesen Zeitplan.
+    over_limit: Läuft häufiger, als dieses Deployment für einen Zeitplan erlaubt, daher läuft nichts. Bearbeiten Sie ihn, damit er seltener läuft.
   delete:
     confirm: Diesen Zeitplan löschen?
     explanation: «{name}» startet keine Läufe mehr. Frühere Läufe bleiben im Verlauf erhalten.

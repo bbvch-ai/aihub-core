@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 
 from beanie import PydanticObjectId
@@ -10,7 +11,7 @@ from swiss_ai_hub.core.infrastructure import trace_fn
 from swiss_ai_hub.core.persistence import ScheduleActor, ScheduleEntity, ThreadEntity
 from swiss_ai_hub.core.persistence.agents import AgentClassEntity
 from swiss_ai_hub.core.persistence.agents.agent_config_entity_document import AgentConfigEntityDocument
-from swiss_ai_hub.core.scheduling import CronSchedule, CronScheduleCalculator, ScheduleAdmission
+from swiss_ai_hub.core.scheduling import CronSchedule, CronScheduleCalculator, ScheduleAdmission, SchedulerSettings
 
 from swiss_ai_hub.api.routes.schedule.dto.schedule_create_request import ScheduleCreateRequest
 from swiss_ai_hub.api.routes.schedule.dto.schedule_dto import ScheduleDTO
@@ -167,19 +168,29 @@ class ScheduleService:
 
     @staticmethod
     async def _to_dtos(schedules: list[ScheduleEntity], t: LocaleHandler) -> list[ScheduleDTO]:
-        """Builds the DTOs with one profile query and one class query for the whole list."""
+        """Builds the DTOs with one profile query and one class query for the whole list.
+
+        The status mirrors what the scheduler skips, so the page never shows a schedule as ok that will not fire.
+        """
         profiles = await AgentConfigEntityDocument.find_for_instances({(s.agent_class, s.agent_id) for s in schedules})
         classes = {entity.agent_class: entity for entity in await AgentClassEntity.get_all()}
         online_threshold = await AgentClassEntity.online_threshold()
+        over_limit = await ScheduleService._over_limit_ids(schedules)
         now = datetime.now(UTC)
         dtos: list[ScheduleDTO] = []
         for schedule in schedules:
             profile = profiles.get((schedule.agent_class, schedule.agent_id))
+            target_status = ScheduleService._target_status(
+                class_entity=classes.get(schedule.agent_class),
+                online_threshold=online_threshold,
+                profile_exists=profile is not None,
+                over_limit=str(schedule.id) in over_limit,
+            )
             dtos.append(
                 ScheduleDTO.from_entity(
                     schedule,
                     agent_name=profile.name if profile else None,
-                    target_status=ScheduleService._target_status(classes.get(schedule.agent_class), online_threshold),
+                    target_status=target_status,
                     now=now,
                     t=t,
                 )
@@ -187,9 +198,40 @@ class ScheduleService:
         return dtos
 
     @staticmethod
-    def _target_status(class_entity: AgentClassEntity | None, online_threshold: datetime) -> ScheduleStatus:
+    async def _over_limit_ids(schedules: list[ScheduleEntity]) -> set[str]:
+        """The schedules over the per-schedule ceiling, which the scheduler skips; empty while no ceiling is enforced.
+
+        Counted in a worker thread for the same reason `ScheduleAdmission` is: it steps croniter once per run.
+        """
+        ceiling = SchedulerSettings().enforced_schedule_ceiling
+        if ceiling is None:
+            return set()
+        return await asyncio.to_thread(ScheduleService._count_over_limit, schedules, ceiling)
+
+    @staticmethod
+    def _count_over_limit(schedules: list[ScheduleEntity], ceiling: int) -> set[str]:
+        over_limit: set[str] = set()
+        for schedule in schedules:
+            cron = schedule.parsed_cron()
+            if cron is not None and CronScheduleCalculator.runs_per_month(cron, ceiling + 1) > ceiling:
+                over_limit.add(str(schedule.id))
+        return over_limit
+
+    @staticmethod
+    def _target_status(
+        *,
+        class_entity: AgentClassEntity | None,
+        online_threshold: datetime,
+        profile_exists: bool,
+        over_limit: bool,
+    ) -> ScheduleStatus:
+        """In the order the scheduler checks: an offline agent comes last, because its runs resume once it is back."""
+        if not profile_exists:
+            return ScheduleStatus.PROFILE_MISSING
         if class_entity is None or not class_entity.is_schedulable:
             return ScheduleStatus.AGENT_NOT_SCHEDULABLE
+        if over_limit:
+            return ScheduleStatus.OVER_LIMIT
         if not class_entity.is_online_since(online_threshold):
             return ScheduleStatus.AGENT_OFFLINE
         return ScheduleStatus.OK

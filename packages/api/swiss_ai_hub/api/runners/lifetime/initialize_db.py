@@ -6,6 +6,7 @@ including tenants, roles, permissions, and other essential entities needed for t
 """
 
 import logging
+import os
 from datetime import UTC, datetime, timedelta
 
 from keycloak import KeycloakGetError
@@ -497,6 +498,24 @@ async def remove_retired_cron_form_elements() -> None:
     changed = await RetiredCronElementMigration.run()
     if changed:
         logger.info(f"Removed the retired cron form element from {changed} agent class form(s)")
+
+
+_RENAMED_SCHEDULER_SETTINGS = {
+    "SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH": "SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH",
+}
+
+
+# Transitional: the per-profile run ceiling became a per-schedule one (#2655) and kept no alias. Settings ignore unknown
+# variables, so a deployment still setting the old name would lose its ceiling without a word. Delete it once
+# deployments have upgraded past it.
+def warn_about_renamed_scheduler_settings() -> None:
+    """Logs a warning for every renamed scheduler variable still set under its old name."""
+    for old_name, new_name in _RENAMED_SCHEDULER_SETTINGS.items():
+        if old_name in os.environ:
+            logger.warning(
+                f"{old_name} is set but no longer read: it was renamed to {new_name}, which is what now limits each "
+                f"schedule. Rename it in this deployment's configuration, or the ceiling it set does not apply."
+            )
 
 
 # Transitional: a profile's schedule moved from its `cron` field into a schedule record of its own (#2655). Runs before

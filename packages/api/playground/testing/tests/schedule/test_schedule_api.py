@@ -332,3 +332,58 @@ class TestDeleteAndPreview:
         listed = (await api_client.get(SCHEDULES)).json()
 
         assert [entry["status"] for entry in listed] == ["invalid_schedule"]
+
+
+async def _scheduled(agent_class: str, agent_id: str) -> ScheduleEntity:
+    return await ScheduleEntity(
+        id=PydanticObjectId(),
+        name=f"{agent_class}/{agent_id}",
+        agent_class=agent_class,
+        agent_id=agent_id,
+        cron=_HOURLY,
+        tenant_id=TEST_TENANT_ID,
+        effective_since=datetime.now(UTC),
+        thread_id=PydanticObjectId(),
+    ).insert()
+
+
+async def _listed(api_client: AsyncClient, schedule: ScheduleEntity) -> dict:
+    return next(entry for entry in (await api_client.get(SCHEDULES)).json() if entry["id"] == str(schedule.id))
+
+
+class TestTheStatusMatchesWhatTheSchedulerDoes:
+    """The scheduler skips more than offline agents; a schedule it skips must not show as ok with runs to come."""
+
+    async def test_a_schedule_whose_profile_is_gone_is_profile_missing(self, api_client: AsyncClient):
+        listed = await _listed(api_client, await _scheduled("CronDemoAgent", "deleted-profile"))
+
+        assert listed["status"] == "profile_missing"
+        assert listed["next_runs"] == []
+
+    async def test_a_schedule_over_the_per_schedule_ceiling_is_over_limit(
+        self, api_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Hourly is 720 runs in 30 days, over a ceiling an operator lowered to 100 after it was saved."""
+        monkeypatch.setenv("SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH", "100")
+
+        listed = await _listed(api_client, await _scheduled("CronDemoAgent", "inbox"))
+
+        assert listed["status"] == "over_limit"
+        assert listed["next_runs"] == []
+
+    async def test_a_schedule_of_an_agent_that_cannot_be_scheduled_lists_no_runs(self, api_client: AsyncClient):
+        listed = await _listed(api_client, await _scheduled("ChatAgent", "chat"))
+
+        assert listed["status"] == "agent_not_schedulable"
+        assert listed["next_runs"] == []
+
+    async def test_an_offline_agent_keeps_its_next_runs(self, api_client: AsyncClient):
+        """Its runs resume once the agent is back, so they are still coming."""
+        await AgentClassEntity.find_one({"agent_class": "CronDemoAgent"}).update(
+            {"$set": {"last_discovered": datetime(2026, 1, 1)}}
+        )
+
+        listed = await _listed(api_client, await _scheduled("CronDemoAgent", "inbox"))
+
+        assert listed["status"] == "agent_offline"
+        assert len(listed["next_runs"]) == 5

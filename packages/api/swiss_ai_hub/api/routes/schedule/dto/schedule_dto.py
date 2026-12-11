@@ -28,7 +28,7 @@ class ScheduleDTO(BaseModel):
     status: Annotated[ScheduleStatus, Field(description="Whether the schedule can fire right now.")]
     next_runs: Annotated[
         list[datetime],
-        Field(description="The next occurrences, in UTC; empty while paused or when the cron is invalid."),
+        Field(description="The next occurrences, in UTC; empty for every status except ok and agent_offline."),
     ]
     last_run_at: Annotated[datetime | None, Field(description="The occurrence the scheduler last fired.")] = None
     last_run_outcome: Annotated[
@@ -59,9 +59,11 @@ class ScheduleDTO(BaseModel):
             status = ScheduleStatus.PAUSED
         else:
             status = target_status
+        # Only where the scheduler will actually fire: listing runs it is going to skip would promise work that
+        # never happens.
         next_runs = (
             CronScheduleCalculator.next_occurrences(cron, max(now, entity.effective_since), _UPCOMING_RUNS)
-            if cron is not None and entity.active
+            if cron is not None and status.fires
             else []
         )
         return cls(

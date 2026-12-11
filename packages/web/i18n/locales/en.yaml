@@ -1391,12 +1391,16 @@ schedules:
     agent_offline: Agent offline
     agent_not_schedulable: Cannot run
     invalid_schedule: Invalid schedule
+    profile_missing: Agent deleted
+    over_limit: Over the run limit
   status_help:
     ok: Runs at the next time shown.
     paused: Does not run until resumed. Runs missed while paused are not started.
     agent_offline: The agent is not running, so runs that fall due are skipped until it is back.
     agent_not_schedulable: The agent no longer supports schedules, so nothing runs.
     invalid_schedule: The stored schedule is not valid and never runs. Edit it to fix it.
+    profile_missing: The agent profile no longer exists, so nothing runs. Delete this schedule.
+    over_limit: Runs more often than this deployment allows for one schedule, so nothing runs. Edit it to run less often.
   delete:
     confirm: Delete this schedule?
     explanation: '"{name}" stops starting runs. Its earlier runs stay in the run history.'

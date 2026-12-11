@@ -1411,12 +1411,16 @@ schedules:
     agent_offline: Agente offline
     agent_not_schedulable: Non eseguibile
     invalid_schedule: Pianificazione non valida
+    profile_missing: Agente eliminato
+    over_limit: Oltre il limite
   status_help:
     ok: Viene eseguita al prossimo orario indicato.
     paused: Non viene eseguita finché non viene ripresa. Le esecuzioni perse durante la pausa non vengono avviate.
     agent_offline: L’agente non è in esecuzione, quindi le esecuzioni dovute vengono saltate finché non torna disponibile.
     agent_not_schedulable: L’agente non supporta più le pianificazioni, quindi non viene eseguito nulla.
     invalid_schedule: La pianificazione salvata non è valida e non viene mai eseguita. Modificala per correggerla.
+    profile_missing: Il profilo dell’agente non esiste più, quindi non viene eseguito nulla. Elimina questa pianificazione.
+    over_limit: Viene eseguita più spesso di quanto questo deployment consente per una pianificazione, quindi non viene eseguito nulla. Modificala perché venga eseguita meno spesso.
   delete:
     confirm: Eliminare questa pianificazione?
     explanation: «{name}» non avvia più esecuzioni. Le esecuzioni precedenti restano nella cronologia.
