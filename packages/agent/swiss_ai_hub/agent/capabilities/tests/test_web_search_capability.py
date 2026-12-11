@@ -33,6 +33,7 @@ from swiss_ai_hub.core.infrastructure import (
     SearxngResult,
     SearxngSafeSearch,
     SearxngTimeRange,
+    StaanSettings,
 )
 
 from swiss_ai_hub.agent.agents.agent import Agent
@@ -48,12 +49,16 @@ from swiss_ai_hub.agent.capabilities.web_search.web_search_config import (
     WebSearchConfig,
 )
 from swiss_ai_hub.agent.capabilities.web_search.web_search_fields import WebSearchFields
+from swiss_ai_hub.agent.capabilities.web_search.web_search_hit import WebSearchHit
+from swiss_ai_hub.agent.capabilities.web_search.web_search_hits import WebSearchHits
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 from swiss_ai_hub.agent.workflow.decorators.step import step
 
 T = AgentLocaleHandler("en")
 MODULE = "swiss_ai_hub.agent.capabilities.web_search.web_search"
+HITS_MODULE = "swiss_ai_hub.agent.capabilities.web_search.web_search_hits"
 NATS_PAYLOAD_LIMIT = 1_048_576
+WITHOUT_STAAN = StaanSettings(API_KEY=None)
 ON = WebSearchFields(web_search=WebSearchConfig(max_results=3, read_top_results=1))
 
 
@@ -82,7 +87,8 @@ async def _search(
     )
     fetch_all = AsyncMock(return_value=read or [])
     with (
-        patch(f"{MODULE}.SearxngClient") as client,
+        patch(f"{HITS_MODULE}.StaanSettings", return_value=WITHOUT_STAAN),
+        patch(f"{HITS_MODULE}.SearxngClient") as client,
         patch(f"{MODULE}.WebPageFetcher.fetch_all", new=fetch_all),
         patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=toggled_on)),
     ):
@@ -203,6 +209,33 @@ class TestSearch:
 
         assert event.results == []
         assert event.unresponsive_engines == ["duckduckgo: CAPTCHA", "brave: too many requests"]
+        assert event.notice is None
+
+    async def test_a_search_the_backup_answered_tells_the_user_in_general_words(self):
+        """The user is told that a backup search answered, never which provider failed or why: that is for the
+        admin, on the result's unresponsive engines."""
+        found = WebSearchHits(
+            hits=[WebSearchHit(url="https://a.example", title="A", snippet="About a.")],
+            unresponsive_engines=["staan: HTTP 402 INSUFFICIENT_CREDITS"],
+            fell_back=True,
+        )
+        with (
+            patch(f"{MODULE}.WebSearchHits.search", new=AsyncMock(return_value=found)),
+            patch(f"{MODULE}.WebPageFetcher.fetch_all", new=AsyncMock(return_value=[])),
+            patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
+        ):
+            event = await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], ON), ON, MagicMock(), T)
+
+        assert event.notice == T("agent.web_search.notice.fallback")
+        assert "staan" not in event.notice.lower()
+        assert event.unresponsive_engines == ["staan: HTTP 402 INSUFFICIENT_CREDITS"]
+
+    @pytest.mark.parametrize("locale", ["de", "en", "fr", "it"])
+    async def test_the_notice_is_written_in_every_language(self, locale: str):
+        notice = AgentLocaleHandler(locale)("agent.web_search.notice.fallback")
+
+        assert notice
+        assert notice != "agent.web_search.notice.fallback"
 
     @pytest.mark.parametrize("character", ["a", "ä", "😀"])
     async def test_the_largest_search_a_profile_allows_stays_within_the_brokers_payload_limit(self, character: str):
@@ -234,7 +267,8 @@ class TestSearch:
 
     async def test_an_unreachable_searxng_is_a_platform_fault_not_an_empty_search(self):
         with (
-            patch(f"{MODULE}.SearxngClient") as client,
+            patch(f"{HITS_MODULE}.StaanSettings", return_value=WITHOUT_STAAN),
+            patch(f"{HITS_MODULE}.SearxngClient") as client,
             patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
         ):
             client.return_value.search = AsyncMock(side_effect=ConnectionError("searxng down"))

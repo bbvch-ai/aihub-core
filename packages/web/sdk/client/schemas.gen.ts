@@ -34784,6 +34784,19 @@ export const WebSearchedEventSchema = {
         "Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.",
       default: [],
     },
+    notice: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Notice",
+      description:
+        "A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.",
+    },
     tool_call_id: {
       anyOf: [
         {
@@ -56159,6 +56172,19 @@ export const WebSearchedEventWritableSchema = {
       description:
         "Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.",
       default: [],
+    },
+    notice: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Notice",
+      description:
+        "A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.",
     },
     tool_call_id: {
       anyOf: [

@@ -1,0 +1,58 @@
+from typing import Annotated
+
+import httpx
+
+from swiss_ai_hub.core.infrastructure.staan.staan_market import StaanMarket
+from swiss_ai_hub.core.infrastructure.staan.staan_result import StaanResult
+from swiss_ai_hub.core.infrastructure.staan.staan_settings import StaanSettings
+from swiss_ai_hub.core.infrastructure.staan.staan_unavailable_error import StaanUnavailableError
+
+SEARCH_PATH = "/v2/search/web"
+
+
+class StaanClient:
+    """Searches the web through Staan's "Web Search for AI" mode, which returns each hit's page as markdown, so pages
+    that block the platform's browser still reach the answer.
+
+    Every way Staan can fail to answer raises `StaanUnavailableError`, so a caller can fall back to another search.
+    """
+
+    def __init__(self, settings: StaanSettings | None = None) -> None:
+        self._settings = settings or StaanSettings()
+
+    async def search(
+        self,
+        query: Annotated[str, "What to search for."],
+        market: Annotated[StaanMarket | None, "The market to rank results for; none leaves it to Staan."] = None,
+        max_results: Annotated[int, "How many hits to keep, best first; Staan returns ten."] = 10,
+    ) -> list[StaanResult]:
+        params = {"q": query, "extra_snippets": "true", "full_content": "markdown"}
+        if market:
+            params["market"] = market
+        response = await self._get(params)
+        if response.is_error:
+            raise StaanUnavailableError(self._refusal(response))
+        hits = response.json().get("web", {}).get("results", [])
+        return [StaanResult.from_staan(hit) for hit in hits if hit.get("url")][:max_results]
+
+    async def _get(self, params: dict[str, str]) -> httpx.Response:
+        api_key = self._settings.API_KEY
+        if api_key is None or not api_key.get_secret_value():
+            raise StaanUnavailableError("no API key configured")
+        try:
+            async with httpx.AsyncClient(
+                base_url=self._settings.BASE_URL,
+                timeout=self._settings.TIMEOUT,
+                proxy=self._settings.PROXY_URL,
+                headers={"Authorization": f"Bearer {api_key.get_secret_value()}"},
+            ) as http:
+                return await http.get(SEARCH_PATH, params=params)
+        except httpx.TransportError as error:
+            raise StaanUnavailableError(f"unreachable ({type(error).__name__})") from error
+
+    @staticmethod
+    def _refusal(response: httpx.Response) -> str:
+        """Staan names its refusals (`INVALID_CREDENTIALS`), which tells a spent credit from a wrong key."""
+        is_json = response.headers.get("content-type", "").startswith("application/json")
+        code = response.json().get("code") if is_json else None
+        return f"HTTP {response.status_code}" + (f" {code}" if code else "")

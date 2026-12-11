@@ -85,6 +85,11 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.infrastructure.searxng.searxng_settings import SearxngSettings
     from swiss_ai_hub.core.infrastructure.searxng.searxng_time_range import SearxngTimeRange
     from swiss_ai_hub.core.infrastructure.sharepoint.share_point_settings import SharePointSettings
+    from swiss_ai_hub.core.infrastructure.staan.staan_client import StaanClient
+    from swiss_ai_hub.core.infrastructure.staan.staan_market import StaanMarket
+    from swiss_ai_hub.core.infrastructure.staan.staan_result import StaanResult
+    from swiss_ai_hub.core.infrastructure.staan.staan_settings import StaanSettings
+    from swiss_ai_hub.core.infrastructure.staan.staan_unavailable_error import StaanUnavailableError
     from swiss_ai_hub.core.infrastructure.structured_pipeline.structured_pipeline_settings import (
         StructuredPipelineSettings,
     )
@@ -138,6 +143,11 @@ __all__ = [
     "SearxngSafeSearch",
     "SearxngSettings",
     "SearxngTimeRange",
+    "StaanClient",
+    "StaanMarket",
+    "StaanResult",
+    "StaanSettings",
+    "StaanUnavailableError",
     "MongoConnectionRegistry",
     "MongoSettings",
     "NatsSettings",
@@ -218,6 +228,11 @@ _LAZY_IMPORTS = {
     "SearxngSafeSearch": "swiss_ai_hub.core.infrastructure.searxng.searxng_safe_search",
     "SearxngSettings": "swiss_ai_hub.core.infrastructure.searxng.searxng_settings",
     "SearxngTimeRange": "swiss_ai_hub.core.infrastructure.searxng.searxng_time_range",
+    "StaanClient": "swiss_ai_hub.core.infrastructure.staan.staan_client",
+    "StaanMarket": "swiss_ai_hub.core.infrastructure.staan.staan_market",
+    "StaanResult": "swiss_ai_hub.core.infrastructure.staan.staan_result",
+    "StaanSettings": "swiss_ai_hub.core.infrastructure.staan.staan_settings",
+    "StaanUnavailableError": "swiss_ai_hub.core.infrastructure.staan.staan_unavailable_error",
     "MongoConnectionRegistry": "swiss_ai_hub.core.infrastructure.mongo.mongo_connection_registry",
     "MongoSettings": "swiss_ai_hub.core.infrastructure.mongo.mongo_settings",
     "NatsSettings": "swiss_ai_hub.core.infrastructure.nats.nats_settings",

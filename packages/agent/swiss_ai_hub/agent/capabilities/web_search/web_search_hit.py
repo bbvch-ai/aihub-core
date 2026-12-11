@@ -5,7 +5,7 @@ from typing import Annotated, Self
 from pydantic import BaseModel, Field
 from swiss_ai_hub.core.events.agent import WebSearchResult
 from swiss_ai_hub.core.generative_ai import IngestedNode
-from swiss_ai_hub.core.infrastructure import SearxngResult
+from swiss_ai_hub.core.infrastructure import SearxngResult, StaanResult
 
 from swiss_ai_hub.agent.capabilities.web_fetch.fetched_web_page import WEB_NAMESPACE
 
@@ -28,6 +28,10 @@ class WebSearchHit(BaseModel):
     @classmethod
     def from_searxng(cls, result: SearxngResult) -> Self:
         return cls(url=result.url, title=result.title, snippet=result.content, engine=result.engine)
+
+    @classmethod
+    def from_staan(cls, result: StaanResult) -> Self:
+        return cls(url=result.url, title=result.title, snippet=result.snippet, engine="staan")
 
     def to_result(self, read: bool) -> WebSearchResult:
         return WebSearchResult(url=self.url, title=self.title, snippet=self.snippet, engine=self.engine, read=read)

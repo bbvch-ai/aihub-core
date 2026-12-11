@@ -1,0 +1,108 @@
+"""Where a search's hits come from: Staan when the deployment has a key, SearXNG otherwise, and SearXNG again whenever
+Staan cannot answer, so a spent credit or an outage costs quality, never the answer."""
+
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from pydantic import SecretStr
+from swiss_ai_hub.core.infrastructure import (
+    SearxngAnswer,
+    SearxngResult,
+    StaanResult,
+    StaanSettings,
+    StaanUnavailableError,
+)
+
+from swiss_ai_hub.agent.capabilities.web_search.web_search_config import WebSearchConfig
+from swiss_ai_hub.agent.capabilities.web_search.web_search_hits import WebSearchHits
+
+pytestmark = pytest.mark.asyncio
+
+MODULE = "swiss_ai_hub.agent.capabilities.web_search.web_search_hits"
+CONFIG = WebSearchConfig(max_results=3)
+WITH_STAAN = StaanSettings(API_KEY=SecretStr("sk-test"))
+WITHOUT_STAAN = StaanSettings(API_KEY=None)
+
+
+def _staan(name: str) -> StaanResult:
+    return StaanResult(url=f"https://{name}.example", title=name.title(), snippet=f"About {name}.")
+
+
+def _searxng(name: str) -> SearxngResult:
+    return SearxngResult(url=f"https://{name}.example", title=name.title(), content=f"About {name}.", engine="brave")
+
+
+async def _search(
+    queries: list[str],
+    settings: StaanSettings,
+    staan: dict[str, list[StaanResult]] | StaanUnavailableError,
+    searxng: dict[str, list[SearxngResult]],
+    unresponsive_engines: list[str] | None = None,
+) -> tuple[WebSearchHits, AsyncMock, AsyncMock]:
+    def staan_answer(query: str, **_: object) -> list[StaanResult]:
+        if isinstance(staan, StaanUnavailableError):
+            raise staan
+        return staan.get(query, [])
+
+    staan_search = AsyncMock(side_effect=staan_answer)
+    searxng_search = AsyncMock(
+        side_effect=lambda query, **_: SearxngAnswer(
+            results=searxng.get(query, []), unresponsive_engines=unresponsive_engines or []
+        )
+    )
+    with (
+        patch(f"{MODULE}.StaanSettings", return_value=settings),
+        patch(f"{MODULE}.StaanClient") as staan_client,
+        patch(f"{MODULE}.SearxngClient") as searxng_client,
+    ):
+        staan_client.return_value.search = staan_search
+        searxng_client.return_value.search = searxng_search
+        found = await WebSearchHits.search(queries, CONFIG)
+    return found, staan_search, searxng_search
+
+
+async def test_without_a_key_only_searxng_is_asked():
+    found, staan_search, _ = await _search(["news"], WITHOUT_STAAN, {}, {"news": [_searxng("a")]})
+
+    staan_search.assert_not_awaited()
+    assert [hit.engine for hit in found.hits] == ["brave"]
+    assert not found.fell_back
+
+
+async def test_with_a_key_staan_answers_and_searxng_is_not_asked():
+    found, _, searxng_search = await _search(["news"], WITH_STAAN, {"news": [_staan("a"), _staan("b")]}, {})
+
+    searxng_search.assert_not_awaited()
+    assert [(hit.url, hit.engine, hit.snippet) for hit in found.hits] == [
+        ("https://a.example", "staan", "About a."),
+        ("https://b.example", "staan", "About b."),
+    ]
+    assert (found.unresponsive_engines, found.fell_back) == ([], False)
+
+
+async def test_staan_hits_of_several_queries_are_taken_in_turns_each_site_once():
+    staan = {"one": [_staan("a"), _staan("b"), _staan("c")], "two": [_staan("a"), _staan("d")]}
+
+    found, _, _ = await _search(["one", "two"], WITH_STAAN, staan, {})
+
+    assert [hit.url for hit in found.hits] == ["https://a.example", "https://b.example", "https://d.example"]
+
+
+async def test_when_staan_cannot_answer_searxng_does_and_the_reason_is_kept():
+    refused = StaanUnavailableError("HTTP 402 INSUFFICIENT_CREDITS")
+
+    found, _, searxng_search = await _search(
+        ["news"], WITH_STAAN, refused, {"news": [_searxng("a")]}, unresponsive_engines=["duckduckgo: CAPTCHA"]
+    )
+
+    searxng_search.assert_awaited_once()
+    assert [hit.url for hit in found.hits] == ["https://a.example"]
+    assert found.unresponsive_engines == ["staan: HTTP 402 INSUFFICIENT_CREDITS", "duckduckgo: CAPTCHA"]
+    assert found.fell_back
+
+
+async def test_a_staan_answer_without_hits_is_an_empty_search_not_a_failure():
+    found, _, searxng_search = await _search(["nothing"], WITH_STAAN, {}, {"nothing": [_searxng("a")]})
+
+    searxng_search.assert_not_awaited()
+    assert (found.hits, found.fell_back) == ([], False)
