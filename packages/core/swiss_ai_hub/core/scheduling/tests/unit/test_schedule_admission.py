@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from pydantic import ValidationError
 
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.schedule_admission import ScheduleAdmission
@@ -24,13 +25,23 @@ def _schedule(raw: dict) -> CronSchedule:
     return CronSchedule.model_validate(raw)
 
 
-def _stored(agent_id: str, raw: dict | None = None, agent_class: str = "CronDemoAgent"):
-    return SimpleNamespace(agent_class=agent_class, agent_id=agent_id, config_data={"cron": raw or _HOURLY})
+def _stored(schedule_id: str, raw: dict | None = None):
+    """An active stored schedule, as `ScheduleEntity.find_active` returns it."""
+    cron = raw or _HOURLY
+
+    def parsed_cron() -> CronSchedule | None:
+        try:
+            return CronSchedule.model_validate(cron)
+        except ValidationError:
+            return None
+
+    return SimpleNamespace(id=schedule_id, cron=cron, parsed_cron=parsed_cron)
 
 
 def _reject(schedule: CronSchedule, settings: SchedulerSettings, stored: list | None = None) -> str | None:
-    with patch(f"{_MODULE}.AgentConfigEntityDocument.find_with_config_key", return_value=stored or []):
-        return asyncio.run(ScheduleAdmission.rejection_reason(schedule, "CronDemoAgent", "demo", settings))
+    """Checks the schedule as an edit of the stored schedule `demo`."""
+    with patch(f"{_MODULE}.ScheduleEntity.find_active", return_value=stored or []):
+        return asyncio.run(ScheduleAdmission.rejection_reason(schedule, "demo", settings))
 
 
 class TestTheDefaultsRejectNothing:
@@ -48,10 +59,10 @@ class TestTheDefaultsRejectNothing:
         assert _reject(_schedule(_EVERY_MINUTE), SchedulerSettings(), already_running) is None
 
 
-class TestThePerProfileCeiling:
+class TestThePerScheduleCeiling:
     def test_rejects_a_schedule_over_the_configured_ceiling(self) -> None:
         """Hourly is 720 runs in 30 days, so a ceiling of 500 refuses it."""
-        settings = SchedulerSettings(MAX_RUNS_PER_PROFILE_PER_MONTH=500)
+        settings = SchedulerSettings(MAX_RUNS_PER_SCHEDULE_PER_MONTH=500)
 
         rejection = _reject(_schedule(_HOURLY), settings)
 
@@ -60,63 +71,64 @@ class TestThePerProfileCeiling:
 
     def test_admits_a_schedule_exactly_at_the_ceiling(self) -> None:
         """Hourly is 720 runs in 30 days, so a ceiling of 720 is a bound rather than an off-by-one."""
-        assert _reject(_schedule(_HOURLY), SchedulerSettings(MAX_RUNS_PER_PROFILE_PER_MONTH=720)) is None
+        assert _reject(_schedule(_HOURLY), SchedulerSettings(MAX_RUNS_PER_SCHEDULE_PER_MONTH=720)) is None
 
     def test_names_the_problem_rather_than_the_mechanism(self) -> None:
         """The message reaches an admin looking at a form, which is the whole point of checking here."""
-        rejection = _reject(_schedule(_EVERY_MINUTE), SchedulerSettings(MAX_RUNS_PER_PROFILE_PER_MONTH=100))
+        rejection = _reject(_schedule(_EVERY_MINUTE), SchedulerSettings(MAX_RUNS_PER_SCHEDULE_PER_MONTH=100))
 
         assert "runs more than 100 times per 30 days" in rejection
 
 
 class TestTheAggregateCeiling:
-    """400 hourly profiles are 288,000 runs a month and every one of those configs is unremarkable on its
-    own. The total is the only place that configuration is visible."""
+    """400 hourly schedules are 288,000 runs a month and every one of them is unremarkable on its own. The
+    total is the only place that configuration is visible."""
 
     def test_rejects_a_schedule_that_pushes_the_total_over(self) -> None:
-        """Two hourly profiles already stored is 1440; a third takes the estate to 2160 over a 2000 cap,
-        and neither of the three configs looks remarkable on its own."""
+        """Two hourly schedules already stored is 1440; a third takes the estate to 2160 over a 2000 cap,
+        and neither of the three looks remarkable on its own."""
         settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=2000)
         already_running = [_stored("a"), _stored("b")]
 
         rejection = _reject(_schedule(_HOURLY), settings, already_running)
 
         assert rejection is not None
-        assert "2160" in rejection
-        assert "1440 are already scheduled elsewhere" in rejection
+        assert "limit of 2000 runs per 30 days" in rejection
 
-    def test_a_truncated_total_is_reported_as_a_floor(self) -> None:
-        """Counting stops at the ceiling, so the figure past it is a lower bound. Printing it as exact
-        would understate a large estate by an order of magnitude."""
-        settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=100)
-        estate = [_stored(str(index), _EVERY_MINUTE) for index in range(50)]
+    def test_reveals_no_count_of_other_schedules(self) -> None:
+        """The total spans every tenant; the message must not tell one tenant's admin what the others schedule."""
+        settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=2000)
 
-        rejection = _reject(_schedule(_HOURLY), settings, estate)
+        rejection = _reject(_schedule(_HOURLY), settings, [_stored("a"), _stored("b")])
 
-        assert "at least" in rejection
+        assert "1440" not in rejection
+        assert "2160" not in rejection
 
     def test_admits_when_the_total_still_fits(self) -> None:
         settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=1000)
 
         assert _reject(_schedule(_DAILY), settings, [_stored("a", _DAILY)]) is None
 
-    def test_a_profile_is_not_counted_against_itself(self) -> None:
-        """Otherwise the first edit of a profile sitting near the ceiling could never be saved again,
-        because its own current schedule would be counted alongside its replacement."""
+    def test_a_schedule_is_not_counted_against_itself(self) -> None:
+        """Otherwise the first edit of a schedule sitting near the ceiling could never be saved again,
+        because its own current cron would be counted alongside its replacement."""
         settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=800)
         stored_self = _stored("demo", _HOURLY)
 
         assert _reject(_schedule(_HOURLY), settings, [stored_self]) is None
 
-    def test_an_unscheduled_profile_contributes_nothing(self) -> None:
+    def test_a_new_schedule_counts_every_stored_one(self) -> None:
+        """Without an id there is nothing to exclude, so a stored schedule named `demo` counts too."""
         settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=800)
-        blank = _stored("a", {key: "" for key in _HOURLY})
 
-        assert _reject(_schedule(_HOURLY), settings, [blank]) is None
+        with patch(f"{_MODULE}.ScheduleEntity.find_active", return_value=[_stored("demo", _HOURLY)]):
+            rejection = asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), None, settings))
+
+        assert rejection is not None
 
     def test_a_stored_row_that_cannot_be_parsed_does_not_block_every_save(self) -> None:
-        """A row predating this validation is a reason to undercount, never a reason to refuse writes
-        until somebody finds it."""
+        """Only a schedule migrated from a profile can be invalid, and it never fires. It is a reason to
+        undercount, never a reason to refuse writes until somebody finds it."""
         settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=800)
         broken = _stored("a", {**_HOURLY, "minute": "99"})
 
@@ -131,11 +143,11 @@ class TestTheCountingIsBounded:
         settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=10)
         estate = [_stored(str(index), _EVERY_MINUTE) for index in range(500)]
 
-        with patch(f"{_MODULE}.AgentConfigEntityDocument.find_with_config_key", return_value=estate):
+        with patch(f"{_MODULE}.ScheduleEntity.find_active", return_value=estate):
             with patch(f"{_MODULE}.CronScheduleCalculator.runs_per_month", side_effect=[11, 11]) as runs_per_month:
-                asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), "CronDemoAgent", "demo", settings))
+                asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), "demo", settings))
 
-        # Once for the schedule being saved, once for the first stored profile — which already passed it.
+        # Once for the schedule being saved, once for the first stored schedule — which already passed it.
         assert runs_per_month.call_count == 2
 
 
@@ -153,7 +165,7 @@ def test_runs_per_month_matches_the_schedule(raw: dict, expected: int) -> None:
 class TestAnUnreachableCeilingCostsNothing:
     """Confirming an every-minute schedule sits within the default 43,200 means 43,200 croniter steps —
     half a second, spent to reach an answer that was never in doubt. On the scan side that is paid per
-    such profile on every tick; on the save side it is paid inside the request an admin is waiting on."""
+    such schedule on every tick; on the save side it is paid inside the request an admin is waiting on."""
 
     def test_nothing_is_counted_when_no_ceiling_can_reject(self) -> None:
         with patch(f"{_MODULE}.CronScheduleCalculator.runs_per_month") as counted:
@@ -162,7 +174,7 @@ class TestAnUnreachableCeilingCostsNothing:
         counted.assert_not_called()
 
     def test_counting_resumes_once_a_ceiling_is_enforced(self) -> None:
-        settings = SchedulerSettings(MAX_RUNS_PER_PROFILE_PER_MONTH=500)
+        settings = SchedulerSettings(MAX_RUNS_PER_SCHEDULE_PER_MONTH=500)
 
         with patch(f"{_MODULE}.CronScheduleCalculator.runs_per_month", return_value=501) as counted:
             assert _reject(_schedule(_HOURLY), settings) is not None
@@ -170,8 +182,43 @@ class TestAnUnreachableCeilingCostsNothing:
         counted.assert_called_once()
 
     def test_the_aggregate_ceiling_alone_is_enough_to_count(self) -> None:
-        """The per-profile default is unreachable, but the total is not — so the schedule still has to be
+        """The per-schedule default is unreachable, but the total is not — so the schedule still has to be
         measured to know what it contributes."""
         settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=100)
 
         assert _reject(_schedule(_HOURLY), settings) is not None
+
+
+class TestTheCountingStaysOffTheEventLoop:
+    """The API serves every request on one event loop, and the Schedules editor asks for a verdict on every edit.
+    With a total ceiling of 100k the counting takes a second or two, so it must not run on that loop."""
+
+    def test_the_counting_runs_in_a_worker_thread(self) -> None:
+        settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=1000)
+
+        with (
+            patch(f"{_MODULE}.ScheduleEntity.find_active", return_value=[_stored("a")]),
+            patch(f"{_MODULE}.asyncio.to_thread", wraps=asyncio.to_thread) as to_thread,
+        ):
+            asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), None, settings))
+
+        to_thread.assert_awaited_once()
+        assert to_thread.await_args.args[0] == ScheduleAdmission._verdict
+
+    def test_no_ceiling_means_no_thread_either(self) -> None:
+        """With nothing to count, nothing is handed to a thread."""
+        with patch(f"{_MODULE}.asyncio.to_thread") as to_thread:
+            assert (
+                asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), None, SchedulerSettings())) is None
+            )
+
+        to_thread.assert_not_called()
+
+    def test_the_stored_schedules_are_read_only_for_a_total_ceiling(self) -> None:
+        """The per-schedule ceiling needs no other schedule, so it costs no database read."""
+        settings = SchedulerSettings(MAX_RUNS_PER_SCHEDULE_PER_MONTH=500)
+
+        with patch(f"{_MODULE}.ScheduleEntity.find_active") as find_active:
+            assert asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), None, settings)) is not None
+
+        find_active.assert_not_called()

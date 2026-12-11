@@ -1357,3 +1357,88 @@ token:
     cancel: Abbrechen
     proceed: Widerrufen
     success: Token widerrufen
+schedules:
+  title: Zeitpläne
+  create: Neuer Zeitplan
+  empty: Noch keine Zeitpläne.
+  intro: Ein Zeitplan startet ein Agentenprofil automatisch zu den festgelegten Zeiten. Ein Profil kann mehrere Zeitpläne
+    haben, und ein pausierter Zeitplan holt verpasste Läufe nie nach.
+  editor:
+    repeat: Wiederholen
+    weekday: Tag
+    hour: Stunde
+    minute: Minute
+    minute_past_the_hour: Minute nach der vollen Stunde
+    not_valid: Kein gültiger Zeitplan
+    presets:
+      hourly: Stündlich
+      daily: Täglich
+      weekdays: Werktags
+      weekly: Wöchentlich
+      custom: Benutzerdefiniert
+  edit:
+    title_create: Neuer Zeitplan
+    title_edit: Zeitplan bearbeiten
+    name:
+      label: Name
+      placeholder: z. B. Posteingang am Morgen sortieren
+    agent:
+      label: Agent
+      placeholder: Agent auswählen
+      empty: Es ist kein Agent verfügbar, den Sie planen können.
+      help: Nur Agenten, die nach Zeitplan laufen können, werden angezeigt. Sie müssen den Agenten verwalten dürfen.
+      fixed: Der Agent eines Zeitplans lässt sich nicht ändern. Erstellen Sie einen neuen Zeitplan für einen anderen Agenten.
+    preview:
+      title: Nächste Läufe
+      invalid: 'Dieser Zeitplan ist ungültig: {reason}'
+      no_backfill: Läufe, die vor dem Speichern fällig waren, werden nicht gestartet.
+      rejected: 'Dieser Zeitplan kann nicht gespeichert werden: {reason}'
+    cancel: Abbrechen
+    save: Speichern
+    saved: Zeitplan gespeichert
+    error: Der Zeitplan konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.
+  list:
+    name: Name
+    agent: Agent
+    when: Wann
+    next_run: Nächster Lauf
+    last_run: Letzter Lauf
+    never_run: Noch nicht gelaufen
+    status: Status
+    active: Aktiv
+    pause: Pausieren
+    resume: Fortsetzen
+    edit: Bearbeiten
+    delete: Löschen
+    paused: Zeitplan pausiert
+    resumed: Zeitplan fortgesetzt
+    toggle_failed: Der Zeitplan konnte nicht geändert werden
+  outcome:
+    started: Gestartet
+    failed_to_start: Start fehlgeschlagen
+  status:
+    ok: Aktiv
+    paused: Pausiert
+    agent_offline: Agent offline
+    agent_not_schedulable: Kann nicht laufen
+    invalid_schedule: Ungültiger Zeitplan
+    profile_missing: Agent gelöscht
+    over_limit: Über dem Laufzeitlimit
+  status_help:
+    ok: Läuft zum nächsten angezeigten Zeitpunkt.
+    paused: Läuft erst wieder nach dem Fortsetzen. In der Pause verpasste Läufe werden nicht gestartet.
+    agent_offline: Der Agent läuft nicht, daher werden fällige Läufe übersprungen, bis er wieder da ist.
+    agent_not_schedulable: Der Agent unterstützt keine Zeitpläne mehr, daher läuft nichts.
+    invalid_schedule: Der gespeicherte Zeitplan ist ungültig und läuft nie. Bearbeiten Sie ihn, um ihn zu korrigieren.
+    profile_missing: Das Agentenprofil existiert nicht mehr, daher läuft nichts. Löschen Sie diesen Zeitplan.
+    over_limit: Läuft häufiger, als dieses Deployment für einen Zeitplan erlaubt, daher läuft nichts. Bearbeiten Sie ihn, damit er seltener läuft.
+  delete:
+    confirm: Diesen Zeitplan löschen?
+    explanation: «{name}» startet keine Läufe mehr. Frühere Läufe bleiben im Verlauf erhalten.
+    cancel: Abbrechen
+    proceed: Löschen
+    success: Zeitplan gelöscht
+    failed: Zeitplan konnte nicht gelöscht werden
+  agent_link:
+    some: Dieser Agent läuft nach {count} Zeitplan | Dieser Agent läuft nach {count} Zeitplänen
+    manage: Zeitpläne verwalten

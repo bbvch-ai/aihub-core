@@ -1,0 +1,77 @@
+---
+title: Zeitpläne
+description: Agentenprofile automatisch zu festgelegten Zeiten ausführen. Ein Profil kann mehrere Zeitpläne haben, die einzeln pausiert, fortgesetzt und bearbeitet werden.
+---
+
+# Zeitpläne
+
+Ein **Zeitplan** startet ein Agentenprofil automatisch zu den festgelegten Zeiten: stündlich, werktags um 07:30, am
+Ersten jedes Monats. Sie verwalten Zeitpläne auf der Seite **Zeitpläne** der Admin-Oberfläche. Nur Agenten, die für
+unbeaufsichtigte Läufe gebaut sind, lassen sich planen, etwa der
+[Email Processing Agent](../12_email_classification_agent/); die Profilauswahl zeigt genau diejenigen an, deren Profil Sie verwalten.
+
+Ein Profil kann mehrere Zeitpläne haben. Jeder hat eigene Zeiten, einen eigenen Pausenschalter und einen eigenen
+Verlauf. So können Sie dieselbe Posteingangssortierung während der Bürozeiten alle fünf Minuten und nachts stündlich
+laufen lassen.
+
+## Wer Zeitpläne verwalten darf
+
+Sie brauchen zweierlei:
+
+- die Berechtigung **Zeitpläne → Verwalten** (`aihub.admin.service.schedule`), die in den Rollen **AIHubAdmin** und
+  **AIHubAgentAdmin** enthalten ist, und
+- Verwaltungszugriff auf das Agentenprofil, das der Zeitplan ausführt.
+
+Zeitpläne gehören zu dem Mandanten, in dem sie erstellt wurden. Die Liste zeigt die Zeitpläne dieses Mandanten für die
+Profile, die Sie verwalten dürfen.
+
+## Einen Zeitplan erstellen
+
+1. Öffnen Sie **Zeitpläne** und wählen Sie **Neuer Zeitplan**.
+2. Geben Sie einen Namen ein und wählen Sie das Agentenprofil.
+3. Wählen Sie die Wiederholung: **Stündlich**, **Täglich**, **Werktags**, **Wöchentlich** oder **Benutzerdefiniert** für
+   einen beliebigen Cron-Ausdruck. Der Editor beschreibt den Zeitplan in Worten und zeigt die nächsten fünf Läufe.
+4. Wählen Sie die Zeitzone. Die Zeiten gelten in dieser Zone, sodass «täglich um 08:00» auch über die Umstellung auf
+   Sommer- oder Winterzeit um 08:00 bleibt.
+5. Speichern Sie.
+
+Ein neuer Zeitplan startet keine Läufe, die vor dem Speichern fällig waren. Der Agent eines Zeitplans lässt sich später
+nicht ändern; erstellen Sie für einen anderen Agenten einen neuen Zeitplan.
+
+## Pausieren und fortsetzen
+
+Der Schalter **Aktiv** pausiert einen Zeitplan. Solange er pausiert ist, läuft nichts. Wenn Sie ihn fortsetzen, werden
+die verpassten Läufe **nicht** gestartet; er macht einfach mit dem nächsten Zeitpunkt weiter. Beim Ändern der Zeiten
+gilt dasselbe: Läufe nach den alten Zeiten werden nicht nachgeholt.
+
+## Status
+
+| Status              | Bedeutung                                                                                           |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| Aktiv               | Läuft zum nächsten angezeigten Zeitpunkt.                                                           |
+| Pausiert            | Läuft erst wieder nach dem Fortsetzen.                                                              |
+| Agent offline       | Der Agent läuft nicht. Fällige Läufe werden übersprungen, bis er wieder da ist.                     |
+| Kann nicht laufen   | Der Agent unterstützt keine Zeitpläne mehr.                                                         |
+| Ungültiger Zeitplan | Der gespeicherte Zeitplan ist ungültig und läuft nie. Das betrifft nur Zeitpläne aus einem Upgrade. |
+
+**Letzter Lauf** zeigt, wann der Zeitplan zuletzt einen Lauf gestartet hat und ob der Start gelang. Ob der Lauf selbst
+erfolgreich war, sehen Sie im Verlauf des Agenten.
+
+## Wie Läufe sich verhalten
+
+- Geplante Läufe sind **Systemläufe**: Sie tragen keinen Benutzer, und der Agent arbeitet mit der Konfiguration seines
+  eigenen Profils.
+- Die Läufe eines Zeitplans landen in einem eigenen Gesprächsverlauf.
+- War die Plattform nicht erreichbar, werden Läufe der höchstens letzten 15 Minuten nachgeholt; ältere werden
+  übersprungen.
+- Ihr Betreiber kann begrenzen, wie oft Zeitpläne laufen dürfen, je Zeitplan und insgesamt
+  (`SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH`, `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH`). Der Editor sagt Ihnen vor dem
+  Speichern, wenn ein Zeitplan eine Grenze überschreiten würde.
+- Beim Löschen eines Zeitplans bleiben seine früheren Läufe erhalten. Beim Löschen eines Agentenprofils werden seine
+  Zeitpläne gelöscht.
+
+## Upgrade von Profil-Zeitplänen
+
+Bevor es diese Seite gab, war ein Zeitplan eine Einstellung am Agentenprofil. Beim Upgrade wird jede solche Einstellung
+zu einem Zeitplan im Startmandanten, benannt nach seinem Profil, und behält ihren Verlauf. Eine ungültige Einstellung
+bleibt als **Ungültiger Zeitplan** erhalten, damit Sie ihn korrigieren oder löschen können.

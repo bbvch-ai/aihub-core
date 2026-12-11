@@ -12,6 +12,7 @@ from swiss_ai_hub.core.events.agent import ToolApprovalRequestEvent, ToolApprova
 from swiss_ai_hub.core.form import ConfigSpecs, Repeater, VectorStoreInput
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
 from swiss_ai_hub.core.infrastructure import enable_logging
+from swiss_ai_hub.core.persistence import ScheduleEntity
 from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 from swiss_ai_hub.core.persistence.access.entities.user_tenant_role_entity import UserTenantRoleEntity
@@ -521,7 +522,7 @@ class TestCreateAgentInstanceGrantWiring:
         stack.enter_context(patch(f"{_MODULE}.AccessChecker"))
         stack.enter_context(patch(f"{_MODULE}.ModelCreationService"))
         helper = stack.enter_context(patch(f"{_MODULE}.InstanceConfigHelper"))
-        helper.validate_config_for_create = AsyncMock()
+        helper.validate_config_for_create = Mock()
         stack.enter_context(
             patch(f"{_MODULE}.ModelLimitValidator.reject_values_beyond_model_limits", AsyncMock(return_value=None))
         )
@@ -567,6 +568,7 @@ class TestDeleteAgentInstanceCleanup:
         config.delete = AsyncMock()
         with (
             patch.object(AgentConfigEntityDocument, "find_for_class_and_id", return_value=config),
+            patch.object(ScheduleEntity, "delete_for_profile", new=AsyncMock()),
             patch.object(TenantMetadataEntity, "revoke_access_rule_from_all_tenants") as mock_revoke,
             patch.object(RoleEntity, "delete_role_from_all_tenants") as mock_delete_role,
         ):
@@ -575,6 +577,35 @@ class TestDeleteAgentInstanceCleanup:
         config.delete.assert_awaited_once()
         mock_revoke.assert_called_once_with(["aihub.user.agent.TestAgent.test_agent_1", _ADMIN_RULE])
         mock_delete_role.assert_called_once_with(_ROLE_NAME)
+
+    @pytest.mark.asyncio
+    async def test_deletes_the_profiles_schedules_in_every_tenant(self):
+        """Profiles belong to no tenant, so a schedule aimed at a deleted profile would otherwise fire at nothing."""
+        config = Mock()
+        config.delete = AsyncMock()
+        with (
+            patch.object(AgentConfigEntityDocument, "find_for_class_and_id", return_value=config),
+            patch.object(ScheduleEntity, "delete_for_profile", new=AsyncMock()) as delete_schedules,
+            patch.object(TenantMetadataEntity, "revoke_access_rule_from_all_tenants"),
+            patch.object(RoleEntity, "delete_role_from_all_tenants"),
+        ):
+            await AgentService.delete_agent_instance("TestAgent", "test_agent_1")
+
+        delete_schedules.assert_awaited_once_with("TestAgent", "test_agent_1")
+
+    @pytest.mark.asyncio
+    async def test_a_failed_schedule_cleanup_keeps_the_profile(self):
+        """Schedules go first, so a failure there never leaves schedules aimed at a profile that is gone."""
+        config = Mock()
+        config.delete = AsyncMock()
+        with (
+            patch.object(AgentConfigEntityDocument, "find_for_class_and_id", return_value=config),
+            patch.object(ScheduleEntity, "delete_for_profile", new=AsyncMock(side_effect=RuntimeError("Mongo down"))),
+        ):
+            with pytest.raises(RuntimeError):
+                await AgentService.delete_agent_instance("TestAgent", "test_agent_1")
+
+        config.delete.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_missing_instance_raises_404_without_cleanup(self):
@@ -606,7 +637,7 @@ class TestUpdateAgentInstanceLocksAgentId:
         config_auth = stack.enter_context(patch(f"{_MODULE}.ConfigAuthorizationService"))
         config_auth.validate_for_user_or_raise = AsyncMock()
         helper = stack.enter_context(patch(f"{_MODULE}.InstanceConfigHelper"))
-        helper.validate_config_for_update = AsyncMock()
+        helper.validate_config_for_update = Mock()
         stack.enter_context(
             patch(f"{_MODULE}.ModelLimitValidator.reject_values_beyond_model_limits", AsyncMock(return_value=None))
         )

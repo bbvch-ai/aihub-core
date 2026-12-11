@@ -12,6 +12,12 @@
       <span class="mb-4 block text-sm text-surface-500 [overflow-wrap:anywhere] dark:text-surface-400">
         {{ agentInstance.agent_config.description }}
       </span>
+      <ScheduleAgentLink
+        v-if="agentInstance.is_schedulable && schedulesAreOffered"
+        :agent-class="agentInstance.agent_class"
+        :agent-id="agentInstance.agent_id"
+        class="-mt-10"
+      />
       <Panel
         class="panel pt-5"
       >
@@ -67,6 +73,9 @@
 const { agentInstance, agentInstanceIsLoading } = useAgentInstance()
 const { t } = useI18n()
 const { timeRange, charts } = useBasicEventStatistics()
+const { suite } = useSuite()
+
+const schedulesAreOffered = computed(() => suite.value?.services.some(service => service.path === '/service/schedules') ?? false)
 </script>
 
 <style scoped>

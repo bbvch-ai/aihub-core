@@ -389,7 +389,7 @@ class ProcessService:
         config_model = ModelCreationService.create_config_model(
             class_entity.process_config_specs.to_specs() if class_entity.process_config_specs else ConfigSpecs()
         )
-        config_instance = await InstanceConfigHelper.validate_config_for_create(config, config_model)
+        config_instance = InstanceConfigHelper.validate_config_for_create(config, config_model)
         InstanceConfigHelper.reject_invalid_values(class_entity.form_elements, config, t)
         await ModelLimitValidator.reject_values_beyond_model_limits(class_entity.form_elements, config, user, t)
 
@@ -445,7 +445,7 @@ class ProcessService:
         config_model = ModelCreationService.create_config_model(
             class_entity.process_config_specs.to_specs() if class_entity.process_config_specs else ConfigSpecs()
         )
-        config_instance = await InstanceConfigHelper.validate_config_for_update(configuration, config_model)
+        config_instance = InstanceConfigHelper.validate_config_for_update(configuration, config_model)
         InstanceConfigHelper.reject_invalid_values(class_entity.form_elements, configuration, t)
         await ModelLimitValidator.reject_values_beyond_model_limits(class_entity.form_elements, configuration, user, t)
 

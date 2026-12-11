@@ -2,7 +2,6 @@ from typing import Any, NamedTuple, TypeVar
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ValidationError
-from swiss_ai_hub.core.agents import CRON_CONFIG_KEY
 from swiss_ai_hub.core.form import (
     FormkitElement,
     Group,
@@ -13,9 +12,7 @@ from swiss_ai_hub.core.form import (
     transform_formkit_arrays,
 )
 from swiss_ai_hub.core.i18n import LOCALES, LocaleHandler, LocaleString
-from swiss_ai_hub.core.persistence import AgentInstanceRef
 from swiss_ai_hub.core.persistence.i18n.locale_string_entity import LocaleStringEntity
-from swiss_ai_hub.core.scheduling import CronSchedule, ScheduleAdmission
 
 
 class ConfigMetadata(NamedTuple):
@@ -66,11 +63,7 @@ class InstanceConfigHelper:
         return {**schema_defaults, **config}
 
     @staticmethod
-    async def validate_config_for_create(
-        config: dict[str, Any],
-        config_model: type[BaseModel],
-        agent: AgentInstanceRef | None = None,
-    ) -> BaseModel:
+    def validate_config_for_create(config: dict[str, Any], config_model: type[BaseModel]) -> BaseModel:
         """Validate configuration for instance creation with detailed field-path error messages."""
         try:
             instance = config_model.model_validate(config)
@@ -82,15 +75,10 @@ class InstanceConfigHelper:
             raise HTTPException(status_code=400, detail=f"Configuration validation failed: {'; '.join(error_messages)}")
 
         InstanceConfigHelper.validate_identity_locale_fields(instance)
-        await InstanceConfigHelper.validate_cron_field(config, agent)
         return instance
 
     @staticmethod
-    async def validate_config_for_update(
-        config: dict[str, Any],
-        config_model: type[BaseModel],
-        agent: AgentInstanceRef | None = None,
-    ) -> BaseModel:
+    def validate_config_for_update(config: dict[str, Any], config_model: type[BaseModel]) -> BaseModel:
         """Validate configuration for instance update with simple error passthrough.
 
         The errors leave out their input: by now a masked secret has been restored to its stored ciphertext, and
@@ -102,7 +90,6 @@ class InstanceConfigHelper:
             raise HTTPException(status_code=400, detail=f"Configuration validation failed: {errors}")
 
         InstanceConfigHelper.validate_identity_locale_fields(instance)
-        await InstanceConfigHelper.validate_cron_field(config, agent)
         return instance
 
     @staticmethod
@@ -117,10 +104,10 @@ class InstanceConfigHelper:
         does work: jambo ignores `additionalProperties`, so the submission schema cannot carry the rule, but
         mutating each built model's `extra` and rebuilding does reject the same keys with better error
         locations. It is declined on scope and coupling. `create_config_model` is shared with the agent and
-        process paths, where an unannounced key is legitimate — `AgentConfig.cron` is deliberately absent from
-        the form and injected only for schedulable classes — so forbidding extras would change those surfaces
-        blind. And the rebuild is only correct while jambo's ref cache happens to hold children before parents,
-        which it does not promise.
+        process paths, where an unannounced key is legitimate — a profile saved before a blueprint dropped a
+        field still carries it — so forbidding extras would change those surfaces blind. And the rebuild is
+        only correct while jambo's ref cache happens to hold children before parents, which it does not
+        promise.
         """
         undeclared = InstanceConfigHelper._undeclared_fields(elements, config, prefix="")
         if not undeclared:
@@ -276,7 +263,7 @@ class InstanceConfigHelper:
     def reject_invalid_values(elements: list[FormkitElement], config: dict[str, Any] | None, t: LocaleHandler) -> None:
         """Reject a submission holding a value its form element knows the config model would refuse.
 
-        Same jambo gap as `validate_cron_field`: a cross-field rule lives in a `model_validator`, which the
+        Same jambo gap as `validate_identity_locale_fields`: a cross-field rule lives in a `model_validator`, which the
         generated model does not carry, so the value is stored and then aborts every run when the runtime
         validates the real config. The element owns the rule, so this only walks the announced form.
 
@@ -316,64 +303,6 @@ class InstanceConfigHelper:
                         InstanceConfigHelper._invalid_values(element.children, entry, f"{field_path}.{index}.", t)
                     )
         return invalid
-
-    @staticmethod
-    async def validate_cron_field(config: dict[str, Any], agent: AgentInstanceRef | None = None) -> None:
-        """Reject a config whose cron schedule is malformed or too costly, before it is stored.
-
-        Same jambo gap as `validate_identity_locale_fields`, with a far wider blast radius. `CronSchedule` rejects a
-        bad expression and an unknown timezone in a `model_validator`, which the generated model does not carry: every
-        position is a bare string in the JSON schema, so a cleared field arrives as `""` and validates. Stored, it
-        then breaks the whole profile rather than only its schedule — `AgentDispatcher` re-validates the real config
-        on every control event, so manually triggered runs die too, and they die before any step runs, which means no
-        `ExceptionEvent` and nothing in the UI to say why.
-
-        Keyed on the field name because `CRON_CONFIG_KEY` is platform-owned: `cron` lives on the `AgentConfig` base
-        and the scheduler reads a profile's schedule from exactly this top-level key, so a blueprint cannot use the
-        name for anything else.
-
-        The same call also rejects a schedule that is well-formed but produces more runs than the deployment allows.
-        How many a cron expression produces is computable from the expression alone, so the admin who typed it can be
-        told now — which is the only moment the answer is useful.
-        """
-        cron = config.get(CRON_CONFIG_KEY)
-        if not isinstance(cron, dict):
-            return
-        if CronSchedule.is_unscheduled(cron):
-            # An all-blank schedule means unscheduled, not invalid — rejecting it would 400 every profile
-            # save on a schedulable agent whose owner did not want a schedule. Owned by `CronSchedule`
-            # rather than spelled out here because the scheduler has to reach the same verdict on the
-            # stored row: this is what it saves, and a second opinion there is an ERROR every tick.
-            # It subsumes the empty-dict case too, so there is no separate falsy check above.
-            return
-
-        try:
-            schedule = CronSchedule.model_validate(cron)
-        except ValidationError as e:
-            details = "; ".join(InstanceConfigHelper._cron_error_message(error) for error in e.errors())
-            raise HTTPException(status_code=400, detail=f"Configuration validation failed: {details}")
-
-        if agent is None:
-            # Only the agent save path knows which profile is being written, and only agents carry a
-            # schedule at all — `cron` lives on `AgentConfig`. Without an identity the aggregate check
-            # would count the profile being edited against itself, so it is skipped rather than guessed.
-            return
-
-        rejection = await ScheduleAdmission.rejection_reason(schedule, agent.agent_class, agent.agent_id)
-        if rejection:
-            raise HTTPException(
-                status_code=400, detail=f"Configuration validation failed: {CRON_CONFIG_KEY}: {rejection}"
-            )
-
-    @staticmethod
-    def _cron_error_message(error: Any) -> str:
-        """One schedule error, named by the position that caused it.
-
-        A `model_validator` failure carries no field in `loc` — the cron expression is only invalid as a whole — so
-        those are reported against the schedule itself rather than as a blank field path.
-        """
-        field_path = ".".join(str(loc) for loc in error["loc"] if isinstance(loc, str))
-        return f"{CRON_CONFIG_KEY}.{field_path}: {error['msg']}" if field_path else f"{CRON_CONFIG_KEY}: {error['msg']}"
 
     @staticmethod
     def validate_identity_locale_fields(config_instance: BaseModel) -> None:

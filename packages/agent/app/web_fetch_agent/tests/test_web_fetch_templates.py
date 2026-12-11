@@ -14,7 +14,7 @@ _LOCALES = ("de", "en", "fr", "it")
 
 _TEMPLATES = get_all_templates()
 
-_PUBLISHED_CONFIG = WebFetchAgentConfig.as_form().for_discovery(is_schedulable=False)
+_PUBLISHED_CONFIG = WebFetchAgentConfig.as_form().for_discovery()
 
 
 @pytest.fixture(params=_TEMPLATES, ids=lambda template: template.agent_id)
@@ -47,8 +47,3 @@ def test_template_data_validates_against_the_published_form(template: WebFetchAg
 
 def test_templates_read_links_with_the_default_limits(template: WebFetchAgentConfig):
     assert template.web_fetch == WebFetchConfig()
-
-
-def test_templates_ship_unscheduled(template: WebFetchAgentConfig):
-    """Scheduling is opt-in per profile; a shipped cron would start firing the moment the profile is saved."""
-    assert template.cron is None

@@ -1,10 +1,11 @@
 from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
+from swiss_ai_hub.core.persistence import ScheduleEntity
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_admin_service import TenantAdminService
@@ -52,7 +53,10 @@ def _stub_entity(
     restore_mock = MagicMock(return_value=tenant)
     monkeypatch.setattr(TenantMetadataEntity, "restore_tenant_metadata", restore_mock)
 
-    return {"delete": delete_mock, "cascade": cascade_mock, "restore": restore_mock}
+    schedules_mock = AsyncMock(return_value=0)
+    monkeypatch.setattr(ScheduleEntity, "delete_for_tenant", schedules_mock)
+
+    return {"delete": delete_mock, "cascade": cascade_mock, "restore": restore_mock, "schedules": schedules_mock}
 
 
 @pytest.mark.asyncio
@@ -69,6 +73,16 @@ async def test_delete_tenant_happy_path_cascades(monkeypatch: pytest.MonkeyPatch
     mocks["delete"].assert_called_once_with("my-tenant")
     mocks["cascade"].assert_called_once_with("my-tenant")
     mocks["restore"].assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_delete_tenant_deletes_its_schedules(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Otherwise the deleted tenant's schedules keep firing runs nobody can see or stop (#2655)."""
+    mocks = _stub_entity(monkeypatch, tenant=_fake_tenant(), counts=[2, 1], delete_returns=[True])
+
+    await TenantAdminService.delete_tenant_metadata("my-tenant")
+
+    mocks["schedules"].assert_awaited_once_with("my-tenant")
 
 
 @pytest.mark.asyncio

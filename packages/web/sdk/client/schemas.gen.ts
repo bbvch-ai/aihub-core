@@ -690,9 +690,6 @@ export const AgentClassDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
-          },
-          {
             $ref: "#/components/schemas/DatePicker",
           },
           {
@@ -938,9 +935,6 @@ export const AgentConfigDTOSchema = {
               },
               {
                 $ref: "#/components/schemas/ColorPicker",
-              },
-              {
-                $ref: "#/components/schemas/CronInput",
               },
               {
                 $ref: "#/components/schemas/DatePicker",
@@ -7835,222 +7829,46 @@ export const CreatedIncidentDTOSchema = {
     "What the reporter is shown after submitting.\n\nCarries the issue number so support and reporter can name the same report, but no issue\nURL: the reporter has no GitHub account and a link they cannot open reads as a broken\npromise rather than a receipt.",
 } as const;
 
-export const CronInputSchema = {
+export const CronScheduleSchema = {
   properties: {
-    is_formkit_element: {
-      type: "boolean",
-      const: true,
-      title: "Is Formkit Element",
-      description: "Indicates that this element is a FormKit element",
-      default: true,
-    },
-    if: {
-      anyOf: [
-        {
-          type: "string",
-          pattern: "^\\$.+",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "If",
-      description: "Conditional expression to show this element",
-    },
-    id: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Id",
-      description: "Unique identifier for this element",
-    },
-    nullable: {
-      type: "boolean",
-      title: "Nullable",
-      description:
-        "Render with a sibling toggle that sets this field to null when off",
-      default: false,
-    },
-    defaultEnabled: {
-      anyOf: [
-        {
-          type: "boolean",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Defaultenabled",
-      description:
-        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
-    },
-    toggleLabel: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Togglelabel",
-      description:
-        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
-    },
-    toggleHelp: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Togglehelp",
-      description:
-        "For a nullable element, the help text shown under its toggle.",
-    },
-    formkit: {
+    minute: {
       type: "string",
-      const: "cronInput",
-      title: "Formkit",
-      description: "Cron schedule input element.",
-      default: "cronInput",
+      title: "Minute",
+      description: "Cron minute position (0-59).",
     },
-    name: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Name",
-      description: "Name of this field",
-    },
-    label: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-      ],
-      title: "Label",
-      description: "Label of this field",
-    },
-    help: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Help",
-      description: "Help text of this field",
-    },
-    value: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "integer",
-        },
-        {
-          type: "number",
-        },
-        {
-          type: "boolean",
-        },
-        {
-          items: {
-            type: "string",
-          },
-          type: "array",
-        },
-        {
-          additionalProperties: {
-            type: "string",
-          },
-          type: "object",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Value",
-      description: "Default value for this field",
-    },
-    required: {
-      type: "boolean",
-      title: "Required",
-      description: "Whether this field is required",
-      default: false,
-    },
-    additional_validation_rules: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Additional Validation Rules",
-      description: "Validation expression",
-    },
-    timezonePlaceholder: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Timezoneplaceholder",
-      description: "Placeholder for the timezone select",
-    },
-    filter: {
-      type: "boolean",
-      title: "Filter",
-      description: "Whether to enable filtering/search on the timezone select",
-      default: true,
-    },
-    validation: {
+    hour: {
       type: "string",
-      title: "Validation",
-      readOnly: true,
+      title: "Hour",
+      description: "Cron hour position (0-23).",
+    },
+    day_of_month: {
+      type: "string",
+      title: "Day Of Month",
+      description: "Cron day-of-month position (1-31).",
+    },
+    month: {
+      type: "string",
+      title: "Month",
+      description: "Cron month position (1-12).",
+    },
+    day_of_week: {
+      type: "string",
+      title: "Day Of Week",
+      description: "Cron day-of-week position (0-6, Sunday is 0).",
+    },
+    timezone: {
+      type: "string",
+      title: "Timezone",
+      description:
+        "IANA timezone the cron positions are interpreted in, e.g. 'Europe/Zurich'.",
+      default: "UTC",
     },
   },
-  additionalProperties: true,
   type: "object",
-  required: ["label", "validation"],
-  title: "CronInput",
+  required: ["minute", "hour", "day_of_month", "month", "day_of_week"],
+  title: "CronSchedule",
   description:
-    'A FormKit element for editing the cron schedule of a schedulable agent profile.\n\nThe element renders the five cron positions plus a timezone selector, and the submitted value\nmatches the fields of `CronSchedule`:\n{\n    "minute": str,\n    "hour": str,\n    "day_of_month": str,\n    "month": str,\n    "day_of_week": str,\n    "timezone": str,\n}\n\nPresets and the plain-language summary of the current schedule are delivered by the Admin UI\n(see the cron schedule configuration UI issue); this element only declares the contract.\n\n### Form Duality\n```python\nfrom swiss_ai_hub.core.form.elements.cron_input import CronInput\nfrom swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule\n\nclass MyAgentConfig(AgentConfig):\n    schedule: Annotated[\n        CronSchedule | CronInput | None,\n        Field(description="When this profile runs automatically"),\n    ] = None\n\n# Form mode - for rendering:\nconfig = MyAgentConfig(schedule=CronInput(label=LocaleString(en="Schedule")))\n\n# Data mode - from submission (Pydantic validates into CronSchedule):\nconfig = MyAgentConfig(schedule=CronSchedule(hour="12", timezone="Europe/Zurich"))\n```',
+    'The cron schedule of one schedule record: the five standard cron positions plus a timezone.\n\nThe positions are kept as separate fields rather than a single "0 12 * * *" string so the Schedules\npage can offer per-position editing and presets without parsing, and so a malformed position is\nrejected at the field that caused it.\n\nThe timezone is what makes "every day at 12:00" mean the same wall-clock time year-round: cron\noccurrences are computed in this zone and converted to UTC, so a daily schedule survives DST shifts.',
 } as const;
 
 export const CronStartEventSchema = {
@@ -8124,6 +7942,19 @@ export const CronStartEventSchema = {
       title: "Scheduled For",
       description:
         "The cron occurrence this run fires for, in UTC. Distinct from `created_at`, which records when the scheduler published the event — the two differ by the scheduler's tick latency.",
+    },
+    schedule_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Schedule Id",
+      description:
+        "The schedule that fired this run. None for a run started by hand through the agent's CronStartEvent endpoint, which no schedule stands behind.",
     },
     _event_name: {
       type: "string",
@@ -11334,9 +11165,6 @@ export const FullProcessInstanceDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
-          },
-          {
             $ref: "#/components/schemas/DatePicker",
           },
           {
@@ -11674,9 +11502,6 @@ export const GroupSchema = {
           },
           {
             $ref: "#/components/schemas/ColorPicker",
-          },
-          {
-            $ref: "#/components/schemas/CronInput",
           },
           {
             $ref: "#/components/schemas/DatePicker",
@@ -12247,9 +12072,6 @@ export const HumanInDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
-          },
-          {
             $ref: "#/components/schemas/DatePicker",
           },
           {
@@ -12406,9 +12228,6 @@ export const HumanInSpecsSchema = {
           },
           {
             $ref: "#/components/schemas/ColorPicker",
-          },
-          {
-            $ref: "#/components/schemas/CronInput",
           },
           {
             $ref: "#/components/schemas/DatePicker",
@@ -14740,9 +14559,6 @@ export const IncidentFormDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
-          },
-          {
             $ref: "#/components/schemas/DatePicker",
           },
           {
@@ -15267,9 +15083,6 @@ export const IngestorDTOSchema = {
           },
           {
             $ref: "#/components/schemas/ColorPicker",
-          },
-          {
-            $ref: "#/components/schemas/CronInput",
           },
           {
             $ref: "#/components/schemas/DatePicker",
@@ -24095,9 +23908,6 @@ export const ProcessClassDTOSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
-          },
-          {
             $ref: "#/components/schemas/DatePicker",
           },
           {
@@ -26473,9 +26283,6 @@ export const RepeaterSchema = {
             $ref: "#/components/schemas/ColorPicker",
           },
           {
-            $ref: "#/components/schemas/CronInput",
-          },
-          {
             $ref: "#/components/schemas/DatePicker",
           },
           {
@@ -27660,6 +27467,337 @@ export const SandboxFileDisplayedEventSchema = {
   title: "SandboxFileDisplayedEvent",
   description:
     "The agent showed the user a file from their code sandbox, copied into our storage so it outlives the sandbox.\n\nChat clients attach it to the answer: OpenWebUI registers it as one of the message's files.",
+} as const;
+
+export const ScheduleActorSchema = {
+  properties: {
+    user_id: {
+      type: "string",
+      title: "User Id",
+      description: "The user's id.",
+    },
+    display_name: {
+      type: "string",
+      title: "Display Name",
+      description: "The user's name when they made the change.",
+    },
+  },
+  type: "object",
+  required: ["user_id", "display_name"],
+  title: "ScheduleActor",
+  description:
+    "The person who created or last changed a schedule, kept with a display name so the page needs no lookup.",
+} as const;
+
+export const ScheduleCreateRequestSchema = {
+  properties: {
+    name: {
+      type: "string",
+      maxLength: 200,
+      minLength: 1,
+      title: "Name",
+      description: "Shown on the Schedules page.",
+    },
+    agent_class: {
+      type: "string",
+      minLength: 1,
+      title: "Agent Class",
+      description: "Class of the profile the schedule starts.",
+    },
+    agent_id: {
+      type: "string",
+      minLength: 1,
+      title: "Agent Id",
+      description: "Id of the profile the schedule starts.",
+    },
+    cron: {
+      $ref: "#/components/schemas/CronSchedule",
+      description: "When the schedule fires.",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["name", "agent_class", "agent_id", "cron"],
+  title: "ScheduleCreateRequest",
+  description:
+    "A new schedule. Unknown fields are refused, so a client cannot set what only the server may set.",
+} as const;
+
+export const ScheduleDTOSchema = {
+  properties: {
+    id: {
+      type: "string",
+      title: "Id",
+      description: "The schedule's id.",
+    },
+    kind: {
+      $ref: "#/components/schemas/ScheduleKind",
+      description: "Who the schedule belongs to.",
+    },
+    name: {
+      type: "string",
+      title: "Name",
+      description: "Shown on the Schedules page.",
+    },
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "Class of the profile the schedule starts.",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description: "Id of the profile the schedule starts.",
+    },
+    agent_name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Agent Name",
+      description: "Name of that profile, in the request's locale.",
+    },
+    cron: {
+      additionalProperties: true,
+      type: "object",
+      title: "Cron",
+      description:
+        "The stored cron positions and timezone, as stored, so an invalid one can still be edited.",
+    },
+    active: {
+      type: "boolean",
+      title: "Active",
+      description: "False while the schedule is paused.",
+    },
+    status: {
+      $ref: "#/components/schemas/ScheduleStatus",
+      description: "Whether the schedule can fire right now.",
+    },
+    next_runs: {
+      items: {
+        type: "string",
+        format: "date-time",
+      },
+      type: "array",
+      title: "Next Runs",
+      description:
+        "The next occurrences, in UTC; empty for every status except ok and agent_offline.",
+    },
+    last_run_at: {
+      anyOf: [
+        {
+          type: "string",
+          format: "date-time",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Last Run At",
+      description: "The occurrence the scheduler last fired.",
+    },
+    last_run_outcome: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/ScheduleRunOutcome",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Whether that occurrence's run was started.",
+    },
+    created_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/ScheduleActor",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "None for a schedule migrated from a profile.",
+    },
+    updated_by: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/ScheduleActor",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Who changed it last.",
+    },
+    created_at: {
+      type: "string",
+      format: "date-time",
+      title: "Created At",
+    },
+    updated_at: {
+      type: "string",
+      format: "date-time",
+      title: "Updated At",
+    },
+  },
+  type: "object",
+  required: [
+    "id",
+    "kind",
+    "name",
+    "agent_class",
+    "agent_id",
+    "cron",
+    "active",
+    "status",
+    "next_runs",
+    "created_at",
+    "updated_at",
+  ],
+  title: "ScheduleDTO",
+  description:
+    "A schedule as the Schedules page shows it. Carries no thread id: only the server may know or set it.",
+} as const;
+
+export const ScheduleKindSchema = {
+  type: "string",
+  enum: ["system"],
+  title: "ScheduleKind",
+  description:
+    "Who a schedule belongs to. An enum rather than a flag so personal schedules (#2656) need no migration.",
+} as const;
+
+export const SchedulePreviewDTOSchema = {
+  properties: {
+    next_runs: {
+      items: {
+        type: "string",
+        format: "date-time",
+      },
+      type: "array",
+      title: "Next Runs",
+      description: "The next occurrences, in UTC.",
+    },
+    rejection_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Rejection Reason",
+      description:
+        "Why saving this cron would be refused; None if it would be accepted.",
+    },
+  },
+  type: "object",
+  required: ["next_runs"],
+  title: "SchedulePreviewDTO",
+  description:
+    "What a cron would do if saved: its next runs, and why the deployment would refuse it, if it would.",
+} as const;
+
+export const SchedulePreviewRequestSchema = {
+  properties: {
+    cron: {
+      $ref: "#/components/schemas/CronSchedule",
+      description: "The cron to preview.",
+    },
+    schedule_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Schedule Id",
+      description:
+        "The schedule being edited, so its runs are not counted against it; None for a new one.",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["cron"],
+  title: "SchedulePreviewRequest",
+  description: "A cron being edited, checked before it is saved.",
+} as const;
+
+export const ScheduleRunOutcomeSchema = {
+  type: "string",
+  enum: ["started", "failed_to_start"],
+  title: "ScheduleRunOutcome",
+  description:
+    "Whether the scheduler managed to start a run, not whether the run finished (#2657 reports that).",
+} as const;
+
+export const ScheduleStatusSchema = {
+  type: "string",
+  enum: [
+    "ok",
+    "paused",
+    "agent_offline",
+    "agent_not_schedulable",
+    "profile_missing",
+    "over_limit",
+    "invalid_schedule",
+  ],
+  title: "ScheduleStatus",
+  description:
+    "Whether a schedule can fire right now, judged from its target and its stored cron.",
+} as const;
+
+export const ScheduleTargetDTOSchema = {
+  properties: {
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "Class of the profile.",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description: "Id of the profile.",
+    },
+    agent_name: {
+      type: "string",
+      title: "Agent Name",
+      description: "Name of the profile, in the request's locale.",
+    },
+  },
+  type: "object",
+  required: ["agent_class", "agent_id", "agent_name"],
+  title: "ScheduleTargetDTO",
+  description: "An agent profile the caller may aim a schedule at.",
+} as const;
+
+export const ScheduleUpdateRequestSchema = {
+  properties: {
+    name: {
+      type: "string",
+      maxLength: 200,
+      minLength: 1,
+      title: "Name",
+      description: "Shown on the Schedules page.",
+    },
+    cron: {
+      $ref: "#/components/schemas/CronSchedule",
+      description: "When the schedule fires.",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["name", "cron"],
+  title: "ScheduleUpdateRequest",
+  description:
+    "A schedule's new name and cron. The target profile is fixed: its runs already live in the schedule's thread.",
 } as const;
 
 export const SearchContextCostPerQueryDTOSchema = {
@@ -29324,9 +29462,6 @@ export const SourcePipelineDTOSchema = {
           },
           {
             $ref: "#/components/schemas/ColorPicker",
-          },
-          {
-            $ref: "#/components/schemas/CronInput",
           },
           {
             $ref: "#/components/schemas/DatePicker",
@@ -35223,9 +35358,6 @@ export const AgentClassDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
-          },
-          {
             $ref: "#/components/schemas/DatePickerWritable",
           },
           {
@@ -35471,9 +35603,6 @@ export const AgentConfigDTOWritableSchema = {
               },
               {
                 $ref: "#/components/schemas/ColorPickerWritable",
-              },
-              {
-                $ref: "#/components/schemas/CronInputWritable",
               },
               {
                 $ref: "#/components/schemas/DatePickerWritable",
@@ -38867,219 +38996,6 @@ export const ConversationTitleEventWritableSchema = {
     "Carries a generated title for the whole conversation (thread), produced by the agent once a\ntopic becomes identifiable. The agent has the richest context about the conversation, so it\nowns this metadata instead of leaving it to the chat UI's task model.\n\nA thread receives a single, stable title: the agent emits this event only on the turn where a\ntitle is first determined and never again for that thread.",
 } as const;
 
-export const CronInputWritableSchema = {
-  properties: {
-    is_formkit_element: {
-      type: "boolean",
-      const: true,
-      title: "Is Formkit Element",
-      description: "Indicates that this element is a FormKit element",
-      default: true,
-    },
-    if: {
-      anyOf: [
-        {
-          type: "string",
-          pattern: "^\\$.+",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "If",
-      description: "Conditional expression to show this element",
-    },
-    id: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Id",
-      description: "Unique identifier for this element",
-    },
-    nullable: {
-      type: "boolean",
-      title: "Nullable",
-      description:
-        "Render with a sibling toggle that sets this field to null when off",
-      default: false,
-    },
-    defaultEnabled: {
-      anyOf: [
-        {
-          type: "boolean",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Defaultenabled",
-      description:
-        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
-    },
-    toggleLabel: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Togglelabel",
-      description:
-        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
-    },
-    toggleHelp: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Togglehelp",
-      description:
-        "For a nullable element, the help text shown under its toggle.",
-    },
-    formkit: {
-      type: "string",
-      const: "cronInput",
-      title: "Formkit",
-      description: "Cron schedule input element.",
-      default: "cronInput",
-    },
-    name: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Name",
-      description: "Name of this field",
-    },
-    label: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-      ],
-      title: "Label",
-      description: "Label of this field",
-    },
-    help: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Help",
-      description: "Help text of this field",
-    },
-    value: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "integer",
-        },
-        {
-          type: "number",
-        },
-        {
-          type: "boolean",
-        },
-        {
-          items: {
-            type: "string",
-          },
-          type: "array",
-        },
-        {
-          additionalProperties: {
-            type: "string",
-          },
-          type: "object",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Value",
-      description: "Default value for this field",
-    },
-    required: {
-      type: "boolean",
-      title: "Required",
-      description: "Whether this field is required",
-      default: false,
-    },
-    additional_validation_rules: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Additional Validation Rules",
-      description: "Validation expression",
-    },
-    timezonePlaceholder: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/LocaleString",
-        },
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Timezoneplaceholder",
-      description: "Placeholder for the timezone select",
-    },
-    filter: {
-      type: "boolean",
-      title: "Filter",
-      description: "Whether to enable filtering/search on the timezone select",
-      default: true,
-    },
-  },
-  additionalProperties: true,
-  type: "object",
-  required: ["label"],
-  title: "CronInput",
-  description:
-    'A FormKit element for editing the cron schedule of a schedulable agent profile.\n\nThe element renders the five cron positions plus a timezone selector, and the submitted value\nmatches the fields of `CronSchedule`:\n{\n    "minute": str,\n    "hour": str,\n    "day_of_month": str,\n    "month": str,\n    "day_of_week": str,\n    "timezone": str,\n}\n\nPresets and the plain-language summary of the current schedule are delivered by the Admin UI\n(see the cron schedule configuration UI issue); this element only declares the contract.\n\n### Form Duality\n```python\nfrom swiss_ai_hub.core.form.elements.cron_input import CronInput\nfrom swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule\n\nclass MyAgentConfig(AgentConfig):\n    schedule: Annotated[\n        CronSchedule | CronInput | None,\n        Field(description="When this profile runs automatically"),\n    ] = None\n\n# Form mode - for rendering:\nconfig = MyAgentConfig(schedule=CronInput(label=LocaleString(en="Schedule")))\n\n# Data mode - from submission (Pydantic validates into CronSchedule):\nconfig = MyAgentConfig(schedule=CronSchedule(hour="12", timezone="Europe/Zurich"))\n```',
-} as const;
-
 export const CronStartEventWritableSchema = {
   properties: {
     event_id: {
@@ -39151,6 +39067,19 @@ export const CronStartEventWritableSchema = {
       title: "Scheduled For",
       description:
         "The cron occurrence this run fires for, in UTC. Distinct from `created_at`, which records when the scheduler published the event — the two differ by the scheduler's tick latency.",
+    },
+    schedule_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Schedule Id",
+      description:
+        "The schedule that fired this run. None for a run started by hand through the agent's CronStartEvent endpoint, which no schedule stands behind.",
     },
   },
   additionalProperties: true,
@@ -40380,9 +40309,6 @@ export const FullProcessInstanceDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
-          },
-          {
             $ref: "#/components/schemas/DatePickerWritable",
           },
           {
@@ -40650,9 +40576,6 @@ export const GroupWritableSchema = {
           },
           {
             $ref: "#/components/schemas/ColorPickerWritable",
-          },
-          {
-            $ref: "#/components/schemas/CronInputWritable",
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",
@@ -40966,9 +40889,6 @@ export const HumanInDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
-          },
-          {
             $ref: "#/components/schemas/DatePickerWritable",
           },
           {
@@ -41125,9 +41045,6 @@ export const HumanInSpecsWritableSchema = {
           },
           {
             $ref: "#/components/schemas/ColorPickerWritable",
-          },
-          {
-            $ref: "#/components/schemas/CronInputWritable",
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",
@@ -42430,9 +42347,6 @@ export const IncidentFormDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
-          },
-          {
             $ref: "#/components/schemas/DatePickerWritable",
           },
           {
@@ -42949,9 +42863,6 @@ export const IngestorDTOWritableSchema = {
           },
           {
             $ref: "#/components/schemas/ColorPickerWritable",
-          },
-          {
-            $ref: "#/components/schemas/CronInputWritable",
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",
@@ -48662,9 +48573,6 @@ export const ProcessClassDTOWritableSchema = {
             $ref: "#/components/schemas/ColorPickerWritable",
           },
           {
-            $ref: "#/components/schemas/CronInputWritable",
-          },
-          {
             $ref: "#/components/schemas/DatePickerWritable",
           },
           {
@@ -50508,9 +50416,6 @@ export const RepeaterWritableSchema = {
           },
           {
             $ref: "#/components/schemas/ColorPickerWritable",
-          },
-          {
-            $ref: "#/components/schemas/CronInputWritable",
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",
@@ -52795,9 +52700,6 @@ export const SourcePipelineDTOWritableSchema = {
           },
           {
             $ref: "#/components/schemas/ColorPickerWritable",
-          },
-          {
-            $ref: "#/components/schemas/CronInputWritable",
           },
           {
             $ref: "#/components/schemas/DatePickerWritable",

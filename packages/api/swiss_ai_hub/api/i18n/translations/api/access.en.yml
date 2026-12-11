@@ -14,6 +14,10 @@ presets:
   admin_all_agents:
     name: Manage all agents
     description: Create, configure and delete every agent instance.
+  admin_schedules:
+    name: Manage schedules
+    description: Create, pause and delete schedules for the agent instances you also
+      administer.
   user_all_processes:
     name: Use all processes
     description: Start and participate in every process.

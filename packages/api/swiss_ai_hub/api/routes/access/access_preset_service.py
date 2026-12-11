@@ -17,6 +17,7 @@ _PRESET_DEFINITIONS: list[_PresetDefinition] = [
     _PresetDefinition("aihub.admin.>", "admin_everything", "everything"),
     _PresetDefinition("aihub.user.agent.>", "user_all_agents", "agents"),
     _PresetDefinition("aihub.admin.agent.>", "admin_all_agents", "agents"),
+    _PresetDefinition("aihub.admin.service.schedule", "admin_schedules", "agents"),
     _PresetDefinition("aihub.user.process.>", "user_all_processes", "processes"),
     _PresetDefinition("aihub.admin.process", "admin_process_create", "processes"),
     _PresetDefinition("aihub.admin.process.>", "admin_all_processes", "processes"),

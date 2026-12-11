@@ -7,8 +7,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from pydantic import ValidationError
 
 from swiss_ai_hub.core.events.agent.control.start.cron_start_event import CronStartEvent
+from swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome import ScheduleRunOutcome
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.cron_scheduler import (
     _MAX_CLAMPED_OCCURRENCES_COUNTED,
@@ -30,11 +32,36 @@ _LOCAL_NOW = _NOW.astimezone().replace(tzinfo=None)
 _ONLINE_THRESHOLD = _LOCAL_NOW - timedelta(minutes=5)
 
 
-def _config(agent_class: str = "CronDemoAgent", agent_id: str = "demo", schedule: dict | None = _HOURLY):
+# Long before every window these tests use, so the floor only matters where a test sets it.
+_LONG_AGO = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def _schedule(
+    agent_class: str = "CronDemoAgent",
+    agent_id: str = "demo",
+    schedule: dict = _HOURLY,
+    *,
+    schedule_id: str | None = None,
+    effective_since: datetime = _LONG_AGO,
+    thread_id: str = "thread-1",
+):
+    """A stored schedule as `ScheduleEntity.find_active` returns it; its id defaults to one per profile."""
+
+    def parsed_cron() -> CronSchedule | None:
+        try:
+            return CronSchedule.model_validate(schedule)
+        except ValidationError:
+            return None
+
     return SimpleNamespace(
+        id=schedule_id or f"s-{agent_id}",
+        name="Scheduled runs",
         agent_class=agent_class,
         agent_id=agent_id,
-        config_data={"cron": schedule} if schedule else {},
+        cron=schedule,
+        effective_since=effective_since,
+        thread_id=thread_id,
+        parsed_cron=parsed_cron,
     )
 
 
@@ -77,15 +104,19 @@ async def _run_tick(
     is_leader: bool = True,
     watermark: datetime | None = datetime(2026, 8, 11, 11, 30, tzinfo=UTC),
     claimed: bool = True,
-    configs: list | None = None,
+    schedules: list | None = None,
     schedulable: bool = True,
     agent_classes: list | None = None,
     claim_retention: bool = False,
+    missing_profiles: frozenset[tuple[str, str]] = frozenset(),
+    record_run: AsyncMock | None = None,
+    all_thread_ids: list[str] | None = None,
 ) -> MagicMock:
     """Runs one tick with everything it reaches out to patched, returning the thread-resolution mock.
 
-    Only the persistence reads, leadership, and the distributor are faked; the online/offline split and
-    the schedule parsing inside the snapshot stay real, since that is where the tick's decisions are made.
+    Only the persistence reads and writes, leadership, and the distributor are faked; the online/offline
+    split and the cron parsing inside the snapshot stay real, since that is where the tick's decisions are
+    made. Every schedule's profile exists unless named in `missing_profiles`.
     """
     service._store.leadership = lambda: _leadership(is_leader)
     service._store.get_watermark = AsyncMock(return_value=watermark)
@@ -94,13 +125,23 @@ async def _run_tick(
     service._store.claim_retention_window = AsyncMock(return_value=claim_retention)
 
     classes = (agent_classes if agent_classes is not None else [_agent_class()]) if schedulable else []
+    stored = schedules if schedules is not None else [_schedule()]
+
+    async def find_for_instances(pairs: set[tuple[str, str]]) -> dict:
+        return {pair: SimpleNamespace() for pair in pairs if pair not in missing_profiles}
+
     with (
         patch(f"{_MODULE}.datetime", **{"now.return_value": _NOW}),
         patch(f"{_MODULE}.AgentClassEntity.get_all_schedulable", return_value=classes),
         patch(f"{_MODULE}.AgentClassEntity.online_threshold", return_value=_ONLINE_THRESHOLD),
-        patch(f"{_MODULE}.AgentConfigEntityDocument.find_for_classes", return_value=configs or [_config()]),
-        patch(f"{_MODULE}.ThreadEntity.get_or_create_scheduled_thread") as scheduled_thread,
-        patch(f"{_MODULE}.ThreadEntity.scheduled_thread_id", return_value="thread-1"),
+        patch(f"{_MODULE}.ScheduleEntity.find_active", return_value=stored),
+        patch(
+            f"{_MODULE}.ScheduleEntity.all_thread_ids",
+            return_value=all_thread_ids if all_thread_ids is not None else [s.thread_id for s in stored],
+        ),
+        patch(f"{_MODULE}.ScheduleEntity.record_run", new=record_run or AsyncMock()),
+        patch(f"{_MODULE}.AgentConfigEntityDocument.find_for_instances", side_effect=find_for_instances),
+        patch(f"{_MODULE}.ThreadEntity.get_or_create_thread_with_id") as scheduled_thread,
     ):
         scheduled_thread.return_value = SimpleNamespace(id="thread-1")
         await service._tick()
@@ -153,20 +194,78 @@ class TestFiring:
         assert (target.agent_class, target.agent_id) == ("CronDemoAgent", "demo")
 
     @pytest.mark.asyncio
-    async def test_fires_into_the_profile_thread(self, service: CronScheduler) -> None:
-        """One thread per profile, not per occurrence: a five-minute schedule would otherwise leave
+    async def test_fires_into_the_thread_stored_on_the_schedule(self, service: CronScheduler) -> None:
+        """One thread per schedule, not per occurrence: a five-minute schedule would otherwise leave
         ~105k single-run threads a year with nothing to clean them up. Membership is #1582's concern;
         the thread this resolves to still has none."""
-        scheduled_thread = await _run_tick(service)
+        scheduled_thread = await _run_tick(service, schedules=[_schedule(thread_id="thread-of-schedule")])
 
-        agent = scheduled_thread.call_args[0][1]
+        _, thread_id, agent = scheduled_thread.call_args[0]
+        assert thread_id == "thread-of-schedule"
         assert (agent.agent_class, agent.agent_id) == ("CronDemoAgent", "demo")
+
+    @pytest.mark.asyncio
+    async def test_names_the_schedule_on_the_start_event(self, service: CronScheduler, distributor: MagicMock) -> None:
+        await _run_tick(service)
+
+        assert distributor.distribute_event.call_args[0][0].event.schedule_id == "s-demo"
+
+    @pytest.mark.asyncio
+    async def test_records_a_started_run(self, service: CronScheduler) -> None:
+        record_run = AsyncMock()
+
+        await _run_tick(service, record_run=record_run)
+
+        record_run.assert_awaited_once_with("s-demo", datetime(2026, 8, 11, 12, tzinfo=UTC), ScheduleRunOutcome.STARTED)
 
     @pytest.mark.asyncio
     async def test_advances_the_watermark(self, service: CronScheduler) -> None:
         await _run_tick(service)
 
         service._store.set_watermark.assert_awaited_once_with(_NOW)
+
+
+class TestEffectiveSince:
+    """What makes resuming a paused schedule not fire the runs it missed (AC4): nothing at or before
+    `effective_since` fires, even inside the tick's window."""
+
+    @pytest.mark.asyncio
+    async def test_an_occurrence_before_a_resume_does_not_fire(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        resumed = _schedule(effective_since=datetime(2026, 8, 11, 12, 0, 10, tzinfo=UTC))
+
+        await _run_tick(service, schedules=[resumed])
+
+        distributor.distribute_event.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_an_occurrence_at_the_instant_of_the_resume_does_not_fire(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        """The floor is exclusive, like the window's own start."""
+        await _run_tick(service, schedules=[_schedule(effective_since=datetime(2026, 8, 11, 12, tzinfo=UTC))])
+
+        distributor.distribute_event.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_an_occurrence_after_the_resume_fires(self, service: CronScheduler, distributor: MagicMock) -> None:
+        resumed = _schedule(effective_since=datetime(2026, 8, 11, 11, 59, tzinfo=UTC))
+
+        await _run_tick(service, schedules=[resumed])
+
+        distributor.distribute_event.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_a_floor_before_the_window_changes_nothing(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        """A migrated schedule's floor sits a catch-up window before the upgrade, so it never limits a tick."""
+        migrated = _schedule(effective_since=_NOW - timedelta(minutes=15))
+
+        await _run_tick(service, schedules=[migrated], watermark=_NOW - timedelta(minutes=10))
+
+        distributor.distribute_event.assert_awaited_once()
 
 
 class TestExactlyOnce:
@@ -182,19 +281,30 @@ class TestExactlyOnce:
     async def test_claims_before_firing(self, service: CronScheduler) -> None:
         await _run_tick(service)
 
-        service._store.claim_occurrence.assert_awaited_once_with(
-            "CronDemoAgent", "demo", datetime(2026, 8, 11, 12, tzinfo=UTC)
+        service._store.claim_occurrence.assert_awaited_once_with("s-demo", datetime(2026, 8, 11, 12, tzinfo=UTC))
+
+    @pytest.mark.asyncio
+    async def test_two_schedules_of_one_profile_due_together_both_fire(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        """Claims are keyed per schedule; keyed per profile, the second would lose the claim and never run."""
+        await _run_tick(
+            service, schedules=[_schedule(schedule_id="morning"), _schedule(schedule_id="report", thread_id="t2")]
         )
+
+        claimed = {call.args[0] for call in service._store.claim_occurrence.await_args_list}
+        assert claimed == {"morning", "report"}
+        assert distributor.distribute_event.await_count == 2
 
 
 class TestPublishFailureIsolation:
-    """A publish that raises used to propagate out of the whole tick, taking every other profile with it."""
+    """A publish that raises used to propagate out of the whole tick, taking every other schedule with it."""
 
     @pytest.mark.asyncio
-    async def test_a_failing_publish_does_not_starve_the_other_profiles(
+    async def test_a_failing_publish_does_not_starve_the_other_schedules(
         self, service: CronScheduler, distributor: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Same rationale as a malformed schedule: the loop over profiles is shared, so an uncaught failure
+        """Same rationale as a malformed schedule: the loop over schedules is shared, so an uncaught failure
         aborts the window before the watermark advances and every later tick rediscovers the same row."""
 
         async def fail_only_for_broken(_event, *, user, target_agent):
@@ -204,11 +314,35 @@ class TestPublishFailureIsolation:
         distributor.distribute_event.side_effect = fail_only_for_broken
 
         with caplog.at_level(logging.ERROR):
-            await _run_tick(service, configs=[_config(agent_id="broken"), _config(agent_id="healthy")])
+            await _run_tick(service, schedules=[_schedule(agent_id="broken"), _schedule(agent_id="healthy")])
 
         attempted = {call.kwargs["target_agent"].agent_id for call in distributor.distribute_event.call_args_list}
         assert attempted == {"broken", "healthy"}
-        assert "Failed to start scheduled run for CronDemoAgent/broken" in caplog.text
+        assert "Failed to start scheduled run of schedule s-broken for CronDemoAgent/broken" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_records_a_run_that_failed_to_start(self, service: CronScheduler, distributor: MagicMock) -> None:
+        """The page shows it; the occurrence is still not retried."""
+        distributor.distribute_event.side_effect = RuntimeError("NATS unavailable")
+        record_run = AsyncMock()
+
+        await _run_tick(service, record_run=record_run)
+
+        record_run.assert_awaited_once_with(
+            "s-demo", datetime(2026, 8, 11, 12, tzinfo=UTC), ScheduleRunOutcome.FAILED_TO_START
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_failing_last_run_write_does_not_starve_the_other_schedules(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        """The run already started; only the page's last-run column is lost, never another schedule's run."""
+        record_run = AsyncMock(side_effect=RuntimeError("Mongo unavailable"))
+
+        await _run_tick(service, schedules=[_schedule(agent_id="a"), _schedule(agent_id="b")], record_run=record_run)
+
+        assert distributor.distribute_event.await_count == 2
+        service._store.set_watermark.assert_awaited_once_with(_NOW)
 
     @pytest.mark.asyncio
     async def test_a_failing_publish_still_advances_the_watermark(
@@ -217,24 +351,24 @@ class TestPublishFailureIsolation:
         """Leaving the watermark behind would replay the whole window on the next tick."""
         distributor.distribute_event.side_effect = RuntimeError("NATS unavailable")
 
-        await _run_tick(service, configs=[_config(agent_id="broken")])
+        await _run_tick(service, schedules=[_schedule(agent_id="broken")])
 
         service._store.set_watermark.assert_awaited_once_with(_NOW)
 
     @pytest.mark.asyncio
-    async def test_a_failure_does_not_stop_later_occurrences_of_the_same_profile(
+    async def test_a_failure_does_not_stop_later_occurrences_of_the_same_schedule(
         self, service: CronScheduler, distributor: MagicMock
     ) -> None:
         """The guard sits inside the per-occurrence loop, not around it.
 
-        Profile-level isolation comes from the caller's loop, so it survives the guard being hoisted to
+        Schedule-level isolation comes from the caller's loop, so it survives the guard being hoisted to
         wrap this whole method — which is exactly the "simplification" someone would reach for. Only a
-        profile with several due occurrences pins where the guard actually belongs.
+        schedule with several due occurrences pins where the guard actually belongs.
         """
         distributor.distribute_event.side_effect = [RuntimeError("NATS unavailable"), None, None]
 
-        # A */5 schedule over the clamped 15-minute catch-up window: three occurrences, one profile.
-        await _run_tick(service, configs=[_config(schedule=_EVERY_FIVE_MINUTES)])
+        # A */5 schedule over the clamped 15-minute catch-up window: three occurrences, one schedule.
+        await _run_tick(service, schedules=[_schedule(schedule=_EVERY_FIVE_MINUTES)])
 
         assert distributor.distribute_event.await_count == 3
 
@@ -249,53 +383,48 @@ class TestPublishFailureIsolation:
         """
         distributor.distribute_event.side_effect = RuntimeError("NATS unavailable")
 
-        await _run_tick(service, configs=[_config(agent_id="broken")])
+        await _run_tick(service, schedules=[_schedule(agent_id="broken")])
 
         removals = [call for call in service._store._redis.mock_calls if "delete" in call[0] or "unlink" in call[0]]
         assert removals == []
 
 
-class TestInstanceSelection:
+class TestScheduleSelection:
     @pytest.mark.asyncio
-    async def test_ignores_instances_without_a_schedule(self, service: CronScheduler, distributor: MagicMock) -> None:
-        """A schedulable blueprint does not oblige every profile of it to be scheduled."""
-        await _run_tick(service, configs=[_config(schedule=None)])
-
-        distributor.distribute_event.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_an_untouched_schedule_group_is_unscheduled_not_malformed(
+    async def test_an_invalid_stored_cron_is_reported_and_skipped(
         self, service: CronScheduler, distributor: MagicMock, caplog
     ) -> None:
-        """`normalize_empty_objects_to_none` only nullifies a literally empty dict, so a schedule group
-        nobody filled in is stored as blank strings — truthy, and rejected by every cron validator. Read
-        as malformed it would put a traceback in the log twice a minute, forever, for a profile that is
-        simply not scheduled, burying the rows this log exists to surface."""
-        blank = {key: "" for key in _HOURLY}
-
-        with caplog.at_level(logging.ERROR):
-            await _run_tick(service, configs=[_config(schedule=blank)])
-
-        distributor.distribute_event.assert_not_awaited()
-        assert "stored schedule is not valid" not in caplog.text
-
-    @pytest.mark.asyncio
-    async def test_a_partly_filled_schedule_is_still_reported(
-        self, service: CronScheduler, distributor: MagicMock, caplog
-    ) -> None:
-        """Someone was mid-edit, which is a broken row rather than an absent one — the blank-means-
-        unscheduled reading must not swallow it."""
+        """Only a schedule migrated from a profile can hold one, and it never fired before either."""
         half_filled = {**{key: "" for key in _HOURLY}, "minute": "0"}
 
         with caplog.at_level(logging.ERROR):
-            await _run_tick(service, configs=[_config(schedule=half_filled)])
+            await _run_tick(service, schedules=[_schedule(schedule=half_filled)])
 
         distributor.distribute_event.assert_not_awaited()
-        assert "stored schedule is not valid" in caplog.text
+        assert "Skipping schedule s-demo: its stored cron is not valid" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_a_schedule_whose_profile_is_gone_is_skipped(
+        self, service: CronScheduler, distributor: MagicMock, caplog
+    ) -> None:
+        """Deleting a profile deletes its schedules; this covers a profile removed some other way."""
+        with caplog.at_level(logging.WARNING):
+            await _run_tick(service, missing_profiles=frozenset({("CronDemoAgent", "demo")}))
+
+        distributor.distribute_event.assert_not_awaited()
+        assert "its profile CronDemoAgent/demo no longer exists" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_a_schedule_of_a_class_that_is_not_schedulable_is_not_fired(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        await _run_tick(service, schedules=[_schedule(agent_class="ChatOnlyAgent")])
+
+        distributor.distribute_event.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_fires_each_scheduled_instance(self, service: CronScheduler, distributor: MagicMock) -> None:
-        await _run_tick(service, configs=[_config(agent_id="a"), _config(agent_id="b"), _config(schedule=None)])
+        await _run_tick(service, schedules=[_schedule(agent_id="a"), _schedule(agent_id="b")])
 
         fired = {call.kwargs["target_agent"].agent_id for call in distributor.distribute_event.call_args_list}
         assert fired == {"a", "b"}
@@ -304,11 +433,10 @@ class TestInstanceSelection:
     async def test_one_malformed_schedule_does_not_starve_the_others(
         self, service: CronScheduler, distributor: MagicMock
     ) -> None:
-        """The config save path validates against a generated schema that cannot carry CronSchedule's
-        validators, so a malformed schedule can reach storage. Letting it raise would abort the tick
-        before the watermark advanced and every later tick would rediscover the same row — one bad
-        profile would permanently stop every other schedule."""
-        malformed = _config(
+        """A schedule migrated from a profile can hold a malformed cron. Letting it raise would abort the
+        tick before the watermark advanced and every later tick would rediscover the same row — one bad
+        schedule would permanently stop every other."""
+        malformed = _schedule(
             agent_id="broken",
             schedule={
                 "minute": "99",
@@ -319,43 +447,43 @@ class TestInstanceSelection:
                 "timezone": "UTC",
             },
         )
-        await _run_tick(service, configs=[malformed, _config(agent_id="healthy")])
+        await _run_tick(service, schedules=[malformed, _schedule(agent_id="healthy")])
 
         fired = {call.kwargs["target_agent"].agent_id for call in distributor.distribute_event.call_args_list}
         assert fired == {"healthy"}
 
     @pytest.mark.asyncio
     async def test_a_malformed_schedule_still_advances_the_watermark(self, service: CronScheduler) -> None:
-        await _run_tick(service, configs=[_config(agent_id="broken", schedule={"minute": "99"})])
+        await _run_tick(service, schedules=[_schedule(agent_id="broken", schedule={"minute": "99"})])
 
         service._store.set_watermark.assert_awaited_once_with(_NOW)
 
     @pytest.mark.asyncio
-    async def test_a_schedule_over_the_per_profile_ceiling_is_skipped(self, distributor: MagicMock) -> None:
-        """The save path rejects these, but only for rows written since it existed and only while the
-        setting held its value. Lowering the ceiling must not leave the profiles that were admissible
+    async def test_a_schedule_over_the_per_schedule_ceiling_is_skipped(self, distributor: MagicMock) -> None:
+        """The save path rejects these, but only while the setting held its value. Lowering the ceiling
+        must not leave the schedules that were admissible
         under the old one firing forever — the same write-validation-plus-scan-skip pairing a malformed
         schedule gets."""
         service = CronScheduler(
             redis=MagicMock(),
             external_agent_event_distributor=distributor,
-            settings=SchedulerSettings(MAX_RUNS_PER_PROFILE_PER_MONTH=100),
+            settings=SchedulerSettings(MAX_RUNS_PER_SCHEDULE_PER_MONTH=100),
         )
 
-        await _run_tick(service, configs=[_config(schedule=_HOURLY)])
+        await _run_tick(service, schedules=[_schedule(schedule=_HOURLY)])
 
         distributor.distribute_event.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_an_over_ceiling_profile_does_not_starve_the_others(self, distributor: MagicMock) -> None:
+    async def test_an_over_ceiling_schedule_does_not_starve_the_others(self, distributor: MagicMock) -> None:
         service = CronScheduler(
             redis=MagicMock(),
             external_agent_event_distributor=distributor,
-            settings=SchedulerSettings(MAX_RUNS_PER_PROFILE_PER_MONTH=750),
+            settings=SchedulerSettings(MAX_RUNS_PER_SCHEDULE_PER_MONTH=750),
         )
-        every_five = _config(agent_id="greedy", schedule=_EVERY_FIVE_MINUTES)
+        every_five = _schedule(agent_id="greedy", schedule=_EVERY_FIVE_MINUTES)
 
-        await _run_tick(service, configs=[every_five, _config(agent_id="hourly", schedule=_HOURLY)])
+        await _run_tick(service, schedules=[every_five, _schedule(agent_id="hourly", schedule=_HOURLY)])
 
         fired = {call.kwargs["target_agent"].agent_id for call in distributor.distribute_event.call_args_list}
         assert fired == {"hourly"}
@@ -363,7 +491,7 @@ class TestInstanceSelection:
     @pytest.mark.asyncio
     async def test_the_default_ceiling_skips_nothing(self, service: CronScheduler, distributor: MagicMock) -> None:
         """Every-minute is supported, so an untouched deployment must fire it."""
-        await _run_tick(service, configs=[_config(schedule={**_HOURLY, "minute": "*"})])
+        await _run_tick(service, schedules=[_schedule(schedule={**_HOURLY, "minute": "*"})])
 
         distributor.distribute_event.assert_awaited()
 
@@ -371,7 +499,7 @@ class TestInstanceSelection:
     async def test_does_nothing_when_no_class_is_schedulable(
         self, service: CronScheduler, distributor: MagicMock
     ) -> None:
-        """An offline or non-schedulable class must not fire, even if a profile still carries a schedule."""
+        """With no schedulable class, no schedule fires, whatever is stored."""
         await _run_tick(service, schedulable=False)
 
         distributor.distribute_event.assert_not_awaited()
@@ -438,7 +566,7 @@ class TestOccurrencesDroppedWhileOffline:
                 agent_classes=[_agent_class(last_discovered=offline_since)],
             )
 
-        assert "Skipped 1 occurrence(s) for CronDemoAgent/demo" in caplog.text
+        assert "Skipped 1 occurrence(s) of schedule s-demo for CronDemoAgent/demo" in caplog.text
         assert str(offline_since) in caplog.text
 
     @pytest.mark.asyncio
@@ -465,14 +593,15 @@ class TestOccurrencesDroppedWhileOffline:
         assert caplog.text == ""
 
     @pytest.mark.asyncio
-    async def test_stays_quiet_when_an_offline_profile_has_no_schedule(
+    async def test_does_not_report_occurrences_a_schedule_resumed_since_never_owed(
         self, service: CronScheduler, caplog: pytest.LogCaptureFixture
     ) -> None:
+        """The 12:00 occurrence predates the resume, so dropping it is not a loss worth a warning."""
         with caplog.at_level(logging.WARNING):
             await _run_tick(
                 service,
                 agent_classes=[_offline_agent_class()],
-                configs=[_config(schedule=None)],
+                schedules=[_schedule(effective_since=datetime(2026, 8, 11, 12, 0, 10, tzinfo=UTC))],
                 watermark=_NOW - timedelta(minutes=5),
             )
 
@@ -514,10 +643,22 @@ class TestCatchUp:
         schedule = CronSchedule.model_validate(_HOURLY)
 
         dropped = service._count_clamped_away(
-            [(schedule, _config())], watermark, service._clamp_window_start(watermark, _NOW)
+            [(schedule, _schedule())], watermark, service._clamp_window_start(watermark, _NOW)
         )
 
         assert dropped == 23
+
+    def test_does_not_count_occurrences_before_a_schedule_existed(self, service: CronScheduler) -> None:
+        """A schedule created inside the clamped-away span never owed what fell due before it."""
+        watermark = _NOW - timedelta(days=1)
+        schedule = CronSchedule.model_validate(_HOURLY)
+        created = _schedule(effective_since=_NOW - timedelta(hours=3, minutes=30))
+
+        dropped = service._count_clamped_away(
+            [(schedule, created)], watermark, service._clamp_window_start(watermark, _NOW)
+        )
+
+        assert dropped == 3
 
     def test_counting_the_drop_happens_off_the_event_loop(self, service: CronScheduler) -> None:
         """The discarded span is the whole outage and the watermark key has no TTL, so this is the
@@ -537,21 +678,21 @@ class TestCatchUp:
 
         started = time.monotonic()
         dropped = service._count_clamped_away(
-            [(every_minute, _config())], watermark, service._clamp_window_start(watermark, _NOW)
+            [(every_minute, _schedule())], watermark, service._clamp_window_start(watermark, _NOW)
         )
         elapsed = time.monotonic() - started
 
         assert dropped == _MAX_CLAMPED_OCCURRENCES_COUNTED
         assert elapsed < 5
 
-    def test_the_cap_bounds_the_total_rather_than_each_profile(self, service: CronScheduler) -> None:
-        """Per-profile caps would make the work grow with the profile count, which is the other way a
+    def test_the_cap_bounds_the_total_rather_than_each_schedule(self, service: CronScheduler) -> None:
+        """Per-schedule caps would make the work grow with the schedule count, which is the other way a
         tick outruns its budget."""
         watermark = _NOW - timedelta(days=3650)
         every_minute = CronSchedule.model_validate({**_HOURLY, "minute": "*"})
-        profiles = [(every_minute, _config(agent_id=str(index))) for index in range(20)]
+        schedules = [(every_minute, _schedule(agent_id=str(index))) for index in range(20)]
 
-        dropped = service._count_clamped_away(profiles, watermark, service._clamp_window_start(watermark, _NOW))
+        dropped = service._count_clamped_away(schedules, watermark, service._clamp_window_start(watermark, _NOW))
 
         assert dropped == _MAX_CLAMPED_OCCURRENCES_COUNTED
 
@@ -562,7 +703,7 @@ class TestCatchUp:
 
         with caplog.at_level(logging.WARNING):
             service._count_clamped_away(
-                [(every_minute, _config())], watermark, service._clamp_window_start(watermark, _NOW)
+                [(every_minute, _schedule())], watermark, service._clamp_window_start(watermark, _NOW)
             )
 
         assert "at least 10000 occurrence(s)" in caplog.text
@@ -570,8 +711,8 @@ class TestCatchUp:
 
 class TestTheTickStaysOffTheEventLoop:
     """The scheduler runs inside the API process, so a synchronous Mongo read in the tick stalls every
-    HTTP and WebSocket request for its duration — and the stall grows with the profile count. Classes,
-    profiles and threads are Beanie, awaited on the loop rather than offloaded to a thread."""
+    HTTP and WebSocket request for its duration — and the stall grows with the schedule count. Classes,
+    schedules, profiles and threads are Beanie, awaited on the loop rather than offloaded to a thread."""
 
     @pytest.mark.asyncio
     async def test_the_snapshot_and_the_thread_are_awaited_not_offloaded(self, service: CronScheduler) -> None:
@@ -583,7 +724,7 @@ class TestTheTickStaysOffTheEventLoop:
 
 
 class TestRetention:
-    """Every scheduled run of a profile shares one thread, so nothing bounds that thread's history."""
+    """Every run of a schedule shares one thread, so nothing bounds that thread's history."""
 
     @pytest.mark.asyncio
     async def test_pruning_is_disabled_by_default(self, service: CronScheduler) -> None:
@@ -606,6 +747,32 @@ class TestRetention:
 
         assert prune.call_args.args[0] == ["thread-1"]
         assert prune.call_args.args[1] == _NOW - timedelta(days=7)
+
+    @pytest.mark.asyncio
+    async def test_prunes_the_threads_of_paused_and_skipped_schedules_too(self, distributor: MagicMock) -> None:
+        """Retention is a policy on old runs; a schedule that is paused or skipped still holds old runs."""
+        service = CronScheduler(
+            redis=MagicMock(),
+            external_agent_event_distributor=distributor,
+            settings=SchedulerSettings(EVENT_RETENTION_DAYS=7),
+        )
+        with patch(f"{_MODULE}.PersistedAgentEventEntity.delete_events_older_than", return_value=0) as prune:
+            await _run_tick(service, claim_retention=True, all_thread_ids=["thread-1", "thread-of-paused"])
+
+        assert prune.call_args.args[0] == ["thread-1", "thread-of-paused"]
+
+    @pytest.mark.asyncio
+    async def test_prunes_even_while_no_agent_class_is_schedulable(self, distributor: MagicMock) -> None:
+        """With every schedulable agent gone nothing fires, but their schedules' old runs still age out."""
+        service = CronScheduler(
+            redis=MagicMock(),
+            external_agent_event_distributor=distributor,
+            settings=SchedulerSettings(EVENT_RETENTION_DAYS=7),
+        )
+        with patch(f"{_MODULE}.PersistedAgentEventEntity.delete_events_older_than", return_value=0) as prune:
+            await _run_tick(service, schedulable=False, claim_retention=True, all_thread_ids=["thread-of-paused"])
+
+        assert prune.call_args.args[0] == ["thread-of-paused"]
 
     @pytest.mark.asyncio
     async def test_another_replica_holding_the_window_skips_the_prune(self, distributor: MagicMock) -> None:
@@ -695,17 +862,17 @@ class TestRetention:
 
 
 class TestPublishFailureReporting:
-    """Under a systemic outage every scheduled profile fails at once with the same stack."""
+    """Under a systemic outage every schedule fails at once with the same stack."""
 
     @pytest.mark.asyncio
-    async def test_a_failure_does_not_stop_later_occurrences_of_the_same_profile(
+    async def test_a_failure_does_not_stop_later_occurrences_of_the_same_schedule(
         self, service: CronScheduler, distributor: MagicMock
     ) -> None:
-        """The guard sits inside the per-occurrence loop, not around it. Profile isolation comes from the
-        caller's loop and would survive hoisting the guard, so only a multi-occurrence profile pins it."""
+        """The guard sits inside the per-occurrence loop, not around it. Schedule isolation comes from the
+        caller's loop and would survive hoisting the guard, so only a multi-occurrence schedule pins it."""
         distributor.distribute_event.side_effect = [RuntimeError("NATS unavailable"), None, None]
 
-        await _run_tick(service, configs=[_config(schedule=_EVERY_FIVE_MINUTES)])
+        await _run_tick(service, schedules=[_schedule(schedule=_EVERY_FIVE_MINUTES)])
 
         assert distributor.distribute_event.await_count == 3
 
@@ -713,11 +880,11 @@ class TestPublishFailureReporting:
     async def test_every_lost_run_is_named(
         self, service: CronScheduler, distributor: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Collapsing these would hide which profiles lost work, which is the useful part."""
+        """Collapsing these would hide which schedules lost work, which is the useful part."""
         distributor.distribute_event.side_effect = RuntimeError("NATS unavailable")
 
         with caplog.at_level(logging.ERROR):
-            await _run_tick(service, configs=[_config(agent_id="a"), _config(agent_id="b")])
+            await _run_tick(service, schedules=[_schedule(agent_id="a"), _schedule(agent_id="b")])
 
         assert "CronDemoAgent/a" in caplog.text
         assert "CronDemoAgent/b" in caplog.text
@@ -730,7 +897,7 @@ class TestPublishFailureReporting:
         distributor.distribute_event.side_effect = RuntimeError("NATS unavailable")
 
         with caplog.at_level(logging.ERROR):
-            await _run_tick(service, configs=[_config(agent_id="a"), _config(agent_id="b"), _config(agent_id="c")])
+            await _run_tick(service, schedules=[_schedule(agent_id=agent_id) for agent_id in ("a", "b", "c")])
 
         assert len([record for record in caplog.records if record.exc_info]) == 1
         assert caplog.text.count("Failed to start scheduled run") == 3
@@ -742,6 +909,6 @@ class TestPublishFailureReporting:
         distributor.distribute_event.side_effect = RuntimeError("NATS unavailable")
 
         with caplog.at_level(logging.INFO):
-            await _run_tick(service, configs=[_config(agent_id="a"), _config(agent_id="b")])
+            await _run_tick(service, schedules=[_schedule(agent_id="a"), _schedule(agent_id="b")])
 
         assert "publish_failures=2" in caplog.text

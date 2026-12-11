@@ -30,16 +30,16 @@ one tenant; it does not make them a system administrator, and it does not let th
 Each role grants one or more access rules in the `aihub.[user|admin].<resource>` grammar described in
 [Permissions](../2_permissions/). `>` matches everything below that point.
 
-| Role                  | Access rules                                       | What it allows                                                            |
-| --------------------- | -------------------------------------------------- | ------------------------------------------------------------------------- |
-| `AIHubUser`           | `aihub.user.>`                                     | Use everything in the tenant: assistants, knowledge, processes, services  |
-| `AIHubAdmin`          | `aihub.admin.>`                                    | Administer everything in the tenant: configure, create, and delete        |
-| `AIHubAgentUser`      | `aihub.user.agent.>`                               | Use every assistant, and nothing else                                     |
-| `AIHubAgentAdmin`     | `aihub.admin.agent.>`                              | Administer every assistant, and nothing else                              |
-| `AIHubKnowledgeUser`  | `aihub.user.knowledge.>`                           | Use every knowledge database, and nothing else                            |
-| `AIHubKnowledgeAdmin` | `aihub.admin.knowledge`, `aihub.admin.knowledge.>` | Administer every knowledge database and create new ones, and nothing else |
-| `AIHubProcessUser`    | `aihub.user.process.>`                             | Use every process, and nothing else                                       |
-| `AIHubProcessAdmin`   | `aihub.admin.process`, `aihub.admin.process.>`     | Administer every process and create new ones, and nothing else            |
+| Role                  | Access rules                                          | What it allows                                                            |
+| --------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
+| `AIHubUser`           | `aihub.user.>`                                        | Use everything in the tenant: assistants, knowledge, processes, services  |
+| `AIHubAdmin`          | `aihub.admin.>`                                       | Administer everything in the tenant: configure, create, and delete        |
+| `AIHubAgentUser`      | `aihub.user.agent.>`                                  | Use every assistant, and nothing else                                     |
+| `AIHubAgentAdmin`     | `aihub.admin.agent.>`, `aihub.admin.service.schedule` | Administer every assistant and schedule its runs, and nothing else        |
+| `AIHubKnowledgeUser`  | `aihub.user.knowledge.>`                              | Use every knowledge database, and nothing else                            |
+| `AIHubKnowledgeAdmin` | `aihub.admin.knowledge`, `aihub.admin.knowledge.>`    | Administer every knowledge database and create new ones, and nothing else |
+| `AIHubProcessUser`    | `aihub.user.process.>`                                | Use every process, and nothing else                                       |
+| `AIHubProcessAdmin`   | `aihub.admin.process`, `aihub.admin.process.>`        | Administer every process and create new ones, and nothing else            |
 
 One more role is meant for regular users. `AIHubTenantUser` is what later members of tenants created since this release
 receive by default: a small, safe workplace to try the platform in, which an admin widens by assigning more roles.

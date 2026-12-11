@@ -1346,3 +1346,88 @@ token:
     cancel: Annuler
     proceed: Révoquer
     success: Jeton révoqué
+schedules:
+  title: Planifications
+  create: Nouvelle planification
+  empty: Aucune planification pour l’instant.
+  intro: Une planification démarre automatiquement un profil d’agent aux heures que vous définissez. Un profil peut avoir
+    plusieurs planifications, et une planification suspendue ne rattrape jamais les exécutions manquées.
+  editor:
+    repeat: Répéter
+    weekday: Jour
+    hour: Heure
+    minute: Minute
+    minute_past_the_hour: Minute après l’heure pile
+    not_valid: Planification non valide
+    presets:
+      hourly: Toutes les heures
+      daily: Tous les jours
+      weekdays: Jours ouvrables
+      weekly: Chaque semaine
+      custom: Personnalisé
+  edit:
+    title_create: Nouvelle planification
+    title_edit: Modifier la planification
+    name:
+      label: Nom
+      placeholder: p. ex. Tri matinal de la boîte de réception
+    agent:
+      label: Agent
+      placeholder: Sélectionner un agent
+      empty: Aucun agent que vous pouvez planifier n’est disponible.
+      help: Seuls les agents pouvant s’exécuter selon une planification sont listés. Vous devez être autorisé à gérer l’agent.
+      fixed: L’agent d’une planification ne peut pas être changé. Créez une nouvelle planification pour un autre agent.
+    preview:
+      title: Prochaines exécutions
+      invalid: 'Cette planification n’est pas valide : {reason}'
+      no_backfill: Les exécutions dues avant l’enregistrement ne sont pas démarrées.
+      rejected: 'Cette planification ne peut pas être enregistrée : {reason}'
+    cancel: Annuler
+    save: Enregistrer
+    saved: Planification enregistrée
+    error: La planification n’a pas pu être enregistrée. Veuillez réessayer.
+  list:
+    name: Nom
+    agent: Agent
+    when: Quand
+    next_run: Prochaine exécution
+    last_run: Dernière exécution
+    never_run: Pas encore exécutée
+    status: Statut
+    active: Active
+    pause: Suspendre
+    resume: Reprendre
+    edit: Modifier
+    delete: Supprimer
+    paused: Planification suspendue
+    resumed: Planification reprise
+    toggle_failed: La planification n’a pas pu être modifiée
+  outcome:
+    started: Démarrée
+    failed_to_start: Échec du démarrage
+  status:
+    ok: Active
+    paused: Suspendue
+    agent_offline: Agent hors ligne
+    agent_not_schedulable: Ne peut pas s’exécuter
+    invalid_schedule: Planification non valide
+    profile_missing: Agent supprimé
+    over_limit: Au-delà de la limite
+  status_help:
+    ok: S’exécute à la prochaine heure affichée.
+    paused: Ne s’exécute plus jusqu’à la reprise. Les exécutions manquées pendant la pause ne sont pas démarrées.
+    agent_offline: L’agent ne tourne pas, les exécutions dues sont donc ignorées jusqu’à son retour.
+    agent_not_schedulable: L’agent ne prend plus en charge les planifications, rien ne s’exécute.
+    invalid_schedule: La planification enregistrée n’est pas valide et ne s’exécute jamais. Modifiez-la pour la corriger.
+    profile_missing: Le profil d’agent n’existe plus, rien ne s’exécute. Supprimez cette planification.
+    over_limit: S’exécute plus souvent que ce déploiement ne l’autorise pour une planification, rien ne s’exécute. Modifiez-la pour qu’elle s’exécute moins souvent.
+  delete:
+    confirm: Supprimer cette planification ?
+    explanation: « {name} » ne démarre plus d’exécutions. Les exécutions passées restent dans l’historique.
+    cancel: Annuler
+    proceed: Supprimer
+    success: Planification supprimée
+    failed: Impossible de supprimer la planification
+  agent_link:
+    some: Cet agent s’exécute selon {count} planification | Cet agent s’exécute selon {count} planifications
+    manage: Gérer les planifications

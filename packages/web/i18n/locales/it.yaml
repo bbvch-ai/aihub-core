@@ -1346,3 +1346,88 @@ token:
     cancel: Annulla
     proceed: Revoca
     success: Token revocato
+schedules:
+  title: Pianificazioni
+  create: Nuova pianificazione
+  empty: Ancora nessuna pianificazione.
+  intro: Una pianificazione avvia automaticamente un profilo di agente agli orari impostati. Un profilo può avere più pianificazioni,
+    e una pianificazione sospesa non recupera mai le esecuzioni perse.
+  editor:
+    repeat: Ripeti
+    weekday: Giorno
+    hour: Ora
+    minute: Minuto
+    minute_past_the_hour: Minuto dopo l’ora esatta
+    not_valid: Pianificazione non valida
+    presets:
+      hourly: Ogni ora
+      daily: Ogni giorno
+      weekdays: Giorni feriali
+      weekly: Ogni settimana
+      custom: Personalizzata
+  edit:
+    title_create: Nuova pianificazione
+    title_edit: Modifica pianificazione
+    name:
+      label: Nome
+      placeholder: p. es. Smistamento mattutino della posta
+    agent:
+      label: Agente
+      placeholder: Seleziona un agente
+      empty: Nessun agente pianificabile disponibile.
+      help: Sono elencati solo gli agenti che possono essere eseguiti secondo una pianificazione. Devi poter gestire l’agente.
+      fixed: L’agente di una pianificazione non può essere cambiato. Crea una nuova pianificazione per un altro agente.
+    preview:
+      title: Prossime esecuzioni
+      invalid: 'Questa pianificazione non è valida: {reason}'
+      no_backfill: Le esecuzioni dovute prima del salvataggio non vengono avviate.
+      rejected: 'Questa pianificazione non può essere salvata: {reason}'
+    cancel: Annulla
+    save: Salva
+    saved: Pianificazione salvata
+    error: Impossibile salvare la pianificazione. Riprova.
+  list:
+    name: Nome
+    agent: Agente
+    when: Quando
+    next_run: Prossima esecuzione
+    last_run: Ultima esecuzione
+    never_run: Non ancora eseguita
+    status: Stato
+    active: Attiva
+    pause: Sospendi
+    resume: Riprendi
+    edit: Modifica
+    delete: Elimina
+    paused: Pianificazione sospesa
+    resumed: Pianificazione ripresa
+    toggle_failed: Impossibile modificare la pianificazione
+  outcome:
+    started: Avviata
+    failed_to_start: Avvio non riuscito
+  status:
+    ok: Attiva
+    paused: Sospesa
+    agent_offline: Agente offline
+    agent_not_schedulable: Non eseguibile
+    invalid_schedule: Pianificazione non valida
+    profile_missing: Agente eliminato
+    over_limit: Oltre il limite
+  status_help:
+    ok: Viene eseguita al prossimo orario indicato.
+    paused: Non viene eseguita finché non viene ripresa. Le esecuzioni perse durante la pausa non vengono avviate.
+    agent_offline: L’agente non è in esecuzione, quindi le esecuzioni dovute vengono saltate finché non torna disponibile.
+    agent_not_schedulable: L’agente non supporta più le pianificazioni, quindi non viene eseguito nulla.
+    invalid_schedule: La pianificazione salvata non è valida e non viene mai eseguita. Modificala per correggerla.
+    profile_missing: Il profilo dell’agente non esiste più, quindi non viene eseguito nulla. Elimina questa pianificazione.
+    over_limit: Viene eseguita più spesso di quanto questo deployment consente per una pianificazione, quindi non viene eseguito nulla. Modificala perché venga eseguita meno spesso.
+  delete:
+    confirm: Eliminare questa pianificazione?
+    explanation: «{name}» non avvia più esecuzioni. Le esecuzioni precedenti restano nella cronologia.
+    cancel: Annulla
+    proceed: Elimina
+    success: Pianificazione eliminata
+    failed: Impossibile eliminare la pianificazione
+  agent_link:
+    some: Questo agente viene eseguito secondo {count} pianificazione | Questo agente viene eseguito secondo {count} pianificazioni
+    manage: Gestisci pianificazioni

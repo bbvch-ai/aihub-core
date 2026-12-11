@@ -6,6 +6,7 @@ including tenants, roles, permissions, and other essential entities needed for t
 """
 
 import logging
+import os
 from datetime import UTC, datetime, timedelta
 
 from keycloak import KeycloakGetError
@@ -25,6 +26,7 @@ from swiss_ai_hub.core.persistence.rag.datalake.entities import BucketEntity, In
 
 from swiss_ai_hub.api.i18n.api_locale_handler import ApiLocaleHandler
 from swiss_ai_hub.api.routes.access.default_tenant_access_rules_service import DefaultTenantAccessRulesService
+from swiss_ai_hub.api.runners.lifetime.agent_admin_schedule_rule_migration import AgentAdminScheduleRuleMigration
 from swiss_ai_hub.api.runners.lifetime.default_role_definition import DefaultRoleDefinition
 from swiss_ai_hub.api.runners.lifetime.empty_namespace_scope_migration import EmptyNamespaceScopeMigration
 from swiss_ai_hub.api.runners.lifetime.knowledge_root_rule_migration import KnowledgeRootRuleMigration
@@ -38,6 +40,8 @@ from swiss_ai_hub.api.runners.lifetime.pre_pair_knowledge_collection_migration i
     PrePairKnowledgeCollectionMigration,
 )
 from swiss_ai_hub.api.runners.lifetime.process_root_rule_migration import ProcessRootRuleMigration
+from swiss_ai_hub.api.runners.lifetime.profile_cron_schedule_migration import ProfileCronScheduleMigration
+from swiss_ai_hub.api.runners.lifetime.retired_cron_element_migration import RetiredCronElementMigration
 from swiss_ai_hub.api.runners.lifetime.stale_role_name_migration import StaleRoleNameMigration
 
 logger = logging.getLogger(__name__)
@@ -111,8 +115,8 @@ _DEFAULT_ROLE_DEFINITIONS: list[DefaultRoleDefinition] = [
     ),
     DefaultRoleDefinition(
         name="AIHubAgentAdmin",
-        description="Grants admin access to all agents but to nothing else",
-        access_rules=["aihub.admin.agent.>"],
+        description="Grants admin access to all agents and their schedules, but to nothing else",
+        access_rules=["aihub.admin.agent.>", "aihub.admin.service.schedule"],
     ),
     DefaultRoleDefinition(
         name="AIHubKnowledgeUser",
@@ -475,6 +479,52 @@ def add_knowledge_root_rule() -> None:
     migrated = KnowledgeRootRuleMigration.run()
     if migrated:
         logger.info(f"Added the knowledge root rule next to the knowledge wildcard in: {', '.join(migrated)}")
+
+
+# Transitional: the Schedules page (#2655) is guarded on `aihub.admin.service.schedule`, which `AIHubAgentAdmin` roles
+# seeded before it lack. Delete it and `AgentAdminScheduleRuleMigration` one release after it ships.
+def add_agent_admin_schedule_rule() -> None:
+    """Adds the schedule rule to every agent admin role still exactly as seeded before #2655."""
+    migrated = AgentAdminScheduleRuleMigration.run()
+    if migrated:
+        logger.info(f"Added the schedule rule to the agent admin role in: {', '.join(migrated)}")
+
+
+# Transitional: the `cronInput` form element is gone (#2655), and a class form stored before still lists it, which makes
+# every read of that form raise. Runs right after the Mongo connection, before the first read of stored forms. Delete it
+# and `RetiredCronElementMigration` once deployments have upgraded past it.
+async def remove_retired_cron_form_elements() -> None:
+    """Strips the retired `cronInput` element from every stored agent class form."""
+    changed = await RetiredCronElementMigration.run()
+    if changed:
+        logger.info(f"Removed the retired cron form element from {changed} agent class form(s)")
+
+
+_RENAMED_SCHEDULER_SETTINGS = {
+    "SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH": "SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH",
+}
+
+
+# Transitional: the per-profile run ceiling became a per-schedule one (#2655) and kept no alias. Settings ignore unknown
+# variables, so a deployment still setting the old name would lose its ceiling without a word. Delete it once
+# deployments have upgraded past it.
+def warn_about_renamed_scheduler_settings() -> None:
+    """Logs a warning for every renamed scheduler variable still set under its old name."""
+    for old_name, new_name in _RENAMED_SCHEDULER_SETTINGS.items():
+        if old_name in os.environ:
+            logger.warning(
+                f"{old_name} is set but no longer read: it was renamed to {new_name}, which is what now limits each "
+                f"schedule. Rename it in this deployment's configuration, or the ceiling it set does not apply."
+            )
+
+
+# Transitional: a profile's schedule moved from its `cron` field into a schedule record of its own (#2655). Runs before
+# the scheduler starts. Delete it and `ProfileCronScheduleMigration` once deployments have upgraded past it.
+async def move_profile_crons_to_schedules() -> None:
+    """Creates a system schedule in the startup tenant for every profile still carrying a `cron`, then drops the key."""
+    migrated = await ProfileCronScheduleMigration(StartupTenantSettings().ID).run()
+    if migrated:
+        logger.info(f"Moved the profile schedule into a system schedule for: {', '.join(migrated)}")
 
 
 # Transitional: deleting a role now removes its name from every user, but names left by deletions before that would

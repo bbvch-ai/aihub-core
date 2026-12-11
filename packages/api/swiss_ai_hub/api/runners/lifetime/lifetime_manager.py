@@ -42,6 +42,7 @@ from swiss_ai_hub.api.rpc.agent_config_responder import AgentConfigResponder
 from swiss_ai_hub.api.rpc.callable_agents_responder import CallableAgentsResponder
 from swiss_ai_hub.api.rpc.process_config_responder import ProcessConfigResponder
 from swiss_ai_hub.api.runners.lifetime.initialize_db import (
+    add_agent_admin_schedule_rule,
     add_knowledge_root_rule,
     add_process_root_rule,
     adopt_legacy_organization_memories,
@@ -52,10 +53,13 @@ from swiss_ai_hub.api.runners.lifetime.initialize_db import (
     initialize_knowledge_buckets,
     initialize_startup_tenant,
     lower_llm_request_timeouts,
+    move_profile_crons_to_schedules,
+    remove_retired_cron_form_elements,
     remove_stale_role_names,
     retarget_legacy_organization_memory_profiles,
     strip_retired_agent_config_keys,
     unset_oversized_input_limits,
+    warn_about_renamed_scheduler_settings,
     widen_empty_retriever_namespace_scopes,
 )
 from swiss_ai_hub.api.services.agent_endpoints_discovery_service import AgentEndpointsDiscoveryService
@@ -136,6 +140,8 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
     # holding a profile masks its secrets, which needs the key, so without this a missing key surfaces only at
     # runtime, where discovery drops each profile it cannot build and the OpenWebUI sync deletes its model. Runs
     # before the config responder and discovery start, and needs nothing but Mongo.
+    # Transitional (#2655): before the first read of stored class forms, which a retired element would make raise.
+    await remove_retired_cron_form_elements()
     await ConfigSecrets.ensure_key_for_stored_secrets()
 
     # Connect to Redis
@@ -305,6 +311,7 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         await initialize_startup_tenant()
         add_process_root_rule()
         add_knowledge_root_rule()
+        add_agent_admin_schedule_rule()
         await finalize_role_setup(redis)
         await initialize_knowledge_buckets()
         await carry_over_bucket_model_columns()
@@ -316,6 +323,9 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
         await encrypt_plaintext_agent_secrets()
         await retarget_legacy_organization_memory_profiles()
         await _provision_non_fatal("Legacy organization memory", adopt_legacy_organization_memories)
+        # Before the scheduler starts, so its first tick already reads the schedules moved out of the profiles.
+        await move_profile_crons_to_schedules()
+        warn_about_renamed_scheduler_settings()
 
         # Singleton background work, kept correct across N API replicas by a Redis leader lease.
         # Lifts into aihub-daemon (#1203) by moving these lines — all scheduler state is in Redis.

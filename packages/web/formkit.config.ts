@@ -1,7 +1,6 @@
 import AgentSelector from '@core/components/FormKit/AgentSelector.vue'
 import BoundedInputNumber from '@core/components/FormKit/BoundedInputNumber.vue'
 import ChipsInput from '@core/components/FormKit/ChipsInput.vue'
-import CronInput from '@core/components/FormKit/CronInput.vue'
 import IconSelector from '@core/components/FormKit/IconSelector.vue'
 import KnowledgeCollectionSelector from '@core/components/FormKit/KnowledgeCollectionSelector.vue'
 import KnowledgeDatabaseSelector from '@core/components/FormKit/KnowledgeDatabaseSelector.vue'
@@ -127,9 +126,6 @@ const config: DefaultConfigOptions = {
     }),
     chipsInput: createInput(ChipsInput, {
       props: ['placeholder'],
-    }),
-    cronInput: createInput(CronInput, {
-      props: ['timezonePlaceholder', 'filter'],
     }),
     knowledgeCollectionSelector: createInput(KnowledgeCollectionSelector, {
       props: ['agentRef', 'placeholder', 'filter'],

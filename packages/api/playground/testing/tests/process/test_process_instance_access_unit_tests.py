@@ -181,7 +181,7 @@ class TestCreateGrantsTheInstance:
         stack.enter_context(patch(f"{_MODULE}.ProcessClassEntity.online_threshold", return_value=datetime(2026, 1, 1)))
         stack.enter_context(patch(f"{_MODULE}.ModelCreationService"))
         config_helper = stack.enter_context(patch(f"{_MODULE}.InstanceConfigHelper"))
-        config_helper.validate_config_for_create = AsyncMock()
+        config_helper.validate_config_for_create = Mock()
         stack.enter_context(
             patch(f"{_MODULE}.ModelLimitValidator.reject_values_beyond_model_limits", AsyncMock(return_value=None))
         )
