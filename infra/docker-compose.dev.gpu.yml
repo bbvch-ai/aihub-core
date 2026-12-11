@@ -1686,23 +1686,26 @@ services:
   # License: Apache-2.0 — own image (see LICENSES.md)
   mineru-api:
     container_name: mineru-api
-    image: ghcr.io/bbvch-ai/aihub-core/mineru-api:v2.7.5
+    image: ghcr.io/bbvch-ai/aihub-core/mineru-api:v3.4.5
     restart: always
     # Caps the VLM calls one parse keeps open (MinerU's default is 100). Every parse runs its own cap, so up to
     # MINERU_API_MAX_CONCURRENT_REQUESTS x 8 calls reach LiteLLM at once; at 5 x 100 its single process stalls for
     # 10 s and more. A CLI flag only: MinerU reads no environment variable for it.
     command: [--host, 0.0.0.0, --port, '8000', --max-concurrency, '8']
-    ports: [8002:8000]
+    # Loopback only: with --allow-public-http-client, whoever reaches mineru-api can have it send
+    # MINERU_VL_API_KEY (the LiteLLM master key) to a server_url of their choice. Every container that calls it
+    # already holds that key.
+    ports: [127.0.0.1:8002:8000]
     environment:
       # VLM routing through LiteLLM: mineru_vl_utils' HTTP client reads only these MINERU_VL_* variables
       MINERU_VL_SERVER: http://litellm:4000/v1
       MINERU_VL_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VL_MODEL_NAME: ${MINERU_VLM_NAME}
-      # Processing configuration. This cap is the only server-wide memory bound:
-      # baseline + cap x (MINERU_PAGE_BATCH_SIZE x ~30 MB) must fit the memory limit below.
+      MINERU_VL_MODEL_NAME: text-generation/MinerU2.5-Pro-2605-1.2B
+      # Processing configuration. This cap is the only server-wide memory bound: baseline + cap x
+      # (MINERU_PAGE_BATCH_SIZE x ~33 MB on MinerU 3.4) must fit the memory limit below.
       MINERU_API_MAX_CONCURRENT_REQUESTS: ${MINERU_API_MAX_CONCURRENT_REQUESTS}
     healthcheck:
-      test: [CMD, curl, -f, http://localhost:8000/openapi.json]
+      test: [CMD, curl, -f, http://localhost:8000/health]
       timeout: 10s
       interval: 30s
       retries: 3
@@ -1718,14 +1721,14 @@ services:
     deploy:
       resources:
         limits:
-          memory: 4G
+          memory: 5G
     networks:
       - backend
   # License: Apache-2.0 — own image (see LICENSES.md)
   mineru-vlm:
     container_name: mineru-vlm
     platform: linux/amd64
-    image: ghcr.io/bbvch-ai/aihub-core/mineru-vlm:v2.7.5
+    image: ghcr.io/bbvch-ai/aihub-core/mineru-vlm:v3.4.5
     restart: always
     ports:
       - 30000:30000
@@ -1734,7 +1737,7 @@ services:
       mineru-vllm-server
       --host 0.0.0.0
       --port 30000
-      --served-model-name MinerU2.5-2509-1.2B
+      --served-model-name MinerU2.5-Pro-2605-1.2B
       --gpu-memory-utilization 0.05
     environment:
       MINERU_MODEL_SOURCE: local

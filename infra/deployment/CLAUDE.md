@@ -374,6 +374,30 @@ Alpine patched, so Trivy and Grype reported that image clean despite 11 publishe
 > **Deployment checklist:** publish `browser-proxy:7.6-1` to ghcr **before any non-dev stage pulls it**. Without it the
 > pull fails and with it the whole `docker compose up`.
 
+### Publishing the MinerU images
+
+Both MinerU images are project-managed and built from `docker/mineru/`: `mineru-api` (`Dockerfile.api`, MinerU without
+local models, CPU only, every stage) and `mineru-vlm` (`Dockerfile.vlm`, vLLM serving `MinerU2.5-Pro-2605-1.2B`, GPU
+variants only). Publish both with `make -C infra/deployment build-and-push-mineru-images` (requires
+`docker login ghcr.io`); it pushes the tags pinned in `image_tags.mineru_api` and `image_tags.mineru_vlm`, which follow
+the MinerU version (`v3.4.5`). Two settings in `Dockerfile.api` are not optional: `--allow-public-http-client` in the
+`ENTRYPOINT` (bound to `0.0.0.0`, MinerU 3.x refuses every `vlm-http-client` parse without it, and compose `command:`
+and Helm `args:` replace `CMD`), and `MINERU_API_TASK_RETENTION_SECONDS=600` (MinerU keeps every task's output on the
+container's disk for 24 hours by default; the parse cache already holds it). `Dockerfile.vlm` downloads the model as the
+non-root runtime user, because MinerU finds a baked-in model only through `~/mineru.json`; downloaded as root, the
+container stops at start with `'NoneType' object has no attribute 'get'` (the `v2.7.5` image predates the user and ran
+as root).
+
+The OCR model differs by hardware: GPU stacks serve the Pro model in `mineru-vlm`, CPU stacks call Swiss LLM Cloud,
+which hosts only `MinerU2.5-2509-1.2B`. Three names must agree for each variant: `ocr_model` in `docker-compose.yml.j2`,
+`ocr_model_id` in `configs/litellm-config.yml.j2`, and `--served-model-name` in `mineru-vlm`'s command. `mineru-api`
+checks its `MINERU_VL_MODEL_NAME` against LiteLLM's `/v1/models` before it parses, so a mismatch fails every document.
+Services run outside Docker find no `MINERU_VLM_NAME` in `.env` and fall back to the CPU model's name. Against a GPU dev
+stack, set it to `text-generation/MinerU2.5-Pro-2605-1.2B` yourself, or their parse-cache keys name the wrong model.
+
+> **Deployment checklist:** publish both images to ghcr **before any non-dev stage pulls the new tags**. aihub-k8s pins
+> `mineruApi` separately (CPU only, no `mineru-vlm`); bump it there after publishing.
+
 ### Images rebuilt for a current CA bundle
 
 Upstream images freeze their CA bundles at build time. After the eMudhra intermediate CA compromise (2026-10), releases

@@ -15,6 +15,9 @@
 {% set hardware = 'gpu' if gpu_enabled else 'cpu' -%}
 {%- set has_local_models = gpu_enabled -%}
 {%- set has_mineru_vlm = gpu_enabled -%}
+{#- Must match ocr_model in ../docker-compose.yml.j2 and the served name in mineru-vlm's command. Swiss LLM Cloud hosts
+    only the 2509 model. #}
+{%- set ocr_model_id = 'MinerU2.5-Pro-2605-1.2B' if has_mineru_vlm else 'MinerU2.5-2509-1.2B' -%}
 {%- set default_model = 'text-generation/Qwen3-VL-30B-A3B-Instruct-FP8' if has_local_models else 'text-generation/gemma-4-31B-it' %}
 
 model_list:
@@ -314,20 +317,19 @@ model_list:
   # OCR Model
   # ===================================================================
 
-  - model_name: text-generation/MinerU2.5-2509-1.2B
+  - model_name: text-generation/{{ ocr_model_id }}
     litellm_params:
+      model: openai/{{ ocr_model_id }}
 {%- if has_mineru_vlm %}
-      model: openai/MinerU2.5-2509-1.2B
       api_base: http://mineru-vlm:30000/v1
       api_key: os.environ/LOCAL_LLM_TOKEN
 {%- else %}
-      model: openai/MinerU2.5-2509-1.2B
       api_base: os.environ/SWISS_LLM_CLOUD_OCR_API_BASE_URL
       api_key: os.environ/SWISS_LLM_CLOUD_OCR_API_KEY
 {%- endif %}
       drop_params: true
     model_info:
-      aihub_display_name: MinerU 2.5 (OCR)
+      aihub_display_name: {{ 'MinerU 2.5 Pro (OCR)' if has_mineru_vlm else 'MinerU 2.5 (OCR)' }}
       aihub_hosting_location: {{ 'local' if has_mineru_vlm else 'swiss_cloud' }}
       # An OCR model served over /chat/completions: mode stays chat because LiteLLM calls and health-probes it by
       # mode, and this flag keeps it out of model pickers and the default /models/mode/chat listing.
@@ -339,7 +341,7 @@ model_list:
       supports_response_schema: false
       supports_vision: true
       supports_reasoning: false
-      # Sampling defaults from the model's generation_config.json: near-greedy, as OCR should be.
+      # Sampling defaults from the generation_config.json of both models: near-greedy, as OCR should be.
       default_temperature: 0.01
       default_top_p: 0.001
       # No max_images on purpose: probed 2026-10-16 and 2026-10-21 against the OCR endpoint dev uses (stoney), 128

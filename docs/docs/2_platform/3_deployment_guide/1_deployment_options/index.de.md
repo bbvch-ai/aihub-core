@@ -35,8 +35,9 @@ Kostenverfolgung und Versionskontrolle.
 
 Die Instanz verbindet sich über ihren LiteLLM-Proxy mit LLM-Services. Nicht-GPU-Deployments werden über die Swiss LLM
 Cloud (einen in der Schweiz gehosteten Anbieter) geleitet. GPU-Deployments führen alle Inferenzen lokal über vLLM auf
-einer NVIDIA RTX 6000 Pro (96 GB VRAM) aus. Der Proxy verwaltet Modellauswahl, Budgets, Ratenbegrenzungen und Versionen.
-Alle Prompts, Antworten und Benutzerdaten verbleiben innerhalb der Instanz.
+einer NVIDIA RTX 6000 Pro (96 GB VRAM) aus. Der GPU-Server braucht einen NVIDIA-Treiber, der CUDA 12.9 unterstützt (R575
+oder neuer), weil die vLLM- und MinerU-Container auf CUDA 12.9 aufbauen. Der Proxy verwaltet Modellauswahl, Budgets,
+Ratenbegrenzungen und Versionen. Alle Prompts, Antworten und Benutzerdaten verbleiben innerhalb der Instanz.
 
 ______________________________________________________________________
 

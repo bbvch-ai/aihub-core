@@ -98,3 +98,35 @@ effects:
 - **Speed Improvement**: MinerU VLM achieves 4-10x speedup over Docling while maintaining superior quality
 - **Flexibility vs Complexity**: Supporting both GPU/CPU environments requires additional infrastructure but enables
   broader deployment scenarios
+
+## Amendment 2026-12-04: MinerU 3.4 and the Pro model on GPU (issue #1990)
+
+GPU deployments parse with `MinerU2.5-Pro-2605-1.2B`, which needs MinerU 3.2 or newer; both images move to MinerU 3.4.5,
+the last 3.x release. Swiss LLM Cloud serves only `MinerU2.5-2509-1.2B`, so CPU deployments keep that model and run the
+same `mineru-api` image. The compose template picks the model per hardware variant (`ocr_model`), as it does for chat
+and speech-to-text, so one `.env` cannot pair the GPU stack with the CPU model.
+
+**Licensing changes, the isolation stays.** MinerU 3.1 replaced AGPL-3.0 with the MinerU Open Source License: Apache-2.0
+plus two conditions. A separate commercial license is needed above 100 million monthly active users or USD 20 million
+monthly revenue, and whoever offers an online service built on MinerU must name MinerU in the product or its public
+documentation; breaking either ends the license. The Pro-2605 weights are Apache-2.0. The AGPL argument above no longer
+applies, but MinerU stays behind its HTTP API: its dependencies stay out of the platform's packages, and it upgrades
+without touching them.
+
+**`--allow-public-http-client`.** MinerU 3.x refuses `vlm-http-client` and a caller-supplied `server_url` when bound to
+`0.0.0.0`, because any caller can then make it send requests, with `MINERU_VL_API_KEY` attached, to an address of the
+caller's choice. Every parse uses that backend, so the image sets the flag in its `ENTRYPOINT`, where compose `command:`
+and Helm `args:` cannot drop it. This is no wider than MinerU 2.7.5, which had no such check: only services on the
+`backend` network reach `mineru-api`, and each one that calls it already holds the LiteLLM master key. The dev, local
+and build stages publish its port on `127.0.0.1` only, so nobody else on a developer's network can reach it. A LiteLLM
+key scoped to the OCR model, in place of the master key, would narrow this further and is a follow-up.
+
+**What the callers change.** MinerU 3.x waits in one queue for every caller instead of answering 503, and it keeps
+parsing a request whose caller gave up. The loader therefore does not resend a request that timed out (it raises
+`MineruNoAnswerError`), retries 409, MinerU's answer for a failed parse task, and no longer sends `model_name`, which
+MinerU now takes from `MINERU_VL_MODEL_NAME`. It turns off `image_analysis`, which MinerU 3.x enables by default and
+only the Pro models were trained for. The image keeps finished task output for 10 minutes instead of 24 hours, because
+the parse cache already holds every result. Sizing the timeout and the caller limits against the queue is #2440.
+
+**GPU driver.** `mineru-vlm` builds on `vllm/vllm-openai:v0.21.0-cu129`, the CUDA 12.9 base the `vllm` services already
+use, so the host needs an NVIDIA driver of R575 or newer. vLLM's default 0.21 image needs CUDA 13.0 (R580).
