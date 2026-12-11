@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.api.routes.parsing.parsing_controller import ParsingController
     from swiss_ai_hub.api.routes.process.process_controller import ProcessController
     from swiss_ai_hub.api.routes.role.role_controller import RoleController
+    from swiss_ai_hub.api.routes.schedule.schedule_controller import ScheduleController
     from swiss_ai_hub.api.routes.suite.suite_controller import SuiteController
     from swiss_ai_hub.api.routes.thread.thread_controller import ThreadController
     from swiss_ai_hub.api.routes.token.token_controller import TokenController
@@ -53,6 +54,7 @@ __all__ = [
     "ParsingController",
     "ProcessController",
     "RoleController",
+    "ScheduleController",
     "SuiteController",
     "ThreadController",
     "TokenController",
@@ -84,6 +86,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "ParsingController": "swiss_ai_hub.api.routes.parsing.parsing_controller",
     "ProcessController": "swiss_ai_hub.api.routes.process.process_controller",
     "RoleController": "swiss_ai_hub.api.routes.role.role_controller",
+    "ScheduleController": "swiss_ai_hub.api.routes.schedule.schedule_controller",
     "SuiteController": "swiss_ai_hub.api.routes.suite.suite_controller",
     "ThreadController": "swiss_ai_hub.api.routes.thread.thread_controller",
     "TokenController": "swiss_ai_hub.api.routes.token.token_controller",

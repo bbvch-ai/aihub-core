@@ -1,9 +1,6 @@
 import logging
 
-from pydantic import ValidationError
-
-from swiss_ai_hub.core.agents.agent_config import CRON_CONFIG_KEY
-from swiss_ai_hub.core.persistence.agents.agent_config_entity_document import AgentConfigEntityDocument
+from swiss_ai_hub.core.persistence.scheduling.schedule_entity import ScheduleEntity
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.cron_schedule_calculator import CronScheduleCalculator
 from swiss_ai_hub.core.scheduling.scheduler_settings import SchedulerSettings
@@ -20,11 +17,12 @@ class ScheduleAdmission:
     problem and be acted on. Measuring the same number at run time instead can only stop runs after the
     fact, silently, in a subsystem nobody is watching.
 
-    Two ceilings, because they answer different questions. The per-profile one bounds a single schedule
+    Two ceilings, because they answer different questions. The per-schedule one bounds a single schedule
     and defaults to the tightest expression cron can produce, so out of the box it rejects nothing that
-    can be written. The aggregate one bounds every schedule together — 400 hourly profiles are 288,000
-    runs a month and each of those configs is unremarkable on its own — and defaults to off, because the
-    right total depends on how many agents a deployment runs and what they cost.
+    can be written. The aggregate one bounds every active schedule together — 400 hourly schedules are
+    288,000 runs a month and each of them is unremarkable on its own — and defaults to off, because the
+    right total depends on how many agents a deployment runs and what they cost. A profile carrying many
+    schedules is bounded by the aggregate one.
 
     Deliberately not a spend limit. This bounds how often an agent starts, not what it does once started
     (#1766) or what it costs over time (#1767, #1452, #441). A run-count ceiling cannot see the run that
@@ -34,14 +32,14 @@ class ScheduleAdmission:
     @staticmethod
     async def rejection_reason(
         schedule: CronSchedule,
-        agent_class: str,
-        agent_id: str,
+        schedule_id: str | None = None,
         settings: SchedulerSettings | None = None,
     ) -> str | None:
-        """Why this schedule may not be saved, or None if it may.
+        """Why this schedule may not be saved or resumed, or None if it may.
 
-        Returns prose rather than raising, so the HTTP layer owns its own status code and the same check
-        stays usable from anywhere else that writes a profile.
+        `schedule_id` names the stored schedule being edited or resumed, so it is not counted against
+        itself; None for a schedule that does not exist yet. Returns prose rather than raising, so the
+        HTTP layer owns its own status code.
         """
         settings = settings or SchedulerSettings()
 
@@ -54,14 +52,14 @@ class ScheduleAdmission:
 
         runs = CronScheduleCalculator.runs_per_month(schedule, budget)
 
-        per_profile = settings.enforced_profile_ceiling
-        if per_profile is not None and runs > per_profile:
+        per_schedule = settings.enforced_schedule_ceiling
+        if per_schedule is not None and runs > per_schedule:
             return (
-                f"this schedule runs more than {per_profile} times per 30 days, which is more than this "
-                f"deployment allows for a single agent"
+                f"this schedule runs more than {per_schedule} times per 30 days, which is more than this "
+                f"deployment allows for a single schedule"
             )
 
-        return await ScheduleAdmission._aggregate_rejection_reason(runs, agent_class, agent_id, settings)
+        return await ScheduleAdmission._aggregate_rejection_reason(runs, schedule_id, settings)
 
     @staticmethod
     def _counting_budget(settings: SchedulerSettings) -> int | None:
@@ -71,21 +69,20 @@ class ScheduleAdmission:
         within the default 43,200 means stepping croniter 43,200 times, about half a second, spent inside
         the request an admin is waiting on to reach an answer that was never in doubt.
         """
-        ceilings = [c for c in (settings.enforced_profile_ceiling, settings.enforced_total_ceiling) if c is not None]
+        ceilings = [c for c in (settings.enforced_schedule_ceiling, settings.enforced_total_ceiling) if c is not None]
         return max(ceilings) + 1 if ceilings else None
 
     @staticmethod
     async def _aggregate_rejection_reason(
         runs: int,
-        agent_class: str,
-        agent_id: str,
+        schedule_id: str | None,
         settings: SchedulerSettings,
     ) -> str | None:
         ceiling = settings.enforced_total_ceiling
         if ceiling is None:
             return None
 
-        already_scheduled = await ScheduleAdmission._runs_scheduled_elsewhere(agent_class, agent_id, ceiling)
+        already_scheduled = await ScheduleAdmission._runs_scheduled_elsewhere(schedule_id, ceiling)
         total = already_scheduled + runs
         if total <= ceiling:
             return None
@@ -101,39 +98,34 @@ class ScheduleAdmission:
         )
 
     @staticmethod
-    async def _runs_scheduled_elsewhere(agent_class: str, agent_id: str, budget: int) -> int:
-        """Runs every *other* stored schedule produces in 30 days, counted no further than `budget`.
+    async def _runs_scheduled_elsewhere(schedule_id: str | None, budget: int) -> int:
+        """Runs every *other* active schedule produces in 30 days, counted no further than `budget`.
 
-        The profile being saved is excluded by identity so an edit is measured against its siblings
-        rather than against its own previous value, which would make raising a schedule impossible once
-        the total sat near the ceiling.
+        The schedule being saved is excluded by id so an edit is measured against its siblings rather
+        than against its own previous value, which would make raising a schedule impossible once the
+        total sat near the ceiling. Paused schedules do not run, so they do not count; resuming one is
+        checked again.
 
         Bounded, like every other enumeration this subsystem does over a span it does not control: once
         the running total has passed the ceiling the verdict cannot change, so counting on would only
         make a rejection slower to reach.
         """
         counted = 0
-        for config in await AgentConfigEntityDocument.find_with_config_key(CRON_CONFIG_KEY):
-            if config.agent_class == agent_class and config.agent_id == agent_id:
+        for stored in await ScheduleEntity.find_active():
+            if schedule_id is not None and str(stored.id) == schedule_id:
                 continue
 
-            raw = (config.config_data or {}).get(CRON_CONFIG_KEY)
-            if CronSchedule.is_unscheduled(raw):
-                continue
-            try:
-                stored = CronSchedule.model_validate(raw)
-            except ValidationError:
-                # A row that predates this validation, or one written before its class declared a cron.
-                # It cannot be parsed, so it cannot be counted — and refusing every save until someone
-                # finds it would be a far worse failure than undercounting the total.
+            parsed = stored.parsed_cron()
+            if parsed is None:
+                # Only a row migrated from a profile can hold an invalid schedule, and it never fires, so it
+                # costs nothing. Refusing every save until someone finds it would be far worse.
                 logger.warning(
-                    "Not counting %s/%s toward the scheduled-run total: its stored schedule is not valid",
-                    config.agent_class,
-                    config.agent_id,
+                    "Not counting schedule %s toward the scheduled-run total: its stored schedule is not valid",
+                    stored.id,
                 )
                 continue
 
-            counted += CronScheduleCalculator.runs_per_month(stored, budget - counted + 1)
+            counted += CronScheduleCalculator.runs_per_month(parsed, budget - counted + 1)
             if counted > budget:
                 return counted
         return counted

@@ -20,6 +20,7 @@ from swiss_ai_hub.core.infrastructure import (
     create_s3_client,
 )
 from swiss_ai_hub.core.infrastructure.openwebui.openwebui_provisioner import OpenWebuiProvisioner
+from swiss_ai_hub.core.persistence import BeanieInitializer
 from swiss_ai_hub.core.persistence.access.access_change_hook import AccessChangeHook
 from swiss_ai_hub.core.routes import Controller
 from swiss_ai_hub.core.runners import OpenApiSchemaService
@@ -122,6 +123,9 @@ class SysadminApiRunner:
                 host=MongoSettings().CONNECTION_STRING.get_secret_value(),
                 uuidRepresentation="standard",
             )
+            # Deleting a tenant deletes its schedules, which are a Beanie document (#1634).
+            beanie_client = BeanieInitializer.create_client()
+            await BeanieInitializer.initialize(beanie_client)
             redis = RedisSettings.create_client()
             nc = await NatsSettings.create_client()
             api_app.state.nc = nc
@@ -140,6 +144,7 @@ class SysadminApiRunner:
                     await run_in_threadpool(api_app.state.s3_client.close)
                 await nc.drain()
                 await redis.close()
+                await beanie_client.close()
                 disconnect()
 
         FastApiInstrumentationService.instrument(api_app)

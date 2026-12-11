@@ -25,6 +25,7 @@ packages/api/
 │   │   ├── memory/             # User & organization memory
 │   │   ├── evaluation/         # Dataset & evaluation management
 │   │   ├── role/               # Permission & role management
+│   │   ├── schedule/           # Schedules: cron-timed runs of agent profiles (ScheduleController, admin + target-profile admin)
 │   │   ├── incident/           # Incident reports filed as GitHub issues (404 unless IncidentSettings.enabled; form = core incident_form.yml)
 │   │   ├── user_knowledge/     # My Files: a user's own sandbox home (list/read/upload/rename/move/delete, confined to the home)
 │   │   ├── tenant_admin/       # Sysadmin tenant metadata management (list/configure/update/delete tenants)
@@ -78,12 +79,12 @@ tenant prefix. Three auth dependency patterns are available on the `Controller` 
   realm role) and returns 403 otherwise. Used by `TenantAdminController`.
 
 `OpenaiController`'s `/mods` endpoints require `OpenWebuiAuthHandler` (service token plus signed user headers) and the
-OpenAI service permission. `POST /configuration` resolves current tenant selections and returns a deterministic
-revision of tenant, host compatibility and ordered enabled mods/settings; the administrator save counter is excluded.
-Publication GET/HEAD routes require JSON `X-AIHub-Mod-Compatibility` and
-authorize only an exact current selection. HEAD checks the selected publication without reading S3. The normal browser
-auth dependency must not be substituted here: source archives are for the native backend, with no browser source route.
-Backend execution captures current selections per operation; browser view nonces correlate events, not authorization.
+OpenAI service permission. `POST /configuration` resolves current tenant selections and returns a deterministic revision
+of tenant, host compatibility and ordered enabled mods/settings; the administrator save counter is excluded. Publication
+GET/HEAD routes require JSON `X-AIHub-Mod-Compatibility` and authorize only an exact current selection. HEAD checks the
+selected publication without reading S3. The normal browser auth dependency must not be substituted here: source
+archives are for the native backend, with no browser source route. Backend execution captures current selections per
+operation; browser view nonces correlate events, not authorization.
 
 **Tenant states**: Tenants now have three observable states surfaced by `TenantAdminController` — **Active** (Keycloak
 group + metadata), **Orphaned** (metadata-only, group missing), **Unconfigured** (group exists, no metadata). The
@@ -408,16 +409,25 @@ it takes no FastAPI objects and registers no routes, so the move into `aihub-dae
 watermark, per-occurrence claims, retention window) is in Redis and nowhere else. Tuned entirely through
 `SchedulerSettings` (`SCHEDULER_*`), including `SCHEDULER_EVENT_RETENTION_DAYS`, which is **0 (off)** by default —
 pruning a tenant's run history has to be switched on, never started by a deploy. Started *after*
-`initialize_startup_tenant()` so a first tick cannot outrun tenant and role setup. Its MongoEngine read (the schedulable
-classes) goes through one `asyncio.to_thread` hop per tick and the profiles are awaited from Beanie, because this
+`initialize_startup_tenant()` so a first tick cannot outrun tenant and role setup, and after
+`move_profile_crons_to_schedules()`, the transitional migration that turned each profile's old `cron` field into a
+system schedule. Its reads (schedulable classes, active schedules, their profiles) are awaited from Beanie, because this
 process also serves every HTTP and WebSocket request.
 
-A schedule's cost is checked when the profile is **saved**, not metered while it runs: `InstanceConfigHelper`
-`.validate_cron_field` calls `ScheduleAdmission`, which computes how many runs the expression declares and rejects it
-with a 400 if it passes `SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH` (default every-minute, so it refuses nothing
-expressible) or `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH` across all profiles (default off). This bounds how *often* an agent
-starts, not what it spends — that is #1766/#1767/#1452/#441. See ADR `2026_08_11_cron_scheduled_agent_runs` §9 for why
-runtime metering was implemented and withdrawn.
+**Schedules** (#2655, ADR `2026_12_11_schedules_as_platform_resource`) are `ScheduleEntity` records managed by
+`ScheduleController` (`routes/schedule/`, tenant-scoped `/schedules`). Every route needs `aihub.admin.service.schedule`,
+and `ScheduleService` also needs admin access to each schedule's target profile; another tenant's schedule is a 404.
+Create, resume and every cron change move `effective_since` to now, so missed runs never fire. The thread id is set by
+the server only (`ThreadEntity.schedule_thread_id`), never returned, and the request DTOs forbid unknown fields:
+retention prunes exactly these threads. Deleting a profile deletes its schedules in every tenant; deleting a tenant
+(sysadmin-api) deletes the tenant's schedules.
+
+A schedule's cost is checked when it is **saved or resumed**, not metered while it runs: `ScheduleService` calls
+`ScheduleAdmission`, which computes how many runs the expression declares and rejects it with a 400 if it passes
+`SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH` (default every-minute, so it refuses nothing expressible) or
+`SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH` across all active schedules (default off). This bounds how *often* an agent starts,
+not what it spends — that is #1766/#1767/#1452/#441. See ADR `2026_08_11_cron_scheduled_agent_runs` §9 for why runtime
+metering was implemented and withdrawn.
 
 ## Testing
 

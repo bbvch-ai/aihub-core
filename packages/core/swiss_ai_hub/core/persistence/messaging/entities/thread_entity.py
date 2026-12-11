@@ -16,6 +16,8 @@ from swiss_ai_hub.core.persistence.messaging.entities.types.thread_sort import S
 from swiss_ai_hub.core.secrets.secret_encryption_service import SecretEncryptionService
 
 _SCHEDULED_THREAD_KEY_DOMAIN = b"swiss-ai-hub:scheduled-thread-id:"
+# Its own domain, so no profile id string ("schedule/<id>" as class/id) can ever map to a schedule's thread.
+_SCHEDULE_THREAD_KEY_DOMAIN = b"swiss-ai-hub:schedule-thread-id:"
 _USER_ID_PATH = "users.user_id"
 _AGENT_ID_PATH = "agents.agent_id"
 _AGENT_CLASS_PATH = "agents.agent_class"
@@ -77,19 +79,12 @@ class ThreadEntity(Document):
 
     @classmethod
     @trace_fn
-    async def get_or_create_scheduled_thread(cls, name: str, agent: AgentInstanceRef) -> Self:
-        """The one thread every scheduled run of a given profile fires into.
+    async def get_or_create_thread_with_id(cls, name: str, thread_id: ObjectId, agent: AgentInstanceRef) -> Self:
+        """The thread every run of one schedule fires into, created on its first run.
 
-        One thread per occurrence would leave a profile running every five minutes with ~105k
-        single-run threads a year and nothing to clean them up — invisible today only because the
-        threads have no members, and a wall of identical entries in the user's list the moment
-        thread membership lands. Many runs in one thread is the ordinary Thread → Display → Run
-        model; a chat conversation is exactly that.
-
-        The id is derived from the profile rather than looked up by field, so two replicas racing a
-        handover converge on the same document instead of creating a second thread.
+        The id is stored on the schedule rather than looked up by field, so two replicas racing a handover converge
+        on the same document instead of creating a second thread.
         """
-        thread_id = cls.scheduled_thread_id(agent)
         existing = await cls.get(thread_id)
         if existing:
             return existing
@@ -107,6 +102,17 @@ class ThreadEntity(Document):
         """
         key = SecretEncryptionService.from_settings().derived_key(_SCHEDULED_THREAD_KEY_DOMAIN)
         digest = hmac.new(key, f"{agent.agent_class}/{agent.agent_id}".encode(), hashlib.sha256).digest()
+        return ObjectId(digest[:12])
+
+    @staticmethod
+    def schedule_thread_id(schedule_id: str) -> ObjectId:
+        """The thread id of a schedule's runs, keyed like `scheduled_thread_id` and for the same reason.
+
+        The schedule id is returned by the API, so a plain hash of it would let anyone create the thread before the
+        first run and be a member of every run after it (aihub-core-private#377).
+        """
+        key = SecretEncryptionService.from_settings().derived_key(_SCHEDULE_THREAD_KEY_DOMAIN)
+        digest = hmac.new(key, f"schedule/{schedule_id}".encode(), hashlib.sha256).digest()
         return ObjectId(digest[:12])
 
     @classmethod

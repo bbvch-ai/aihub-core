@@ -14,6 +14,10 @@ presets:
   admin_all_agents:
     name: Alle Agenten verwalten
     description: Jede Agenten-Instanz erstellen, konfigurieren und löschen.
+  admin_schedules:
+    name: Zeitpläne verwalten
+    description: Zeitpläne für die Agenteninstanzen erstellen, pausieren und löschen,
+      die Sie auch verwalten.
   user_all_processes:
     name: Alle Prozesse nutzen
     description: Jeden Prozess starten und daran teilnehmen.

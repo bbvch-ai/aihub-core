@@ -23,8 +23,3 @@ config:
       Platzhalter, bevor eine Anfrage dieses Profils ein Sprachmodell erreicht, auch
       wenn das Modell innerhalb dieses Deployments läuft. Antworten zeigen weiterhin
       die Originalwerte.
-  cron:
-    label: Zeitplan
-    help: Wann dieses Profil automatisch läuft. Leer lassen, um geplante Läufe zu
-      deaktivieren.
-    timezone_placeholder: Zeitzone auswählen...

@@ -81,3 +81,6 @@ organization_memory:
 webhook:
   name: Webhooks
   description: Webhook receivers for external services
+schedule:
+  name: Schedules
+  description: Run agent profiles automatically on cron schedules

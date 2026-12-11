@@ -1,5 +1,9 @@
 # Cron-Scheduled Agent Runs
 
+> **Partly superseded (2026-12-11).** Decision 2 is replaced, and decisions 4, 5, 6 and 9, the amendment of 2026-11-03
+> and several consequences are amended, by
+> [Schedules as a Platform Resource](2026_12_11_schedules_as_platform_resource.md). Each changed part says so below.
+
 ## Context
 
 Agents run only in response to a user- or agent-initiated start event. There is no way to run one unattended on a fixed
@@ -47,6 +51,9 @@ This makes the inconsistent states unrepresentable: the capability *is* the hand
 in sync. It also means a schedulable agent that handles no `UserMessageEvent` stays out of the chat UI for free.
 
 ### 2. The schedule is per-profile configuration, owned by the platform
+
+> **Superseded by [Schedules as a Platform Resource](2026_12_11_schedules_as_platform_resource.md).** A schedule is a
+> record of its own; the profile's `cron` field is removed.
 
 > **Revised.** This section originally had the *blueprint* declare a `schedule` field which the scheduler read back by
 > name. That is recorded at the end of the section, along with why it was replaced — the mitigation it depended on could
@@ -101,6 +108,9 @@ routes, so nothing ties it to the API process.
 
 ### 4. Scheduled runs are system runs, sharing one thread per profile
 
+> **Amended by [Schedules as a Platform Resource](2026_12_11_schedules_as_platform_resource.md).** Runs stay system runs
+> with `user=None`, but each schedule fires into a thread of its own, whose id is stored on the schedule.
+
 The run carries `user=None` and fires into a thread with no members. `ExternalAgentEventDistributor.distribute_event`
 already accepts `user=None` and skips the thread-membership check in that case, so no new control path is needed and the
 agent runner consumes the event unchanged.
@@ -124,6 +134,9 @@ enforced at the HTTP boundary, which a scheduled run never crosses.
 
 ### 5. Exactly-once uses a leader lease **and** per-occurrence claims
 
+> **Amended by [Schedules as a Platform Resource](2026_12_11_schedules_as_platform_resource.md).** The claim key is
+> `scheduler:fired:{schedule_id}:{occurrence}`; the lease and claim design are unchanged.
+
 Both are required and they solve different problems:
 
 - The **leader lease** (`scheduler:leader`, a Redis lock with TTL, non-blocking acquire) stops two replicas ticking
@@ -137,6 +150,9 @@ All scheduler state — leadership, the tick watermark, and the claims — lives
 property that makes the daemon lift a rewiring.
 
 ### 6. Ticks work in windows, with a bounded catch-up
+
+> **Amended by [Schedules as a Platform Resource](2026_12_11_schedules_as_platform_resource.md).** Each schedule's
+> window starts at `max(window_start, effective_since)`.
 
 Ticks are periodic, so an occurrence between two ticks would be missed if the scheduler asked "is it due now?". Each
 tick fires every occurrence in `(watermark, now]`. Occurrences are enumerated in the schedule's own timezone and
@@ -169,6 +185,10 @@ Nothing in the tree parsed cron. `croniter` is a small, widely used library with
 alternative is hand-rolling field parsing, ranges, steps, and DST handling.
 
 ### 9. A schedule's cost is checked when it is saved, not metered while it runs
+
+> **Amended by [Schedules as a Platform Resource](2026_12_11_schedules_as_platform_resource.md).** The ceiling is per
+> schedule (`SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH`), and the total counts active schedules, checked on save and on
+> resume.
 
 *Added after review of [#1759](https://github.com/bbvch-ai/aihub-core/pull/1759), which first proposed the opposite.*
 
@@ -218,6 +238,13 @@ Still open: a circuit breaker against the scheduler *itself* misfiring — a bug
 declares. Admission control cannot see that, because the declarations would all be admissible. It wants its own issue.
 
 ## Consequences
+
+> **Amended by [Schedules as a Platform Resource](2026_12_11_schedules_as_platform_resource.md):** "no new tenancy
+> plumbing" (schedules carry a tenant); the malformed-schedule bullets (only migrated schedules can be invalid, and
+> `ScheduleController` validates on save instead of `InstanceConfigHelper`); the shared-thread and pruning bullet (one
+> thread per schedule, pruned by its stored, server-set `thread_id`); failed starts, now shown as the schedule's last
+> run; invisibility in the UI (the Schedules page shows last and next runs); and the manual trigger, whose run carries
+> `schedule_id=None`.
 
 **Positive**
 
@@ -289,6 +316,10 @@ declares. Admission control cannot see that, because the declarations would all 
 
 ## Amendment 2026-11-03: the scheduled thread id is keyed
 
+> **Amended by [Schedules as a Platform Resource](2026_12_11_schedules_as_platform_resource.md).** A new schedule's
+> thread is keyed the same way under a domain of its own, over `schedule/{id}`; a migrated schedule keeps its profile's
+> keyed id.
+
 The id of decision 4 is now `HMAC-SHA256(k, "{agent_class}/{agent_id}")`, still cut to 12 bytes, where `k` is derived
 from `AIHUB_CONFIG_ENCRYPTION_KEY` (`SecretEncryptionService.derived_key`). Clients name new threads themselves (the
 OpenWebUI pipe derives the id from the chat), and the API creates an unknown id for the caller. With the plain `sha256`
@@ -305,7 +336,8 @@ thread can be changed after it is created. Replicas still converge on one docume
 ## Related
 
 - Issue [#1580](https://github.com/bbvch-ai/aihub-core/issues/1580) — this change
-- Issue [#1581](https://github.com/bbvch-ai/aihub-core/issues/1581) — the cron schedule editing UI
+- Issue [#1581](https://github.com/bbvch-ai/aihub-core/issues/1581) — the cron schedule editing UI (closed as not
+  planned on 2026-12-01; built in [#2655](https://github.com/bbvch-ai/aihub-core/issues/2655))
 - Issue [#1582](https://github.com/bbvch-ai/aihub-core/issues/1582) — configurable thread membership
 - Issue [#1203](https://github.com/bbvch-ai/aihub-core/issues/1203) — `aihub-daemon` extraction. Its out-of-scope list
   currently excludes hosting scheduled jobs, which contradicts the lift path assumed here; the two need reconciling.

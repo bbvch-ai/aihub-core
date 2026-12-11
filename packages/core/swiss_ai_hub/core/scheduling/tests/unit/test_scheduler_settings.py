@@ -69,11 +69,11 @@ class TestTheClaimTtlStaysValid:
 
 
 class TestTheRunCeilings:
-    def test_the_per_profile_default_is_the_tightest_expressible_schedule(self) -> None:
+    def test_the_per_schedule_default_is_the_tightest_expressible_schedule(self) -> None:
         """Every-minute is 43,200 runs in 30 days and cron cannot ask for more, so the default admits
         everything that can be written. The ceiling is a knob for a deployment that wants to allow less,
         never a number the platform picked on a customer's behalf."""
-        assert SchedulerSettings().MAX_RUNS_PER_PROFILE_PER_MONTH == MINUTES_PER_MONTH
+        assert SchedulerSettings().MAX_RUNS_PER_SCHEDULE_PER_MONTH == MINUTES_PER_MONTH
 
     def test_the_aggregate_ceiling_is_off_by_default(self) -> None:
         """Same principle as retention: a check that can reject an admin's save has to be switched on."""
@@ -86,7 +86,7 @@ class TestTheRunCeilings:
         with pytest.raises(ValidationError):
             SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=-1)
 
-    def test_a_per_profile_ceiling_of_zero_is_rejected(self) -> None:
+    def test_a_per_schedule_ceiling_of_zero_is_rejected(self) -> None:
         """Zero would mean "no schedule may ever run", which is what removing the agents is for."""
         with pytest.raises(ValidationError):
-            SchedulerSettings(MAX_RUNS_PER_PROFILE_PER_MONTH=0)
+            SchedulerSettings(MAX_RUNS_PER_SCHEDULE_PER_MONTH=0)

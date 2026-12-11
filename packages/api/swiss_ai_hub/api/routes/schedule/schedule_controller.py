@@ -1,0 +1,131 @@
+from typing import Annotated, Self
+
+from fastapi import Depends, Path, Security, status
+from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
+from swiss_ai_hub.core.auth.dependencies.auth_handler import AuthHandler
+from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
+from swiss_ai_hub.core.i18n import LocaleHandler
+from swiss_ai_hub.core.routes import TenantScopedController
+
+from swiss_ai_hub.api.i18n.api_locale_string import ApiLocaleString
+from swiss_ai_hub.api.i18n.dependencies.use_locale import use_locale
+from swiss_ai_hub.api.routes.schedule.dto.schedule_create_request import ScheduleCreateRequest
+from swiss_ai_hub.api.routes.schedule.dto.schedule_dto import ScheduleDTO
+from swiss_ai_hub.api.routes.schedule.dto.schedule_preview_dto import SchedulePreviewDTO
+from swiss_ai_hub.api.routes.schedule.dto.schedule_preview_request import SchedulePreviewRequest
+from swiss_ai_hub.api.routes.schedule.dto.schedule_update_request import ScheduleUpdateRequest
+from swiss_ai_hub.api.routes.schedule.schedule_service import ScheduleService
+
+_SCHEDULE_ROUTE = "/{schedule_id}"
+_ScheduleId = Annotated[str, Path(description="The schedule's id.")]
+
+
+class ScheduleController(TenantScopedController):
+    """System schedules: cron-timed runs of agent profiles, managed on their own page (#2655).
+
+    Every route needs `aihub.admin.service.schedule`; the service also requires admin access to each schedule's
+    target profile, which no path parameter names, so it cannot be a route guard.
+    """
+
+    name = ApiLocaleString.from_i18n_path("api.controllers.schedule.name")
+    description = ApiLocaleString.from_i18n_path("api.controllers.schedule.description")
+    icon = "mdi:calendar-clock"
+    # Only admins can use the page until personal schedules (#2656) bring a user-level rule.
+    suite_visibility_permission = AccessChecker.service_admin_rule("schedule")
+
+    def __init__(self, *, auth: AuthHandler, route: str = "/schedules", **kwargs):
+        super().__init__(auth=auth, route=route, **kwargs)
+
+    def _admin(self):
+        return self.user_with_permission(AccessChecker.service_admin_rule(self.service_name))
+
+    def get_schedules(self, route: str = "") -> Self:
+        @self.router.get(route, tags=self.tags, response_model=list[ScheduleDTO])
+        async def get_schedules(
+            user: Annotated[UserIdentity, Security(self._admin())],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
+        ) -> list[ScheduleDTO]:
+            """The acting tenant's schedules whose target profile the caller administers."""
+            return await ScheduleService.list_schedules(user, t)
+
+        return self
+
+    def preview_schedule(self, route: str = "/preview") -> Self:
+        @self.router.post(route, tags=self.tags, response_model=SchedulePreviewDTO)
+        async def preview_schedule(
+            request: SchedulePreviewRequest,
+            _: Annotated[UserIdentity, Security(self._admin())],
+        ) -> SchedulePreviewDTO:
+            """The next runs of a cron being edited, and why saving it would be refused, if it would."""
+            return await ScheduleService.preview(request)
+
+        return self
+
+    def get_schedule(self, route: str = _SCHEDULE_ROUTE) -> Self:
+        @self.router.get(route, tags=self.tags, response_model=ScheduleDTO)
+        async def get_schedule(
+            schedule_id: _ScheduleId,
+            user: Annotated[UserIdentity, Security(self._admin())],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
+        ) -> ScheduleDTO:
+            return await ScheduleService.get_schedule(user, schedule_id, t)
+
+        return self
+
+    def create_schedule(self, route: str = "") -> Self:
+        @self.router.post(route, tags=self.tags, response_model=ScheduleDTO, status_code=status.HTTP_201_CREATED)
+        async def create_schedule(
+            request: ScheduleCreateRequest,
+            user: Annotated[UserIdentity, Security(self._admin())],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
+        ) -> ScheduleDTO:
+            """Creates an active schedule in the acting tenant; it fires nothing that fell due before now."""
+            return await ScheduleService.create_schedule(user, request, t)
+
+        return self
+
+    def update_schedule(self, route: str = _SCHEDULE_ROUTE) -> Self:
+        @self.router.put(route, tags=self.tags, response_model=ScheduleDTO)
+        async def update_schedule(
+            schedule_id: _ScheduleId,
+            request: ScheduleUpdateRequest,
+            user: Annotated[UserIdentity, Security(self._admin())],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
+        ) -> ScheduleDTO:
+            """Renames a schedule or changes its cron; a changed cron fires nothing that fell due before now."""
+            return await ScheduleService.update_schedule(user, schedule_id, request, t)
+
+        return self
+
+    def pause_schedule(self, route: str = f"{_SCHEDULE_ROUTE}/pause") -> Self:
+        @self.router.post(route, tags=self.tags, response_model=ScheduleDTO)
+        async def pause_schedule(
+            schedule_id: _ScheduleId,
+            user: Annotated[UserIdentity, Security(self._admin())],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
+        ) -> ScheduleDTO:
+            return await ScheduleService.set_active(user, schedule_id, False, t)
+
+        return self
+
+    def resume_schedule(self, route: str = f"{_SCHEDULE_ROUTE}/resume") -> Self:
+        @self.router.post(route, tags=self.tags, response_model=ScheduleDTO)
+        async def resume_schedule(
+            schedule_id: _ScheduleId,
+            user: Annotated[UserIdentity, Security(self._admin())],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
+        ) -> ScheduleDTO:
+            """Resumes a paused schedule. The runs it missed while paused are not fired."""
+            return await ScheduleService.set_active(user, schedule_id, True, t)
+
+        return self
+
+    def delete_schedule(self, route: str = _SCHEDULE_ROUTE) -> Self:
+        @self.router.delete(route, tags=self.tags, status_code=status.HTTP_204_NO_CONTENT)
+        async def delete_schedule(
+            schedule_id: _ScheduleId,
+            user: Annotated[UserIdentity, Security(self._admin())],
+        ) -> None:
+            await ScheduleService.delete_schedule(user, schedule_id)
+
+        return self

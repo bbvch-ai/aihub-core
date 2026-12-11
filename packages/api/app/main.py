@@ -28,6 +28,7 @@ from swiss_ai_hub.api.routes import (
     ParsingController,
     ProcessController,
     RoleController,
+    ScheduleController,
     SuiteController,
     ThreadController,
     TokenController,
@@ -111,6 +112,15 @@ runner.mount(
     .send_process_open_form(),
     TokenController(auth=auth).create_token().list_tokens().revoke_token(),
     RoleController(auth=auth).get_role().get_roles().create_role().update_role().delete_role(),
+    ScheduleController(auth=auth)
+    .get_schedules()
+    .preview_schedule()
+    .get_schedule()
+    .create_schedule()
+    .update_schedule()
+    .pause_schedule()
+    .resume_schedule()
+    .delete_schedule(),
     AccessController(auth=auth)
     .get_access_capabilities()
     .get_access_presets()

@@ -110,6 +110,10 @@ if TYPE_CHECKING:
         PartitionAwareMilvusVectorStore,
     )
     from swiss_ai_hub.core.persistence.rag.vectors.stores.stored_node_key import StoredNodeKey
+    from swiss_ai_hub.core.persistence.scheduling.schedule_actor import ScheduleActor
+    from swiss_ai_hub.core.persistence.scheduling.schedule_entity import ScheduleEntity
+    from swiss_ai_hub.core.persistence.scheduling.schedule_kind import ScheduleKind
+    from swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome import ScheduleRunOutcome
     from swiss_ai_hub.core.persistence.user.user_dashboard_entity import UserDashboardEntity
     from swiss_ai_hub.core.persistence.utils import str_to_object_id
 
@@ -192,6 +196,10 @@ __all__ = [
     "SOURCE_ORIGIN",
     "TYPE",
     "TenantMetadataEntity",
+    "ScheduleActor",
+    "ScheduleEntity",
+    "ScheduleKind",
+    "ScheduleRunOutcome",
     "ThreadEntity",
     "TimeRange",
     "UPDATED_AT",
@@ -290,6 +298,10 @@ _LAZY_IMPORTS = {
     "SOURCE_ORIGIN": "swiss_ai_hub.core.persistence.rag.vectors.node_metadata",
     "TYPE": "swiss_ai_hub.core.persistence.rag.vectors.node_metadata",
     "TenantMetadataEntity": "swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity",
+    "ScheduleActor": "swiss_ai_hub.core.persistence.scheduling.schedule_actor",
+    "ScheduleEntity": "swiss_ai_hub.core.persistence.scheduling.schedule_entity",
+    "ScheduleKind": "swiss_ai_hub.core.persistence.scheduling.schedule_kind",
+    "ScheduleRunOutcome": "swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome",
     "ThreadEntity": "swiss_ai_hub.core.persistence.messaging.entities.thread_entity",
     "TimeRange": "swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity",
     "UPDATED_AT": "swiss_ai_hub.core.persistence.rag.vectors.node_metadata",

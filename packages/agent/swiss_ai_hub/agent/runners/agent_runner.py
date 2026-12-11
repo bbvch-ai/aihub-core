@@ -7,7 +7,7 @@ from nats.aio.client import Client as NATS
 from nats.js import JetStreamContext
 from pymilvus import MilvusClient
 from redis.asyncio import Redis
-from swiss_ai_hub.core.agents import ANONYMISE_CONFIG_KEY, CRON_CONFIG_KEY, AgentConfig
+from swiss_ai_hub.core.agents import ANONYMISE_CONFIG_KEY, AgentConfig
 from swiss_ai_hub.core.events import ClassDiscoveryRequestEvent, EventSpecs
 from swiss_ai_hub.core.events.agent import (
     AgentClassDiscoveryResponseEvent,
@@ -65,15 +65,15 @@ class AgentRunner(HealthCheckProvider):
 
         self.agent_type = agent_type
         # Schedulability is derived, never declared — handling CronStartEvent is the whole opt-in, exactly
-        # as handling UserMessageEvent is what makes an agent conversational. This is the only place that
-        # knows both halves needed to offer a schedule: the config, and the agent's start events.
+        # as handling UserMessageEvent is what makes an agent conversational. Discovery reports it, and only
+        # profiles of a schedulable class can be the target of a schedule.
         self.is_schedulable = any(issubclass(event, CronStartEvent) for event in agent_type.get_start_events())
         self.agent_config = agent_config
         # The config as discovery publishes it, deliberately kept beside `agent_config` rather than over
         # it: the runner must not alter what it was handed. `AgentTestRunner` serves `agent_config` back
-        # as the run's actual config, so overwriting a real `CronSchedule` there with the form element
-        # would hand an agent its own form to execute against.
-        self.published_config = agent_config.for_discovery(is_schedulable=self.is_schedulable)
+        # as the run's actual config, so overwriting a real value there with a form element would hand an
+        # agent its own form to execute against.
+        self.published_config = agent_config.for_discovery()
         for capability in agent_type.installed_capabilities():
             self.published_config = capability.published_config(self.published_config, agent_type)
         self.templates = templates or []
@@ -114,14 +114,13 @@ class AgentRunner(HealthCheckProvider):
         )
 
     def _published_form(self) -> list[FormkitElement]:
-        """The published form, with the platform's controls (anonymisation, schedule) after the blueprint's own.
+        """The published form, with the platform's anonymisation control after the blueprint's own.
 
-        `anonymise` and `cron` live on `AgentConfig` and Pydantic orders base fields before subclass ones, so left
-        where they fall they would sit between the identity fields and a blueprint's first real setting, above
-        `system_prompt`. They are platform-injected rather than part of what the blueprint asks an admin to
-        configure, so they go last.
+        `anonymise` lives on `AgentConfig` and Pydantic orders base fields before subclass ones, so left where it
+        falls it would sit between the identity fields and a blueprint's first real setting, above `system_prompt`.
+        It is platform-injected rather than part of what the blueprint asks an admin to configure, so it goes last.
         """
-        platform_keys = (ANONYMISE_CONFIG_KEY, CRON_CONFIG_KEY)
+        platform_keys = (ANONYMISE_CONFIG_KEY,)
         elements = self.published_config.to_formkit_form()
         blueprint_elements = [element for element in elements if element.name not in platform_keys]
         platform_elements = [element for key in platform_keys for element in elements if element.name == key]
