@@ -90,6 +90,12 @@ class ThreadEntity(Document):
             return existing
         return await cls.create_thread(name, users=[], agents=[agent], thread_id=thread_id)
 
+    @classmethod
+    @trace_fn
+    async def rename_if_exists(cls, thread_id: ObjectId, name: str) -> None:
+        """Renames the thread, or does nothing when it has not been created yet; one `$set`, no read."""
+        await cls.find({"_id": thread_id}).update({"$set": {"name": name}})
+
     @staticmethod
     def scheduled_thread_id(agent: AgentInstanceRef) -> ObjectId:
         """The deterministic thread id of a profile's scheduled runs.

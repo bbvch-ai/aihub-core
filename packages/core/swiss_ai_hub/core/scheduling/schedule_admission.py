@@ -93,18 +93,14 @@ class ScheduleAdmission:
             return None
 
         already_scheduled = ScheduleAdmission._runs_scheduled_elsewhere(others, schedule_id, ceiling)
-        total = already_scheduled + runs
-        if total <= ceiling:
+        if already_scheduled + runs <= ceiling:
             return None
 
-        # Counting stops once the ceiling is passed, so past that point the figure is a floor and not a
-        # total. Saying so is the difference between a number an admin can act on and one that quietly
-        # understates their estate by an order of magnitude.
-        floor = "at least " if already_scheduled > ceiling else ""
+        # The total counts every tenant's schedules, so the message names only the deployment's own limit: how much
+        # other tenants schedule is not this admin's to know.
         return (
-            f"this schedule would bring all scheduled agents to {floor}{total} runs per 30 days, over "
-            f"this deployment's limit of {ceiling}; {floor}{already_scheduled} are already scheduled "
-            f"elsewhere"
+            f"this schedule would bring all scheduled agents of this deployment over its limit of {ceiling} runs per "
+            f"30 days"
         )
 
     @staticmethod

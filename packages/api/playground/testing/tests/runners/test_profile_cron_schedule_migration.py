@@ -97,6 +97,20 @@ class TestASchedulesProfile:
         assert before - catch_up - timedelta(seconds=1) <= schedule.effective_since <= datetime.now(UTC) - catch_up
 
 
+class TestTheProfilesThread:
+    async def test_takes_the_schedules_name(self):
+        """It was named "Scheduled runs" for the profile; it now belongs to the schedule and carries its name."""
+        await _profile()
+        agent = AgentInstanceRef(agent_class="CronDemoAgent", agent_id="inbox")
+        await ThreadEntity.create_thread(
+            "Scheduled runs", users=[], agents=[agent], thread_id=ThreadEntity.scheduled_thread_id(agent)
+        )
+
+        await _run()
+
+        assert (await ThreadEntity.get(ThreadEntity.scheduled_thread_id(agent))).name == "Posteingang"
+
+
 class TestAnInvalidCron:
     async def test_is_migrated_raw_rather_than_dropped(self):
         """Dropped, the admin would have no trace of a schedule they once configured."""

@@ -594,6 +594,20 @@ class TestDeleteAgentInstanceCleanup:
         delete_schedules.assert_awaited_once_with("TestAgent", "test_agent_1")
 
     @pytest.mark.asyncio
+    async def test_a_failed_schedule_cleanup_keeps_the_profile(self):
+        """Schedules go first, so a failure there never leaves schedules aimed at a profile that is gone."""
+        config = Mock()
+        config.delete = AsyncMock()
+        with (
+            patch.object(AgentConfigEntityDocument, "find_for_class_and_id", return_value=config),
+            patch.object(ScheduleEntity, "delete_for_profile", new=AsyncMock(side_effect=RuntimeError("Mongo down"))),
+        ):
+            with pytest.raises(RuntimeError):
+                await AgentService.delete_agent_instance("TestAgent", "test_agent_1")
+
+        config.delete.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_missing_instance_raises_404_without_cleanup(self):
         with (
             patch.object(AgentConfigEntityDocument, "find_for_class_and_id", return_value=None),

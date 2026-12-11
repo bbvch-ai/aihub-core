@@ -554,8 +554,10 @@ class AgentService:
         if not config:
             raise HTTPException(status_code=404, detail=f"Agent instance '{agent_class}/{agent_id}' not found.")
 
-        await config.delete()
+        # Schedules first: a failure here leaves the profile with fewer schedules, which is harmless, while the other
+        # order could leave schedules aimed at a profile that no longer exists, skipped with a warning every tick.
         await ScheduleEntity.delete_for_profile(agent_class, agent_id)
+        await config.delete()
 
         rules = [
             AccessChecker.agent_instance_user_rule(agent_class, agent_id),

@@ -68,7 +68,11 @@ class ProfileCronScheduleMigration:
                 profile.agent_class,
                 profile.agent_id,
             )
-        return await ScheduleEntity.insert_if_absent(schedule)
+        created = await ScheduleEntity.insert_if_absent(schedule)
+        if created:
+            # The profile's runs fired into a thread named "Scheduled runs"; it now belongs to this schedule.
+            await ThreadEntity.rename_if_exists(schedule.thread_id, schedule.name)
+        return created
 
     @staticmethod
     async def _remove_key(profile: AgentConfigEntityDocument) -> None:

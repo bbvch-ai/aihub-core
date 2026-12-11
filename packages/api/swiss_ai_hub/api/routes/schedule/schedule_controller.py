@@ -54,10 +54,10 @@ class ScheduleController(TenantScopedController):
         @self.router.post(route, tags=self.tags, response_model=SchedulePreviewDTO)
         async def preview_schedule(
             request: SchedulePreviewRequest,
-            _: Annotated[UserIdentity, Security(self._admin())],
+            user: Annotated[UserIdentity, Security(self._admin())],
         ) -> SchedulePreviewDTO:
             """The next runs of a cron being edited, and why saving it would be refused, if it would."""
-            return await ScheduleService.preview(request)
+            return await ScheduleService.preview(user, request)
 
         return self
 

@@ -131,6 +131,14 @@ combines day of month and day of week with OR, as croniter does.
 - **Agent state per schedule.** Each schedule has its own thread and so its own `ThreadContext`. A blueprint that must
   not run twice at once on one profile needs its own lock, as `MailboxRunLease` is for the email classification agent.
 - Deleting a schedule leaves its thread and events, as deleting a profile always has.
+- **The total ceiling can be overshot by concurrent saves.** It is checked before a schedule is written, so two
+  creates or resumes at the same moment can each pass and together exceed `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH`; the
+  scheduler re-checks only the per-schedule ceiling, so the overshoot stays until an admin acts. The profile save path
+  had the same race. An atomic check would need a lock around every schedule write, which is out of proportion for an
+  operational ceiling.
+- **A refused save names only the deployment's limit.** The total spans every tenant, so the message does not say how
+  many runs are already scheduled, and a preview counts an edited schedule out only when the caller could edit it.
+- A schedule's thread carries its name: the first run creates it under that name, and a rename renames it.
 
 ## Related
 

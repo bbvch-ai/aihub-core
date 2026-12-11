@@ -93,18 +93,16 @@ class TestTheAggregateCeiling:
         rejection = _reject(_schedule(_HOURLY), settings, already_running)
 
         assert rejection is not None
-        assert "2160" in rejection
-        assert "1440 are already scheduled elsewhere" in rejection
+        assert "limit of 2000 runs per 30 days" in rejection
 
-    def test_a_truncated_total_is_reported_as_a_floor(self) -> None:
-        """Counting stops at the ceiling, so the figure past it is a lower bound. Printing it as exact
-        would understate a large estate by an order of magnitude."""
-        settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=100)
-        estate = [_stored(str(index), _EVERY_MINUTE) for index in range(50)]
+    def test_reveals_no_count_of_other_schedules(self) -> None:
+        """The total spans every tenant; the message must not tell one tenant's admin what the others schedule."""
+        settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=2000)
 
-        rejection = _reject(_schedule(_HOURLY), settings, estate)
+        rejection = _reject(_schedule(_HOURLY), settings, [_stored("a"), _stored("b")])
 
-        assert "at least" in rejection
+        assert "1440" not in rejection
+        assert "2160" not in rejection
 
     def test_admits_when_the_total_still_fits(self) -> None:
         settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=1000)

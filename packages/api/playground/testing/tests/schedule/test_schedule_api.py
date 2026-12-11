@@ -387,3 +387,58 @@ class TestTheStatusMatchesWhatTheSchedulerDoes:
 
         assert listed["status"] == "agent_offline"
         assert len(listed["next_runs"]) == 5
+
+
+class TestThreadName:
+    async def test_a_rename_renames_the_schedules_thread(self, api_client: AsyncClient):
+        created = await _create(api_client)
+        stored = await _stored(created["id"])
+        await ThreadEntity.create_thread("Morning triage", users=[], agents=[], thread_id=stored.thread_id)
+
+        await api_client.put(f"{SCHEDULES}/{created['id']}", json={"name": "Evening triage", "cron": _HOURLY})
+
+        assert (await ThreadEntity.get(stored.thread_id)).name == "Evening triage"
+
+    async def test_a_rename_before_the_first_run_creates_no_thread(self, api_client: AsyncClient):
+        created = await _create(api_client)
+
+        await api_client.put(f"{SCHEDULES}/{created['id']}", json={"name": "Evening triage", "cron": _HOURLY})
+
+        assert await ThreadEntity.get((await _stored(created["id"])).thread_id) is None
+
+
+class TestPreviewOnlyExcludesASchedulesTheCallerCouldEdit:
+    """Leaving a schedule out of the total is for editing it; any other id counts as a new schedule."""
+
+    async def test_another_tenants_schedule_is_still_counted(
+        self, api_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setenv("SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH", "1000")
+        elsewhere = await _schedule_in("another-tenant")
+
+        response = await api_client.post(
+            f"{SCHEDULES}/preview", json={"cron": _HOURLY, "schedule_id": str(elsewhere.id)}
+        )
+
+        assert response.json()["rejection_reason"] is not None
+
+    async def test_the_schedule_being_edited_is_left_out(
+        self, api_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setenv("SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH", "1000")
+        mine = await _schedule_in(TEST_TENANT_ID)
+
+        response = await api_client.post(f"{SCHEDULES}/preview", json={"cron": _HOURLY, "schedule_id": str(mine.id)})
+
+        assert response.json()["rejection_reason"] is None
+
+    async def test_a_refusal_names_no_count_of_other_schedules(
+        self, api_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setenv("SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH", "1000")
+        await _schedule_in("another-tenant")
+
+        reason = (await api_client.post(f"{SCHEDULES}/preview", json={"cron": _HOURLY})).json()["rejection_reason"]
+
+        assert reason.endswith("over its limit of 1000 runs per 30 days")
+        assert "already scheduled" not in reason

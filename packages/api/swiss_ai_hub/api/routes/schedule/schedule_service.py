@@ -83,9 +83,13 @@ class ScheduleService:
             schedule.cron = cron
             # Occurrences of the old cron that fell due before the edit are not owed by the new one.
             schedule.effective_since = datetime.now(UTC)
+        renamed = request.name != schedule.name
         schedule.name = request.name
         schedule.updated_by = ScheduleActor.from_user(user)
         await schedule.save_changes()
+        if renamed:
+            # The thread takes the schedule's name when the first run creates it; keep it in step afterwards.
+            await ThreadEntity.rename_if_exists(schedule.thread_id, schedule.name)
         return (await ScheduleService._to_dtos([schedule], t))[0]
 
     @staticmethod
@@ -114,10 +118,27 @@ class ScheduleService:
 
     @staticmethod
     @trace_fn
-    async def preview(request: SchedulePreviewRequest) -> SchedulePreviewDTO:
+    async def preview(user: UserIdentity, request: SchedulePreviewRequest) -> SchedulePreviewDTO:
+        """Only a schedule the caller could edit is left out of the total; any other id counts as a new schedule."""
+        edited = await ScheduleService._editable_schedule_id(user, request.schedule_id)
         return SchedulePreviewDTO(
             next_runs=CronScheduleCalculator.next_occurrences(request.cron, datetime.now(UTC), _PREVIEW_RUNS),
-            rejection_reason=await ScheduleAdmission.rejection_reason(request.cron, schedule_id=request.schedule_id),
+            rejection_reason=await ScheduleAdmission.rejection_reason(request.cron, schedule_id=edited),
+        )
+
+    @staticmethod
+    async def _editable_schedule_id(user: UserIdentity, schedule_id: str | None) -> str | None:
+        """The id if it names a schedule in the acting tenant whose profile the user administers, else None."""
+        if schedule_id is None or not PydanticObjectId.is_valid(schedule_id):
+            return None
+        schedule = await ScheduleEntity.find_in_tenant(ScheduleService._tenant_id(user), PydanticObjectId(schedule_id))
+        if schedule is None:
+            return None
+        access_checker = AccessChecker.from_user(user)
+        return (
+            schedule_id
+            if ScheduleService._administers_target(access_checker, schedule.agent_class, schedule.agent_id)
+            else None
         )
 
     @staticmethod
