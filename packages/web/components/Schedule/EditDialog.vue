@@ -27,6 +27,7 @@
 
       <div class="flex flex-col gap-2">
         <label
+          id="schedule-agent-label"
           for="schedule-agent"
           class="text-sm font-medium"
         >
@@ -34,8 +35,9 @@
           <span class="ml-1 text-xs text-red-500">*</span>
         </label>
         <Select
+          id="schedule-agent"
           v-model="target"
-          input-id="schedule-agent"
+          aria-labelledby="schedule-agent-label"
           :options="agentOptions"
           option-label="label"
           option-value="value"

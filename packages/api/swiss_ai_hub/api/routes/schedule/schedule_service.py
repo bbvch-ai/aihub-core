@@ -172,18 +172,19 @@ class ScheduleService:
         classes = {entity.agent_class: entity for entity in await AgentClassEntity.get_all()}
         online_threshold = await AgentClassEntity.online_threshold()
         now = datetime.now(UTC)
-        return [
-            ScheduleDTO.from_entity(
-                schedule,
-                agent_name=profile.name
-                if (profile := profiles.get((schedule.agent_class, schedule.agent_id)))
-                else None,
-                target_status=ScheduleService._target_status(classes.get(schedule.agent_class), online_threshold),
-                now=now,
-                t=t,
+        dtos: list[ScheduleDTO] = []
+        for schedule in schedules:
+            profile = profiles.get((schedule.agent_class, schedule.agent_id))
+            dtos.append(
+                ScheduleDTO.from_entity(
+                    schedule,
+                    agent_name=profile.name if profile else None,
+                    target_status=ScheduleService._target_status(classes.get(schedule.agent_class), online_threshold),
+                    now=now,
+                    t=t,
+                )
             )
-            for schedule in schedules
-        ]
+        return dtos
 
     @staticmethod
     def _target_status(class_entity: AgentClassEntity | None, online_threshold: datetime) -> ScheduleStatus:

@@ -456,16 +456,20 @@ class CronScheduler:
         Volume is bounded by schedule density rather than by tick rate: an occurrence is attempted once
         and logged once, because the watermark advances past it whether the publish succeeded or not.
         """
-        detail = (
-            "Failed to start scheduled run of schedule %s for %s/%s (occurrence %s); the occurrence stays "
-            "claimed and will not be retried"
-        )
         if report.publish_failures == 1:
-            logger.exception(detail, entity.id, entity.agent_class, entity.agent_id, occurrence.isoformat())
+            logger.exception(
+                "Failed to start scheduled run of schedule %s for %s/%s (occurrence %s); the occurrence stays "
+                "claimed and will not be retried",
+                entity.id,
+                entity.agent_class,
+                entity.agent_id,
+                occurrence.isoformat(),
+            )
             return
 
         logger.error(
-            f"{detail} (failure %d this tick; see the first for the traceback)",
+            "Failed to start scheduled run of schedule %s for %s/%s (occurrence %s); the occurrence stays "
+            "claimed and will not be retried (failure %d this tick; see the first for the traceback)",
             entity.id,
             entity.agent_class,
             entity.agent_id,

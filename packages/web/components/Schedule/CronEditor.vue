@@ -24,12 +24,14 @@
         class="flex flex-col gap-1"
       >
         <label
+          id="schedule-weekday-label"
           for="schedule-weekday"
           class="text-sm font-medium"
         >{{ t('schedules.editor.weekday') }}</label>
         <Select
+          id="schedule-weekday"
           :model-value="model.day_of_week"
-          input-id="schedule-weekday"
+          aria-labelledby="schedule-weekday-label"
           :options="weekdayOptions"
           option-label="label"
           option-value="value"
@@ -43,12 +45,14 @@
         class="flex flex-col gap-1"
       >
         <label
+          id="schedule-hour-label"
           for="schedule-hour"
           class="text-sm font-medium"
         >{{ t('schedules.editor.hour') }}</label>
         <Select
+          id="schedule-hour"
           :model-value="model.hour"
-          input-id="schedule-hour"
+          aria-labelledby="schedule-hour-label"
           :options="hourOptions"
           :disabled="disabled"
           class="w-24"
@@ -57,12 +61,14 @@
       </div>
       <div class="flex flex-col gap-1">
         <label
+          id="schedule-minute-label"
           for="schedule-minute"
           class="text-sm font-medium"
         >{{ t(preset === 'hourly' ? 'schedules.editor.minute_past_the_hour' : 'schedules.editor.minute') }}</label>
         <Select
+          id="schedule-minute"
           :model-value="model.minute"
-          input-id="schedule-minute"
+          aria-labelledby="schedule-minute-label"
           :options="minuteOptions"
           :disabled="disabled"
           filter
@@ -106,12 +112,14 @@
 
     <div class="flex flex-col gap-1">
       <label
+        id="schedule-timezone-label"
         for="schedule-timezone"
         class="text-sm font-medium"
       >{{ t('lib.cron.timezone.label') }}</label>
       <Select
+        id="schedule-timezone"
         :model-value="model.timezone"
-        input-id="schedule-timezone"
+        aria-labelledby="schedule-timezone-label"
         :options="timezoneOptions"
         :placeholder="t('lib.cron.timezone.placeholder')"
         :disabled="disabled"

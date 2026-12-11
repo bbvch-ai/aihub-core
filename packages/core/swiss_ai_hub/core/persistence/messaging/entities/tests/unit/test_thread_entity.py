@@ -99,9 +99,9 @@ class TestScheduleThreadId:
     def test_is_stable_for_the_same_schedule(self):
         """Two calls, not one compared with itself: the replica resolving the thread is rarely the one that made it."""
         first = ThreadEntity.schedule_thread_id(self.SCHEDULE_ID)
-        second = ThreadEntity.schedule_thread_id(self.SCHEDULE_ID)
+        rebuilt = ThreadEntity.schedule_thread_id(str(ObjectId(self.SCHEDULE_ID)))
 
-        assert first == second
+        assert first == rebuilt
 
     def test_differs_per_schedule(self):
         assert ThreadEntity.schedule_thread_id(self.SCHEDULE_ID) != ThreadEntity.schedule_thread_id(
