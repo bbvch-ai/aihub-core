@@ -228,6 +228,39 @@ async def test_a_content_search_applies_the_profiles_glob_next_to_the_models():
 
 
 @pytest.mark.asyncio
+async def test_a_document_with_more_matching_lines_than_shown_warns_against_adding_up_the_shown_ones():
+    match = KnowledgeContentMatch(
+        summary=_summary("invoices/billing.xlsx"),
+        lines=[
+            KnowledgeContentLine(line_number=86, start=11499, end=11600, text="Toner 100 ml | 25", clipped=False),
+            KnowledgeContentLine(line_number=87, start=11631, end=11730, text="Toner 240 ml | 14", clipped=False),
+        ],
+        matching_line_count=72,
+    )
+    search = AsyncMock(return_value=KnowledgeContentSearchResult(matches=[match], total_documents=1, next_offset=None))
+    with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeContentSearch.search", search):
+        text = await _tools().search_knowledge_content(query="toner")
+
+    assert "(72 matching lines, the first 2 shown)" in text
+    assert text.endswith("a count or a total needs every matching row of the document.")
+
+
+@pytest.mark.asyncio
+async def test_a_search_showing_every_matching_line_adds_no_warning():
+    match = KnowledgeContentMatch(
+        summary=_summary("invoices/2025/acme.pdf"),
+        lines=[KnowledgeContentLine(line_number=3, start=40, end=60, text="Server rack 1200 CHF", clipped=False)],
+        matching_line_count=1,
+    )
+    search = AsyncMock(return_value=KnowledgeContentSearchResult(matches=[match], total_documents=1, next_offset=None))
+    with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeContentSearch.search", search):
+        text = await _tools().search_knowledge_content(query="rack")
+
+    assert "matching lines" not in text
+    assert "Not every matching line is shown" not in text
+
+
+@pytest.mark.asyncio
 async def test_a_search_without_matches_suggests_other_queries():
     search = AsyncMock(return_value=KnowledgeContentSearchResult(matches=[], total_documents=0, next_offset=None))
     with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeContentSearch.search", search):
