@@ -24,6 +24,7 @@ from swiss_ai_hub.agent.capabilities.web_fetch.fetched_web_page import FetchedWe
 from swiss_ai_hub.agent.capabilities.web_fetch.url_extractor import UrlExtractor
 from swiss_ai_hub.agent.capabilities.web_fetch.web_page_fetcher import WebPageFetcher
 from swiss_ai_hub.agent.capabilities.web_search.web_search_arguments import WebSearchArguments
+from swiss_ai_hub.agent.capabilities.web_search.web_search_config import WebSearchConfig
 from swiss_ai_hub.agent.capabilities.web_search.web_search_fields import WebSearchFields
 from swiss_ai_hub.agent.capabilities.web_search.web_search_hit import WebSearchHit
 from swiss_ai_hub.agent.capabilities.web_search.web_search_hits import WebSearchHits
@@ -119,8 +120,7 @@ class WebSearch(Capability):
             return WebSearchedEvent(tool_call_id=request.tool_call_id)
         found = await WebSearchHits.search(queries, config)
         hits = found.hits
-        to_read = UrlExtractor.classify([hit.url for hit in hits[: config.read_top_results]]).urls
-        read = await WebPageFetcher.fetch_all(to_read, config.timeout_seconds, config.page_characters(len(to_read)))
+        read = await WebSearch._read_best(hits[: config.read_top_results], config)
         pages = {page.url: page for page in read if isinstance(page, FetchedWebPage)}
         failures = [failure for failure in read if isinstance(failure, WebFetchFailure)]
         nodes = [WebSearch._node(hit, pages.get(hit.url), t) for hit in hits]
@@ -167,6 +167,16 @@ class WebSearch(Capability):
         return ToolResultEvent(
             tool_call_id=searched.tool_call_id, name=SEARCH_WEB_TOOL, content=content, block=searched.block
         )
+
+    @staticmethod
+    async def _read_best(best: list[WebSearchHit], config: WebSearchConfig) -> list[FetchedWebPage | WebFetchFailure]:
+        """The best hits whole: as the provider read them where it did, through the browser otherwise. Pages a site
+        refuses the browser reach the answer this way, and every page read shares the search's character budget."""
+        provided = [hit for hit in best if hit.has_page]
+        to_fetch = UrlExtractor.classify([hit.url for hit in best if not hit.has_page]).urls
+        characters = config.page_characters(len(provided) + len(to_fetch))
+        fetched = await WebPageFetcher.fetch_all(to_fetch, config.timeout_seconds, characters)
+        return [*(hit.to_fetched_page(characters) for hit in provided), *fetched]
 
     @staticmethod
     def _node(hit: WebSearchHit, page: FetchedWebPage | None, t: LocaleHandler) -> IngestedNode:

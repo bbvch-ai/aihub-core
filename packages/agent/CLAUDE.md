@@ -316,7 +316,9 @@ question is not rejected for retrieval finding nothing. `UniversalAgent` offers 
 `search(queries, web, cite_sources)` → `WebSearch.Searched` (`WebSearchedEvent`), the hits as `results` and one block
 with the best `read_top_results` read whole through `WebPageFetcher` (so `RequestGuard` and `browser-proxy` apply) and
 the snippets of the rest, marked as such. Hits come from `WebSearchHits`: core's `StaanClient` when `STAAN_API_KEY` is
-set, else core's `SearxngClient` (one request per query, at most three, taken in turns, each site once). When Staan
+set, else core's `SearxngClient` (one request per query, at most three, taken in turns, each site once). A Staan hit
+carries the page Staan read (`WebSearchHit.page`), which is used instead of the browser, cut to the search's
+per-page share (`FetchedWebPage.within`); only hits without one are opened through `WebPageFetcher`. When Staan
 cannot answer (`StaanUnavailableError`: unreachable, key refused, credit spent) the same search runs on SearXNG, the
 reason joins `unresponsive_engines` as `staan: …`, and `WebSearchedEvent.notice` carries a general sentence in the
 user's language (`agent.web_search.notice.fallback`, no provider named) that the OpenWebUI pipe shows as the last

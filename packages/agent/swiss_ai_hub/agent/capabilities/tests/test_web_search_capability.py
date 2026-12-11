@@ -230,6 +230,43 @@ class TestSearch:
         assert "staan" not in event.notice.lower()
         assert event.unresponsive_engines == ["staan: HTTP 402 INSUFFICIENT_CREDITS"]
 
+    async def test_pages_the_provider_read_are_not_opened_again(self):
+        """Staan hands over the pages it read, so a site that refuses the platform's browser still reaches the
+        answer; only hits without a page go through the browser, and all pages share one budget."""
+        found = WebSearchHits(
+            hits=[
+                WebSearchHit(url="https://a.example", title="A", page="All of a, " + "word " * 20, engine="staan"),
+                WebSearchHit(url="https://b.example", title="B", page="", engine="staan"),
+                WebSearchHit(url="https://c.example", title="C", snippet="About c.", engine="staan"),
+            ]
+        )
+        fields = WebSearchFields(web_search=WebSearchConfig(max_results=3, read_top_results=2))
+        fetch_all = AsyncMock(return_value=[_page("b")])
+        with (
+            patch(f"{MODULE}.WebSearchHits.search", new=AsyncMock(return_value=found)),
+            patch(f"{MODULE}.WebPageFetcher.fetch_all", new=fetch_all),
+            patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
+        ):
+            event = await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], fields), fields, MagicMock(), T)
+
+        fetch_all.assert_awaited_once_with(["https://b.example"], 15, fields.web_search.page_characters(2))
+        assert [result.read for result in event.results] == [True, True, False]
+        assert event.grounding_nodes[0].content.startswith("All of a")
+
+    async def test_a_provider_page_longer_than_its_share_is_cut_and_marked(self):
+        long_page = "\n\n".join(f"Paragraph {i} " + "x" * 2_000 for i in range(30))
+        found = WebSearchHits(hits=[WebSearchHit(url="https://a.example", title="A", page=long_page)])
+        with (
+            patch(f"{MODULE}.WebSearchHits.search", new=AsyncMock(return_value=found)),
+            patch(f"{MODULE}.WebPageFetcher.fetch_all", new=AsyncMock(return_value=[])),
+            patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
+        ):
+            event = await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], ON), ON, MagicMock(), T)
+
+        content = event.grounding_nodes[0].content
+        assert len(content) < 10_000 + 200
+        assert content.endswith(T("agent.web_fetch.prompt.truncated_marker"))
+
     @pytest.mark.parametrize("locale", ["de", "en", "fr", "it"])
     async def test_the_notice_is_written_in_every_language(self, locale: str):
         notice = AgentLocaleHandler(locale)("agent.web_search.notice.fallback")
