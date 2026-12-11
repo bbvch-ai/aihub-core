@@ -160,3 +160,12 @@ Route OpenWebUI's code-execution path to a new **`open-terminal`** service:
 > of following them, uses an S3 identity limited to that bucket, and is on `backend` only, never on `code-sandbox`, so
 > sandboxed code has no path to it or to its credentials. What the sandbox deleted is kept under `.deleted/` for a week.
 > The volume stays the only place sandbox files are written, so a one-way copy is enough.
+
+> **Amendment 2026-12-11 — accounts are recreated from the homes at start.** The sandbox keeps its accounts in the
+> container, not on the homes volume, and creates one on a user's first request with the next free uid. So after every
+> recreate (an image bump, a config change, a restore) a user could be given the uid that owns another user's home and
+> read it with shell commands until that other user's first request, and homes restored from `sandbox-files` stayed
+> owned by `root`. Our image now starts through `provision_existing_homes.sh`, which creates the account of every home
+> on the volume before the server starts, keeping the uid the home is owned by where that uid is free, owns each home by
+> its account and sets it to `2770`. The server is then started through `sudo -u`, because only a new login picks up
+> the groups it reads the homes through.
