@@ -355,8 +355,16 @@ class TestConversionDeadline:
 
 
 class TestErrorClassification:
+    VLM_UNREACHABLE = "Failed to connect to server http://litellm:4000. Please check if the server is running."
+    CORRUPT_PDF = "Failed to load document (PDFium: Data format error)."
+    ENCRYPTED_PDF = "Failed to load document (PDFium: Incorrect password error)."
+
     def make_http_response(self, status_code: int) -> httpx.Response:
         return httpx.Response(status_code=status_code, text="details")
+
+    def make_failed_task_response(self, error: str) -> httpx.Response:
+        """The body MinerU 3.4.5 answers a failed parse task with, trimmed to the fields that matter here."""
+        return httpx.Response(409, json={"status": "failed", "error": error, "message": "Task execution failed"})
 
     def test_server_error_is_transient(self):
         with pytest.raises(MineruTransientError):
@@ -375,9 +383,41 @@ class TestErrorClassification:
             MineruLoader._raise_for_status(self.make_http_response(400), FILENAME)
 
     def test_failed_parse_task_is_transient(self):
-        failed_task_response = self.make_http_response(409)
+        failed_task_response = self.make_failed_task_response(self.VLM_UNREACHABLE)
         with pytest.raises(MineruTransientError):
             MineruLoader._raise_for_status(failed_task_response, FILENAME)
+
+    @pytest.mark.parametrize("error", [CORRUPT_PDF, ENCRYPTED_PDF])
+    def test_unreadable_pdf_is_not_transient(self, error: str):
+        failed_task_response = self.make_failed_task_response(error)
+        with pytest.raises(MineruRequestError):
+            MineruLoader._raise_for_status(failed_task_response, FILENAME)
+
+    @pytest.mark.asyncio
+    async def test_failed_parse_task_is_sent_again(self, loader: MineruLoader):
+        post = AsyncMock(return_value=self.make_failed_task_response(self.VLM_UNREACHABLE))
+        pdf_bytes = make_pdf(1)
+        with (
+            patch.object(httpx.AsyncClient, "post", post),
+            patch.object(loader, "_retry_kwargs", return_value=fast_retry_kwargs(loader)),
+        ):
+            with pytest.raises(MineruTransientError):
+                await loader.aload_data_from_bytes(pdf_bytes, FILENAME, embed_base64=True)
+
+        assert post.await_count == 4
+
+    @pytest.mark.asyncio
+    async def test_unreadable_pdf_is_sent_once(self, loader: MineruLoader):
+        post = AsyncMock(return_value=self.make_failed_task_response(self.CORRUPT_PDF))
+        pdf_bytes = make_pdf(1)
+        with (
+            patch.object(httpx.AsyncClient, "post", post),
+            patch.object(loader, "_retry_kwargs", return_value=fast_retry_kwargs(loader)),
+        ):
+            with pytest.raises(MineruRequestError):
+                await loader.aload_data_from_bytes(pdf_bytes, FILENAME, embed_base64=True)
+
+        assert post.await_count == 1
 
     @pytest.mark.asyncio
     async def test_unanswered_request_is_not_sent_again(self, loader: MineruLoader):
@@ -417,7 +457,7 @@ class TestErrorClassification:
 
         assert mock.await_count == 1
 
-    def test_retry_backoff_outlives_batch_slot_occupancy(self, loader: MineruLoader):
+    def test_retry_gives_four_attempts_over_about_half_a_minute(self, loader: MineruLoader):
         retry_kwargs = loader._retry_kwargs()
         assert retry_kwargs["stop"].max_attempt_number == 4
         assert retry_kwargs["wait"].min == 5
@@ -504,6 +544,14 @@ class TestParseCache:
         after = MineruLoader().parse_cache.object_key(b"bytes", FILENAME, MineruParseCache.WITH_IMAGES)
 
         assert before != after
+
+    def test_ocr_model_changes_the_key(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setenv("MINERU_VLM_NAME", "text-generation/MinerU2.5-2509-1.2B")
+        cpu_stack_key = MineruLoader().parse_cache.object_key(b"bytes", FILENAME, MineruParseCache.WITH_IMAGES)
+        monkeypatch.setenv("MINERU_VLM_NAME", "text-generation/MinerU2.5-Pro-2605-1.2B")
+        gpu_stack_key = MineruLoader().parse_cache.object_key(b"bytes", FILENAME, MineruParseCache.WITH_IMAGES)
+
+        assert cpu_stack_key != gpu_stack_key
 
     def test_service_urls_do_not_change_the_key(self, monkeypatch: pytest.MonkeyPatch):
         before = MineruLoader().parse_cache.object_key(b"bytes", FILENAME, MineruParseCache.WITH_IMAGES)

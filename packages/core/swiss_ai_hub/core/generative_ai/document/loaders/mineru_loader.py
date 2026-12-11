@@ -85,6 +85,7 @@ class MineruLoader(BaseReader):
         ".tiff": "image/tiff",
         ".jp2": "image/jp2",
     }
+    UNREADABLE_PDF_ERROR: str = "Failed to load document (PDFium:"
 
     def __init__(
         self,
@@ -389,7 +390,7 @@ class MineruLoader(BaseReader):
                 return MineruParseResponse.model_validate(response.json())
 
         except httpx.ReadTimeout as e:
-            logger.exception(f"[MineruLoader] No answer for {filename} within {self.config.API_TIMEOUT}s")
+            logger.error(f"[MineruLoader] No answer for {filename} within {self.config.API_TIMEOUT}s")
             raise MineruNoAnswerError(
                 f"MinerU did not answer within {self.config.API_TIMEOUT}s for {filename}. Not sent again: MinerU "
                 "keeps parsing a request after its caller gives up, so each resend would queue another copy."
@@ -406,14 +407,17 @@ class MineruLoader(BaseReader):
         """
         Server-side failures are worth retrying, other 4xx rejections are deterministic.
 
-        409 counts as server-side: it is MinerU 3.x's answer for a parse task that failed, for example on a VLM call
-        LiteLLM could not serve.
+        409 is MinerU 3.x's answer for any parse task that failed, and its body carries only the exception text. Most
+        causes pass, such as a VLM call LiteLLM could not serve, but a PDF that PDFium cannot open (corrupt or
+        encrypted) fails the same way every time.
         """
         if response.status_code == 200:
             return
         logger.error(
             f"[MineruLoader] API request failed for {filename}: status={response.status_code}, response={response.text}"
         )
+        if response.status_code == 409 and MineruLoader.UNREADABLE_PDF_ERROR in response.text:
+            raise MineruRequestError(f"MinerU could not open {filename}: {response.text}")
         if response.status_code >= 500 or response.status_code in (409, 429):
             raise MineruTransientError(f"MinerU API request failed with status {response.status_code}: {response.text}")
         raise MineruRequestError(f"MinerU API rejected the request with status {response.status_code}: {response.text}")
@@ -533,9 +537,9 @@ class MineruLoader(BaseReader):
 
         return {
             "stop": stop_after_attempt(4),  # 3 retries + 1 initial attempt
-            # 5s/10s/20s backoff (~35s window) outlives a typical batch slot occupancy,
-            # so 503 capacity rejections ride out saturation instead of exhausting
-            # retries while all server slots are busy.
+            # 5s/10s/20s backoff (~35s window) rides out what passes: a VLM call LiteLLM could not serve (409), a
+            # mineru-api restart (connection errors), and its task manager starting up (503). MinerU 3.x queues
+            # requests instead of rejecting them when busy.
             "wait": wait_exponential(multiplier=5, min=5, max=64),
             "retry": retry_if_exception_type(MineruTransientError),
             "before_sleep": log_retry,

@@ -392,6 +392,8 @@ The OCR model differs by hardware: GPU stacks serve the Pro model in `mineru-vlm
 which hosts only `MinerU2.5-2509-1.2B`. Three names must agree for each variant: `ocr_model` in `docker-compose.yml.j2`,
 `ocr_model_id` in `configs/litellm-config.yml.j2`, and `--served-model-name` in `mineru-vlm`'s command. `mineru-api`
 checks its `MINERU_VL_MODEL_NAME` against LiteLLM's `/v1/models` before it parses, so a mismatch fails every document.
+Services run outside Docker find no `MINERU_VLM_NAME` in `.env` and fall back to the CPU model's name. Against a GPU dev
+stack, set it to `text-generation/MinerU2.5-Pro-2605-1.2B` yourself, or their parse-cache keys name the wrong model.
 
 > **Deployment checklist:** publish both images to ghcr **before any non-dev stage pulls the new tags**. aihub-k8s pins
 > `mineruApi` separately (CPU only, no `mineru-vlm`); bump it there after publishing.

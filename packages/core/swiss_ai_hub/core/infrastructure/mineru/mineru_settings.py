@@ -26,8 +26,9 @@ class MineruSettings(EnvironmentSettings):
     VLM_NAME: Annotated[
         str,
         Field(
-            description="LiteLLM alias of the OCR model behind MinerU, part of the parse cache key; compose sets it "
-            "per hardware variant"
+            description="LiteLLM alias of the OCR model behind MinerU, part of the parse cache key. Compose sets it "
+            "per hardware variant; a service run outside Docker against a GPU stack must set it to "
+            "'text-generation/MinerU2.5-Pro-2605-1.2B' itself"
         ),
     ] = "text-generation/MinerU2.5-2509-1.2B"
 
