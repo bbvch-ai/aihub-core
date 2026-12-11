@@ -375,30 +375,33 @@ class TestErrorClassification:
             MineruLoader._raise_for_status(self.make_http_response(400), FILENAME)
 
     def test_failed_parse_task_is_transient(self):
+        failed_task_response = self.make_http_response(409)
         with pytest.raises(MineruTransientError):
-            MineruLoader._raise_for_status(self.make_http_response(409), FILENAME)
+            MineruLoader._raise_for_status(failed_task_response, FILENAME)
 
     @pytest.mark.asyncio
     async def test_unanswered_request_is_not_sent_again(self, loader: MineruLoader):
         post = AsyncMock(side_effect=httpx.ReadTimeout("no answer"))
+        pdf_bytes = make_pdf(1)
         with (
             patch.object(httpx.AsyncClient, "post", post),
-            patch.object(loader, "_retry_kwargs", lambda: fast_retry_kwargs(loader)),
+            patch.object(loader, "_retry_kwargs", return_value=fast_retry_kwargs(loader)),
         ):
             with pytest.raises(MineruNoAnswerError):
-                await loader.aload_data_from_bytes(make_pdf(1), FILENAME, embed_base64=True)
+                await loader.aload_data_from_bytes(pdf_bytes, FILENAME, embed_base64=True)
 
         assert post.await_count == 1
 
     @pytest.mark.asyncio
     async def test_unreachable_mineru_is_tried_again(self, loader: MineruLoader):
         post = AsyncMock(side_effect=httpx.ConnectError("connection refused"))
+        pdf_bytes = make_pdf(1)
         with (
             patch.object(httpx.AsyncClient, "post", post),
-            patch.object(loader, "_retry_kwargs", lambda: fast_retry_kwargs(loader)),
+            patch.object(loader, "_retry_kwargs", return_value=fast_retry_kwargs(loader)),
         ):
             with pytest.raises(MineruTransientError):
-                await loader.aload_data_from_bytes(make_pdf(1), FILENAME, embed_base64=True)
+                await loader.aload_data_from_bytes(pdf_bytes, FILENAME, embed_base64=True)
 
         assert post.await_count == 4
 
