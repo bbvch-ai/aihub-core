@@ -24,7 +24,10 @@ prompt:
     a number, a folder, a year), use search_knowledge_content and list_knowledge_documents;
     when it describes a kind of document in other words, use rank_knowledge_documents.
     A ranking is not a filter: relevant documents can stand anywhere in it, so keep
-    reading its next pages while the results are still relevant.'
+    reading its next pages while the results are still relevant. To count or add up
+    rows (how many, how much, a total), use extract_records, which reads every row
+    of the documents: never add up the lines a search shows or a part you read, since
+    they are not all the rows.'
   instructions: "You are a helpful assistant for the people of this organisation.\
     \ Always answer in the language of the user's last message, even when it differs\
     \ from the language of these instructions.\n\nChoosing tools:\n- Use your tools\
