@@ -179,7 +179,6 @@ const POSITION_RANGES: { key: CronPosition, range: string, min: number, max: num
 // Deliberately permissive, as croniter accepts names, steps, lists and specials: this catches a blank position and a
 // stray character, and leaves the grammar to the API, which refuses a malformed cron.
 const ALLOWED_CHARACTERS = /^[0-9A-Za-z*,\-/?#]+$/
-const PLAIN_NUMBER = /^\d{1,2}$/
 
 const presetOptions = computed(() =>
   (['hourly', 'daily', 'weekdays', 'weekly', 'custom'] as Preset[]).map(value => ({
@@ -190,6 +189,7 @@ const presetOptions = computed(() =>
 
 const hourOptions = Array.from({ length: 24 }, (_, hour) => String(hour))
 const minuteOptions = Array.from({ length: 60 }, (_, minute) => String(minute))
+const weekdayValues = Array.from({ length: 7 }, (_, day) => String(day))
 
 // Sunday is 0, as croniter and cronstrue read it. 4 January 1970 was a Sunday.
 const weekdayOptions = computed(() =>
@@ -206,15 +206,16 @@ const timezoneOptions = computed<string[]>(() => {
   return [...new Set([model.value.timezone, 'UTC', ...(supported ? supported('timeZone') : [])])]
 })
 
+// A preset is picked only when its dropdowns can show every value exactly: `08` or `75` stay in the custom positions,
+// where they are visible and validated, instead of a dropdown that would show nothing.
 const matchedPreset = (cron: CronSchedule): Preset => {
-  const isNumber = (value: string) => PLAIN_NUMBER.test(value)
   const everyDay = cron.day_of_month === '*' && cron.month === '*'
-  if (!everyDay || !isNumber(cron.minute)) return 'custom'
+  if (!everyDay || !minuteOptions.includes(cron.minute)) return 'custom'
   if (cron.hour === '*' && cron.day_of_week === '*') return 'hourly'
-  if (!isNumber(cron.hour)) return 'custom'
+  if (!hourOptions.includes(cron.hour)) return 'custom'
   if (cron.day_of_week === '*') return 'daily'
   if (cron.day_of_week === '1-5') return 'weekdays'
-  return /^[0-6]$/.test(cron.day_of_week) ? 'weekly' : 'custom'
+  return weekdayValues.includes(cron.day_of_week) ? 'weekly' : 'custom'
 }
 
 // Chosen by hand only until the positions match a preset again; opening a schedule always shows what it is.
@@ -225,19 +226,19 @@ const update = (changes: Partial<CronSchedule>) => {
   model.value = { ...model.value, ...changes }
 }
 
-const plainOr = (value: string, fallback: string) => (PLAIN_NUMBER.test(value) ? value : fallback)
+const offeredOr = (options: string[], value: string, fallback: string) => (options.includes(value) ? value : fallback)
 
 function choosePreset(next: Preset) {
   customChosen.value = next === 'custom'
   if (next === 'custom') return
-  const minute = plainOr(model.value.minute, '0')
-  const hour = plainOr(model.value.hour, '8')
+  const minute = offeredOr(minuteOptions, model.value.minute, '0')
+  const hour = offeredOr(hourOptions, model.value.hour, '8')
   const fixed = { minute, day_of_month: '*', month: '*' }
   const byPreset: Record<Exclude<Preset, 'custom'>, Partial<CronSchedule>> = {
     hourly: { ...fixed, hour: '*', day_of_week: '*' },
     daily: { ...fixed, hour, day_of_week: '*' },
     weekdays: { ...fixed, hour, day_of_week: '1-5' },
-    weekly: { ...fixed, hour, day_of_week: /^[0-6]$/.test(model.value.day_of_week) ? model.value.day_of_week : '1' },
+    weekly: { ...fixed, hour, day_of_week: offeredOr(weekdayValues, model.value.day_of_week, '1') },
   }
   update(byPreset[next])
 }

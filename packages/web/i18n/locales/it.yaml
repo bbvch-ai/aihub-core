@@ -1379,6 +1379,7 @@ schedules:
       fixed: L’agente di una pianificazione non può essere cambiato. Crea una nuova pianificazione per un altro agente.
     preview:
       title: Prossime esecuzioni
+      invalid: 'Questa pianificazione non è valida: {reason}'
       no_backfill: Le esecuzioni dovute prima del salvataggio non vengono avviate.
       rejected: 'Questa pianificazione non può essere salvata: {reason}'
     cancel: Annulla

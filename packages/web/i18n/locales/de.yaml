@@ -1390,6 +1390,7 @@ schedules:
       fixed: Der Agent eines Zeitplans lässt sich nicht ändern. Erstellen Sie einen neuen Zeitplan für einen anderen Agenten.
     preview:
       title: Nächste Läufe
+      invalid: 'Dieser Zeitplan ist ungültig: {reason}'
       no_backfill: Läufe, die vor dem Speichern fällig waren, werden nicht gestartet.
       rejected: 'Dieser Zeitplan kann nicht gespeichert werden: {reason}'
     cancel: Abbrechen

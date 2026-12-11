@@ -5,7 +5,6 @@
     :header="schedule ? t('schedules.edit.title_edit') : t('schedules.edit.title_create')"
     :style="{ width: '46rem' }"
     :closable="!scheduleIsSaving"
-    @show="reset"
   >
     <div class="flex flex-col gap-5">
       <div class="flex flex-col gap-2">
@@ -81,6 +80,13 @@
           class="text-surface-500"
         >{{ t('schedules.edit.preview.no_backfill') }}</small>
         <Message
+          v-if="previewProblem"
+          severity="error"
+          :closable="false"
+        >
+          {{ t('schedules.edit.preview.invalid', { reason: previewProblem }) }}
+        </Message>
+        <Message
           v-if="preview?.rejection_reason"
           severity="warn"
           :closable="false"
@@ -145,12 +151,15 @@ const newCron = (): Required<CronSchedule> => ({
 })
 
 // A migrated schedule may hold a cron that does not validate; every position is shown as stored so it can be fixed.
+// A stored cron without a timezone is read in UTC, as the API reads it; the browser's zone is only a default for new
+// schedules, and applying it here would move every run when the schedule is merely renamed.
 // Only text and numbers are positions; anything else is shown blank rather than as "[object Object]".
 const positionText = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 
 const storedCron = (stored: Record<string, unknown>): Required<CronSchedule> => ({
   ...newCron(),
+  timezone: 'UTC',
   ...Object.fromEntries(Object.entries(stored).map(([key, value]) => [key, positionText(value)])),
 })
 
@@ -168,6 +177,12 @@ function reset() {
   cron.value = props.schedule ? storedCron(props.schedule.cron) : newCron()
 }
 
+// Before the dialog renders its content, not on its `show` event: the editor reads the cron once when it mounts, and
+// `show` fires after that, so it would pick its preset from the previously opened schedule.
+watch(visible, (open) => {
+  if (open) reset()
+})
+
 const agentOptions = computed(() => {
   const options = (schedulableAgentInstances.value ?? []).map(instance => ({
     value: targetKey(instance.agent_class, instance.agent_id),
@@ -181,7 +196,17 @@ const agentOptions = computed(() => {
 })
 
 const scheduleId = computed(() => props.schedule?.id)
-const { preview, previewIsLoading } = useSchedulePreview(cron, scheduleId)
+const { preview, previewIsLoading, previewError } = useSchedulePreview(cron, scheduleId)
+
+// The API refuses a cron croniter cannot read, or an unknown timezone, with a 422 listing each problem; the first one
+// is shown, since without it Save stays disabled with no reason given.
+const previewProblem = computed<string | null>(() => {
+  if (!previewError.value) return null
+  const detail = (previewError.value as { data?: { detail?: unknown } }).data?.detail
+  if (typeof detail === 'string') return detail
+  const first = Array.isArray(detail) ? (detail[0] as { msg?: unknown } | undefined) : undefined
+  return typeof first?.msg === 'string' ? first.msg : t('schedules.editor.not_valid')
+})
 
 const canSave = computed(() =>
   Boolean(name.value.trim() && target.value && preview.value && !preview.value.rejection_reason) && !scheduleIsSaving.value,

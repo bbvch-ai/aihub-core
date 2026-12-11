@@ -1359,6 +1359,7 @@ schedules:
       fixed: A schedule's agent cannot be changed. Create a new schedule to run another agent.
     preview:
       title: Next runs
+      invalid: 'This schedule is not valid: {reason}'
       no_backfill: Runs that fell due before the schedule is saved are not started.
       rejected: 'This schedule cannot be saved: {reason}'
     cancel: Cancel
