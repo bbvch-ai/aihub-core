@@ -186,9 +186,14 @@ class CronScheduler:
         that stalls must not make this tick drop every scheduled run as if all agents had gone away.
         """
         window_start = self._clamp_window_start(watermark, now)
+        # Every schedule's thread, not only those firing this tick: a paused or skipped schedule's old runs fall under
+        # the retention window as well. Safe because only the server ever sets a schedule's `thread_id` (the API
+        # accepts none from a client, and a unique index keeps two schedules off one thread), so pruning stays
+        # confined to threads scheduled runs fire into.
+        thread_ids = await ScheduleEntity.all_thread_ids()
         entities = await AgentClassEntity.get_all_schedulable()
         if not entities:
-            return _SchedulableSnapshot(window_start=window_start)
+            return _SchedulableSnapshot(window_start=window_start, scheduled_thread_ids=thread_ids)
 
         online_threshold = await AgentClassEntity.online_threshold()
         offline_last_seen = {
@@ -213,10 +218,7 @@ class CronScheduler:
             offline=offline,
             window_start=window_start,
             dropped_by_clamp=self._count_clamped_away(online, watermark, window_start),
-            # Taken from the stored `thread_id` of live schedules. Only the server ever sets that field (the
-            # API accepts none from a client, and a unique index keeps two schedules off one thread), which is
-            # what keeps pruning confined to threads scheduled runs fire into.
-            scheduled_thread_ids=[str(entity.thread_id) for _, entity in online + [p for p, _ in offline]],
+            scheduled_thread_ids=thread_ids,
         )
 
     @staticmethod

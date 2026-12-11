@@ -129,6 +129,16 @@ class ScheduleEntity(Document):
 
     @classmethod
     @trace_fn
+    async def all_thread_ids(cls) -> list[str]:
+        """The thread of every schedule, paused or skipped ones included; only the field, not the documents.
+
+        What retention prunes. Safe for every schedule because only the server ever sets `thread_id`.
+        """
+        cursor = cls.get_pymongo_collection().find({}, {"thread_id": 1})
+        return [str(row["thread_id"]) async for row in cursor if row.get("thread_id")]
+
+    @classmethod
+    @trace_fn
     async def find_for_tenant(cls, tenant_id: str) -> list[Self]:
         return await cls.find({"tenant_id": tenant_id}).sort("name").to_list()
 

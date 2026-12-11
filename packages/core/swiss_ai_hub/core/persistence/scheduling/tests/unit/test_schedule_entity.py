@@ -129,6 +129,17 @@ class TestQueries:
         assert [s.id for s in await ScheduleEntity.find_all().to_list()] == [kept.id]
 
 
+class TestAllThreadIds:
+    async def test_lists_every_schedules_thread_paused_ones_included(self):
+        """What retention prunes: a paused schedule's old runs fall under the retention window too."""
+        active = await _schedule().insert()
+        paused = _schedule()
+        paused.active = False
+        await paused.insert()
+
+        assert sorted(await ScheduleEntity.all_thread_ids()) == sorted([str(active.thread_id), str(paused.thread_id)])
+
+
 class TestRecordRun:
     async def test_writes_the_last_run_and_its_outcome(self):
         stored = await _schedule().insert()

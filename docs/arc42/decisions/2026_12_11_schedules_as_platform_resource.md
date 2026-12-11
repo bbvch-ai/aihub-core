@@ -53,8 +53,9 @@ cut to 12 bytes, keyed like the profile threads of the 2026-11-03 amendment but 
 id string can map to a schedule's thread. The schedule id is returned by the API, so a plain hash would let anyone
 create the thread before the first run.
 
-The thread id is **stored** on the schedule rather than recomputed. Retention prunes exactly the threads of live
-schedules, which used to be safe because the ids were recomputed from live profiles. It now rests on an invariant: only
+The thread id is **stored** on the schedule rather than recomputed. Retention prunes the threads of every schedule,
+paused and skipped ones included, so their old runs fall under the retention window too; this used to be safe because
+the ids were recomputed from live profiles. It now rests on an invariant: only
 the server sets `thread_id`. The create path and the migration are its only writers, nothing updates it, no request DTO
 has the field and they forbid unknown fields, the API never returns it, and a unique index keeps two schedules off one
 thread.

@@ -110,6 +110,7 @@ async def _run_tick(
     claim_retention: bool = False,
     missing_profiles: frozenset[tuple[str, str]] = frozenset(),
     record_run: AsyncMock | None = None,
+    all_thread_ids: list[str] | None = None,
 ) -> MagicMock:
     """Runs one tick with everything it reaches out to patched, returning the thread-resolution mock.
 
@@ -134,6 +135,10 @@ async def _run_tick(
         patch(f"{_MODULE}.AgentClassEntity.get_all_schedulable", return_value=classes),
         patch(f"{_MODULE}.AgentClassEntity.online_threshold", return_value=_ONLINE_THRESHOLD),
         patch(f"{_MODULE}.ScheduleEntity.find_active", return_value=stored),
+        patch(
+            f"{_MODULE}.ScheduleEntity.all_thread_ids",
+            return_value=all_thread_ids if all_thread_ids is not None else [s.thread_id for s in stored],
+        ),
         patch(f"{_MODULE}.ScheduleEntity.record_run", new=record_run or AsyncMock()),
         patch(f"{_MODULE}.AgentConfigEntityDocument.find_for_instances", side_effect=find_for_instances),
         patch(f"{_MODULE}.ThreadEntity.get_or_create_thread_with_id") as scheduled_thread,
@@ -742,6 +747,32 @@ class TestRetention:
 
         assert prune.call_args.args[0] == ["thread-1"]
         assert prune.call_args.args[1] == _NOW - timedelta(days=7)
+
+    @pytest.mark.asyncio
+    async def test_prunes_the_threads_of_paused_and_skipped_schedules_too(self, distributor: MagicMock) -> None:
+        """Retention is a policy on old runs; a schedule that is paused or skipped still holds old runs."""
+        service = CronScheduler(
+            redis=MagicMock(),
+            external_agent_event_distributor=distributor,
+            settings=SchedulerSettings(EVENT_RETENTION_DAYS=7),
+        )
+        with patch(f"{_MODULE}.PersistedAgentEventEntity.delete_events_older_than", return_value=0) as prune:
+            await _run_tick(service, claim_retention=True, all_thread_ids=["thread-1", "thread-of-paused"])
+
+        assert prune.call_args.args[0] == ["thread-1", "thread-of-paused"]
+
+    @pytest.mark.asyncio
+    async def test_prunes_even_while_no_agent_class_is_schedulable(self, distributor: MagicMock) -> None:
+        """With every schedulable agent gone nothing fires, but their schedules' old runs still age out."""
+        service = CronScheduler(
+            redis=MagicMock(),
+            external_agent_event_distributor=distributor,
+            settings=SchedulerSettings(EVENT_RETENTION_DAYS=7),
+        )
+        with patch(f"{_MODULE}.PersistedAgentEventEntity.delete_events_older_than", return_value=0) as prune:
+            await _run_tick(service, schedulable=False, claim_retention=True, all_thread_ids=["thread-of-paused"])
+
+        assert prune.call_args.args[0] == ["thread-of-paused"]
 
     @pytest.mark.asyncio
     async def test_another_replica_holding_the_window_skips_the_prune(self, distributor: MagicMock) -> None:
