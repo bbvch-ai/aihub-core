@@ -4048,6 +4048,11 @@ services:
       PLAYWRIGHT_PROXY_URL: {{ PLAYWRIGHT_PROXY_URL }}
       SEARXNG_BASE_URL: {{ SEARXNG_BASE_URL }}
 
+      # Staan (paid web search; an empty key keeps web search on SearXNG). Its requests leave through the browser's
+      # filtering proxy, the agent's only way out.
+      STAAN_API_KEY: ${STAAN_API_KEY}
+      STAAN_PROXY_URL: {{ PLAYWRIGHT_PROXY_URL }}
+
       # MinerU (document parsing)
       MINERU_API_BASE_URL: {{ MINERU_API_BASE_URL }}
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
