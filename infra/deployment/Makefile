@@ -1,4 +1,4 @@
-.PHONY: mirror-image build-and-push-postgres-image build-and-push-presidio-analyzer-image build-and-push-playwright-image build-and-push-browser-proxy-image build-and-push-open-terminal-image build-openwebui-image build-and-push-openwebui-image build-and-push-rclone-image
+.PHONY: mirror-image build-and-push-postgres-image build-and-push-presidio-analyzer-image build-and-push-mineru-images build-and-push-playwright-image build-and-push-browser-proxy-image build-and-push-open-terminal-image build-openwebui-image build-and-push-openwebui-image build-and-push-rclone-image
 
 # Build the project-managed postgres image (pgvector + pg_repack) and push to ghcr.
 #
@@ -57,6 +57,21 @@ build-and-push-presidio-analyzer-image:
 	@docker push $(PRESIDIO_ANALYZER_IMAGE)
 	@docker push $(PRESIDIO_ANALYZER_GPU_IMAGE)
 	@echo "Successfully published $(PRESIDIO_ANALYZER_IMAGE) and $(PRESIDIO_ANALYZER_GPU_IMAGE)"
+
+# Build the project-managed MinerU images and push to ghcr: mineru-api (the parsing service, CPU only) and mineru-vlm
+# (vLLM serving the OCR model for GPU deployments, a ~12 GB base image). The tags are the ones pinned in
+# compose-config.yml (image_tags.mineru_api, image_tags.mineru_vlm); bump them with the MinerU version in
+# `docker/mineru/`. Publish before any stage pulls the new tags.
+MINERU_API_IMAGE = ghcr.io/bbvch-ai/aihub-core/$(shell awk '/^  mineru_api:/{print $$2}' compose-config.yml)
+MINERU_VLM_IMAGE = ghcr.io/bbvch-ai/aihub-core/$(shell awk '/^  mineru_vlm:/{print $$2}' compose-config.yml)
+build-and-push-mineru-images:
+	@echo "Building $(MINERU_API_IMAGE) and $(MINERU_VLM_IMAGE)..."
+	@docker login ghcr.io
+	@docker build --platform linux/amd64 -t $(MINERU_API_IMAGE) -f docker/mineru/Dockerfile.api docker/mineru
+	@docker build --platform linux/amd64 -t $(MINERU_VLM_IMAGE) -f docker/mineru/Dockerfile.vlm docker/mineru
+	@docker push $(MINERU_API_IMAGE)
+	@docker push $(MINERU_VLM_IMAGE)
+	@echo "Successfully published $(MINERU_API_IMAGE) and $(MINERU_VLM_IMAGE)"
 
 # Build the project-managed playwright image (Microsoft playwright base + npm
 # package + server entrypoint) and push to ghcr.

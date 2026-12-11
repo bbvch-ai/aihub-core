@@ -45,6 +45,9 @@
     exempt from the check). #}
 {#- Must match the transcription model_name registered in configs/litellm-config.yml.j2 for the same hardware variant. #}
 {%- set stt_model = 'transcription/faster-whisper-large-v3' if gpu_enabled else 'transcription/whisper-large-v3' %}
+{#- Must match the OCR model_name registered in configs/litellm-config.yml.j2 for the same hardware variant. The GPU stack
+    serves MinerU's Pro model itself; Swiss LLM Cloud hosts only the 2509 model. #}
+{%- set ocr_model = 'text-generation/MinerU2.5-Pro-2605-1.2B' if gpu_enabled else 'text-generation/MinerU2.5-2509-1.2B' %}
 
 {#- ===================================================================
     Internal Service Endpoints (Identical Across All Stages)
@@ -2368,19 +2371,22 @@ services:
     # 10 s and more. A CLI flag only: MinerU reads no environment variable for it.
     command: ["--host", "0.0.0.0", "--port", "8000", "--max-concurrency", "8"]
     {%- if stage in ['dev', 'local', 'build'] %}
+    # Loopback only: with --allow-public-http-client, whoever reaches mineru-api can have it send
+    # MINERU_VL_API_KEY (the LiteLLM master key) to a server_url of their choice. Every container that calls it
+    # already holds that key.
     ports:
-      - "8002:8000"
+      - "127.0.0.1:8002:8000"
     {%- endif %}
     environment:
       # VLM routing through LiteLLM: mineru_vl_utils' HTTP client reads only these MINERU_VL_* variables
       MINERU_VL_SERVER: {{ LITE_LLM_PROXY_BASE_URL }}/v1
       MINERU_VL_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VL_MODEL_NAME: ${MINERU_VLM_NAME}
-      # Processing configuration. This cap is the only server-wide memory bound:
-      # baseline + cap x (MINERU_PAGE_BATCH_SIZE x ~30 MB) must fit the memory limit below.
+      MINERU_VL_MODEL_NAME: {{ ocr_model }}
+      # Processing configuration. This cap is the only server-wide memory bound: baseline + cap x
+      # (MINERU_PAGE_BATCH_SIZE x ~33 MB on MinerU 3.4) must fit the memory limit below.
       MINERU_API_MAX_CONCURRENT_REQUESTS: ${MINERU_API_MAX_CONCURRENT_REQUESTS}
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8000/openapi.json" ]
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
       timeout: 10s
       interval: 30s
       retries: 3
@@ -2416,7 +2422,7 @@ services:
       mineru-vllm-server
       --host 0.0.0.0
       --port 30000
-      --served-model-name MinerU2.5-2509-1.2B
+      --served-model-name MinerU2.5-Pro-2605-1.2B
       --gpu-memory-utilization 0.05
     environment:
       MINERU_MODEL_SOURCE: local
@@ -3425,7 +3431,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3837,7 +3843,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -3934,7 +3940,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4053,7 +4059,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4236,7 +4242,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4337,7 +4343,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4433,7 +4439,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -4672,7 +4678,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -5039,7 +5045,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -5204,7 +5210,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -5285,7 +5291,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}
@@ -5377,7 +5383,7 @@ services:
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}
       MINERU_VLM_SERVER_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       MINERU_VLM_SERVER_API_KEY: ${LITELLM_MASTER_KEY}
-      MINERU_VLM_NAME: ${MINERU_VLM_NAME}
+      MINERU_VLM_NAME: {{ ocr_model }}
       MINERU_FORMULA_ENABLE: ${MINERU_FORMULA_ENABLE}
       MINERU_TABLE_ENABLE: ${MINERU_TABLE_ENABLE}
       MINERU_PAGE_BATCH_SIZE: ${MINERU_PAGE_BATCH_SIZE}

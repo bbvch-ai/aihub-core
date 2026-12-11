@@ -40,7 +40,7 @@ _CPU_ROSTER = {
 # A GPU deployment serves an entirely different roster — no cloud chat models, no flux, and its own
 # transcription model. A hardcoded default would leave such a tenant with no chat model at all.
 _GPU_ROSTER = {
-    "text-generation": ["Qwen3-VL-30B-A3B-Instruct-FP8", "MinerU2.5-2509-1.2B"],
+    "text-generation": ["Qwen3-VL-30B-A3B-Instruct-FP8", "MinerU2.5-Pro-2605-1.2B"],
     "embedding": ["bge-m3"],
     "reranker": ["bge"],
     "transcription": ["faster-whisper-large-v3"],

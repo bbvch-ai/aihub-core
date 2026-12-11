@@ -53,6 +53,10 @@ class MineruRequestError(Exception):
     """Raised when MinerU rejects a request for a reason retrying cannot fix."""
 
 
+class MineruNoAnswerError(Exception):
+    """Raised when MinerU took a request but did not answer in time; it keeps parsing, so a resend would parse twice."""
+
+
 class MineruParseResponse(BaseModel):
     """Response schema from MinerU /file_parse endpoint."""
 
@@ -65,9 +69,9 @@ class MineruLoader(BaseReader):
     """
     Document loader using MinerU's HTTP API.
 
-    Communicates with MinerU exclusively via HTTP, ensuring complete AGPL
-    license isolation. Supports PDF and image files with OCR, table detection,
-    and formula extraction.
+    Communicates with MinerU exclusively via HTTP, keeping MinerU and its
+    dependencies out of the platform's packages. Supports PDF and image files
+    with OCR, table detection, and formula extraction.
     """
 
     CONTENT_TYPE_MAP: dict[str, str] = {
@@ -355,13 +359,15 @@ class MineruLoader(BaseReader):
         data = {
             "backend": "vlm-http-client",
             "server_url": f"{vlm_server_url}/v1/chat/completions",
-            "model_name": self.config.VLM_NAME,
             "return_md": "true",
             "return_middle_json": "true",
             "return_content_list": "true",
             "return_images": str(include_images).lower(),
             "formula_enable": str(self.config.FORMULA_ENABLE).lower(),
             "table_enable": str(self.config.TABLE_ENABLE).lower(),
+            # MinerU 3.x describes images and charts by default, which only its Pro models were trained for; CPU stacks
+            # parse with the 2509 model.
+            "image_analysis": "false",
         }
         if start_page_id is not None:
             data["start_page_id"] = str(start_page_id)
@@ -382,6 +388,12 @@ class MineruLoader(BaseReader):
                 self._raise_for_status(response, filename)
                 return MineruParseResponse.model_validate(response.json())
 
+        except httpx.ReadTimeout as e:
+            logger.exception(f"[MineruLoader] No answer for {filename} within {self.config.API_TIMEOUT}s")
+            raise MineruNoAnswerError(
+                f"MinerU did not answer within {self.config.API_TIMEOUT}s for {filename}. Not sent again: MinerU "
+                "keeps parsing a request after its caller gives up, so each resend would queue another copy."
+            ) from e
         except httpx.HTTPError as e:
             logger.exception(f"[MineruLoader] HTTP error for {filename}: {type(e).__name__}: {e}")
             raise MineruTransientError(f"HTTP error: {type(e).__name__}: {e}") from e
@@ -391,13 +403,18 @@ class MineruLoader(BaseReader):
 
     @staticmethod
     def _raise_for_status(response: httpx.Response, filename: str) -> None:
-        """Only server-side failures are worth retrying; 4xx rejections are deterministic."""
+        """
+        Server-side failures are worth retrying, other 4xx rejections are deterministic.
+
+        409 counts as server-side: it is MinerU 3.x's answer for a parse task that failed, for example on a VLM call
+        LiteLLM could not serve.
+        """
         if response.status_code == 200:
             return
         logger.error(
             f"[MineruLoader] API request failed for {filename}: status={response.status_code}, response={response.text}"
         )
-        if response.status_code >= 500 or response.status_code == 429:
+        if response.status_code >= 500 or response.status_code in (409, 429):
             raise MineruTransientError(f"MinerU API request failed with status {response.status_code}: {response.text}")
         raise MineruRequestError(f"MinerU API rejected the request with status {response.status_code}: {response.text}")
 

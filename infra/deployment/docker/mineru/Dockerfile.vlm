@@ -1,17 +1,18 @@
 # MinerU VLM Container (GPU-enabled)
 #
-# This container serves the MinerU2.5 Vision-Language Model via vLLM.
+# This container serves the MinerU2.5-Pro-2605 Vision-Language Model via vLLM.
 # Used by MinerU's vlm-http-client backend for document parsing.
 #
 # Based on official MinerU docker setup from:
-# https://github.com/opendatalab/MinerU/tree/master/projects/docker
+# https://github.com/opendatalab/MinerU/blob/mineru-3.4.5-released/docker/global/Dockerfile
 #
 # Requirements:
-# - NVIDIA GPU with CUDA support (Compute Capability 8.0-9.0)
+# - NVIDIA GPU with Compute Capability 7.0-12.1 (Volta to Blackwell)
+# - NVIDIA driver that supports CUDA 12.9 (R575 or newer), same as the vllm services
 # - Docker with NVIDIA runtime
 
-# Use vllm image for Ampere/Ada Lovelace/Hopper architecture (8.0 <= CC <= 9.0)
-FROM vllm/vllm-openai:v0.11.0
+# The cu129 variant keeps the CUDA 12.9 base of our vllm image; the default v0.21.0 tag needs CUDA 13.0 (R580+).
+FROM vllm/vllm-openai:v0.21.0-cu129
 
 # Install system dependencies
 # - fonts: Chinese character support for document parsing
@@ -28,16 +29,17 @@ RUN apt-get update && \
 
 # Install MinerU with core dependencies (includes vLLM backend support)
 # Pin version for reproducible builds
-RUN python3 -m pip install -U 'mineru[core]==2.7.5' --break-system-packages && \
+RUN python3 -m pip install -U 'mineru[core]==3.4.5' --break-system-packages && \
     python3 -m pip cache purge
-
-# Download ONLY VLM model (not pipeline models which are for client-side)
-# This reduces image size by ~12GB
-RUN /bin/bash -c "mineru-models-download -s huggingface -m vlm"
 
 # Run as non-root user for security
 RUN useradd -m -u 1000 mineru
 USER mineru
+
+# Download ONLY VLM model (not pipeline models which are for client-side)
+# This reduces image size by ~12GB
+# As the runtime user: the model and the mineru.json pointing at it land in that user's home, where MinerU looks.
+RUN /bin/bash -c "mineru-models-download -s huggingface -m vlm"
 
 EXPOSE 30000
 
@@ -49,4 +51,4 @@ ENTRYPOINT ["/bin/bash", "-c", "export MINERU_MODEL_SOURCE=local && exec \"$@\""
 
 # Run MinerU's vLLM server with a consistent model name for LiteLLM routing
 CMD ["mineru-vllm-server", "--host", "0.0.0.0", "--port", "30000", \
-     "--served-model-name", "MinerU2.5-2509-1.2B"]
+     "--served-model-name", "MinerU2.5-Pro-2605-1.2B"]

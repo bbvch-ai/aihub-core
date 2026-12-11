@@ -288,9 +288,10 @@ OWN_IMAGE_LICENSES = {
     # Backup plane variants (dagster webserver/daemon are wired below; the
     # `backup-code` gRPC server runs our packages/backup code directly).
     "backup-code": "AGPL-3.0-or-later",
-    # MinerU upstream is Apache-2.0 with an additional commercial-use threshold
-    # clause (see LICENSES.md). We ship thin wrapper images that inherit the
-    # upstream terms — the SPDX-identifiable base is Apache-2.0.
+    # MinerU 3.x ships under the MinerU Open Source License: Apache-2.0 plus a
+    # commercial-use threshold and an attribution duty for online services. We
+    # ship thin wrapper images that inherit the upstream terms — the
+    # SPDX-identifiable base is Apache-2.0, as is the baked-in Pro-2605 model.
     "mineru-api": "Apache-2.0",
     "mineru-vlm": "Apache-2.0",
 }

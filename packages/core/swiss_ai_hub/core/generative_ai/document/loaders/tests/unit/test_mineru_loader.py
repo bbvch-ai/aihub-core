@@ -14,6 +14,7 @@ from swiss_ai_hub.core.generative_ai.document.loaders.document_intelligence_load
 from swiss_ai_hub.core.generative_ai.document.loaders.mineru_file_result import MineruFileResult
 from swiss_ai_hub.core.generative_ai.document.loaders.mineru_loader import (
     MineruLoader,
+    MineruNoAnswerError,
     MineruParseResponse,
     MineruRequestError,
     MineruTransientError,
@@ -42,7 +43,7 @@ def make_response(
 ) -> MineruParseResponse:
     return MineruParseResponse(
         backend="vlm-http-client",
-        version="2.7.5",
+        version="3.4.5",
         results={
             stem: {
                 "md_content": md,
@@ -95,13 +96,13 @@ class TestMergeResults:
     def test_merges_markdown_pages_and_images(self):
         results = [
             MineruFileResult(
-                backend="vlm-http-client", version="2.7.5", md_content="first", num_pages=2, images={"a.jpg": "1"}
+                backend="vlm-http-client", version="3.4.5", md_content="first", num_pages=2, images={"a.jpg": "1"}
             ),
             MineruFileResult(
-                backend="vlm-http-client", version="2.7.5", md_content="", num_pages=2, images={"b.jpg": "2"}
+                backend="vlm-http-client", version="3.4.5", md_content="", num_pages=2, images={"b.jpg": "2"}
             ),
             MineruFileResult(
-                backend="vlm-http-client", version="2.7.5", md_content="last", num_pages=1, images={"a.jpg": "1"}
+                backend="vlm-http-client", version="3.4.5", md_content="last", num_pages=1, images={"a.jpg": "1"}
             ),
         ]
 
@@ -111,7 +112,7 @@ class TestMergeResults:
         assert merged.num_pages == 5
         assert merged.images == {"a.jpg": "1", "b.jpg": "2"}
         assert merged.backend == "vlm-http-client"
-        assert merged.version == "2.7.5"
+        assert merged.version == "3.4.5"
 
 
 class TestExtractFileResult:
@@ -166,7 +167,7 @@ class TestBatching:
         ) -> MineruParseResponse:
             return MineruParseResponse(
                 backend="vlm-http-client",
-                version="2.7.5",
+                version="3.4.5",
                 results={
                     STEM: {
                         "md_content": f"pages{start_page_id}-{end_page_id}",
@@ -373,6 +374,34 @@ class TestErrorClassification:
         with pytest.raises(MineruRequestError):
             MineruLoader._raise_for_status(self.make_http_response(400), FILENAME)
 
+    def test_failed_parse_task_is_transient(self):
+        with pytest.raises(MineruTransientError):
+            MineruLoader._raise_for_status(self.make_http_response(409), FILENAME)
+
+    @pytest.mark.asyncio
+    async def test_unanswered_request_is_not_sent_again(self, loader: MineruLoader):
+        post = AsyncMock(side_effect=httpx.ReadTimeout("no answer"))
+        with (
+            patch.object(httpx.AsyncClient, "post", post),
+            patch.object(loader, "_retry_kwargs", lambda: fast_retry_kwargs(loader)),
+        ):
+            with pytest.raises(MineruNoAnswerError):
+                await loader.aload_data_from_bytes(make_pdf(1), FILENAME, embed_base64=True)
+
+        assert post.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_unreachable_mineru_is_tried_again(self, loader: MineruLoader):
+        post = AsyncMock(side_effect=httpx.ConnectError("connection refused"))
+        with (
+            patch.object(httpx.AsyncClient, "post", post),
+            patch.object(loader, "_retry_kwargs", lambda: fast_retry_kwargs(loader)),
+        ):
+            with pytest.raises(MineruTransientError):
+                await loader.aload_data_from_bytes(make_pdf(1), FILENAME, embed_base64=True)
+
+        assert post.await_count == 4
+
     def test_success_passes(self):
         MineruLoader._raise_for_status(self.make_http_response(200), FILENAME)
 
@@ -390,6 +419,20 @@ class TestErrorClassification:
         assert retry_kwargs["stop"].max_attempt_number == 4
         assert retry_kwargs["wait"].min == 5
         assert retry_kwargs["wait"].multiplier == 5
+
+
+class TestParseRequest:
+    @pytest.mark.asyncio
+    async def test_mineru_picks_the_model_and_describes_no_images(self, loader: MineruLoader):
+        answer = httpx.Response(200, json=make_response("content", 1).model_dump())
+        post = AsyncMock(return_value=answer)
+        with patch.object(httpx.AsyncClient, "post", post):
+            await loader.aload_data_from_bytes(make_pdf(1), FILENAME, embed_base64=True)
+
+        form = post.await_args.kwargs["data"]
+        assert "model_name" not in form
+        assert form["image_analysis"] == "false"
+        assert form["backend"] == "vlm-http-client"
 
 
 class TestSyncWrapper:

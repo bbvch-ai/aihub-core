@@ -411,7 +411,7 @@ configuration.
 | Chat & text generation | [Qwen3-VL-30B-A3B-Instruct-FP8](https://huggingface.co/Qwen/Qwen3-VL-30B-A3B-Instruct-FP8) | Local vLLM       |
 | Text embeddings        | [BGE-M3](https://huggingface.co/BAAI/bge-m3)                                               | Local vLLM       |
 | Reranking              | [BGE-Reranker-v2-M3](https://huggingface.co/BAAI/bge-reranker-v2-m3)                       | Local vLLM       |
-| Document parsing (OCR) | [MinerU 2.5 1.2B](https://huggingface.co/opendatalab/MinerU2.5-2509-1.2B)                  | Local MinerU VLM |
+| Document parsing (OCR) | [MinerU 2.5 Pro 1.2B](https://huggingface.co/opendatalab/MinerU2.5-Pro-2605-1.2B)          | Local MinerU VLM |
 | Speech-to-text         | [Faster Whisper Large v3](https://huggingface.co/Systran/faster-whisper-large-v3)          | Local Speaches   |
 | Text-to-speech         | Piper / Kokoro                                                                             | Local Speaches   |
 
