@@ -145,9 +145,13 @@ const newCron = (): Required<CronSchedule> => ({
 })
 
 // A migrated schedule may hold a cron that does not validate; every position is shown as stored so it can be fixed.
+// Only text and numbers are positions; anything else is shown blank rather than as "[object Object]".
+const positionText = (value: unknown): string =>
+  typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+
 const storedCron = (stored: Record<string, unknown>): Required<CronSchedule> => ({
   ...newCron(),
-  ...Object.fromEntries(Object.entries(stored).map(([key, value]) => [key, String(value ?? '')])),
+  ...Object.fromEntries(Object.entries(stored).map(([key, value]) => [key, positionText(value)])),
 })
 
 const name = ref('')
