@@ -54,6 +54,7 @@ from swiss_ai_hub.api.runners.lifetime.initialize_db import (
     initialize_startup_tenant,
     lower_llm_request_timeouts,
     move_profile_crons_to_schedules,
+    remove_retired_cron_form_elements,
     remove_stale_role_names,
     retarget_legacy_organization_memory_profiles,
     strip_retired_agent_config_keys,
@@ -138,6 +139,8 @@ async def lifetime_manager(app: FastAPI) -> AsyncGenerator:
     # holding a profile masks its secrets, which needs the key, so without this a missing key surfaces only at
     # runtime, where discovery drops each profile it cannot build and the OpenWebUI sync deletes its model. Runs
     # before the config responder and discovery start, and needs nothing but Mongo.
+    # Transitional (#2655): before the first read of stored class forms, which a retired element would make raise.
+    await remove_retired_cron_form_elements()
     await ConfigSecrets.ensure_key_for_stored_secrets()
 
     # Connect to Redis

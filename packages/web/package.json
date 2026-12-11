@@ -73,6 +73,7 @@
     "change-case": "^5.4.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cronstrue": "^3.59.0",
     "date-fns": "^4.4.0",
     "gridstack": "^12.6.0",
     "lodash-es": "^4.18.1",

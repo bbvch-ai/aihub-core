@@ -1326,3 +1326,82 @@ token:
     cancel: Cancel
     proceed: Revoke
     success: Token revoked
+schedules:
+  title: Schedules
+  create: New schedule
+  empty: No schedules yet.
+  intro: A schedule starts an agent profile automatically at the times you set. A profile can have several schedules, and
+    pausing one never fires the runs it missed.
+  editor:
+    repeat: Repeat
+    weekday: Day
+    hour: Hour
+    minute: Minute
+    minute_past_the_hour: Minute past the hour
+    not_valid: Not a valid schedule
+    presets:
+      hourly: Hourly
+      daily: Daily
+      weekdays: Weekdays
+      weekly: Weekly
+      custom: Custom
+  edit:
+    title_create: New schedule
+    title_edit: Edit schedule
+    name:
+      label: Name
+      placeholder: e.g. Morning inbox triage
+    agent:
+      label: Agent
+      placeholder: Select an agent
+      empty: No agent you can schedule is available.
+      help: Only agents that can run on a schedule are listed. You need to be allowed to manage the agent.
+      fixed: A schedule's agent cannot be changed. Create a new schedule to run another agent.
+    preview:
+      title: Next runs
+      no_backfill: Runs that fell due before the schedule is saved are not started.
+      rejected: 'This schedule cannot be saved: {reason}'
+    cancel: Cancel
+    save: Save
+    saved: Schedule saved
+    error: The schedule could not be saved. Please try again.
+  list:
+    name: Name
+    agent: Agent
+    when: When
+    next_run: Next run
+    last_run: Last run
+    never_run: Not run yet
+    status: Status
+    active: Active
+    pause: Pause
+    resume: Resume
+    edit: Edit
+    delete: Delete
+    paused: Schedule paused
+    resumed: Schedule resumed
+    toggle_failed: The schedule could not be changed
+  outcome:
+    started: Started
+    failed_to_start: Failed to start
+  status:
+    ok: Active
+    paused: Paused
+    agent_offline: Agent offline
+    agent_not_schedulable: Cannot run
+    invalid_schedule: Invalid schedule
+  status_help:
+    ok: Runs at the next time shown.
+    paused: Does not run until resumed. Runs missed while paused are not started.
+    agent_offline: The agent is not running, so runs that fall due are skipped until it is back.
+    agent_not_schedulable: The agent no longer supports schedules, so nothing runs.
+    invalid_schedule: The stored schedule is not valid and never runs. Edit it to fix it.
+  delete:
+    confirm: Delete this schedule?
+    explanation: '"{name}" stops starting runs. Its earlier runs stay in the run history.'
+    cancel: Cancel
+    proceed: Delete
+    success: Schedule deleted
+  agent_link:
+    some: This agent runs on {count} schedule | This agent runs on {count} schedules
+    manage: Manage schedules

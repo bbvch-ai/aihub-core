@@ -149,6 +149,19 @@ class AgentClassEntity(Document):
 
     @classmethod
     @trace_fn
+    async def remove_form_elements_of_type(cls, formkit_type: str) -> int:
+        """Removes every stored form element of a type the platform no longer has, returning how many classes changed.
+
+        `form_elements` validates against the element types that exist, so one stored element of a removed type makes
+        every read of that class's form raise until its agent is discovered again.
+        """
+        result = await cls.get_pymongo_collection().update_many(
+            {"form.formkit": formkit_type}, {"$pull": {"form": {"formkit": formkit_type}}}
+        )
+        return result.modified_count
+
+    @classmethod
+    @trace_fn
     async def get_all(cls) -> list[Self]:
         """Get all registered agent classes."""
         return await cls.find().to_list()

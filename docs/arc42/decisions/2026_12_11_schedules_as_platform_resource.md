@@ -71,6 +71,12 @@ while the profile still holds what was read; a failed removal is retried on the 
 the profile's existing thread, so its history stays together. An invalid cron is migrated raw and shown as invalid
 rather than dropped, so the admin keeps a trace of it.
 
+The `cronInput` form element is removed with the field. Agent class forms stored by discovery before the upgrade still
+list it, and reading such a form fails validation, which would stop the API at its first read of stored forms. So
+`RetiredCronElementMigration` removes the element from every stored class form right after the Mongo connection. An
+agent still on the old image cannot store it again: its discovery answer no longer parses, so its class stays offline
+until it is replaced.
+
 A migrated schedule gets `effective_since = migration time − max_catchup`. That floor never limits a window, which never
 starts before `now − max_catchup`, so the runs due while the API restarted are still caught up. Reading the stored
 watermark instead would behave the same, but would tie the migration to the scheduler's Redis keys and need a cold-start

@@ -13,6 +13,7 @@ import { client } from "./client.gen";
 import {
   createDatabaseResponseTransformer,
   createDatasetResponseTransformer,
+  createScheduleResponseTransformer,
   createTokenEndpointResponseTransformer,
   getAccessCapabilitiesResponseTransformer,
   getAgentEventTimeseriesResponseTransformer,
@@ -20,12 +21,18 @@ import {
   getDatasetResponseTransformer,
   getDatasetsResponseTransformer,
   getNotificationsResponseTransformer,
+  getScheduleResponseTransformer,
+  getSchedulesResponseTransformer,
   listTokensEndpointResponseTransformer,
+  pauseScheduleResponseTransformer,
+  previewScheduleResponseTransformer,
   requestClassificationResponseTransformer,
+  resumeScheduleResponseTransformer,
   updateDatabaseSourceResponseTransformer,
   updateDatasetResponseTransformer,
   updateNotificationResponseTransformer,
   updateNotificationsBulkResponseTransformer,
+  updateScheduleResponseTransformer,
 } from "./transformers.gen";
 import type {
   AddAgentToThreadData,
@@ -66,6 +73,9 @@ import type {
   CreateRoleData,
   CreateRoleError,
   CreateRoleResponse,
+  CreateScheduleData,
+  CreateScheduleError,
+  CreateScheduleResponse,
   CreateSpeechData,
   CreateSpeechError,
   CreateThreadData,
@@ -102,6 +112,9 @@ import type {
   DeleteRoleData,
   DeleteRoleError,
   DeleteRoleResponse2,
+  DeleteScheduleData,
+  DeleteScheduleError,
+  DeleteScheduleResponse,
   DeleteUserFileData,
   DeleteUserFileError,
   DeleteUserFileResponse,
@@ -270,6 +283,11 @@ import type {
   GetRoleResponse,
   GetRolesData,
   GetRolesResponse,
+  GetScheduleData,
+  GetScheduleError,
+  GetScheduleResponse,
+  GetSchedulesData,
+  GetSchedulesResponse,
   GetSourcePipelinesData,
   GetSourcePipelinesResponse,
   GetSuiteData,
@@ -319,6 +337,12 @@ import type {
   MoveUserFileData,
   MoveUserFileError,
   MoveUserFileResponse,
+  PauseScheduleData,
+  PauseScheduleError,
+  PauseScheduleResponse,
+  PreviewScheduleData,
+  PreviewScheduleError,
+  PreviewScheduleResponse,
   PreviewUserFileData,
   PreviewUserFileError,
   PreviewUserFileResponse,
@@ -346,6 +370,9 @@ import type {
   ResolveThreadForDisplayData,
   ResolveThreadForDisplayError,
   ResolveThreadForDisplayResponse,
+  ResumeScheduleData,
+  ResumeScheduleError,
+  ResumeScheduleResponse,
   RevokeRoleData,
   RevokeRoleError,
   RevokeRoleResponse,
@@ -403,6 +430,9 @@ import type {
   UpdateRoleData,
   UpdateRoleError,
   UpdateRoleResponse,
+  UpdateScheduleData,
+  UpdateScheduleError,
+  UpdateScheduleResponse,
   UpdateUserMemoryData,
   UpdateUserMemoryError,
   UpdateUserMemoryResponse,
@@ -3266,6 +3296,318 @@ export const createRole = <
       "Content-Type": "application/json",
       ...options.headers,
     },
+  });
+
+/**
+ * Get Schedules
+ *
+ * The acting tenant's schedules whose target profile the caller administers.
+ */
+export const getSchedules = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetSchedulesResponse = GetSchedulesResponse,
+>(
+  options: Options<
+    TComposable,
+    GetSchedulesData,
+    GetSchedulesResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, GetSchedulesResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetSchedulesResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({
+    responseTransformer: getSchedulesResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules",
+    ...options,
+  });
+
+/**
+ * Create Schedule
+ *
+ * Creates an active schedule in the acting tenant; it fires nothing that fell due before now.
+ */
+export const createSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends CreateScheduleResponse = CreateScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    CreateScheduleData,
+    CreateScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, CreateScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).post<
+    TComposable,
+    CreateScheduleResponse | DefaultT,
+    CreateScheduleError,
+    DefaultT
+  >({
+    responseTransformer: createScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Preview Schedule
+ *
+ * The next runs of a cron being edited, and why saving it would be refused, if it would.
+ */
+export const previewSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends PreviewScheduleResponse = PreviewScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    PreviewScheduleData,
+    PreviewScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, PreviewScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).post<
+    TComposable,
+    PreviewScheduleResponse | DefaultT,
+    PreviewScheduleError,
+    DefaultT
+  >({
+    responseTransformer: previewScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/preview",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Delete Schedule
+ */
+export const deleteSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends DeleteScheduleResponse = DeleteScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    DeleteScheduleData,
+    DeleteScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, DeleteScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).delete<
+    TComposable,
+    DeleteScheduleResponse | DefaultT,
+    DeleteScheduleError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/{schedule_id}",
+    ...options,
+  });
+
+/**
+ * Get Schedule
+ */
+export const getSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetScheduleResponse = GetScheduleResponse,
+>(
+  options: Options<TComposable, GetScheduleData, GetScheduleResponse, DefaultT>,
+): RequestResult<TComposable, GetScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetScheduleResponse | DefaultT,
+    GetScheduleError,
+    DefaultT
+  >({
+    responseTransformer: getScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/{schedule_id}",
+    ...options,
+  });
+
+/**
+ * Update Schedule
+ *
+ * Renames a schedule or changes its cron; a changed cron fires nothing that fell due before now.
+ */
+export const updateSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends UpdateScheduleResponse = UpdateScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    UpdateScheduleData,
+    UpdateScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, UpdateScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).put<
+    TComposable,
+    UpdateScheduleResponse | DefaultT,
+    UpdateScheduleError,
+    DefaultT
+  >({
+    responseTransformer: updateScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/{schedule_id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Pause Schedule
+ */
+export const pauseSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends PauseScheduleResponse = PauseScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    PauseScheduleData,
+    PauseScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, PauseScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).post<
+    TComposable,
+    PauseScheduleResponse | DefaultT,
+    PauseScheduleError,
+    DefaultT
+  >({
+    responseTransformer: pauseScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/{schedule_id}/pause",
+    ...options,
+  });
+
+/**
+ * Resume Schedule
+ *
+ * Resumes a paused schedule. The runs it missed while paused are not fired.
+ */
+export const resumeSchedule = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends ResumeScheduleResponse = ResumeScheduleResponse,
+>(
+  options: Options<
+    TComposable,
+    ResumeScheduleData,
+    ResumeScheduleResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, ResumeScheduleResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).post<
+    TComposable,
+    ResumeScheduleResponse | DefaultT,
+    ResumeScheduleError,
+    DefaultT
+  >({
+    responseTransformer: resumeScheduleResponseTransformer,
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/{schedule_id}/resume",
+    ...options,
   });
 
 /**

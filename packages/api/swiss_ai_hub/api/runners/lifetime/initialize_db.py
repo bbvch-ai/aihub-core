@@ -40,6 +40,7 @@ from swiss_ai_hub.api.runners.lifetime.pre_pair_knowledge_collection_migration i
 )
 from swiss_ai_hub.api.runners.lifetime.process_root_rule_migration import ProcessRootRuleMigration
 from swiss_ai_hub.api.runners.lifetime.profile_cron_schedule_migration import ProfileCronScheduleMigration
+from swiss_ai_hub.api.runners.lifetime.retired_cron_element_migration import RetiredCronElementMigration
 from swiss_ai_hub.api.runners.lifetime.stale_role_name_migration import StaleRoleNameMigration
 
 logger = logging.getLogger(__name__)
@@ -486,6 +487,16 @@ def add_agent_admin_schedule_rule() -> None:
     migrated = AgentAdminScheduleRuleMigration.run()
     if migrated:
         logger.info(f"Added the schedule rule to the agent admin role in: {', '.join(migrated)}")
+
+
+# Transitional: the `cronInput` form element is gone (#2655), and a class form stored before still lists it, which makes
+# every read of that form raise. Runs right after the Mongo connection, before the first read of stored forms. Delete it
+# and `RetiredCronElementMigration` once deployments have upgraded past it.
+async def remove_retired_cron_form_elements() -> None:
+    """Strips the retired `cronInput` element from every stored agent class form."""
+    changed = await RetiredCronElementMigration.run()
+    if changed:
+        logger.info(f"Removed the retired cron form element from {changed} agent class form(s)")
 
 
 # Transitional: a profile's schedule moved from its `cron` field into a schedule record of its own (#2655). Runs before
