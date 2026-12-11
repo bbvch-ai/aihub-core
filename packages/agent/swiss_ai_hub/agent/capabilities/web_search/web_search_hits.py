@@ -4,7 +4,14 @@ import logging
 from typing import Annotated, Self
 
 from pydantic import BaseModel, Field
-from swiss_ai_hub.core.infrastructure import SearxngClient, StaanClient, StaanSettings, StaanUnavailableError
+from swiss_ai_hub.core.infrastructure import (
+    SearxngClient,
+    SearxngLanguage,
+    StaanClient,
+    StaanMarket,
+    StaanSettings,
+    StaanUnavailableError,
+)
 
 from swiss_ai_hub.agent.capabilities.web_search.web_search_config import WebSearchConfig
 from swiss_ai_hub.agent.capabilities.web_search.web_search_hit import WebSearchHit
@@ -31,22 +38,38 @@ class WebSearchHits(BaseModel):
     ] = False
 
     @classmethod
-    async def search(cls, queries: list[str], config: WebSearchConfig) -> Self:
+    async def search(
+        cls,
+        queries: list[str],
+        config: WebSearchConfig,
+        locale: Annotated[str, "The user's language, which ranks Staan's results when the profile asks for any."],
+    ) -> Self:
         staan = StaanSettings()
         if not staan.is_configured:
             return await cls._from_searxng(queries, config)
         try:
-            return await cls._from_staan(queries, config, staan)
+            return await cls._from_staan(queries, config, staan, cls._market(config, locale))
         except StaanUnavailableError as error:
             logger.warning("Web search falls back to SearXNG: %s", error)
             found = await cls._from_searxng(queries, config)
             unresponsive = [f"{STAAN_ENGINE}: {error.reason}", *found.unresponsive_engines]
             return found.model_copy(update={"unresponsive_engines": unresponsive, "fell_back": True})
 
+    @staticmethod
+    def _market(config: WebSearchConfig, locale: str) -> StaanMarket | None:
+        """Staan ranks for `fr-fr` when it is told no market, so `auto` means the user's language rather than none;
+        Italian has no market of its own and stays with Staan's default."""
+        language = locale if config.language == SearxngLanguage.AUTO else config.language
+        return StaanMarket.for_language(language)
+
     @classmethod
-    async def _from_staan(cls, queries: list[str], config: WebSearchConfig, settings: StaanSettings) -> Self:
+    async def _from_staan(
+        cls, queries: list[str], config: WebSearchConfig, settings: StaanSettings, market: StaanMarket | None
+    ) -> Self:
         client = StaanClient(settings)
-        answers = await asyncio.gather(*(client.search(query, max_results=config.max_results) for query in queries))
+        answers = await asyncio.gather(
+            *(client.search(query, market=market, max_results=config.max_results) for query in queries)
+        )
         rankings = [[WebSearchHit.from_staan(result) for result in answer] for answer in answers]
         return cls(hits=cls._interleaved(rankings, config.max_results))
 

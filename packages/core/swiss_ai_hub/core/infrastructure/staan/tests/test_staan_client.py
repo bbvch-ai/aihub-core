@@ -173,3 +173,16 @@ def test_the_key_never_shows_in_the_settings(monkeypatch: pytest.MonkeyPatch) ->
     assert settings.is_configured
     assert API_KEY not in repr(settings)
     assert API_KEY not in str(settings.model_dump())
+
+
+@pytest.mark.parametrize(
+    ("language", "market"),
+    [("de", StaanMarket.DE_DE), ("de-CH", StaanMarket.DE_DE), ("EN", StaanMarket.EN_GB), ("fr", StaanMarket.FR_FR)],
+)
+def test_a_language_staan_serves_maps_to_its_market(language: str, market: StaanMarket) -> None:
+    assert StaanMarket.for_language(language) is market
+
+
+@pytest.mark.parametrize("language", ["it", "auto", ""])
+def test_a_language_staan_does_not_serve_has_no_market(language: str) -> None:
+    assert StaanMarket.for_language(language) is None

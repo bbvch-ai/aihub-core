@@ -118,7 +118,7 @@ class WebSearch(Capability):
         toggled_on = await RequestedFeatures.contains(ChatFeature.WEB_SEARCH, run_context, type(agent))
         if config is None or not queries or not toggled_on:
             return WebSearchedEvent(tool_call_id=request.tool_call_id)
-        found = await WebSearchHits.search(queries, config)
+        found = await WebSearchHits.search(queries, config, t.locale)
         hits = found.hits
         read = await WebSearch._read_best(hits[: config.read_top_results], config)
         pages = {page.url: page for page in read if isinstance(page, FetchedWebPage)}

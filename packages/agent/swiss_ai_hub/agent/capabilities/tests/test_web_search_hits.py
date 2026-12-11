@@ -7,7 +7,9 @@ import pytest
 from pydantic import SecretStr
 from swiss_ai_hub.core.infrastructure import (
     SearxngAnswer,
+    SearxngLanguage,
     SearxngResult,
+    StaanMarket,
     StaanResult,
     StaanSettings,
     StaanUnavailableError,
@@ -38,6 +40,8 @@ async def _search(
     staan: dict[str, list[StaanResult]] | StaanUnavailableError,
     searxng: dict[str, list[SearxngResult]],
     unresponsive_engines: list[str] | None = None,
+    config: WebSearchConfig = CONFIG,
+    locale: str = "en",
 ) -> tuple[WebSearchHits, AsyncMock, AsyncMock]:
     def staan_answer(query: str, **_: object) -> list[StaanResult]:
         if isinstance(staan, StaanUnavailableError):
@@ -57,7 +61,7 @@ async def _search(
     ):
         staan_client.return_value.search = staan_search
         searxng_client.return_value.search = searxng_search
-        found = await WebSearchHits.search(queries, CONFIG)
+        found = await WebSearchHits.search(queries, config, locale)
     return found, staan_search, searxng_search
 
 
@@ -106,3 +110,24 @@ async def test_a_staan_answer_without_hits_is_an_empty_search_not_a_failure():
 
     searxng_search.assert_not_awaited()
     assert (found.hits, found.fell_back) == ([], False)
+
+
+@pytest.mark.parametrize(
+    ("language", "locale", "market"),
+    [
+        (SearxngLanguage.AUTO, "de", StaanMarket.DE_DE),
+        (SearxngLanguage.AUTO, "en", StaanMarket.EN_GB),
+        (SearxngLanguage.FR, "de", StaanMarket.FR_FR),
+        (SearxngLanguage.AUTO, "it", None),
+        (SearxngLanguage.IT, "de", None),
+    ],
+)
+async def test_staan_ranks_for_the_profiles_language_or_else_the_users(
+    language: SearxngLanguage, locale: str, market: StaanMarket | None
+):
+    """Staan ranks for `fr-fr` when told no market, so a profile asking for any language gets the user's."""
+    config = WebSearchConfig(max_results=3, language=language)
+
+    _, staan_search, _ = await _search(["news"], WITH_STAAN, {}, {}, config=config, locale=locale)
+
+    assert staan_search.await_args.kwargs["market"] == market
