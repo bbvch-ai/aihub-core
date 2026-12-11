@@ -75,7 +75,14 @@ function confirmDelete(schedule: ScheduleDto) {
 }
 
 async function removeSchedule(schedule: ScheduleDto) {
-  await deleteSchedule({ scheduleId: schedule.id })
-  toast.add({ severity: 'success', summary: t('schedules.delete.success'), detail: schedule.name, life: 3000 })
+  try {
+    await deleteSchedule({ scheduleId: schedule.id })
+    toast.add({ severity: 'success', summary: t('schedules.delete.success'), detail: schedule.name, life: 3000 })
+  }
+  catch (deleteError) {
+    // The API words its refusals (no admin access to the agent, the schedule already gone); show them as is.
+    const detail = (deleteError as { data?: { detail?: unknown } })?.data?.detail
+    toast.add({ severity: 'error', summary: t('schedules.delete.failed'), detail: typeof detail === 'string' ? detail : schedule.name, life: 6000 })
+  }
 }
 </script>

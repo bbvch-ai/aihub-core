@@ -40,7 +40,7 @@
           :options="agentOptions"
           option-label="label"
           option-value="value"
-          :loading="schedulableAgentInstancesAreLoading"
+          :loading="scheduleTargetsAreLoading"
           :placeholder="t('schedules.edit.agent.placeholder')"
           :empty-message="t('schedules.edit.agent.empty')"
           :disabled="Boolean(schedule) || scheduleIsSaving"
@@ -135,7 +135,7 @@ const props = defineProps<{ schedule?: ScheduleDto | null }>()
 const { t, locale } = useI18n()
 const toast = useToast()
 
-const { schedulableAgentInstances, schedulableAgentInstancesAreLoading } = useSchedulableAgentInstances()
+const { scheduleTargets, scheduleTargetsAreLoading } = useScheduleTargets()
 const { saveSchedule, scheduleIsSaving } = useSaveSchedule()
 
 const browserTimezone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -184,9 +184,9 @@ watch(visible, (open) => {
 })
 
 const agentOptions = computed(() => {
-  const options = (schedulableAgentInstances.value ?? []).map(instance => ({
-    value: targetKey(instance.agent_class, instance.agent_id),
-    label: `${instance.agent_config.name} (${instance.agent_class})`,
+  const options = (scheduleTargets.value ?? []).map(scheduleTarget => ({
+    value: targetKey(scheduleTarget.agent_class, scheduleTarget.agent_id),
+    label: `${scheduleTarget.agent_name} (${scheduleTarget.agent_class})`,
   }))
   // The target of an existing schedule stays visible even if its profile is no longer listed as schedulable.
   if (props.schedule && !options.some(option => option.value === target.value)) {
@@ -196,7 +196,7 @@ const agentOptions = computed(() => {
 })
 
 const scheduleId = computed(() => props.schedule?.id)
-const { preview, previewIsLoading, previewError } = useSchedulePreview(cron, scheduleId)
+const { preview, previewIsLoading, previewError, debouncedCron } = useSchedulePreview(cron, scheduleId)
 
 // The API refuses a cron croniter cannot read, or an unknown timezone, with a 422 listing each problem; the first one
 // is shown, since without it Save stays disabled with no reason given.
@@ -208,8 +208,12 @@ const previewProblem = computed<string | null>(() => {
   return typeof first?.msg === 'string' ? first.msg : t('schedules.editor.not_valid')
 })
 
+// The preview answers for the cron as it was 400 ms ago; until it catches up, its verdict is not this cron's.
+const previewIsCurrent = computed(() => JSON.stringify(cron.value) === JSON.stringify(debouncedCron.value))
+
 const canSave = computed(() =>
-  Boolean(name.value.trim() && target.value && preview.value && !preview.value.rejection_reason) && !scheduleIsSaving.value,
+  Boolean(name.value.trim() && target.value && previewIsCurrent.value && preview.value && !preview.value.rejection_reason)
+  && !scheduleIsSaving.value,
 )
 
 async function save() {

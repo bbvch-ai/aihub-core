@@ -288,6 +288,8 @@ import type {
   GetScheduleResponse,
   GetSchedulesData,
   GetSchedulesResponse,
+  GetScheduleTargetsData,
+  GetScheduleTargetsResponse,
   GetSourcePipelinesData,
   GetSourcePipelinesResponse,
   GetSuiteData,
@@ -3378,6 +3380,48 @@ export const createSchedule = <
       "Content-Type": "application/json",
       ...options.headers,
     },
+  });
+
+/**
+ * Get Schedule Targets
+ *
+ * The agent profiles the caller may aim a schedule at: schedulable, and administered by the caller.
+ */
+export const getScheduleTargets = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetScheduleTargetsResponse = GetScheduleTargetsResponse,
+>(
+  options: Options<
+    TComposable,
+    GetScheduleTargetsData,
+    GetScheduleTargetsResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  GetScheduleTargetsResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetScheduleTargetsResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/targets",
+    ...options,
   });
 
 /**

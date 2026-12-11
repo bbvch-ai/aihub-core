@@ -51,6 +51,7 @@ async def api_client(beanie_test_database):
     runner.mount(
         ScheduleController(auth=TestAuthHandler())
         .get_schedules()
+        .get_schedule_targets()
         .preview_schedule()
         .get_schedule()
         .create_schedule()
@@ -238,6 +239,27 @@ class TestAuthorization:
 
         with _as("aihub.admin.service.schedule", "aihub.admin.agent.CronDemoAgent.other"):
             response = await api_client.post(f"{SCHEDULES}/{schedule.id}/pause")
+
+        assert response.status_code == 403
+
+
+class TestTargets:
+    async def test_lists_only_schedulable_profiles_the_user_administers(self, api_client: AsyncClient):
+        """A profile the user may only use is left out, since saving a schedule on it would be refused."""
+        with _as(
+            "aihub.admin.service.schedule",
+            "aihub.admin.agent.CronDemoAgent.inbox",
+            "aihub.user.agent.CronDemoAgent.other",
+            "aihub.admin.agent.ChatAgent.chat",
+        ):
+            response = await api_client.get(f"{SCHEDULES}/targets")
+
+        assert response.status_code == 200
+        assert response.json() == [{"agent_class": "CronDemoAgent", "agent_id": "inbox", "agent_name": "Inbox triage"}]
+
+    async def test_needs_the_schedule_rule(self, api_client: AsyncClient):
+        with _as("aihub.admin.agent.>"):
+            response = await api_client.get(f"{SCHEDULES}/targets")
 
         assert response.status_code == 403
 

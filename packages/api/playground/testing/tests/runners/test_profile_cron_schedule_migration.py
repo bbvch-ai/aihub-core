@@ -6,6 +6,7 @@ runs fired before the upgrade in one thread, keep catch-up across the restart, a
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 from cryptography.fernet import Fernet
@@ -109,6 +110,38 @@ class TestTheProfilesThread:
         await _run()
 
         assert (await ThreadEntity.get(ThreadEntity.scheduled_thread_id(agent))).name == "Posteingang"
+
+    async def test_is_renamed_after_a_start_that_died_between_the_insert_and_the_rename(self):
+        """The schedule then exists already, and the profile still holds its cron, so the next start finishes it."""
+        await _profile()
+        agent = AgentInstanceRef(agent_class="CronDemoAgent", agent_id="inbox")
+        await ThreadEntity.create_thread(
+            "Scheduled runs", users=[], agents=[agent], thread_id=ThreadEntity.scheduled_thread_id(agent)
+        )
+        with patch.object(ThreadEntity, "rename_if_exists", side_effect=RuntimeError("API died")):
+            with pytest.raises(RuntimeError):
+                await _run()
+
+        assert await _run() == []
+
+        assert (await ThreadEntity.get(ThreadEntity.scheduled_thread_id(agent))).name == "Posteingang"
+
+    async def test_takes_the_stored_name_if_an_admin_renamed_the_schedule_meanwhile(self):
+        await _profile()
+        agent = AgentInstanceRef(agent_class="CronDemoAgent", agent_id="inbox")
+        await ThreadEntity.create_thread(
+            "Scheduled runs", users=[], agents=[agent], thread_id=ThreadEntity.scheduled_thread_id(agent)
+        )
+        with patch.object(ThreadEntity, "rename_if_exists", side_effect=RuntimeError("API died")):
+            with pytest.raises(RuntimeError):
+                await _run()
+        schedule = await ScheduleEntity.get(ScheduleEntity.migrated_schedule_id("CronDemoAgent", "inbox"))
+        schedule.name = "Morning triage"
+        await schedule.save()
+
+        await _run()
+
+        assert (await ThreadEntity.get(ThreadEntity.scheduled_thread_id(agent))).name == "Morning triage"
 
 
 class TestAnInvalidCron:

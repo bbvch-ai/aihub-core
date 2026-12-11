@@ -1427,6 +1427,7 @@ schedules:
     cancel: Annulla
     proceed: Elimina
     success: Pianificazione eliminata
+    failed: Impossibile eliminare la pianificazione
   agent_link:
     some: Questo agente viene eseguito secondo {count} pianificazione | Questo agente viene eseguito secondo {count} pianificazioni
     manage: Gestisci pianificazioni

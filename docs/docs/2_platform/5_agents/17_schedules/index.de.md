@@ -8,7 +8,7 @@ description: Agentenprofile automatisch zu festgelegten Zeiten ausführen. Ein P
 Ein **Zeitplan** startet ein Agentenprofil automatisch zu den festgelegten Zeiten: stündlich, werktags um 07:30, am
 Ersten jedes Monats. Sie verwalten Zeitpläne auf der Seite **Zeitpläne** der Admin-Oberfläche. Nur Agenten, die für
 unbeaufsichtigte Läufe gebaut sind, lassen sich planen, etwa der
-[Email Processing Agent](../12_email_classification_agent/); die Profilauswahl zeigt genau diese an.
+[Email Processing Agent](../12_email_classification_agent/); die Profilauswahl zeigt genau diejenigen an, deren Profil Sie verwalten.
 
 Ein Profil kann mehrere Zeitpläne haben. Jeder hat eigene Zeiten, einen eigenen Pausenschalter und einen eigenen
 Verlauf. So können Sie dieselbe Posteingangssortierung während der Bürozeiten alle fünf Minuten und nachts stündlich

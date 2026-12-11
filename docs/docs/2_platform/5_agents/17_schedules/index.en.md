@@ -7,8 +7,8 @@ description: Run agent profiles automatically at set times. A profile can have s
 
 A **schedule** starts an agent profile automatically at the times you set: every hour, every weekday at 07:30, on the
 first of the month. You manage them on the **Schedules** page of the Admin UI. Only agents built to run unattended can
-be scheduled, such as the [Email Processing Agent](../12_email_classification_agent/); a profile picker lists exactly
-those.
+be scheduled, such as the [Email Processing Agent](../12_email_classification_agent/); the profile picker lists exactly
+those whose profile you administer.
 
 A profile can have several schedules. Each has its own times, its own pause switch and its own run history, so you can
 run the same mailbox triage every five minutes during office hours and once an hour at night.

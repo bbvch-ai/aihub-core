@@ -69,9 +69,12 @@ class ProfileCronScheduleMigration:
                 profile.agent_id,
             )
         created = await ScheduleEntity.insert_if_absent(schedule)
-        if created:
-            # The profile's runs fired into a thread named "Scheduled runs"; it now belongs to this schedule.
-            await ThreadEntity.rename_if_exists(schedule.thread_id, schedule.name)
+        # The profile's runs fired into a thread named "Scheduled runs"; it now belongs to this schedule. Renamed
+        # even when the schedule already existed, since a start that died after the insert left the old name, and
+        # to the stored name, which an admin may have changed since.
+        stored = await ScheduleEntity.get(schedule.id)
+        if stored is not None:
+            await ThreadEntity.rename_if_exists(stored.thread_id, stored.name)
         return created
 
     @staticmethod

@@ -18577,6 +18577,32 @@ export type ScheduleStatus =
   (typeof ScheduleStatus)[keyof typeof ScheduleStatus];
 
 /**
+ * ScheduleTargetDTO
+ *
+ * An agent profile the caller may aim a schedule at.
+ */
+export type ScheduleTargetDto = {
+  /**
+   * Agent Class
+   *
+   * Class of the profile.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * Id of the profile.
+   */
+  agent_id: string;
+  /**
+   * Agent Name
+   *
+   * Name of the profile, in the request's locale.
+   */
+  agent_name: string;
+};
+
+/**
  * ScheduleUpdateRequest
  *
  * A schedule's new name and cron. The target profile is fixed: its runs already live in the schedule's thread.
@@ -39561,6 +39587,32 @@ export type CreateScheduleResponses = {
 
 export type CreateScheduleResponse =
   CreateScheduleResponses[keyof CreateScheduleResponses];
+
+export type GetScheduleTargetsData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/targets";
+};
+
+export type GetScheduleTargetsResponses = {
+  /**
+   * Response Get Schedule Targets
+   *
+   * Successful Response
+   */
+  200: Array<ScheduleTargetDto>;
+};
+
+export type GetScheduleTargetsResponse =
+  GetScheduleTargetsResponses[keyof GetScheduleTargetsResponses];
 
 export type PreviewScheduleData = {
   body: SchedulePreviewRequest;

@@ -1438,6 +1438,7 @@ schedules:
     cancel: Abbrechen
     proceed: Löschen
     success: Zeitplan gelöscht
+    failed: Zeitplan konnte nicht gelöscht werden
   agent_link:
     some: Dieser Agent läuft nach {count} Zeitplan | Dieser Agent läuft nach {count} Zeitplänen
     manage: Zeitpläne verwalten

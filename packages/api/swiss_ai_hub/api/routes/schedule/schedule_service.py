@@ -18,6 +18,7 @@ from swiss_ai_hub.api.routes.schedule.dto.schedule_dto import ScheduleDTO
 from swiss_ai_hub.api.routes.schedule.dto.schedule_preview_dto import SchedulePreviewDTO
 from swiss_ai_hub.api.routes.schedule.dto.schedule_preview_request import SchedulePreviewRequest
 from swiss_ai_hub.api.routes.schedule.dto.schedule_status import ScheduleStatus
+from swiss_ai_hub.api.routes.schedule.dto.schedule_target_dto import ScheduleTargetDTO
 from swiss_ai_hub.api.routes.schedule.dto.schedule_update_request import ScheduleUpdateRequest
 
 _PREVIEW_RUNS = 5
@@ -125,6 +126,25 @@ class ScheduleService:
             next_runs=CronScheduleCalculator.next_occurrences(request.cron, datetime.now(UTC), _PREVIEW_RUNS),
             rejection_reason=await ScheduleAdmission.rejection_reason(request.cron, schedule_id=edited),
         )
+
+    @staticmethod
+    @trace_fn
+    async def list_targets(user: UserIdentity, t: LocaleHandler) -> list[ScheduleTargetDTO]:
+        """The profiles a schedule may be aimed at: of a schedulable class, and administered by the caller.
+
+        Offline classes count, since a schedule outlives a restart of its agent. Profiles the caller may only use are
+        left out, because saving a schedule on one would be refused.
+        """
+        schedulable_classes = [entity.agent_class for entity in await AgentClassEntity.get_all_schedulable()]
+        if not schedulable_classes:
+            return []
+        access_checker = AccessChecker.from_user(user)
+        profiles = await AgentConfigEntityDocument.find_for_classes(schedulable_classes)
+        return [
+            ScheduleTargetDTO.from_profile(profile, t)
+            for profile in profiles
+            if ScheduleService._administers_target(access_checker, profile.agent_class, profile.agent_id)
+        ]
 
     @staticmethod
     async def _editable_schedule_id(user: UserIdentity, schedule_id: str | None) -> str | None:

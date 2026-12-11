@@ -1407,6 +1407,7 @@ schedules:
     cancel: Cancel
     proceed: Delete
     success: Schedule deleted
+    failed: Could not delete the schedule
   agent_link:
     some: This agent runs on {count} schedule | This agent runs on {count} schedules
     manage: Manage schedules

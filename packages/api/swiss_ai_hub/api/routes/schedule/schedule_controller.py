@@ -1,4 +1,5 @@
-from typing import Annotated, Self
+from collections.abc import Callable
+from typing import Annotated, Any, Self
 
 from fastapi import Depends, Path, Security, status
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
@@ -13,6 +14,7 @@ from swiss_ai_hub.api.routes.schedule.dto.schedule_create_request import Schedul
 from swiss_ai_hub.api.routes.schedule.dto.schedule_dto import ScheduleDTO
 from swiss_ai_hub.api.routes.schedule.dto.schedule_preview_dto import SchedulePreviewDTO
 from swiss_ai_hub.api.routes.schedule.dto.schedule_preview_request import SchedulePreviewRequest
+from swiss_ai_hub.api.routes.schedule.dto.schedule_target_dto import ScheduleTargetDTO
 from swiss_ai_hub.api.routes.schedule.dto.schedule_update_request import ScheduleUpdateRequest
 from swiss_ai_hub.api.routes.schedule.schedule_service import ScheduleService
 
@@ -33,11 +35,22 @@ class ScheduleController(TenantScopedController):
     # Only admins can use the page until personal schedules (#2656) bring a user-level rule.
     suite_visibility_permission = AccessChecker.service_admin_rule("schedule")
 
-    def __init__(self, *, auth: AuthHandler, route: str = "/schedules", **kwargs):
+    def __init__(self, *, auth: AuthHandler, route: str = "/schedules", **kwargs: Any) -> None:
         super().__init__(auth=auth, route=route, **kwargs)
 
-    def _admin(self):
+    def _admin(self) -> Callable[..., UserIdentity]:
         return self.user_with_permission(AccessChecker.service_admin_rule(self.service_name))
+
+    def get_schedule_targets(self, route: str = "/targets") -> Self:
+        @self.router.get(route, tags=self.tags, response_model=list[ScheduleTargetDTO])
+        async def get_schedule_targets(
+            user: Annotated[UserIdentity, Security(self._admin())],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
+        ) -> list[ScheduleTargetDTO]:
+            """The agent profiles the caller may aim a schedule at: schedulable, and administered by the caller."""
+            return await ScheduleService.list_targets(user, t)
+
+        return self
 
     def get_schedules(self, route: str = "") -> Self:
         @self.router.get(route, tags=self.tags, response_model=list[ScheduleDTO])

@@ -27754,6 +27754,30 @@ export const ScheduleStatusSchema = {
     "Whether a schedule can fire right now, judged from its target and its stored cron.",
 } as const;
 
+export const ScheduleTargetDTOSchema = {
+  properties: {
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "Class of the profile.",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description: "Id of the profile.",
+    },
+    agent_name: {
+      type: "string",
+      title: "Agent Name",
+      description: "Name of the profile, in the request's locale.",
+    },
+  },
+  type: "object",
+  required: ["agent_class", "agent_id", "agent_name"],
+  title: "ScheduleTargetDTO",
+  description: "An agent profile the caller may aim a schedule at.",
+} as const;
+
 export const ScheduleUpdateRequestSchema = {
   properties: {
     name: {

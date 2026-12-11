@@ -18,5 +18,5 @@ export const useSchedulePreview = (cron: Readonly<Ref<CronSchedule | null>>, sch
     }),
   })
 
-  return { preview, previewIsLoading, previewError }
+  return { preview, previewIsLoading, previewError, debouncedCron }
 }
