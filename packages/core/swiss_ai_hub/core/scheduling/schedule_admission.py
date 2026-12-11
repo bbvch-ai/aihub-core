@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from swiss_ai_hub.core.persistence.scheduling.schedule_entity import ScheduleEntity
@@ -40,6 +41,11 @@ class ScheduleAdmission:
         `schedule_id` names the stored schedule being edited or resumed, so it is not counted against
         itself; None for a schedule that does not exist yet. Returns prose rather than raising, so the
         HTTP layer owns its own status code.
+
+        The counting runs in a worker thread. It steps croniter once per run, about 90k steps a second, so
+        with a total ceiling of 100k it takes a second or two — on the event loop that would stall every
+        request the API serves, and the Schedules editor asks for a verdict on every edit. Only the
+        database read stays on the loop.
         """
         settings = settings or SchedulerSettings()
 
@@ -50,16 +56,8 @@ class ScheduleAdmission:
         if budget is None:
             return None
 
-        runs = CronScheduleCalculator.runs_per_month(schedule, budget)
-
-        per_schedule = settings.enforced_schedule_ceiling
-        if per_schedule is not None and runs > per_schedule:
-            return (
-                f"this schedule runs more than {per_schedule} times per 30 days, which is more than this "
-                f"deployment allows for a single schedule"
-            )
-
-        return await ScheduleAdmission._aggregate_rejection_reason(runs, schedule_id, settings)
+        others = await ScheduleEntity.find_active() if settings.enforced_total_ceiling is not None else []
+        return await asyncio.to_thread(ScheduleAdmission._verdict, schedule, schedule_id, others, budget, settings)
 
     @staticmethod
     def _counting_budget(settings: SchedulerSettings) -> int | None:
@@ -73,16 +71,28 @@ class ScheduleAdmission:
         return max(ceilings) + 1 if ceilings else None
 
     @staticmethod
-    async def _aggregate_rejection_reason(
-        runs: int,
+    def _verdict(
+        schedule: CronSchedule,
         schedule_id: str | None,
+        others: list[ScheduleEntity],
+        budget: int,
         settings: SchedulerSettings,
     ) -> str | None:
+        """The whole counting part of the check; synchronous, so it can run off the event loop."""
+        runs = CronScheduleCalculator.runs_per_month(schedule, budget)
+
+        per_schedule = settings.enforced_schedule_ceiling
+        if per_schedule is not None and runs > per_schedule:
+            return (
+                f"this schedule runs more than {per_schedule} times per 30 days, which is more than this "
+                f"deployment allows for a single schedule"
+            )
+
         ceiling = settings.enforced_total_ceiling
         if ceiling is None:
             return None
 
-        already_scheduled = await ScheduleAdmission._runs_scheduled_elsewhere(schedule_id, ceiling)
+        already_scheduled = ScheduleAdmission._runs_scheduled_elsewhere(others, schedule_id, ceiling)
         total = already_scheduled + runs
         if total <= ceiling:
             return None
@@ -98,7 +108,7 @@ class ScheduleAdmission:
         )
 
     @staticmethod
-    async def _runs_scheduled_elsewhere(schedule_id: str | None, budget: int) -> int:
+    def _runs_scheduled_elsewhere(others: list[ScheduleEntity], schedule_id: str | None, budget: int) -> int:
         """Runs every *other* active schedule produces in 30 days, counted no further than `budget`.
 
         The schedule being saved is excluded by id so an edit is measured against its siblings rather
@@ -111,7 +121,7 @@ class ScheduleAdmission:
         make a rejection slower to reach.
         """
         counted = 0
-        for stored in await ScheduleEntity.find_active():
+        for stored in others:
             if schedule_id is not None and str(stored.id) == schedule_id:
                 continue
 

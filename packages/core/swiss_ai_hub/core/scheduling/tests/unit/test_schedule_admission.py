@@ -189,3 +189,38 @@ class TestAnUnreachableCeilingCostsNothing:
         settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=100)
 
         assert _reject(_schedule(_HOURLY), settings) is not None
+
+
+class TestTheCountingStaysOffTheEventLoop:
+    """The API serves every request on one event loop, and the Schedules editor asks for a verdict on every edit.
+    With a total ceiling of 100k the counting takes a second or two, so it must not run on that loop."""
+
+    def test_the_counting_runs_in_a_worker_thread(self) -> None:
+        settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=1000)
+
+        with (
+            patch(f"{_MODULE}.ScheduleEntity.find_active", return_value=[_stored("a")]),
+            patch(f"{_MODULE}.asyncio.to_thread", wraps=asyncio.to_thread) as to_thread,
+        ):
+            asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), None, settings))
+
+        to_thread.assert_awaited_once()
+        assert to_thread.await_args.args[0] == ScheduleAdmission._verdict
+
+    def test_no_ceiling_means_no_thread_either(self) -> None:
+        """With nothing to count, nothing is handed to a thread."""
+        with patch(f"{_MODULE}.asyncio.to_thread") as to_thread:
+            assert (
+                asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), None, SchedulerSettings())) is None
+            )
+
+        to_thread.assert_not_called()
+
+    def test_the_stored_schedules_are_read_only_for_a_total_ceiling(self) -> None:
+        """The per-schedule ceiling needs no other schedule, so it costs no database read."""
+        settings = SchedulerSettings(MAX_RUNS_PER_SCHEDULE_PER_MONTH=500)
+
+        with patch(f"{_MODULE}.ScheduleEntity.find_active") as find_active:
+            assert asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), None, settings)) is not None
+
+        find_active.assert_not_called()
