@@ -99,9 +99,31 @@ They ask the engines a profile picks, or every engine above when it picks none, 
 profile can use. The pages an agent reads whole go through the Playwright browser and `browser-proxy`, like the linked
 pages agents read. See [Web search](../../10_chat_ui/5_websearch/#web-search-in-agents).
 
+### Staan as the agents' search provider
+
+A deployment with a [Staan](https://staan.ai) contract can have agents search through Staan, a European search API run
+by Qwant and Ecosia on their own index. Staan answers through an API instead of scraped result pages, so a search does
+not come back empty because an engine blocked the platform's address, and it returns the content of each page, which the
+agent reads without opening the page in the browser. Open-WebUI's own web search for plain models stays on SearXNG.
+
+To turn it on, set `STAAN_API_KEY` in the deployment's `.env` from your secret store and recreate the Universal Agent
+(`docker compose up -d universal_agent`). Never commit the key: `.env.dev` and `.env.prod` ship it empty, and an empty
+key keeps agents on SearXNG. The agent sends its requests through `browser-proxy` (`STAAN_PROXY_URL`), so it still has
+no internet access of its own; allow `api.staan.ai` in your egress rules (see
+[Network requirements](../7_network_requirements/)).
+
+- **Fallback.** When Staan cannot answer (unreachable, the key refused, the credit spent), the same search runs on
+  SearXNG. The user sees a general notice that the premium search is temporarily unavailable; the reason is in the
+  agent's logs and the run's trace (`staan: …` among the engines that did not answer). Keep SearXNG deployed for this.
+- **Language.** Staan ranks results for a market: the profile's search language picks it, and `auto` uses the user's
+  language. Staan has French, German and English markets only; Italian searches use Staan's default (French).
+- **Profile settings.** The engine list, safe search and time range apply to SearXNG searches only.
+- **Cost.** Each query is one paid request; one search sends at most three.
+
 ## Disabling web search entirely
 
 To remove web search from the platform, set `ENABLE_WEB_SEARCH: False` in the Open-WebUI environment block in
 `infra/deployment/templates/docker-compose.yml.j2`, regenerate the compose files, and recreate Open-WebUI. Agents search
-only when a profile turns **Web Search** on, so leave it off in every profile. The `searxng` service can then also be
-removed from the template if no longer needed; this drops all web-search-related outbound network requirements.
+only when a profile turns **Web Search** on, so leave it off in every profile, and leave `STAAN_API_KEY` empty. The
+`searxng` service can then also be removed from the template if no longer needed; this drops all web-search-related
+outbound network requirements.

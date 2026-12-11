@@ -85,9 +85,10 @@ their risk tolerance and compliance obligations.
 ## Web search in agents
 
 An agent built on a blueprint that can search the web, such as the
-[Universal Agent](../../5_agents/13_universal_agent/), searches with the platform's own SearXNG instead of Open WebUI's
-search. Each search is a step of the agent's run, so it appears in the run's events and its trace, and its cost counts
-towards the agent like any other step.
+[Universal Agent](../../5_agents/13_universal_agent/), searches with the platform's own search instead of Open WebUI's:
+Staan, a paid European search API, where the deployment has a contract for it, and the platform's SearXNG otherwise (see
+[Web search](../../3_deployment_guide/8_web_search/#agents)). Each search is a step of the agent's run, so it appears in
+the run's events and its trace, and its cost counts towards the agent like any other step.
 
 - **Admins switch it on per profile.** In the profile's settings, turn on **Web Search** and choose how many results a
   search keeps, how many of the best are read whole, which search engines are asked, the result language, safe search
@@ -97,8 +98,10 @@ towards the agent like any other step.
   `search_web` tool in the profile's tool settings.
 - **The chat shows it like Open WebUI's own search.** The queries appear while the agent searches, then "Searched N
   sites" with the sites listed, and every result the answer cites is a numbered, clickable source.
+- **A short notice when the premium search is down.** If Staan cannot answer, the same search runs on SearXNG and the
+  chat says that results come from the standard search for now and may be less complete.
 
-The best results are read whole through the platform's browser, which only reaches public addresses; the others reach
-the model as the search engine's snippet, marked as such. A search sends the queries the model wrote, which come from
-the conversation, to the search engines SearXNG asks. Switching on "Web Search" for a message is the user's consent to
-that.
+The best results are read whole: from the page content Staan returns, or through the platform's browser, which only
+reaches public addresses; the others reach the model as the search engine's snippet, marked as such. A search sends the
+queries the model wrote, which come from the conversation, to Staan or to the search engines SearXNG asks. Switching on
+"Web Search" for a message is the user's consent to that.
