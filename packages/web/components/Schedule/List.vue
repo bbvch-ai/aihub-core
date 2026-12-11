@@ -69,7 +69,7 @@
           :model-value="data.active"
           :disabled="busy.has(data.id) || (!data.active && data.status === ScheduleStatus.INVALID_SCHEDULE)"
           :aria-label="data.active ? t('schedules.list.pause') : t('schedules.list.resume')"
-          @update:model-value="(active: boolean) => toggle(data, active)"
+          @update:model-value="(active: boolean) => void toggle(data, active)"
         />
       </template>
     </Column>

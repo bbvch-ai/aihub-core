@@ -68,10 +68,14 @@ function confirmDelete(schedule: ScheduleDto) {
     position: 'bottom',
     rejectProps: { label: t('schedules.delete.cancel'), severity: 'secondary', outlined: true },
     acceptProps: { label: t('schedules.delete.proceed'), severity: 'danger' },
-    accept: async () => {
-      await deleteSchedule({ scheduleId: schedule.id })
-      toast.add({ severity: 'success', summary: t('schedules.delete.success'), detail: schedule.name, life: 3000 })
+    accept: () => {
+      void removeSchedule(schedule)
     },
   })
+}
+
+async function removeSchedule(schedule: ScheduleDto) {
+  await deleteSchedule({ scheduleId: schedule.id })
+  toast.add({ severity: 'success', summary: t('schedules.delete.success'), detail: schedule.name, life: 3000 })
 }
 </script>

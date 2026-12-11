@@ -97,7 +97,11 @@ class TestScheduleThreadId:
         monkeypatch.setenv(ENCRYPTION_KEY_VARIABLE, Fernet.generate_key().decode())
 
     def test_is_stable_for_the_same_schedule(self):
-        assert ThreadEntity.schedule_thread_id(self.SCHEDULE_ID) == ThreadEntity.schedule_thread_id(self.SCHEDULE_ID)
+        """Two calls, not one compared with itself: the replica resolving the thread is rarely the one that made it."""
+        first = ThreadEntity.schedule_thread_id(self.SCHEDULE_ID)
+        second = ThreadEntity.schedule_thread_id(self.SCHEDULE_ID)
+
+        assert first == second
 
     def test_differs_per_schedule(self):
         assert ThreadEntity.schedule_thread_id(self.SCHEDULE_ID) != ThreadEntity.schedule_thread_id(

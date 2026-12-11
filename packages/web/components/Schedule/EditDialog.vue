@@ -109,7 +109,7 @@
           :label="t('schedules.edit.save')"
           :disabled="!canSave"
           :loading="scheduleIsSaving"
-          @click="save"
+          @click="() => void save()"
         />
       </div>
     </template>
