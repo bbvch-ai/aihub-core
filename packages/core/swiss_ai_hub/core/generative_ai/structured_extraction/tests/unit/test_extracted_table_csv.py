@@ -92,3 +92,11 @@ def test_decoding_gives_back_the_cells_without_the_spreadsheet_marks():
 
 def test_decoding_an_empty_file_gives_no_columns():
     assert ExtractedTableCsv.decode(b"") == ([], [])
+
+
+def test_decoding_gives_back_a_signed_amount_written_as_text_and_a_marked_mention():
+    columns, rows = ["Amount", "Contact"], [["-264.00", "@sales"]]
+
+    decoded = ExtractedTableCsv.decode(ExtractedTableCsv.encode(columns, rows))
+
+    assert decoded == (columns, [["-264.00", "@sales"]])

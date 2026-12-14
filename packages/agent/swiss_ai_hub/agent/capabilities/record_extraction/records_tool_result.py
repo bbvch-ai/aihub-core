@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from swiss_ai_hub.core.events.agent import RecordsExtractedEvent
 
 # The model reads the summary and only enough rows to describe the table: given most of a table, models retype it
@@ -10,7 +12,10 @@ class RecordsToolResult:
     a file, so the model gets its summary and the first rows, and is told not to retype it."""
 
     @staticmethod
-    def content(extracted: RecordsExtractedEvent, aggregatable: bool = False) -> str:
+    def content(
+        extracted: RecordsExtractedEvent,
+        aggregatable: Annotated[bool, "Whether the model may call aggregate_extracted_table on this table."] = False,
+    ) -> str:
         if not extracted.table:
             return f"{extracted.summary}{RecordsToolResult._left(extracted)}"
         head = RecordsToolResult._head(extracted.table)
@@ -30,7 +35,8 @@ class RecordsToolResult:
         them; without it, a figure the summary does not give is left to the file."""
         whole = (
             "A count of all its rows is the number the summary gives, and a total over all its rows a sum the summary "
-            "gives."
+            "gives. A sum of a column that is no amount or quantity, such as a year or a number, means nothing: "
+            "never report it."
         )
         if aggregatable:
             return (

@@ -89,8 +89,10 @@ def test_number_conditions_compare_numbers_and_skip_text():
 
 
 def test_a_number_condition_without_a_number_is_refused():
+    condition = _when("Quantity", "above", "many")
+
     with pytest.raises(ValueError, match="no number"):
-        TableAggregation.matching(COLUMNS, ROWS, [_when("Quantity", "above", "many")])
+        TableAggregation.matching(COLUMNS, ROWS, [condition])
 
 
 def test_min_max_and_average():
@@ -129,3 +131,27 @@ def test_a_cell_is_a_number_only_as_python_writes_one(cell: str, number: float |
 def test_written_numbers_carry_no_float_noise():
     assert TableNumber.written(0.1 + 0.2) == "0.3"
     assert TableNumber.written(552.0) == "552"
+
+
+def test_an_invalid_pattern_is_refused_before_any_row_is_read():
+    condition = _when("Item name", "matches", "toner(")
+
+    with pytest.raises(ValueError, match="no valid regular expression"):
+        TableAggregation.matching(COLUMNS, ROWS, [condition])
+
+
+def test_a_pattern_longer_than_the_limit_is_refused():
+    condition = _when("Item name", "matches", "a" * 501)
+
+    with pytest.raises(ValueError, match="longer than 500 characters"):
+        TableAggregation.matching(COLUMNS, ROWS, [condition])
+
+
+def test_a_pattern_that_backtracks_without_end_is_stopped(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation.PATTERN_SECONDS", 0.2)
+    rows = [["a.xlsx", "a" * 40 + "!", "1 ml", "1"]]
+
+    condition = _when("Item name", "matches", "(a|a)+b")
+
+    with pytest.raises(ValueError, match="took longer than"):
+        TableAggregation.matching(COLUMNS, rows, [condition])

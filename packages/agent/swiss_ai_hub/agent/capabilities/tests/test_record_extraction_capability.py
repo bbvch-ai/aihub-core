@@ -95,6 +95,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools im
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 from swiss_ai_hub.agent.workflow.decorators.step import step
@@ -1226,9 +1227,17 @@ class TestPlanning:
         assert not {"max_files", "minutes_per_turn", "max_rows"} & set(config.model_dump())
 
 
-def _kept_in(thread: "_Thread | None" = None) -> dict[str, Any]:
-    """Where the extraction step keeps a table for the aggregation tool: the thread and the profile."""
-    return {"thread": thread or _Thread(), "agent_config": _config()}
+class LoopTableConfig(ToolLoopFields, RecordExtractionFields, AgentConfig):
+    pass
+
+
+def _kept_in(
+    thread: "_Thread | None" = None, t: AgentLocaleHandler = T, disabled: list[str] | None = None
+) -> dict[str, Any]:
+    """Where the extraction step keeps a table for the aggregation tool: the thread, the profile and its locale."""
+    loop = ToolLoopConfig(disable_tools=bool(disabled), disabled_tools=disabled or [])
+    config = LoopTableConfig(**_config().model_dump(), tool_loop=loop)
+    return {"thread": thread or _Thread(), "agent_config": config, "t": t}
 
 
 def _decided(*call_ids: str) -> ToolCallsDecidedEvent:
@@ -1597,6 +1606,40 @@ class TestAsATool:
         assert await ExtractedTables.load(plain, "tables") == []
         assert "aggregate_extracted_table" not in not_offered.content
         assert "When the summary gives no figure for what was asked" in not_offered.content
+
+    @pytest.mark.asyncio
+    async def test_a_table_is_not_offered_for_aggregation_when_the_profile_disables_the_tool(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        result = await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(),
+            extracted=table,
+            decided=_decided("c1"),
+            run_context=_Thread(),
+            **_kept_in(thread, disabled=["aggregate_extracted_table"]),
+        )
+
+        assert await ExtractedTables.load(thread, "tables") == []
+        assert "aggregate_extracted_table" not in result.content
+        assert "When the summary gives no figure for what was asked" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_kept_table_remembers_the_locale_it_was_written_in(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(),
+            extracted=table,
+            decided=_decided("c1"),
+            run_context=_Thread(),
+            **_kept_in(thread, t=AgentLocaleHandler("de")),
+        )
+
+        assert [entry.locale for entry in await ExtractedTables.load(thread, "tables")] == ["de"]
 
     @pytest.mark.asyncio
     async def test_an_answer_without_a_table_hands_back_only_the_summary(self):

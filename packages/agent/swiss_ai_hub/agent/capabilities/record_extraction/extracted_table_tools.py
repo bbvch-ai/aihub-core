@@ -1,3 +1,4 @@
+import asyncio
 from typing import Annotated
 
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
@@ -13,6 +14,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import Tabl
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
+from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
 AGGREGATE_EXTRACTED_TABLE_TOOL = "aggregate_extracted_table"
@@ -57,17 +59,22 @@ class ExtractedTableTools(BaseToolSpec):
             raise LookupError("This table expired from storage; extract the rows again to compute over them.")
         columns, rows = stored
         conditions = _CONDITIONS.validate_python(where or [])
-        report = TableAggregation.report(columns, rows, _MEASURES.validate_python(measures), group_by or [], conditions)
-        notes = self._notes(entry, columns, TableAggregation.matching(columns, rows, conditions))
+        report = await asyncio.to_thread(
+            TableAggregation.report, columns, rows, _MEASURES.validate_python(measures), group_by or [], conditions
+        )
+        counted = await asyncio.to_thread(TableAggregation.matching, columns, rows, conditions)
+        notes = self._notes(entry, columns, counted)
         return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *notes])
 
-    def _notes(self, entry: ExtractedTableEntry, columns: list[str], rows: list[Row]) -> list[str]:
-        """What the figures cannot vouch for, which the answer must pass on."""
-        t = self.context.t
+    @staticmethod
+    def _notes(entry: ExtractedTableEntry, columns: list[str], rows: list[Row]) -> list[str]:
+        """What the figures cannot vouch for, which the answer must pass on. The Match and File columns are found in
+        the language the table was written in, which a turn in another language would not find."""
+        t = AgentLocaleHandler(entry.locale)
         notes = []
         if entry.sample:
             notes.append("This table holds only a sample of the selection; its figures are not the selection's.")
-        unsure = self._rows_with(
+        unsure = ExtractedTableTools._rows_with(
             columns,
             rows,
             t("agent.record_extraction.table.match"),
@@ -76,7 +83,7 @@ class ExtractedTableTools(BaseToolSpec):
         )
         if unsure:
             notes.append(f"{unsure} of the counted rows are marked unsure: they may not meet the user's condition.")
-        partly = self._rows_with(
+        partly = ExtractedTableTools._rows_with(
             columns,
             rows,
             t("agent.record_extraction.table.filename"),

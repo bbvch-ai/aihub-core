@@ -44,6 +44,9 @@ filter and one sum.
      regular expression) and their `not_` forms; number conditions are `above`, `at_least`, `below` and `at_most`.
    - **Matching:** text compares ignoring case, accents and repeated spaces, so the spellings of one product in a
      document land in one group. Computation is `TableAggregation`, plain Python with no model involved.
+   - **Patterns:** a `matches` pattern comes from the model, which a document's text can steer. It is compiled once,
+     at most 500 characters, and searched on the `regex` engine within one two-second budget per call; the computation
+     runs in a worker thread, so a pattern that backtracks without end fails the call instead of holding the agent.
 2. **Numbers are read strictly.** A cell is a number only as Python writes one into the CSV (`15`, `-2.5`, `1e-05`). "12
    pcs" or "1'200" is text, never guessed at. Rows without a number are left out of a sum, and the result says how many
    were. The extraction schema already types number fields, so extracted quantities arrive as numbers.
@@ -55,7 +58,9 @@ filter and one sum.
    marked unsure by the row condition, and rows from documents read only in part. The summary of a sample no longer
    gives sums, since they are not the selection's.
 5. **Offered where extraction is.** The tool is on when the profile's knowledge documents are. The extraction result
-   points at it only when the blueprint's tool loop offers it (`tool_set_offering`), and then names the table's id. The
+   points at it only when this run may call it (`ToolAvailability`: the blueprint declares it, the profile does not
+   disable it), and then names the table's id. A kept table records the locale it was written in, since its Match and
+   File columns are found by their localized headers on a later turn in another language. The
    Universal Agent offers it. `ToolLoop.run_function_step` now passes the run context to spec tools, whose store also
    reaches the thread.
 
@@ -76,7 +81,7 @@ filter and one sum.
   spellings, so it can try again. Too wide a condition still counts rows it should not.
 - A sum over a column of identifiers or unit prices is computed if asked, as is the summary's sum of every all-number
   column. Telling additive columns apart would need the schema to mark them. That marking is left out until a wrong
-  answer shows it is needed.
+  answer shows it is needed. Until then the extraction result tells the model a sum of a year or a number means nothing.
 - Dates are compared as text. "From 2025" works with `contains` or `matches`, and a date range needs a pattern. Date
   conditions are left out until questions need them.
 

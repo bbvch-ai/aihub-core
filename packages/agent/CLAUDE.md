@@ -535,7 +535,7 @@ the model:
     minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
     (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables
     it reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest
-    five), and only where the blueprint offers the tool, whose id the result then names. `ToolLoop.run_function_step`
+    five), and only where the run may call the tool (`ToolAvailability`: declared, not disabled, toggle on), whose id the result then names. Each kept table records the locale it was written in, so its Match and File columns are found on a later turn in another language. A model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step`
     passes the run context to spec tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `RecordSelectionTools`
     (`select_knowledge_documents`) previews a selection with its estimate; `KnowledgeExtractionAgent` re-resolves its
     last valid call. Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the

@@ -10,3 +10,10 @@ class ExtractedTableEntry(BaseModel):
     extraction_id: Annotated[str, Field(description="The extraction's id, how the model names the table.")]
     file: Annotated[ExtractedTableFile, Field(description="Where every row of the table is stored.")]
     sample: Annotated[bool, Field(description="Whether the table holds only a sample of the selection.")] = False
+    locale: Annotated[
+        str,
+        Field(
+            description="The locale the table's headers and markers were written in, which a later turn in another "
+            "language must read them with."
+        ),
+    ]

@@ -35,7 +35,7 @@ ROWS = [
 ]
 
 
-def _entry(extraction_id: str = "x1", sample: bool = False) -> ExtractedTableEntry:
+def _entry(extraction_id: str = "x1", sample: bool = False, locale: str = "en") -> ExtractedTableEntry:
     file = ExtractedTableFile(
         bucket="agent-files",
         key=f"record-extraction/{extraction_id}/t.csv",
@@ -43,7 +43,7 @@ def _entry(extraction_id: str = "x1", sample: bool = False) -> ExtractedTableEnt
         size=1,
         row_count=1,
     )
-    return ExtractedTableEntry(extraction_id=extraction_id, file=file, sample=sample)
+    return ExtractedTableEntry(extraction_id=extraction_id, file=file, sample=sample, locale=locale)
 
 
 def _tools(knowledge_documents: bool = True) -> ExtractedTableTools:
@@ -110,6 +110,20 @@ async def test_the_tool_computes_over_the_stored_rows_and_says_what_it_cannot_vo
     assert "1 of the counted rows are marked unsure" in result
     assert "1 of the counted rows come from documents read only in part" in result
     assert "only a sample" not in result
+
+
+@pytest.mark.asyncio
+async def test_a_table_written_in_another_language_is_still_read_for_its_markers():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry(locale="de"))
+    columns = ["Datei", "Item", "Quantity", "Treffer"]
+    rows = [["a.xlsx (teilweise gelesen)", "Toner", "15", "unsicher, bitte prüfen"], ["b.xlsx", "Toner", "3", "ja"]]
+
+    result = await _aggregate(thread, (columns, rows), measures=[{"function": "sum", "column": "Quantity"}])
+
+    assert "| 18 |" in result
+    assert "1 of the counted rows are marked unsure" in result
+    assert "1 of the counted rows come from documents read only in part" in result
 
 
 @pytest.mark.asyncio

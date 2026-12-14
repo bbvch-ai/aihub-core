@@ -1,5 +1,8 @@
 import re
+import time
 import unicodedata
+
+import regex
 
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
@@ -11,6 +14,10 @@ MAX_GROUP_COLUMNS = 3
 MAX_MEASURES = 6
 # When no row meets the conditions, this many of the condition column's values show how the table spells them.
 VALUES_SHOWN = 15
+# A pattern comes from the model, whose arguments a document's text can steer: one that backtracks without end is
+# stopped after this long over the whole table rather than holding the agent's event loop.
+PATTERN_SECONDS = 2.0
+MAX_PATTERN_LENGTH = 500
 _SPACES = re.compile(r"\s+")
 _EMPTY = "(empty)"
 
@@ -44,8 +51,16 @@ class TableAggregation:
 
     @staticmethod
     def matching(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[Row]:
-        conditions = [(TableAggregation.column_index(columns, condition.column), condition) for condition in where]
-        return [row for row in rows if all(TableAggregation._meets(row[index], c) for index, c in conditions)]
+        conditions = [
+            (TableAggregation.column_index(columns, condition.column), condition, TableAggregation._pattern(condition))
+            for condition in where
+        ]
+        deadline = time.monotonic() + PATTERN_SECONDS
+        return [
+            row
+            for row in rows
+            if all(TableAggregation._meets(row[index], c, pattern, deadline) for index, c, pattern in conditions)
+        ]
 
     @staticmethod
     def column_index(columns: list[str], name: str) -> int:
@@ -83,13 +98,34 @@ class TableAggregation:
         return TableAggregation.column_index(columns, measure.column)
 
     @staticmethod
-    def _meets(cell: str, condition: TableCondition) -> bool:
+    def _pattern(condition: TableCondition) -> regex.Pattern[str] | None:
+        """A pattern condition compiled once per call, so an invalid one fails before any row is read."""
+        if condition.operator not in ("matches", "not_matches"):
+            return None
+        if len(condition.value) > MAX_PATTERN_LENGTH:
+            raise ValueError(f"The pattern is longer than {MAX_PATTERN_LENGTH} characters; write a shorter one.")
+        try:
+            return regex.compile(TableAggregation._unaccented(condition.value), regex.IGNORECASE)
+        except regex.error as compile_error:
+            raise ValueError(f"'{condition.value}' is no valid regular expression: {compile_error}.") from compile_error
+
+    @staticmethod
+    def _found(pattern: regex.Pattern[str], text: str, deadline: float) -> bool:
+        try:
+            return pattern.search(text, timeout=max(deadline - time.monotonic(), 0.0), concurrent=True) is not None
+        except TimeoutError as timeout_error:
+            raise ValueError(
+                f"The pattern took longer than {PATTERN_SECONDS:g} seconds over the table; write a simpler one."
+            ) from timeout_error
+
+    @staticmethod
+    def _meets(cell: str, condition: TableCondition, pattern: regex.Pattern[str] | None, deadline: float) -> bool:
         operator = condition.operator
         if operator in ("above", "at_least", "below", "at_most"):
             return TableAggregation._compares(cell, condition)
         text = TableAggregation.folded(cell)
-        if operator in ("matches", "not_matches"):
-            found = re.search(TableAggregation._unaccented(condition.value), text, re.IGNORECASE) is not None
+        if pattern is not None:
+            found = TableAggregation._found(pattern, text, deadline)
             return found if operator == "matches" else not found
         value = TableAggregation.folded(condition.value)
         match operator:

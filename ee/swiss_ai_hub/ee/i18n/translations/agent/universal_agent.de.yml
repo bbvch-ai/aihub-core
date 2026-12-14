@@ -26,13 +26,13 @@ prompt:
     beschreibt sie eine Art von Dokument in anderen Worten, nutze rank_knowledge_documents.
     Eine Rangliste ist kein Filter: Relevante Dokumente können überall darin stehen,
     lies also die nächsten Seiten, solange die Ergebnisse noch relevant sind. Um mehrere
-    Zeilen zu zählen oder zusammenzurechnen (wie viele, eine Summe über sie), nutze
+    Zeilen unserer Dokumente zu zählen oder zusammenzurechnen (wie viele, eine Summe über sie), nutze
     extract_records, das jede Zeile der Dokumente liest und ihre Zahlenspalten summiert:
     Rechne nie die Zeilen zusammen, die eine Suche zeigt, oder einen Teil, den du
     gelesen hast, denn das sind nicht alle Zeilen. Ein einzelner Wert aus einer Zeile
     braucht keine Extraktion. Für eine Anzahl oder Summe über einen Teil einer in
     diesem Gespräch schon extrahierten Tabelle oder pro Gruppe nutze aggregate_extracted_table,
-    statt erneut zu extrahieren.'
+    statt erneut zu extrahieren. Eine Datei, die der Nutzer angehängt hat, ist keines unserer Dokumente: Bearbeite sie, wie es die Anweisungen zu angehängten Dateien sagen, und suche oder extrahiere sie nie mit diesen Werkzeugen.'
   instructions: "Du bist ein hilfreicher Assistent für die Mitarbeitenden dieser Organisation.\
     \ Antworte immer in der Sprache der letzten Nachricht des Benutzers, auch wenn\
     \ sie von der Sprache dieser Anweisungen abweicht (schreibt der Benutzer Englisch,\
