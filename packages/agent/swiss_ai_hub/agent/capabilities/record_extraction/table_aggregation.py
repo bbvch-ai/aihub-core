@@ -44,16 +44,25 @@ class TableAggregation:
             "call within one time budget",
         ] = None,
     ) -> str:
-        TableAggregation._check(measures, group_by)
+        keys, figures = TableAggregation.resolved(columns, measures, group_by)
         matching = TableAggregation.matching(columns, rows, where) if matched is None else matched
-        keys = [TableAggregation.column_index(columns, name) for name in group_by]
-        figures = [(measure, TableAggregation._measure_index(columns, measure)) for measure in measures]
         lines = [f"{len(rows)} rows in the table" + (f", {len(matching)} meet the conditions." if where else ".")]
         if not matching:
             return "\n".join([*lines, *TableAggregation._spellings(columns, rows, where)])
         lines.extend(TableAggregation._table(columns, matching, keys, figures))
         lines.extend(TableAggregation._left_out(columns, matching, figures))
         return "\n".join(lines)
+
+    @staticmethod
+    def resolved(
+        columns: list[str], measures: list[TableMeasure], group_by: list[str]
+    ) -> tuple[list[int], list[Figure]]:
+        """The group and measure columns, checked before any row is filtered: a wrong name or measure fails at once,
+        not after the conditions spent their time over the whole table."""
+        TableAggregation._check(measures, group_by)
+        keys = [TableAggregation.column_index(columns, name) for name in group_by]
+        figures = [(measure, TableAggregation._measure_index(columns, measure)) for measure in measures]
+        return keys, figures
 
     @staticmethod
     def matching(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[Row]:

@@ -162,3 +162,24 @@ async def test_the_rows_are_filtered_once_per_call_so_a_pattern_runs_within_one_
 
     patterns = [call for call in matching.call_args_list if any(c.operator == "matches" for c in call.args[2])]
     assert len(patterns) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("measures", "group_by"),
+    [
+        ([{"function": "sum", "column": "Colour"}], None),
+        ([{"function": "count"}], ["Colour"]),
+        ([{"function": "sum"}], None),
+    ],
+)
+async def test_a_wrong_measure_or_group_fails_before_any_row_is_filtered(measures, group_by):
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+    where = [{"column": "Item", "operator": "matches", "value": "^toner"}]
+
+    with patch(f"{TOOLS}.TableAggregation.matching") as matching:
+        with pytest.raises((LookupError, ValueError)):
+            await _aggregate(thread, (COLUMNS, ROWS), measures=measures, group_by=group_by, where=where)
+
+    matching.assert_not_called()

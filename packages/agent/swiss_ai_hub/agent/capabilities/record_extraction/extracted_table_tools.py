@@ -59,15 +59,11 @@ class ExtractedTableTools(BaseToolSpec):
             raise LookupError("This table expired from storage; extract the rows again to compute over them.")
         columns, rows = stored
         conditions = _CONDITIONS.validate_python(where or [])
+        figures = _MEASURES.validate_python(measures)
+        TableAggregation.resolved(columns, figures, group_by or [])
         counted = await asyncio.to_thread(TableAggregation.matching, columns, rows, conditions)
         report = await asyncio.to_thread(
-            TableAggregation.report,
-            columns,
-            rows,
-            _MEASURES.validate_python(measures),
-            group_by or [],
-            conditions,
-            counted,
+            TableAggregation.report, columns, rows, figures, group_by or [], conditions, counted
         )
         notes = self._notes(entry, columns, counted)
         return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *notes])
