@@ -37,7 +37,9 @@ class FigureAccess:
     CACHE_SECONDS: ClassVar[int] = 300
     _CACHE_PREFIX: ClassVar[str] = "figure_access:"
     # A figure node holds exactly one image; its folder path may contain spaces and brackets, which ingestion keeps.
-    _FIGURE: ClassVar[re.Pattern[str]] = re.compile(r"\s*!\[[^\]]*\]\((s3://.+)\)\s*", re.DOTALL)
+    # Its alt text is a vision model's description and may hold brackets too (a quoted "[ˈbæŋk]"), so the link is the
+    # last `](s3://`, which is where ingestion writes the path. Must match the OpenWebUI pipe's `FigureLinks._FIGURE`.
+    _FIGURE: ClassVar[re.Pattern[str]] = re.compile(r"\s*!\[.*\]\((s3://.+)\)\s*", re.DOTALL)
 
     @staticmethod
     def ensure_requested_from_openwebui(request: Request) -> None:
