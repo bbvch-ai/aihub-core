@@ -28,8 +28,8 @@ class WebSocketManager:
       active connections, ensuring synchronized updates across all their devices/tabs.
     - **Automatic Cleanup:** If sending fails for a connection (e.g., network error), that
       connection is removed.
-    - **Token Scopes:** A connection opened with a scoped API token only receives the events of
-      threads whose agents all lie within that scope, the same threads the token may read.
+    - **Token Scopes:** A connection opened with a scoped API token only receives an event when the
+      agent that emitted it and every agent stored on its thread lie within that scope.
 
     ### Workflow
     1. **connect(user_id):** Called when a new WebSocket handshake completes, adding the connection
@@ -93,8 +93,8 @@ class WebSocketManager:
     ) -> None:
         """
         Send a JSON-serialized version of the given event to all active connections of the specified user.
-        ``thread_agents`` are the ``(agent_class, agent_id)`` of the event's thread, which a scoped connection must
-        cover to receive it.
+        ``thread_agents`` are the ``(agent_class, agent_id)`` stored on the event's thread. A scoped connection must
+        cover them and the event's own agent, which a chat that switched agents or a sub-agent may not have stored.
 
         If sending to a particular connection fails (e.g., due to a network error),
         that connection is removed. If no connections remain for that user, their entry is removed.
@@ -119,7 +119,7 @@ class WebSocketManager:
             )
             data = contextualized_event.model_dump()
             for ws in list(self.active_connections[user_id]):
-                if not self._scope_permits(ws, thread_agents):
+                if not self._scope_permits(ws, topic, thread_agents):
                     continue
                 try:
                     await ws.send_json(data)
@@ -130,5 +130,10 @@ class WebSocketManager:
             if not self.active_connections[user_id]:
                 del self.active_connections[user_id]
 
-    def _scope_permits(self, websocket: WebSocket, thread_agents: list[tuple[str, str]]) -> bool:
-        return AccessChecker.scope_permits_agents(self.connection_token_scopes.get(websocket), thread_agents)
+    def _scope_permits(
+        self, websocket: WebSocket, topic: AgentInstanceTopic, thread_agents: list[tuple[str, str]]
+    ) -> bool:
+        """The event's own agent is checked on every event, so a thread's agents cached a minute ago cannot let an
+        agent added since through."""
+        agents = [(topic.agent_class, topic.agent_id), *thread_agents]
+        return AccessChecker.scope_permits_agents(self.connection_token_scopes.get(websocket), agents)

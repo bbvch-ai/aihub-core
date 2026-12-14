@@ -336,6 +336,21 @@ class PersistedAgentEventEntity(Document):
 
     @classmethod
     @trace_fn
+    def agents_by_thread(cls, thread_ids: list[str]) -> dict[str, list[tuple[str, str]]]:
+        """The ``(agent_class, agent_id)`` of every agent with an event in each thread. Includes agents a chat switched
+        to and sub-agents, which the thread's own agent list does not name."""
+        pipeline = [
+            {"$match": {"thread_id": {"$in": thread_ids}}},
+            {"$group": {"_id": {"thread_id": "$thread_id", "agent_class": "$agent_class", "agent_id": "$agent_id"}}},
+        ]
+        agents_by_thread: dict[str, list[tuple[str, str]]] = {}
+        for row in cls.objects.aggregate(pipeline):
+            key = row["_id"]
+            agents_by_thread.setdefault(key["thread_id"], []).append((key["agent_class"], key["agent_id"]))
+        return agents_by_thread
+
+    @classmethod
+    @trace_fn
     def human_in_the_loop_request_events_for_thread(cls, thread_id: str) -> list["PersistedAgentEventEntity"]:
         """Each request once: a request is persisted both as a control and as a display event."""
         return list(

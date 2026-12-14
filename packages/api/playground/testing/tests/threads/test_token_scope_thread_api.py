@@ -17,8 +17,11 @@ from httpx import ASGITransport, AsyncClient, Response
 from swiss_ai_hub.core.auth.dependencies.auth_handler import AuthHandler
 from swiss_ai_hub.core.auth.identity.tenant_identity import TenantIdentity
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
+from swiss_ai_hub.core.events.agent import ChunkEvent
 from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
+from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
 from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import AgentInstanceRef, ThreadEntity, User
+from swiss_ai_hub.core.topic_managers.agents.agent_topic_manager import AgentTopicManager
 
 from swiss_ai_hub.api.routes.agent.agent_controller import AgentController
 from swiss_ai_hub.api.routes.event.event_controller import EventController
@@ -148,6 +151,28 @@ async def shared_thread(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Threa
     await thread.delete()
 
 
+@pytest_asyncio.fixture(loop_scope="module")
+async def switched_thread(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[ThreadEntity]:
+    """Stores only its first agent, as a chat that switched agents does; the second agent's reply is an event."""
+    thread = await _member_thread(monkeypatch, AGENT)
+    reply = ChunkEvent(content="from the other agent", model_name="m")
+    event = PersistedAgentEventEntity(
+        agent_class=AGENT_CLASS,
+        agent_id=OTHER_AGENT_ID,
+        thread_id=str(thread.id),
+        display_id=DISPLAY_ID,
+        run_id=str(ObjectId()),
+        event_id=reply.event_id,
+        event_type=AgentTopicManager.DISPLAY_EVENT,
+        event_name=reply.event_name,
+        event_data=reply.model_dump(mode="json"),
+        event_parents=[reply.event_name],
+    ).save()
+    yield thread
+    event.delete()
+    await thread.delete()
+
+
 async def _call(client: AsyncClient, caller: str, endpoint: tuple, thread: ThreadEntity) -> Response:
     method, path, body = endpoint
     return await client.request(method, path.format(thread_id=thread.id), json=body, headers={CALLER_HEADER: caller})
@@ -193,6 +218,31 @@ async def test_a_token_missing_one_agent_of_the_thread_is_refused_it(api_client,
 
     assert response.status_code == 403, response.text
     assert await _members_and_agents(shared_thread) == before
+
+
+@pytest.mark.asyncio(loop_scope="module")
+@pytest.mark.parametrize("endpoint", READS + CHANGES + POSTS)
+async def test_a_token_is_refused_a_thread_where_an_agent_outside_its_scope_spoke(
+    api_client, switched_thread, endpoint
+):
+    before = await _members_and_agents(switched_thread)
+
+    response = await _call(api_client, IN_SCOPE, endpoint, switched_thread)
+
+    assert response.status_code == 403, response.text
+    assert await _members_and_agents(switched_thread) == before
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_the_listing_hides_a_thread_where_an_agent_outside_the_scope_spoke(
+    api_client, agent_thread, switched_thread
+):
+    in_scope = await _listed_ids(api_client, IN_SCOPE, "/threads/")
+    unscoped = await _listed_ids(api_client, UNSCOPED, "/threads/")
+
+    assert str(agent_thread.id) in in_scope
+    assert str(switched_thread.id) not in in_scope
+    assert str(switched_thread.id) in unscoped
 
 
 @pytest.mark.asyncio(loop_scope="module")

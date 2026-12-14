@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.identity.tenant_identity import TenantIdentity
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
+from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
 from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import AgentInstanceRef, ThreadEntity, User
 
 from swiss_ai_hub.api.routes.agent.dto.agent_config_dto import AgentConfigDTO
@@ -163,6 +164,17 @@ class TestEnsureCanPost:
 class TestTokenScope:
     """A scoped API token reaches a thread of its owner only when its scope covers every agent in it."""
 
+    @pytest.fixture(autouse=True)
+    def speakers(self, monkeypatch: pytest.MonkeyPatch) -> dict[str, list[tuple[str, str]]]:
+        """The agents with events per thread, which the scope must cover besides those stored on the thread."""
+        by_thread: dict[str, list[tuple[str, str]]] = {}
+        monkeypatch.setattr(
+            PersistedAgentEventEntity,
+            "agents_by_thread",
+            classmethod(lambda cls, thread_ids: {t: by_thread[t] for t in thread_ids if t in by_thread}),
+        )
+        return by_thread
+
     def test_a_member_token_covering_every_agent_can_view_and_post(self):
         thread = _thread(agents=[HR_BOT])
         user = _user(MEMBER_ID, token_scope=HR_BOT_SCOPE)
@@ -192,6 +204,24 @@ class TestTokenScope:
         with patch(FROM_USER, return_value=_checker(BROAD_USER_RULES)):
             assert not ThreadAccess.can_view(thread, _user(MEMBER_ID, token_scope=HR_BOT_SCOPE))
 
+    def test_an_agent_that_spoke_without_being_stored_still_has_to_be_in_scope(self, speakers):
+        """A chat that switched agents keeps only its first agent on the thread; the other one's replies are events."""
+        thread = _thread(agents=[HR_BOT])
+        speakers[thread.id] = [HR_BOT, FINANCE_BOT]
+        user = _user(MEMBER_ID, token_scope=HR_BOT_SCOPE)
+
+        with patch(FROM_USER, return_value=_checker(BROAD_USER_RULES)):
+            assert not ThreadAccess.can_view(thread, user)
+        with pytest.raises(HTTPException) as raised:
+            ThreadAccess.ensure_can_post(thread, user)
+        assert raised.value.detail == ThreadAccess.OUTSIDE_TOKEN_SCOPE_DETAIL
+
+    def test_a_scope_reaching_every_agent_looks_up_no_events(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(PersistedAgentEventEntity, "agents_by_thread", classmethod(lambda cls, ids: pytest.fail()))
+
+        assert ThreadAccess.can_view(_thread(agents=[HR_BOT]), _user(MEMBER_ID, token_scope=["aihub.admin.>"]))
+        assert ThreadAccess.can_view(_thread(agents=[HR_BOT]), _user(MEMBER_ID))
+
     def test_a_member_without_a_token_scope_keeps_every_thread(self):
         assert ThreadAccess.can_view(_thread(agents=[HR_BOT, FINANCE_BOT]), _user(MEMBER_ID))
 
@@ -202,7 +232,7 @@ class TestTokenScope:
 
     def test_adding_an_agent_outside_the_scope_is_refused(self):
         with pytest.raises(HTTPException) as raised:
-            ThreadAccess.ensure_in_token_scope([HR_BOT, FINANCE_BOT], _user(MEMBER_ID, token_scope=HR_BOT_SCOPE))
+            ThreadAccess.ensure_agents_in_token_scope([FINANCE_BOT], _user(MEMBER_ID, token_scope=HR_BOT_SCOPE))
 
         assert raised.value.status_code == 403
 

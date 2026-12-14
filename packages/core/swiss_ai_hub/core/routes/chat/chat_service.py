@@ -12,7 +12,6 @@ from fastapi import HTTPException
 from llama_index.core.base.llms.types import ChatMessage, TextBlock
 from nats.aio.client import Client as NATS
 
-from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.distributor.events.external_agent_event import ExternalAgentEvent
 from swiss_ai_hub.core.distributor.external_agent_event_distributor import ExternalAgentEventDistributor
@@ -118,7 +117,7 @@ class ChatService:
         if user.id not in [u.user_id for u in thread.users]:
             raise HTTPException(status_code=403, detail="User not part of the thread")
         thread_agents = [(agent.agent_class, agent.agent_id) for agent in thread.agents]
-        if not AccessChecker.scope_permits_agents(user.token_scope, thread_agents):
+        if not ThreadEntity.within_token_scope(str(thread.id), thread_agents, user.token_scope):
             raise HTTPException(status_code=403, detail="This API token is not scoped to every agent in this thread.")
         return thread
 

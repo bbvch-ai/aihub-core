@@ -10,7 +10,9 @@ from bson import ObjectId
 from pydantic import BaseModel, ConfigDict, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel
 
+from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
+from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
 from swiss_ai_hub.core.persistence.messaging.entities.types.thread_filters import ThreadFilters
 from swiss_ai_hub.core.persistence.messaging.entities.types.thread_sort import SortOrder
 from swiss_ai_hub.core.secrets.secret_encryption_service import SecretEncryptionService
@@ -251,6 +253,18 @@ class ThreadEntity(Document):
     async def get_thread_ids_for_user(cls, user_id: str) -> list[str]:
         collection = cls.get_pymongo_collection()
         return [str(row["_id"]) async for row in collection.find({_USER_ID_PATH: user_id}, {"_id": 1})]
+
+    @staticmethod
+    def within_token_scope(thread_id: str, stored_agents: list[tuple[str, str]], token_scope: list[str] | None) -> bool:
+        """Whether an API token's scope reaches every agent of a thread: those stored on it and every agent with an
+        event in it, since reading the thread shows what each of them said. A scope reaching every agent, as full
+        access does, skips the event lookup."""
+        if AccessChecker.scope_permits_every_agent(token_scope):
+            return True
+        if not AccessChecker.scope_permits_agents(token_scope, stored_agents):
+            return False
+        speakers = PersistedAgentEventEntity.agents_by_thread([thread_id]).get(thread_id, [])
+        return AccessChecker.scope_permits_agents(token_scope, speakers)
 
     @classmethod
     @trace_fn

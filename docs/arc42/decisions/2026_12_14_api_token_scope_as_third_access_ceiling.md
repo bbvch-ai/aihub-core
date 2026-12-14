@@ -42,12 +42,18 @@ not limited, which is the case for logins, OpenWebUI's signed headers and the st
 - **Routes that skip the role check still need the service rule in the scope.** `authenticated_user()` refuses a scoped
   token whose scope lacks `aihub.user.service.<controller's service>`, with `403`.
 - **A thread lies within a scope only when all its agents do.** Reading a thread shows what each of its agents said, so
-  a member's scoped token may read, post into and change a thread only if the scope covers every agent stored on it. A
-  thread a process generated is still reached through the process rule. The check reads the stored agents, not the
-  thread DTO, which leaves out agents whose configuration cannot be loaded.
-- **The same rule decides what a scoped token lists and streams.** Thread listings, including an agent's threads, drop
-  the threads outside the scope. The WebSocket refuses a scoped token without `aihub.user.service.event` (close code
-  `4003`) and sends a scoped connection only the events of threads within its scope.
+  a member's scoped token may read, post into and change a thread only if the scope covers every agent of it: those
+  stored on the thread and every agent with an event in it. The stored list alone is not enough, because a chat that
+  switches agents keeps only its first one there and sub-agents never appear in it. It also reads the stored thread,
+  not the thread DTO, which leaves out agents whose configuration cannot be loaded. A thread a process generated is
+  still reached through the process rule. A scope that reaches every agent, as full access does, skips the event
+  lookup.
+- **The same rule decides what a scoped token lists.** Thread listings, including an agent's threads, drop the threads
+  outside the scope.
+- **The WebSocket checks each event.** It refuses a scoped token without `aihub.user.service.event` (close code `4003`)
+  and sends a scoped connection an event only when the agent that emitted it and every agent stored on its thread lie
+  within the scope. Checking the emitting agent on every event keeps an agent outside the scope from reaching the
+  connection, even when the thread's cached agent list is out of date.
 - **A scoped token cannot bring an agent outside its scope into a thread**, neither by creating the thread nor by adding
   the agent.
 - **The scope stays in the API.** `token_scope` is excluded from serialization, so the identity that rides into a run's
@@ -85,10 +91,13 @@ for the first.
   to add them.
 - Services that hold only the user's own data, such as notifications, incidents, my tenants and my account, are reached
   as a whole once their service rule is in the scope.
-- A scoped token's thread listing reads the agents of all the owner's threads to filter them. A scope that reaches every
-  agent, such as full access, skips this.
-- The WebSocket sender caches a thread's agents with its users for 60 seconds, so an agent added to a thread takes up to
-  a minute to change what a scoped connection receives.
+- A narrow scope costs an aggregation over a thread's events on every thread read, and over the events of all the
+  owner's threads on every listing. A scope that reaches every agent, such as full access, skips both.
+- A token scoped to an agent that delegates to sub-agents needs the sub-agents in its scope to read that agent's
+  threads.
+- The WebSocket sender caches a thread's agents with its users for 60 seconds. A scoped connection can therefore still
+  receive the in-scope agent's events for up to a minute after an agent outside the scope joined the thread, but never
+  that agent's own events.
 
 ### Related Decisions
 

@@ -232,8 +232,8 @@ authorization beyond endpoint-level permissions.
 **Thread access**: every thread and event endpoint decides through `ThreadAccess` (`routes/thread/thread_access.py`).
 Members and sysadmins may read a thread; process access counts only for a thread that has a process. Only members post
 into a thread. A member's scoped API token reaches a thread only when its scope covers every agent stored on it
-(`ThreadDTO.stored_agents`, since `agents` leaves out agents whose configuration cannot be loaded); thread listings and
-the WebSocket apply the same rule. A client may name a new thread itself (the OpenWebUI pipe derives the id from the
+(`ThreadDTO.stored_agents`, since `agents` leaves out agents whose configuration cannot be loaded) and every agent with
+an event in it (`ThreadEntity.within_token_scope`); thread listings apply the same rule. A client may name a new thread itself (the OpenWebUI pipe derives the id from the
 chat), which `ThreadService.get_or_create_thread_to_post_in` creates for the caller. Scheduled-run thread ids are keyed
 with `AIHUB_CONFIG_ENCRYPTION_KEY` (`ThreadEntity.scheduled_thread_id`), so no client can compute one and claim it first.
 
@@ -379,7 +379,7 @@ without needing it baked into event payloads.
 - Multi-connection per user: `WebSocketManager` tracks connections per user ID, syncs across tabs/devices
 - Event routing: `WebSocketSender` finds thread participants via `ThreadEntity`, broadcasts to all their connections
 - Token scope: a scoped token without `aihub.user.service.event` is closed with `4003`; a scoped connection only gets
-  events of threads whose agents all lie within its scope
+  an event when its emitting agent and every agent stored on its thread lie within its scope
 
 ## Lifetime Manager
 

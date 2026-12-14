@@ -31,10 +31,10 @@ class _FakeWebSocket:
         self.sent.append(data)
 
 
-def _topic() -> AgentInstanceTopic:
+def _topic(agent: tuple[str, str] = HR_BOT) -> AgentInstanceTopic:
     return AgentInstanceTopic(
-        agent_class=HR_BOT[0],
-        agent_id=HR_BOT[1],
+        agent_class=agent[0],
+        agent_id=agent[1],
         thread_id=str(ObjectId()),
         display_id=str(ObjectId()),
         run_id=str(ObjectId()),
@@ -69,6 +69,16 @@ class TestScopedConnections:
         await manager.send_agent_event(
             ChunkEvent(content="hi", model_name="m"), _topic(), USER_ID, [HR_BOT, FINANCE_BOT]
         )
+
+        assert (len(scoped.sent), len(unscoped.sent)) == (0, 1)
+
+    @pytest.mark.asyncio
+    async def test_an_event_from_an_agent_outside_the_scope_skips_the_scoped_connection(self) -> None:
+        """Its agent is not stored on the thread (a switched chat, a sub-agent, or the thread cache is stale)."""
+        manager = WebSocketManager()
+        scoped, unscoped = await _connected(manager, HR_BOT_SCOPE), await _connected(manager, None)
+
+        await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(FINANCE_BOT), USER_ID, [HR_BOT])
 
         assert (len(scoped.sent), len(unscoped.sent)) == (0, 1)
 

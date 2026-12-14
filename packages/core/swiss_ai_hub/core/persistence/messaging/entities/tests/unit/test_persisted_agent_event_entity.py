@@ -61,6 +61,23 @@ def _persist_event(
     ).save()
 
 
+class TestAgentsByThread:
+    """A thread's own agent list misses agents a chat switched to and sub-agents; its events name them all."""
+
+    def test_lists_every_agent_with_an_event_once_per_thread(self):
+        _persist_event("t1", ["StartEvent"], "e1", agent_class="RAGAgent", agent_id="hr-bot")
+        _persist_event("t1", ["StopEvent"], "e2", agent_class="RAGAgent", agent_id="hr-bot")
+        _persist_event("t1", ["StartEvent"], "e3", agent_class="EmailAgent", agent_id="mail")
+        _persist_event("t2", ["StartEvent"], "e4", agent_class="RAGAgent", agent_id="finance")
+        _persist_event("t3", ["StartEvent"], "e5", agent_class="RAGAgent", agent_id="other")
+
+        agents_by_thread = PersistedAgentEventEntity.agents_by_thread(["t1", "t2", "t-without-events"])
+
+        assert sorted(agents_by_thread["t1"]) == [("EmailAgent", "mail"), ("RAGAgent", "hr-bot")]
+        assert agents_by_thread["t2"] == [("RAGAgent", "finance")]
+        assert set(agents_by_thread) == {"t1", "t2"}
+
+
 class TestThreadIdsByStatus:
     def test_exception_event_makes_thread_failed(self):
         _persist_event("t_fail", ["ExceptionEvent"], "e1")

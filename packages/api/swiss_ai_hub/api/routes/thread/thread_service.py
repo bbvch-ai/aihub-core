@@ -199,15 +199,22 @@ class ThreadService:
 
     @staticmethod
     async def thread_ids_in_token_scope(user_id: str, token_scope: list[str] | None) -> list[str] | None:
-        """The user's threads whose agents all lie within a token's scope, or None when the scope reaches every agent
-        and so every thread; listing then needs no id filter."""
+        """The user's threads whose agents all lie within a token's scope, both those stored on the thread and those
+        with an event in it. None when the scope reaches every agent and so every thread; listing then needs no id
+        filter."""
         if AccessChecker.scope_permits_every_agent(token_scope):
             return None
-        agents_by_thread = await ThreadEntity.get_thread_agents_for_user(user_id)
+        stored_agents = await ThreadEntity.get_thread_agents_for_user(user_id)
+        candidates = [
+            thread_id
+            for thread_id, agents in stored_agents.items()
+            if AccessChecker.scope_permits_agents(token_scope, agents)
+        ]
+        speakers = PersistedAgentEventEntity.agents_by_thread(candidates)
         return [
             thread_id
-            for thread_id, agents in agents_by_thread.items()
-            if AccessChecker.scope_permits_agents(token_scope, agents)
+            for thread_id in candidates
+            if AccessChecker.scope_permits_agents(token_scope, speakers.get(thread_id, []))
         ]
 
     @staticmethod

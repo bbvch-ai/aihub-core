@@ -51,6 +51,7 @@ def _shown(*nodes: dict):
 @pytest.fixture
 def thread() -> SimpleNamespace:
     stored = SimpleNamespace(
+        id=ObjectId(THREAD_ID),
         users=[SimpleNamespace(user_id="member")],
         agents=[SimpleNamespace(agent_class=AGENT[0], agent_id=AGENT[1])],
         process_class=None,
