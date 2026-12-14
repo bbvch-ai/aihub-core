@@ -1,13 +1,12 @@
 """Coverage for the sysadmin-via-realm-role path in ``TokenAuthHandler``.
 
-The previous ``SuperuserAuthHandler`` had 261 lines of BDD + unit coverage that
-was removed when the superuser became a real Keycloak user identified by the
-``AIHubSysAdmin`` realm role (see ADR ``2026_04_14_superuser_via_keycloak_realm_role``).
-The existing BDD test suite at ``test_token_auth_handler.py`` covers token
-validation in general but not the ``is_sys_admin`` derivation, which is the
-capability that now replaces the old handler. These tests fill that gap.
+Only the static superuser token, which internal services call the API with, derives ``is_sys_admin`` from its
+owner's ``AIHubSysAdmin`` realm role (ADR ``2026_04_14_superuser_via_keycloak_realm_role``). A token a user issued
+never carries the sysadmin bypass, even when its owner holds the role (ADR
+``2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass``).
 """
 
+import secrets
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
@@ -22,7 +21,7 @@ from swiss_ai_hub.core.auth.realm_roles import SYS_ADMIN_ROLE
 from swiss_ai_hub.core.infrastructure.api.ai_hub_settings import AIHubSettings
 from swiss_ai_hub.core.infrastructure.api.startup_tenant_settings import StartupTenantSettings
 from swiss_ai_hub.core.infrastructure.mongo.mongo_settings import MongoSettings
-from swiss_ai_hub.core.persistence.access.entities.bearer_token import BearerToken
+from swiss_ai_hub.core.persistence.access.entities.bearer_token import TOKEN_PREFIX, BearerToken
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 from swiss_ai_hub.core.persistence.access.entities.user_tenant_role_entity import UserTenantRoleEntity
 from swiss_ai_hub.core.testing.auth_utils.user_mocks import register_fake_keycloak_user
@@ -47,100 +46,127 @@ def mongo_connection() -> Generator[None]:
 
 
 @pytest.fixture
-def seeded_token() -> Generator[tuple[str, str]]:
-    """Creates a valid bearer token backed by a fake Keycloak user that is a member
-    of the default tenant.
+def token_owner() -> Generator[str]:
+    """A fake Keycloak user who is a member of the default tenant.
 
-    Yields ``(token_str, user_oid)``. The fake Keycloak admin derives group membership
-    from ``UserTenantRoleEntity`` rows, so the association is what makes
-    ``_resolve_active_tenant`` succeed in ``build_identity``.
+    The fake Keycloak admin derives group membership from ``UserTenantRoleEntity`` rows, so the association is what
+    makes ``_resolve_active_tenant`` succeed in ``build_identity``.
     """
     user_oid = str(ObjectId())
     register_fake_keycloak_user(user_id=user_oid, name="Token Holder", email="holder@example.com")
-
     association = UserTenantRoleEntity.create_or_update(
         user_id=user_oid,
         tenant_id=StartupTenantSettings().ID,
         roles=["AIHubUser"],
         validate_roles=False,
     )
-    token_doc = BearerToken.create_new_token(
-        name="sysadmin-test-token",
-        expiry_date=datetime.now(UTC) + timedelta(hours=1),
-        user_oid=user_oid,
-    )
     try:
-        yield token_doc.token, user_oid
+        yield user_oid
     finally:
-        token_doc.delete()
         association.delete()
 
 
-@pytest.mark.asyncio
-async def test_token_owner_with_sys_admin_realm_role_is_marked_sys_admin(
-    monkeypatch: pytest.MonkeyPatch, seeded_token: tuple[str, str]
-) -> None:
-    """Token owner carrying the ``AIHubSysAdmin`` realm role → ``is_sys_admin=True``.
+@pytest.fixture
+def static_token(token_owner: str) -> Generator[str]:
+    """The owner's static token, materialized the way the API seeds ``SUPERUSER_TOKEN`` at startup."""
+    token_doc = BearerToken.upsert_static_token(
+        name="superuser-static-token",
+        token_value=f"{TOKEN_PREFIX}{secrets.token_urlsafe(48)}",
+        expiry_date=datetime.now(UTC) + timedelta(hours=1),
+        user_oid=token_owner,
+    )
+    try:
+        yield token_doc.token
+    finally:
+        token_doc.delete()
 
-    This is the capability that replaced the deleted SuperuserAuthHandler — a bearer
-    token holder must now receive sysadmin access exactly when their Keycloak user
-    has the sysadmin realm role, not by virtue of the token itself.
-    """
-    token_str, user_oid = seeded_token
+
+@pytest.fixture
+def issued_token(token_owner: str) -> Generator[str]:
+    """A token the owner issued for a script through the token endpoints."""
+    token_doc = BearerToken.create_new_token(
+        name="sysadmin-test-token",
+        expiry_date=datetime.now(UTC) + timedelta(hours=1),
+        user_oid=token_owner,
+    )
+    try:
+        yield token_doc.token
+    finally:
+        token_doc.delete()
+
+
+@pytest.mark.asyncio
+async def test_static_token_of_a_sys_admin_is_marked_sys_admin(
+    monkeypatch: pytest.MonkeyPatch, static_token: str, token_owner: str
+) -> None:
+    """Internal services rely on this: the static token reaches the sysadmin plane exactly when its Keycloak user
+    holds the sysadmin realm role, not by virtue of the token itself."""
     monkeypatch.setattr(
         KeycloakAdminService,
         "get_user_realm_roles",
         AsyncMock(return_value=[SYS_ADMIN_ROLE, "AIHubUser"]),
     )
 
-    identity = await TokenAuthHandler().authenticate_token(token_str)
+    identity = await TokenAuthHandler().authenticate_token(static_token)
 
-    assert identity.id == user_oid
+    assert identity.id == token_owner
     assert identity.is_sys_admin is True
 
 
 @pytest.mark.asyncio
-async def test_token_owner_without_sys_admin_realm_role_is_not_sys_admin(
-    monkeypatch: pytest.MonkeyPatch, seeded_token: tuple[str, str]
+async def test_static_token_without_sys_admin_realm_role_is_not_sys_admin(
+    monkeypatch: pytest.MonkeyPatch, static_token: str
 ) -> None:
-    token_str, _ = seeded_token
     monkeypatch.setattr(
         KeycloakAdminService,
         "get_user_realm_roles",
         AsyncMock(return_value=["AIHubUser", "AIHubAgentAdmin"]),
     )
 
-    identity = await TokenAuthHandler().authenticate_token(token_str)
+    identity = await TokenAuthHandler().authenticate_token(static_token)
 
     assert identity.is_sys_admin is False
 
 
 @pytest.mark.asyncio
-async def test_token_owner_with_empty_realm_roles_is_not_sys_admin(
-    monkeypatch: pytest.MonkeyPatch, seeded_token: tuple[str, str]
+async def test_static_token_with_empty_realm_roles_is_not_sys_admin(
+    monkeypatch: pytest.MonkeyPatch, static_token: str
 ) -> None:
-    token_str, _ = seeded_token
     monkeypatch.setattr(KeycloakAdminService, "get_user_realm_roles", AsyncMock(return_value=[]))
 
-    identity = await TokenAuthHandler().authenticate_token(token_str)
+    identity = await TokenAuthHandler().authenticate_token(static_token)
 
     assert identity.is_sys_admin is False
 
 
 @pytest.mark.asyncio
 async def test_sys_admin_flag_reflects_only_the_specific_sys_admin_realm_role(
-    monkeypatch: pytest.MonkeyPatch, seeded_token: tuple[str, str]
+    monkeypatch: pytest.MonkeyPatch, static_token: str
 ) -> None:
     """Guardrail: a realm role whose name merely *contains* ``AIHubSysAdmin`` must not
     be accepted as the sysadmin role. The check is strict equality against
     ``SYS_ADMIN_ROLE``, not a substring match."""
-    token_str, _ = seeded_token
     monkeypatch.setattr(
         KeycloakAdminService,
         "get_user_realm_roles",
         AsyncMock(return_value=["AIHubSysAdmin-readonly", "NotAIHubSysAdmin", "aihubsysadmin"]),
     )
 
-    identity = await TokenAuthHandler().authenticate_token(token_str)
+    identity = await TokenAuthHandler().authenticate_token(static_token)
 
     assert identity.is_sys_admin is False
+
+
+@pytest.mark.asyncio
+async def test_issued_token_of_a_sys_admin_is_not_sys_admin(
+    monkeypatch: pytest.MonkeyPatch, issued_token: str, token_owner: str
+) -> None:
+    """A sysadmin's own token is held to their tenant roles, so Keycloak is not even asked for their realm roles."""
+    realm_roles = AsyncMock(return_value=[SYS_ADMIN_ROLE, "AIHubUser"])
+    monkeypatch.setattr(KeycloakAdminService, "get_user_realm_roles", realm_roles)
+
+    identity = await TokenAuthHandler().authenticate_token(issued_token)
+
+    assert identity.id == token_owner
+    assert identity.is_sys_admin is False
+    realm_roles.assert_not_awaited()

@@ -94,7 +94,9 @@ Tenant gelöscht, werden auch sein Branding und seine Bilder gelöscht.
 ### Über die API
 
 Skripte und Deployments können dieselben Werte über die Systemadministrations-API unter
-`https://sysadmin.<domain>/api/v1` setzen, mit dem Bearer-Token eines Kontos, das die Rolle `AIHubSysAdmin` hat.
+`https://sysadmin.<domain>/api/v1` setzen, mit dem Access-Token einer Anmeldung, die die Rolle `AIHubSysAdmin` hat, oder
+mit dem `SUPERUSER_TOKEN` der Plattform. Ein [API-Token](../../18_api/5_api_tokens/), das ein Benutzer
+generiert hat, wird dort abgelehnt, auch das eines Systemadministrators, weil es diese Rolle nie trägt.
 
 Titel, Farben und Schrift setzen. Weggelassene Felder behalten ihren Wert, ein Feld mit `null` kehrt zum Standard
 zurück:
