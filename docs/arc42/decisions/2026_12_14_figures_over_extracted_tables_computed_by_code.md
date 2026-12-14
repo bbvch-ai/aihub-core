@@ -51,7 +51,7 @@ filter and one sum.
    pcs" or "1'200" is text, never guessed at. Rows without a number are left out of a sum, and the result says how many
    were. The extraction schema already types number fields, so extracted quantities arrive as numbers.
 3. **Only tables of this conversation.** `extract_tool_result_step` keeps each table it hands back in the thread
-   (`ExtractedTables`, per profile, the newest five). The table is referenced as an id and a file, never as rows. The
+   (`ExtractedTables`, per profile, the newest five, each added in one step with core's `BaseContext.update`, a Valkey `WATCH`/`MULTI` transaction, since several extractions of one turn finish side by side and a plain read and write would lose one). The table is referenced as an id and a file, never as rows. The
    tool finds a table by id or file name, the newest by default, so a model cannot name a file of another thread. The
    bucket expires files after seven days; an expired table asks for a new extraction.
 4. **What the figures cannot vouch for is said.** The result names a sample (five documents of a larger selection), rows
