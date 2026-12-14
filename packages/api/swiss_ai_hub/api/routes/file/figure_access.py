@@ -1,5 +1,4 @@
 import asyncio
-import re
 from typing import Annotated, ClassVar
 
 from beanie.exceptions import DocumentNotFound
@@ -36,10 +35,6 @@ class FigureAccess:
     ALLOWED_FETCH_DESTINATIONS: ClassVar[frozenset[str]] = frozenset({"image", "document"})
     CACHE_SECONDS: ClassVar[int] = 300
     _CACHE_PREFIX: ClassVar[str] = "figure_access:"
-    # A figure node holds exactly one image; its folder path may contain spaces and brackets, which ingestion keeps.
-    # Its alt text is a vision model's description and may hold brackets too (a quoted "[ˈbæŋk]"), so the link is the
-    # last `](s3://`, which is where ingestion writes the path. Must match the OpenWebUI pipe's `FigureLinks._FIGURE`.
-    _FIGURE: ClassVar[re.Pattern[str]] = re.compile(r"\s*!\[.*\]\((s3://.+)\)\s*", re.DOTALL)
 
     @staticmethod
     def ensure_requested_from_openwebui(request: Request) -> None:
@@ -94,8 +89,10 @@ class FigureAccess:
             return False
         if not reference.startswith(f"{create_figures_folder_name(source)}/"):
             return False
-        match = FigureAccess._FIGURE.fullmatch(node.get("content") or "")
-        return match is not None and match.group(1) == reference
+        # A figure node holds exactly one image, written by ingestion as `![description](reference)`. The description
+        # comes from a vision model and may hold brackets (a quoted "[ˈbæŋk]"), so only the ends are compared.
+        content = (node.get("content") or "").strip()
+        return content.startswith("![") and content.endswith(f"]({reference})")
 
     @staticmethod
     def _ensure_is_figure_key(file_path: str) -> None:
