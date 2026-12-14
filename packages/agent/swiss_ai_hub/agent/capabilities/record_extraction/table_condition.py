@@ -24,8 +24,8 @@ class TableCondition(BaseModel):
     operator: Annotated[
         TableOperator,
         Field(
-            description="contains, equals and their not_ forms compare text; matches is a regular expression "
-            "(alternatives with |); above, at_least, below and at_most compare numbers."
+            description="contains, equals and their not_ forms compare text, equals two numbers by value; matches is "
+            "a regular expression (alternatives with |); above, at_least, below and at_most compare numbers."
         ),
     ]
     value: Annotated[str, Field(description="The text, pattern or number to compare with.")]

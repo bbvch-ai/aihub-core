@@ -65,7 +65,7 @@ class ExtractedTableTools(BaseToolSpec):
         report = await asyncio.to_thread(
             TableAggregation.report, columns, rows, figures, group_by or [], conditions, counted
         )
-        notes = self._notes(entry, columns, counted)
+        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
         return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *notes])
 
     @staticmethod

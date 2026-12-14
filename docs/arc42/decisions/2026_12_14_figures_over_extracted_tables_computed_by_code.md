@@ -43,7 +43,8 @@ filter and one sum.
    - **Conditions:** `where` conditions that all must hold. Text conditions are `contains`, `equals`, `matches` (a
      regular expression) and their `not_` forms; number conditions are `above`, `at_least`, `below` and `at_most`.
    - **Matching:** text compares ignoring case, accents and repeated spaces, so the spellings of one product in a
-     document land in one group. Computation is `TableAggregation`, plain Python with no model involved.
+     document land in one group. `equals` compares two numbers by value, since a number field is stored as a float
+     and a quantity of 2 reads `2.0`. Computation is `TableAggregation`, plain Python with no model involved.
    - **Patterns:** a `matches` pattern comes from the model, which a document's text can steer. It is compiled once,
      at most 500 characters, and searched on the `regex` engine within one two-second budget per call; the computation
      runs in a worker thread, so a pattern that backtracks without end fails the call instead of holding the agent.
@@ -53,7 +54,8 @@ filter and one sum.
 3. **Only tables of this conversation.** `extract_tool_result_step` keeps each table it hands back in the thread
    (`ExtractedTables`, per profile, the newest five, each added in one step with core's `BaseContext.update`, a Valkey `WATCH`/`MULTI` transaction, since several extractions of one turn finish side by side and a plain read and write would lose one). The table is referenced as an id and a file, never as rows. The
    tool finds a table by id or file name, the newest by default, so a model cannot name a file of another thread. The
-   bucket expires files after seven days; an expired table asks for a new extraction.
+   bucket expires files after seven days; an expired table asks for a new extraction. Every member of a shared thread
+   may compute over its tables, as each already sees their previews and downloads their files from the answer.
 4. **What the figures cannot vouch for is said.** The result names a sample (five documents of a larger selection), rows
    marked unsure by the row condition, and rows from documents read only in part. The summary of a sample no longer
    gives sums, since they are not the selection's.

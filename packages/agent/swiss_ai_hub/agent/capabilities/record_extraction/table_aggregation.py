@@ -24,6 +24,7 @@ _EMPTY = "(empty)"
 
 type Row = list[str]
 type Figure = tuple[TableMeasure, int | None]
+_NUMBER_OPERATORS = ("above", "at_least", "below", "at_most")
 
 
 class TableAggregation:
@@ -136,7 +137,7 @@ class TableAggregation:
     @staticmethod
     def _meets(cell: str, condition: TableCondition, pattern: regex.Pattern[str] | None, deadline: float) -> bool:
         operator = condition.operator
-        if operator in ("above", "at_least", "below", "at_most"):
+        if operator in _NUMBER_OPERATORS:
             return TableAggregation._compares(cell, condition)
         text = TableAggregation.folded(cell)
         if pattern is not None:
@@ -149,9 +150,18 @@ class TableAggregation:
             case "not_contains":
                 return value not in text
             case "equals":
-                return text == value
+                return TableAggregation._same(text, value)
             case _:
-                return text != value
+                return not TableAggregation._same(text, value)
+
+    @staticmethod
+    def _same(text: str, value: str) -> bool:
+        """Numbers by value: a number field is stored as a float, so a quantity of 2 reads "2.0" and `equals 2` meant
+        it; text as written."""
+        number, wanted = TableNumber.parse(text), TableNumber.parse(value)
+        if number is not None and wanted is not None:
+            return number == wanted
+        return text == value
 
     @staticmethod
     def _compares(cell: str, condition: TableCondition) -> bool:
@@ -241,10 +251,12 @@ class TableAggregation:
 
     @staticmethod
     def _spellings(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[str]:
-        """No row met the conditions: how the table spells the first condition's column, to try again with."""
-        if not where or not rows:
+        """No row met the conditions: how the table spells the first text condition's column, to try again with; a
+        number condition has no spelling to correct."""
+        texts = [condition for condition in where if condition.operator not in _NUMBER_OPERATORS]
+        if not texts or not rows:
             return []
-        index = TableAggregation.column_index(columns, where[0].column)
+        index = TableAggregation.column_index(columns, texts[0].column)
         values = list(dict.fromkeys(row[index].strip() for row in rows if row[index].strip()))
         return [f"No row meets the conditions. Values in {columns[index]}: {'; '.join(values[:VALUES_SHOWN])}"]
 

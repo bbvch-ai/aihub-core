@@ -163,3 +163,34 @@ def test_a_pattern_folds_sharp_s_like_the_other_text_conditions():
 
     assert TableAggregation.matching(COLUMNS, rows, [pattern]) == TableAggregation.matching(COLUMNS, rows, [text])
     assert len(TableAggregation.matching(COLUMNS, rows, [pattern])) == 2
+
+
+def test_equals_compares_a_number_field_stored_as_a_float_by_value():
+    rows = [
+        ["a.xlsx", "Toner", "50 ml", "2.0"],
+        ["a.xlsx", "Toner", "50 ml", "12.0"],
+        ["a.xlsx", "Toner", "50 ml", "2"],
+    ]
+
+    assert len(TableAggregation.matching(COLUMNS, rows, [_when("Quantity", "equals", "2")])) == 2
+    assert len(TableAggregation.matching(COLUMNS, rows, [_when("Quantity", "not_equals", "2")])) == 1
+
+
+def test_equals_keeps_comparing_text_as_written():
+    rows = [["a.xlsx", "Toner 2", "50 ml", "1"], ["a.xlsx", "Toner", "50 ml", "1"]]
+
+    assert len(TableAggregation.matching(COLUMNS, rows, [_when("Item name", "equals", "toner")])) == 1
+
+
+def test_no_matching_row_shows_the_spellings_of_the_first_text_condition():
+    where = [_when("Quantity", "above", "0"), _when("Item name", "equals", "Toner")]
+
+    report = TableAggregation.report(COLUMNS, ROWS, [COUNT], [], where)
+
+    assert report.splitlines()[1].startswith("No row meets the conditions. Values in Item name: Lancôme Toner;")
+
+
+def test_a_number_condition_alone_gets_no_spelling_hint():
+    report = TableAggregation.report(COLUMNS, ROWS, [COUNT], [], [_when("Quantity", "above", "1000")])
+
+    assert report.splitlines()[1:] == []
