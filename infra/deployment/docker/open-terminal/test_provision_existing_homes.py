@@ -157,3 +157,27 @@ def test_a_home_restored_as_root_belongs_to_its_user_again(sandbox: Sandbox) -> 
     assert owner.get("/files/view", params={"path": "docs/report.txt"}).content == b"private"
     assert owner.post("/files/write", json={"path": "docs/new.txt", "content": "new"}).is_success
     assert _run(owner, "cat docs/new.txt").strip() == "new"
+
+
+def test_two_homes_claiming_one_uid_end_up_with_one_owner_each(sandbox: Sandbox) -> None:
+    first_id, second_id = _user_id("frst"), _user_id("scnd")
+    first, second = sandbox.user(first_id), sandbox.user(second_id)
+    assert first.post("/files/write", json={"path": "docs/a.txt", "content": "first-private"}).is_success
+    assert second.post("/files/write", json={"path": "docs/b.txt", "content": "second-private"}).is_success
+    first_home, second_home = _home(first), _home(second)
+
+    sandbox.stop()
+    sandbox.as_root_on_volume(f'chown -R "$(stat -c %u:%g {first_home})" {second_home}')
+    sandbox.start()
+    first, second = sandbox.user(first_id), sandbox.user(second_id)
+
+    assert "second-private" not in _run(first, f"cat {second_home}/docs/b.txt 2>&1")
+    assert "first-private" not in _run(second, f"cat {first_home}/docs/a.txt 2>&1")
+    assert first.get("/files/view", params={"path": "docs/a.txt"}).content == b"first-private"
+    assert second.get("/files/view", params={"path": "docs/b.txt"}).content == b"second-private"
+    first_home_uid, first_home_mode = _run(first, f"stat -c '%u %a' {first_home}").split()
+    second_home_uid, second_home_mode = _run(second, f"stat -c '%u %a' {second_home}").split()
+    second_file_uid = _run(second, "stat -c %u docs/b.txt").strip()
+    assert first_home_uid != second_home_uid
+    assert second_file_uid == second_home_uid
+    assert first_home_mode == second_home_mode == "2770"

@@ -310,7 +310,8 @@ The image also replaces upstream's entrypoint with `provision_existing_homes.sh`
 home on the volume before the server starts and then runs upstream's `/app/entrypoint.sh`. Upstream keeps accounts only
 in the container and hands out uids in request order, so without it a recreated sandbox could give one user the uid
 owning another user's home. Re-check the script against upstream's entrypoint and `user_isolation.py` whenever the base
-tag moves. Tests: `test_provision_existing_homes.py` (needs Docker, see its docstring).
+tag moves, and keep the Dockerfile's `CMD` equal to upstream's (`docker inspect` the base image): setting `ENTRYPOINT`
+drops the inherited one. Tests: `test_provision_existing_homes.py` (needs Docker, see its docstring).
 
 After publishing, all stages pull the new image automatically via `docker compose pull`. See ADR:
 `docs/arc42/decisions/2026_06_22_openwebui_code_execution_open_terminal.md`.
