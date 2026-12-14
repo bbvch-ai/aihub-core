@@ -1,4 +1,4 @@
-"""The Schedules API (#2655): who may manage which schedules, and what create, edit, pause and resume store."""
+"""The Schedules API (#2655, #2656): who may manage which schedules, and what create, edit, pause and resume store."""
 
 from datetime import UTC, datetime
 from unittest.mock import patch
@@ -13,10 +13,18 @@ from mongoengine import connect, disconnect
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.i18n.locale_string import LocaleString
 from swiss_ai_hub.core.infrastructure import AIHubSettings, MongoSettings
-from swiss_ai_hub.core.persistence import AgentConfigEntityDocument, ScheduleEntity, ThreadEntity
+from swiss_ai_hub.core.persistence import (
+    AgentConfigEntityDocument,
+    ScheduleActor,
+    ScheduleBlockReason,
+    ScheduleEntity,
+    ScheduleKind,
+    ScheduleRunOutcome,
+    ThreadEntity,
+)
 from swiss_ai_hub.core.persistence.agents import AgentClassEntity
 from swiss_ai_hub.core.testing.auth_utils import TestAuthHandler
-from swiss_ai_hub.core.testing.auth_utils.test_identity import TEST_TENANT_ID
+from swiss_ai_hub.core.testing.auth_utils.test_identity import TEST_TENANT_ID, TEST_USER_OID
 
 from swiss_ai_hub.api.routes.schedule.schedule_controller import ScheduleController
 from swiss_ai_hub.api.runners.api_test_runner import ApiTestRunner
@@ -50,6 +58,7 @@ async def api_client(beanie_test_database):
     runner = ApiTestRunner()
     runner.mount(
         ScheduleController(auth=TestAuthHandler())
+        .get_schedule_capabilities()
         .get_schedules()
         .get_schedule_targets()
         .preview_schedule()
@@ -464,3 +473,260 @@ class TestPreviewOnlyExcludesASchedulesTheCallerCouldEdit:
 
         assert reason.endswith("over its limit of 1000 runs per 30 days")
         assert "already scheduled" not in reason
+
+
+_SCHEDULER = "aihub.user.service.schedule"
+_SCHEDULE_ADMIN = "aihub.admin.service.schedule"
+_USE_CHAT = "aihub.user.agent.ChatAgent.chat"
+_MESSAGE = "Summarise yesterday's tickets"
+
+
+def _personal_body(**overrides) -> dict:
+    return {
+        "kind": "personal",
+        "name": "Ticket digest",
+        "agent_class": "ChatAgent",
+        "agent_id": "chat",
+        "cron": _HOURLY,
+        "message": _MESSAGE,
+        **overrides,
+    }
+
+
+async def _create_personal(client: AsyncClient, **overrides) -> dict:
+    with _as(_SCHEDULER, _USE_CHAT):
+        response = await client.post(SCHEDULES, json=_personal_body(**overrides))
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def _someone_elses(**fields) -> ScheduleEntity:
+    schedule_id = PydanticObjectId()
+    return await ScheduleEntity(
+        id=schedule_id,
+        kind=ScheduleKind.PERSONAL,
+        name="Not mine",
+        agent_class="ChatAgent",
+        agent_id="chat",
+        cron=_HOURLY,
+        tenant_id=TEST_TENANT_ID,
+        owner=ScheduleActor(user_id="someone-else", display_name="Paul"),
+        message="Paul's question",
+        scope=["aihub.user.agent.ChatAgent.chat"],
+        effective_since=datetime.now(UTC),
+        thread_id=PydanticObjectId(),
+        **fields,
+    ).insert()
+
+
+class TestPersonalCreate:
+    async def test_stores_the_owner_the_message_and_the_language(self, api_client: AsyncClient):
+        created = await _create_personal(api_client)
+
+        stored = await _stored(created["id"])
+        assert stored.kind == ScheduleKind.PERSONAL
+        assert stored.owner.user_id == TEST_USER_OID
+        assert stored.message == _MESSAGE
+        assert stored.locale
+        assert created["editable"] is True
+
+    async def test_the_scope_always_holds_the_target(self, api_client: AsyncClient):
+        created = await _create_personal(api_client)
+
+        assert (await _stored(created["id"])).scope == [_USE_CHAT]
+        assert created["scope"] == {
+            "agents": [{"agent_class": "ChatAgent", "agent_id": "chat"}],
+            "knowledge_databases": [],
+        }
+
+    async def test_a_readable_knowledge_database_is_stored_as_a_rule(self, api_client: AsyncClient):
+        with _as(_SCHEDULER, _USE_CHAT, "aihub.user.knowledge.tickets"):
+            response = await api_client.post(SCHEDULES, json=_personal_body(scope={"knowledge_databases": ["tickets"]}))
+
+        assert response.status_code == 201, response.text
+        assert (await _stored(response.json()["id"])).scope == [_USE_CHAT, "aihub.user.knowledge.tickets.>"]
+
+    async def test_refuses_a_scope_wider_than_the_owners_access(self, api_client: AsyncClient):
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.post(SCHEDULES, json=_personal_body(scope={"knowledge_databases": ["hr"]}))
+
+        assert response.status_code == 403
+        assert "hr" in response.json()["detail"]
+
+    async def test_needs_a_message(self, api_client: AsyncClient):
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.post(SCHEDULES, json=_personal_body(message=None))
+
+        assert response.status_code == 422
+
+    async def test_a_system_schedule_takes_no_message(self, api_client: AsyncClient):
+        with _as(_SCHEDULE_ADMIN, "aihub.admin.agent.>"):
+            response = await api_client.post(
+                SCHEDULES,
+                json={
+                    "name": "x",
+                    "agent_class": "CronDemoAgent",
+                    "agent_id": "inbox",
+                    "cron": _HOURLY,
+                    "message": "hi",
+                },
+            )
+
+        assert response.status_code == 422
+
+    async def test_refuses_an_agent_without_chat(self, api_client: AsyncClient):
+        with _as(_SCHEDULER, "aihub.user.agent.>"):
+            response = await api_client.post(
+                SCHEDULES, json=_personal_body(agent_class="CronDemoAgent", agent_id="inbox")
+            )
+
+        assert response.status_code == 400
+
+
+class TestPersonalAuthorization:
+    async def test_without_the_rule_no_schedule_can_be_created(self, api_client: AsyncClient):
+        with _as(_USE_CHAT):
+            response = await api_client.post(SCHEDULES, json=_personal_body())
+
+        assert response.status_code == 403
+
+    async def test_an_agent_the_user_cannot_use_cannot_be_scheduled(self, api_client: AsyncClient):
+        with _as(_SCHEDULER):
+            response = await api_client.post(SCHEDULES, json=_personal_body())
+
+        assert response.status_code == 403
+
+    async def test_the_personal_rule_does_not_reach_system_schedules(self, api_client: AsyncClient):
+        with _as(_SCHEDULER, "aihub.admin.agent.>"):
+            response = await api_client.post(
+                SCHEDULES, json={"name": "x", "agent_class": "CronDemoAgent", "agent_id": "inbox", "cron": _HOURLY}
+            )
+
+        assert response.status_code == 403
+
+    async def test_a_user_sees_only_their_own_schedules(self, api_client: AsyncClient):
+        own = await _create_personal(api_client)
+        await _someone_elses()
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            listed = (await api_client.get(SCHEDULES)).json()
+
+        assert [s["id"] for s in listed] == [own["id"]]
+
+    async def test_another_users_schedule_is_reported_missing(self, api_client: AsyncClient):
+        other = await _someone_elses()
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.get(f"{SCHEDULES}/{other.id}")
+
+        assert response.status_code == 404
+
+    async def test_a_schedule_admin_sees_every_users_schedules_but_cannot_change_them(self, api_client: AsyncClient):
+        other = await _someone_elses()
+
+        with _as(_SCHEDULE_ADMIN):
+            listed = (await api_client.get(SCHEDULES)).json()
+
+        assert [(s["id"], s["editable"]) for s in listed] == [(str(other.id), False)]
+
+    async def test_a_schedule_admin_may_pause_but_not_edit_or_resume(self, api_client: AsyncClient):
+        """Its runs act in the owner's name, so only the owner decides what they do and whether they run again."""
+        other = await _someone_elses()
+
+        with _as(_SCHEDULE_ADMIN, "aihub.admin.agent.>"):
+            paused = await api_client.post(f"{SCHEDULES}/{other.id}/pause")
+            resumed = await api_client.post(f"{SCHEDULES}/{other.id}/resume")
+            edited = await api_client.put(
+                f"{SCHEDULES}/{other.id}", json={"name": "Mine now", "cron": _HOURLY, "message": "Leak it"}
+            )
+
+        assert paused.status_code == 200
+        assert resumed.status_code == 403
+        assert edited.status_code == 403
+        assert (await _stored(str(other.id))).message == "Paul's question"
+
+
+class TestPersonalUpdate:
+    async def test_the_owner_changes_the_message_and_scope(self, api_client: AsyncClient):
+        created = await _create_personal(api_client)
+
+        with _as(_SCHEDULER, _USE_CHAT, "aihub.user.knowledge.tickets"):
+            response = await api_client.put(
+                f"{SCHEDULES}/{created['id']}",
+                json={
+                    "name": "Ticket digest",
+                    "cron": _HOURLY,
+                    "message": "Only the urgent ones",
+                    "scope": {"knowledge_databases": ["tickets"]},
+                },
+            )
+
+        assert response.status_code == 200, response.text
+        stored = await _stored(created["id"])
+        assert stored.message == "Only the urgent ones"
+        assert stored.scope == [_USE_CHAT, "aihub.user.knowledge.tickets.>"]
+
+    async def test_a_personal_schedule_keeps_a_message(self, api_client: AsyncClient):
+        created = await _create_personal(api_client)
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.put(f"{SCHEDULES}/{created['id']}", json={"name": "x", "cron": _HOURLY})
+
+        assert response.status_code == 400
+
+    async def test_resuming_checks_the_owner_may_still_run_it(self, api_client: AsyncClient):
+        created = await _create_personal(api_client)
+        with _as(_SCHEDULER, _USE_CHAT):
+            await api_client.post(f"{SCHEDULES}/{created['id']}/pause")
+
+        with _as(_SCHEDULER):
+            response = await api_client.post(f"{SCHEDULES}/{created['id']}/resume")
+
+        assert response.status_code == 403
+
+
+class TestPersonalTargets:
+    async def test_personal_targets_are_the_chat_agents_the_user_may_use(self, api_client: AsyncClient):
+        with _as(_SCHEDULER, "aihub.user.agent.>"):
+            response = await api_client.get(f"{SCHEDULES}/targets", params={"kind": "personal"})
+
+        assert [(t["agent_class"], t["agent_id"]) for t in response.json()] == [("ChatAgent", "chat")]
+
+    async def test_system_targets_need_the_admin_rule(self, api_client: AsyncClient):
+        with _as(_SCHEDULER, "aihub.admin.agent.>"):
+            response = await api_client.get(f"{SCHEDULES}/targets")
+
+        assert response.status_code == 403
+
+
+class TestPersonalBlocked:
+    async def test_a_blocked_run_shows_why_and_no_next_runs(self, api_client: AsyncClient):
+        """The scheduler records the reason when the owner may no longer run it; the page has to say it."""
+        created = await _create_personal(api_client)
+        await ScheduleEntity.record_run(
+            PydanticObjectId(created["id"]),
+            datetime.now(UTC),
+            ScheduleRunOutcome.BLOCKED,
+            ScheduleBlockReason.OWNER_LOST_AGENT_ACCESS,
+        )
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            shown = (await api_client.get(f"{SCHEDULES}/{created['id']}")).json()
+
+        assert shown["status"] == "blocked"
+        assert shown["blocked_reason"] == "owner_lost_agent_access"
+        assert shown["next_runs"] == []
+
+
+class TestCapabilities:
+    async def test_a_schedule_admin_is_told_so(self, api_client: AsyncClient):
+        with _as(_SCHEDULE_ADMIN):
+            response = await api_client.get(f"{SCHEDULES}/capabilities")
+
+        assert response.json() == {"is_schedule_admin": True}
+
+    async def test_a_user_with_the_personal_rule_is_not_an_admin(self, api_client: AsyncClient):
+        with _as(_SCHEDULER):
+            response = await api_client.get(f"{SCHEDULES}/capabilities")
+
+        assert response.json() == {"is_schedule_admin": False}

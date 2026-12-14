@@ -79,16 +79,19 @@ class ThreadEntity(Document):
 
     @classmethod
     @trace_fn
-    async def get_or_create_thread_with_id(cls, name: str, thread_id: ObjectId, agent: AgentInstanceRef) -> Self:
+    async def get_or_create_thread_with_id(
+        cls, name: str, thread_id: ObjectId, agent: AgentInstanceRef, users: list[User] | None = None
+    ) -> Self:
         """The thread every run of one schedule fires into, created on its first run.
 
         The id is stored on the schedule rather than looked up by field, so two replicas racing a handover converge
-        on the same document instead of creating a second thread.
+        on the same document instead of creating a second thread. `users` are the members it is created with: none
+        for a system schedule, the owner for a personal one, which never changes owner.
         """
         existing = await cls.get(thread_id)
         if existing:
             return existing
-        return await cls.create_thread(name, users=[], agents=[agent], thread_id=thread_id)
+        return await cls.create_thread(name, users=users or [], agents=[agent], thread_id=thread_id)
 
     @classmethod
     @trace_fn

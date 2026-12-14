@@ -25,7 +25,7 @@ packages/api/
 │   │   ├── memory/             # User & organization memory
 │   │   ├── evaluation/         # Dataset & evaluation management
 │   │   ├── role/               # Permission & role management
-│   │   ├── schedule/           # Schedules: cron-timed runs of agent profiles (ScheduleController, admin + target-profile admin)
+│   │   ├── schedule/           # Schedules: system (admin) and personal (owner's message to a chat agent) cron runs
 │   │   ├── incident/           # Incident reports filed as GitHub issues (404 unless IncidentSettings.enabled; form = core incident_form.yml)
 │   │   ├── user_knowledge/     # My Files: a user's own sandbox home (list/read/upload/rename/move/delete, confined to the home)
 │   │   ├── tenant_admin/       # Sysadmin tenant metadata management (list/configure/update/delete tenants)
@@ -415,8 +415,13 @@ system schedule. Its reads (schedulable classes, active schedules, their profile
 process also serves every HTTP and WebSocket request.
 
 **Schedules** (#2655, ADR `2026_12_11_schedules_as_platform_resource`) are `ScheduleEntity` records managed by
-`ScheduleController` (`routes/schedule/`, tenant-scoped `/schedules`). Every route needs `aihub.admin.service.schedule`,
-and `ScheduleService` also needs admin access to each schedule's target profile; another tenant's schedule is a 404.
+`ScheduleController` (`routes/schedule/`, tenant-scoped `/schedules`). Every route needs `aihub.user.service.schedule`
+(the personal-schedule rule; the admin rule implies it) and `ScheduleAccess` decides per schedule: a system schedule
+needs `aihub.admin.service.schedule` plus admin access to its target profile; a personal one (#2656, ADR
+`2026_12_14_personal_schedules_run_in_the_owners_name`) is changed and resumed only by its owner, while a schedule admin
+may see, pause and delete it. Another tenant's schedule, and another user's personal one for a non-admin, is a 404.
+Personal schedules are saved only if the caller, without the sysadmin bypass, passes `ScheduleOwnerResolver.block_reason`
+and their `ScheduleScope` names nothing they cannot use.
 Create, resume and every cron change move `effective_since` to now, so missed runs never fire. The thread id is set by
 the server only (`ThreadEntity.schedule_thread_id`), never returned, and the request DTOs forbid unknown fields:
 retention prunes exactly these threads. Deleting a profile deletes its schedules in every tenant; deleting a tenant

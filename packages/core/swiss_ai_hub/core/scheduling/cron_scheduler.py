@@ -5,19 +5,27 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from bson import ObjectId
+from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from redis.asyncio import Redis
 
+from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.distributor.events.external_agent_event import ExternalAgentEvent
 from swiss_ai_hub.core.distributor.external_agent_event_distributor import ExternalAgentEventDistributor
 from swiss_ai_hub.core.events.agent.control.start.cron_start_event import CronStartEvent
+from swiss_ai_hub.core.events.agent.control.start.start_event import StartEvent
+from swiss_ai_hub.core.events.agent.user.user_message_event import UserMessageEvent
+from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.persistence.agents.agent_class_entity import AgentClassEntity
 from swiss_ai_hub.core.persistence.agents.agent_config_entity_document import AgentConfigEntityDocument
 from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
-from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import AgentInstanceRef, ThreadEntity
+from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import AgentInstanceRef, ThreadEntity, User
+from swiss_ai_hub.core.persistence.scheduling.schedule_block_reason import ScheduleBlockReason
 from swiss_ai_hub.core.persistence.scheduling.schedule_entity import ScheduleEntity
+from swiss_ai_hub.core.persistence.scheduling.schedule_kind import ScheduleKind
 from swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome import ScheduleRunOutcome
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.cron_schedule_calculator import CronScheduleCalculator
+from swiss_ai_hub.core.scheduling.schedule_owner_resolver import ScheduleOwnerResolver
 from swiss_ai_hub.core.scheduling.schedule_state_store import ScheduleStateStore
 from swiss_ai_hub.core.scheduling.scheduler_settings import SchedulerSettings
 
@@ -61,15 +69,18 @@ class _TickReport:
     dropped_by_clamp: int = 0
     dropped_offline: int = 0
     publish_failures: int = 0
+    blocked: int = 0
     events_pruned: int = 0
 
 
 class CronScheduler:
     """Fires cron-scheduled agent runs, as a singleton across however many replicas host it.
 
-    Runs are system runs: the thread has no members and the start event carries no user, so nothing
-    downstream can mistake a scheduled run for one a person initiated. Everything the agent needs to
-    know about its tenant already lives on its own profile.
+    A system schedule's runs are system runs: the thread has no members and the start event carries no
+    user, so nothing downstream can mistake one for a run a person initiated. Everything the agent needs
+    to know about its tenant already lives on its own profile. A personal schedule's runs (#2656) are the
+    opposite on purpose: a chat message in the owner's name, after `ScheduleOwnerResolver` has checked
+    that the owner may still send it.
 
     The schedules are `ScheduleEntity` records (#2655): a profile can carry several, each with its own
     occurrence claims, run thread and `effective_since` floor below which nothing fires.
@@ -191,7 +202,7 @@ class CronScheduler:
         # accepts none from a client, and a unique index keeps two schedules off one thread), so pruning stays
         # confined to threads scheduled runs fire into.
         thread_ids = await ScheduleEntity.all_thread_ids()
-        entities = await AgentClassEntity.get_all_schedulable()
+        entities = await AgentClassEntity.get_all_runnable_by_schedules()
         if not entities:
             return _SchedulableSnapshot(window_start=window_start, scheduled_thread_ids=thread_ids)
 
@@ -204,9 +215,9 @@ class CronScheduler:
 
         online: list[_ScheduledRun] = []
         offline: list[tuple[_ScheduledRun, datetime]] = []
-        schedulable_classes = {entity.agent_class for entity in entities}
+        classes = {entity.agent_class: entity for entity in entities}
         ceiling = self._settings.enforced_schedule_ceiling
-        for scheduled in await self._admissible_schedules(schedulable_classes, ceiling):
+        for scheduled in await self._admissible_schedules(classes, ceiling):
             _, schedule = scheduled
             if schedule.agent_class in offline_last_seen:
                 offline.append((scheduled, offline_last_seen[schedule.agent_class]))
@@ -322,14 +333,19 @@ class CronScheduler:
 
     @staticmethod
     async def _admissible_schedules(
-        schedulable_classes: set[str],
+        classes: dict[str, AgentClassEntity],
         max_runs_per_schedule: int | None,
     ) -> list[_ScheduledRun]:
-        """Active schedules aimed at an existing profile of a schedulable class, with a parseable, admissible cron.
+        """Active schedules aimed at an existing profile of a class their kind can start, with a parseable,
+        admissible cron: a schedulable class for a system schedule, a chat agent for a personal one.
 
         Paired with the parsed cron so the caller does not parse it twice.
         """
-        candidates = [s for s in await ScheduleEntity.find_active() if s.agent_class in schedulable_classes]
+        candidates = [
+            s
+            for s in await ScheduleEntity.find_active()
+            if s.agent_class in classes and classes[s.agent_class].runs_schedules_of(s.kind)
+        ]
         profiles = await AgentConfigEntityDocument.find_for_instances({(s.agent_class, s.agent_id) for s in candidates})
 
         admissible: list[_ScheduledRun] = []
@@ -418,17 +434,26 @@ class CronScheduler:
             # occurrences too and the next tick rediscovers the same broken row. The occurrence stays
             # claimed, keeping the at-most-once posture the no-duplicate-runs guarantee is built on.
             try:
-                await self._start_run(entity, occurrence)
+                blocked_reason = await self._start_run(entity, occurrence)
             except Exception:
                 report.publish_failures += 1
                 self._report_publish_failure(entity, occurrence, report)
                 await self._record_run(entity, occurrence, ScheduleRunOutcome.FAILED_TO_START)
+                continue
+            if blocked_reason is not None:
+                report.blocked += 1
+                await self._record_run(entity, occurrence, ScheduleRunOutcome.BLOCKED, blocked_reason)
             else:
                 report.occurrences_fired += 1
                 await self._record_run(entity, occurrence, ScheduleRunOutcome.STARTED)
 
     @staticmethod
-    async def _record_run(entity: ScheduleEntity, occurrence: datetime, outcome: ScheduleRunOutcome) -> None:
+    async def _record_run(
+        entity: ScheduleEntity,
+        occurrence: datetime,
+        outcome: ScheduleRunOutcome,
+        blocked_reason: ScheduleBlockReason | None = None,
+    ) -> None:
         """Writes the schedule's last run, without letting a failed write cost other schedules their runs.
 
         The run itself already started or already failed by now; this only feeds the page. Propagating a
@@ -436,7 +461,7 @@ class CronScheduler:
         catch in this loop exists to prevent.
         """
         try:
-            await ScheduleEntity.record_run(entity.id, occurrence, outcome)
+            await ScheduleEntity.record_run(entity.id, occurrence, outcome, blocked_reason)
         except Exception:
             logger.exception("Could not record the last run of schedule %s (occurrence %s)", entity.id, occurrence)
 
@@ -479,18 +504,38 @@ class CronScheduler:
             report.publish_failures,
         )
 
-    async def _start_run(self, entity: ScheduleEntity, occurrence: datetime) -> None:
-        """Publishes a scheduled start event on the normal agent control path."""
-        agent = AgentInstanceRef(agent_class=entity.agent_class, agent_id=entity.agent_id)
-        # Query plus conditional insert, and it runs once per fired occurrence rather than once per tick.
-        thread = await ThreadEntity.get_or_create_thread_with_id(entity.name, entity.thread_id, agent)
+    async def _start_run(self, entity: ScheduleEntity, occurrence: datetime) -> ScheduleBlockReason | None:
+        """Publishes a scheduled start event on the normal agent control path, or returns why it may not.
 
-        external_event = ExternalAgentEvent(
-            thread_id=str(thread.id),
-            display_id=str(ObjectId()),
-            event=CronStartEvent(scheduled_for=occurrence, schedule_id=str(entity.id)),
-        )
-        await self._distributor.distribute_event(external_event, user=None, target_agent=agent)
+        A system schedule starts a system run: no user, no thread members. A personal one sends its message as a
+        chat message in its owner's name, into a thread the owner is a member of, after checking the owner may
+        still do so.
+        """
+        agent = AgentInstanceRef(agent_class=entity.agent_class, agent_id=entity.agent_id)
+        owner: UserIdentity | None = None
+        event: StartEvent = CronStartEvent(scheduled_for=occurrence, schedule_id=str(entity.id))
+        if entity.kind == ScheduleKind.PERSONAL:
+            resolved = await ScheduleOwnerResolver.resolve(entity)
+            if isinstance(resolved, ScheduleBlockReason):
+                logger.warning(
+                    "Not starting occurrence %s of personal schedule %s: %s",
+                    occurrence.isoformat(),
+                    entity.id,
+                    resolved,
+                )
+                return resolved
+            owner = resolved
+            event = UserMessageEvent(
+                messages=[ChatMessage(role=MessageRole.USER, content=entity.message)],
+                user=owner,
+                locale=entity.locale or LocaleHandler.DEFAULT_LOCALE,
+            )
+        members = [User(user_id=owner.id)] if owner else []
+        # Query plus conditional insert, and it runs once per fired occurrence rather than once per tick.
+        thread = await ThreadEntity.get_or_create_thread_with_id(entity.name, entity.thread_id, agent, members)
+
+        external_event = ExternalAgentEvent(thread_id=str(thread.id), display_id=str(ObjectId()), event=event)
+        await self._distributor.distribute_event(external_event, user=owner, target_agent=agent)
 
         logger.info(
             "Started scheduled run of schedule %s for %s/%s (occurrence %s, thread %s)",
@@ -569,6 +614,7 @@ class CronScheduler:
                 report.dropped_by_clamp,
                 report.dropped_offline,
                 report.publish_failures,
+                report.blocked,
                 report.events_pruned,
             )
         ):
@@ -576,12 +622,13 @@ class CronScheduler:
 
         logger.info(
             "Scheduler tick: schedules_scanned=%d occurrences_fired=%d dropped_by_clamp=%d "
-            "dropped_offline=%d publish_failures=%d events_pruned=%d duration_ms=%d",
+            "dropped_offline=%d publish_failures=%d blocked=%d events_pruned=%d duration_ms=%d",
             report.schedules_scanned,
             report.occurrences_fired,
             report.dropped_by_clamp,
             report.dropped_offline,
             report.publish_failures,
+            report.blocked,
             report.events_pruned,
             int(duration_seconds * 1000),
         )

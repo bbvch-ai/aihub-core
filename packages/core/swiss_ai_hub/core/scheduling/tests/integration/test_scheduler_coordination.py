@@ -23,6 +23,7 @@ import pytest_asyncio
 from redis.asyncio import Redis
 
 from swiss_ai_hub.core.infrastructure.redis.redis_settings import RedisSettings
+from swiss_ai_hub.core.persistence.scheduling.schedule_kind import ScheduleKind
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.cron_scheduler import CronScheduler, _SchedulableSnapshot
 from swiss_ai_hub.core.scheduling.scheduler_settings import SchedulerSettings
@@ -35,6 +36,7 @@ _EVERY_MINUTE = CronSchedule(minute="*", hour="*", day_of_month="*", month="*", 
 def _schedule() -> tuple[CronSchedule, SimpleNamespace]:
     return _EVERY_MINUTE, SimpleNamespace(
         id="schedule-1",
+        kind=ScheduleKind.SYSTEM,
         name="Every minute",
         agent_class="CronDemoAgent",
         agent_id="demo",

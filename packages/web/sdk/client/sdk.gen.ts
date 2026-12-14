@@ -283,12 +283,15 @@ import type {
   GetRoleResponse,
   GetRolesData,
   GetRolesResponse,
+  GetScheduleCapabilitiesData,
+  GetScheduleCapabilitiesResponse,
   GetScheduleData,
   GetScheduleError,
   GetScheduleResponse,
   GetSchedulesData,
   GetSchedulesResponse,
   GetScheduleTargetsData,
+  GetScheduleTargetsError,
   GetScheduleTargetsResponse,
   GetSourcePipelinesData,
   GetSourcePipelinesResponse,
@@ -3301,9 +3304,52 @@ export const createRole = <
   });
 
 /**
+ * Get Schedule Capabilities
+ *
+ * Whether the caller is a schedule admin, so the page offers system schedules only to those who may.
+ */
+export const getScheduleCapabilities = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends GetScheduleCapabilitiesResponse =
+    GetScheduleCapabilitiesResponse,
+>(
+  options: Options<
+    TComposable,
+    GetScheduleCapabilitiesData,
+    GetScheduleCapabilitiesResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  GetScheduleCapabilitiesResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).get<
+    TComposable,
+    GetScheduleCapabilitiesResponse | DefaultT,
+    unknown,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/schedules/capabilities",
+    ...options,
+  });
+
+/**
  * Get Schedules
  *
- * The acting tenant's schedules whose target profile the caller administers.
+ * The caller's own schedules; for a schedule admin, every schedule of the acting tenant they may see.
  */
 export const getSchedules = <
   TComposable extends Composable = "$fetch",
@@ -3385,7 +3431,8 @@ export const createSchedule = <
 /**
  * Get Schedule Targets
  *
- * The agent profiles the caller may aim a schedule at: schedulable, and administered by the caller.
+ * The agent profiles the caller may aim a schedule of this kind at: for a system schedule, schedulable
+ * ones the caller administers; for a personal one, chat agents the caller may use.
  */
 export const getScheduleTargets = <
   TComposable extends Composable = "$fetch",
@@ -3405,7 +3452,7 @@ export const getScheduleTargets = <
   (options.client ?? client).get<
     TComposable,
     GetScheduleTargetsResponse | DefaultT,
-    unknown,
+    GetScheduleTargetsError,
     DefaultT
   >({
     security: [

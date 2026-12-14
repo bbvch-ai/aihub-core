@@ -111,6 +111,7 @@ if TYPE_CHECKING:
     )
     from swiss_ai_hub.core.persistence.rag.vectors.stores.stored_node_key import StoredNodeKey
     from swiss_ai_hub.core.persistence.scheduling.schedule_actor import ScheduleActor
+    from swiss_ai_hub.core.persistence.scheduling.schedule_block_reason import ScheduleBlockReason
     from swiss_ai_hub.core.persistence.scheduling.schedule_entity import ScheduleEntity
     from swiss_ai_hub.core.persistence.scheduling.schedule_kind import ScheduleKind
     from swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome import ScheduleRunOutcome
@@ -197,6 +198,7 @@ __all__ = [
     "TYPE",
     "TenantMetadataEntity",
     "ScheduleActor",
+    "ScheduleBlockReason",
     "ScheduleEntity",
     "ScheduleKind",
     "ScheduleRunOutcome",
@@ -299,6 +301,7 @@ _LAZY_IMPORTS = {
     "TYPE": "swiss_ai_hub.core.persistence.rag.vectors.node_metadata",
     "TenantMetadataEntity": "swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity",
     "ScheduleActor": "swiss_ai_hub.core.persistence.scheduling.schedule_actor",
+    "ScheduleBlockReason": "swiss_ai_hub.core.persistence.scheduling.schedule_block_reason",
     "ScheduleEntity": "swiss_ai_hub.core.persistence.scheduling.schedule_entity",
     "ScheduleKind": "swiss_ai_hub.core.persistence.scheduling.schedule_kind",
     "ScheduleRunOutcome": "swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome",
