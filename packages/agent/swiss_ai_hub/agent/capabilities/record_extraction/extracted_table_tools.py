@@ -1,0 +1,104 @@
+from typing import Annotated
+
+from llama_index.core.tools.tool_spec.base import BaseToolSpec
+from pydantic import TypeAdapter
+from swiss_ai_hub.core.generative_ai import ExtractionFileStore
+
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
+from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import Row, TableAggregation
+from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
+from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
+from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
+from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
+
+AGGREGATE_EXTRACTED_TABLE_TOOL = "aggregate_extracted_table"
+_MEASURES = TypeAdapter(list[TableMeasure])
+_CONDITIONS = TypeAdapter(list[TableCondition])
+
+
+class ExtractedTableTools(BaseToolSpec):
+    """Lets the model count and add up the rows of a table `extract_records` made in this conversation, by condition
+    and per group, without extracting again. The model sees only a table's first rows; every figure comes from code
+    over the stored file, the same rows the user downloads."""
+
+    spec_functions = [AGGREGATE_EXTRACTED_TABLE_TOOL]
+
+    def __init__(self, context: ToolContext) -> None:
+        self.context = context
+        config = context.agent_config
+        if not isinstance(config, RecordExtractionFields) or not config.knowledge_documents.enabled:
+            self.spec_functions = []
+
+    @ToolOptions.of(
+        label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.aggregate.label"),
+        approval_summary=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.aggregate.approval"),
+    )
+    async def aggregate_extracted_table(
+        self,
+        measures: Annotated[list[TableMeasure], "The figures to compute, e.g. a count and the sum of a quantity."],
+        group_by: Annotated[
+            list[str] | None, "Columns to give the figures per value of, e.g. a product, a unit or a currency."
+        ] = None,
+        where: Annotated[list[TableCondition] | None, "Conditions every counted row meets, all of them."] = None,
+        table: Annotated[str | None, "The table's id or file name; the newest table when left out."] = None,
+    ) -> str:
+        """Counts, sums, minimums, maximums and averages over every row of a table extract_records made in this
+        conversation, optionally per group and only for rows meeting conditions. Use it for any count or total over
+        part of a table (one product, a size, a period) or per group, instead of extracting again or adding up rows
+        yourself. Add up amounts per unit or currency when the table has such a column. Conditions and groups ignore
+        case, accents and repeated spaces."""
+        entry = ExtractedTables.find(await ExtractedTables.load(self._thread(), self._agent_id()), table)
+        stored = await ExtractionFileStore.read_table(entry.file)
+        if stored is None:
+            raise LookupError("This table expired from storage; extract the rows again to compute over them.")
+        columns, rows = stored
+        conditions = _CONDITIONS.validate_python(where or [])
+        report = TableAggregation.report(columns, rows, _MEASURES.validate_python(measures), group_by or [], conditions)
+        notes = self._notes(entry, columns, TableAggregation.matching(columns, rows, conditions))
+        return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *notes])
+
+    def _notes(self, entry: ExtractedTableEntry, columns: list[str], rows: list[Row]) -> list[str]:
+        """What the figures cannot vouch for, which the answer must pass on."""
+        t = self.context.t
+        notes = []
+        if entry.sample:
+            notes.append("This table holds only a sample of the selection; its figures are not the selection's.")
+        unsure = self._rows_with(
+            columns,
+            rows,
+            t("agent.record_extraction.table.match"),
+            "equals",
+            t("agent.record_extraction.table.match_unsure"),
+        )
+        if unsure:
+            notes.append(f"{unsure} of the counted rows are marked unsure: they may not meet the user's condition.")
+        partly = self._rows_with(
+            columns,
+            rows,
+            t("agent.record_extraction.table.filename"),
+            "contains",
+            t("agent.record_extraction.table.partly_read"),
+        )
+        if partly:
+            notes.append(f"{partly} of the counted rows come from documents read only in part: rows may be missing.")
+        return notes
+
+    @staticmethod
+    def _rows_with(columns: list[str], rows: list[Row], column: str, operator: str, value: str) -> int:
+        if column not in columns:
+            return 0
+        condition = TableCondition.model_validate({"column": column, "operator": operator, "value": value})
+        return len(TableAggregation.matching(columns, rows, [condition]))
+
+    def _thread(self) -> ThreadContext:
+        run_context, topic = self.context.run_context, self.context.topic
+        if run_context is None or topic is None:
+            raise LookupError("Extracted tables belong to a conversation, and this run has none.")
+        return ThreadContext.for_topic(run_context.redis, topic)
+
+    def _agent_id(self) -> str:
+        return self.context.agent_config.agent_id

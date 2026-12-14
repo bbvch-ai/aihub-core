@@ -477,8 +477,8 @@ the model:
     which judges it on window 0 first and alone. A "no" skips the document: `DocumentExtractedEvent.skipped_reason` (one
     line, at most 200 characters, `progress.skipped_unknown` when empty), no rows stored, a `progress.skipped` thought,
     and `RecordsExtractedEvent.skipped_count`; a skip is never a failure. An "unsure" document is read whole, every row
-    is marked `record_match="unsure"` (`document_unsure`), so the Match column shows. The summary reads counts → preview
-    → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped block →
+    is marked `record_match="unsure"` (`document_unsure`), so the Match column shows. The summary reads counts → sums →
+    preview → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped block →
     no rows → unsure documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the end, and
     the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst
     case without notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through
@@ -528,7 +528,15 @@ the model:
     location naming nothing in scope, returns `form.rewritten` and sets `REWRITTEN_KEY`, so the model's next call in the
     run runs unasked. `confirm_sample=true` skips the form. Then the same steps run; the user sees the preview from the
     result event itself (the pipe pins it as a block and attaches the CSV, the API's `ChatService` turns it into answer
-    text with a download link) and the model reads the summary and the first rows. `RecordSelectionTools`
+    text with a download link) and the model reads the summary and the first rows. The summary gives the sum of every
+    column holding only numbers over all rows (`ExtractionColumnSums`), and the model is told to answer counts and
+    totals from it, never from the first rows: those are all it sees of the table. A sample's summary gives no sums.
+    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents) computes counts, sums,
+    minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
+    (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables
+    it reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest
+    five), and only where the blueprint offers the tool, whose id the result then names. `ToolLoop.run_function_step`
+    passes the run context to spec tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `RecordSelectionTools`
     (`select_knowledge_documents`) previews a selection with its estimate; `KnowledgeExtractionAgent` re-resolves its
     last valid call. Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the
     pipe and the API on the way in) replaces earlier ones with a line.

@@ -6,6 +6,7 @@ from swiss_ai_hub.agent.capabilities import (
     AgentTools,
     AttachedFiles,
     Conversation,
+    ExtractedTableTools,
     ExtractionHistory,
     Knowledge,
     KnowledgeDocumentTools,
@@ -58,6 +59,7 @@ class UniversalAgent(Agent):
         KnowledgeDocumentTools,
         RecordSelectionTools,
         RecordExtraction,
+        ExtractedTableTools,
         AgentTools,
     )
 

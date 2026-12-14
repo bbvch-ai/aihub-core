@@ -1,0 +1,86 @@
+# Figures over Extracted Tables Are Computed by Code, Not by the Model
+
+## Context
+
+`extract_records` (ADR `2026_10_26_whole_scope_extraction_and_tables_by_reference`) writes every row to a CSV file and
+hands the model only the summary and about 1,500 characters of the first rows. Tables are kept out of the model on
+purpose: given most of a table, models retype it.
+
+That leaves no way for the model to get a count or a total right. On preprod, a Universal Agent was asked how many
+pieces of one toner had been sold, in a 74-sheet workbook. It totalled the rows it could see and answered 18. The table
+holds 47 rows and 552 pieces. The first fix gives the sum of every all-number column over all rows in the summary
+(`ExtractionColumnSums`). It answers "how many in total" and nothing narrower:
+
+- **Part of the rows.** "Without the Tonique", "only 400 ml" or "from 2025" needs a filter the summary cannot know in
+  advance.
+- **Per group.** "Per size", "per month" or "per currency" needs one figure per value. Adding amounts in different units
+  or currencies is wrong, and the summary does not know which column holds the unit.
+- **Follow-up questions.** After the table is shown, the next question is usually about that table. Today the model
+  either extracts again (minutes, cost) or answers from the first rows (wrong).
+
+Running pandas in the Code Interpreter sandbox works, but only where the profile and the user switched it on. It also
+sends the table into a container the agent does not control, and makes the model write code for a question that is one
+filter and one sum.
+
+## Decision Drivers
+
+- *Every figure comes from every row*: a figure the model works out from the rows it can see is wrong whenever the table
+  is longer than its preview.
+- *Deterministic*: the same question over the same table gives the same figure. Testable without a model.
+- *No new infrastructure*, no sandbox, no copy of the rows in events or the thread.
+- *The model states the figure; code computes it*: the model picks the filter, grouping and measure, which it does well,
+  and never adds up numbers itself.
+
+## Decision
+
+1. **A tool over the stored table.** `aggregate_extracted_table` (`ExtractedTableTools`,
+   `capabilities/record_extraction/`) reads the CSV `extract_records` stored, through core's
+   `ExtractionFileStore.read_table` and `ExtractedTableCsv.decode`, which removes the marks added for spreadsheets. It
+   returns a small markdown table:
+   - **Measures:** `count`, `sum`, `min`, `max` and `average`, at most six.
+   - **Grouping:** up to three `group_by` columns. Groups are sorted by the first measure, with a total row, and at most
+     50 are listed; the total also counts the groups not listed.
+   - **Conditions:** `where` conditions that all must hold. Text conditions are `contains`, `equals`, `matches` (a
+     regular expression) and their `not_` forms; number conditions are `above`, `at_least`, `below` and `at_most`.
+   - **Matching:** text compares ignoring case, accents and repeated spaces, so the spellings of one product in a
+     document land in one group. Computation is `TableAggregation`, plain Python with no model involved.
+2. **Numbers are read strictly.** A cell is a number only as Python writes one into the CSV (`15`, `-2.5`, `1e-05`). "12
+   pcs" or "1'200" is text, never guessed at. Rows without a number are left out of a sum, and the result says how many
+   were. The extraction schema already types number fields, so extracted quantities arrive as numbers.
+3. **Only tables of this conversation.** `extract_tool_result_step` keeps each table it hands back in the thread
+   (`ExtractedTables`, per profile, the newest five). The table is referenced as an id and a file, never as rows. The
+   tool finds a table by id or file name, the newest by default, so a model cannot name a file of another thread. The
+   bucket expires files after seven days; an expired table asks for a new extraction.
+4. **What the figures cannot vouch for is said.** The result names a sample (five documents of a larger selection), rows
+   marked unsure by the row condition, and rows from documents read only in part. The summary of a sample no longer
+   gives sums, since they are not the selection's.
+5. **Offered where extraction is.** The tool is on when the profile's knowledge documents are. The extraction result
+   points at it only when the blueprint's tool loop offers it (`tool_set_offering`), and then names the table's id. The
+   Universal Agent offers it. `ToolLoop.run_function_step` now passes the run context to spec tools, whose store also
+   reaches the thread.
+
+## Consequences
+
+**Positive**
+
+- Counts and totals over part of a table, per group or per unit, are right whatever the table's length. A follow-up
+  question costs one tool call instead of a new extraction.
+- Figures are reproducible and unit-tested. An answer can be checked against the downloaded CSV with the same filter.
+- No rows travel through events, the thread or the model.
+
+**Negative**
+
+- The figures are only as good as the extraction: a row the model missed or misread is missing or wrong in every figure.
+  The tool does not change that; it only stops the model from adding errors of its own.
+- The model must still choose the right filter and grouping. A condition that matches nothing returns the column's
+  spellings, so it can try again. Too wide a condition still counts rows it should not.
+- A sum over a column of identifiers or unit prices is computed if asked, as is the summary's sum of every all-number
+  column. Telling additive columns apart would need the schema to mark them. That marking is left out until a wrong
+  answer shows it is needed.
+- Dates are compared as text. "From 2025" works with `contains` or `matches`, and a date range needs a pattern. Date
+  conditions are left out until questions need them.
+
+**Not done**
+
+- No joins across tables, no arithmetic between columns (price × quantity) and no percentages. Those remain the
+  sandbox's job where it is switched on.

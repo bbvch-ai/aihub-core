@@ -242,7 +242,33 @@ async def test_a_document_with_more_matching_lines_than_shown_warns_against_addi
         text = await _tools().search_knowledge_content(query="toner")
 
     assert "(72 matching lines, the first 2 shown)" in text
-    assert text.endswith("a count or a total needs every matching row of the document.")
+    assert text.splitlines()[-1].startswith("Not every matching line is shown")
+
+
+@pytest.mark.asyncio
+async def test_a_page_with_one_cut_document_marks_only_that_one_and_warns_once():
+    cut = KnowledgeContentMatch(
+        summary=_summary("invoices/billing.xlsx", "a" * 24),
+        lines=[
+            KnowledgeContentLine(line_number=86, start=11499, end=11600, text="Toner 100 ml | 25", clipped=False),
+            KnowledgeContentLine(line_number=87, start=11631, end=11730, text="Toner 240 ml | 14", clipped=False),
+        ],
+        matching_line_count=72,
+    )
+    whole = KnowledgeContentMatch(
+        summary=_summary("invoices/2025/acme.pdf", "b" * 24),
+        lines=[KnowledgeContentLine(line_number=3, start=40, end=60, text="Toner 50 ml | 2", clipped=False)],
+        matching_line_count=1,
+    )
+    search = AsyncMock(
+        return_value=KnowledgeContentSearchResult(matches=[cut, whole], total_documents=2, next_offset=None)
+    )
+    with patch(SCOPE, AsyncMock(return_value=_scope())), patch(f"{TOOLS}.KnowledgeContentSearch.search", search):
+        text = await _tools().search_knowledge_content(query="toner")
+
+    assert text.count("matching lines, the first") == 1
+    assert "(72 matching lines, the first 2 shown)" in text
+    assert text.count("Not every matching line is shown") == 1
 
 
 @pytest.mark.asyncio

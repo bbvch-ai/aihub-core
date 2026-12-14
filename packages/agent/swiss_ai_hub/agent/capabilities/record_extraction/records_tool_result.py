@@ -10,7 +10,7 @@ class RecordsToolResult:
     a file, so the model gets its summary and the first rows, and is told not to retype it."""
 
     @staticmethod
-    def content(extracted: RecordsExtractedEvent) -> str:
+    def content(extracted: RecordsExtractedEvent, aggregatable: bool = False) -> str:
         if not extracted.table:
             return f"{extracted.summary}{RecordsToolResult._left(extracted)}"
         head = RecordsToolResult._head(extracted.table)
@@ -19,9 +19,26 @@ class RecordsToolResult:
             f"{extracted.row_count} of its {extracted.total_row_count} rows, and can download all of them"
             f"{RecordsToolResult._file(extracted)}. Do not write a table or a list of its rows yourself: you see only "
             "its first rows, so anything you write would be incomplete or invented. Say in a few sentences what it "
-            "holds and point out anything notable. Its first rows:\n"
+            "holds and point out anything notable. Never add up or count the first rows below, which are only part "
+            f"of the table. {RecordsToolResult._figures(extracted, aggregatable)} Its first rows:\n"
             f"{head}{RecordsToolResult._left(extracted)}"
         )
+
+    @staticmethod
+    def _figures(extracted: RecordsExtractedEvent, aggregatable: bool) -> str:
+        """Where a count or a total comes from: the summary covers every row, and the aggregation tool every part of
+        them; without it, a figure the summary does not give is left to the file."""
+        whole = (
+            "A count of all its rows is the number the summary gives, and a total over all its rows a sum the summary "
+            "gives."
+        )
+        if aggregatable:
+            return (
+                f"{whole} For a count or a total over only some rows (a product, a size, a period) or per group (a "
+                f"unit, a currency, a month), call aggregate_extracted_table with table {extracted.extraction_id}; "
+                "never extract again for it."
+            )
+        return f"{whole} When the summary gives no figure for what was asked, say so and point to the file."
 
     @staticmethod
     def _file(extracted: RecordsExtractedEvent) -> str:

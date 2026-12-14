@@ -1,0 +1,136 @@
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from swiss_ai_hub.core.displayers import EventDisplayer
+from swiss_ai_hub.core.generative_ai import ExtractedTableFile
+from swiss_ai_hub.core.topics import AgentInstanceTopic
+
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
+    AGGREGATE_EXTRACTED_TABLE_TOOL,
+    ExtractedTableTools,
+)
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
+from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import T, _config, _Thread
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.context.run.run_context import RunContext
+
+TOOLS = "swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools"
+TOPIC = AgentInstanceTopic(
+    agent_class="TableAgent",
+    agent_id="tables",
+    thread_id="t1",
+    display_id="d1",
+    run_id="r1",
+    event_type="control_event",
+    event_name="ToolCallApprovedEvent",
+    event_id="e1",
+)
+COLUMNS = ["File", "Item", "Quantity", "Match"]
+ROWS = [
+    ["a.xlsx", "Toner 125 ml", "15", "yes"],
+    ["a.xlsx (partly read)", "Toner 400 ml", "18", "unsure, please check"],
+    ["b.xlsx", "Tonique", "9", "yes"],
+]
+
+
+def _entry(extraction_id: str = "x1", sample: bool = False) -> ExtractedTableEntry:
+    file = ExtractedTableFile(
+        bucket="agent-files",
+        key=f"record-extraction/{extraction_id}/t.csv",
+        filename=f"{extraction_id}.csv",
+        size=1,
+        row_count=1,
+    )
+    return ExtractedTableEntry(extraction_id=extraction_id, file=file, sample=sample)
+
+
+def _tools(knowledge_documents: bool = True) -> ExtractedTableTools:
+    config = _config()
+    config.knowledge_documents.enabled = knowledge_documents
+    run_context = MagicMock(spec=RunContext)
+    run_context.redis = MagicMock()
+    context = ToolContext(
+        agent_config=config,
+        displayer=MagicMock(spec=EventDisplayer),
+        t=T,
+        topic=TOPIC,
+        run_context=run_context,
+    )
+    return ExtractedTableTools(context)
+
+
+async def _aggregate(thread: _Thread, stored: Any, **arguments: Any) -> str:
+    with (
+        patch(f"{TOOLS}.ThreadContext.for_topic", return_value=thread),
+        patch(f"{TOOLS}.ExtractionFileStore.read_table", AsyncMock(return_value=stored)),
+    ):
+        return await _tools().aggregate_extracted_table(**arguments)
+
+
+@pytest.mark.asyncio
+async def test_the_newest_table_of_the_thread_is_kept_first_and_only_a_few():
+    thread = _Thread()
+    for index in range(TABLES_KEPT + 1):
+        await ExtractedTables.add(thread, "tables", _entry(f"x{index}"))
+    await ExtractedTables.add(thread, "tables", _entry("x3"))
+
+    kept = await ExtractedTables.load(thread, "tables")
+
+    assert [entry.extraction_id for entry in kept] == ["x3", "x5", "x4", "x2", "x1"]
+    assert await ExtractedTables.load(thread, "another-profile") == []
+
+
+def test_a_table_is_found_by_id_or_file_name_and_the_newest_by_default():
+    entries = [_entry("x2"), _entry("x1")]
+
+    assert ExtractedTables.find(entries, None).extraction_id == "x2"
+    assert ExtractedTables.find(entries, "x1.csv").extraction_id == "x1"
+    with pytest.raises(LookupError, match="x2 \\(x2.csv\\), x1 \\(x1.csv\\)"):
+        ExtractedTables.find(entries, "x9")
+    with pytest.raises(LookupError, match="extract_records makes one"):
+        ExtractedTables.find([], None)
+
+
+@pytest.mark.asyncio
+async def test_the_tool_computes_over_the_stored_rows_and_says_what_it_cannot_vouch_for():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+
+    result = await _aggregate(
+        thread,
+        (COLUMNS, ROWS),
+        measures=[{"function": "sum", "column": "quantity"}],
+        where=[{"column": "Item", "operator": "matches", "value": "^toner"}],
+    )
+
+    assert result.startswith("Table x1.csv (id x1): 3 rows in the table, 2 meet the conditions.")
+    assert "| 33 |" in result
+    assert "1 of the counted rows are marked unsure" in result
+    assert "1 of the counted rows come from documents read only in part" in result
+    assert "only a sample" not in result
+
+
+@pytest.mark.asyncio
+async def test_a_sample_is_said_to_be_one():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry(sample=True))
+
+    result = await _aggregate(thread, (["Quantity"], [["1"]]), measures=[{"function": "count"}])
+
+    assert "only a sample of the selection" in result
+
+
+@pytest.mark.asyncio
+async def test_an_expired_table_asks_for_a_new_extraction():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+
+    with pytest.raises(LookupError, match="expired"):
+        await _aggregate(thread, None, measures=[{"function": "count"}])
+
+
+def test_a_profile_without_knowledge_documents_offers_no_aggregation():
+    assert _tools().spec_functions == [AGGREGATE_EXTRACTED_TABLE_TOOL]
+    assert _tools(knowledge_documents=False).spec_functions == []

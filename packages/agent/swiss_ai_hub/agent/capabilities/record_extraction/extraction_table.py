@@ -15,6 +15,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extracted_event import DocumentExtractedEvent
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_column_sums import ExtractionColumnSums
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import ExtractionRun
 
 # Every row is in the CSV file; the event carries a preview. Open WebUI re-renders a whole message on every event, so
@@ -85,7 +86,15 @@ class ExtractionTable:
             table=table,
             file=stored,
             summary=ExtractionTable._summary(
-                run, ordered, failed, len(found), shown, unsure, [columns[index] for index in sorted(empty)], t
+                run,
+                ordered,
+                failed,
+                len(found),
+                shown,
+                unsure,
+                [columns[index] for index in sorted(empty)],
+                ExtractionColumnSums.of(columns, found),
+                t,
             ),
             file_count=len(ordered),
             failed_count=len(failed),
@@ -226,6 +235,7 @@ class ExtractionTable:
         shown: int,
         unsure: int,
         empty: list[str],
+        sums: list[tuple[str, str]],
         t: LocaleHandler,
     ) -> str:
         """Counts first and notices last, the failed files before the notices: `capped` cuts from the end, and only
@@ -237,6 +247,8 @@ class ExtractionTable:
         else:
             counts = t(f"{key}.counts", files=len(results), rows=found, failed=len(failed))
         lines = [counts]
+        if sums and not run.sample:
+            lines.append(ExtractionTable._sums_line(sums, found, unsure, t))
         if shown < found:
             lines.append(t(f"{key}.preview", shown=shown, rows=found))
         if empty:
@@ -258,6 +270,13 @@ class ExtractionTable:
             )
         lines.extend(run.notices)
         return ExtractionTable.capped("\n\n".join(lines))
+
+    @staticmethod
+    def _sums_line(sums: list[tuple[str, str]], rows: int, unsure: int, t: LocaleHandler) -> str:
+        written = " · ".join(f"{column} {total}" for column, total in sums)
+        if unsure:
+            return t(f"{SUMMARY_KEY}.sums_with_unsure", sums=written, rows=rows, unsure=unsure)
+        return t(f"{SUMMARY_KEY}.sums", sums=written, rows=rows)
 
     @staticmethod
     def _document_lines(run: ExtractionRun, results: list[DocumentExtractedEvent], t: LocaleHandler) -> list[str]:

@@ -3,6 +3,7 @@ from typing import ClassVar
 
 from pydantic import ValidationError
 from redis.asyncio import Redis
+from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.auth import AccessChecker, UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
@@ -33,6 +34,9 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extractio
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_tool_arguments import (
     ExtractRecordsToolArguments,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import AGGREGATE_EXTRACTED_TABLE_TOOL
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form import REWRITTEN_KEY, ExtractionCallForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
     ExtractionCallFormRequestEvent,
@@ -313,15 +317,27 @@ class RecordExtraction(Capability):
         precondition=answers_an_extraction_call,
     )
     async def extract_tool_result_step(
-        agent: Agent, extracted: RecordsExtractedEvent, decided: ToolCallsDecidedEvent, run_context: RunContext
+        agent: Agent,
+        extracted: RecordsExtractedEvent,
+        decided: ToolCallsDecidedEvent,
+        run_context: RunContext,
+        thread: ThreadContext,
+        agent_config: AgentConfig,
     ) -> ToolResultEvent:
         """Hand the extraction back to the loop: the summary and the first rows for the model, which must not retype
         the table the user is already shown. A sample uses up the answer, so the model cannot extract the whole
-        selection before the user agrees."""
+        selection before the user agrees. Where the loop can aggregate tables, the table is kept for it in the
+        thread, so a later turn computes over it without extracting again."""
         if extracted.awaiting_confirmation:
             await run_context.set(_ANSWER_USED_KEY, extracted.tool_call_id)
+        aggregatable = extracted.file is not None and type(agent).tool_set_offering(AGGREGATE_EXTRACTED_TABLE_TOOL)
+        if aggregatable and extracted.file is not None:
+            entry = ExtractedTableEntry(
+                extraction_id=extracted.extraction_id, file=extracted.file, sample=extracted.awaiting_confirmation
+            )
+            await ExtractedTables.add(thread, agent_config.agent_id, entry)
         return ToolResultEvent(
             tool_call_id=extracted.tool_call_id or "",
             name=EXTRACT_RECORDS_TOOL,
-            content=RecordsToolResult.content(extracted),
+            content=RecordsToolResult.content(extracted, bool(aggregatable)),
         )

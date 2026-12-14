@@ -1,0 +1,27 @@
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_column_sums import ExtractionColumnSums
+
+
+def test_only_columns_holding_numbers_alone_are_summed():
+    rows = [["a.xlsx", "Toner 125 ml", 15, 8.1], ["a.xlsx", "Toner 400 ml", 18, 23.3]]
+
+    sums = ExtractionColumnSums.of(["File", "Item", "Quantity", "Price"], rows)
+
+    assert sums == [("Quantity", "33"), ("Price", "31.4")]
+
+
+def test_empty_cells_are_skipped_and_a_column_with_text_is_not_summed():
+    rows = [[12, "12 pcs"], [None, 3], ["", 4]]
+
+    assert ExtractionColumnSums.of(["Quantity", "Mixed"], rows) == [("Quantity", "12")]
+
+
+def test_a_column_of_yes_and_no_is_not_summed():
+    assert ExtractionColumnSums.of(["Paid"], [[True], [False]]) == []
+
+
+def test_float_noise_never_shows_in_a_sum():
+    assert ExtractionColumnSums.of(["Amount"], [[0.1], [0.2]]) == [("Amount", "0.3")]
+
+
+def test_a_table_without_rows_has_no_sums():
+    assert ExtractionColumnSums.of(["Amount"], []) == []

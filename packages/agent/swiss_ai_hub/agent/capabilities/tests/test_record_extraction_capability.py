@@ -66,6 +66,8 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_reque
     DocumentExtractionRequestedEvent,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extraction import DocumentRecordExtraction
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
     ExtractionCallFormRequestEvent,
 )
@@ -300,6 +302,24 @@ class TestTable:
         assert table.file is not None
         assert (table.file.filename, table.file.row_count) == (UNDATED_TABLE, 3)
         assert "**Shown here:**" not in table.summary
+        assert "**Sums over all 3 rows:** Amount 2120" in table.summary
+
+    @pytest.mark.asyncio
+    async def test_the_sums_cover_every_row_not_only_the_preview(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": f"item {index}", "amount": 2} for index in range(PREVIEW_ROWS + 50)]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert "**Sums over all 150 rows:** Amount 300" in table.summary
+
+    @pytest.mark.asyncio
+    async def test_a_sample_gives_no_sums_since_they_are_not_the_selection_s(self, store: _Store):
+        run = _run(file_count=1, sample=True)
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+
+        assert "Sums over" not in table.summary
 
     @pytest.mark.asyncio
     async def test_the_preview_shows_at_most_its_rows_and_the_file_holds_every_row(self, store: _Store):
@@ -569,6 +589,7 @@ class TestTable:
         assert table.skipped_count == 0
         assert table.summary == (
             "**Files:** 3 · **Rows found:** 1 · **Files that failed:** 1\n\n"
+            "**Sums over all 1 rows:** Amount 1\n\n"
             "**Selected:** path matches `invoices/**`\n\n"
             "**No rows from:** c.pdf\n\n"
             "**Files that could not be extracted:**\n\n- b.pdf: boom\n\n"
@@ -1205,6 +1226,11 @@ class TestPlanning:
         assert not {"max_files", "minutes_per_turn", "max_rows"} & set(config.model_dump())
 
 
+def _kept_in(thread: "_Thread | None" = None) -> dict[str, Any]:
+    """Where the extraction step keeps a table for the aggregation tool: the thread and the profile."""
+    return {"thread": thread or _Thread(), "agent_config": _config()}
+
+
 def _decided(*call_ids: str) -> ToolCallsDecidedEvent:
     state = ToolLoopState(messages=[], mode=ToolLoopMode.ANSWER)
     return ToolCallsDecidedEvent(state=state, tool_call_ids=list(call_ids))
@@ -1503,7 +1529,7 @@ class TestAsATool:
             extraction_id="x", summary="s", table="| a |", row_count=1, tool_call_id="c1", awaiting_confirmation=True
         )
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context
+            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context, **_kept_in()
         )
 
         refused = await _tool_call({"confirm_sample": True}, run_context, "c2")
@@ -1518,7 +1544,7 @@ class TestAsATool:
         run_context = _Thread()
         sample = RecordsExtractedEvent(extraction_id="x", summary="s", tool_call_id="c1", awaiting_confirmation=True)
         await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context
+            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context, **_kept_in()
         )
 
         request = await _tool_call({"any_of": [{"path_glob": "invoices/2025/**"}], "fields": "item"}, run_context, "c2")
@@ -1531,7 +1557,7 @@ class TestAsATool:
         whole = RecordsExtractedEvent(extraction_id="x", summary="s", table="| a |", row_count=1, tool_call_id="c1")
 
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=whole, decided=_decided("c1"), run_context=run_context
+            MagicMock(), extracted=whole, decided=_decided("c1"), run_context=run_context, **_kept_in()
         )
 
         assert run_context.values == {}
@@ -1544,7 +1570,7 @@ class TestAsATool:
 
         assert await answers_an_extraction_call(table, _decided("c1"))
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=table, decided=_decided("c1"), run_context=_Thread()
+            TableAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in()
         )
 
         assert result.tool_call_id == "c1"
@@ -1553,12 +1579,32 @@ class TestAsATool:
         assert "| a.pdf | a.pdf | x | 1 |" in result.content
 
     @pytest.mark.asyncio
+    async def test_a_table_is_kept_for_aggregation_only_where_the_blueprint_offers_it(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        offering, plain = _Thread(), _Thread()
+
+        offered = await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(offering)
+        )
+        not_offered = await RecordExtraction.extract_tool_result_step(
+            TableAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(plain)
+        )
+
+        kept = await ExtractedTables.load(offering, "tables")
+        assert [(entry.extraction_id, entry.file, entry.sample) for entry in kept] == [("x1", table.file, False)]
+        assert "call aggregate_extracted_table with table x1" in offered.content
+        assert await ExtractedTables.load(plain, "tables") == []
+        assert "aggregate_extracted_table" not in not_offered.content
+        assert "When the summary gives no figure for what was asked" in not_offered.content
+
+    @pytest.mark.asyncio
     async def test_an_answer_without_a_table_hands_back_only_the_summary(self):
         answer = RecordsExtractedEvent(extraction_id="x", summary="No document matches.", tool_call_id="c1")
 
         assert not await answers_an_extraction_call(answer, _decided("c2"))
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=answer, decided=_decided("c1"), run_context=_Thread()
+            MagicMock(), extracted=answer, decided=_decided("c1"), run_context=_Thread(), **_kept_in()
         )
 
         assert result.content == "No document matches."
@@ -1588,6 +1634,10 @@ class TableAgent(Agent):
     @step()
     async def answer_step(self, extracted: RecordExtraction.Extracted) -> Conversation.CompleteRequest:
         return Conversation.complete(answer=LLMEvent(), stop=StopEvent())
+
+
+class AggregatingAgent(TableAgent):
+    tools = ToolLoop.over(KnowledgeDocumentTools, RecordSelectionTools, RecordExtraction, ExtractedTableTools)
 
 
 class TableAgentConfig(RecordExtractionFields, ToolLoopFields, AgentConfig):
