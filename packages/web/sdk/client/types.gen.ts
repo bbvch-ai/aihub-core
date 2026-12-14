@@ -17252,6 +17252,12 @@ export type RecordsExtractedEvent = {
    */
   summary: string;
   /**
+   * Sums
+   *
+   * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
+   */
+  sums?: string;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -32784,6 +32790,12 @@ export type RecordsExtractedEventWritable = {
    * Files matched, rows found, files that failed and why, and what was cut short.
    */
   summary: string;
+  /**
+   * Sums
+   *
+   * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
+   */
+  sums?: string;
   /**
    * File Count
    *

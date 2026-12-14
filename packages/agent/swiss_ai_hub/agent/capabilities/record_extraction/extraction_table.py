@@ -94,9 +94,9 @@ class ExtractionTable:
                 shown,
                 unsure,
                 [columns[index] for index in sorted(empty)],
-                ExtractionColumnSums.of(columns, found),
                 t,
             ),
+            sums=ExtractionTable._sums_line(run, ExtractionColumnSums.of(columns, found), len(found), unsure, t),
             file_count=len(ordered),
             failed_count=len(failed),
             skipped_count=len(skipped),
@@ -248,7 +248,6 @@ class ExtractionTable:
         shown: int,
         unsure: int,
         empty: list[str],
-        sums: list[tuple[str, str]],
         t: LocaleHandler,
     ) -> str:
         """Counts first and notices last, the failed files before the notices: `capped` cuts from the end, and only
@@ -260,8 +259,6 @@ class ExtractionTable:
         else:
             counts = t(f"{key}.counts", files=len(results), rows=found, failed=len(failed))
         lines = [counts]
-        if sums and not run.sample:
-            lines.append(ExtractionTable._sums_line(sums, found, unsure, t))
         if shown < found:
             lines.append(t(f"{key}.preview", shown=shown, rows=found))
         if empty:
@@ -285,7 +282,10 @@ class ExtractionTable:
         return ExtractionTable.capped("\n\n".join(lines))
 
     @staticmethod
-    def _sums_line(sums: list[tuple[str, str]], rows: int, unsure: int, t: LocaleHandler) -> str:
+    def _sums_line(run: ExtractionRun, sums: list[tuple[str, str]], rows: int, unsure: int, t: LocaleHandler) -> str:
+        """For the model only: a sample's sums cover five documents, and none answers for the selection."""
+        if run.sample or not sums:
+            return ""
         written = " · ".join(f"{column} {total}" for column, total in sums)
         if unsure:
             return t(f"{SUMMARY_KEY}.sums_with_unsure", sums=written, rows=rows, unsure=unsure)

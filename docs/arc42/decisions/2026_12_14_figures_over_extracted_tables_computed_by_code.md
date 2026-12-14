@@ -8,8 +8,8 @@ purpose: given most of a table, models retype it.
 
 That leaves no way for the model to get a count or a total right. On preprod, a Universal Agent was asked how many
 pieces of one toner had been sold, in a 74-sheet workbook. It totalled the rows it could see and answered 18. The table
-holds 47 rows and 552 pieces. The first fix gives the sum of every all-number column over all rows in the summary
-(`ExtractionColumnSums`). It answers "how many in total" and nothing narrower:
+holds 47 rows and 552 pieces. The first fix gives the model the sum of every all-number column over all rows next to the summary
+(`RecordsExtractedEvent.sums`, `ExtractionColumnSums`). It answers "how many in total" and nothing narrower:
 
 - **Part of the rows.** "Without the Tonique", "only 400 ml" or "from 2025" needs a filter the summary cannot know in
   advance.
@@ -79,8 +79,7 @@ filter and one sum.
   The tool does not change that; it only stops the model from adding errors of its own.
 - The model must still choose the right filter and grouping. A condition that matches nothing returns the column's
   spellings, so it can try again. Too wide a condition still counts rows it should not.
-- A sum over a column of identifiers or unit prices is computed if asked, as is the summary's sum of every all-number
-  column. Telling additive columns apart would need the schema to mark them. That marking is left out until a wrong
+- A sum over a column of identifiers or unit prices is computed if asked, as is the sum of every all-number column the model is given with the summary. Those sums are never shown to the user, since a sum of a year or an id column reads as a figure to a person. Telling additive columns apart would need the schema to mark them. That marking is left out until a wrong
   answer shows it is needed. Until then the extraction result tells the model a sum of a year or a number means nothing.
 - Dates are compared as text. "From 2025" works with `contains` or `matches`, and a date range needs a pattern. Date
   conditions are left out until questions need them.

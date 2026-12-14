@@ -36,6 +36,13 @@ class RecordsExtractedEvent(ControlAndDisplayEvent):
     summary: Annotated[
         str, Field(description="Files matched, rows found, files that failed and why, and what was cut short.")
     ]
+    sums: Annotated[
+        str,
+        Field(
+            description="The sum over all rows of every column holding only numbers, for a model to answer totals "
+            "from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person."
+        ),
+    ] = ""
     file_count: Annotated[int, Field(description="Documents extracted from.", ge=0)] = 0
     failed_count: Annotated[int, Field(description="Documents that could not be extracted.", ge=0)] = 0
     skipped_count: Annotated[

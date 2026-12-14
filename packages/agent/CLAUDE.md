@@ -528,9 +528,7 @@ the model:
     location naming nothing in scope, returns `form.rewritten` and sets `REWRITTEN_KEY`, so the model's next call in the
     run runs unasked. `confirm_sample=true` skips the form. Then the same steps run; the user sees the preview from the
     result event itself (the pipe pins it as a block and attaches the CSV, the API's `ChatService` turns it into answer
-    text with a download link) and the model reads the summary and the first rows. The summary gives the sum of every
-    column holding only numbers over all rows (`ExtractionColumnSums`), and the model is told to answer counts and
-    totals from it, never from the first rows: those are all it sees of the table. A sample's summary gives no sums.
+    text with a download link) and the model reads the summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all rows (`ExtractionColumnSums`), and the model is told to answer counts and totals from the summary and those sums, never from the first rows: those are all it sees of the table. The sums are the model's alone, never part of the summary a person reads, since a sum of a year or an id column reads as a figure there. A sample has no sums.
     `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents) computes counts, sums,
     minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
     (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables

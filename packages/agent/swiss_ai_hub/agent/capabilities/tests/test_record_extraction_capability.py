@@ -303,7 +303,8 @@ class TestTable:
         assert table.file is not None
         assert (table.file.filename, table.file.row_count) == (UNDATED_TABLE, 3)
         assert "**Shown here:**" not in table.summary
-        assert "**Sums over all 3 rows:** Amount 2120" in table.summary
+        assert table.sums == "**Sums over all 3 rows:** Amount 2120"
+        assert "Sums over" not in table.summary
 
     @pytest.mark.asyncio
     async def test_the_sums_cover_every_row_not_only_the_preview(self, store: _Store):
@@ -312,7 +313,7 @@ class TestTable:
 
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
 
-        assert "**Sums over all 150 rows:** Amount 300" in table.summary
+        assert table.sums == "**Sums over all 150 rows:** Amount 300"
 
     @pytest.mark.asyncio
     async def test_a_sample_gives_no_sums_since_they_are_not_the_selection_s(self, store: _Store):
@@ -320,7 +321,17 @@ class TestTable:
 
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
 
+        assert table.sums == ""
         assert "Sums over" not in table.summary
+
+    @pytest.mark.asyncio
+    async def test_the_sums_with_unsure_rows_say_they_include_them(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": "Rack", "amount": 1, "record_match": "unsure"}, {"item": "Cable", "amount": 2}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.sums == "**Sums over all 2 rows, the 1 rows marked unsure included:** Amount 3"
 
     @pytest.mark.asyncio
     async def test_the_preview_shows_at_most_its_rows_and_the_file_holds_every_row(self, store: _Store):
@@ -600,7 +611,6 @@ class TestTable:
         assert table.skipped_count == 0
         assert table.summary == (
             "**Files:** 3 · **Rows found:** 1 · **Files that failed:** 1\n\n"
-            "**Sums over all 1 rows:** Amount 1\n\n"
             "**Selected:** path matches `invoices/**`\n\n"
             "**No rows from:** c.pdf\n\n"
             "**Files that could not be extracted:**\n\n- b.pdf: boom\n\n"
@@ -1665,6 +1675,13 @@ class TestAsATool:
         )
 
         assert result.content == "No document matches."
+
+    def test_the_sums_reach_the_model_right_after_the_summary(self):
+        extracted = RecordsExtractedEvent(
+            extraction_id="x", summary="s", sums="**Sums over all 2 rows:** Amount 3", table="| a |", tool_call_id="c"
+        )
+
+        assert RecordsToolResult.content(extracted).startswith("s\n\n**Sums over all 2 rows:** Amount 3\n\n")
 
     def test_a_long_table_reaches_the_model_only_in_part(self):
         rows = "\n".join(f"| row {index} | {'x' * 80} |" for index in range(500))
