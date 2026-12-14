@@ -695,6 +695,10 @@ class _Thread:
         self.values[key] = value
         return True
 
+    async def update(self, key: str, change: Any, default: Any = None) -> Any:
+        self.values[key] = change(self.values.get(key, default))
+        return self.values[key]
+
 
 def _redis(done: int = 1) -> MagicMock:
     redis = MagicMock()

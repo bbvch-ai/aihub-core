@@ -17,14 +17,14 @@ class ExtractedTables:
 
     @staticmethod
     async def add(thread: ThreadContext, agent_id: str, entry: ExtractedTableEntry) -> None:
-        kept = [
-            known
-            for known in await ExtractedTables.load(thread, agent_id)
-            if known.extraction_id != entry.extraction_id
-        ]
-        await thread.set(
-            ExtractedTables._key(agent_id), _ENTRIES.dump_python([entry, *kept][:TABLES_KEPT], mode="json")
-        )
+        """Kept in one step: several extractions of one turn finish side by side, and a table one of them read and wrote
+        over would be lost, so a later question would compute over another table as the newest."""
+
+        def with_entry(stored: list[dict]) -> list[dict]:
+            kept = [known for known in _ENTRIES.validate_python(stored) if known.extraction_id != entry.extraction_id]
+            return _ENTRIES.dump_python([entry, *kept][:TABLES_KEPT], mode="json")
+
+        await thread.update(ExtractedTables._key(agent_id), with_entry, [])
 
     @staticmethod
     async def load(thread: ThreadContext, agent_id: str) -> list[ExtractedTableEntry]:
