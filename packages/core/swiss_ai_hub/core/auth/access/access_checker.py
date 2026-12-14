@@ -55,6 +55,8 @@ class AccessChecker:
     # rules (e.g. the access-capability catalog) reuse the grammar instead of restating literals.
     USER_PREFIX = _USER_PREFIX
     ADMIN_PREFIX = _ADMIN_PREFIX
+    # The scope of an API token limited by nothing beyond its owner's roles and tenant.
+    FULL_ACCESS_RULE = f"{_ADMIN_PREFIX}>"
 
     def __init__(
         self,
@@ -155,6 +157,12 @@ class AccessChecker:
         return all(
             cls.scope_permits_agent(scope_access_rules, agent_class, agent_id) for agent_class, agent_id in agents
         )
+
+    @classmethod
+    def scope_grants_full_access(cls, scope_access_rules: list[str] | None) -> bool:
+        """Whether a credential is limited by nothing beyond its owner's roles and tenant: no scope, or one holding
+        ``aihub.admin.>``."""
+        return scope_access_rules is None or cls.FULL_ACCESS_RULE in scope_access_rules
 
     @classmethod
     def scope_permits_every_agent(cls, scope_access_rules: list[str] | None) -> bool:
