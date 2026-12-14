@@ -1,6 +1,7 @@
 import re
 import time
 import unicodedata
+from typing import Annotated
 
 import regex
 
@@ -37,9 +38,14 @@ class TableAggregation:
         measures: list[TableMeasure],
         group_by: list[str],
         where: list[TableCondition],
+        matched: Annotated[
+            list[Row] | None,
+            "The rows that meet `where`, when the caller filtered them already, so patterns run once per "
+            "call within one time budget",
+        ] = None,
     ) -> str:
         TableAggregation._check(measures, group_by)
-        matching = TableAggregation.matching(columns, rows, where)
+        matching = TableAggregation.matching(columns, rows, where) if matched is None else matched
         keys = [TableAggregation.column_index(columns, name) for name in group_by]
         figures = [(measure, TableAggregation._measure_index(columns, measure)) for measure in measures]
         lines = [f"{len(rows)} rows in the table" + (f", {len(matching)} meet the conditions." if where else ".")]
@@ -105,7 +111,7 @@ class TableAggregation:
         if len(condition.value) > MAX_PATTERN_LENGTH:
             raise ValueError(f"The pattern is longer than {MAX_PATTERN_LENGTH} characters; write a shorter one.")
         try:
-            return regex.compile(TableAggregation._unaccented(condition.value), regex.IGNORECASE)
+            return regex.compile(TableAggregation._unaccented(condition.value), regex.IGNORECASE | regex.FULLCASE)
         except regex.error as compile_error:
             raise ValueError(f"'{condition.value}' is no valid regular expression: {compile_error}.") from compile_error
 

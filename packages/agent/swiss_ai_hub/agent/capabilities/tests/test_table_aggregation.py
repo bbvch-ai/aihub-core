@@ -155,3 +155,11 @@ def test_a_pattern_that_backtracks_without_end_is_stopped(monkeypatch: pytest.Mo
 
     with pytest.raises(ValueError, match="took longer than"):
         TableAggregation.matching(COLUMNS, rows, [condition])
+
+
+def test_a_pattern_folds_sharp_s_like_the_other_text_conditions():
+    rows = [["a.xlsx", "Straße 12", "1 ml", "1"], ["a.xlsx", "Strasse 14", "1 ml", "1"]]
+    pattern, text = _when("Item name", "matches", "straße"), _when("Item name", "contains", "straße")
+
+    assert TableAggregation.matching(COLUMNS, rows, [pattern]) == TableAggregation.matching(COLUMNS, rows, [text])
+    assert len(TableAggregation.matching(COLUMNS, rows, [pattern])) == 2

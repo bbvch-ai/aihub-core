@@ -441,6 +441,16 @@ class TestTable:
         assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |"]
 
     @pytest.mark.asyncio
+    async def test_a_field_named_like_a_column_the_table_adds_gets_a_number(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=["file", "item", "Item"])
+        rows = [{"file": "scan-7", "item": "Rack", "Item": "Cable"}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.table.splitlines()[2] == "| Path | File | File 2 | Item | Item 2 |"
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | scan-7 | Rack | Cable |"]
+
+    @pytest.mark.asyncio
     async def test_a_column_with_one_value_stays_in_the_preview(self, store: _Store):
         run = _run(file_count=1)
         rows = [{"item": "Rack", "amount": None}, {"item": "Cable", "amount": 20}]

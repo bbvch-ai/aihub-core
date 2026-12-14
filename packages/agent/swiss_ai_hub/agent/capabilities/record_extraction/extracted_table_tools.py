@@ -9,7 +9,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry imp
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import Row, TableAggregation
-from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
+from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition, TableOperator
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
@@ -59,10 +59,16 @@ class ExtractedTableTools(BaseToolSpec):
             raise LookupError("This table expired from storage; extract the rows again to compute over them.")
         columns, rows = stored
         conditions = _CONDITIONS.validate_python(where or [])
-        report = await asyncio.to_thread(
-            TableAggregation.report, columns, rows, _MEASURES.validate_python(measures), group_by or [], conditions
-        )
         counted = await asyncio.to_thread(TableAggregation.matching, columns, rows, conditions)
+        report = await asyncio.to_thread(
+            TableAggregation.report,
+            columns,
+            rows,
+            _MEASURES.validate_python(measures),
+            group_by or [],
+            conditions,
+            counted,
+        )
         notes = self._notes(entry, columns, counted)
         return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *notes])
 
@@ -95,10 +101,10 @@ class ExtractedTableTools(BaseToolSpec):
         return notes
 
     @staticmethod
-    def _rows_with(columns: list[str], rows: list[Row], column: str, operator: str, value: str) -> int:
+    def _rows_with(columns: list[str], rows: list[Row], column: str, operator: TableOperator, value: str) -> int:
         if column not in columns:
             return 0
-        condition = TableCondition.model_validate({"column": column, "operator": operator, "value": value})
+        condition = TableCondition(column=column, operator=operator, value=value)
         return len(TableAggregation.matching(columns, rows, [condition]))
 
     def _thread(self) -> ThreadContext:

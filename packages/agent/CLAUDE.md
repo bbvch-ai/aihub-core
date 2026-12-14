@@ -511,7 +511,7 @@ the model:
     them, writes the CSV (`ExtractedTableCsv`) and puts a preview of at most 100 rows (cells cut there only) and the
     `ExtractedTableFile` on the event. The preview cuts cells at `CELL_CHARACTERS` (100) and leaves out columns empty in
     every row, which the summary names: chat clients squeeze a wide table into the answer's width, so a long cell or a
-    row of empty columns stretched every row many lines deep. The CSV keeps every column and value whole, and is named
+    row of empty columns stretched every row many lines deep. A field named like a column the table adds itself (File, Match) or like another field gets a number (`File 2`), so figures and notes over the table never read the wrong column. The CSV keeps every column and value whole, and is named
     `ExtractionTable.filename` (the one filtered type and the period, e.g. `invoice_2026-10-10_to_2026-10-20.csv`). No
     event grows with the rows, pinned by `test_event_sizes.py`.
   - The join is per extraction: every per-document event carries its `ExtractionRun` (id, file count), and

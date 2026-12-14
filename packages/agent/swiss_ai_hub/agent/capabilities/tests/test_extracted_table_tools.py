@@ -12,6 +12,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import T, _config, _Thread
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.context.run.run_context import RunContext
@@ -148,3 +149,16 @@ async def test_an_expired_table_asks_for_a_new_extraction():
 def test_a_profile_without_knowledge_documents_offers_no_aggregation():
     assert _tools().spec_functions == [AGGREGATE_EXTRACTED_TABLE_TOOL]
     assert _tools(knowledge_documents=False).spec_functions == []
+
+
+@pytest.mark.asyncio
+async def test_the_rows_are_filtered_once_per_call_so_a_pattern_runs_within_one_budget():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+    where = [{"column": "Item", "operator": "matches", "value": "^toner"}]
+
+    with patch(f"{TOOLS}.TableAggregation.matching", wraps=TableAggregation.matching) as matching:
+        await _aggregate(thread, (COLUMNS, ROWS), measures=[{"function": "count"}], where=where)
+
+    patterns = [call for call in matching.call_args_list if any(c.operator == "matches" for c in call.args[2])]
+    assert len(patterns) == 1

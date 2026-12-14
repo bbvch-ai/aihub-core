@@ -17,6 +17,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text i
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extracted_event import DocumentExtractedEvent
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_column_sums import ExtractionColumnSums
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import ExtractionRun
+from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 
 # Every row is in the CSV file; the event carries a preview. Open WebUI re-renders a whole message on every event, so
 # the preview stays within what the pipe shows inline (100 rows, 64,000 characters), and its JSON-escaped size (every
@@ -183,8 +184,20 @@ class ExtractionTable:
         source = [t("agent.record_extraction.table.path"), t("agent.record_extraction.table.filename")]
         if run.show_collection:
             source.insert(0, t("agent.record_extraction.table.collection"))
-        fields = [name.replace("_", " ").capitalize() for name in run.field_names]
-        return [*source, *fields, *([t("agent.record_extraction.table.match")] if with_match else [])]
+        match = [t("agent.record_extraction.table.match")] if with_match else []
+        taken = {TableAggregation.folded(column) for column in [*source, *match]}
+        fields = [ExtractionTable._apart(name.replace("_", " ").capitalize(), taken) for name in run.field_names]
+        return [*source, *fields, *match]
+
+    @staticmethod
+    def _apart(header: str, taken: set[str]) -> str:
+        """A field named like a column the table adds itself ("File", "Match") or like another field gets a number, so
+        neither a figure nor a note over the table reads the wrong column."""
+        unique, number = header, 2
+        while TableAggregation.folded(unique) in taken:
+            unique, number = f"{header} {number}", number + 1
+        taken.add(TableAggregation.folded(unique))
+        return unique
 
     @staticmethod
     def _values(
