@@ -1,6 +1,9 @@
 """Live events reach a scoped API token only for the threads it may read, and only with the event service in scope."""
 
 import time
+from collections.abc import Iterator
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from bson import ObjectId
@@ -10,17 +13,23 @@ from starlette.websockets import WebSocketDisconnect
 from swiss_ai_hub.core.auth.dependencies.auth_handler import AuthHandler
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.events.agent import ChunkEvent
+from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
+from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import ThreadEntity
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
 from swiss_ai_hub.core.topic_managers.agents.agent_topic_manager import AgentTopicManager
 from swiss_ai_hub.core.topics.agents import AgentInstanceTopic
 
 from swiss_ai_hub.api.routes.event.event_controller import EventController
 from swiss_ai_hub.api.sockets.manager.web_socket_manager import WebSocketManager
+from swiss_ai_hub.api.sockets.sender import web_socket_sender
+from swiss_ai_hub.api.sockets.sender.web_socket_sender import WebSocketSender
 
 HR_BOT = ("RAGAgent", "hr-bot")
 FINANCE_BOT = ("RAGAgent", "finance-bot")
 HR_BOT_SCOPE = ["aihub.user.service.event", "aihub.user.agent.RAGAgent.hr-bot"]
+FULL_ACCESS_SCOPE = ["aihub.admin.>"]
 USER_ID = "user-1"
+THREAD_ID = str(ObjectId())
 
 
 class _FakeWebSocket:
@@ -35,7 +44,7 @@ def _topic(agent: tuple[str, str] = HR_BOT) -> AgentInstanceTopic:
     return AgentInstanceTopic(
         agent_class=agent[0],
         agent_id=agent[1],
-        thread_id=str(ObjectId()),
+        thread_id=THREAD_ID,
         display_id=str(ObjectId()),
         run_id=str(ObjectId()),
         event_type=AgentTopicManager.DISPLAY_EVENT,
@@ -83,6 +92,33 @@ class TestScopedConnections:
         assert (len(scoped.sent), len(unscoped.sent)) == (0, 1)
 
     @pytest.mark.asyncio
+    async def test_a_scoped_connection_refuses_an_event_whose_thread_agents_were_not_looked_up(self) -> None:
+        manager = WebSocketManager()
+        scoped, unscoped = await _connected(manager, HR_BOT_SCOPE), await _connected(manager, None)
+
+        await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(), USER_ID, None)
+
+        assert (len(scoped.sent), len(unscoped.sent)) == (0, 1)
+
+    @pytest.mark.asyncio
+    async def test_a_scope_reaching_every_agent_is_not_kept(self) -> None:
+        """It filters nothing, and a kept scope would cost every event of the user's threads an event lookup."""
+        manager = WebSocketManager()
+        full_access = await _connected(manager, FULL_ACCESS_SCOPE)
+
+        await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(), USER_ID, None)
+
+        assert (manager.connection_token_scopes, manager.has_scoped_connection([USER_ID])) == ({}, False)
+        assert len(full_access.sent) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_narrow_scope_counts_as_a_scoped_connection_of_its_user_only(self) -> None:
+        manager = WebSocketManager()
+        await _connected(manager, HR_BOT_SCOPE)
+
+        assert (manager.has_scoped_connection([USER_ID]), manager.has_scoped_connection(["user-2"])) == (True, False)
+
+    @pytest.mark.asyncio
     async def test_a_disconnected_scope_is_forgotten(self) -> None:
         manager = WebSocketManager()
         scoped = await _connected(manager, HR_BOT_SCOPE)
@@ -90,6 +126,67 @@ class TestScopedConnections:
         await manager.disconnect(scoped, USER_ID)
 
         assert manager.connection_token_scopes == {}
+
+
+class TestSenderLooksUpSpeakers:
+    """The sender hands the manager every agent stored on or speaking in the thread, as the thread reads check."""
+
+    @pytest.fixture(autouse=True)
+    def stored_thread(self) -> Iterator[None]:
+        web_socket_sender._THREAD_CACHE.clear()
+        web_socket_sender._SPEAKER_CACHE.clear()
+        thread = SimpleNamespace(
+            users=[SimpleNamespace(user_id=USER_ID)],
+            agents=[SimpleNamespace(agent_class=HR_BOT[0], agent_id=HR_BOT[1])],
+        )
+        with patch.object(ThreadEntity, "get_thread_by_id", AsyncMock(return_value=thread)):
+            yield
+        web_socket_sender._THREAD_CACHE.clear()
+        web_socket_sender._SPEAKER_CACHE.clear()
+
+    @staticmethod
+    def _speakers(*agents: tuple[str, str]):
+        return patch.object(
+            PersistedAgentEventEntity, "agents_by_thread", MagicMock(return_value={THREAD_ID: list(agents)})
+        )
+
+    @staticmethod
+    async def _send(sender: WebSocketSender, agent: tuple[str, str] = HR_BOT) -> None:
+        await sender.send_event(ChunkEvent(content="hi", model_name="m"), _topic(agent))
+
+    @pytest.mark.asyncio
+    async def test_a_thread_where_an_agent_outside_the_scope_spoke_skips_the_scoped_connection(self) -> None:
+        """The agent was switched to mid-chat and never stored on the thread, but its answer is in it."""
+        manager = WebSocketManager()
+        scoped, unscoped = await _connected(manager, HR_BOT_SCOPE), await _connected(manager, None)
+
+        with self._speakers(HR_BOT, FINANCE_BOT):
+            await self._send(WebSocketSender(manager))
+
+        assert (len(scoped.sent), len(unscoped.sent)) == (0, 1)
+
+    @pytest.mark.asyncio
+    async def test_an_agent_that_starts_speaking_holds_back_the_later_events_of_the_thread(self) -> None:
+        manager = WebSocketManager()
+        scoped = await _connected(manager, HR_BOT_SCOPE)
+        sender = WebSocketSender(manager)
+
+        with self._speakers(HR_BOT) as agents_by_thread:
+            await self._send(sender)
+            await self._send(sender, FINANCE_BOT)
+            await self._send(sender)
+
+        assert (len(scoped.sent), agents_by_thread.call_count) == (1, 1)
+
+    @pytest.mark.asyncio
+    async def test_no_scoped_connection_looks_up_no_events(self) -> None:
+        manager = WebSocketManager()
+        full_access, unscoped = await _connected(manager, FULL_ACCESS_SCOPE), await _connected(manager, None)
+
+        with self._speakers(HR_BOT, FINANCE_BOT) as agents_by_thread:
+            await self._send(WebSocketSender(manager), FINANCE_BOT)
+
+        assert (len(full_access.sent), len(unscoped.sent), agents_by_thread.called) == (1, 1, False)
 
 
 class _TokenScopeAuthHandler(AuthHandler):

@@ -379,7 +379,9 @@ without needing it baked into event payloads.
 - Multi-connection per user: `WebSocketManager` tracks connections per user ID, syncs across tabs/devices
 - Event routing: `WebSocketSender` finds thread participants via `ThreadEntity`, broadcasts to all their connections
 - Token scope: a scoped token without `aihub.user.service.event` is closed with `4003`; a scoped connection only gets
-  an event when its emitting agent and every agent stored on its thread lie within its scope
+  an event when its emitting agent and every agent stored on or speaking in its thread lie within its scope. The sender
+  looks the speakers up (`WebSocketSender.thread_agents`, cached 60 s) only while a member has a connection whose scope
+  leaves out some agent (`WebSocketManager.has_scoped_connection`); without them a scoped connection gets nothing
 
 ## Lifetime Manager
 
