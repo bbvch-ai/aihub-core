@@ -64,6 +64,13 @@ class RecordsExtractedEvent(ControlAndDisplayEvent):
             "extracted once the user confirms."
         ),
     ] = False
+    sample: Annotated[
+        bool,
+        Field(
+            description="Whether the table holds only a sample of the selection, awaiting confirmation or above the "
+            "profile's ceiling, so no figure over it is the selection's."
+        ),
+    ] = False
     tool_call_id: Annotated[
         str | None,
         Field(

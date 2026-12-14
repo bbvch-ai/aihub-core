@@ -20,6 +20,8 @@ from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 AGGREGATE_EXTRACTED_TABLE_TOOL = "aggregate_extracted_table"
 _MEASURES = TypeAdapter(list[TableMeasure])
 _CONDITIONS = TypeAdapter(list[TableCondition])
+# The columns the table adds itself, by their translation key; a field named like one is numbered apart from it.
+_OWN_COLUMNS = ("collection", "path", "filename", "match")
 
 
 class ExtractedTableTools(BaseToolSpec):
@@ -60,6 +62,8 @@ class ExtractedTableTools(BaseToolSpec):
         columns, rows = stored
         conditions = _CONDITIONS.validate_python(where or [])
         figures = _MEASURES.validate_python(measures)
+        named = [*(group_by or []), *(m.column for m in figures if m.column), *(c.column for c in conditions)]
+        ExtractedTableTools._unambiguous(entry, columns, named)
         TableAggregation.resolved(columns, figures, group_by or [])
         counted = await asyncio.to_thread(TableAggregation.matching, columns, rows, conditions)
         report = await asyncio.to_thread(
@@ -67,6 +71,29 @@ class ExtractedTableTools(BaseToolSpec):
         )
         notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
         return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *notes])
+
+    @staticmethod
+    def _unambiguous(entry: ExtractedTableEntry, columns: list[str], names: list[str]) -> None:
+        """A field named like a column the table adds itself is numbered apart ("File 2" beside "File"), so the field's
+        own name ("file") could mean either column: only the name as the table shows it picks one."""
+        t = AgentLocaleHandler(entry.locale)
+        own = {TableAggregation.folded(t(f"agent.record_extraction.table.{key}")) for key in _OWN_COLUMNS}
+        for name in names:
+            wanted = TableAggregation.folded(name.replace("_", " "))
+            if name in columns or wanted not in own:
+                continue
+            numbered = [
+                column
+                for column in columns
+                if TableAggregation.folded(column).startswith(f"{wanted} ")
+                and TableAggregation.folded(column)[len(wanted) + 1 :].isdigit()
+            ]
+            if numbered:
+                shown = next(column for column in columns if TableAggregation.folded(column) == wanted)
+                raise LookupError(
+                    f"'{name}' could mean the column {shown} or {', '.join(numbered)}: name the column exactly as the "
+                    "table shows it."
+                )
 
     @staticmethod
     def _notes(entry: ExtractedTableEntry, columns: list[str], rows: list[Row]) -> list[str]:

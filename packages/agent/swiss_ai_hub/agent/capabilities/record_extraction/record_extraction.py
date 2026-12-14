@@ -338,7 +338,7 @@ class RecordExtraction(Capability):
             entry = ExtractedTableEntry(
                 extraction_id=extracted.extraction_id,
                 file=extracted.file,
-                sample=extracted.awaiting_confirmation,
+                sample=extracted.sample,
                 locale=t.locale,
             )
             await ExtractedTables.add(thread, agent_config.agent_id, entry)

@@ -511,7 +511,7 @@ the model:
     them, writes the CSV (`ExtractedTableCsv`) and puts a preview of at most 100 rows (cells cut there only) and the
     `ExtractedTableFile` on the event. The preview cuts cells at `CELL_CHARACTERS` (100) and leaves out columns empty in
     every row, which the summary names: chat clients squeeze a wide table into the answer's width, so a long cell or a
-    row of empty columns stretched every row many lines deep. A field named like a column the table adds itself (File, Match) or like another field gets a number (`File 2`), so figures and notes over the table never read the wrong column. The CSV keeps every column and value whole, and is named
+    row of empty columns stretched every row many lines deep. A field named like a column the table adds itself (File, Match) or like another field gets a number (`File 2`), so figures and notes over the table never read the wrong column; the aggregation then refuses the field's own name (`file`), which could mean either. The CSV keeps every column and value whole, and is named
     `ExtractionTable.filename` (the one filtered type and the period, e.g. `invoice_2026-10-10_to_2026-10-20.csv`). No
     event grows with the rows, pinned by `test_event_sizes.py`.
   - The join is per extraction: every per-document event carries its `ExtractionRun` (id, file count), and
@@ -533,7 +533,7 @@ the model:
     minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
     (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables
     it reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest
-    five, added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by side), and only where the run may call the tool (`ToolAvailability`: declared, not disabled, toggle on), whose id the result then names. Each kept table records the locale it was written in, so its Match and File columns are found on a later turn in another language. A model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step`
+    five, added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by side), and only where the run may call the tool (`ToolAvailability`: declared, not disabled, toggle on), whose id the result then names. A kept table is marked a sample whenever it is one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where no one can confirm it. Each kept table records the locale it was written in, so its Match and File columns are found on a later turn in another language. A model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step`
     passes the run context to spec tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `RecordSelectionTools`
     (`select_knowledge_documents`) previews a selection with its estimate; `KnowledgeExtractionAgent` re-resolves its
     last valid call. Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the

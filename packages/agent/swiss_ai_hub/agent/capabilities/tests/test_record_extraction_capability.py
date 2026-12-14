@@ -1632,6 +1632,19 @@ class TestAsATool:
         assert "When the summary gives no figure for what was asked" in not_offered.content
 
     @pytest.mark.asyncio
+    async def test_a_sample_above_the_ceiling_is_kept_as_a_sample_though_no_one_can_confirm_it(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1", sample=True, above_ceiling=True)
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(thread)
+        )
+
+        assert (table.sample, table.awaiting_confirmation) == (True, False)
+        assert [entry.sample for entry in await ExtractedTables.load(thread, "tables")] == [True]
+
+    @pytest.mark.asyncio
     async def test_a_table_is_not_offered_for_aggregation_when_the_profile_disables_the_tool(self, store: _Store):
         run = _run(file_count=1, tool_call_id="c1")
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)

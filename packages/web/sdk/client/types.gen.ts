@@ -17300,6 +17300,12 @@ export type RecordsExtractedEvent = {
    */
   awaiting_confirmation?: boolean;
   /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
+   */
+  sample?: boolean;
+  /**
    * Tool Call Id
    *
    * The tool call this answers when a model chose the extraction in a tool loop; none otherwise.
@@ -32838,6 +32844,12 @@ export type RecordsExtractedEventWritable = {
    * Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.
    */
   awaiting_confirmation?: boolean;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
+   */
+  sample?: boolean;
   /**
    * Tool Call Id
    *

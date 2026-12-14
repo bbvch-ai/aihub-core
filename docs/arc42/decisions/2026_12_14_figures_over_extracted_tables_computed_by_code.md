@@ -58,7 +58,10 @@ filter and one sum.
    may compute over its tables, as each already sees their previews and downloads their files from the answer.
 4. **What the figures cannot vouch for is said.** The result names a sample (five documents of a larger selection), rows
    marked unsure by the row condition, and rows from documents read only in part. The summary of a sample no longer
-   gives sums, since they are not the selection's.
+   gives sums, since they are not the selection's. A table is kept as a sample whenever it is one
+   (`RecordsExtractedEvent.sample`), also above the profile's ceiling, where the sample awaits no confirmation. A field
+   numbered apart from a column the table adds itself (`File 2` beside File) is found only by the name the table shows:
+   its own name (`file`) fails the call, since it could mean either column.
 5. **Offered where extraction is.** The tool is on when the profile's knowledge documents are. The extraction result
    points at it only when this run may call it (`ToolAvailability`: the blueprint declares it, the profile does not
    disable it), and then names the table's id. A kept table records the locale it was written in, since its Match and

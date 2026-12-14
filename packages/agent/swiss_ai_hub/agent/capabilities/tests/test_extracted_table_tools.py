@@ -183,3 +183,31 @@ async def test_a_wrong_measure_or_group_fails_before_any_row_is_filtered(measure
             await _aggregate(thread, (COLUMNS, ROWS), measures=measures, group_by=group_by, where=where)
 
     matching.assert_not_called()
+
+
+NUMBERED_COLUMNS = ["File", "File 2", "Address", "Address 2", "Quantity"]
+NUMBERED_ROWS = [["a.xlsx", "HS-1", "Main St", "Floor 2", "3"], ["b.xlsx", "HS-1", "Main St", "Floor 3", "4"]]
+
+
+@pytest.mark.asyncio
+async def test_a_field_numbered_apart_from_the_file_column_is_never_guessed_from_its_own_name():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+
+    with pytest.raises(LookupError, match="could mean the column File or File 2"):
+        await _aggregate(thread, (NUMBERED_COLUMNS, NUMBERED_ROWS), measures=[{"function": "count"}], group_by=["file"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("group_by", "column"), [("File", "File"), ("File 2", "File 2"), ("file_2", "File 2"), ("address", "Address")]
+)
+async def test_a_column_named_as_the_table_shows_it_or_a_user_field_with_a_numbered_twin_is_found(group_by, column):
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+
+    result = await _aggregate(
+        thread, (NUMBERED_COLUMNS, NUMBERED_ROWS), measures=[{"function": "count"}], group_by=[group_by]
+    )
+
+    assert f"| {column} | Rows |" in result
