@@ -11,11 +11,11 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from nats.js import JetStreamContext
-from openinference.semconv.trace import SpanAttributes
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
+from openinference.semconv.trace import SpanAttributes
 from pydantic import ValidationError
 from swiss_ai_hub.core.agents import AgentConfig, StepConfig
 from swiss_ai_hub.core.dispatcher import EventsAndKwargs
