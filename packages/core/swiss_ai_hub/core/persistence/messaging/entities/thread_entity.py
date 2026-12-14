@@ -155,8 +155,8 @@ class ThreadEntity(Document):
             criteria["name"] = {"$regex": re.escape(filters.search), "$options": "i"}
         if filters.agent_id:
             criteria[_AGENT_ID_PATH] = filters.agent_id
-        if filters.status_thread_ids is not None:
-            criteria["_id"] = {"$in": [ObjectId(thread_id) for thread_id in filters.status_thread_ids]}
+        if filters.thread_ids is not None:
+            criteria["_id"] = {"$in": [ObjectId(thread_id) for thread_id in filters.thread_ids]}
         created_at: dict[str, datetime] = {}
         if filters.from_date is not None:
             created_at["$gte"] = filters.from_date
@@ -174,9 +174,16 @@ class ThreadEntity(Document):
 
     @classmethod
     @trace_fn
-    async def count_threads_by_agent(cls, agent_class: str, agent_id: str, user_id: str) -> int:
+    async def count_threads_by_agent(
+        cls, agent_class: str, agent_id: str, user_id: str, filters: ThreadFilters | None = None
+    ) -> int:
         """Count the user's threads that include the specified agent."""
-        return await cls.find({**cls._agent_criteria(agent_class, agent_id), _USER_ID_PATH: user_id}).count()
+        criteria = {
+            **cls._agent_criteria(agent_class, agent_id),
+            _USER_ID_PATH: user_id,
+            **cls._filter_criteria(filters),
+        }
+        return await cls.find(criteria).count()
 
     @classmethod
     @trace_fn
@@ -213,10 +220,20 @@ class ThreadEntity(Document):
     @classmethod
     @trace_fn
     async def get_paginated_threads_by_agent(
-        cls, agent_class: str, agent_id: str, user_id: str, skip: int = 0, limit: int = 20
+        cls,
+        agent_class: str,
+        agent_id: str,
+        user_id: str,
+        skip: int = 0,
+        limit: int = 20,
+        filters: ThreadFilters | None = None,
     ) -> list[Self]:
         """Get a page of the user's threads that include the specified agent."""
-        criteria = {**cls._agent_criteria(agent_class, agent_id), _USER_ID_PATH: user_id}
+        criteria = {
+            **cls._agent_criteria(agent_class, agent_id),
+            _USER_ID_PATH: user_id,
+            **cls._filter_criteria(filters),
+        }
         return await cls.find(criteria).sort("-created_at").skip(skip).limit(limit).to_list()
 
     @classmethod
@@ -234,6 +251,18 @@ class ThreadEntity(Document):
     async def get_thread_ids_for_user(cls, user_id: str) -> list[str]:
         collection = cls.get_pymongo_collection()
         return [str(row["_id"]) async for row in collection.find({_USER_ID_PATH: user_id}, {"_id": 1})]
+
+    @classmethod
+    @trace_fn
+    async def get_thread_agents_for_user(cls, user_id: str) -> dict[str, list[tuple[str, str]]]:
+        """Each of the user's thread ids with the ``(agent_class, agent_id)`` of its agents, read without loading the
+        threads, so a scoped API token's listing can drop the threads holding an agent outside its scope."""
+        collection = cls.get_pymongo_collection()
+        rows = collection.find({_USER_ID_PATH: user_id}, {"_id": 1, "agents.agent_class": 1, "agents.agent_id": 1})
+        return {
+            str(row["_id"]): [(agent["agent_class"], agent["agent_id"]) for agent in row.get("agents", [])]
+            async for row in rows
+        }
 
     @classmethod
     @trace_fn

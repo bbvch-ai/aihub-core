@@ -71,7 +71,7 @@ class EventService:
         t: LocaleHandler,
     ):
         logger.debug(f"User {user.id} connected to websocket")
-        await ws_manager.connect(websocket, user.id, t.locale)
+        await ws_manager.connect(websocket, user.id, t.locale, user.token_scope)
 
         try:
             logger.debug(f"Receiving events for User {user.id}")

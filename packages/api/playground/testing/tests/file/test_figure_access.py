@@ -50,7 +50,12 @@ def _shown(*nodes: dict):
 
 @pytest.fixture
 def thread() -> SimpleNamespace:
-    stored = SimpleNamespace(users=[SimpleNamespace(user_id="member")], process_class=None, process_id=None)
+    stored = SimpleNamespace(
+        users=[SimpleNamespace(user_id="member")],
+        agents=[SimpleNamespace(agent_class=AGENT[0], agent_id=AGENT[1])],
+        process_class=None,
+        process_id=None,
+    )
     with patch(f"{_MODULE}.ThreadEntity.get_thread_by_id", AsyncMock(return_value=stored)):
         yield stored
 

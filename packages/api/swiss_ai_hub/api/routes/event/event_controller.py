@@ -181,7 +181,8 @@ class EventController(TenantScopedController):
         ):
             """
             Establishes a WebSocket connection. The first message must contain a token for authentication.
-            If the token is valid, the user can receive live event streams.
+            If the token is valid, the user can receive live event streams. A scoped API token needs the
+            event service in its scope and only receives events of the agent instances its scope names.
             Note that this websocket connection does NOT accept events from the user due to security
             reasons. Please use the dedicated agent or process endpoints to publish events.
             """
@@ -206,6 +207,10 @@ class EventController(TenantScopedController):
             except Exception as e:
                 logger.exception(e)
                 await websocket.close(code=4002, reason="Token validation error")
+                return
+
+            if not AccessChecker.scope_permits(user.token_scope, AccessChecker.service_user_rule(self.service_name)):
+                await websocket.close(code=4003, reason=f"Token not scoped to the {self.service_name}-service")
                 return
 
             await EventService.event_websocket_connection(

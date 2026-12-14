@@ -96,7 +96,8 @@ class ThreadController(TenantScopedController):
             ] = SortOrder.DESCENDING,
         ) -> PaginatedThreadsResponse:
             """
-            Returns all threads that the authenticated user is a member of.
+            Returns all threads that the authenticated user is a member of. A scoped API token sees only the
+            threads whose agents all lie within its scope.
             """
             total, threads = await ThreadService.get_paginated_threads_for_user(
                 user.id,
@@ -110,6 +111,7 @@ class ThreadController(TenantScopedController):
                 status=status,
                 from_date=from_date,
                 to_date=to_date,
+                token_scope=user.token_scope,
             )
 
             total_pages = (total + page_size - 1) // page_size
@@ -135,6 +137,7 @@ class ThreadController(TenantScopedController):
                 create_request_dto.user_ids.append(user.id)
 
             agents = [(agent.agent_class, agent.agent_id) for agent in create_request_dto.agents]
+            ThreadAccess.ensure_in_token_scope(agents, user)
             await ThreadService.validate_users_have_agent_access(
                 user_ids=create_request_dto.user_ids,
                 agents=agents,
@@ -185,6 +188,9 @@ class ThreadController(TenantScopedController):
 
             if user.id not in [u.id for u in thread.users]:
                 raise self.not_authorized_to_modify_exception
+            ThreadAccess.ensure_in_token_scope(
+                [*ThreadAccess.thread_agents(thread), (req.agent_class, req.agent_id)], user
+            )
 
             user_ids = [u.id for u in thread.users]
             await ThreadService.validate_users_have_agent_access(
@@ -227,6 +233,7 @@ class ThreadController(TenantScopedController):
 
             if user.id not in [u.id for u in thread.users]:
                 raise self.not_authorized_to_modify_exception
+            ThreadAccess.ensure_in_token_scope(ThreadAccess.thread_agents(thread), user)
 
             return await ThreadService.remove_agent_from_thread(thread_id, agent_class, agent_id, t=t)
 
@@ -251,7 +258,8 @@ class ThreadController(TenantScopedController):
             if user.id not in [u.id for u in thread.users]:
                 raise self.not_authorized_to_modify_exception
 
-            agents = [(agent.agent_class, agent.agent_id) for agent in thread.agents]
+            agents = ThreadAccess.thread_agents(thread)
+            ThreadAccess.ensure_in_token_scope(agents, user)
             await ThreadService.validate_users_have_agent_access(
                 user_ids=[add_user_dto.user_id],
                 agents=agents,
@@ -280,6 +288,7 @@ class ThreadController(TenantScopedController):
 
             if user.id not in [u.id for u in thread.users]:
                 raise self.not_authorized_to_modify_exception
+            ThreadAccess.ensure_in_token_scope(ThreadAccess.thread_agents(thread), user)
 
             return await ThreadService.remove_user_from_thread(thread_id, remove_user_id, t=t)
 

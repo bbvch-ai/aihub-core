@@ -1523,7 +1523,8 @@ export const getLitellmModel = <
 /**
  * Get User Threads
  *
- * Returns all threads that the authenticated user is a member of.
+ * Returns all threads that the authenticated user is a member of. A scoped API token sees only the
+ * threads whose agents all lie within its scope.
  */
 export const getUserThreads = <
   TComposable extends Composable = "$fetch",

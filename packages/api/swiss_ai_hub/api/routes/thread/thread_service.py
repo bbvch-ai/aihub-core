@@ -146,20 +146,18 @@ class ThreadService:
         status: str | None = None,
         from_date: datetime | None = None,
         to_date: datetime | None = None,
+        token_scope: list[str] | None = None,
     ) -> tuple[int, list[ThreadDTO]]:
-        """Returns a paginated list of threads that the user is a member of."""
+        """Returns a paginated list of threads that the user is a member of and the token's scope reaches."""
         skip = (page - 1) * page_size
-        status_thread_ids = None
-        if status:
-            user_thread_ids = await ThreadEntity.get_thread_ids_for_user(user_id)
-            status_thread_ids = PersistedAgentEventEntity.thread_ids_by_status(status, thread_ids=user_thread_ids)
-            if not status_thread_ids:
-                return 0, []
+        thread_ids = await ThreadService._listable_thread_ids(user_id, token_scope, status)
+        if thread_ids is not None and not thread_ids:
+            return 0, []
 
         filters = ThreadFilters(
             search=search,
             agent_id=agent_id,
-            status_thread_ids=status_thread_ids,
+            thread_ids=thread_ids,
             from_date=from_date,
             to_date=to_date,
         )
@@ -182,17 +180,44 @@ class ThreadService:
         t: LocaleHandler,
         page: int = 1,
         page_size: int = 20,
+        token_scope: list[str] | None = None,
     ) -> tuple[int, list[ThreadDTO]]:
-        """Returns a page of the user's threads that a specific agent is part of."""
+        """Returns a page of the user's threads that a specific agent is part of and the token's scope reaches."""
         skip = (page - 1) * page_size
-        total = await ThreadEntity.count_threads_by_agent(agent_class, agent_id, user_id)
+        thread_ids = await ThreadService.thread_ids_in_token_scope(user_id, token_scope)
+        if thread_ids is not None and not thread_ids:
+            return 0, []
+        filters = ThreadFilters(thread_ids=thread_ids)
+        total = await ThreadEntity.count_threads_by_agent(agent_class, agent_id, user_id, filters=filters)
         threads = await ThreadEntity.get_paginated_threads_by_agent(
-            agent_class, agent_id, user_id, skip=skip, limit=page_size
+            agent_class, agent_id, user_id, skip=skip, limit=page_size, filters=filters
         )
         thread_dtos = await asyncio.gather(
             *(ThreadService.thread_response_from_entity(thread, t) for thread in threads)
         )
         return total, thread_dtos
+
+    @staticmethod
+    async def thread_ids_in_token_scope(user_id: str, token_scope: list[str] | None) -> list[str] | None:
+        """The user's threads whose agents all lie within a token's scope, or None when the scope reaches every agent
+        and so every thread; listing then needs no id filter."""
+        if AccessChecker.scope_permits_every_agent(token_scope):
+            return None
+        agents_by_thread = await ThreadEntity.get_thread_agents_for_user(user_id)
+        return [
+            thread_id
+            for thread_id, agents in agents_by_thread.items()
+            if AccessChecker.scope_permits_agents(token_scope, agents)
+        ]
+
+    @staticmethod
+    async def _listable_thread_ids(user_id: str, token_scope: list[str] | None, status: str | None) -> list[str] | None:
+        """The ids a user's thread listing is narrowed to by token scope and run status, or None for no limit."""
+        thread_ids = await ThreadService.thread_ids_in_token_scope(user_id, token_scope)
+        if not status or (thread_ids is not None and not thread_ids):
+            return thread_ids
+        candidates = thread_ids if thread_ids is not None else await ThreadEntity.get_thread_ids_for_user(user_id)
+        return PersistedAgentEventEntity.thread_ids_by_status(status, thread_ids=candidates)
 
     @staticmethod
     @trace_fn
@@ -491,7 +516,7 @@ class ThreadService:
             process_class=entity.process_class,
             process_id=entity.process_id,
             process_walkthrough_id=entity.process_walkthrough_id,
-        )
+        ).with_stored_agents([(agent.agent_class, agent.agent_id) for agent in entity.agents])
 
         # 2. Get aggregated run statistics from the database
         try:

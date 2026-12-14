@@ -1,6 +1,7 @@
 import logging
 
 from fastapi import WebSocket
+from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events.agent import DisplayEvent
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.topics.agents import AgentInstanceTopic
@@ -27,6 +28,8 @@ class WebSocketManager:
       active connections, ensuring synchronized updates across all their devices/tabs.
     - **Automatic Cleanup:** If sending fails for a connection (e.g., network error), that
       connection is removed.
+    - **Token Scopes:** A connection opened with a scoped API token only receives the events of
+      threads whose agents all lie within that scope, the same threads the token may read.
 
     ### Workflow
     1. **connect(user_id):** Called when a new WebSocket handshake completes, adding the connection
@@ -54,8 +57,11 @@ class WebSocketManager:
     def __init__(self):
         self.active_connections: dict[str, set[WebSocket]] = {}
         self.user_preferred_locale: dict[str, str] = {}
+        self.connection_token_scopes: dict[WebSocket, list[str]] = {}
 
-    async def connect(self, websocket: WebSocket, user_id: str, locale: str) -> None:
+    async def connect(
+        self, websocket: WebSocket, user_id: str, locale: str, token_scope: list[str] | None = None
+    ) -> None:
         """
         Register a new active connection for the given user.
 
@@ -66,6 +72,8 @@ class WebSocketManager:
             self.active_connections[user_id] = set()
         self.active_connections[user_id].add(websocket)
         self.user_preferred_locale[user_id] = locale
+        if token_scope is not None:
+            self.connection_token_scopes[websocket] = token_scope
 
     async def disconnect(self, websocket: WebSocket, user_id: str) -> None:
         """
@@ -74,14 +82,19 @@ class WebSocketManager:
         If that was the user's last active connection, remove the user entry entirely.
         """
         logger.debug(f"Disconnecting user {user_id}")
+        self.connection_token_scopes.pop(websocket, None)
         if user_id in self.active_connections:
             self.active_connections[user_id].discard(websocket)
             if not self.active_connections[user_id]:
                 del self.active_connections[user_id]
 
-    async def send_agent_event(self, event: DisplayEvent, topic: AgentInstanceTopic, user_id: str) -> None:
+    async def send_agent_event(
+        self, event: DisplayEvent, topic: AgentInstanceTopic, user_id: str, thread_agents: list[tuple[str, str]]
+    ) -> None:
         """
         Send a JSON-serialized version of the given event to all active connections of the specified user.
+        ``thread_agents`` are the ``(agent_class, agent_id)`` of the event's thread, which a scoped connection must
+        cover to receive it.
 
         If sending to a particular connection fails (e.g., due to a network error),
         that connection is removed. If no connections remain for that user, their entry is removed.
@@ -106,10 +119,16 @@ class WebSocketManager:
             )
             data = contextualized_event.model_dump()
             for ws in list(self.active_connections[user_id]):
+                if not self._scope_permits(ws, thread_agents):
+                    continue
                 try:
                     await ws.send_json(data)
                 except Exception:
                     logger.warning("Failed to send event to a connection, removing it.")
                     self.active_connections[user_id].discard(ws)
+                    self.connection_token_scopes.pop(ws, None)
             if not self.active_connections[user_id]:
                 del self.active_connections[user_id]
+
+    def _scope_permits(self, websocket: WebSocket, thread_agents: list[tuple[str, str]]) -> bool:
+        return AccessChecker.scope_permits_agents(self.connection_token_scopes.get(websocket), thread_agents)

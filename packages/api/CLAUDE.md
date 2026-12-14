@@ -73,7 +73,8 @@ tenant prefix. Three auth dependency patterns are available on the `Controller` 
 
 - `user_with_permission(template)` — for tenant-scoped endpoints; checks the AccessChecker template against the acting
   tenant's rules.
-- `authenticated_user()` — for global endpoints that any authenticated user may hit.
+- `authenticated_user()` — for global endpoints that any authenticated user may hit. A scoped API token still needs
+  the controller's `aihub.user.service.<name>` rule in its scope.
 - `sys_admin_user()` — for sysadmin-only endpoints; gates on `UserIdentity.is_sys_admin` (the `AIHubSysAdmin` Keycloak
   realm role) and returns 403 otherwise. Used by `TenantAdminController`.
 
@@ -230,9 +231,11 @@ authorization beyond endpoint-level permissions.
 
 **Thread access**: every thread and event endpoint decides through `ThreadAccess` (`routes/thread/thread_access.py`).
 Members and sysadmins may read a thread; process access counts only for a thread that has a process. Only members post
-into a thread. A client may name a new thread itself (the OpenWebUI pipe derives the id from the chat), which
-`ThreadService.get_or_create_thread_to_post_in` creates for the caller. Scheduled-run thread ids are keyed with
-`AIHUB_CONFIG_ENCRYPTION_KEY` (`ThreadEntity.scheduled_thread_id`), so no client can compute one and claim it first.
+into a thread. A member's scoped API token reaches a thread only when its scope covers every agent stored on it
+(`ThreadDTO.stored_agents`, since `agents` leaves out agents whose configuration cannot be loaded); thread listings and
+the WebSocket apply the same rule. A client may name a new thread itself (the OpenWebUI pipe derives the id from the
+chat), which `ThreadService.get_or_create_thread_to_post_in` creates for the caller. Scheduled-run thread ids are keyed
+with `AIHUB_CONFIG_ENCRYPTION_KEY` (`ThreadEntity.scheduled_thread_id`), so no client can compute one and claim it first.
 
 **Knowledge figures in OpenWebUI** (`FileController.get_figure`, ADR
 `2026_11_17_knowledge_figures_served_through_openwebui_session_proxy`): the pipe links each figure of a knowledge source
@@ -375,6 +378,8 @@ without needing it baked into event payloads.
 - Read-only from client: inbound messages after auth are ignored (security)
 - Multi-connection per user: `WebSocketManager` tracks connections per user ID, syncs across tabs/devices
 - Event routing: `WebSocketSender` finds thread participants via `ThreadEntity`, broadcasts to all their connections
+- Token scope: a scoped token without `aihub.user.service.event` is closed with `4003`; a scoped connection only gets
+  events of threads whose agents all lie within its scope
 
 ## Lifetime Manager
 

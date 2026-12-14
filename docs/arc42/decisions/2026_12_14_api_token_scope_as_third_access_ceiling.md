@@ -1,0 +1,98 @@
+# API Token Scope as a Third Access Ceiling
+
+## Context
+
+`AccessChecker` decides every permission in two tiers: the roles a user holds in the acting tenant, capped by the
+tenant's own access rules (ADR `2025_12_25_local_role_management`). The result is the lower of the two levels.
+
+An API token a user issues acts with all of its owner's access. Issue #2651 lets the owner limit a token to chosen
+agents and knowledge, so a script for one chatbot cannot read the owner's other agents, knowledge or chats. ADR
+`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass` already took the sysadmin bypass away from such tokens.
+This ADR decides how the limit is expressed and where it is enforced. Storing it on the token, and letting a token
+create tokens, follow in a separate change.
+
+Most routes ask `Controller.user_with_permission`, which builds an `AccessChecker` from the identity. Some reach data in
+other ways:
+
+- `Controller.authenticated_user()` routes, such as incidents, my tenants, my account and branding, check no rule.
+- Threads are read and written by membership (`ThreadAccess`, `ChatService.existing_thread_of`), and the thread routes
+  only ask for the broad `aihub.user.?>`.
+- The `/events/ws` WebSocket streams every display event of the user's threads.
+
+## Decision Drivers
+
+- **A scope is only a limit.** It can lower what the owner and the tenant allow, never raise it.
+- **One grammar.** Owners already write access rules for roles; a scope should be written the same way and checked by
+  the same matcher.
+- **Full access is today's behaviour.** A token limited to `aihub.admin.>` must behave as an unlimited one, so existing
+  tokens can be given that scope without any visible change.
+- **No side door.** A route that skips the role check must not let a scoped token past its scope.
+- **Agent runs are out of scope.** Applying a token's scope inside a run is a separate issue (#2653).
+
+## Decision
+
+**A token's scope is a list of access rules in the role grammar, carried as `UserIdentity.token_scope` and applied by
+`AccessChecker` as a third tier. The result is the lowest of tenant, roles and scope.** `None` means the credential is
+not limited, which is the case for logins, OpenWebUI's signed headers and the static superuser token.
+
+- **The scope covers the service gate too.** A scope must hold `aihub.user.service.<service>` for each service the token
+  is used on, as a role must. A token for one agent holds `aihub.user.service.agent` and
+  `aihub.user.agent.<class>.<id>`, plus `aihub.user.service.openai` for the OpenAI-compatible route. A token for one
+  knowledge database holds `aihub.user.service.knowledge` and `aihub.user.knowledge.<database>.>`.
+- **Routes that skip the role check still need the service rule in the scope.** `authenticated_user()` refuses a scoped
+  token whose scope lacks `aihub.user.service.<controller's service>`, with `403`.
+- **A thread lies within a scope only when all its agents do.** Reading a thread shows what each of its agents said, so
+  a member's scoped token may read, post into and change a thread only if the scope covers every agent stored on it. A
+  thread a process generated is still reached through the process rule. The check reads the stored agents, not the
+  thread DTO, which leaves out agents whose configuration cannot be loaded.
+- **The same rule decides what a scoped token lists and streams.** Thread listings, including an agent's threads, drop
+  the threads outside the scope. The WebSocket refuses a scoped token without `aihub.user.service.event` (close code
+  `4003`) and sends a scoped connection only the events of threads within its scope.
+- **A scoped token cannot bring an agent outside its scope into a thread**, neither by creating the thread nor by adding
+  the agent.
+- **The scope stays in the API.** `token_scope` is excluded from serialization, so the identity that rides into a run's
+  `StartEvent` carries no scope until #2653 decides how runs apply it.
+
+## Considered Alternatives
+
+### Rejected: resource-only scopes with the service gate left to the roles
+
+The scope would name only agents and databases, and the service gate would ignore it. Routes that check nothing but the
+service would then be open to every scoped token: incidents, notifications, the token routes and every listing behind a
+broad `aihub.user.?>` template. Each would need a hand-written exception, which is the kind of side door the scope
+exists to close.
+
+### Rejected: a separate scope model with its own checks
+
+A dedicated list of agent and database ids would need its own matcher, its own checks at every route and its own editor,
+and could not express what roles already can, such as all instances of one agent class.
+
+### Rejected: a thread within scope when any of its agents is
+
+A thread shared between an agent in scope and one outside would then show the second agent's messages to a token meant
+for the first.
+
+## Consequences
+
+### Positive
+
+- Every route built on `user_with_permission` or `AccessChecker.from_user` applies the scope with no change of its own.
+- A scope is written, validated and matched like any role, and `aihub.admin.>` behaves as no scope.
+
+### Trade-offs
+
+- A scoped token needs service rules in its scope, which an owner writing one by hand can forget. The picker in #2652 is
+  to add them.
+- Services that hold only the user's own data, such as notifications, incidents, my tenants and my account, are reached
+  as a whole once their service rule is in the scope.
+- A scoped token's thread listing reads the agents of all the owner's threads to filter them. A scope that reaches every
+  agent, such as full access, skips this.
+- The WebSocket sender caches a thread's agents with its users for 60 seconds, so an agent added to a thread takes up to
+  a minute to change what a scoped connection receives.
+
+### Related Decisions
+
+- `2025_12_25_local_role_management`: the role and tenant tiers this ADR adds a third to.
+- `2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`: user-issued tokens are already held to their owner's
+  tenant roles.
+- `2026_04_14_opaque_api_token_format`: the tokens that will carry a scope.

@@ -318,6 +318,7 @@ class AgentService:
         page: int = 1,
         page_size: int = 20,
         user_id: str,
+        token_scope: list[str] | None = None,
     ) -> tuple[int, list[ThreadDTO]]:
         """Retrieves a paginated list of the user's threads that a specific agent instance is part of."""
         return await ThreadService.get_paginated_threads_for_agent(
@@ -327,6 +328,7 @@ class AgentService:
             page=page,
             page_size=page_size,
             user_id=user_id,
+            token_scope=token_scope,
         )
 
     @staticmethod

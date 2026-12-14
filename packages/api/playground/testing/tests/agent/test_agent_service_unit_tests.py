@@ -375,7 +375,13 @@ class TestAgentServiceUnit:
             )
 
             mock_get_threads.assert_called_once_with(
-                "TestAgent", "test_agent_1", t=mock_locale_handler, page=2, page_size=10, user_id="user_123"
+                "TestAgent",
+                "test_agent_1",
+                t=mock_locale_handler,
+                page=2,
+                page_size=10,
+                user_id="user_123",
+                token_scope=None,
             )
 
             assert total == expected_total

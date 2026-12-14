@@ -10,7 +10,7 @@ from swiss_ai_hub.api.sockets.manager.web_socket_manager import WebSocketManager
 
 logger = logging.getLogger(__name__)
 
-_USERS_IN_THREAD_CACHE: TTLCache[str, asyncio.Task[list[str]]] = TTLCache(maxsize=128, ttl=60)
+_THREAD_CACHE: TTLCache[str, asyncio.Task[ThreadEntity]] = TTLCache(maxsize=128, ttl=60)
 
 
 class WebSocketSender:
@@ -36,30 +36,25 @@ class WebSocketSender:
         self.ws_manager = ws_manager
 
     @staticmethod
-    async def get_users_in_thread(thread_id: str) -> list[str]:
-        """Retrieves the users associated with a thread ID.
+    async def get_thread(thread_id: str) -> ThreadEntity:
+        """Retrieves the thread an event belongs to, for its users and agents.
 
         Caches the lookup task rather than its result: each display event is handled in its own task, and caching only
         the result let every event of a burst miss the cache while the first lookup was still waiting.
         """
-        lookup = _USERS_IN_THREAD_CACHE.get(thread_id)
+        lookup = _THREAD_CACHE.get(thread_id)
         if lookup is None:
-            lookup = asyncio.create_task(WebSocketSender._load_users_in_thread(thread_id))
+            lookup = asyncio.create_task(ThreadEntity.get_thread_by_id(thread_id))
             lookup.add_done_callback(lambda done: WebSocketSender._forget_failed_lookup(thread_id, done))
-            _USERS_IN_THREAD_CACHE[thread_id] = lookup
+            _THREAD_CACHE[thread_id] = lookup
         # Shielded: one cancelled event handler must not cancel the lookup that the other events are waiting for.
         return await asyncio.shield(lookup)
 
     @staticmethod
-    async def _load_users_in_thread(thread_id: str) -> list[str]:
-        thread = await ThreadEntity.get_thread_by_id(thread_id)
-        return [user.user_id for user in thread.users]
-
-    @staticmethod
-    def _forget_failed_lookup(thread_id: str, done: asyncio.Task[list[str]]) -> None:
+    def _forget_failed_lookup(thread_id: str, done: asyncio.Task[ThreadEntity]) -> None:
         """Drops a cancelled or failed lookup, so a later event retries it instead of inheriting the failure."""
-        if (done.cancelled() or done.exception() is not None) and _USERS_IN_THREAD_CACHE.get(thread_id) is done:
-            del _USERS_IN_THREAD_CACHE[thread_id]
+        if (done.cancelled() or done.exception() is not None) and _THREAD_CACHE.get(thread_id) is done:
+            del _THREAD_CACHE[thread_id]
 
     async def send_event(self, event: DisplayEvent, topic: AgentInstanceTopic):
         """
@@ -69,6 +64,7 @@ class WebSocketSender:
         - Send the event to each user via WebSocketManager.
         """
         logger.debug(f"Sending event {event.event_name} to thread {topic.thread_id}")
-        users = await self.get_users_in_thread(topic.thread_id)
-        for user in users:
-            await self.ws_manager.send_agent_event(event, topic, user)
+        thread = await self.get_thread(topic.thread_id)
+        thread_agents = [(agent.agent_class, agent.agent_id) for agent in thread.agents]
+        for user in thread.users:
+            await self.ws_manager.send_agent_event(event, topic, user.user_id, thread_agents)

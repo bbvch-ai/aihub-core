@@ -8,8 +8,10 @@ from fastapi import HTTPException
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.identity.tenant_identity import TenantIdentity
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
-from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import AgentInstanceRef, ThreadEntity
+from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import AgentInstanceRef, ThreadEntity, User
 
+from swiss_ai_hub.api.routes.agent.dto.agent_config_dto import AgentConfigDTO
+from swiss_ai_hub.api.routes.agent.dto.minimal_agent_instance_dto import MinimalAgentInstanceDTO
 from swiss_ai_hub.api.routes.thread.dto.thread_dto import ThreadDTO
 from swiss_ai_hub.api.routes.thread.thread_access import ThreadAccess
 from swiss_ai_hub.api.routes.thread.thread_service import ThreadService
@@ -23,7 +25,14 @@ FROM_USER = "swiss_ai_hub.api.routes.thread.thread_access.AccessChecker.from_use
 RUN_STATISTICS = "swiss_ai_hub.api.routes.thread.thread_service.PersistedAgentEventEntity.get_aggregated_run_statistics"
 
 
-def _user(user_id: str, *, tenant_id: str = "tenant-a", is_sys_admin: bool = False) -> UserIdentity:
+HR_BOT = ("RAGAgent", "hr-bot")
+FINANCE_BOT = ("RAGAgent", "finance-bot")
+HR_BOT_SCOPE = ["aihub.user.service.thread", "aihub.user.agent.RAGAgent.hr-bot"]
+
+
+def _user(
+    user_id: str, *, tenant_id: str = "tenant-a", is_sys_admin: bool = False, token_scope: list[str] | None = None
+) -> UserIdentity:
     return UserIdentity(
         id=user_id,
         name=user_id,
@@ -31,15 +40,30 @@ def _user(user_id: str, *, tenant_id: str = "tenant-a", is_sys_admin: bool = Fal
         roles=["AIHubUser"],
         acting_within_tenant=TenantIdentity(id=tenant_id, name=tenant_id, access_rules=BROAD_TENANT_RULES),
         is_sys_admin=is_sys_admin,
+        token_scope=token_scope,
     )
 
 
-def _thread(*, process_class: str | None = None, process_id: str | None = None) -> ThreadDTO:
+def _agent(agent_class: str, agent_id: str) -> MinimalAgentInstanceDTO:
+    return MinimalAgentInstanceDTO(
+        agent_class=agent_class,
+        agent_id=agent_id,
+        agent_config=AgentConfigDTO(agent_id=agent_id, name=agent_id, description=agent_id),
+        is_conversational=True,
+    )
+
+
+def _thread(
+    *,
+    process_class: str | None = None,
+    process_id: str | None = None,
+    agents: list[tuple[str, str]] | None = None,
+) -> ThreadDTO:
     return ThreadDTO(
         id=str(ObjectId()),
         name="chat",
         users=[MinimalUserDTO(id=MEMBER_ID, name="member", email="member@example.com")],
-        agents=[],
+        agents=[_agent(agent_class, agent_id) for agent_class, agent_id in agents or []],
         created_at="2026-10-25T00:00:00",
         process_class=process_class,
         process_id=process_id,
@@ -134,6 +158,67 @@ class TestEnsureCanPost:
         with pytest.raises(HTTPException) as raised:
             ThreadAccess.ensure_can_post(thread, _user(OUTSIDER_ID))
         assert raised.value.status_code == 403
+
+
+class TestTokenScope:
+    """A scoped API token reaches a thread of its owner only when its scope covers every agent in it."""
+
+    def test_a_member_token_covering_every_agent_can_view_and_post(self):
+        thread = _thread(agents=[HR_BOT])
+        user = _user(MEMBER_ID, token_scope=HR_BOT_SCOPE)
+
+        assert ThreadAccess.can_view(thread, user)
+        ThreadAccess.ensure_can_post(thread, user)
+
+    def test_a_member_token_missing_one_agent_cannot_view(self):
+        with patch(FROM_USER, return_value=_checker(BROAD_USER_RULES)):
+            assert not ThreadAccess.can_view(
+                _thread(agents=[HR_BOT, FINANCE_BOT]), _user(MEMBER_ID, token_scope=HR_BOT_SCOPE)
+            )
+
+    def test_a_member_token_missing_one_agent_cannot_post(self):
+        thread = _thread(agents=[HR_BOT, FINANCE_BOT])
+
+        with pytest.raises(HTTPException) as raised:
+            ThreadAccess.ensure_can_post(thread, _user(MEMBER_ID, token_scope=HR_BOT_SCOPE))
+
+        assert raised.value.status_code == 403
+        assert raised.value.detail == ThreadAccess.OUTSIDE_TOKEN_SCOPE_DETAIL
+
+    def test_an_agent_left_out_of_the_thread_dto_still_has_to_be_in_scope(self):
+        """The DTO drops agents whose configuration cannot be loaded, such as a deleted one; the scope must not."""
+        thread = _thread(agents=[HR_BOT]).with_stored_agents([HR_BOT, FINANCE_BOT])
+
+        with patch(FROM_USER, return_value=_checker(BROAD_USER_RULES)):
+            assert not ThreadAccess.can_view(thread, _user(MEMBER_ID, token_scope=HR_BOT_SCOPE))
+
+    def test_a_member_without_a_token_scope_keeps_every_thread(self):
+        assert ThreadAccess.can_view(_thread(agents=[HR_BOT, FINANCE_BOT]), _user(MEMBER_ID))
+
+    def test_a_full_access_token_keeps_every_thread(self):
+        user = _user(MEMBER_ID, token_scope=["aihub.admin.>"])
+
+        assert ThreadAccess.can_view(_thread(agents=[HR_BOT, FINANCE_BOT]), user)
+
+    def test_adding_an_agent_outside_the_scope_is_refused(self):
+        with pytest.raises(HTTPException) as raised:
+            ThreadAccess.ensure_in_token_scope([HR_BOT, FINANCE_BOT], _user(MEMBER_ID, token_scope=HR_BOT_SCOPE))
+
+        assert raised.value.status_code == 403
+
+    @pytest.mark.beanie
+    async def test_the_stored_thread_check_applies_the_scope_too(self):
+        thread = ThreadEntity(
+            id=ObjectId(),
+            name="chat",
+            created_at=datetime.now(UTC),
+            users=[User(user_id=MEMBER_ID)],
+            agents=[AgentInstanceRef(agent_class=c, agent_id=i) for c, i in (HR_BOT, FINANCE_BOT)],
+        )
+
+        with patch(FROM_USER, return_value=_checker(BROAD_USER_RULES)):
+            assert not ThreadAccess.can_view_entity(thread, _user(MEMBER_ID, token_scope=HR_BOT_SCOPE))
+        assert ThreadAccess.can_view_entity(thread, _user(MEMBER_ID))
 
 
 class TestGetOrCreateThreadToPostIn:

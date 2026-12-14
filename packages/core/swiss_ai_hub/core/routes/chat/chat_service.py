@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from llama_index.core.base.llms.types import ChatMessage, TextBlock
 from nats.aio.client import Client as NATS
 
+from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.distributor.events.external_agent_event import ExternalAgentEvent
 from swiss_ai_hub.core.distributor.external_agent_event_distributor import ExternalAgentEventDistributor
@@ -106,7 +107,8 @@ class ChatService:
     @staticmethod
     async def existing_thread_of(user: UserIdentity, thread_id: ObjectId | None) -> ThreadEntity | None:
         """The thread a message continues, or None when it does not exist yet. A thread the user is no member of is
-        refused, before anything the message carries is stored."""
+        refused, before anything the message carries is stored, and so is one holding an agent outside the scope of
+        the API token the message came with."""
         if not thread_id:
             return None
         try:
@@ -115,6 +117,9 @@ class ChatService:
             return None
         if user.id not in [u.user_id for u in thread.users]:
             raise HTTPException(status_code=403, detail="User not part of the thread")
+        thread_agents = [(agent.agent_class, agent.agent_id) for agent in thread.agents]
+        if not AccessChecker.scope_permits_agents(user.token_scope, thread_agents):
+            raise HTTPException(status_code=403, detail="This API token is not scoped to every agent in this thread.")
         return thread
 
     @staticmethod
