@@ -1,5 +1,6 @@
 """Live events reach a scoped API token only for the threads it may read, and only with the event service in scope."""
 
+import asyncio
 import time
 from collections.abc import Iterator
 from types import SimpleNamespace
@@ -177,6 +178,37 @@ class TestSenderLooksUpSpeakers:
             await self._send(sender)
 
         assert (len(scoped.sent), agents_by_thread.call_count) == (1, 1)
+
+    @pytest.mark.asyncio
+    async def test_an_agent_that_spoke_while_no_scoped_connection_was_open_still_counts(self) -> None:
+        """The speakers cached for an earlier scoped connection must not miss it when another one opens."""
+        manager = WebSocketManager()
+        sender = WebSocketSender(manager)
+        earlier = await _connected(manager, HR_BOT_SCOPE)
+
+        with self._speakers(HR_BOT) as agents_by_thread:
+            await self._send(sender)
+            await manager.disconnect(earlier, USER_ID)
+            await self._send(sender, FINANCE_BOT)
+            later = await _connected(manager, HR_BOT_SCOPE)
+            await self._send(sender)
+
+        assert (len(earlier.sent), len(later.sent), agents_by_thread.call_count) == (1, 0, 1)
+
+    @pytest.mark.asyncio
+    async def test_an_agent_that_speaks_during_the_lookup_still_counts(self) -> None:
+        manager = WebSocketManager()
+        sender = WebSocketSender(manager)
+        speakers: list[tuple[str, str]] = [HR_BOT]
+        web_socket_sender._SPEAKER_CACHE[THREAD_ID] = pending = asyncio.get_running_loop().create_future()
+
+        WebSocketSender.note_speaker(_topic(FINANCE_BOT))
+        pending.set_result(speakers)
+        await asyncio.sleep(0)
+        scoped = await _connected(manager, HR_BOT_SCOPE)
+        await self._send(sender)
+
+        assert (speakers, len(scoped.sent)) == ([HR_BOT, FINANCE_BOT], 0)
 
     @pytest.mark.asyncio
     async def test_no_scoped_connection_looks_up_no_events(self) -> None:

@@ -54,7 +54,8 @@ not limited, which is the case for logins, OpenWebUI's signed headers and the st
   and sends a scoped connection an event only when the agent that emitted it and every agent stored on or speaking in
   its thread lie within the scope, the rule thread reads apply. The sender looks the speakers up only while a member of
   the thread has a connection whose scope leaves out some agent, caches them per thread for 60 seconds, and adds each
-  event's own agent to them, so an agent that starts speaking holds back the thread's later events as well as its own.
+  event's own agent to them, also while no such connection is open, so an agent that starts speaking holds back the
+  thread's later events as well as its own.
 - **A scoped token cannot bring an agent outside its scope into a thread**, neither by creating the thread nor by adding
   the agent.
 - **The scope stays in the API.** `token_scope` is excluded from serialization, so the identity that rides into a run's

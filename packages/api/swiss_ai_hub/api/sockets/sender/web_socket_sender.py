@@ -54,6 +54,26 @@ class WebSocketSender:
         return [(agent.agent_class, agent.agent_id) for agent in thread.agents] + speakers
 
     @staticmethod
+    def note_speaker(topic: AgentInstanceTopic) -> None:
+        """Adds the event's agent to the thread's cached speakers while no lookup is needed, so a scoped connection
+        opening within the cache's minute does not miss an agent that spoke while none was open."""
+        lookup = _SPEAKER_CACHE.get(topic.thread_id)
+        if lookup is None:
+            return
+        agent = (topic.agent_class, topic.agent_id)
+        if lookup.done():
+            WebSocketSender._add_speaker(lookup, agent)
+        else:
+            lookup.add_done_callback(lambda done: WebSocketSender._add_speaker(done, agent))
+
+    @staticmethod
+    def _add_speaker(lookup: asyncio.Task[list[tuple[str, str]]], agent: tuple[str, str]) -> None:
+        if lookup.cancelled() or lookup.exception() is not None:
+            return
+        if agent not in lookup.result():
+            lookup.result().append(agent)
+
+    @staticmethod
     async def _speakers_of(thread_id: str) -> list[tuple[str, str]]:
         speakers = await asyncio.to_thread(PersistedAgentEventEntity.agents_by_thread, [thread_id])
         return speakers.get(thread_id, [])
@@ -94,5 +114,7 @@ class WebSocketSender:
         thread_agents = None
         if self.ws_manager.has_scoped_connection(user_ids):
             thread_agents = await self.thread_agents(thread, topic)
+        else:
+            self.note_speaker(topic)
         for user_id in user_ids:
             await self.ws_manager.send_agent_event(event, topic, user_id, thread_agents)
