@@ -58,7 +58,7 @@ class WebSearchHits(BaseModel):
     @staticmethod
     def _market(config: WebSearchConfig, locale: str) -> StaanMarket | None:
         """Staan ranks for `fr-fr` when it is told no market, so `auto` means the user's language rather than none;
-        Italian has no market of its own and stays with Staan's default."""
+        Italian has no market of its own and uses `en-gb` (`StaanMarket.for_language`)."""
         language = locale if config.language == SearxngLanguage.AUTO else config.language
         return StaanMarket.for_language(language)
 

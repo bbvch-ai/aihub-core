@@ -118,8 +118,9 @@ async def test_a_staan_answer_without_hits_is_an_empty_search_not_a_failure():
         (SearxngLanguage.AUTO, "de", StaanMarket.DE_DE),
         (SearxngLanguage.AUTO, "en", StaanMarket.EN_GB),
         (SearxngLanguage.FR, "de", StaanMarket.FR_FR),
-        (SearxngLanguage.AUTO, "it", None),
-        (SearxngLanguage.IT, "de", None),
+        (SearxngLanguage.AUTO, "it", StaanMarket.EN_GB),
+        (SearxngLanguage.IT, "de", StaanMarket.EN_GB),
+        (SearxngLanguage.AUTO, "es", None),
     ],
 )
 async def test_staan_ranks_for_the_profiles_language_or_else_the_users(

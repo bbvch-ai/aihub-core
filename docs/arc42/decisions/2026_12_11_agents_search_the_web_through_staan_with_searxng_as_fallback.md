@@ -50,7 +50,10 @@ without content, and every SearXNG hit, go through `WebPageFetcher`, `RequestGua
 ### The market follows the language
 
 Staan ranks for `fr-fr` when it is told no market. The profile's `language` picks the market (`de-de`, `en-gb`,
-`fr-fr`); `auto` uses the user's locale. Italian has no market and is left to Staan's default.
+`fr-fr`); `auto` uses the user's locale. Italian has no market: Italian queries searched for `fr-fr` brought French
+sites (weather for Lugano from French weather portals), while `en-gb` brought Swiss and neutral ones (MeteoSwiss, Ticino
+news), so Italian uses `en-gb`. Neither returns Italian-language pages reliably, so Italian-speaking users get few
+results in their language.
 
 ### Out through `browser-proxy`
 

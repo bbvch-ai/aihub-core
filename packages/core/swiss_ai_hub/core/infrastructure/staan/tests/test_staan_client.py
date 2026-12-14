@@ -177,12 +177,18 @@ def test_the_key_never_shows_in_the_settings(monkeypatch: pytest.MonkeyPatch) ->
 
 @pytest.mark.parametrize(
     ("language", "market"),
-    [("de", StaanMarket.DE_DE), ("de-CH", StaanMarket.DE_DE), ("EN", StaanMarket.EN_GB), ("fr", StaanMarket.FR_FR)],
+    [
+        ("de", StaanMarket.DE_DE),
+        ("de-CH", StaanMarket.DE_DE),
+        ("EN", StaanMarket.EN_GB),
+        ("fr", StaanMarket.FR_FR),
+        ("it", StaanMarket.EN_GB),
+    ],
 )
-def test_a_language_staan_serves_maps_to_its_market(language: str, market: StaanMarket) -> None:
+def test_each_platform_language_maps_to_a_market(language: str, market: StaanMarket) -> None:
     assert StaanMarket.for_language(language) is market
 
 
-@pytest.mark.parametrize("language", ["it", "auto", ""])
-def test_a_language_staan_does_not_serve_has_no_market(language: str) -> None:
+@pytest.mark.parametrize("language", ["auto", "es", ""])
+def test_any_other_language_has_no_market(language: str) -> None:
     assert StaanMarket.for_language(language) is None
