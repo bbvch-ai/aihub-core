@@ -569,7 +569,9 @@ no scope. The scope covers the service gate too. Checks that consult no roles us
 applies the rule to a thread's stored agents and every agent with an event in it
 (`PersistedAgentEventEntity.agents_by_thread`, which leaves out the members' own messages, published as
 `PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is excluded from serialization, so it does not ride into
-agent runs. See ADR `2026_12_14_api_token_scope_as_third_access_ceiling.md`.
+agent runs. `BearerToken.scope` stores it (default `AccessChecker.FULL_ACCESS_RULE`, which rows from before scopes load
+with); `TokenAuthHandler` passes it on for user-issued tokens and `None` for the static token. `scope_grants_full_access`
+decides who may create tokens. See ADR `2026_12_14_api_token_scope_as_third_access_ceiling.md`.
 
 ## Internationalization (i18n)
 
