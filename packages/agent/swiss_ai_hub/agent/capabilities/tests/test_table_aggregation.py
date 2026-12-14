@@ -194,3 +194,23 @@ def test_a_number_condition_alone_gets_no_spelling_hint():
     report = TableAggregation.report(COLUMNS, ROWS, [COUNT], [], [_when("Quantity", "above", "1000")])
 
     assert report.splitlines()[1:] == []
+
+
+def test_a_spent_budget_stops_even_a_cheap_pattern_instead_of_running_without_limit(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation.PATTERN_SECONDS", 0.0)
+    condition = _when("Item name", "matches", "toner")
+
+    with pytest.raises(ValueError, match="took longer than"):
+        TableAggregation.matching(COLUMNS, ROWS, [condition])
+
+
+def test_a_budget_spent_on_earlier_rows_stops_the_later_ones(monkeypatch: pytest.MonkeyPatch):
+    clock = iter([0.0, 0.5, 3.0])
+    monkeypatch.setattr(
+        "swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation.time.monotonic", lambda: next(clock)
+    )
+    rows = [["a.xlsx", "Toner", "50 ml", "1"], ["a.xlsx", "Toner", "50 ml", "1"]]
+    condition = _when("Item name", "matches", "toner")
+
+    with pytest.raises(ValueError, match="took longer than"):
+        TableAggregation.matching(COLUMNS, rows, [condition])
