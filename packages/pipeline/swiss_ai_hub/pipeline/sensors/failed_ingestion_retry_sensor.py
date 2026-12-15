@@ -1,7 +1,7 @@
 import logging
 import time
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from importlib.metadata import version
 from typing import Annotated
 
@@ -145,17 +145,29 @@ def _earliest_unfinished_asset_by_partition(
             logger.warning(f"No partition statuses for {asset_key.to_user_string()}; not scanning it or later assets")
     unfinished: dict[str, AssetKey] = {}
     for partition_key in partition_keys:
-        for asset_key in asset_keys:
-            statuses = status_by_asset[asset_key]
-            if statuses is None:
-                break
-            status = statuses.get(partition_key)
-            if status is AssetPartitionStatus.IN_PROGRESS:
-                break
-            if status is None or status is AssetPartitionStatus.FAILED:
-                unfinished[partition_key] = asset_key
-                break
+        asset_key = _earliest_unfinished_asset(partition_key, asset_keys, status_by_asset)
+        if asset_key is not None:
+            unfinished[partition_key] = asset_key
     return unfinished
+
+
+def _earliest_unfinished_asset(
+    partition_key: str,
+    asset_keys: Sequence[AssetKey],
+    status_by_asset: dict[AssetKey, Mapping[str, AssetPartitionStatus | None] | None],
+) -> AssetKey | None:
+    """The partition's first asset that failed or was never materialized, or None if an earlier one is still running
+    or has no statuses at all."""
+    for asset_key in asset_keys:
+        statuses = status_by_asset[asset_key]
+        if statuses is None:
+            return None
+        status = statuses.get(partition_key)
+        if status is AssetPartitionStatus.IN_PROGRESS:
+            return None
+        if status is None or status is AssetPartitionStatus.FAILED:
+            return asset_key
+    return None
 
 
 def _report_without_blocking_other_documents(
