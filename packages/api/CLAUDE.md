@@ -233,9 +233,12 @@ authorization beyond endpoint-level permissions.
 Members and sysadmins may read a thread; process access counts only for a thread that has a process. Only members post
 into a thread. A member's scoped API token reaches a thread only when its scope covers every agent stored on it
 (`ThreadDTO.stored_agents`, since `agents` leaves out agents whose configuration cannot be loaded) and every agent with
-an event in it (`ThreadEntity.within_token_scope`); thread listings apply the same rule. A client may name a new thread itself (the OpenWebUI pipe derives the id from the
-chat), which `ThreadService.get_or_create_thread_to_post_in` creates for the caller. Scheduled-run thread ids are keyed
-with `AIHUB_CONFIG_ENCRYPTION_KEY` (`ThreadEntity.scheduled_thread_id`), so no client can compute one and claim it first.
+an event in it (`ThreadEntity.within_token_scope`, async because the event lookup runs in a worker thread); thread
+listings apply the same rule. The response of a post (agent stream and JSON routes, chat completions) drops each event
+whose agent lies outside the scope (`ChatService.event_within_token_scope`), since a delegated sub-agent shares the
+run's display. A client may name a new thread itself (the OpenWebUI pipe derives the id from the chat), which
+`ThreadService.get_or_create_thread_to_post_in` creates for the caller. Scheduled-run thread ids are keyed with
+`AIHUB_CONFIG_ENCRYPTION_KEY` (`ThreadEntity.scheduled_thread_id`), so no client can compute one and claim it first.
 
 **Knowledge figures in OpenWebUI** (`FileController.get_figure`, ADR
 `2026_11_17_knowledge_figures_served_through_openwebui_session_proxy`): the pipe links each figure of a knowledge source

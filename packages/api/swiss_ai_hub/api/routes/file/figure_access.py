@@ -71,7 +71,7 @@ class FigureAccess:
             return
 
         thread = await FigureAccess._thread(thread_id)
-        if not ThreadAccess.can_view_entity(thread, user):
+        if not await ThreadAccess.can_view_entity(thread, user):
             raise FigureAccess._not_available()
 
         reference = f"s3://{container}/{file_path}"

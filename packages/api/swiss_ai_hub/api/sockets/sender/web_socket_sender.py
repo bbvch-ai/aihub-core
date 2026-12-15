@@ -13,6 +13,8 @@ from swiss_ai_hub.api.sockets.manager.web_socket_manager import WebSocketManager
 logger = logging.getLogger(__name__)
 
 _THREAD_CACHE: TTLCache[str, asyncio.Task[ThreadEntity]] = TTLCache(maxsize=128, ttl=60)
+# Each cached list is extended in place as agents speak (thread_agents, _add_speaker). A copy would let an agent that
+# starts speaking after the lookup past scoped connections until the entry expires.
 _SPEAKER_CACHE: TTLCache[str, asyncio.Task[list[tuple[str, str]]]] = TTLCache(maxsize=128, ttl=60)
 
 

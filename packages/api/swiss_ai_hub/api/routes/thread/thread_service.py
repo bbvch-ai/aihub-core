@@ -129,7 +129,7 @@ class ThreadService:
                 "chat", users=[User(user_id=user.id)], agents=[agent], thread_id=ObjectId(thread_id)
             )
             thread = await ThreadService.get_thread_by_id(thread_id, t=t)
-        ThreadAccess.ensure_can_post(thread, user)
+        await ThreadAccess.ensure_can_post(thread, user)
         return thread
 
     @staticmethod
@@ -204,18 +204,20 @@ class ThreadService:
         filter."""
         if AccessChecker.scope_permits_every_agent(token_scope):
             return None
-        stored_agents = await ThreadEntity.get_thread_agents_for_user(user_id)
-        candidates = [
-            thread_id
-            for thread_id, agents in stored_agents.items()
-            if AccessChecker.scope_permits_agents(token_scope, agents)
-        ]
-        speakers = PersistedAgentEventEntity.agents_by_thread(candidates)
-        return [
-            thread_id
-            for thread_id in candidates
-            if AccessChecker.scope_permits_agents(token_scope, speakers.get(thread_id, []))
-        ]
+        candidates = ThreadService._threads_within(token_scope, await ThreadEntity.get_thread_agents_for_user(user_id))
+        speakers = await asyncio.to_thread(PersistedAgentEventEntity.agents_by_thread, candidates)
+        return ThreadService._threads_within(
+            token_scope, {thread_id: speakers.get(thread_id, []) for thread_id in candidates}
+        )
+
+    @staticmethod
+    def _threads_within(token_scope: list[str] | None, agents_by_thread: dict[str, list[tuple[str, str]]]) -> list[str]:
+        """The threads whose agents all lie within the scope. Each distinct agent is checked once, since an owner's
+        threads mostly share the same few agents."""
+        permitted = AccessChecker.scope_permitted_agents(
+            token_scope, (agent for agents in agents_by_thread.values() for agent in agents)
+        )
+        return [thread_id for thread_id, agents in agents_by_thread.items() if permitted.issuperset(agents)]
 
     @staticmethod
     async def _listable_thread_ids(user_id: str, token_scope: list[str] | None, status: str | None) -> list[str] | None:

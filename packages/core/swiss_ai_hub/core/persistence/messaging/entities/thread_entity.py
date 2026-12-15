@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import re
@@ -255,16 +256,18 @@ class ThreadEntity(Document):
         return [str(row["_id"]) async for row in collection.find({_USER_ID_PATH: user_id}, {"_id": 1})]
 
     @staticmethod
-    def within_token_scope(thread_id: str, stored_agents: list[tuple[str, str]], token_scope: list[str] | None) -> bool:
+    async def within_token_scope(
+        thread_id: str, stored_agents: list[tuple[str, str]], token_scope: list[str] | None
+    ) -> bool:
         """Whether an API token's scope reaches every agent of a thread: those stored on it and every agent with an
         event in it, since reading the thread shows what each of them said. A scope reaching every agent, as full
-        access does, skips the event lookup."""
+        access does, skips the event lookup, which runs off the event loop because MongoEngine blocks."""
         if AccessChecker.scope_permits_every_agent(token_scope):
             return True
         if not AccessChecker.scope_permits_agents(token_scope, stored_agents):
             return False
-        speakers = PersistedAgentEventEntity.agents_by_thread([thread_id]).get(thread_id, [])
-        return AccessChecker.scope_permits_agents(token_scope, speakers)
+        speakers = await asyncio.to_thread(PersistedAgentEventEntity.agents_by_thread, [thread_id])
+        return AccessChecker.scope_permits_agents(token_scope, speakers.get(thread_id, []))
 
     @classmethod
     @trace_fn

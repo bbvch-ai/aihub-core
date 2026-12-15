@@ -562,12 +562,13 @@ get no short-circuit (see Auth Handlers above).
 **Token scope**: `UserIdentity.token_scope` (access rules in the same grammar, `None` when the credential is not
 limited) is a third tier: `access_level()` returns the lowest of tenant, roles and scope, so `aihub.admin.>` behaves as
 no scope. The scope covers the service gate too. Checks that consult no roles use the classmethods `scope_permits`,
-`scope_permits_agent`, `scope_permits_agents` (a thread lies within a scope only when all its agents do) and
-`scope_permits_every_agent`. `ThreadEntity.within_token_scope` applies the rule to a thread's stored agents and every
-agent with an event in it (`PersistedAgentEventEntity.agents_by_thread`, which leaves out the members' own messages,
-published as `PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is excluded from serialization,
-so it does not ride into agent runs. See ADR
-`2026_12_14_api_token_scope_as_third_access_ceiling.md`.
+`scope_permits_agent`, `scope_permits_agents` (a thread lies within a scope only when all its agents do),
+`scope_permitted_agents` (one checker for many agents, as a listing needs) and `scope_permits_every_agent`.
+`ChatService.event_within_token_scope` filters a run's response per event. `ThreadEntity.within_token_scope` (async)
+applies the rule to a thread's stored agents and every agent with an event in it
+(`PersistedAgentEventEntity.agents_by_thread`, which leaves out the members' own messages, published as
+`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is excluded from serialization, so it does not ride into
+agent runs. See ADR `2026_12_14_api_token_scope_as_third_access_ceiling.md`.
 
 ## Internationalization (i18n)
 

@@ -1,9 +1,10 @@
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from fastapi import HTTPException
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import ThreadEntity
+from swiss_ai_hub.core.routes import ChatService
 
 from swiss_ai_hub.api.routes.thread.dto.thread_dto import ThreadDTO
 
@@ -17,22 +18,21 @@ class ThreadAccess:
     """
 
     NO_THREAD_ACCESS_DETAIL = "You do not have access to this thread. Please contact the process owner."
-    OUTSIDE_TOKEN_SCOPE_DETAIL = "This API token is not scoped to every agent in this thread."
 
     @staticmethod
     def is_member(thread: ThreadDTO, user: UserIdentity) -> bool:
         return user.id in [thread_user.id for thread_user in thread.users]
 
     @staticmethod
-    def thread_in_token_scope(thread: ThreadDTO, user: UserIdentity) -> bool:
+    async def thread_in_token_scope(thread: ThreadDTO, user: UserIdentity) -> bool:
         """Whether the user's API token, if scoped, reaches every agent of the thread."""
-        return ThreadEntity.within_token_scope(thread.id, thread.stored_agents, user.token_scope)
+        return await ThreadEntity.within_token_scope(thread.id, thread.stored_agents, user.token_scope)
 
     @staticmethod
-    def can_view(thread: ThreadDTO, user: UserIdentity) -> bool:
+    async def can_view(thread: ThreadDTO, user: UserIdentity) -> bool:
         """Members and sysadmins may read any thread; a process grants access only to the threads it generated."""
         member_ids = [thread_user.id for thread_user in thread.users]
-        return ThreadAccess._may_view(
+        return await ThreadAccess._may_view(
             member_ids,
             lambda: ThreadAccess.thread_in_token_scope(thread, user),
             thread.process_class,
@@ -41,11 +41,11 @@ class ThreadAccess:
         )
 
     @staticmethod
-    def can_view_entity(thread: ThreadEntity, user: UserIdentity) -> bool:
+    async def can_view_entity(thread: ThreadEntity, user: UserIdentity) -> bool:
         """The same rule on the stored thread, for a hot path that cannot afford building the full thread DTO."""
         member_ids = [thread_user.user_id for thread_user in thread.users]
         stored_agents = [(agent.agent_class, agent.agent_id) for agent in thread.agents]
-        return ThreadAccess._may_view(
+        return await ThreadAccess._may_view(
             member_ids,
             lambda: ThreadEntity.within_token_scope(str(thread.id), stored_agents, user.token_scope),
             thread.process_class,
@@ -54,40 +54,40 @@ class ThreadAccess:
         )
 
     @staticmethod
-    def _may_view(
+    async def _may_view(
         member_ids: list[str],
-        in_token_scope: Callable[[], bool],
+        in_token_scope: Callable[[], Awaitable[bool]],
         process_class: str | None,
         process_id: str | None,
         user: UserIdentity,
     ) -> bool:
         """``in_token_scope`` is called only for a member, so a scoped outsider costs no event lookup."""
-        if user.is_sys_admin or (user.id in member_ids and in_token_scope()):
+        if user.is_sys_admin or (user.id in member_ids and await in_token_scope()):
             return True
         if process_class is None or process_id is None:
             return False
         return AccessChecker.from_user(user).has_access_to_process(process_class, process_id)
 
     @staticmethod
-    def ensure_can_view(thread: ThreadDTO, user: UserIdentity) -> None:
-        if not ThreadAccess.can_view(thread, user):
+    async def ensure_can_view(thread: ThreadDTO, user: UserIdentity) -> None:
+        if not await ThreadAccess.can_view(thread, user):
             raise HTTPException(status_code=403, detail=ThreadAccess.NO_THREAD_ACCESS_DETAIL)
 
     @staticmethod
-    def ensure_can_post(thread: ThreadDTO, user: UserIdentity) -> None:
+    async def ensure_can_post(thread: ThreadDTO, user: UserIdentity) -> None:
         """Only members post: the event distributor refuses anyone else, so reject them before anything is sent."""
         if not ThreadAccess.is_member(thread, user):
             raise HTTPException(status_code=403, detail=ThreadAccess.NO_THREAD_ACCESS_DETAIL)
-        ThreadAccess.ensure_thread_in_token_scope(thread, user)
+        await ThreadAccess.ensure_thread_in_token_scope(thread, user)
 
     @staticmethod
-    def ensure_thread_in_token_scope(thread: ThreadDTO, user: UserIdentity) -> None:
+    async def ensure_thread_in_token_scope(thread: ThreadDTO, user: UserIdentity) -> None:
         """Refuses a scoped token any change to a thread it could not read."""
-        if not ThreadAccess.thread_in_token_scope(thread, user):
-            raise HTTPException(status_code=403, detail=ThreadAccess.OUTSIDE_TOKEN_SCOPE_DETAIL)
+        if not await ThreadAccess.thread_in_token_scope(thread, user):
+            raise HTTPException(status_code=403, detail=ChatService.OUTSIDE_TOKEN_SCOPE_DETAIL)
 
     @staticmethod
     def ensure_agents_in_token_scope(agents: list[tuple[str, str]], user: UserIdentity) -> None:
         """Refuses a scoped token to bring an agent outside its scope into a thread."""
         if not AccessChecker.scope_permits_agents(user.token_scope, agents):
-            raise HTTPException(status_code=403, detail=ThreadAccess.OUTSIDE_TOKEN_SCOPE_DETAIL)
+            raise HTTPException(status_code=403, detail=ChatService.OUTSIDE_TOKEN_SCOPE_DETAIL)

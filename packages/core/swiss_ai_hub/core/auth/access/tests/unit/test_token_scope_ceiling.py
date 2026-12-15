@@ -124,6 +124,28 @@ class TestScopePermits:
         assert not AccessChecker.scope_permits_agents(HR_BOT_SCOPE, [("RAGAgent", "hr-bot"), ("RAGAgent", "finance")])
         assert AccessChecker.scope_permits_agents(HR_BOT_SCOPE, [])
 
+    def test_the_permitted_agents_are_the_distinct_ones_the_scope_reaches(self) -> None:
+        agents = [("RAGAgent", "hr-bot"), ("RAGAgent", "finance"), ("RAGAgent", "hr-bot"), ("RAGAgent", "hr.bot")]
+
+        assert AccessChecker.scope_permitted_agents(HR_BOT_SCOPE, agents) == {("RAGAgent", "hr-bot")}
+        assert AccessChecker.scope_permitted_agents(None, agents) == set(agents)
+        assert AccessChecker.scope_permitted_agents([], agents) == set()
+
+    def test_the_permitted_agents_are_checked_by_one_checker(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A listing meets the same few agents across all of an owner's threads; the scope is validated once."""
+        built = []
+        original_init = AccessChecker.__init__
+
+        def counting_init(checker: AccessChecker, *args: object, **kwargs: object) -> None:
+            built.append(checker)
+            original_init(checker, *args, **kwargs)
+
+        monkeypatch.setattr(AccessChecker, "__init__", counting_init)
+
+        AccessChecker.scope_permitted_agents(HR_BOT_SCOPE, [("RAGAgent", f"bot-{i % 3}") for i in range(30)])
+
+        assert len(built) == 1
+
     @pytest.mark.parametrize(
         ("scope", "expected"),
         [

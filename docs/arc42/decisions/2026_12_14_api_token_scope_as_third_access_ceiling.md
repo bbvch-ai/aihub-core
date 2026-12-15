@@ -18,6 +18,8 @@ other ways:
 - Threads are read and written by membership (`ThreadAccess`, `ChatService.existing_thread_of`), and the thread routes
   only ask for the broad `aihub.user.?>`.
 - The `/events/ws` WebSocket streams every display event of the user's threads.
+- A post on the agent routes or the OpenAI-compatible route answers with every event of the run's display. A sub-agent
+  the run delegates to shares that display by default.
 
 ## Decision Drivers
 
@@ -57,6 +59,9 @@ not limited, which is the case for logins, OpenWebUI's signed headers and the st
   the thread has a connection whose scope leaves out some agent, caches them per thread for 60 seconds, and adds each
   event's own agent to them, also while no such connection is open, so an agent that starts speaking holds back the
   thread's later events as well as its own.
+- **A run's response checks each event too.** The agent routes' stream and JSON answers and the chat completions drop an
+  event whose agent lies outside the scope, as the WebSocket does; the members' own messages pass. The run itself goes
+  on: keeping an agent outside the scope from running at all is for #2653.
 - **A scoped token cannot bring an agent outside its scope into a thread**, neither by creating the thread nor by adding
   the agent.
 - **The scope stays in the API.** `token_scope` is excluded from serialization, so the identity that rides into a run's
@@ -96,11 +101,20 @@ for the first.
   as a whole once their service rule is in the scope.
 - A narrow scope costs an aggregation over a thread's events on every thread read, over the events of all the owner's
   threads on every listing, and, while a narrowly scoped WebSocket is open, over each active thread's events once a
-  minute. A scope that reaches every agent, such as full access, skips all three.
+  minute. A scope that reaches every agent, such as full access, skips all three. The lookups run in a worker thread, as
+  every MongoEngine read in the API must, and a listing checks each distinct agent once. Should listings grow slow for
+  heavy users, the thread document could keep its speakers as events are persisted, turning the aggregation into a
+  projection.
 - A token scoped to an agent that delegates to sub-agents needs the sub-agents in its scope to read that agent's
   threads.
 - The WebSocket sender caches a thread's stored agents with its users for 60 seconds. An agent added to the thread in
   that minute, which has not spoken yet, does not hold back the thread's events until the cache expires.
+- The sender's caches hold 128 threads. Beyond that, an evicted thread's speakers are looked up again from the stored
+  events, which may not hold an agent that has just spoken yet. Until that agent speaks again or the thread is looked up
+  afresh, the thread's other events reach a scoped connection; its own events never do, since each event's own agent is
+  checked every time.
+- A sub-agent outside the scope that asks the user a question is dropped from the response like its other events, so the
+  response waits until the delegating run gives up on it.
 
 ### Related Decisions
 

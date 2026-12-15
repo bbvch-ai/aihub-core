@@ -142,19 +142,32 @@ class AccessChecker:
     def scope_permits_agent(cls, scope_access_rules: list[str] | None, agent_class: str, agent_id: str) -> bool:
         """``scope_permits`` for one agent instance. An id that forms no rule is refused under a scope rather than
         raising, because callers check agents named by stored threads and NATS subjects, not by the route."""
-        if scope_access_rules is None:
-            return True
-        if not (cls.is_concrete_identifier(agent_class) and cls.is_concrete_identifier(agent_id)):
-            return False
-        return cls.scope_permits(scope_access_rules, cls.agent_instance_user_rule(agent_class, agent_id))
+        return (agent_class, agent_id) in cls.scope_permitted_agents(scope_access_rules, [(agent_class, agent_id)])
 
     @classmethod
     def scope_permits_agents(cls, scope_access_rules: list[str] | None, agents: Iterable[tuple[str, str]]) -> bool:
         """Whether a scope reaches every given ``(agent_class, agent_id)``. A thread lies within a token's scope only
         when all its agents do, since reading it shows what each of them said."""
-        return all(
-            cls.scope_permits_agent(scope_access_rules, agent_class, agent_id) for agent_class, agent_id in agents
-        )
+        distinct = set(agents)
+        return cls.scope_permitted_agents(scope_access_rules, distinct) == distinct
+
+    @classmethod
+    def scope_permitted_agents(
+        cls, scope_access_rules: list[str] | None, agents: Iterable[tuple[str, str]]
+    ) -> set[tuple[str, str]]:
+        """The distinct ``(agent_class, agent_id)`` a scope reaches, each checked once by a single checker: a thread
+        listing meets the same few agents across all of an owner's threads."""
+        distinct = set(agents)
+        if scope_access_rules is None:
+            return distinct
+        checker = cls(user_access_rules=scope_access_rules, tenant_access_rules=scope_access_rules)
+        return {
+            (agent_class, agent_id)
+            for agent_class, agent_id in distinct
+            if cls.is_concrete_identifier(agent_class)
+            and cls.is_concrete_identifier(agent_id)
+            and checker.has_access(cls.agent_instance_user_rule(agent_class, agent_id))
+        }
 
     @classmethod
     def scope_permits_every_agent(cls, scope_access_rules: list[str] | None) -> bool:

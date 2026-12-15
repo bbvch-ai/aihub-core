@@ -320,3 +320,19 @@ async def test_the_listing_count_matches_what_a_scoped_token_sees(api_client, ag
     body = response.json()
     assert body["total"] == len(body["threads"])
     assert str(shared_thread.id) not in {thread["id"] for thread in body["threads"]}
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_a_status_filter_narrows_a_scoped_listing_and_its_count_alike(
+    api_client, chatted_thread, switched_thread
+):
+    """Both threads ran to completion; only the one whose speakers all lie within the scope is listed and counted."""
+    response = await api_client.get(
+        "/threads/", headers={CALLER_HEADER: IN_SCOPE}, params={"page_size": 100, "status": "completed"}
+    )
+
+    body = response.json()
+    listed = {thread["id"] for thread in body["threads"]}
+    assert body["total"] == len(body["threads"])
+    assert str(chatted_thread.id) in listed
+    assert str(switched_thread.id) not in listed

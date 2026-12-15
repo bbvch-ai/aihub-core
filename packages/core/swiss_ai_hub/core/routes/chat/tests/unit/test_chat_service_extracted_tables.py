@@ -198,7 +198,7 @@ async def test_an_agents_preview_streamed_after_the_event_still_comes_before_the
         start = MagicMock()
         start.event.is_hitl_response_event = False
         resources = await ChatService.start_json_event_interaction(
-            MagicMock(), "UniversalAgent", "assistant", start, MagicMock(), MagicMock(), AsyncMock()
+            MagicMock(token_scope=None), "UniversalAgent", "assistant", start, MagicMock(), MagicMock(), AsyncMock()
         )
         handler = for_thread.call_args.kwargs["handler"]
         await handler(_stored(), TOPIC)

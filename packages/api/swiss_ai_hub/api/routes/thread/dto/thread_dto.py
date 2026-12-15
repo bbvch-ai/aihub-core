@@ -71,7 +71,8 @@ class ThreadDTO(BaseModel):
     @property
     def stored_agents(self) -> list[tuple[str, str]]:
         """Every agent of the stored thread. ``agents`` leaves out those whose configuration could not be loaded,
-        such as a deleted agent, yet an API token's scope must still cover them to reach the thread."""
+        such as a deleted agent, yet an API token's scope must still cover them to reach the thread. A DTO built
+        without them raises rather than fall back to ``agents``, which would let such a thread past a scope."""
         if self._stored_agents is None:
-            return [(agent.agent_class, agent.agent_id) for agent in self.agents]
+            raise ValueError("ThreadDTO was built without its stored agents; call with_stored_agents")
         return self._stored_agents
