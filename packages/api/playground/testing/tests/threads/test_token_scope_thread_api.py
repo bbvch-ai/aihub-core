@@ -151,25 +151,43 @@ async def shared_thread(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Threa
     await thread.delete()
 
 
+def _persist_display_event(thread: ThreadEntity, agent_class: str, agent_id: str) -> PersistedAgentEventEntity:
+    display_event = ChunkEvent(content=f"from {agent_class}/{agent_id}", model_name="m")
+    return PersistedAgentEventEntity(
+        agent_class=agent_class,
+        agent_id=agent_id,
+        thread_id=str(thread.id),
+        display_id=DISPLAY_ID,
+        run_id=str(ObjectId()),
+        event_id=display_event.event_id,
+        event_type=AgentTopicManager.DISPLAY_EVENT,
+        event_name=display_event.event_name,
+        event_data=display_event.model_dump(mode="json"),
+        event_parents=[display_event.event_name],
+    ).save()
+
+
 @pytest_asyncio.fixture(loop_scope="module")
 async def switched_thread(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[ThreadEntity]:
     """Stores only its first agent, as a chat that switched agents does; the second agent's reply is an event."""
     thread = await _member_thread(monkeypatch, AGENT)
-    reply = ChunkEvent(content="from the other agent", model_name="m")
-    event = PersistedAgentEventEntity(
-        agent_class=AGENT_CLASS,
-        agent_id=OTHER_AGENT_ID,
-        thread_id=str(thread.id),
-        display_id=DISPLAY_ID,
-        run_id=str(ObjectId()),
-        event_id=reply.event_id,
-        event_type=AgentTopicManager.DISPLAY_EVENT,
-        event_name=reply.event_name,
-        event_data=reply.model_dump(mode="json"),
-        event_parents=[reply.event_name],
-    ).save()
+    event = _persist_display_event(thread, AGENT_CLASS, OTHER_AGENT_ID)
     yield thread
     event.delete()
+    await thread.delete()
+
+
+@pytest_asyncio.fixture(loop_scope="module")
+async def chatted_thread(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[ThreadEntity]:
+    """The member wrote in it: their messages are events of the UserAgent, under the member's own id."""
+    thread = await _member_thread(monkeypatch, AGENT)
+    events = [
+        _persist_display_event(thread, PersistedAgentEventEntity.USER_AGENT_CLASS, MEMBER),
+        _persist_display_event(thread, AGENT_CLASS, AGENT_ID),
+    ]
+    yield thread
+    for event in events:
+        event.delete()
     await thread.delete()
 
 
@@ -231,6 +249,19 @@ async def test_a_token_is_refused_a_thread_where_an_agent_outside_its_scope_spok
 
     assert response.status_code == 403, response.text
     assert await _members_and_agents(switched_thread) == before
+
+
+@pytest.mark.asyncio(loop_scope="module")
+@pytest.mark.parametrize("endpoint", READS)
+async def test_the_members_own_messages_do_not_put_a_thread_outside_the_scope(api_client, chatted_thread, endpoint):
+    response = await _call(api_client, IN_SCOPE, endpoint, chatted_thread)
+
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_the_listing_shows_a_thread_the_member_wrote_in(api_client, chatted_thread):
+    assert str(chatted_thread.id) in await _listed_ids(api_client, IN_SCOPE, "/threads/")
 
 
 @pytest.mark.asyncio(loop_scope="module")

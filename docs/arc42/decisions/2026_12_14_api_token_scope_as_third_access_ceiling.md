@@ -44,10 +44,11 @@ not limited, which is the case for logins, OpenWebUI's signed headers and the st
 - **A thread lies within a scope only when all its agents do.** Reading a thread shows what each of its agents said, so
   a member's scoped token may read, post into and change a thread only if the scope covers every agent of it: those
   stored on the thread and every agent with an event in it. The stored list alone is not enough, because a chat that
-  switches agents keeps only its first one there and sub-agents never appear in it. It also reads the stored thread,
-  not the thread DTO, which leaves out agents whose configuration cannot be loaded. A thread a process generated is
-  still reached through the process rule. A scope that reaches every agent, as full access does, skips the event
-  lookup.
+  switches agents keeps only its first one there and sub-agents never appear in it. It also reads the stored thread, not
+  the thread DTO, which leaves out agents whose configuration cannot be loaded. A thread a process generated is still
+  reached through the process rule. A scope that reaches every agent, as full access does, skips the event lookup. The
+  members' own messages are events of the `UserAgent`, under the member's id; it names a person, not an agent, so it is
+  left out.
 - **The same rule decides what a scoped token lists.** Thread listings, including an agent's threads, drop the threads
   outside the scope.
 - **The WebSocket checks each event.** It refuses a scoped token without `aihub.user.service.event` (close code `4003`)

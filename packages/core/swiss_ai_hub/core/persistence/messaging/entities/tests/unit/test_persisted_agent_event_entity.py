@@ -77,6 +77,14 @@ class TestAgentsByThread:
         assert agents_by_thread["t2"] == [("RAGAgent", "finance")]
         assert set(agents_by_thread) == {"t1", "t2"}
 
+    def test_leaves_out_the_members_own_messages(self):
+        """A member's message is published as the UserAgent, which no token scope could name."""
+        _persist_event("t1", ["UserMessageEvent"], "e1", agent_class="UserAgent", agent_id="member-1")
+        _persist_event("t1", ["StartEvent"], "e2", agent_class="RAGAgent", agent_id="hr-bot")
+        _persist_event("t2", ["UserMessageEvent"], "e3", agent_class="UserAgent", agent_id="member-1")
+
+        assert PersistedAgentEventEntity.agents_by_thread(["t1", "t2"]) == {"t1": [("RAGAgent", "hr-bot")]}
+
 
 class TestThreadIdsByStatus:
     def test_exception_event_makes_thread_failed(self):

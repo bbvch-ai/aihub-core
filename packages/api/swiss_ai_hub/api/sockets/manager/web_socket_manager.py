@@ -4,6 +4,7 @@ from fastapi import WebSocket
 from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events.agent import DisplayEvent
 from swiss_ai_hub.core.i18n import LocaleHandler
+from swiss_ai_hub.core.persistence import PersistedAgentEventEntity
 from swiss_ai_hub.core.topics.agents import AgentInstanceTopic
 
 from swiss_ai_hub.api.sockets.events.server_to_user.contextualized_agent_event import ContextualizedAgentEvent
@@ -155,4 +156,12 @@ class WebSocketManager:
             return True
         if thread_agents is None:
             return False
-        return AccessChecker.scope_permits_agents(token_scope, [(topic.agent_class, topic.agent_id), *thread_agents])
+        return AccessChecker.scope_permits_agents(token_scope, [*self.agents_of_event(topic), *thread_agents])
+
+    @staticmethod
+    def agents_of_event(topic: AgentInstanceTopic) -> list[tuple[str, str]]:
+        """The agent an event comes from, none for a member's own message: it is published as the UserAgent, which
+        names the user and no agent a scope could cover."""
+        if topic.agent_class == PersistedAgentEventEntity.USER_AGENT_CLASS:
+            return []
+        return [(topic.agent_class, topic.agent_id)]

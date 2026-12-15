@@ -182,7 +182,7 @@ class EventController(TenantScopedController):
             """
             Establishes a WebSocket connection. The first message must contain a token for authentication.
             If the token is valid, the user can receive live event streams. A scoped API token needs the
-            event service in its scope and only receives events of the agent instances its scope names.
+            event service in its scope and only receives the events of threads it could read.
             Note that this websocket connection does NOT accept events from the user due to security
             reasons. Please use the dedicated agent or process endpoints to publish events.
             """

@@ -87,6 +87,9 @@ TIME_RANGE_CONFIG: dict[TimeRange, TimeRangeDetailConfig] = {
 
 
 class PersistedAgentEventEntity(Document):
+    # The class a member's own messages and answers are published under: the user, not an agent instance.
+    USER_AGENT_CLASS = "UserAgent"
+
     meta = {
         "collection": "agent_events",
         "strict": False,
@@ -200,7 +203,7 @@ class PersistedAgentEventEntity(Document):
             cls.objects(
                 thread_id=thread_id,
                 event_type=AgentTopicManager.DISPLAY_EVENT,
-                agent_class="UserAgent",
+                agent_class=cls.USER_AGENT_CLASS,
             )
             .filter(_VISIBLE_DISPLAY_MARKER)
             .distinct("display_id")
@@ -338,9 +341,9 @@ class PersistedAgentEventEntity(Document):
     @trace_fn
     def agents_by_thread(cls, thread_ids: list[str]) -> dict[str, list[tuple[str, str]]]:
         """The ``(agent_class, agent_id)`` of every agent with an event in each thread. Includes agents a chat switched
-        to and sub-agents, which the thread's own agent list does not name."""
+        to and sub-agents, which the thread's own agent list does not name, but not the members' own messages."""
         pipeline = [
-            {"$match": {"thread_id": {"$in": thread_ids}}},
+            {"$match": {"thread_id": {"$in": thread_ids}, "agent_class": {"$ne": cls.USER_AGENT_CLASS}}},
             {"$group": {"_id": {"thread_id": "$thread_id", "agent_class": "$agent_class", "agent_id": "$agent_id"}}},
         ]
         agents_by_thread: dict[str, list[tuple[str, str]]] = {}
@@ -570,7 +573,7 @@ class PersistedAgentEventEntity(Document):
                             "agent_id": "$agent_id",
                             "event_time": "$event_time",
                             "is_start": {"$in": ["StartEvent", "$event_parents"]},
-                            "is_not_user": {"$ne": ["$agent_class", "UserAgent"]},
+                            "is_not_user": {"$ne": ["$agent_class", cls.USER_AGENT_CLASS]},
                             "is_control": {"$eq": ["$event_type", AgentTopicManager.CONTROL_EVENT]},
                         }
                     },

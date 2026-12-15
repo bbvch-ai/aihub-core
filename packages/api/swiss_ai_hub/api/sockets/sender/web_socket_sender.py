@@ -49,8 +49,9 @@ class WebSocketSender:
         read must. The event's own agent joins the cached speakers, so an agent that starts speaking after the lookup
         holds back the thread's later events too, not only its own."""
         speakers = await WebSocketSender._shared_lookup(_SPEAKER_CACHE, topic.thread_id, WebSocketSender._speakers_of)
-        if (topic.agent_class, topic.agent_id) not in speakers:
-            speakers.append((topic.agent_class, topic.agent_id))
+        for agent in WebSocketManager.agents_of_event(topic):
+            if agent not in speakers:
+                speakers.append(agent)
         return [(agent.agent_class, agent.agent_id) for agent in thread.agents] + speakers
 
     @staticmethod
@@ -60,11 +61,11 @@ class WebSocketSender:
         lookup = _SPEAKER_CACHE.get(topic.thread_id)
         if lookup is None:
             return
-        agent = (topic.agent_class, topic.agent_id)
-        if lookup.done():
-            WebSocketSender._add_speaker(lookup, agent)
-        else:
-            lookup.add_done_callback(lambda done: WebSocketSender._add_speaker(done, agent))
+        for agent in WebSocketManager.agents_of_event(topic):
+            if lookup.done():
+                WebSocketSender._add_speaker(lookup, agent)
+            else:
+                lookup.add_done_callback(lambda done, agent=agent: WebSocketSender._add_speaker(done, agent))
 
     @staticmethod
     def _add_speaker(lookup: asyncio.Task[list[tuple[str, str]]], agent: tuple[str, str]) -> None:

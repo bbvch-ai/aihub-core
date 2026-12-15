@@ -30,6 +30,7 @@ FINANCE_BOT = ("RAGAgent", "finance-bot")
 HR_BOT_SCOPE = ["aihub.user.service.event", "aihub.user.agent.RAGAgent.hr-bot"]
 FULL_ACCESS_SCOPE = ["aihub.admin.>"]
 USER_ID = "user-1"
+MEMBER_MESSAGE = (PersistedAgentEventEntity.USER_AGENT_CLASS, USER_ID)
 THREAD_ID = str(ObjectId())
 
 
@@ -91,6 +92,18 @@ class TestScopedConnections:
         await manager.send_agent_event(ChunkEvent(content="hi", model_name="m"), _topic(FINANCE_BOT), USER_ID, [HR_BOT])
 
         assert (len(scoped.sent), len(unscoped.sent)) == (0, 1)
+
+    @pytest.mark.asyncio
+    async def test_a_members_own_message_reaches_the_scoped_connection_of_a_thread_in_scope(self) -> None:
+        """It is published as the UserAgent, which names the member and no agent a scope could cover."""
+        manager = WebSocketManager()
+        scoped = await _connected(manager, HR_BOT_SCOPE)
+
+        await manager.send_agent_event(
+            ChunkEvent(content="hi", model_name="m"), _topic(MEMBER_MESSAGE), USER_ID, [HR_BOT]
+        )
+
+        assert len(scoped.sent) == 1
 
     @pytest.mark.asyncio
     async def test_a_scoped_connection_refuses_an_event_whose_thread_agents_were_not_looked_up(self) -> None:
@@ -209,6 +222,22 @@ class TestSenderLooksUpSpeakers:
         await self._send(sender)
 
         assert (speakers, len(scoped.sent)) == ([HR_BOT, FINANCE_BOT], 0)
+
+    @pytest.mark.asyncio
+    async def test_a_members_message_does_not_hold_back_the_thread(self) -> None:
+        manager = WebSocketManager()
+        sender = WebSocketSender(manager)
+        scoped = await _connected(manager, HR_BOT_SCOPE)
+
+        with self._speakers(HR_BOT):
+            await self._send(sender, MEMBER_MESSAGE)
+            await self._send(sender)
+            await manager.disconnect(scoped, USER_ID)
+            await self._send(sender, MEMBER_MESSAGE)
+            later = await _connected(manager, HR_BOT_SCOPE)
+            await self._send(sender)
+
+        assert (len(scoped.sent), len(later.sent)) == (2, 1)
 
     @pytest.mark.asyncio
     async def test_no_scoped_connection_looks_up_no_events(self) -> None:
