@@ -871,7 +871,7 @@ structured_extraction:
     <rules>
     1. Create one field for each piece of information the request asks for, and no others. Keep the order of the request.
     2. name: a short snake_case English identifier, e.g. invoice_number.
-    3. type: one of string, number, integer, boolean. Use string for dates, currencies, codes and identifiers.
+    3. type: one of string, number, integer, boolean. Use number for money amounts such as prices, totals, taxes and discounts; their description says the amount is written without currency symbol or thousands separator, and a field that holds only a discount or deduction is its positive amount, while line amounts, subtotals and totals keep the sign the document prints. Use string for dates, currency codes, codes and identifiers.
     4. description: one sentence saying what the field holds and in which format, e.g. "Invoice date as YYYY-MM-DD".
     5. Create at most {{ max_fields }} fields.
     6. Do not create fields for conditions that only decide which records to keep, such as "only hardware"; they are applied when extracting, not stored.

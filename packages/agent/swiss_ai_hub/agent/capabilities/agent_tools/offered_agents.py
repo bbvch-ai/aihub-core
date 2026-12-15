@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import re
 from typing import Annotated
@@ -15,6 +16,7 @@ from swiss_ai_hub.agent.context.run.run_context import RunContext
 logger = logging.getLogger(__name__)
 
 TOOL_NAME_LIMIT = 64
+TARGET_HASH_LENGTH = 8
 MAX_OFFERED_TOOLS = 40
 
 
@@ -27,6 +29,9 @@ class OfferedAgents:
     A conversational agent is one tool taking a message; every other start event an agent accepts is a tool of its
     own taking that event's inputs. At most `MAX_OFFERED_TOOLS` are offered, the profile's listed agents first: every
     tool's schema is part of each prompt, and providers refuse more than 128 tools in one request.
+
+    A tool's name always means the same target (`_tool_name`): approvals, declines and approval rules are kept under
+    the name, so a name that passed to another agent would carry them over to it.
     """
 
     _KEY = "agent_tools:offered"
@@ -40,7 +45,6 @@ class OfferedAgents:
         family: Annotated[str, "The tool family's name, the prefix of every tool"],
     ) -> list[AgentToolOffer]:
         chosen: list[AgentToolOffer] = []
-        taken: set[str] = set()
         listed_first = sorted(
             online,
             key=lambda candidate: (
@@ -51,7 +55,7 @@ class OfferedAgents:
         )
         for agent in listed_first:
             if OfferedAgents._may_offer(agent, config, access, caller):
-                chosen.extend(OfferedAgents._offers_of(agent, config, family, taken))
+                chosen.extend(OfferedAgents._offers_of(agent, config, family))
         if len(chosen) > MAX_OFFERED_TOOLS:
             logger.warning(
                 "[agent-tools] %s agent tools available, offering the first %s; list the agents on the profile to "
@@ -59,12 +63,12 @@ class OfferedAgents:
                 len(chosen),
                 MAX_OFFERED_TOOLS,
             )
-        return chosen[:MAX_OFFERED_TOOLS]
+        offered = chosen[:MAX_OFFERED_TOOLS]
+        OfferedAgents._check_distinct(offered)
+        return offered
 
     @staticmethod
-    def _offers_of(
-        agent: CallableAgent, config: AgentToolsConfig, family: str, taken: set[str]
-    ) -> list[AgentToolOffer]:
+    def _offers_of(agent: CallableAgent, config: AgentToolsConfig, family: str) -> list[AgentToolOffer]:
         """
         A conversational agent's message tool, then one tool per start event a model can fill in. A typed start event
         of an agent the profile does not list asks the user on every call: such events tend to act on things (move
@@ -81,12 +85,11 @@ class OfferedAgents:
             "approval": approval,
         }
         if agent.is_conversational:
-            offered = OfferedAgent(tool_name=OfferedAgents._tool_name(f"{family}__{agent.agent_id}", taken), **common)
+            offered = OfferedAgent(tool_name=OfferedAgents._tool_name(family, agent), **common)
             offers.append(AgentToolOffer(offered=offered, description=agent.description, purpose=None))
         for spec in OfferedAgents.typed_start_events(agent):
-            stem = f"{family}__{agent.agent_id}__{OfferedAgents._slug(spec.event_name)}"
             offered = OfferedAgent(
-                tool_name=OfferedAgents._tool_name(stem, taken),
+                tool_name=OfferedAgents._tool_name(family, agent, spec.event_name),
                 event_name=spec.event_name,
                 event_parents=spec.event_parents,
                 input_schema=spec.input_schema,
@@ -120,15 +123,32 @@ class OfferedAgents:
         return access.has_access_to_agent(agent.agent_class, agent.agent_id)
 
     @staticmethod
-    def _tool_name(stem: str, taken: set[str]) -> str:
-        """The stem within the 64 characters a tool name may have; a suffix tells clashing names apart."""
-        stem = re.sub(r"[^a-zA-Z0-9_-]", "_", stem)[:TOOL_NAME_LIMIT]
-        name, counter = stem, 2
-        while name in taken:
-            suffix = f"_{counter}"
-            name, counter = stem[: TOOL_NAME_LIMIT - len(suffix)] + suffix, counter + 1
-        taken.add(name)
-        return name
+    def _tool_name(family: str, agent: CallableAgent, event_name: str | None = None) -> str:
+        """
+        The same name for the same target in every run, whatever else is offered: a readable part cut to leave room
+        within the 64 characters a tool name may have, and a hash of the target that tells apart agents sharing an id.
+        """
+        readable = f"{family}__{agent.agent_id}" + (f"__{OfferedAgents._slug(event_name)}" if event_name else "")
+        readable = re.sub(r"[^a-zA-Z0-9_-]", "_", readable)[: TOOL_NAME_LIMIT - TARGET_HASH_LENGTH - 1]
+        target = "\0".join((agent.agent_class, agent.agent_id, event_name or ""))
+        return f"{readable}_{OfferedAgents._hash(target)}"
+
+    @staticmethod
+    def _hash(target: str) -> str:
+        return hashlib.sha256(target.encode()).hexdigest()[:TARGET_HASH_LENGTH]
+
+    @staticmethod
+    def _check_distinct(offers: list[AgentToolOffer]) -> None:
+        """Two targets under one name would share each other's approvals, so a hash collision stops the run."""
+        by_name: dict[str, OfferedAgent] = {}
+        for offer in offers:
+            other = by_name.setdefault(offer.offered.tool_name, offer.offered)
+            if other is not offer.offered:
+                raise ValueError(
+                    f"Agent tools {other.agent_class}/{other.agent_id} {other.event_name or ''} and "
+                    f"{offer.offered.agent_class}/{offer.offered.agent_id} {offer.offered.event_name or ''} share the "
+                    f"tool name {offer.offered.tool_name}"
+                )
 
     @staticmethod
     def _slug(event_name: str) -> str:

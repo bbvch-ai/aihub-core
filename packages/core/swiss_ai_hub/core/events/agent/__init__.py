@@ -131,6 +131,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.imap.mail_moved_event import MailMovedEvent
     from swiss_ai_hub.core.events.agent.imap.unread_mail_listed_event import UnreadMailListedEvent
     from swiss_ai_hub.core.events.agent.imap.unread_mail_summary import UnreadMailSummary
+    from swiss_ai_hub.core.events.agent.knowledge.knowledge_document_read_event import KnowledgeDocumentReadEvent
     from swiss_ai_hub.core.events.agent.knowledge.knowledge_searched_event import KnowledgeSearchedEvent
     from swiss_ai_hub.core.events.agent.knowledge.search_knowledge_event import SearchKnowledgeEvent
     from swiss_ai_hub.core.events.agent.memory.history.add_memory_to_chat_history_event import (
@@ -355,6 +356,7 @@ __all__ = [
     "ResponseSchema",
     "ResponseSchemaValidator",
     "ResponseSchemaViolation",
+    "KnowledgeDocumentReadEvent",
     "KnowledgeSearchedEvent",
     "SearchKnowledgeEvent",
     "FetchWebPagesEvent",
@@ -516,6 +518,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "ResponseSchema": "swiss_ai_hub.core.events.agent.user.response_schema",
     "ResponseSchemaValidator": "swiss_ai_hub.core.events.agent.user.response_schema_validator",
     "ResponseSchemaViolation": "swiss_ai_hub.core.events.agent.user.response_schema_violation",
+    "KnowledgeDocumentReadEvent": "swiss_ai_hub.core.events.agent.knowledge.knowledge_document_read_event",
     "KnowledgeSearchedEvent": "swiss_ai_hub.core.events.agent.knowledge.knowledge_searched_event",
     "SearchKnowledgeEvent": "swiss_ai_hub.core.events.agent.knowledge.search_knowledge_event",
     "FetchWebPagesEvent": "swiss_ai_hub.core.events.agent.web_fetch.fetch_web_pages_event",

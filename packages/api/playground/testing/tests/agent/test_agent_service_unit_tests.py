@@ -22,6 +22,7 @@ from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import Threa
 from swiss_ai_hub.core.subscribers import AgentNCSubscriber
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
+import swiss_ai_hub.api.routes.agent.agent_service as agent_service_module
 from swiss_ai_hub.api.routes.agent.agent_service import AgentService
 from swiss_ai_hub.api.routes.agent.dto.agent_config_dto import AgentConfigDTO
 from swiss_ai_hub.api.routes.agent.dto.create_agent_instance_request import CreateAgentInstanceRequest
@@ -509,6 +510,7 @@ class TestCreateAgentInstanceGrantWiring:
     @staticmethod
     def _mock_create_dependencies(stack: ExitStack):
         class_entity = Mock()
+        class_entity.agent_class = "TestAgent"
         class_entity.is_online_since.return_value = True
         class_entity.agent_config_specs.to_specs.return_value = ConfigSpecs(config_class="TestAgent")
         class_entity.form_elements = []
@@ -668,6 +670,7 @@ class TestAgentSaveRejectsEmptyNamespaceScope:
     @staticmethod
     def _mock_save_dependencies(stack: ExitStack) -> tuple[Mock, AsyncMock]:
         class_entity = Mock()
+        class_entity.agent_class = "RAGAgent"
         class_entity.is_online_since.return_value = True
         class_entity.agent_config_specs.to_specs.return_value = ConfigSpecs(config_class="RAGAgent")
         class_entity.form_elements = [
@@ -763,3 +766,65 @@ async def test_a_streamed_answer_from_a_member_who_did_not_start_the_run_is_a_40
     assert refused.value.status_code == 403
     for_thread.assert_not_called()
     distributor.distribute_event.assert_not_called()
+
+
+class TestInsertInstance:
+    """The storing half of create, shared with the default assistant of a new tenant."""
+
+    @staticmethod
+    def _class_entity() -> Mock:
+        class_entity = Mock()
+        class_entity.agent_class = "UniversalAgent"
+        class_entity.icon = "mdi:robot"
+        class_entity.form_elements = []
+        return class_entity
+
+    @staticmethod
+    def _config_instance() -> AgentConfig:
+        return AgentConfig(
+            agent_id="general-assistant-0123456789ab",
+            name=LocaleString(en="General Assistant"),
+            description=LocaleString(en="Everyday assistant"),
+            icon="mdi:assistant",
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_default_assistant_is_stored_with_its_tenant(self):
+        with patch(f"{_MODULE}.AgentConfigEntityDocument") as config_doc:
+            config_doc.return_value.insert = AsyncMock()
+            stored = await AgentService.insert_instance(
+                self._class_entity(),
+                "general-assistant-0123456789ab",
+                {"agent_id": "general-assistant-0123456789ab"},
+                self._config_instance(),
+                default_for_tenant_id="acme",
+            )
+
+        stored.insert.assert_awaited_once()
+        stored_fields = config_doc.call_args.kwargs
+        assert stored_fields["default_for_tenant_id"] == "acme"
+        assert stored_fields["agent_class"] == "UniversalAgent"
+        assert stored_fields["agent_id"] == "general-assistant-0123456789ab"
+        assert stored_fields["config_data"]["agent_class"] == "UniversalAgent"
+        assert stored_fields["config_data"]["agent_id"] == "general-assistant-0123456789ab"
+
+    @pytest.mark.asyncio
+    async def test_a_profile_an_admin_creates_carries_no_tenant(self):
+        with patch(f"{_MODULE}.AgentConfigEntityDocument") as config_doc:
+            config_doc.return_value.insert = AsyncMock()
+            await AgentService.insert_instance(self._class_entity(), "hr", {"agent_id": "hr"}, self._config_instance())
+
+        assert config_doc.call_args.kwargs["default_for_tenant_id"] is None
+
+    @pytest.mark.asyncio
+    async def test_create_stores_no_default_marker(self):
+        request = CreateAgentInstanceRequest(agent_id="demo", configuration={})
+        user = Mock()
+        user.acting_within_tenant = None
+
+        with ExitStack() as stack:
+            TestCreateAgentInstanceGrantWiring._mock_create_dependencies(stack)
+            await AgentService.create_agent_instance("TestAgent", request, Mock(spec=LocaleHandler), user=user)
+            stored_fields = agent_service_module.AgentConfigEntityDocument.call_args.kwargs
+
+        assert stored_fields["default_for_tenant_id"] is None

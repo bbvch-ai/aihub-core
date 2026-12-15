@@ -164,12 +164,12 @@ administrator.
 
 The switch acts in the API, not only on the page. `GET /api/v1/auth-providers/` then returns `welcome_page: true` and no
 federated provider, and does not query Keycloak at all. Per-tenant login links keep working. If
-`KEYCLOAK_SHOW_KEYCLOAK_LOGIN` is also `true`, the welcome page shows a small "Administrator login" link to Keycloak's
-own login page for username/password accounts.
+`KEYCLOAK_SHOW_KEYCLOAK_LOGIN` is also `true`, the welcome page shows a small "Login" link to Keycloak's own login page
+for username/password accounts, administrators and users alike.
 
 Two things the switch does not cover:
 
-- **Keycloak's login page** lists every identity provider that is not hidden on it. The administrator link, the
+- **Keycloak's login page** lists every identity provider that is not hidden on it. The welcome page's login link, the
   OpenWebUI sign-in and any hand-built authorization URL all lead there. On a shared instance, enable **Hide on login
   page** for every tenant's identity provider in the Keycloak admin console. Per-tenant links are unaffected.
 - **Tenants without a link** have no way in. Hand every tenant its link, or list it in `KEYCLOAK_TENANT_IDP_ALIASES` so

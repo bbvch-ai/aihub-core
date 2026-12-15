@@ -3304,6 +3304,87 @@ export const BotInTheLoopTimeoutEventSchema = {
     "Nobody answered the question a `BotInTheLoopRequestEvent` posted to Slack or Teams in time.",
 } as const;
 
+export const BrandingDTOSchema = {
+  properties: {
+    app_title: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "App Title",
+      description: "Browser tab title and the logo's alternative text",
+    },
+    primary_color: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Primary Color",
+      description: "Hex colour (#rrggbb) of buttons and links",
+    },
+    accent_color: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Accent Color",
+      description: "Hex colour (#rrggbb) of selected list and menu items",
+    },
+    font_family: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Font Family",
+      description: "Font tried before the platform fonts",
+    },
+    logo_image_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Logo Image Id",
+      description: "Logo, served at /branding/images/{image_id}",
+    },
+    favicon_image_id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Favicon Image Id",
+      description: "Favicon, served at /branding/images/{image_id}",
+    },
+  },
+  type: "object",
+  title: "BrandingDTO",
+  description:
+    "A tenant's branding. A null field means the platform default, which the UI supplies itself.",
+} as const;
+
 export const BucketMetadataFiltersSchema = {
   properties: {
     bucket_name: {
@@ -16522,6 +16603,8 @@ export const JSONSchemaSchema = {
     "Structured Outputs configuration options, including a JSON Schema.",
 } as const;
 
+export const JsonValueSchema = {} as const;
+
 export const KnobSchema = {
   properties: {
     is_formkit_element: {
@@ -23156,6 +23239,121 @@ export const OpenChatHitlResponseSchema = {
     "Response indicating whether there's an open chat HITL request for a thread.",
 } as const;
 
+export const OpenWebuiModActivationSchema = {
+  properties: {
+    mod_id: {
+      type: "string",
+      maxLength: 64,
+      pattern: "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      title: "Mod Id",
+    },
+    enabled: {
+      type: "boolean",
+      title: "Enabled",
+      default: true,
+    },
+    settings: {
+      additionalProperties: {
+        $ref: "#/components/schemas/JsonValue",
+      },
+      type: "object",
+      title: "Settings",
+    },
+    publication: {
+      type: "string",
+      pattern: "^[a-f0-9]{64}$",
+      title: "Publication",
+    },
+    has_backend: {
+      type: "boolean",
+      title: "Has Backend",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["mod_id", "publication", "has_backend"],
+  title: "OpenWebuiModActivation",
+} as const;
+
+export const OpenWebuiModCompatibilitySchema = {
+  properties: {
+    openwebui: {
+      type: "string",
+      maxLength: 64,
+      minLength: 1,
+      title: "Openwebui",
+    },
+    source_commit: {
+      type: "string",
+      pattern: "^[a-f0-9]{40}$",
+      title: "Source Commit",
+    },
+    svelte: {
+      type: "string",
+      maxLength: 64,
+      minLength: 1,
+      title: "Svelte",
+    },
+    host_protocol: {
+      type: "integer",
+      minimum: 1,
+      title: "Host Protocol",
+    },
+    python: {
+      type: "string",
+      pattern: "^3\\.\\d+$",
+      title: "Python",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["openwebui", "source_commit", "svelte", "host_protocol", "python"],
+  title: "OpenWebuiModCompatibility",
+} as const;
+
+export const OpenWebuiModResolvedConfigurationSchema = {
+  properties: {
+    version: {
+      type: "integer",
+      title: "Version",
+    },
+    mods: {
+      items: {
+        $ref: "#/components/schemas/OpenWebuiModActivation",
+      },
+      type: "array",
+      title: "Mods",
+    },
+  },
+  type: "object",
+  required: ["version", "mods"],
+  title: "OpenWebuiModResolvedConfiguration",
+} as const;
+
+export const OpenWebuiModRuntimeConfigurationSchema = {
+  properties: {
+    tenant_id: {
+      type: "string",
+      title: "Tenant Id",
+    },
+    compatibility: {
+      $ref: "#/components/schemas/OpenWebuiModCompatibility",
+    },
+    configuration: {
+      $ref: "#/components/schemas/OpenWebuiModResolvedConfiguration",
+    },
+    revision: {
+      type: "string",
+      pattern: "^[a-f0-9]{64}$",
+      title: "Revision",
+    },
+  },
+  additionalProperties: false,
+  type: "object",
+  required: ["tenant_id", "compatibility", "configuration", "revision"],
+  title: "OpenWebuiModRuntimeConfiguration",
+} as const;
+
 export const OpenWebuiWebhookPayloadSchema = {
   properties: {
     action: {
@@ -25681,6 +25879,13 @@ export const RecordsExtractedEventSchema = {
       description:
         "Files matched, rows found, files that failed and why, and what was cut short.",
     },
+    sums: {
+      type: "string",
+      title: "Sums",
+      description:
+        "The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.",
+      default: "",
+    },
     file_count: {
       type: "integer",
       minimum: 0,
@@ -25729,6 +25934,13 @@ export const RecordsExtractedEventSchema = {
       title: "Awaiting Confirmation",
       description:
         "Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.",
+      default: false,
+    },
+    sample: {
+      type: "boolean",
+      title: "Sample",
+      description:
+        "Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.",
       default: false,
     },
     tool_call_id: {
@@ -33397,6 +33609,7 @@ export const UsageLimitDTOSchema = {
     },
     limit: {
       type: "integer",
+      maximum: 1000000000,
       minimum: 1,
       title: "Limit",
       description: "Max calls per period for this pattern.",
@@ -49765,6 +49978,13 @@ export const RecordsExtractedEventWritableSchema = {
       description:
         "Files matched, rows found, files that failed and why, and what was cut short.",
     },
+    sums: {
+      type: "string",
+      title: "Sums",
+      description:
+        "The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.",
+      default: "",
+    },
     file_count: {
       type: "integer",
       minimum: 0,
@@ -49813,6 +50033,13 @@ export const RecordsExtractedEventWritableSchema = {
       title: "Awaiting Confirmation",
       description:
         "Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.",
+      default: false,
+    },
+    sample: {
+      type: "boolean",
+      title: "Sample",
+      description:
+        "Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.",
       default: false,
     },
     tool_call_id: {

@@ -51,7 +51,8 @@ class Capability(abc.ABC):
     # only mean something for a model-chosen call, such as which collections the knowledge tool may search.
     tool_config: ClassVar[type[Form] | None] = None
     # Whether the capability offers a family of tools decided per run, named `{tool_name}__{member}`, instead of one.
-    # `tool_name` then names the family wherever the profile refers to it: disabling it, or an approval rule.
+    # `tool_name` then names the family wherever the profile refers to it: disabling it, or an approval rule. A member's
+    # name must mean the same target in every run: approvals and declines are remembered under it.
     tool_family: ClassVar[bool] = False
 
     @classmethod

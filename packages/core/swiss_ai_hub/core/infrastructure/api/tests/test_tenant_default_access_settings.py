@@ -26,14 +26,16 @@ class TestExcludedModelsParsing:
 
 
 class TestAgentClassesParsing:
-    def test_unset_grants_the_three_standard_blueprints(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_unset_grants_the_four_standard_blueprints(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """The default carries the policy, so a deployment that configures nothing still ships a curated
-        catalog rather than every blueprint it happens to run."""
+        catalog rather than every blueprint it happens to run. Universal Agent is in it because a new tenant's
+        default assistant is one, and a ceiling without the class gets none."""
         monkeypatch.delenv(AGENTS_ENV, raising=False)
         assert TenantDefaultAccessSettings().agent_classes_list == [
             "LLMWrappingAgent",
             "FewShotAgent",
             "RAGAgent",
+            "UniversalAgent",
         ]
 
     def test_empty_string_grants_no_blueprints(self, monkeypatch: pytest.MonkeyPatch) -> None:

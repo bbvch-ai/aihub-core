@@ -6,6 +6,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.api.routes.access.access_controller import AccessController
     from swiss_ai_hub.api.routes.agent.agent_controller import AgentController
     from swiss_ai_hub.api.routes.auth_provider.auth_provider_controller import AuthProviderController
+    from swiss_ai_hub.api.routes.branding.branding_controller import BrandingController
     from swiss_ai_hub.api.routes.evaluation.dataset_controller import DatasetController
     from swiss_ai_hub.api.routes.event.event_controller import EventController
     from swiss_ai_hub.api.routes.file.file_controller import FileController
@@ -36,6 +37,7 @@ __all__ = [
     "AgentController",
     "ApiHealthController",
     "AuthProviderController",
+    "BrandingController",
     "DatasetController",
     "EventController",
     "FileController",
@@ -66,6 +68,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "AgentController": "swiss_ai_hub.api.routes.agent.agent_controller",
     "ApiHealthController": "swiss_ai_hub.api.routes.health.api_health_controller",
     "AuthProviderController": "swiss_ai_hub.api.routes.auth_provider.auth_provider_controller",
+    "BrandingController": "swiss_ai_hub.api.routes.branding.branding_controller",
     "DatasetController": "swiss_ai_hub.api.routes.evaluation.dataset_controller",
     "EventController": "swiss_ai_hub.api.routes.event.event_controller",
     "FileController": "swiss_ai_hub.api.routes.file.file_controller",

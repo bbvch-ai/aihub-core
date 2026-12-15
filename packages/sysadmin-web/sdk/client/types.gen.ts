@@ -446,6 +446,83 @@ export type AuthProviderResponse = {
 };
 
 /**
+ * Body_upload_tenant_branding_image
+ */
+export type BodyUploadTenantBrandingImage = {
+  /**
+   * File
+   *
+   * Logo: PNG, JPEG or WebP up to 512 KB. Favicon: PNG or ICO up to 128 KB.
+   */
+  file: Blob | File;
+};
+
+/**
+ * BrandingDTO
+ *
+ * A tenant's branding. A null field means the platform default, which the UI supplies itself.
+ */
+export type BrandingDto = {
+  /**
+   * App Title
+   *
+   * Browser tab title and the logo's alternative text
+   */
+  app_title?: string | null;
+  /**
+   * Primary Color
+   *
+   * Hex colour (#rrggbb) of buttons and links
+   */
+  primary_color?: string | null;
+  /**
+   * Accent Color
+   *
+   * Hex colour (#rrggbb) of selected list and menu items
+   */
+  accent_color?: string | null;
+  /**
+   * Font Family
+   *
+   * Font tried before the platform fonts
+   */
+  font_family?: string | null;
+  /**
+   * Logo Image Id
+   *
+   * Logo, served at /branding/images/{image_id}
+   */
+  logo_image_id?: string | null;
+  /**
+   * Favicon Image Id
+   *
+   * Favicon, served at /branding/images/{image_id}
+   */
+  favicon_image_id?: string | null;
+};
+
+/**
+ * BrandingImageSlot
+ *
+ * An image a tenant can brand.
+ *
+ * Only raster formats are accepted: the images are served from the app's own origin, where an SVG opened
+ * directly would run its scripts.
+ */
+export const BrandingImageSlot = { LOGO: "logo", FAVICON: "favicon" } as const;
+
+/**
+ * BrandingImageSlot
+ *
+ * An image a tenant can brand.
+ *
+ * Only raster formats are accepted: the images are served from the app's own origin, where an SVG opened
+ * directly would run its scripts.
+ */
+export type BrandingImageSlot =
+  (typeof BrandingImageSlot)[keyof typeof BrandingImageSlot];
+
+/**
  * Capability
  */
 export type Capability = {
@@ -765,73 +842,7 @@ export type HealthResponse = {
   checks?: ApiHealthChecks | AgentHealthChecks | ProcessHealthChecks | null;
 };
 
-/**
- * LocaleString
- *
- * A multi-language string container supporting German, English, French, and Italian.
- *
- * LocaleString serves as a data container for translated strings. For form rendering,
- * use the `LocaleInput` FormKit element with the duality pattern.
- *
- * ## Basic Usage (Data Mode)
- *
- * ```python
- * greeting = LocaleString(
- * de="Hallo",
- * en="Hello",
- * fr="Bonjour",
- * it="Ciao",
- * )
- * print(greeting.in_locale("en"))  # "Hello"
- * ```
- *
- * ## Form Duality Pattern
- *
- * For form fields that accept LocaleString values, use the union type pattern:
- *
- * ```python
- * class MyConfig(Form):
- * name: Annotated[LocaleString | LocaleInput, Field(description="Name")]
- *
- * # Form mode - for rendering:
- * config = MyConfig(name=LocaleInput(label=LocaleString(en="Name", de="Name")))
- *
- * # Data mode - from submission:
- * config = MyConfig(name=LocaleString(en="Hello", de="Hallo", fr="Bonjour", it="Ciao"))
- * ```
- *
- * For convenience, use `LocaleString.as_form()` to create a pre-configured `LocaleInput`:
- *
- * ```python
- * config = MyConfig(name=LocaleString.as_form(label=LocaleString(en="Name", de="Name")))
- * ```
- */
-export type LocaleString = {
-  /**
-   * De
-   *
-   * German
-   */
-  de?: string | null;
-  /**
-   * En
-   *
-   * English
-   */
-  en?: string | null;
-  /**
-   * Fr
-   *
-   * French
-   */
-  fr?: string | null;
-  /**
-   * It
-   *
-   * Italian
-   */
-  it?: string | null;
-};
+export type JsonValue = unknown;
 
 /**
  * LoginOptionsResponse
@@ -871,6 +882,278 @@ export type MyTenantsResponse = {
    * Whether the user has system administrator privileges
    */
   is_sys_admin?: boolean;
+};
+
+/**
+ * OpenWebuiModCatalogEntry
+ */
+export type OpenWebuiModCatalogEntry = {
+  /**
+   * Source Revision
+   */
+  source_revision: string;
+  manifest: OpenWebuiModManifest;
+  /**
+   * Builtin
+   */
+  builtin: boolean;
+  /**
+   * Installed At
+   */
+  installed_at: Date;
+  /**
+   * Warnings
+   */
+  warnings: Array<string>;
+  /**
+   * Settings Form
+   */
+  readonly settings_form: Array<{
+    [key: string]: JsonValue;
+  }>;
+  /**
+   * Scopes
+   */
+  readonly scopes: Array<"tenant" | "global">;
+};
+
+/**
+ * OpenWebuiModCommitResult
+ */
+export type OpenWebuiModCommitResult = {
+  /**
+   * Status
+   */
+  status?: "committed";
+  /**
+   * Version
+   */
+  version: number;
+  /**
+   * Startup Epoch
+   */
+  startup_epoch: number;
+};
+
+/**
+ * OpenWebuiModCompatibility
+ */
+export type OpenWebuiModCompatibility = {
+  /**
+   * Openwebui
+   */
+  openwebui: string;
+  /**
+   * Source Commit
+   */
+  source_commit: string;
+  /**
+   * Svelte
+   */
+  svelte: string;
+  /**
+   * Host Protocol
+   */
+  host_protocol: number;
+  /**
+   * Python
+   */
+  python: string;
+};
+
+/**
+ * OpenWebuiModConfiguration
+ */
+export type OpenWebuiModConfiguration = {
+  /**
+   * Version
+   */
+  version?: number;
+  /**
+   * Mods
+   */
+  mods?: Array<OpenWebuiModSelection>;
+};
+
+/**
+ * OpenWebuiModGlobalState
+ */
+export type OpenWebuiModGlobalState = {
+  configuration: OpenWebuiModConfiguration;
+  /**
+   * Committed Version
+   */
+  committed_version: number;
+  /**
+   * Startup Epoch
+   */
+  startup_epoch: number;
+  /**
+   * Restart Required
+   */
+  restart_required: boolean;
+  /**
+   * Workers
+   */
+  workers: Array<OpenWebuiModWorkerState>;
+};
+
+/**
+ * OpenWebuiModHost
+ */
+export type OpenWebuiModHost = {
+  compatibility: OpenWebuiModCompatibility;
+  /**
+   * Components
+   */
+  components: Array<string>;
+  /**
+   * Callables
+   */
+  callables?: {
+    [key: string]: {
+      [key: string]: JsonValue;
+    };
+  };
+};
+
+/**
+ * OpenWebuiModManifest
+ *
+ * Source entry points shared by package validation, publication and the two runtimes.
+ */
+export type OpenWebuiModManifest = {
+  /**
+   * Format
+   */
+  format: 1;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Version
+   */
+  version: string;
+  /**
+   * Description
+   */
+  description?: string;
+  /**
+   * Bootstrap
+   */
+  bootstrap?: string | null;
+  /**
+   * Frontend
+   */
+  frontend?: string | null;
+  /**
+   * Backend
+   */
+  backend?: string | null;
+  /**
+   * Backend Overrides
+   */
+  backend_overrides?: {
+    [key: string]: string;
+  };
+  /**
+   * Backend Restart Required
+   */
+  backend_restart_required?: boolean;
+  /**
+   * Replacements
+   */
+  replacements?: {
+    [key: string]: string;
+  };
+  /**
+   * Default Settings
+   */
+  default_settings?: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Settings Fields
+   */
+  settings_fields?: {
+    [key: string]: {
+      [key: string]: JsonValue;
+    };
+  };
+};
+
+/**
+ * OpenWebuiModSelection
+ */
+export type OpenWebuiModSelection = {
+  /**
+   * Mod Id
+   */
+  mod_id: string;
+  /**
+   * Enabled
+   */
+  enabled?: boolean;
+  /**
+   * Settings
+   */
+  settings?: {
+    [key: string]: JsonValue;
+  };
+};
+
+/**
+ * OpenWebuiModUploadPreview
+ */
+export type OpenWebuiModUploadPreview = {
+  manifest: OpenWebuiModManifest;
+  /**
+   * Installed Version
+   */
+  installed_version: string | null;
+};
+
+/**
+ * OpenWebuiModWorkerState
+ */
+export type OpenWebuiModWorkerState = {
+  /**
+   * Instance Id
+   */
+  instance_id: string;
+  /**
+   * Pid
+   */
+  pid: number;
+  /**
+   * Version
+   */
+  version: number;
+  /**
+   * Startup Epoch
+   */
+  startup_epoch: number;
+  /**
+   * Ready
+   */
+  ready: boolean;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Worker Id
+   */
+  worker_id: string;
+  /**
+   * Updated At
+   */
+  updated_at: number;
 };
 
 /**
@@ -1038,10 +1321,6 @@ export type TenantResponse = {
    */
   access_rules: Array<string>;
   /**
-   * Chat disclaimer in each supported language.
-   */
-  chat_disclaimer: LocaleString;
-  /**
    * Lcdm Tenant Id
    *
    * Originating LCDM Hub tenant id (numeric), if this tenant was pushed in from the LCDM Hub.
@@ -1134,6 +1413,30 @@ export type UpdateRoleRequest = {
 };
 
 /**
+ * UpdateTenantBrandingRequest
+ *
+ * Changes a tenant's title, colours or font. Omit a field to keep it; send null to return it to the default.
+ */
+export type UpdateTenantBrandingRequest = {
+  /**
+   * App Title
+   */
+  app_title?: string | null;
+  /**
+   * Primary Color
+   */
+  primary_color?: string | null;
+  /**
+   * Accent Color
+   */
+  accent_color?: string | null;
+  /**
+   * Font Family
+   */
+  font_family?: string | null;
+};
+
+/**
  * UpdateTenantMetadataRequest
  *
  * Request model for updating a tenant. All fields are optional.
@@ -1156,10 +1459,6 @@ export type UpdateTenantMetadataRequest = {
    * Access rules granted to this tenant.
    */
   access_rules?: Array<string> | null;
-  /**
-   * Plain text below the chat input, up to 100 characters per language. At least one translation is required.
-   */
-  chat_disclaimer?: LocaleString | null;
 };
 
 /**
@@ -1364,6 +1663,29 @@ export type ValidationError = {
   };
 };
 
+/**
+ * OpenWebuiModCatalogEntry
+ */
+export type OpenWebuiModCatalogEntryWritable = {
+  /**
+   * Source Revision
+   */
+  source_revision: string;
+  manifest: OpenWebuiModManifest;
+  /**
+   * Builtin
+   */
+  builtin: boolean;
+  /**
+   * Installed At
+   */
+  installed_at: Date;
+  /**
+   * Warnings
+   */
+  warnings: Array<string>;
+};
+
 export type GetHealthData = {
   body?: never;
   path?: never;
@@ -1379,6 +1701,318 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type GetOpenwebuiModHostData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/host";
+};
+
+export type GetOpenwebuiModHostResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModHost;
+};
+
+export type GetOpenwebuiModHostResponse =
+  GetOpenwebuiModHostResponses[keyof GetOpenwebuiModHostResponses];
+
+export type GetOpenwebuiGlobalModsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/global";
+};
+
+export type GetOpenwebuiGlobalModsResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModGlobalState;
+};
+
+export type GetOpenwebuiGlobalModsResponse =
+  GetOpenwebuiGlobalModsResponses[keyof GetOpenwebuiGlobalModsResponses];
+
+export type ReplaceOpenwebuiGlobalModsData = {
+  body: OpenWebuiModConfiguration;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/global";
+};
+
+export type ReplaceOpenwebuiGlobalModsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ReplaceOpenwebuiGlobalModsError =
+  ReplaceOpenwebuiGlobalModsErrors[keyof ReplaceOpenwebuiGlobalModsErrors];
+
+export type ReplaceOpenwebuiGlobalModsResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModGlobalState;
+};
+
+export type ReplaceOpenwebuiGlobalModsResponse =
+  ReplaceOpenwebuiGlobalModsResponses[keyof ReplaceOpenwebuiGlobalModsResponses];
+
+export type ReconcileOpenwebuiGlobalModsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/global/reconcile";
+};
+
+export type ReconcileOpenwebuiGlobalModsResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModGlobalState;
+};
+
+export type ReconcileOpenwebuiGlobalModsResponse =
+  ReconcileOpenwebuiGlobalModsResponses[keyof ReconcileOpenwebuiGlobalModsResponses];
+
+export type RestartOpenwebuiForModsData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * Version
+     */
+    version: number;
+  };
+  url: "/admin/openwebui-mods/global/restart";
+};
+
+export type RestartOpenwebuiForModsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type RestartOpenwebuiForModsError =
+  RestartOpenwebuiForModsErrors[keyof RestartOpenwebuiForModsErrors];
+
+export type RestartOpenwebuiForModsResponses = {
+  /**
+   * Successful Response
+   */
+  202: OpenWebuiModCommitResult;
+};
+
+export type RestartOpenwebuiForModsResponse =
+  RestartOpenwebuiForModsResponses[keyof RestartOpenwebuiForModsResponses];
+
+export type ListOpenwebuiModCatalogData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Offset
+     */
+    offset?: number;
+    /**
+     * Limit
+     */
+    limit?: number;
+  };
+  url: "/admin/openwebui-mods/catalog";
+};
+
+export type ListOpenwebuiModCatalogErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ListOpenwebuiModCatalogError =
+  ListOpenwebuiModCatalogErrors[keyof ListOpenwebuiModCatalogErrors];
+
+export type ListOpenwebuiModCatalogResponses = {
+  /**
+   * Response List Openwebui Mod Catalog
+   *
+   * Successful Response
+   */
+  200: Array<OpenWebuiModCatalogEntry>;
+};
+
+export type ListOpenwebuiModCatalogResponse =
+  ListOpenwebuiModCatalogResponses[keyof ListOpenwebuiModCatalogResponses];
+
+export type GetOpenwebuiModBuiltinsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/builtins";
+};
+
+export type GetOpenwebuiModBuiltinsResponses = {
+  /**
+   * Response Get Openwebui Mod Builtins
+   *
+   * Successful Response
+   */
+  200: Array<string>;
+};
+
+export type GetOpenwebuiModBuiltinsResponse =
+  GetOpenwebuiModBuiltinsResponses[keyof GetOpenwebuiModBuiltinsResponses];
+
+export type InstallOpenwebuiBuiltinModData = {
+  body?: never;
+  path: {
+    /**
+     * Mod Id
+     */
+    mod_id: string;
+  };
+  query?: never;
+  url: "/admin/openwebui-mods/builtins/{mod_id}/install";
+};
+
+export type InstallOpenwebuiBuiltinModErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type InstallOpenwebuiBuiltinModError =
+  InstallOpenwebuiBuiltinModErrors[keyof InstallOpenwebuiBuiltinModErrors];
+
+export type InstallOpenwebuiBuiltinModResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModCatalogEntry;
+};
+
+export type InstallOpenwebuiBuiltinModResponse =
+  InstallOpenwebuiBuiltinModResponses[keyof InstallOpenwebuiBuiltinModResponses];
+
+export type GetOpenwebuiModConfigurationData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/openwebui-mods/tenants/{tenant_id}";
+};
+
+export type GetOpenwebuiModConfigurationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetOpenwebuiModConfigurationError =
+  GetOpenwebuiModConfigurationErrors[keyof GetOpenwebuiModConfigurationErrors];
+
+export type GetOpenwebuiModConfigurationResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModConfiguration;
+};
+
+export type GetOpenwebuiModConfigurationResponse =
+  GetOpenwebuiModConfigurationResponses[keyof GetOpenwebuiModConfigurationResponses];
+
+export type ReplaceOpenwebuiModConfigurationData = {
+  body: OpenWebuiModConfiguration;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/openwebui-mods/tenants/{tenant_id}";
+};
+
+export type ReplaceOpenwebuiModConfigurationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ReplaceOpenwebuiModConfigurationError =
+  ReplaceOpenwebuiModConfigurationErrors[keyof ReplaceOpenwebuiModConfigurationErrors];
+
+export type ReplaceOpenwebuiModConfigurationResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModConfiguration;
+};
+
+export type ReplaceOpenwebuiModConfigurationResponse =
+  ReplaceOpenwebuiModConfigurationResponses[keyof ReplaceOpenwebuiModConfigurationResponses];
+
+export type InspectOpenwebuiModData = {
+  body: Blob | File;
+  path?: never;
+  query?: never;
+  url: "/admin/openwebui-mods/inspect";
+};
+
+export type InspectOpenwebuiModResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModUploadPreview;
+};
+
+export type InspectOpenwebuiModResponse =
+  InspectOpenwebuiModResponses[keyof InspectOpenwebuiModResponses];
+
+export type InstallOpenwebuiModData = {
+  body: Blob | File;
+  path?: never;
+  query?: {
+    /**
+     * Replace
+     */
+    replace?: boolean;
+  };
+  url: "/admin/openwebui-mods/install";
+};
+
+export type InstallOpenwebuiModErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type InstallOpenwebuiModError =
+  InstallOpenwebuiModErrors[keyof InstallOpenwebuiModErrors];
+
+export type InstallOpenwebuiModResponses = {
+  /**
+   * Successful Response
+   */
+  200: OpenWebuiModCatalogEntry;
+};
+
+export type InstallOpenwebuiModResponse =
+  InstallOpenwebuiModResponses[keyof InstallOpenwebuiModResponses];
 
 export type ListTenantsData = {
   body?: never;
@@ -1618,6 +2252,142 @@ export type ProvisionTenantResponses = {
 
 export type ProvisionTenantResponse =
   ProvisionTenantResponses[keyof ProvisionTenantResponses];
+
+export type GetTenantBrandingData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/branding";
+};
+
+export type GetTenantBrandingErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetTenantBrandingError =
+  GetTenantBrandingErrors[keyof GetTenantBrandingErrors];
+
+export type GetTenantBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type GetTenantBrandingResponse =
+  GetTenantBrandingResponses[keyof GetTenantBrandingResponses];
+
+export type UpdateTenantBrandingData = {
+  body: UpdateTenantBrandingRequest;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/branding";
+};
+
+export type UpdateTenantBrandingErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type UpdateTenantBrandingError =
+  UpdateTenantBrandingErrors[keyof UpdateTenantBrandingErrors];
+
+export type UpdateTenantBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type UpdateTenantBrandingResponse =
+  UpdateTenantBrandingResponses[keyof UpdateTenantBrandingResponses];
+
+export type DeleteTenantBrandingImageData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+    /**
+     * Which image to remove
+     */
+    slot: BrandingImageSlot;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/branding/{slot}";
+};
+
+export type DeleteTenantBrandingImageErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type DeleteTenantBrandingImageError =
+  DeleteTenantBrandingImageErrors[keyof DeleteTenantBrandingImageErrors];
+
+export type DeleteTenantBrandingImageResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type DeleteTenantBrandingImageResponse =
+  DeleteTenantBrandingImageResponses[keyof DeleteTenantBrandingImageResponses];
+
+export type UploadTenantBrandingImageData = {
+  body: BodyUploadTenantBrandingImage;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+    /**
+     * Which image to replace
+     */
+    slot: BrandingImageSlot;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/branding/{slot}";
+};
+
+export type UploadTenantBrandingImageErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type UploadTenantBrandingImageError =
+  UploadTenantBrandingImageErrors[keyof UploadTenantBrandingImageErrors];
+
+export type UploadTenantBrandingImageResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type UploadTenantBrandingImageResponse =
+  UploadTenantBrandingImageResponses[keyof UploadTenantBrandingImageResponses];
 
 export type GetMyIdentityData = {
   body?: never;
@@ -2107,3 +2877,51 @@ export type GetAuthProviderResponses = {
 
 export type GetAuthProviderResponse =
   GetAuthProviderResponses[keyof GetAuthProviderResponses];
+
+export type GetDefaultBrandingData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/branding/default";
+};
+
+export type GetDefaultBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type GetDefaultBrandingResponse =
+  GetDefaultBrandingResponses[keyof GetDefaultBrandingResponses];
+
+export type GetBrandingImageData = {
+  body?: never;
+  path: {
+    /**
+     * Image Id
+     *
+     * Id from a branding's logo_image_id or favicon_image_id
+     */
+    image_id: string;
+  };
+  query?: never;
+  url: "/branding/images/{image_id}";
+};
+
+export type GetBrandingImageErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetBrandingImageError =
+  GetBrandingImageErrors[keyof GetBrandingImageErrors];
+
+export type GetBrandingImageResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};

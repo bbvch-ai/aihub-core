@@ -36,6 +36,13 @@ class RecordsExtractedEvent(ControlAndDisplayEvent):
     summary: Annotated[
         str, Field(description="Files matched, rows found, files that failed and why, and what was cut short.")
     ]
+    sums: Annotated[
+        str,
+        Field(
+            description="The sum over all rows of every column holding only numbers, for a model to answer totals "
+            "from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person."
+        ),
+    ] = ""
     file_count: Annotated[int, Field(description="Documents extracted from.", ge=0)] = 0
     failed_count: Annotated[int, Field(description="Documents that could not be extracted.", ge=0)] = 0
     skipped_count: Annotated[
@@ -55,6 +62,13 @@ class RecordsExtractedEvent(ControlAndDisplayEvent):
         Field(
             description="Whether this is a sample of a selection too large to extract unasked; every document is "
             "extracted once the user confirms."
+        ),
+    ] = False
+    sample: Annotated[
+        bool,
+        Field(
+            description="Whether the table holds only a sample of the selection, awaiting confirmation or above the "
+            "profile's ceiling, so no figure over it is the selection's."
         ),
     ] = False
     tool_call_id: Annotated[

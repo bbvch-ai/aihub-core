@@ -67,7 +67,7 @@ class TestLaterMemberRoles:
         )
 
         existing = TenantMetadataEntity.ensure_startup_tenant_metadata_exists(
-            "startup", "Startup", later_member_roles=["AIHubModelUser"]
+            "startup", "Startup", later_member_roles=["AIHubUser"]
         )
 
         assert existing.later_member_roles == ["AIHubTenantUser"]

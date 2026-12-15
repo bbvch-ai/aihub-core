@@ -147,6 +147,18 @@ class AgentClassTopicManager(AgentTopicManager, AbstractStreamTopicManager):
     def get_subject_for_all_control_events(self) -> str:
         return self.get_subject_for_all_control_events_within_agent_class()
 
+    @override
+    def get_subject_for_control_events_of_execution_context(self, execution_context_id: str) -> str:
+        return self.get_subject_for_specific_event_in_agent_class(
+            agent_id="*",
+            thread_id="*",
+            display_id="*",
+            run_id=execution_context_id,
+            event_type=self.CONTROL_EVENT,
+            event_name="*",
+            event_id="*",
+        )
+
     def get_subject_for_all_events_in_agent(self) -> str:
         """Returns a subject pattern matching all events from all agents."""
         return self.get_subject_for_specific_event_in_agent(

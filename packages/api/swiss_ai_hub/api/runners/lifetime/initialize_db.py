@@ -11,10 +11,12 @@ from datetime import UTC, datetime, timedelta
 from keycloak import KeycloakGetError
 from mongoengine import DoesNotExist
 from redis.asyncio import Redis
+from swiss_ai_hub.core.auth import AccessLevel
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.auth.realm_roles import SYS_ADMIN_ROLE
 from swiss_ai_hub.core.auth.superuser_settings import SuperuserSettings
 from swiss_ai_hub.core.infrastructure import AIHubSettings, StartupTenantSettings, UserSignupSettings, no_trace
+from swiss_ai_hub.core.persistence import DefaultTenantAgentGrant
 from swiss_ai_hub.core.persistence.access.entities.bearer_token import BearerToken
 from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
@@ -69,63 +71,37 @@ _DEFAULT_ROLE_DEFINITIONS: list[DefaultRoleDefinition] = [
         access_rules=["aihub.admin.>"],
     ),
     DefaultRoleDefinition(
-        name="AIHubModelUser",
-        description=(
-            "Grants chat with the tenant's models and the services around it, but no assistants, knowledge databases "
-            "or processes"
-        ),
-        access_rules=[
-            "aihub.user.service.openai",
-            "aihub.user.service.i18n",
-            "aihub.user.service.token",
-            "aihub.user.service.file",
-            "aihub.user.service.myaccount",
-            "aihub.user.service.notification",
-            "aihub.user.service.suite",
-            "aihub.user.service.translation",
-            "aihub.user.service.event",
-            "aihub.user.service.agent",
-            "aihub.user.model.text-generation.>",
-            "aihub.user.model.embedding.>",
-            "aihub.user.model.image-generation.>",
-            "aihub.user.model.reranker.>",
-        ],
-    ),
-    DefaultRoleDefinition(
         name="AIHubTenantUser",
         description=(
-            "Grants use of the standard assistant types (Instructed, Teachable and Document Intelligence assistants), "
-            "knowledge databases, processes and models; unlike AIHubUser, no other assistant types such as Universal, "
-            "Retrieval, MCP, expert or mail agents"
+            "Grants chat with the tenant's standard models and its default assistant, the conversation panels, the "
+            "user's own files and memories, but no knowledge databases, processes or other assistants until an admin "
+            "grants them"
         ),
+        # The thread, knowledge, user-knowledge and user-memory services open the panels behind the icons under an
+        # assistant's reply in Open WebUI (tracing, sources, my files, memories). Models are named literally as their
+        # access-rule tokens: a model a deployment does not serve matches nothing and grants nothing. The tenant's
+        # default assistant is added per tenant, as aihub.user.agent.UniversalAgent.<id>, when the tenant is created.
         access_rules=[
             "aihub.user.service.openai",
-            "aihub.user.service.parsing",
-            "aihub.user.service.i18n",
-            "aihub.user.service.token",
             "aihub.user.service.file",
-            "aihub.user.service.knowledge",
             "aihub.user.service.myaccount",
             "aihub.user.service.notification",
             "aihub.user.service.suite",
-            "aihub.user.service.translation",
             "aihub.user.service.event",
             "aihub.user.service.agent",
             "aihub.user.service.thread",
-            "aihub.user.service.dataset",
-            "aihub.user.service.model",
+            "aihub.user.service.knowledge",
             "aihub.user.service.userknowledge",
-            "aihub.user.service.organizationmemory",
             "aihub.user.service.usermemory",
-            "aihub.user.service.process",
-            "aihub.user.agent.LLMWrappingAgent.>",
-            "aihub.user.agent.FewShotAgent.>",
-            "aihub.user.agent.RAGAgent.>",
-            "aihub.user.model.>",
-            "aihub.user.knowledge.>",
-            "aihub.user.process.>",
             "aihub.user.memory.user",
-            "aihub.user.memory.organization",
+            "aihub.user.model.embedding.bge-m3",
+            "aihub.user.model.image-generation.flux",
+            "aihub.user.model.reranker.bge",
+            "aihub.user.model.text-generation.Kimi-K2_6",
+            "aihub.user.model.text-generation.Ministral-3-14B-Instruct-2512",
+            "aihub.user.model.text-generation.Qwen3_5-122B-A10B-FP8",
+            "aihub.user.model.text-generation.gemma-4-31B-it",
+            "aihub.user.model.transcription.whisper-large-v3",
         ],
     ),
     DefaultRoleDefinition(
@@ -191,6 +167,13 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
     # return above covers every later start — so an unreachable gateway costs a container restart, not an
     # outage, and naming the rules explicitly opts out of the lookup altogether.
     access_rules = settings.access_rules_list or await DefaultTenantAccessRulesService.derive()
+    default_agent_id = None
+    default_agent_level = DefaultTenantAgentGrant.ceiling_level(access_rules)
+    if default_agent_level != AccessLevel.ACCESS_DENIED:
+        default_agent_id = DefaultTenantAgentGrant.new_agent_id()
+        access_rules = DefaultTenantAgentGrant.ceiling_with_instance(
+            access_rules, default_agent_level, default_agent_id
+        )
 
     tenant = TenantMetadataEntity.ensure_startup_tenant_metadata_exists(
         tenant_id=settings.ID,
@@ -198,6 +181,7 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
         description=settings.DESCRIPTION,
         access_rules=access_rules,
         later_member_roles=UserSignupSettings().later_member_roles_for_new_tenant(AIHubSettings().CREATE_DEFAULT_ROLES),
+        default_agent_id=default_agent_id,
     )
     logger.info(f"Successfully created startup tenant '{tenant.name}' (id={tenant.id})")
 
@@ -213,6 +197,9 @@ async def initialize_startup_tenant() -> TenantMetadataEntity | None:
         )
 
     await initialize_default_roles_for_tenant(str(tenant.id))
+    # From the stored row: a replica that stored the startup tenant first chose the id the ceiling names.
+    if tenant.default_agent_id:
+        DefaultTenantAgentGrant.ensure_role_rule(str(tenant.id), tenant.default_agent_id)
     return tenant
 
 

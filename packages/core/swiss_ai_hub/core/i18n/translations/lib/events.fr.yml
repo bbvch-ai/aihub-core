@@ -10,6 +10,9 @@ knowledge_searched_event:
   name: Connaissances consultées
   description: L'agent a recherché dans les collections de connaissances référencées
     par l'utilisateur.
+knowledge_document_read_event:
+  name: Document de connaissances lu
+  description: L'agent a lu une partie d'un document de connaissances.
 web_pages_fetched_event:
   name: Pages web lues
   description: L'agent a lu les pages web indiquées par l'utilisateur.

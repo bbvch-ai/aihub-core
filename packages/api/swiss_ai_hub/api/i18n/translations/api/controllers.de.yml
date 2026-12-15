@@ -2,6 +2,9 @@
 auth_provider:
   name: Authentifizierung
   description: Verfügbare Identitätsanbieter für die Anmeldung
+branding:
+  name: Branding
+  description: Logo, Farben und Titel, mit denen ein Mandant den Hub zeigt
 agent:
   name: KI-Assistenten
   description: KI-Assistenten durchsuchen und nutzen

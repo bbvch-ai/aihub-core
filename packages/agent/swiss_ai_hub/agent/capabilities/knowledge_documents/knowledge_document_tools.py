@@ -2,6 +2,7 @@ import asyncio
 from typing import Annotated, Any
 
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
+from swiss_ai_hub.core.events.agent import KnowledgeDocumentReadEvent
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
     KnowledgeContentSearch,
@@ -217,7 +218,11 @@ class KnowledgeDocumentTools(BaseToolSpec):
             .documents
         ):
             raise LookupError(self._no_access(scope, document_id))
-        return KnowledgeDocumentToolOutput.excerpt(scope, document)
+        read = KnowledgeDocumentReadEvent.of(document)
+        await self.context.displayer.display_event(read)
+        return KnowledgeDocumentToolOutput.excerpt(
+            scope, document, read.citation_id if self.context.cite_sources else None
+        )
 
     @staticmethod
     def _named(scope: KnowledgeDocumentRunScope, collection: str | None) -> list[BucketNamespacePair]:

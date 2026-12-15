@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from bson import ObjectId
 from fastapi import HTTPException
 from nats.aio.client import Client as NATS
+from pydantic import BaseModel
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.distributor import ExternalAgentEvent, ExternalAgentEventDistributor
@@ -467,18 +468,9 @@ class AgentService:
                 status_code=409, detail=f"Agent instance '{agent_class}/{request.agent_id}' already exists."
             )
 
-        config = InstanceConfigHelper.normalize_form_configuration(request.configuration)
-        # Nothing is stored yet, so a mask carried over from a cloned or imported profile is refused with a 400.
-        config = ConfigSecrets.restored(config, None, class_entity.form_elements)
-
-        config_model = ModelCreationService.create_config_model(class_entity.agent_config_specs.to_specs())
-        # Before the generated model, which only sees the schema's notion of required — a key being
-        # present. A starred field submitted as "" or None satisfies that and is caught only here.
-        InstanceConfigHelper.reject_blank_required_fields(class_entity.form_elements, config)
-        config_instance = await InstanceConfigHelper.validate_config_for_create(
-            config, config_model, AgentInstanceRef(agent_class=agent_class, agent_id=request.agent_id)
+        config, config_instance = await AgentService.validated_instance_config(
+            class_entity, request.agent_id, request.configuration, t
         )
-        InstanceConfigHelper.reject_invalid_values(class_entity.form_elements, config, t)
         await ModelLimitValidator.reject_values_beyond_model_limits(class_entity.form_elements, config, user, t)
 
         await ConfigAuthorizationService.validate_for_user_or_raise(
@@ -488,6 +480,45 @@ class AgentService:
             t=t,
         )
 
+        config_entity = await AgentService.insert_instance(class_entity, request.agent_id, config, config_instance)
+
+        if user.acting_within_tenant is not None:
+            await AgentService._grant_instance_access(agent_class, request.agent_id, user, config_entity)
+
+        return FullAgentInstanceDTO.from_class_and_config(class_entity, config_entity, t, is_online=True)
+
+    @staticmethod
+    @trace_fn
+    async def validated_instance_config(
+        class_entity: AgentClassEntity, agent_id: str, configuration: dict[str, Any], t: LocaleHandler
+    ) -> tuple[dict[str, Any], BaseModel]:
+        """A new profile's configuration checked against the class's announced schema and form, as stored, with the
+        validated model. Raises a 400 naming what is wrong. Nothing here depends on who creates the profile."""
+        config = InstanceConfigHelper.normalize_form_configuration(configuration)
+        # Nothing is stored yet, so a mask carried over from a cloned or imported profile is refused with a 400.
+        config = ConfigSecrets.restored(config, None, class_entity.form_elements)
+
+        config_model = ModelCreationService.create_config_model(class_entity.agent_config_specs.to_specs())
+        # Before the generated model, which only sees the schema's notion of required — a key being
+        # present. A starred field submitted as "" or None satisfies that and is caught only here.
+        InstanceConfigHelper.reject_blank_required_fields(class_entity.form_elements, config)
+        config_instance = await InstanceConfigHelper.validate_config_for_create(
+            config, config_model, AgentInstanceRef(agent_class=class_entity.agent_class, agent_id=agent_id)
+        )
+        InstanceConfigHelper.reject_invalid_values(class_entity.form_elements, config, t)
+        return config, config_instance
+
+    @staticmethod
+    @trace_fn
+    async def insert_instance(
+        class_entity: AgentClassEntity,
+        agent_id: str,
+        config: dict[str, Any],
+        config_instance: BaseModel,
+        default_for_tenant_id: str | None = None,
+    ) -> AgentConfigEntityDocument:
+        """Stores a validated profile with its secrets encrypted. Grants no access: that depends on who creates it."""
+        agent_class = class_entity.agent_class
         metadata = InstanceConfigHelper.extract_config_metadata(config_instance, class_entity.icon)
         locale = InstanceConfigHelper.build_locale_entities(
             metadata.name, metadata.description, agent_class, metadata.icon
@@ -497,25 +528,22 @@ class AgentService:
             {
                 **config,
                 "agent_class": agent_class,
-                "agent_id": request.agent_id,
+                "agent_id": agent_id,
             },
             class_entity.form_elements,
         )
 
         config_entity = AgentConfigEntityDocument(
             agent_class=agent_class,
-            agent_id=request.agent_id,
+            agent_id=agent_id,
             name=locale.name,
             description=locale.description,
             icon=locale.icon,
             config_data=full_config_data,
+            default_for_tenant_id=default_for_tenant_id,
         )
         await config_entity.insert()
-
-        if user.acting_within_tenant is not None:
-            await AgentService._grant_instance_access(agent_class, request.agent_id, user, config_entity)
-
-        return FullAgentInstanceDTO.from_class_and_config(class_entity, config_entity, t, is_online=True)
+        return config_entity
 
     @staticmethod
     @trace_fn

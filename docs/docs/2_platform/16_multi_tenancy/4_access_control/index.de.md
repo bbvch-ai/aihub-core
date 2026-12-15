@@ -1,6 +1,6 @@
 ---
 title: Technische Referenz - Zugriffssteuerung
-source_sha: 004c636d06ec1315e7fa9c3ce9f7b725354e5b22ecb13c6f35faf520e33f5364
+source_sha: f156e5cc410b5e65e0bc1ce9a04972486ff08c94c2bd16030788eebaf082f66f
 ---
 
 # Technische Referenz: Zugriffssteuerung
@@ -164,6 +164,10 @@ AIHUB_STARTUP_TENANT_NAME="Swiss AI Hub"
 AIHUB_STARTUP_TENANT_ACCESS_RULES=""
 AIHUB_TENANT_DEFAULT_ACCESS_EXCLUDED_MODELS="text-generation/Apertus-70B-Instruct-2509"
 
+# Agent-Blueprints, die die Obergrenze eines neuen Mandanten gewährt. Jeder andere Blueprint bleibt
+# für diesen Mandanten verborgen, bis ein Sysadmin ihn freigibt.
+AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES="LLMWrappingAgent,FewShotAgent,RAGAgent,UniversalAgent"
+
 # Rollen für das erste Mitglied eines Mandanten und für spätere Mitglieder von Mandanten, die vor diesem Release erstellt wurden
 AIHUB_USER_SIGNUP_FIRST_ADMIN_USER_ROLES='AIHubAdmin,AIHubUser'
 # Spätere Mitglieder von Mandanten, die ab jetzt erstellt werden, erhalten AIHubTenantUser (siehe Standardrollen)
@@ -173,6 +177,16 @@ AIHUB_USER_SIGNUP_REGULAR_USER_ROLES='AIHubUser'
 Die Standardrollen und die Registrierungseinstellungen sind unter
 [Standardrollen und Rollenzuweisung für neue Benutzer](/2_platform/11_access_management/3_default_roles/) (Englisch)
 beschrieben.
+
+Der Universal Agent in `AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES` gibt einem neuen Mandanten auch seinen
+[Standardassistenten](../2_creating_tenants/#der-standardassistent). Ein Mandant, dessen Obergrenze den Blueprint des
+Universal Agent gewährt, erhält einen, und einer, dessen Obergrenze ihn nicht gewährt, weil sie geleert oder die Klasse
+abgewählt wurde, erhält keinen. Die Blueprint-Regel allein erreicht den Assistenten nicht, da sie ein Token kürzer ist
+als die Regel des Assistenten. Die Obergrenze des Mandanten erhält daher zusätzlich
+`aihub.admin.agent.UniversalAgent.<Assistenten-ID>` (oder die Benutzerregel, wenn die Obergrenze den Blueprint nur auf
+Benutzerstufe gewährt). Eine Obergrenze, die bereits jeden Assistenten erreicht, etwa `aihub.admin.>`, bleibt
+unverändert. Deployments, die `AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES` selbst setzen, behalten ihre Liste, und ihre
+neuen Mandanten erhalten keinen Standardassistenten, solange sie `UniversalAgent` nicht enthält.
 
 ## Sysadmin-Zugriff
 

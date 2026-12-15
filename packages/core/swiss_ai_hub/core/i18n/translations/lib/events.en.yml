@@ -9,6 +9,9 @@ attached_file_event:
 knowledge_searched_event:
   name: Knowledge Searched
   description: The agent searched the knowledge collections the user referenced.
+knowledge_document_read_event:
+  name: Knowledge Document Read
+  description: The agent read part of a knowledge document.
 web_pages_fetched_event:
   name: Web Pages Fetched
   description: The agent read the web pages the user linked.

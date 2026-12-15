@@ -13,6 +13,9 @@ export interface RepeaterConfig {
   defaultItem: Record<string, unknown>
   min?: number
   max?: number
+  // Data paths of the "Enable X" toggles of the nullable groups the repeater sits in. A repeater is
+  // rendered outside its group, so it is shown only while every one of them is on.
+  enabledBy: string[]
 }
 
 export interface GroupConfig {
@@ -209,12 +212,20 @@ function createGroupNode(
 
 function resolveElementOptions(
   element: FormElement,
-  optionsResolver?: (element: FormElement) => unknown[] | undefined,
+  optionsResolver: ((element: FormElement) => unknown[] | undefined) | undefined,
+  locale: string,
 ): unknown[] | undefined {
   if (optionsResolver) {
     return optionsResolver(element)
   }
-  return element.options as unknown[] | undefined
+  const labelKey = (element.optionLabel as string | undefined) ?? 'label'
+  return (element.options as unknown[] | undefined)?.map((option) => {
+    if (!option || typeof option !== 'object' || Array.isArray(option)) return option
+    const entry = option as Record<string, unknown>
+    return entry[labelKey] && typeof entry[labelKey] === 'object'
+      ? { ...entry, [labelKey]: getLocalizedString(entry[labelKey], locale) }
+      : option
+  })
 }
 
 function buildLocaleInputProperties(
@@ -252,6 +263,7 @@ function buildLocaleInputProperties(
   if (inputType) cleanNode.inputType = inputType
   if (element.rows !== undefined) cleanNode.rows = element.rows
   if (element.maxLength) cleanNode.maxLength = element.maxLength
+  if (element.allowTranslation !== undefined) cleanNode.allowTranslation = element.allowTranslation
 
   if (element.validation) cleanNode.validation = element.validation
 
@@ -278,6 +290,16 @@ const EXCLUDED_FIELDS = new Set([
   'value',
 ])
 
+function localizeInputProperties(element: FormElement, locale: string): Record<string, unknown> {
+  const properties: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(element)) {
+    if (EXCLUDED_FIELDS.has(key)) continue
+    if (value === undefined || value === null) continue
+    properties[key] = isLocaleStringObject(value) ? getLocalizedString(value, locale) : value
+  }
+  return properties
+}
+
 function buildNodeProperties(
   element: FormElement,
   formkitType: unknown,
@@ -301,17 +323,11 @@ function buildNodeProperties(
 
   // `preserve: true` keeps the input's value in the form context when an `if:`
   // condition (nullable toggle or backend-supplied `condition_if`) unmounts it.
-  const cleanNode: Record<string, unknown> = { $formkit: formkitType, preserve: true }
-
-  // Pass through all properties except excluded ones
-  for (const [key, value] of Object.entries(element)) {
-    if (EXCLUDED_FIELDS.has(key)) continue
-    if (value === undefined || value === null) continue
-    cleanNode[key] = value
-  }
+  const cleanNode: Record<string, unknown> = { $formkit: formkitType, preserve: true, ...localizeInputProperties(element, locale) }
 
   // Apply transformations for localized fields
   if (label) cleanNode.label = label
+  if (formkitType === 'primeCheckbox' && label) cleanNode.ariaLabel = label
 
   const help = getLocalizedString(element.help, locale)
   if (help) cleanNode.help = help
@@ -320,7 +336,7 @@ function buildNodeProperties(
   if (placeholder) cleanNode.placeholder = placeholder
 
   // Resolve options if resolver provided
-  const options = resolveElementOptions(element, optionsResolver)
+  const options = resolveElementOptions(element, optionsResolver, locale)
   if (options) cleanNode.options = options
 
   // Stable key prevents Vue from reusing this DOM node across sibling schema entries
@@ -395,6 +411,7 @@ function buildNullableToggleNode(
     ...(toggleId ? { id: toggleId } : {}),
     key: toggleId ?? nullableToggleName(fieldName),
     label: toggleLabel,
+    ariaLabel: toggleLabel,
     ...(toggleHelp ? { help: toggleHelp } : {}),
     ...(gatingCondition ? { if: gatingCondition } : {}),
     binary: true,
@@ -423,11 +440,6 @@ function gateElement(element: FormElement, toggleCondition: string): FormElement
   return { ...element, if: combineConditions(toggleCondition, element.if as string | undefined) }
 }
 
-/**
- * Transforms a form element to a FormKit schema node.
- * Handles groups specially by wrapping them in fieldsets when they have labels.
- * Skips repeater elements (they are handled separately).
- */
 /**
  * Transforms an element's children, letting text through untouched.
  *
@@ -505,31 +517,6 @@ export function transformElementToSchema(
   return withFieldWarning(cleanNode as FormKitSchemaNode, warningNode, false)
 }
 
-function buildLeafNodeForRepeater(
-  element: FormElement,
-  formkitType: unknown,
-  label: string | undefined,
-  locale: string,
-  children: FormKitSchemaNode[],
-): Record<string, unknown> {
-  if (formkitType === 'localeInput') {
-    return buildLocaleInputProperties(element, label, locale)
-  }
-
-  const cleanNode: Record<string, unknown> = { $formkit: formkitType, preserve: true }
-  for (const [key, value] of Object.entries(element)) {
-    if (EXCLUDED_FIELDS.has(key)) continue
-    if (value === undefined || value === null) continue
-    cleanNode[key] = value
-  }
-  if (label) cleanNode.label = label
-  const help = getLocalizedString(element.help, locale)
-  if (help) cleanNode.help = help
-  if (children.length > 0) cleanNode.children = children
-  cleanNode.key = (element.id as string | undefined) ?? (element.name as string)
-  return cleanNode
-}
-
 /**
  * Transforms a form element for use inside a repeater's children schema.
  *
@@ -569,7 +556,8 @@ export function transformElementForRepeater(
     return applyNullableToggle(element, groupNode, label, undefined, locale, getLocalizedString(element.help, locale))
   }
 
-  const cleanNode = buildLeafNodeForRepeater(element, formkitType, label, locale, children)
+  const cleanNode = buildNodeProperties(element, formkitType, label, locale)
+  if (children.length > 0) cleanNode.children = children
   if (isNullable) {
     cleanNode.if = combineConditions(toggleCondition!, element.if as string | undefined)
     return applyNullableToggle(element, cleanNode as FormKitSchemaNode, label, undefined, locale)
@@ -579,12 +567,43 @@ export function transformElementForRepeater(
 }
 
 /**
+ * Whether a repeater is shown: every nullable group it sits in must be switched on. A repeater is
+ * rendered outside its group, so the group's own toggle would otherwise leave it on screen while the
+ * group is off, inviting edits that are dropped on save.
+ */
+export function isRepeaterEnabled(repeater: RepeaterConfig, data: Record<string, unknown>): boolean {
+  return repeater.enabledBy.every(path =>
+    path.split('.').reduce<unknown>(
+      (value, key) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined),
+      data,
+    ) === true,
+  )
+}
+
+/**
+ * The repeaters inside a group, at the group's data path. A nullable group adds its own "Enable X"
+ * toggle to the ones its repeaters must all have switched on; the toggle sits next to the group.
+ */
+function extractGroupRepeaterConfigs(
+  group: FormElement,
+  locale: string,
+  parentPath: string,
+  enabledBy: string[],
+): RepeaterConfig[] {
+  const name = group.name as string
+  const at = (key: string): string => (parentPath ? `${parentPath}.${key}` : key)
+  const gates = group.nullable === true ? [...enabledBy, at(nullableToggleName(name))] : enabledBy
+  return extractRepeaterConfigs(group.children as FormElement[], locale, at(name), gates)
+}
+
+/**
  * Extracts repeater configurations from a form definition.
  */
 export function extractRepeaterConfigs(
   formElements: FormElement[],
   locale = 'en',
   parentPath = '',
+  enabledBy: string[] = [],
 ): RepeaterConfig[] {
   if (!formElements || formElements.length === 0) return []
 
@@ -616,17 +635,11 @@ export function extractRepeaterConfigs(
           defaultItem: seedFormDefaults({}, itemChildren),
           min: element.min as number | undefined,
           max: element.max as number | undefined,
+          enabledBy,
         })
       }
       else if (formkitType === 'group' && element.children) {
-        // Recursively search for repeaters inside groups, passing the current path
-        const groupPath = parentPath ? `${parentPath}.${elementName}` : elementName
-        const nestedRepeaters = extractRepeaterConfigs(
-          element.children as FormElement[],
-          locale,
-          groupPath,
-        )
-        repeaters.push(...nestedRepeaters)
+        repeaters.push(...extractGroupRepeaterConfigs(element, locale, parentPath, enabledBy))
       }
     }
     catch (error) {
@@ -672,6 +685,7 @@ function isLocaleStringObject(value: unknown): value is Record<string, unknown> 
   }
   const keys = Object.keys(value as object)
   return keys.length > 0 && keys.every(key => LOCALE_KEYS.has(key))
+    && Object.values(value).every(text => text === null || typeof text === 'string')
 }
 
 /**
@@ -696,6 +710,7 @@ function normalizeLocaleString(localeObj: Record<string, unknown>): Record<strin
  * - Other values are recursively processed
  */
 export function normalizeFormLocaleStrings<T>(data: T): T {
+  if (data instanceof Date) return data.toISOString() as T
   if (data === null || data === undefined) {
     return data
   }
@@ -817,12 +832,6 @@ function seedRepeaterDefault(value: unknown, children: FormElement[]): unknown {
  * (`element.value`). FormKit no longer receives `value` in the schema (it would clobber
  * the v-model on registration), so defaults must be merged into the form data instead.
  * Existing values — including falsy ones like `false` or `""` — are preserved.
- *
- * NOTE: This helper is load-bearing for edit/clone/template flows but has no direct
- * unit tests yet — Vitest is not configured for packages/web (see packages/web/CLAUDE.md).
- * The Python-side `Form.to_formkit_form()` tests in packages/core lock in what
- * `element.value` looks like; behaviour here is exercised end-to-end on agent and
- * process edit forms.
  */
 export function seedFormDefaults(
   data: Record<string, unknown>,
@@ -928,15 +937,20 @@ export function pickDeclaredFields(
 
 /**
  * Strips FormKit submission artifacts: the `slots` helper key and the repeater validation
- * mirror keys (`__validate__*`) registered by Repeater.vue. Recurses into nested group objects.
+ * mirror keys (`__validate__*`) registered by Repeater.vue, including repeater rows and nested groups.
  */
+function cleanFormValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(cleanFormValue)
+  return value !== null && typeof value === 'object'
+    ? cleanFormData(value as Record<string, unknown>)
+    : value
+}
+
 export function cleanFormData(data: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(data)) {
     if (key === 'slots' || key.startsWith('__validate__')) continue
-    result[key] = value !== null && typeof value === 'object' && !Array.isArray(value)
-      ? cleanFormData(value as Record<string, unknown>)
-      : value
+    result[key] = cleanFormValue(value)
   }
   return result
 }

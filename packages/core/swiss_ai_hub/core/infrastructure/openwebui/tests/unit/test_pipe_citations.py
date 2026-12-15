@@ -175,6 +175,99 @@ class TestAttachedFileSources:
         assert await _answer(pipe, context, f"Signed [{citation_id}].") == "Signed [1]."
 
 
+class TestReadKnowledgeDocumentSources:
+    """A knowledge document the model read with the document tools is a source like one a knowledge search found, and
+    a model citing it by the hex id those tools take it by still gets a link, never the bare id."""
+
+    DOCUMENT_ID = "8a9d2401b3d869dc2346dcc9"
+    SOURCE = "s3://knowledge/qc/Read image content.pptx"
+
+    def _read(self, content: str) -> dict[str, Any]:
+        return {
+            "_event_name": "KnowledgeDocumentReadEvent",
+            "_parent_event_names": ["DisplayEvent"],
+            "document_id": self.DOCUMENT_ID,
+            "citation_id": CitationId.of(self.DOCUMENT_ID),
+            "title": "Read image content.pptx",
+            "path": "Read image content.pptx",
+            "source": self.SOURCE,
+            "content": content,
+        }
+
+    def _found(self) -> dict[str, Any]:
+        node = {
+            **_node(self.SOURCE, "Regression, System"),
+            "document_id": self.DOCUMENT_ID,
+            "citation_id": CitationId.of(self.DOCUMENT_ID),
+            "document_title": "Read image content.pptx",
+        }
+        return {**_grounding(node), "_event_name": "KnowledgeSearchedEvent"}
+
+    @pytest.mark.asyncio
+    async def test_a_read_document_is_a_source_cited_by_its_citation_id(self, pipe: Any) -> None:
+        emitter = _Recorder()
+        context = _context(pipe, emitter)
+
+        await pipe.EventProcessorFactory.create_chain().process(self._read("The seven principles"), context)
+
+        assert emitter.sources[0]["document"] == ["The seven principles"]
+        assert emitter.sources[0]["metadata"][0]["name"] == "Read image content.pptx"
+        cited = CitationId.of(self.DOCUMENT_ID)
+        assert await _answer(pipe, context, f"Seven principles [{cited}].") == "Seven principles [1]."
+
+    @pytest.mark.asyncio
+    async def test_a_document_found_and_then_read_keeps_one_number(self, pipe: Any) -> None:
+        emitter = _Recorder()
+        context = _context(pipe, emitter)
+        chain = pipe.EventProcessorFactory.create_chain()
+
+        await chain.process(_grounding(_node("handbook.pdf", "25 days")), context)
+        await chain.process(self._found(), context)
+        await chain.process(self._read("The seven principles"), context)
+
+        assert {meta["name"] for source in emitter.sources for meta in source["metadata"]} == {
+            "Handbook",
+            "Read image content.pptx",
+        }
+        assert await _answer(pipe, context, f"Principles [{CitationId.of(self.DOCUMENT_ID)}].") == "Principles [2]."
+
+    @pytest.mark.asyncio
+    async def test_a_document_cited_by_its_hex_id_links_its_source(self, pipe: Any) -> None:
+        context = _context(pipe, _Recorder())
+        await pipe.EventProcessorFactory.create_chain().process(self._read("Main types of testing"), context)
+
+        answer = await _answer(pipe, context, f"Main types of software testing [{self.DOCUMENT_ID}]:")
+
+        assert answer == "Main types of software testing [1]:"
+
+    @pytest.mark.asyncio
+    async def test_a_hex_id_still_streaming_is_not_shown(self, pipe: Any) -> None:
+        context = _context(pipe, _Recorder())
+        await pipe.EventProcessorFactory.create_chain().process(self._read("Main types of testing"), context)
+
+        streaming = await _answer(pipe, context, f"Main types [{self.DOCUMENT_ID[:12]}")
+        finished = await _answer(pipe, context, f"{self.DOCUMENT_ID[12:]}]: unit")
+
+        assert (streaming, finished) == ("Main types ", "Main types [1]: unit")
+
+    @pytest.mark.asyncio
+    async def test_a_hex_id_of_no_source_stays_as_written(self, pipe: Any) -> None:
+        context = _context(pipe, _Recorder())
+        await pipe.EventProcessorFactory.create_chain().process(self._read("Main types of testing"), context)
+
+        answer = await _answer(pipe, context, f"Main types [{self.DOCUMENT_ID}][63c65a2024a3cdb129ce75bc]:")
+
+        assert answer == "Main types [1][63c65a2024a3cdb129ce75bc]:"
+
+    @pytest.mark.asyncio
+    async def test_a_document_id_the_user_asked_for_is_kept(self, pipe: Any) -> None:
+        context = _context(pipe, _Recorder())
+
+        answer = await _answer(pipe, context, f"software_testing_basics.md [{self.DOCUMENT_ID}]")
+
+        assert answer == f"software_testing_basics.md [{self.DOCUMENT_ID}]"
+
+
 class TestSameNamedSources:
     @pytest.mark.asyncio
     async def test_a_file_and_a_document_sharing_a_name_get_their_own_numbers(self, pipe: Any) -> None:

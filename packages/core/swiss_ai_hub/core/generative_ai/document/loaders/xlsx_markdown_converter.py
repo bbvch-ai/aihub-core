@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from openpyxl import load_workbook
 
+from swiss_ai_hub.core.generative_ai.document.loaders.xlsx_sheet_images import XlsxSheetImages
 from swiss_ai_hub.core.generative_ai.document.tables.markdown_table import markdown_cell_text, markdown_row
 
 if TYPE_CHECKING:
@@ -25,9 +26,14 @@ class XlsxMarkdownConverter:
 
     @staticmethod
     def convert(file_bytes: bytes) -> str:
+        """Each sheet's table followed by the pictures placed on it (`XlsxSheetImages`)."""
+        pictures = XlsxSheetImages.by_sheet(file_bytes)
         workbook = load_workbook(io.BytesIO(file_bytes), read_only=True, data_only=True)
         try:
-            return "\n\n".join(XlsxMarkdownConverter._sheet(sheet) for sheet in workbook.worksheets)
+            return "\n\n".join(
+                "\n\n".join([XlsxMarkdownConverter._sheet(sheet), *pictures.get(sheet.title, [])])
+                for sheet in workbook.worksheets
+            )
         finally:
             workbook.close()
 

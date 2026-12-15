@@ -135,6 +135,7 @@ class LLMParameter(Form):
                 label=LocaleString.from_i18n_path("lib.llm.config.timeout.label"),
                 help=LocaleString.from_i18n_path("lib.llm.config.timeout.help"),
                 min=0,
+                max=3600,
                 step=10,
             ),
         )

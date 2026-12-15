@@ -77,6 +77,14 @@ tenant prefix. Three auth dependency patterns are available on the `Controller` 
 - `sys_admin_user()` — for sysadmin-only endpoints; gates on `UserIdentity.is_sys_admin` (the `AIHubSysAdmin` Keycloak
   realm role) and returns 403 otherwise. Used by `TenantAdminController`.
 
+`OpenaiController`'s `/mods` endpoints require `OpenWebuiAuthHandler` (service token plus signed user headers) and the
+OpenAI service permission. `POST /configuration` resolves current tenant selections and returns a deterministic
+revision of tenant, host compatibility and ordered enabled mods/settings; the administrator save counter is excluded.
+Publication GET/HEAD routes require JSON `X-AIHub-Mod-Compatibility` and
+authorize only an exact current selection. HEAD checks the selected publication without reading S3. The normal browser
+auth dependency must not be substituted here: source archives are for the native backend, with no browser source route.
+Backend execution captures current selections per operation; browser view nonces correlate events, not authorization.
+
 **Tenant states**: Tenants now have three observable states surfaced by `TenantAdminController` — **Active** (Keycloak
 group + metadata), **Orphaned** (metadata-only, group missing), **Unconfigured** (group exists, no metadata). The
 `TenantState` enum lives at `routes/tenant_admin/dto/tenant_state.py`. Attaching metadata to an Unconfigured group
@@ -310,7 +318,10 @@ the subclasses only broadcast, name and register classes.
 - **One rule everywhere**: `is_online_since(threshold)`, the scheduler, `get_online_conversational` and endpoint removal
   all use it. Services read the threshold once per request and pass `is_online` into the DTO factories.
 - **Cold start**: until that many rounds exist, the wall-clock window they would span stands in.
-- **After the round**: the agent service's Langfuse/OpenWebUI syncs run in `_after_round`, outside the timeout.
+- **After the round**: the agent service's Langfuse/OpenWebUI syncs run in `_after_round`, outside the timeout. Last, on
+  the lease holder and once the lifespan has connected the access hooks, `DefaultTenantAgentService.reconcile` creates
+  each new tenant's default Universal Agent assistant and sweeps those of deleted tenants (ADR
+  `2026_12_08_default_universal_agent_per_new_tenant`).
 
 **`ModelCreationService`** + **`EventModelCreationService`**: Convert announced JSON schemas into Pydantic models at
 runtime using `jambo.SchemaConverter.build()`. Agent input models are built from `EventSpecs.api_input_schema`, which

@@ -2,6 +2,9 @@
 auth_provider:
   name: Autenticazione
   description: Provider di identità disponibili per il login
+branding:
+  name: Branding
+  description: Logo, colori e titolo con cui un tenant presenta l'hub
 agent:
   name: Assistenti IA
   description: Esplora e interagisci con gli assistenti IA

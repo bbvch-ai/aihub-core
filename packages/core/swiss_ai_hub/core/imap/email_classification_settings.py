@@ -109,6 +109,7 @@ class EmailClassificationSettings(StepConfig):
                 label=LocaleString.from_i18n_path("lib.imap.config.classification_input_tokens.label"),
                 help=LocaleString.from_i18n_path("lib.imap.config.classification_input_tokens.help"),
                 min=1024,
+                max=1_000_000,
                 step=1024,
             ),
             model_name=ModelSelect(

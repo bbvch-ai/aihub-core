@@ -1,3 +1,8 @@
+# ruff: noqa: E402
+from swiss_ai_hub.core.infrastructure import AihubInstrumentor
+
+AihubInstrumentor().instrument()
+
 from swiss_ai_hub.core.auth.dependencies.keycloak_auth_handler import KeycloakAuthHandler
 from swiss_ai_hub.core.infrastructure import enable_logging
 from swiss_ai_hub.core.routes import HealthController

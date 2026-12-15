@@ -2,6 +2,12 @@ from collections.abc import Callable
 
 from llama_index.core.node_parser import SentenceSplitter
 
+# Wide enough to hold any single table row or paragraph whole, so a record cut at one boundary is complete in the
+# neighbouring window.
+WINDOW_OVERLAP_RATIO = 0.1
+
+MIN_WINDOW_TOKENS = 256
+
 
 class TextWindows:
     """Splits a document too long for one model call into overlapping windows.

@@ -6,6 +6,8 @@ import zipfile
 
 import pytest
 from openpyxl import Workbook
+from openpyxl.drawing.image import Image as OpenpyxlImage
+from PIL import Image as PILImage
 
 from swiss_ai_hub.core.generative_ai.document.loaders.xlsx_markdown_converter import XlsxMarkdownConverter
 from swiss_ai_hub.core.generative_ai.document.tables.markdown_table import parse_markdown_table, wrap_markdown_tables
@@ -198,3 +200,54 @@ def test_a_large_sheet_converts_in_little_memory():
 
     assert len(table_lines(markdown)) == 60_002
     assert peak < 100 * 2**20
+
+
+def _picture(color: str, file_format: str = "PNG") -> OpenpyxlImage:
+    buffer = io.BytesIO()
+    PILImage.new("RGB", (4, 4), color).save(buffer, format=file_format)
+    buffer.seek(0)
+    return OpenpyxlImage(buffer)
+
+
+def _workbook_with_pictures(pictures: dict[str, list[tuple[str, OpenpyxlImage]]], rows: list[list[object]]) -> bytes:
+    book = Workbook()
+    book.remove(book.active)
+    for title, placed in pictures.items():
+        sheet = book.create_sheet(title)
+        for row in rows:
+            sheet.append(row)
+        for cell, picture in placed:
+            sheet.add_image(picture, cell)
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
+def _data_uris(markdown: str) -> list[str]:
+    return re.findall(r"!\[\]\((data:image/[^;]+;base64,[^)]+)\)", markdown)
+
+
+def test_a_sheet_holding_only_a_picture_keeps_the_picture():
+    """A pasted picture with no cell values used to come out as an empty `## Sheet1`, leaving nothing to search."""
+    markdown = XlsxMarkdownConverter.convert(_workbook_with_pictures({"Sheet1": [("A1", _picture("red"))]}, []))
+
+    assert markdown.startswith("## Sheet1\n\n![](data:image/png;base64,")
+    assert len(_data_uris(markdown)) == 1
+
+
+def test_pictures_follow_their_own_sheets_table_in_reading_order():
+    file_bytes = _workbook_with_pictures(
+        {
+            "Rates": [("C10", _picture("blue")), ("A2", _picture("red", "JPEG"))],
+            "Notes": [("B1", _picture("green"))],
+        },
+        [["product", "rate"], ["savings", 1.5]],
+    )
+
+    markdown = XlsxMarkdownConverter.convert(file_bytes)
+    rates, notes = markdown.split("## Notes")
+
+    assert table_lines(rates) == ["| product | rate |", "| --- | --- |", "| savings | 1.5 |"]
+    assert [uri.split(";")[0] for uri in _data_uris(rates)] == ["data:image/jpeg", "data:image/png"]
+    assert len(_data_uris(notes)) == 1
+    assert rates.index("| savings | 1.5 |") < rates.index("![](")

@@ -18,6 +18,9 @@
 <script setup lang="ts">
 import type { NavItem } from '@core/types/NavItem'
 
+// Nuxt collects middleware from every matched record, so this guards each tab of the agent as well.
+definePageMeta({ middleware: 'agent-instance' })
+
 const router = useRouter()
 const route = useRoute()
 const tenantPath = useTenantPath()

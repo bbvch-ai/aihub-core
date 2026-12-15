@@ -158,6 +158,21 @@ class RoleEntity(Document):
 
     @classmethod
     @trace_fn
+    def grant_access_rule(cls, role_name: str, tenant_id: str, access_rule: str) -> bool:
+        """Adds one rule to a tenant's role. Idempotent. Returns False when the role does not exist.
+
+        Saves the row rather than updating it atomically so ``AccessChangeHook`` re-syncs OpenWebUI.
+        """
+        role = cls.objects(name=role_name, tenant_id=tenant_id).first()
+        if not role:
+            return False
+        if access_rule not in role.access_rules:
+            role.access_rules.append(access_rule)
+            role.save()
+        return True
+
+    @classmethod
+    @trace_fn
     def delete_role(cls, role_name: str, tenant_id: str) -> bool:
         """
         Deletes a role by its name and tenant_id. Returns True if deleted, False if not found.

@@ -18,10 +18,12 @@ class KnowledgeRetriever(BaseRetriever):
         self,
         config: KnowledgeRetrieverConfig,
         additional_metadata_filters: list[MetadataFilterPair] | None = None,
+        passages_per_document: int | None = None,
     ):
         super().__init__(config)
         self.config: KnowledgeRetrieverConfig = config
         self.additional_metadata_filters: list[MetadataFilterPair] = additional_metadata_filters or []
+        self.passages_per_document: int | None = passages_per_document
 
     @trace_fn
     async def retrieve(self, query: str, t: LocaleHandler, user: UserIdentity | None = None) -> list[IngestedNode]:
@@ -42,6 +44,7 @@ class KnowledgeRetriever(BaseRetriever):
             vector_store=vector_store,
             additional_filters=self.additional_metadata_filters,
             min_similarity=self.config.min_similarity,
+            passages_per_document=self.passages_per_document,
         )
 
         if not nodes:

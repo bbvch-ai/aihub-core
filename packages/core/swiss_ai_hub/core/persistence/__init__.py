@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from swiss_ai_hub.core.persistence.access.access_change_hook import AccessChangeHook
+    from swiss_ai_hub.core.persistence.access.default_tenant_agent_grant import DefaultTenantAgentGrant
     from swiss_ai_hub.core.persistence.access.entities.bearer_token import BearerToken
     from swiss_ai_hub.core.persistence.access.entities.role_entity import (
         RoleEntity,
@@ -13,6 +14,10 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.persistence.agents.agent_config_change_hook import AgentConfigChangeHook
     from swiss_ai_hub.core.persistence.agents.agent_config_entity_document import AgentConfigEntityDocument
     from swiss_ai_hub.core.persistence.beanie_initializer import BeanieInitializer
+    from swiss_ai_hub.core.persistence.branding.branding_image_entity import BrandingImageEntity
+    from swiss_ai_hub.core.persistence.branding.branding_image_slot import BrandingImageSlot
+    from swiss_ai_hub.core.persistence.branding.tenant_branding_entity import TenantBrandingEntity
+    from swiss_ai_hub.core.persistence.branding.tenant_branding_values import TenantBrandingValues
     from swiss_ai_hub.core.persistence.discovery.discovery_round_entity import DiscoveryRoundEntity
     from swiss_ai_hub.core.persistence.form.config_specs_entity import ConfigSpecsEntity
     from swiss_ai_hub.core.persistence.i18n.locale_string_entity import LocaleStringEntity
@@ -115,12 +120,17 @@ __all__ = [
     "KnowledgeChangeHook",
     "AgentConfigEntityDocument",
     "BeanieInitializer",
+    "BrandingImageEntity",
+    "BrandingImageSlot",
+    "TenantBrandingEntity",
+    "TenantBrandingValues",
     "AgentInSpecsEntity",
     "AgentInstanceRef",
     "BearerToken",
     "BucketEntity",
     "ConfigSpecsEntity",
     "CREATED_AT",
+    "DefaultTenantAgentGrant",
     "DiscoveryRoundEntity",
     "DOCUMENT_ID",
     "DOCUMENT_STORE_NAME",
@@ -206,12 +216,17 @@ _LAZY_IMPORTS = {
     "KnowledgeChangeHook": "swiss_ai_hub.core.persistence.rag.datalake.knowledge_change_hook",
     "AgentConfigEntityDocument": "swiss_ai_hub.core.persistence.agents.agent_config_entity_document",
     "BeanieInitializer": "swiss_ai_hub.core.persistence.beanie_initializer",
+    "BrandingImageEntity": "swiss_ai_hub.core.persistence.branding.branding_image_entity",
+    "BrandingImageSlot": "swiss_ai_hub.core.persistence.branding.branding_image_slot",
+    "TenantBrandingEntity": "swiss_ai_hub.core.persistence.branding.tenant_branding_entity",
+    "TenantBrandingValues": "swiss_ai_hub.core.persistence.branding.tenant_branding_values",
     "AgentInSpecsEntity": "swiss_ai_hub.core.persistence.process.process_class_entity",
     "AgentInstanceRef": "swiss_ai_hub.core.persistence.messaging.entities.thread_entity",
     "BearerToken": "swiss_ai_hub.core.persistence.access.entities.bearer_token",
     "BucketEntity": "swiss_ai_hub.core.persistence.rag.datalake.entities.bucket_entity",
     "ConfigSpecsEntity": "swiss_ai_hub.core.persistence.form.config_specs_entity",
     "CREATED_AT": "swiss_ai_hub.core.persistence.rag.vectors.node_metadata",
+    "DefaultTenantAgentGrant": "swiss_ai_hub.core.persistence.access.default_tenant_agent_grant",
     "DiscoveryRoundEntity": "swiss_ai_hub.core.persistence.discovery.discovery_round_entity",
     "DOCUMENT_ID": "swiss_ai_hub.core.persistence.rag.vectors.node_metadata",
     "DOCUMENT_STORE_NAME": "swiss_ai_hub.core.persistence.rag.vectors.node_metadata",

@@ -1,6 +1,77 @@
 ---
+http_error:
+  code:
+    409: Modifications en conflit. Vérifiez les paramètres actuels avant d’enregistrer.
+    413: Ce fichier est trop volumineux.
+    415: Ce type de fichier n’est pas pris en charge.
+    422: Certaines valeurs envoyées ne sont pas valides.
+openwebui_mods:
+  global:
+    settings_help: Ces valeurs sont accessibles au code backend activé globalement. N’incluez aucun secret.
+    navigation: Mods globaux Open WebUI
+    title: Modifications globales d’Open WebUI
+    description: Gérez les modifications du backend pour tous les locataires, y compris
+      les tâches sans utilisateur connecté. Les modifications du frontend restent
+      propres à chaque locataire.
+    catalog_help: 'Ces paquets installés prennent en charge une activation globale du backend.'
+    catalog_unavailable: Le catalogue actuel ne propose aucun paquet de ce mod compatible
+      avec l’activation globale. Vous pouvez toujours désactiver la sélection enregistrée.
+    mod_restart: La modification de ce paquet nécessite un redémarrage d’Open WebUI.
+    pending: Les modifications enregistrées attendent d’être appliquées avec un redémarrage.
+    saved_version: Version enregistrée
+    committed_version: Version validée
+    startup_epoch: Génération de démarrage
+    reporting: '{ready} des {total} processus ayant transmis un état sont prêts pour
+      la configuration validée.'
+    no_reports: Aucun état récent des processus. L’état d’exécution est inconnu.
+    reporting_help: Seuls les états récents des processus sont affichés. Vérifiez
+      l’état de votre déploiement pour confirmer que toutes les répliques fonctionnent.
+    status_unavailable: L’état n’a pas pu être actualisé. Les détails des processus
+      ci-dessous peuvent être obsolètes.
+    worker: Instance du processus
+    worker_process: Processus {pid}
+    worker_version: Version signalée
+    worker_status: État
+    worker_ready: Prêt
+    worker_starting: Démarrage
+    worker_previous: Configuration précédente
+    worker_error: Erreur
+    last_report: Dernier état reçu
+    refresh_status: Actualiser l’état
+    restart: Appliquer les modifications enregistrées et redémarrer
+    restarting: Envoi de la demande de redémarrage…
+    restart_confirm: Appliquer les modifications enregistrées et redémarrer les processus
+      Open WebUI sur toutes les répliques ? Les discussions et tâches en cours peuvent
+      être interrompues. Les modifications non enregistrées ne seront pas appliquées.
+    restart_accepted: Demande de redémarrage acceptée pour la version {version}, génération
+      de démarrage {epoch}. Le rétablissement des processus est indiqué séparément
+      ci-dessous.
+    restart_error: La demande de redémarrage n’a pas pu être confirmée. Actualisez
+      l’état avant de réessayer.
+  catalog_help: 'Les paquets installés sont partagés par tous les tenants. Activez-les séparément pour chaque tenant.'
+  automatic_version: Mise à jour avec AI Hub
+  title: Paramètres Open WebUI
+  description: Choisissez les modifications de ce tenant. Les changements enregistrés
+    s’appliquent au prochain rechargement du chat.
+  enable: Activer {name}
+  settings: Paramètres
+  settings_help: Ces valeurs sont accessibles au mod dans le navigateur. N’incluez aucun secret.
+  retry: Réessayer
+  saved: Paramètres Open WebUI enregistrés
+  save_error: Échec de l’enregistrement. Vos modifications sont conservées.
+  load_error: Impossible de charger les modifications. Veuillez réessayer.
+  upload: Importer un ZIP
+  upload_error: Impossible d’importer ce paquet.
+  backend_notice: Ce paquet contient du code Python exécuté dans Open WebUI. N’activez
+    que du code de confiance.
+  frontend_notice: Ce paquet exécute du code dans les chats des utilisateurs. N’activez
+    que du code de confiance.
+  install: 'Installer'
+  replace: 'Remplacer le mod installé'
+  installed: '{name} installé'
+  replace_help: 'Ceci remplace la version {version} partout où ce mod est activé. Les paramètres enregistrés sont conservés. Les utilisateurs actifs devront peut-être recharger la page.'
 tenant_admin:
-  title: Administration des tenants
+  title: Administration système
   exit: Quitter
   tenants_title: Tenants
   select_description: Gérer les tenants, les règles d'accès et les paramètres système.
@@ -20,6 +91,7 @@ tenant_admin:
     overview: Vue d'ensemble
     roles: Rôles
     users: Utilisateurs
+    branding: Image de marque
   keycloak_unreachable: Keycloak est inaccessible — la liste des tenants peut être
     incomplète. Veuillez réessayer.
   load_error: Les données de ce tenant n'ont pas pu être chargées. Veuillez réessayer.
@@ -48,9 +120,6 @@ tenant_admin:
       instance. Enregistrer maintenant créerait un locataire sans aucun accès — vérifiez
       que l'API de la plateforme et la passerelle de modèles sont accessibles.
   form:
-    chat_disclaimer: Avertissement du chat
-    chat_disclaimer_help: Affiché sous le champ de saisie du chat. Maximum 100 caractères
-      par langue.
     name: Nom du tenant
     description: Description
   table:
@@ -138,6 +207,57 @@ tenant_admin:
         donc dans la matrice.
     load_error: La matrice d'accès n'a pas pu être chargée. Veuillez réessayer.
     no_tenants: Il n'y a aucun tenant actif.
+  branding:
+    title: Image de marque
+    app_title: Titre de l'application
+    app_title_help: Affiché dans l'onglet du navigateur, comme texte alternatif du
+      logo et dans le message d'accueil de la page de connexion et du tableau de bord
+      Accueil.
+    primary_color: Couleur principale
+    primary_color_help: Boutons, liens et application active dans la navigation.
+    accent_color: Couleur d'accent
+    accent_color_help: Éléments sélectionnés dans les listes et les menus, et panneau
+      de la page de connexion.
+    font_family: Police
+    font_family_help: Choisissez une suggestion, présente sur presque tous les Windows
+      et Mac, ou saisissez le nom d'une police installée sur les appareils de vos
+      utilisateurs. Si elle manque, ils voient la police de la plateforme.
+    font_not_installed: Cette police n'est pas installée sur cet appareil, l'aperçu
+      affiche donc ici la police de la plateforme.
+    pick_color: Choisir une couleur
+    platform_default: Valeur par défaut de la plateforme
+    use_default: Valeur par défaut
+    invalid_color: 'Saisissez une couleur hexadécimale comme #1a73e8.'
+    invalid_font_family: Uniquement des lettres, chiffres, espaces et traits d'union,
+      64 caractères au plus.
+    logo: Logo
+    logo_help: Affiché dans la barre supérieure et sur la page de connexion. PNG,
+      JPEG ou WebP, 512 Ko au plus. Le SVG n'est pas pris en charge.
+    favicon: Favicon
+    favicon_help: Affiché dans l'onglet du navigateur. PNG ou ICO, 128 Ko au plus.
+    choose_image: Choisir une image
+    image_chosen: "{name}, téléversé lors de l'enregistrement"
+    image_removed: Valeur par défaut après l'enregistrement
+    image_saved: Image téléversée
+    image_invalid_type: Ce type de fichier n'est pas accepté ici.
+    image_too_large: Ce fichier dépasse {size} Ko.
+    where_it_shows: Les membres du tenant voient les modifications au plus tard en
+      rechargeant la page. L'image de marque du tenant de démarrage est aussi celle
+      de l'instance, affichée sur la page de connexion et sur celle de Keycloak.
+    save_error: Impossible d'enregistrer l'image de marque. Veuillez réessayer.
+    reset_to_default: Rétablir les valeurs par défaut
+    discard: Annuler les modifications
+    saved:
+      summary: Image de marque enregistrée
+      detail: L'image de marque du tenant a été mise à jour.
+    preview:
+      app: 'Aperçu : application'
+      login: 'Aperçu : page de connexion (tenant de démarrage uniquement)'
+      heading: Vue d'ensemble
+      text: Voici l'apparence du texte, des liens et des boutons.
+      link: Un lien
+      item: Élément {number}
+      button: Bouton
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

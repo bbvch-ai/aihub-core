@@ -3,8 +3,10 @@ from typing import ClassVar
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.agent import Agent, step
 from swiss_ai_hub.agent.capabilities import (
+    AgentTools,
     AttachedFiles,
     Conversation,
+    ExtractedTableTools,
     ExtractionHistory,
     Knowledge,
     KnowledgeDocumentTools,
@@ -30,8 +32,9 @@ from swiss_ai_hub.ee.i18n.enterprise_locale_string import EnterpriseLocaleString
 class UniversalAgent(Agent):
     """One agent an admin configures once: the model decides for itself whether to search our knowledge, read the
     attached files, recall memory, read the web pages the user links, search the web (with Web Search on), work on
-    whole knowledge documents and extract tables from them (when the profile switches the document tools on) or, with
-    Code Interpreter on, work in the user's code sandbox, and keeps going until it can answer.
+    whole knowledge documents and extract tables from them (when the profile switches the document tools on), ask
+    the other agents the user may use (when the profile lets it) or, with Code Interpreter on, work in the user's
+    code sandbox, and keeps going until it can answer.
 
     Three steps of its own: hand the instructed history to the conversation, let the model work through its tools,
     and complete with the reply. Nothing is loaded into the prompt up front; every tool call shows in the chat as the
@@ -56,6 +59,8 @@ class UniversalAgent(Agent):
         KnowledgeDocumentTools,
         RecordSelectionTools,
         RecordExtraction,
+        ExtractedTableTools,
+        AgentTools,
     )
 
     @step(

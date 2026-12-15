@@ -8,6 +8,7 @@
       :icon="isDark ? 'pi pi-sun' : 'pi pi-moon'"
       variant="text"
       rounded
+      :class="NEUTRAL_TEXT_BUTTON_CLASSES"
       :aria-label="t('bar.toggle_dark_mode')"
       @click="toggleDarkMode()"
     />

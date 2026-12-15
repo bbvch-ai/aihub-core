@@ -36,6 +36,10 @@ definePageMeta({
 
 const { t, locale } = useI18n()
 
+// Before the await: the composable needs the component's setup context, which an await gives up.
+const { defaultBranding } = useDefaultBranding()
+useApplyBranding(defaultBranding)
+
 try {
   const user = await $auth.signinRedirectCallback()
   // Keycloak just set its SSO cookie on this top-level login, so the probe in

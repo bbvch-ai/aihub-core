@@ -2458,6 +2458,50 @@ export type BotInTheLoopTimeoutEvent = {
 };
 
 /**
+ * BrandingDTO
+ *
+ * A tenant's branding. A null field means the platform default, which the UI supplies itself.
+ */
+export type BrandingDto = {
+  /**
+   * App Title
+   *
+   * Browser tab title and the logo's alternative text
+   */
+  app_title?: string | null;
+  /**
+   * Primary Color
+   *
+   * Hex colour (#rrggbb) of buttons and links
+   */
+  primary_color?: string | null;
+  /**
+   * Accent Color
+   *
+   * Hex colour (#rrggbb) of selected list and menu items
+   */
+  accent_color?: string | null;
+  /**
+   * Font Family
+   *
+   * Font tried before the platform fonts
+   */
+  font_family?: string | null;
+  /**
+   * Logo Image Id
+   *
+   * Logo, served at /branding/images/{image_id}
+   */
+  logo_image_id?: string | null;
+  /**
+   * Favicon Image Id
+   *
+   * Favicon, served at /branding/images/{image_id}
+   */
+  favicon_image_id?: string | null;
+};
+
+/**
  * BucketMetadataFilters
  *
  * The metadata filters a publisher wants applied to one bucket at retrieval time.
@@ -10999,6 +11043,8 @@ export type JsonSchema = {
   [key: string]: unknown;
 };
 
+export type JsonValue = unknown;
+
 /**
  * Knob
  *
@@ -15426,6 +15472,90 @@ export type OpenChatHitlResponse = {
 };
 
 /**
+ * OpenWebuiModActivation
+ */
+export type OpenWebuiModActivation = {
+  /**
+   * Mod Id
+   */
+  mod_id: string;
+  /**
+   * Enabled
+   */
+  enabled?: boolean;
+  /**
+   * Settings
+   */
+  settings?: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Publication
+   */
+  publication: string;
+  /**
+   * Has Backend
+   */
+  has_backend: boolean;
+};
+
+/**
+ * OpenWebuiModCompatibility
+ */
+export type OpenWebuiModCompatibility = {
+  /**
+   * Openwebui
+   */
+  openwebui: string;
+  /**
+   * Source Commit
+   */
+  source_commit: string;
+  /**
+   * Svelte
+   */
+  svelte: string;
+  /**
+   * Host Protocol
+   */
+  host_protocol: number;
+  /**
+   * Python
+   */
+  python: string;
+};
+
+/**
+ * OpenWebuiModResolvedConfiguration
+ */
+export type OpenWebuiModResolvedConfiguration = {
+  /**
+   * Version
+   */
+  version: number;
+  /**
+   * Mods
+   */
+  mods: Array<OpenWebuiModActivation>;
+};
+
+/**
+ * OpenWebuiModRuntimeConfiguration
+ */
+export type OpenWebuiModRuntimeConfiguration = {
+  /**
+   * Tenant Id
+   */
+  tenant_id: string;
+  compatibility: OpenWebuiModCompatibility;
+  configuration: OpenWebuiModResolvedConfiguration;
+  /**
+   * Revision
+   */
+  revision: string;
+};
+
+/**
  * OpenWebuiWebhookPayload
  */
 export type OpenWebuiWebhookPayload = {
@@ -17122,6 +17252,12 @@ export type RecordsExtractedEvent = {
    */
   summary: string;
   /**
+   * Sums
+   *
+   * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
+   */
+  sums?: string;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -17163,6 +17299,12 @@ export type RecordsExtractedEvent = {
    * Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.
    */
   awaiting_confirmation?: boolean;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
+   */
+  sample?: boolean;
   /**
    * Tool Call Id
    *
@@ -32655,6 +32797,12 @@ export type RecordsExtractedEventWritable = {
    */
   summary: string;
   /**
+   * Sums
+   *
+   * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
+   */
+  sums?: string;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -32696,6 +32844,12 @@ export type RecordsExtractedEventWritable = {
    * Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.
    */
   awaiting_confirmation?: boolean;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
+   */
+  sample?: boolean;
   /**
    * Tool Call Id
    *
@@ -36731,6 +36885,105 @@ export type GetTenantAuthProviderResponses = {
 export type GetTenantAuthProviderResponse =
   GetTenantAuthProviderResponses[keyof GetTenantAuthProviderResponses];
 
+export type GetDefaultBrandingData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/branding/default";
+};
+
+export type GetDefaultBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type GetDefaultBrandingResponse =
+  GetDefaultBrandingResponses[keyof GetDefaultBrandingResponses];
+
+export type GetKeycloakStylesheetData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/branding/default/keycloak.css";
+};
+
+export type GetKeycloakStylesheetResponses = {
+  /**
+   * Successful Response
+   */
+  200: Blob | File;
+};
+
+export type GetKeycloakStylesheetResponse =
+  GetKeycloakStylesheetResponses[keyof GetKeycloakStylesheetResponses];
+
+export type GetTenantBrandingData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant to read, or `active` for the caller's active tenant
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/branding/tenants/{tenant_id}";
+};
+
+export type GetTenantBrandingErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetTenantBrandingError =
+  GetTenantBrandingErrors[keyof GetTenantBrandingErrors];
+
+export type GetTenantBrandingResponses = {
+  /**
+   * Successful Response
+   */
+  200: BrandingDto;
+};
+
+export type GetTenantBrandingResponse =
+  GetTenantBrandingResponses[keyof GetTenantBrandingResponses];
+
+export type GetBrandingImageData = {
+  body?: never;
+  path: {
+    /**
+     * Image Id
+     *
+     * Id from a branding's logo_image_id or favicon_image_id
+     */
+    image_id: string;
+  };
+  query?: never;
+  url: "/branding/images/{image_id}";
+};
+
+export type GetBrandingImageErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetBrandingImageError =
+  GetBrandingImageErrors[keyof GetBrandingImageErrors];
+
+export type GetBrandingImageResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
+
 export type GetSuiteData = {
   body?: never;
   path: {
@@ -39402,8 +39655,8 @@ export type GetTenantAccessMatrixResponses = {
 export type GetTenantAccessMatrixResponse =
   GetTenantAccessMatrixResponses[keyof GetTenantAccessMatrixResponses];
 
-export type GetChatDisclaimerData = {
-  body?: never;
+export type ResolveOpenwebuiModConfigurationData = {
+  body: OpenWebuiModCompatibility;
   path: {
     /**
      * Tenant Id
@@ -39413,20 +39666,117 @@ export type GetChatDisclaimerData = {
     tenant_id: string;
   };
   query?: never;
-  url: "/{tenant_id}/openai/chat-disclaimer";
+  url: "/{tenant_id}/openai/mods/configuration";
 };
 
-export type GetChatDisclaimerResponses = {
+export type ResolveOpenwebuiModConfigurationErrors = {
   /**
-   * Response Get Chat Disclaimer
-   *
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ResolveOpenwebuiModConfigurationError =
+  ResolveOpenwebuiModConfigurationErrors[keyof ResolveOpenwebuiModConfigurationErrors];
+
+export type ResolveOpenwebuiModConfigurationResponses = {
+  /**
    * Successful Response
    */
-  200: string;
+  200: OpenWebuiModRuntimeConfiguration;
 };
 
-export type GetChatDisclaimerResponse =
-  GetChatDisclaimerResponses[keyof GetChatDisclaimerResponses];
+export type ResolveOpenwebuiModConfigurationResponse =
+  ResolveOpenwebuiModConfigurationResponses[keyof ResolveOpenwebuiModConfigurationResponses];
+
+export type DownloadOpenwebuiModArchiveData = {
+  body?: never;
+  headers: {
+    /**
+     * X-Aihub-Mod-Compatibility
+     */
+    "X-AIHub-Mod-Compatibility": string;
+  };
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Revision
+     */
+    revision: string;
+    /**
+     * Kind
+     */
+    kind: "frontend" | "source";
+  };
+  query?: never;
+  url: "/{tenant_id}/openai/mods/publications/{revision}/{kind}";
+};
+
+export type DownloadOpenwebuiModArchiveErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type DownloadOpenwebuiModArchiveError =
+  DownloadOpenwebuiModArchiveErrors[keyof DownloadOpenwebuiModArchiveErrors];
+
+export type DownloadOpenwebuiModArchiveResponses = {
+  /**
+   * Successful Response
+   */
+  200: Blob | File;
+};
+
+export type DownloadOpenwebuiModArchiveResponse =
+  DownloadOpenwebuiModArchiveResponses[keyof DownloadOpenwebuiModArchiveResponses];
+
+export type CheckOpenwebuiModPublicationData = {
+  body?: never;
+  headers: {
+    /**
+     * X-Aihub-Mod-Compatibility
+     */
+    "X-AIHub-Mod-Compatibility": string;
+  };
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Revision
+     */
+    revision: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/openai/mods/publications/{revision}/frontend";
+};
+
+export type CheckOpenwebuiModPublicationErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type CheckOpenwebuiModPublicationError =
+  CheckOpenwebuiModPublicationErrors[keyof CheckOpenwebuiModPublicationErrors];
+
+export type CheckOpenwebuiModPublicationResponses = {
+  /**
+   * Successful Response
+   */
+  200: unknown;
+};
 
 export type GetModelsData = {
   body?: never;

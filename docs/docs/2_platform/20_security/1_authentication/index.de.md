@@ -179,14 +179,14 @@ Organisation oder an ihren Administrator.
 Der Schalter wirkt in der API, nicht nur auf der Seite. `GET /api/v1/auth-providers/` liefert dann `welcome_page: true`
 und keinen föderierten Provider und fragt Keycloak gar nicht erst ab. Login-Links pro Tenant funktionieren weiterhin.
 Ist zusätzlich `KEYCLOAK_SHOW_KEYCLOAK_LOGIN` auf `true` gesetzt, zeigt die Willkommensseite einen kleinen Link
-"Anmeldung für Administratoren" zu Keycloaks eigener Login-Seite für Konten mit Benutzername/Passwort.
+"Anmelden" zu Keycloaks eigener Login-Seite für Konten mit Benutzername/Passwort, für Administratoren wie für Benutzer.
 
 Zwei Dinge deckt der Schalter nicht ab:
 
-- **Keycloaks Login-Seite** listet jeden Identity Provider auf, der dort nicht ausgeblendet ist. Der Administrator-Link,
-  die Anmeldung in OpenWebUI und jede von Hand gebaute Autorisierungs-URL führen dorthin. Aktivieren Sie auf einer
-  geteilten Instanz in der Keycloak Admin Console **Hide on login page** für den Identity Provider jedes Tenants.
-  Login-Links pro Tenant sind davon nicht betroffen.
+- **Keycloaks Login-Seite** listet jeden Identity Provider auf, der dort nicht ausgeblendet ist. Der Login-Link der
+  Willkommensseite, die Anmeldung in OpenWebUI und jede von Hand gebaute Autorisierungs-URL führen dorthin. Aktivieren
+  Sie auf einer geteilten Instanz in der Keycloak Admin Console **Hide on login page** für den Identity Provider jedes
+  Tenants. Login-Links pro Tenant sind davon nicht betroffen.
 - **Tenants ohne Link** haben keinen Zugang. Geben Sie jedem Tenant seinen Link oder tragen Sie ihn in
   `KEYCLOAK_TENANT_IDP_ALIASES` ein, damit seine Adresse als Link dient, bevor Sie den Schalter einschalten.
 

@@ -1,6 +1,77 @@
 ---
+http_error:
+  code:
+    409: Modifiche in conflitto. Controlla le impostazioni attuali prima di salvare.
+    413: Questo file è troppo grande.
+    415: Questo tipo di file non è supportato.
+    422: Alcuni valori inviati non sono validi.
+openwebui_mods:
+  global:
+    settings_help: Questi valori sono accessibili al codice backend attivato globalmente. Non inserire segreti.
+    navigation: Mod globali Open WebUI
+    title: Modifiche globali di Open WebUI
+    description: Gestisci le modifiche del backend per tutti i tenant, comprese le
+      attività senza un utente connesso. Le modifiche del frontend restano specifiche
+      del tenant.
+    catalog_help: 'Questi pacchetti installati supportano l’attivazione globale del backend.'
+    catalog_unavailable: Nel catalogo attuale questo mod non è disponibile per l’attivazione
+      globale. Puoi comunque disattivare la selezione salvata.
+    mod_restart: Le modifiche a questo pacchetto richiedono un riavvio di Open WebUI.
+    pending: Le modifiche salvate sono in attesa di essere applicate con un riavvio.
+    saved_version: Versione salvata
+    committed_version: Versione confermata
+    startup_epoch: Generazione di avvio
+    reporting: '{ready} dei {total} processi che hanno segnalato lo stato sono pronti
+      per la configurazione confermata.'
+    no_reports: Nessuna segnalazione recente dai processi. Lo stato di esecuzione
+      è sconosciuto.
+    reporting_help: Sono mostrate solo le segnalazioni recenti dei processi. Verifica
+      lo stato del deployment per confermare che tutte le repliche siano in esecuzione.
+    status_unavailable: Impossibile aggiornare lo stato. I dettagli dei processi riportati
+      sotto potrebbero essere obsoleti.
+    worker: Istanza del processo
+    worker_process: Processo {pid}
+    worker_version: Versione segnalata
+    worker_status: Stato
+    worker_ready: Pronto
+    worker_starting: Avvio
+    worker_previous: Configurazione precedente
+    worker_error: Errore
+    last_report: Ultima segnalazione
+    refresh_status: Aggiorna stato
+    restart: Applica le modifiche salvate e riavvia
+    restarting: Invio della richiesta di riavvio…
+    restart_confirm: Applicare le modifiche salvate e riavviare i processi Open WebUI
+      su tutte le repliche? Le chat e le attività in corso potrebbero essere interrotte.
+      Le modifiche non salvate non verranno applicate.
+    restart_accepted: Richiesta di riavvio accettata per la versione {version}, generazione
+      di avvio {epoch}. Il ripristino dei processi è riportato separatamente sotto.
+    restart_error: Non è stato possibile confermare la richiesta di riavvio. Aggiorna
+      lo stato prima di riprovare.
+  catalog_help: 'I pacchetti installati sono condivisi da tutti i tenant. Attivali separatamente per ogni tenant.'
+  automatic_version: Aggiornata con AI Hub
+  title: Impostazioni Open WebUI
+  description: Scegli le modifiche per questo tenant. I cambiamenti salvati si applicano
+    al prossimo ricaricamento della chat.
+  enable: Abilita {name}
+  settings: Impostazioni
+  settings_help: Questi valori sono accessibili alla mod nel browser. Non inserire segreti.
+  retry: Riprova
+  saved: Impostazioni Open WebUI salvate
+  save_error: Salvataggio non riuscito. Le tue modifiche sono conservate.
+  load_error: Impossibile caricare le modifiche. Riprova.
+  upload: Carica ZIP
+  upload_error: Impossibile caricare questo pacchetto.
+  backend_notice: Questo pacchetto include codice Python eseguito in Open WebUI. Abilita
+    solo codice attendibile.
+  frontend_notice: Questo pacchetto esegue codice nelle chat degli utenti. Abilita
+    solo codice attendibile.
+  install: 'Installa'
+  replace: 'Sostituisci il mod installato'
+  installed: '{name} installato'
+  replace_help: 'Questo sostituisce la versione {version} ovunque questo mod sia attivo. Le impostazioni salvate vengono mantenute. Gli utenti attivi potrebbero dover ricaricare la pagina.'
 tenant_admin:
-  title: Amministrazione tenant
+  title: Amministrazione di sistema
   exit: Esci
   tenants_title: Tenant
   select_description: Gestisci tenant, regole di accesso e impostazioni di sistema.
@@ -20,6 +91,7 @@ tenant_admin:
     overview: Panoramica
     roles: Ruoli
     users: Utenti
+    branding: Branding
   keycloak_unreachable: Keycloak non è raggiungibile — l'elenco dei tenant potrebbe
     essere incompleto. Riprovare.
   load_error: Non è stato possibile caricare i dati di questo tenant. Riprovare.
@@ -48,9 +120,6 @@ tenant_admin:
       istanza. Salvare ora creerebbe un tenant senza alcun accesso — verificare che
       l'API della piattaforma e il gateway dei modelli siano raggiungibili.
   form:
-    chat_disclaimer: Avvertenza della chat
-    chat_disclaimer_help: Visualizzata sotto il campo di input della chat. Massimo
-      100 caratteri per lingua.
     name: Nome del tenant
     description: Descrizione
   table:
@@ -136,6 +205,56 @@ tenant_admin:
         nella matrice.
     load_error: Impossibile caricare la matrice degli accessi. Riprova.
     no_tenants: Non ci sono tenant attivi.
+  branding:
+    title: Branding
+    app_title: Titolo dell'app
+    app_title_help: Mostrato nella scheda del browser, come testo alternativo del
+      logo e nel messaggio di benvenuto della pagina di accesso e della dashboard
+      Home.
+    primary_color: Colore primario
+    primary_color_help: Pulsanti, link e app attiva nella navigazione.
+    accent_color: Colore d'accento
+    accent_color_help: Elementi selezionati in elenchi e menu, e il pannello della
+      pagina di accesso.
+    font_family: Carattere
+    font_family_help: Scegli un suggerimento, presente su quasi tutti i Windows e
+      Mac, o inserisci il nome di un carattere installato sui dispositivi degli utenti.
+      Se manca, vedono il carattere della piattaforma.
+    font_not_installed: Questo carattere non è installato su questo dispositivo, quindi
+      qui l'anteprima mostra il carattere della piattaforma.
+    pick_color: Scegli un colore
+    platform_default: Predefinito della piattaforma
+    use_default: Usa predefinito
+    invalid_color: 'Inserisci un colore esadecimale come #1a73e8.'
+    invalid_font_family: Solo lettere, cifre, spazi e trattini, al massimo 64 caratteri.
+    logo: Logo
+    logo_help: Mostrato nella barra superiore e nella pagina di accesso. PNG, JPEG
+      o WebP, al massimo 512 KB. SVG non è supportato.
+    favicon: Favicon
+    favicon_help: Mostrata nella scheda del browser. PNG o ICO, al massimo 128 KB.
+    choose_image: Scegli immagine
+    image_chosen: '{name}, caricata al salvataggio'
+    image_removed: Predefinito della piattaforma dopo il salvataggio
+    image_saved: Immagine caricata
+    image_invalid_type: Questo tipo di file non è accettato qui.
+    image_too_large: Questo file supera {size} KB.
+    where_it_shows: I membri del tenant vedono le modifiche al più tardi ricaricando
+      la pagina. Il branding del tenant di avvio è anche quello dell'istanza e appare
+      nella pagina di accesso e in quella di Keycloak.
+    save_error: Impossibile salvare il branding. Riprova.
+    reset_to_default: Ripristina il predefinito della piattaforma
+    discard: Annulla modifiche
+    saved:
+      summary: Branding salvato
+      detail: Il branding del tenant è stato aggiornato.
+    preview:
+      app: 'Anteprima: app'
+      login: 'Anteprima: pagina di accesso (solo tenant di avvio)'
+      heading: Panoramica
+      text: Ecco come appaiono testo, link e pulsanti.
+      link: Un link
+      item: Elemento {number}
+      button: Pulsante
 sysadmin_required:
   title: Sysadmin access required
   description: This page is only available to users with the AIHubSysAdmin role. Your

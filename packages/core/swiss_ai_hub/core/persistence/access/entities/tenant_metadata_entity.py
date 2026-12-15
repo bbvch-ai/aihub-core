@@ -1,16 +1,16 @@
+from copy import deepcopy
 from datetime import UTC, datetime
-from typing import Self
+from typing import Any, Self
 
-from mongoengine import DateTimeField, Document, EmbeddedDocumentField, IntField, ListField, NotUniqueError, StringField
+from mongoengine import DateTimeField, Document, IntField, ListField, NotUniqueError, StringField, signals
 
-from swiss_ai_hub.core.i18n.locale_string import LocaleString
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
-from swiss_ai_hub.core.persistence.i18n.locale_string_entity import LocaleStringEntity
+from swiss_ai_hub.core.persistence.branding.tenant_branding_entity import TenantBrandingEntity
 
 
 class TenantMetadataEntity(Document):
     """
-    Metadata (display name, description, access rules, chat disclaimer, roles for later members) for a tenant.
+    Metadata (display name, description, access rules, roles for later members, Open WebUI mods) for a tenant.
 
     WARNING: This collection is NOT the source of truth for tenant existence.
     Keycloak owns that — the group ``/tenants/<tenant_id>`` is the only authoritative
@@ -37,7 +37,6 @@ class TenantMetadataEntity(Document):
     name = StringField(required=True, unique=True)
     description = StringField(default="")
     access_rules = ListField(StringField(), default=list)
-    chat_disclaimer = EmbeddedDocumentField(LocaleStringEntity)
     # The originating LCDM Hub tenant id (numeric), set when a tenant is pushed in from the LCDM Hub.
     # It is what the LCDM MCP expects in its X-LCDM-Tenant header, so exposing it here lets an admin
     # read it off the AI Hub tenant when wiring an McpReactAgent profile. None for non-LCDM tenants.
@@ -47,6 +46,13 @@ class TenantMetadataEntity(Document):
     # keep the deployment-wide AIHUB_USER_SIGNUP_REGULAR_USER_ROLES. default=None, not ListField's [], so "absent"
     # stays distinguishable from an explicit list.
     later_member_roles = ListField(StringField(), default=None)
+    openwebui_mods_json = StringField()
+    # The tenant's default Universal Agent assistant: its id, chosen when the tenant is created so the access rules can
+    # name it before the profile exists, and when the main API created the profile. An id without a timestamp is a
+    # tenant still waiting for it; a timestamp ends the main API's interest for good, so an admin's edit or deletion of
+    # the profile is final. Both are left out of the document of a tenant that gets no default assistant.
+    default_agent_id = StringField()
+    default_agent_created_at = DateTimeField()
     created_at = DateTimeField(default=lambda: datetime.now(UTC))
     updated_at = DateTimeField(default=lambda: datetime.now(UTC))
 
@@ -54,6 +60,21 @@ class TenantMetadataEntity(Document):
     @trace_fn
     def get_metadata_by_tenant_id(cls, tenant_id: str) -> Self | None:
         return cls.objects(id=tenant_id).first()
+
+    @classmethod
+    @trace_fn
+    def snapshot_tenant_metadata(cls, tenant_id: str) -> dict[str, Any] | None:
+        """Keep all persisted fields, including those outside the schema, for a lossless deletion rollback."""
+        return deepcopy(cls._get_collection().find_one({"_id": tenant_id}))
+
+    @classmethod
+    @trace_fn
+    def restore_tenant_metadata(cls, snapshot: dict[str, Any]) -> Self:
+        """Restore the raw snapshot without overwriting a concurrent recreation, then notify access subscribers."""
+        cls._get_collection().insert_one(deepcopy(snapshot))
+        tenant = cls._from_son(deepcopy(snapshot))
+        signals.post_save.send(cls, document=tenant, created=True)
+        return tenant
 
     @classmethod
     @trace_fn
@@ -89,13 +110,17 @@ class TenantMetadataEntity(Document):
         description: str = "",
         access_rules: list[str] | None = None,
         lcdm_tenant_id: int | None = None,
-        chat_disclaimer: LocaleString | None = None,
         later_member_roles: list[str] | None = None,
+        default_agent_id: str | None = None,
     ) -> Self:
         """Stores metadata for an existing Keycloak tenant group.
 
         The caller is responsible for ensuring the Keycloak group exists first —
         this method only touches the metadata collection.
+
+        With a ``default_agent_id`` the row is inserted, never replaced: the access rules already name that id, so a
+        concurrent second create must fail with ``NotUniqueError`` instead of overwriting the first create's id. Without
+        one it is still an upsert, which the LCDM provisioning push relies on.
         """
         tenant = cls(
             id=tenant_id,
@@ -103,10 +128,10 @@ class TenantMetadataEntity(Document):
             description=description,
             access_rules=access_rules or [],
             lcdm_tenant_id=lcdm_tenant_id,
-            chat_disclaimer=LocaleStringEntity.from_locale_string(chat_disclaimer) if chat_disclaimer else None,
             later_member_roles=later_member_roles,
+            default_agent_id=default_agent_id,
         )
-        tenant.save()
+        tenant.save(force_insert=default_agent_id is not None)
         return tenant
 
     @classmethod
@@ -118,10 +143,12 @@ class TenantMetadataEntity(Document):
         description: str = "",
         access_rules: list[str] | None = None,
         later_member_roles: list[str] | None = None,
+        default_agent_id: str | None = None,
     ) -> Self:
         """Ensures the startup tenant's metadata row exists. Idempotent.
 
-        Does not create or verify the corresponding Keycloak group.
+        Does not create or verify the corresponding Keycloak group. A row another replica stored first is returned as
+        stored, with its own ``default_agent_id``.
         """
         existing = cls.get_metadata_by_tenant_id(tenant_id)
         if existing:
@@ -134,6 +161,7 @@ class TenantMetadataEntity(Document):
                 description=description,
                 access_rules=access_rules,
                 later_member_roles=later_member_roles,
+                default_agent_id=default_agent_id,
             )
         except NotUniqueError:
             existing = cls.get_metadata_by_tenant_id(tenant_id)
@@ -150,7 +178,6 @@ class TenantMetadataEntity(Document):
         description: str | None = None,
         access_rules: list[str] | None = None,
         lcdm_tenant_id: int | None = None,
-        chat_disclaimer: LocaleString | None = None,
     ) -> Self | None:
         """
         Updates stored metadata for an existing tenant. Returns the updated entity or None if no metadata was stored.
@@ -170,12 +197,20 @@ class TenantMetadataEntity(Document):
             tenant.access_rules = access_rules
         if lcdm_tenant_id is not None:
             tenant.lcdm_tenant_id = lcdm_tenant_id
-        if chat_disclaimer is not None:
-            tenant.chat_disclaimer = LocaleStringEntity.from_locale_string(chat_disclaimer)
 
         tenant.updated_at = datetime.now(UTC)
         tenant.save()
         return tenant
+
+    @classmethod
+    @trace_fn
+    def replace_openwebui_mods(cls, tenant_id: str, previous: str | None, updated: str) -> bool:
+        return (
+            cls.objects(id=tenant_id, openwebui_mods_json=previous).update_one(
+                set__openwebui_mods_json=updated, set__updated_at=datetime.now(UTC)
+            )
+            == 1
+        )
 
     @classmethod
     @trace_fn
@@ -195,6 +230,35 @@ class TenantMetadataEntity(Document):
             tenant.updated_at = datetime.now(UTC)
             tenant.save()
         return tenant
+
+    @classmethod
+    @trace_fn
+    def get_tenants_awaiting_default_agent(cls) -> list[Self]:
+        """Tenants whose default assistant has an id but no profile yet, with only their id and that id loaded."""
+        return list(
+            cls.objects(default_agent_id__ne=None, default_agent_created_at=None).only("id", "default_agent_id")
+        )
+
+    @classmethod
+    @trace_fn
+    def mark_default_agent_created(cls, tenant_id: str) -> bool:
+        """Ends the wait for the tenant's default assistant. An atomic update, so no ``AccessChangeHook`` fires: nothing
+        about access changed. Returns False when the tenant is gone or was already marked."""
+        return (
+            cls.objects(id=tenant_id, default_agent_created_at=None).update_one(
+                set__default_agent_created_at=datetime.now(UTC)
+            )
+            == 1
+        )
+
+    @classmethod
+    @trace_fn
+    def get_default_agent_pairs(cls) -> set[tuple[str, str]]:
+        """Every stored (tenant id, default assistant id), for telling a default profile whose tenant is gone."""
+        return {
+            (tenant.id, tenant.default_agent_id)
+            for tenant in cls.objects(default_agent_id__ne=None).only("id", "default_agent_id")
+        }
 
     @classmethod
     @trace_fn
@@ -226,7 +290,7 @@ class TenantMetadataEntity(Document):
     @classmethod
     @trace_fn
     def cascade_delete_tenant_data(cls, tenant_id: str) -> None:
-        """Deletes tenant settings, roles and memberships.
+        """Deletes tenant settings, roles, memberships and branding.
 
         Must run only after ``delete_tenant_metadata`` has confirmed the row-delete
         does not violate the last-tenant invariant — this cascade is irreversible
@@ -239,3 +303,4 @@ class TenantMetadataEntity(Document):
 
         UserTenantRoleEntity.objects(tenant_id=tenant_id).delete()
         RoleEntity.objects(tenant_id=tenant_id).delete()
+        TenantBrandingEntity.delete_for_tenant(tenant_id)

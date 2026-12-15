@@ -20,12 +20,11 @@ test-cov:
 	uv run pytest --cov=. \
 	                  --cov-report=xml:coverage.xml \
 	                  --cov-report=term-missing \
-	                  --junitxml=pytest.xml \
-	                   || echo "No tests found. Skipping..."
+	                  --junitxml=pytest.xml
 
 test:
 	@echo "Running tests in swiss_ai_hub.sysadmin_api..."
-	uv run pytest || echo "No tests found. Skipping..."
+	uv run pytest
 
 pr-ready: format lint
 	@echo "Running full check (format, lint)..."

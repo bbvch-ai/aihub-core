@@ -6,6 +6,7 @@ import {
   categorizeFormElements,
   extractGroupConfigs,
   extractRepeaterConfigs,
+  isRepeaterEnabled,
   getNestedValue,
   hydrateFormData,
   setNestedValue,
@@ -74,6 +75,7 @@ export function useCreateInstanceForm<T extends ClassDataLike>(options: CreateIn
 
   const repeaterConfigs = computed<RepeaterConfig[]>(() => {
     return extractRepeaterConfigs(configForm.value as FormElement[], locale.value)
+      .filter(repeater => isRepeaterEnabled(repeater, formData.value))
   })
 
   const hasSimpleElements = computed(() => simpleElementsSchema.value.length > 0)

@@ -21,6 +21,12 @@ class KnowledgeDocument(BaseModel):
     text_length: Annotated[int, Field(description="Length of the document's full parsed text in characters")]
     start: Annotated[int, Field(description="Offset of the first character of `text` in the full text")]
     end: Annotated[int, Field(description="Offset one past the last character of `text` in the full text")]
+    source: Annotated[
+        str | None, Field(description="The document's storage URI, which its indexed passages carry as their source")
+    ] = None
+    source_origin: Annotated[
+        str | None, Field(description="Where the document came from outside the platform, e.g. its SharePoint URL")
+    ] = None
 
     @classmethod
     def from_text_range(
@@ -32,10 +38,13 @@ class KnowledgeDocument(BaseModel):
     ) -> Self:
         """From a document loaded with one range of its text, as `RefDoc.first_with_text_range` cuts it."""
         text = ref_doc.data.text or ""
+        metadata = ref_doc.data.metadata
         return cls(
             summary=KnowledgeDocumentSummary.from_ref_doc(ref_doc, resolved),
             text=text,
             text_length=text_length,
             start=start,
             end=start + len(text),
+            source=metadata.source,
+            source_origin=metadata.source_origin,
         )

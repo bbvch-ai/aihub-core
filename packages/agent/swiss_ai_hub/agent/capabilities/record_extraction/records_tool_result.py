@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from swiss_ai_hub.core.events.agent import RecordsExtractedEvent
 
 # The model reads the summary and only enough rows to describe the table: given most of a table, models retype it
@@ -10,18 +12,40 @@ class RecordsToolResult:
     a file, so the model gets its summary and the first rows, and is told not to retype it."""
 
     @staticmethod
-    def content(extracted: RecordsExtractedEvent) -> str:
+    def content(
+        extracted: RecordsExtractedEvent,
+        aggregatable: Annotated[bool, "Whether the model may call aggregate_extracted_table on this table."] = False,
+    ) -> str:
+        summary = f"{extracted.summary}\n\n{extracted.sums}" if extracted.sums else extracted.summary
         if not extracted.table:
-            return f"{extracted.summary}{RecordsToolResult._left(extracted)}"
+            return f"{summary}{RecordsToolResult._left(extracted)}"
         head = RecordsToolResult._head(extracted.table)
         return (
-            f"{extracted.summary}\n\nThe user already sees the table next to your answer, the first "
+            f"{summary}\n\nThe user already sees the table next to your answer, the first "
             f"{extracted.row_count} of its {extracted.total_row_count} rows, and can download all of them"
             f"{RecordsToolResult._file(extracted)}. Do not write a table or a list of its rows yourself: you see only "
             "its first rows, so anything you write would be incomplete or invented. Say in a few sentences what it "
-            "holds and point out anything notable. Its first rows:\n"
+            "holds and point out anything notable. Never add up or count the first rows below, which are only part "
+            f"of the table. {RecordsToolResult._figures(extracted, aggregatable)} Its first rows:\n"
             f"{head}{RecordsToolResult._left(extracted)}"
         )
+
+    @staticmethod
+    def _figures(extracted: RecordsExtractedEvent, aggregatable: bool) -> str:
+        """Where a count or a total comes from: the summary and the sums cover every row, and the aggregation tool every
+        part of them; without it, a figure the summary does not give is left to the file."""
+        whole = (
+            "A count of all its rows is the number the summary gives, and a total over all its rows a sum given after "
+            "it, which the user does not see. A sum of a column that is no amount or quantity, such as a year or a "
+            "number, means nothing: never report it."
+        )
+        if aggregatable:
+            return (
+                f"{whole} For a count or a total over only some rows (a product, a size, a period) or per group (a "
+                f"unit, a currency, a month), call aggregate_extracted_table with table {extracted.extraction_id}; "
+                "never extract again for it."
+            )
+        return f"{whole} When the summary gives no figure for what was asked, say so and point to the file."
 
     @staticmethod
     def _file(extracted: RecordsExtractedEvent) -> str:

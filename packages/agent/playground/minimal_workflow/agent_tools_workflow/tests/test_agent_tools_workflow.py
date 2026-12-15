@@ -47,15 +47,18 @@ from playground.minimal_workflow.agent_tools_workflow.number_doubling_agent.numb
 )
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities import AgentToolChoice, AgentToolsConfig, ToolApprovalPolicy
+from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import OfferedAgents
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.runners.agent_test_runner import AgentTestRunner
 
 MODEL = "text-generation/test"
 WORKER = AgentRef(agent_class="WorkerAgent", agent_id="worker_agent")
-WORKER_TOOL = "ask_agent__worker_agent"
+WORKER_TOOL = OfferedAgents._tool_name("ask_agent", CallableAgent.model_construct(**WORKER.model_dump()))
 DOUBLER = AgentRef(agent_class="NumberDoublingAgent", agent_id="doubler")
 DOUBLER_LISTED = AgentToolsConfig(agents=[AgentToolChoice(agent=DOUBLER, approval=ToolApprovalPolicy.NEVER)])
-DOUBLER_TOOL = "ask_agent__doubler__double_number"
+DOUBLER_TOOL = OfferedAgents._tool_name(
+    "ask_agent", CallableAgent.model_construct(**DOUBLER.model_dump()), "DoubleNumberEvent"
+)
 WORKER_USERS = "worker-users"
 BLUEPRINTS: dict[str, type[Agent]] = {"WorkerAgent": WorkerAgent, "NumberDoublingAgent": NumberDoublingAgent}
 

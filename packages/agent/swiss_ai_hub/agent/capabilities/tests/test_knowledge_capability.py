@@ -14,6 +14,7 @@ from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
 from swiss_ai_hub.agent.agents.llm_wrapping_agent.llm_wrapping_agent import LLMWrappingAgent
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge import Knowledge
+from swiss_ai_hub.agent.capabilities.knowledge.knowledge_config import KnowledgeConfig
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields import KnowledgeFields
 
 MODULE = "swiss_ai_hub.agent.capabilities.knowledge.knowledge"
@@ -154,3 +155,31 @@ async def test_nothing_found_tells_the_model_so():
 
     assert event.grounding_nodes == []
     assert "Nothing in the searched" in event.block[0].content
+
+
+@pytest.mark.asyncio
+async def test_each_document_gives_at_most_as_many_sections_as_the_reranker_keeps():
+    with (
+        patch(f"{MODULE}.ReferencedKnowledge.retrievers", return_value=["retriever"]) as retrievers,
+        patch(f"{MODULE}.retrieve_from_all_sources", new=AsyncMock(return_value=[])),
+    ):
+        await Knowledge._find([POLICIES], "How many vacation days?", KnowledgeConfig(), LocaleHandler("en"), None)
+
+    config = KnowledgeConfig()
+    retrievers.assert_called_once_with([POLICIES], config.retrieve_k, config.reranking_model.top_n)
+
+
+@pytest.mark.asyncio
+async def test_a_figure_found_by_the_search_reaches_the_block_as_an_image():
+    """The block is a system message, which llama-index sends as text only; `Conversation.fit` moves its images onto
+    the question (`ContextFigures`). A figure the template rendered as nothing never got there."""
+    figure = _node("![Savings Account card, 1.8% per year](s3://prdemo/demo/__figures__/figure_1.png)", "glossary", 0.9)
+    figure = figure.model_copy(update={"content_type": "figure"})
+    signed = "http://seaweedfs-s3:9000/prdemo/demo/__figures__/figure_1.png?X-Amz-Signature=x"
+
+    with patch("swiss_ai_hub.core.generative_ai.retrieval.combine_nodes_in_order.create_s3_service") as s3:
+        s3.return_value.generate_sas_url.return_value = signed
+        event, _ = await _search([POLICIES], _access({"policies"}), [figure], reranked=[figure])
+
+    images = [block for block in event.block[0].blocks if block.block_type == "image"]
+    assert [str(image.url) for image in images] == [signed]

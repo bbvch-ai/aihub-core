@@ -208,9 +208,14 @@ class Knowledge(Capability):
     ) -> list[IngestedNode]:
         """The best sections for the query; ordered by retrieval score when the reranker is unavailable.
 
-        The fallback keeps the turn answering from the referenced collections rather than failing on the ranking.
+        Milvus groups the candidates by document, `retrieve_k` documents with at most as many sections each as the
+        reranker keeps, so one long document of near-identical pages cannot keep the other files from the reranker,
+        while a collection of a single document still gives the reranker all the sections it can keep. The fallback
+        keeps the turn answering from the referenced collections rather than failing on the ranking.
         """
-        retrievers = await asyncio.to_thread(ReferencedKnowledge.retrievers, references, config.retrieve_k)
+        retrievers = await asyncio.to_thread(
+            ReferencedKnowledge.retrievers, references, config.retrieve_k, config.reranking_model.top_n
+        )
         nodes = await retrieve_from_all_sources(query, retrievers, t, user)
         if not nodes:
             return []

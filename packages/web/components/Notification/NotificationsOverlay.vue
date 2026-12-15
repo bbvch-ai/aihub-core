@@ -5,6 +5,7 @@
       icon="pi pi-bell"
       variant="text"
       rounded
+      :class="NEUTRAL_TEXT_BUTTON_CLASSES"
       :aria-label="t('bar.show_notifications')"
       @click="togglePanel"
     />

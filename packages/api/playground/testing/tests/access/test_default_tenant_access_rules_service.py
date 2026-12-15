@@ -222,11 +222,13 @@ async def test_the_derived_ceiling_permits_every_route_guard(monkeypatch: pytest
 async def test_only_the_standard_blueprints_reach_a_new_tenant(monkeypatch: pytest.MonkeyPatch) -> None:
     """Enumerating the standard classes is what hides the rest — and what makes each an unticked,
     grantable row in the sysadmin's tenant-ceiling editor rather than a locked one."""
+    # The shipped default is under test, not whatever list a developer's .env carries.
+    monkeypatch.delenv("AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES", raising=False)
     _stub_roster(monkeypatch, _CPU_ROSTER)
 
     checker = _checker(await DefaultTenantAccessRulesService.derive())
 
-    for standard in ("LLMWrappingAgent", "FewShotAgent", "RAGAgent"):
+    for standard in ("LLMWrappingAgent", "FewShotAgent", "RAGAgent", "UniversalAgent"):
         assert checker.has_access_to_agent_class(standard), standard
     for withheld in (_NON_STANDARD_CLASS, "EmailClassificationAgent", "ConditionalAgent"):
         assert not checker.has_access_to_agent_class(withheld), withheld

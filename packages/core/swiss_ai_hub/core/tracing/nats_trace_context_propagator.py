@@ -31,23 +31,19 @@ class NATSTraceContextPropagator:
         return headers
 
     @staticmethod
-    def extract_and_activate_trace_context(headers: dict[str, str]) -> context.Context:
+    def extract_trace_context(headers: dict[str, str]) -> context.Context:
         """
-        Extract trace context from NATS message headers and activate it.
+        Extract trace context from NATS message headers without activating it.
+
+        Callers pass the result as the parent of their span. Attaching it here instead would leave the message's trace
+        current in the subscription task, so unrelated later spans would join that trace.
         """
         if not headers:
             logger.debug("No headers provided, using current context")
             return context.get_current()
 
         extracted_context = propagate.extract(headers)
-
-        if extracted_context == context.get_current():
-            logger.debug("No trace context found in headers")
-            return extracted_context
-
-        context.attach(extracted_context)
-        logger.debug(f"Activated trace context from headers: {headers}")
-
+        logger.debug(f"Extracted trace context from headers: {headers}")
         return extracted_context
 
     @staticmethod

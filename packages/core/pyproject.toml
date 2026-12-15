@@ -1,6 +1,6 @@
 [project]
 name = "swiss-ai-hub-core"
-version = "0.327.0"
+version = "0.328.0"
 description = "Foundational shared library for the Swiss AI Hub platform: event-driven Swiss AI Agent Protocol, auth, and AI/ML utilities."
 requires-python = ">=3.13, <3.14"
 authors = [
@@ -95,6 +95,7 @@ dependencies = [
     "referencing>=0.37.0",
     "beanie>=2.2.0",
     "psycopg[binary]>=3.3.3",
+    "opentelemetry-instrumentation-fastapi>=0.60b1",
 ]
 
 [dependency-groups]

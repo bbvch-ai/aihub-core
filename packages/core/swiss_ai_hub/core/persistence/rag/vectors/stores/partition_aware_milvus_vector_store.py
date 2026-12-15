@@ -310,6 +310,32 @@ class PartitionAwareMilvusVectorStore(MilvusVectorStore):
         # All other modes work correctly with base class
         return super().query(query, **kwargs)
 
+    def _default_search(
+        self, query: VectorStoreQuery, string_expr: str, output_fields: list[str], **kwargs: Any
+    ) -> tuple[list[BaseNode], list[float], list[str]]:
+        """The base class's dense search, grouped by document when the caller passes `milvus_passages_per_document`.
+
+        Grouped, `similarity_top_k` counts documents and each returns at most that many passages, so a long document
+        with many near-identical chunks cannot fill every result. The base class forwards no grouping option.
+        """
+        passages_per_document: int | None = kwargs.get("milvus_passages_per_document")
+        if passages_per_document is None:
+            return super()._default_search(query, string_expr, output_fields, **kwargs)
+        result = self.client.search(
+            collection_name=self.collection_name,
+            data=[query.query_embedding],
+            filter=string_expr,
+            limit=query.similarity_top_k,
+            output_fields=output_fields,
+            search_params=kwargs.get("milvus_search_config", self.search_config),
+            anns_field=self.embedding_field,
+            partition_names=kwargs.get("milvus_partition_names"),
+            group_by_field=self.doc_id_field,
+            group_size=passages_per_document,
+            strict_group_size=False,
+        )
+        return self._parse_from_milvus_results(result)
+
     def _query_hybrid_mode(self, query: VectorStoreQuery, **kwargs: Any) -> VectorStoreQueryResult:
         """
         Handle HYBRID mode with partition support.

@@ -31,6 +31,8 @@ from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
     DocumentExtractionResult,
     DocumentMatch,
+    DocumentMetadataFilter,
+    DocumentType,
     ExtractedTableFile,
     ExtractedTableMarkup,
     ExtractionFileStore,
@@ -64,6 +66,8 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_reque
     DocumentExtractionRequestedEvent,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extraction import DocumentRecordExtraction
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
     ExtractionCallFormRequestEvent,
 )
@@ -91,6 +95,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools im
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 from swiss_ai_hub.agent.workflow.decorators.step import step
@@ -202,12 +207,25 @@ def _result(
     return DocumentExtractedEvent(run=run, request_event_id=request_id, document=_summary(path), **{**stored, **fields})
 
 
+_WIDE_FIELDS = [f"field_{index}" for index in range(12)]
+
+
+def _wide_run() -> ExtractionRun:
+    """A run with enough columns that capped cells still add up past the preview's budget."""
+    return ExtractionRun(extraction_id="x1", file_count=1, field_names=_WIDE_FIELDS)
+
+
+def _wide_row(character: str, index: int) -> dict[str, Any]:
+    return {**{name: character * CELL_CHARACTERS for name in _WIDE_FIELDS}, "field_0": f"{index}"}
+
+
 def _selection() -> KnowledgeDocumentSelection:
     return KnowledgeDocumentSelection(any_of=[KnowledgeDocumentCriteria(path_glob="invoices/2025/**")])
 
 
 _YEAR_2025 = PathDateRange(start=date(2025, 1, 1), end=date(2025, 12, 31))
 _PERIOD_WORDS = "dated between 2025-01-01 and 2025-12-31"
+UNDATED_TABLE = f"table_{date.today().isoformat()}.csv"
 
 
 def _dated_selection() -> KnowledgeDocumentSelection:
@@ -273,7 +291,7 @@ class TestTable:
         assert store.tables == [
             (
                 "x1",
-                "table-x1.csv",
+                UNDATED_TABLE,
                 ["Path", "File", "Item", "Amount"],
                 [
                     ["invoices/a.pdf", "a.pdf", "Rack", 1200],
@@ -283,8 +301,37 @@ class TestTable:
             )
         ]
         assert table.file is not None
-        assert (table.file.filename, table.file.row_count) == ("table-x1.csv", 3)
+        assert (table.file.filename, table.file.row_count) == (UNDATED_TABLE, 3)
         assert "**Shown here:**" not in table.summary
+        assert table.sums == "**Sums over all 3 rows:** Amount 2120"
+        assert "Sums over" not in table.summary
+
+    @pytest.mark.asyncio
+    async def test_the_sums_cover_every_row_not_only_the_preview(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": f"item {index}", "amount": 2} for index in range(PREVIEW_ROWS + 50)]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.sums == "**Sums over all 150 rows:** Amount 300"
+
+    @pytest.mark.asyncio
+    async def test_a_sample_gives_no_sums_since_they_are_not_the_selection_s(self, store: _Store):
+        run = _run(file_count=1, sample=True)
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+
+        assert table.sums == ""
+        assert "Sums over" not in table.summary
+
+    @pytest.mark.asyncio
+    async def test_the_sums_with_unsure_rows_say_they_include_them(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": "Rack", "amount": 1, "record_match": "unsure"}, {"item": "Cable", "amount": 2}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.sums == "**Sums over all 2 rows, the 1 rows marked unsure included:** Amount 3"
 
     @pytest.mark.asyncio
     async def test_the_preview_shows_at_most_its_rows_and_the_file_holds_every_row(self, store: _Store):
@@ -301,8 +348,8 @@ class TestTable:
 
     @pytest.mark.asyncio
     async def test_the_preview_stops_at_its_characters(self, store: _Store):
-        run = _run(file_count=1)
-        rows = [{"item": "x" * 900, "amount": index} for index in range(PREVIEW_ROWS)]
+        run = _wide_run()
+        rows = [_wide_row("x", index) for index in range(PREVIEW_ROWS)]
 
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
 
@@ -313,8 +360,8 @@ class TestTable:
 
     @pytest.mark.asyncio
     async def test_the_preview_stops_at_its_serialized_bytes(self, store: _Store):
-        run = _run(file_count=1)
-        rows = [{"item": "ü" * 900, "amount": index} for index in range(PREVIEW_ROWS)]
+        run = _wide_run()
+        rows = [_wide_row("ü", index) for index in range(PREVIEW_ROWS)]
 
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
 
@@ -380,6 +427,51 @@ class TestTable:
         store.rows.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_a_column_empty_in_every_row_is_left_out_of_the_preview_and_named(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": "Rack", "amount": None}, {"item": "Cable", "amount": " "}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.table.splitlines()[2] == "| Path | File | Item |"
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |", "| a.pdf | a.pdf | Cable |"]
+        assert table.columns == ["Path", "File", "Item", "Amount"]
+        assert store.tables[0][2] == ["Path", "File", "Item", "Amount"]
+        assert "**No values found for:** Amount. These columns are left out here; the file still has them." in (
+            table.summary
+        )
+
+    @pytest.mark.asyncio
+    async def test_an_empty_field_labelled_like_a_source_column_leaves_the_source_column_shown(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=["item", "file"])
+        rows = [{"item": "Rack", "file": None}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.table.splitlines()[2] == "| Path | File | Item |"
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |"]
+
+    @pytest.mark.asyncio
+    async def test_a_field_named_like_a_column_the_table_adds_gets_a_number(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=["file", "item", "Item"])
+        rows = [{"file": "scan-7", "item": "Rack", "Item": "Cable"}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.table.splitlines()[2] == "| Path | File | File 2 | Item | Item 2 |"
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | scan-7 | Rack | Cable |"]
+
+    @pytest.mark.asyncio
+    async def test_a_column_with_one_value_stays_in_the_preview(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": "Rack", "amount": None}, {"item": "Cable", "amount": 20}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |  |", "| a.pdf | a.pdf | Cable | 20 |"]
+        assert "No values found" not in table.summary
+
+    @pytest.mark.asyncio
     async def test_a_result_delivered_twice_adds_its_rows_once(self, store: _Store):
         run = _run(file_count=1)
         result = _result(run, "a.pdf", [{"item": "Rack", "amount": 1}], store)
@@ -396,7 +488,7 @@ class TestTable:
             run, [_result(run, "a.pdf", [{"item": "a|b\nc", "amount": None}], store)], T
         )
 
-        assert "| a.pdf | a.pdf | a\\|b c |  |" in table.table
+        assert "| a.pdf | a.pdf | a\\|b c |\n" in f"{table.table}\n"
         assert store.tables[0][3][0][2:] == ["a|b\nc", None]
 
     @pytest.mark.asyncio
@@ -613,6 +705,10 @@ class _Thread:
         self.values[key] = value
         return True
 
+    async def update(self, key: str, change: Any, default: Any = None) -> Any:
+        self.values[key] = change(self.values.get(key, default))
+        return self.values[key]
+
 
 def _redis(done: int = 1) -> MagicMock:
     redis = MagicMock()
@@ -664,6 +760,45 @@ def _conditioned_request() -> DocumentExtractionRequestedEvent:
 
 def _skipped(reason: str = "Supplier: Initech AG") -> DocumentExtractionResult:
     return DocumentExtractionResult.skipped_by(_provenance(), DocumentMatch(verdict="no", reason=reason), 1)
+
+
+class TestTableFilename:
+    def test_the_period_and_the_one_document_type_name_the_file(self):
+        run = _run(
+            period=PathDateRange(start=date(2026, 10, 10), end=date(2026, 10, 20)),
+            metadata_filter=DocumentMetadataFilter(types=[DocumentType.INVOICE]),
+        )
+
+        assert ExtractionTable.filename(run) == "invoice_2026-10-10_to_2026-10-20.csv"
+
+    @pytest.mark.parametrize(
+        ("start", "end", "expected"),
+        [
+            (date(2026, 10, 10), None, "table_from_2026-10-10.csv"),
+            (None, date(2026, 10, 20), "table_until_2026-10-20.csv"),
+            (date(2026, 10, 12), date(2026, 10, 12), "table_2026-10-12.csv"),
+        ],
+    )
+    def test_an_open_or_single_day_period_says_so(self, start: date | None, end: date | None, expected: str):
+        assert ExtractionTable.filename(_run(period=PathDateRange(start=start, end=end))) == expected
+
+    def test_several_types_or_none_name_it_a_table(self):
+        run = _run(
+            period=_YEAR_2025,
+            metadata_filter=DocumentMetadataFilter(types=[DocumentType.INVOICE, DocumentType.CREDIT_NOTE]),
+        )
+
+        assert ExtractionTable.filename(run) == "table_2025-01-01_to_2025-12-31.csv"
+
+    def test_a_type_of_two_words_is_joined_by_a_dash(self):
+        run = _run(period=_YEAR_2025, metadata_filter=DocumentMetadataFilter(types=[DocumentType.DELIVERY_NOTE]))
+
+        assert ExtractionTable.filename(run) == "delivery-note_2025-01-01_to_2025-12-31.csv"
+
+    def test_without_a_period_the_day_it_ran_names_it_never_the_extraction_id(self):
+        name = ExtractionTable.filename(_run("6b190a3ac7c737f8f7a14223"), today=date(2026, 12, 9))
+
+        assert name == "table_2026-12-09.csv"
 
 
 class TestDocumentExtraction:
@@ -1116,6 +1251,19 @@ class TestPlanning:
         assert not {"max_files", "minutes_per_turn", "max_rows"} & set(config.model_dump())
 
 
+class LoopTableConfig(ToolLoopFields, RecordExtractionFields, AgentConfig):
+    pass
+
+
+def _kept_in(
+    thread: "_Thread | None" = None, t: AgentLocaleHandler = T, disabled: list[str] | None = None
+) -> dict[str, Any]:
+    """Where the extraction step keeps a table for the aggregation tool: the thread, the profile and its locale."""
+    loop = ToolLoopConfig(disable_tools=bool(disabled), disabled_tools=disabled or [])
+    config = LoopTableConfig(**_config().model_dump(), tool_loop=loop)
+    return {"thread": thread or _Thread(), "agent_config": config, "t": t}
+
+
 def _decided(*call_ids: str) -> ToolCallsDecidedEvent:
     state = ToolLoopState(messages=[], mode=ToolLoopMode.ANSWER)
     return ToolCallsDecidedEvent(state=state, tool_call_ids=list(call_ids))
@@ -1414,7 +1562,7 @@ class TestAsATool:
             extraction_id="x", summary="s", table="| a |", row_count=1, tool_call_id="c1", awaiting_confirmation=True
         )
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context
+            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context, **_kept_in()
         )
 
         refused = await _tool_call({"confirm_sample": True}, run_context, "c2")
@@ -1429,7 +1577,7 @@ class TestAsATool:
         run_context = _Thread()
         sample = RecordsExtractedEvent(extraction_id="x", summary="s", tool_call_id="c1", awaiting_confirmation=True)
         await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context
+            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context, **_kept_in()
         )
 
         request = await _tool_call({"any_of": [{"path_glob": "invoices/2025/**"}], "fields": "item"}, run_context, "c2")
@@ -1442,7 +1590,7 @@ class TestAsATool:
         whole = RecordsExtractedEvent(extraction_id="x", summary="s", table="| a |", row_count=1, tool_call_id="c1")
 
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=whole, decided=_decided("c1"), run_context=run_context
+            MagicMock(), extracted=whole, decided=_decided("c1"), run_context=run_context, **_kept_in()
         )
 
         assert run_context.values == {}
@@ -1455,13 +1603,80 @@ class TestAsATool:
 
         assert await answers_an_extraction_call(table, _decided("c1"))
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=table, decided=_decided("c1"), run_context=_Thread()
+            TableAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in()
         )
 
         assert result.tool_call_id == "c1"
         assert "Do not write a table" in result.content
-        assert "the first 1 of its 1 rows, and can download all of them as table-x1.csv" in result.content
+        assert f"the first 1 of its 1 rows, and can download all of them as {UNDATED_TABLE}" in result.content
         assert "| a.pdf | a.pdf | x | 1 |" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_table_is_kept_for_aggregation_only_where_the_blueprint_offers_it(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        offering, plain = _Thread(), _Thread()
+
+        offered = await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(offering)
+        )
+        not_offered = await RecordExtraction.extract_tool_result_step(
+            TableAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(plain)
+        )
+
+        kept = await ExtractedTables.load(offering, "tables")
+        assert [(entry.extraction_id, entry.file, entry.sample) for entry in kept] == [("x1", table.file, False)]
+        assert "call aggregate_extracted_table with table x1" in offered.content
+        assert await ExtractedTables.load(plain, "tables") == []
+        assert "aggregate_extracted_table" not in not_offered.content
+        assert "When the summary gives no figure for what was asked" in not_offered.content
+
+    @pytest.mark.asyncio
+    async def test_a_sample_above_the_ceiling_is_kept_as_a_sample_though_no_one_can_confirm_it(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1", sample=True, above_ceiling=True)
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(thread)
+        )
+
+        assert (table.sample, table.awaiting_confirmation) == (True, False)
+        assert [entry.sample for entry in await ExtractedTables.load(thread, "tables")] == [True]
+
+    @pytest.mark.asyncio
+    async def test_a_table_is_not_offered_for_aggregation_when_the_profile_disables_the_tool(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        result = await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(),
+            extracted=table,
+            decided=_decided("c1"),
+            run_context=_Thread(),
+            **_kept_in(thread, disabled=["aggregate_extracted_table"]),
+        )
+
+        assert await ExtractedTables.load(thread, "tables") == []
+        assert "aggregate_extracted_table" not in result.content
+        assert "When the summary gives no figure for what was asked" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_kept_table_remembers_the_locale_it_was_written_in(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(),
+            extracted=table,
+            decided=_decided("c1"),
+            run_context=_Thread(),
+            **_kept_in(thread, t=AgentLocaleHandler("de")),
+        )
+
+        assert [entry.locale for entry in await ExtractedTables.load(thread, "tables")] == ["de"]
 
     @pytest.mark.asyncio
     async def test_an_answer_without_a_table_hands_back_only_the_summary(self):
@@ -1469,10 +1684,17 @@ class TestAsATool:
 
         assert not await answers_an_extraction_call(answer, _decided("c2"))
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=answer, decided=_decided("c1"), run_context=_Thread()
+            MagicMock(), extracted=answer, decided=_decided("c1"), run_context=_Thread(), **_kept_in()
         )
 
         assert result.content == "No document matches."
+
+    def test_the_sums_reach_the_model_right_after_the_summary(self):
+        extracted = RecordsExtractedEvent(
+            extraction_id="x", summary="s", sums="**Sums over all 2 rows:** Amount 3", table="| a |", tool_call_id="c"
+        )
+
+        assert RecordsToolResult.content(extracted).startswith("s\n\n**Sums over all 2 rows:** Amount 3\n\n")
 
     def test_a_long_table_reaches_the_model_only_in_part(self):
         rows = "\n".join(f"| row {index} | {'x' * 80} |" for index in range(500))
@@ -1499,6 +1721,10 @@ class TableAgent(Agent):
     @step()
     async def answer_step(self, extracted: RecordExtraction.Extracted) -> Conversation.CompleteRequest:
         return Conversation.complete(answer=LLMEvent(), stop=StopEvent())
+
+
+class AggregatingAgent(TableAgent):
+    tools = ToolLoop.over(KnowledgeDocumentTools, RecordSelectionTools, RecordExtraction, ExtractedTableTools)
 
 
 class TableAgentConfig(RecordExtractionFields, ToolLoopFields, AgentConfig):
@@ -1550,11 +1776,9 @@ async def test_selecting_a_collection_outside_the_scope_fails_the_call_naming_th
         patch(f"{SELECTION_TOOLS}.KnowledgeDocumentSelector.resolve", resolve),
     ):
         tools = _selection_tools()
+        any_of = [KnowledgeDocumentCriteria(path_glob="2025/**"), KnowledgeDocumentCriteria(collection="legal")]
         with pytest.raises(LookupError) as refused:
-            await tools.select_knowledge_documents(
-                any_of=[KnowledgeDocumentCriteria(path_glob="2025/**"), KnowledgeDocumentCriteria(collection="legal")],
-                fields="amount",
-            )
+            await tools.select_knowledge_documents(any_of=any_of, fields="amount")
 
     message = str(refused.value)
     assert message.startswith("No collection 'legal' in scope.")

@@ -18,6 +18,22 @@ from swiss_ai_hub.core.generative_ai.retrievers.metadata_filter_pair import Meta
 from swiss_ai_hub.core.persistence.rag.vectors.node_metadata import NAMESPACE, TYPE
 
 
+def _check_arguments(
+    retrieve_k: int,
+    passages_per_document: int | None,
+    query_mode: VectorStoreQueryMode,
+    node_types: list[str],
+) -> None:
+    if retrieve_k <= 0:
+        raise ValueError("retrieve_k must be a positive integer")
+    if passages_per_document is not None and passages_per_document <= 0:
+        raise ValueError("passages_per_document must be a positive integer")
+    if passages_per_document is not None and query_mode != VectorStoreQueryMode.DEFAULT:
+        raise ValueError("passages_per_document groups the dense search only; use the default query mode")
+    if not node_types:
+        raise ValueError("node_types must contain at least one entry")
+
+
 def retrieve_nodes(
     message: str,
     embed_model: BaseEmbedding,
@@ -28,12 +44,12 @@ def retrieve_nodes(
     vector_store: BasePydanticVectorStore,
     additional_filters: list[MetadataFilterPair] | None = None,
     min_similarity: Annotated[float | None, "Dense results below this cosine similarity are dropped"] = None,
+    passages_per_document: Annotated[
+        int | None, "At most this many results per document, and retrieve_k counts documents; None does not group"
+    ] = None,
 ) -> list[NodeWithScore] | None:
     """An empty namespace list is a scope of nothing and returns no nodes; only ``None`` lifts the filter."""
-    if retrieve_k <= 0:
-        raise ValueError("retrieve_k must be a positive integer")
-    if not node_types:
-        raise ValueError("node_types must contain at least one entry")
+    _check_arguments(retrieve_k, passages_per_document, query_mode, node_types)
     if index_namespaces is not None and not index_namespaces:
         return []
 
@@ -77,7 +93,8 @@ def retrieve_nodes(
     question_query = vector_store.query(
         VectorStoreQuery(
             query_embedding=embedding, similarity_top_k=retrieve_k, filters=filters, mode=query_mode, query_str=message
-        )
+        ),
+        **({"milvus_passages_per_document": passages_per_document} if passages_per_document else {}),
     )
 
     nodes = [

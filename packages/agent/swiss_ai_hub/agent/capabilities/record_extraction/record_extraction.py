@@ -3,6 +3,7 @@ from typing import ClassVar
 
 from pydantic import ValidationError
 from redis.asyncio import Redis
+from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.auth import AccessChecker, UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
@@ -33,6 +34,9 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extractio
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_tool_arguments import (
     ExtractRecordsToolArguments,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import AGGREGATE_EXTRACTED_TABLE_TOOL
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form import REWRITTEN_KEY, ExtractionCallForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
     ExtractionCallFormRequestEvent,
@@ -46,7 +50,9 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import E
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_availability import ToolAvailability
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
@@ -313,15 +319,43 @@ class RecordExtraction(Capability):
         precondition=answers_an_extraction_call,
     )
     async def extract_tool_result_step(
-        agent: Agent, extracted: RecordsExtractedEvent, decided: ToolCallsDecidedEvent, run_context: RunContext
+        agent: Agent,
+        extracted: RecordsExtractedEvent,
+        decided: ToolCallsDecidedEvent,
+        run_context: RunContext,
+        thread: ThreadContext,
+        agent_config: AgentConfig,
+        t: LocaleHandler,
     ) -> ToolResultEvent:
         """Hand the extraction back to the loop: the summary and the first rows for the model, which must not retype
         the table the user is already shown. A sample uses up the answer, so the model cannot extract the whole
-        selection before the user agrees."""
+        selection before the user agrees. Where the loop can aggregate tables, the table is kept for it in the
+        thread, so a later turn computes over it without extracting again."""
         if extracted.awaiting_confirmation:
             await run_context.set(_ANSWER_USED_KEY, extracted.tool_call_id)
+        aggregatable = False
+        if extracted.file is not None and await RecordExtraction._aggregation_allowed(agent, agent_config, run_context):
+            entry = ExtractedTableEntry(
+                extraction_id=extracted.extraction_id,
+                file=extracted.file,
+                sample=extracted.sample,
+                locale=t.locale,
+            )
+            await ExtractedTables.add(thread, agent_config.agent_id, entry)
+            aggregatable = True
         return ToolResultEvent(
             tool_call_id=extracted.tool_call_id or "",
             name=EXTRACT_RECORDS_TOOL,
-            content=RecordsToolResult.content(extracted),
+            content=RecordsToolResult.content(extracted, aggregatable),
+        )
+
+    @staticmethod
+    async def _aggregation_allowed(agent: Agent, agent_config: AgentConfig, run_context: RunContext) -> bool:
+        """Whether this run's model may call the aggregation tool, so the result never sends it to a tool the profile
+        disabled."""
+        if not isinstance(agent_config, ToolLoopFields):
+            return False
+        tool_set = type(agent).tool_set_offering(AGGREGATE_EXTRACTED_TABLE_TOOL)
+        return await ToolAvailability.allows(
+            AGGREGATE_EXTRACTED_TABLE_TOOL, tool_set, agent_config.tool_loop, run_context, type(agent)
         )

@@ -82,6 +82,20 @@ class ExtractionFileStore:
         return table
 
     @staticmethod
+    async def read_table(table: ExtractedTableFile) -> tuple[list[str], list[list[str]]] | None:
+        """The header and rows of a stored table, for code that computes over every row; None once the bucket's
+        expiry removed it."""
+        try:
+            response = await asyncio.to_thread(
+                ExtractionFileStore._client().get_object, Bucket=table.bucket, Key=table.key
+            )
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") in _NOT_FOUND:
+                return None
+            raise
+        return ExtractedTableCsv.decode(await asyncio.to_thread(response["Body"].read))
+
+    @staticmethod
     def holds(table: ExtractedTableFile) -> bool:
         """Whether the file is an extraction's table: the bucket also holds uploads and sandbox files, which a
         reference read from an event must never get a download link to."""

@@ -90,7 +90,7 @@ class WebSearchConfig(Form):
             language=Select(
                 **cls._labels("language"),
                 options=[
-                    {"label": AgentLocaleString.from_i18n_path(f"{_I18N}.languages.{code}"), "value": code}
+                    {"label": AgentLocaleString.from_i18n_path(f"{_I18N}.languages.{code}"), "value": code.value}
                     for code in SearxngLanguage
                 ],
                 option_label="label",
@@ -99,7 +99,10 @@ class WebSearchConfig(Form):
             safe_search=Select(
                 **cls._labels("safe_search"),
                 options=[
-                    {"label": AgentLocaleString.from_i18n_path(f"{_I18N}.safe_search_levels.{level}"), "value": level}
+                    {
+                        "label": AgentLocaleString.from_i18n_path(f"{_I18N}.safe_search_levels.{level}"),
+                        "value": level.value,
+                    }
                     for level in SearxngSafeSearch
                 ],
                 option_label="label",
@@ -108,7 +111,7 @@ class WebSearchConfig(Form):
             time_range=Select(
                 **cls._labels("time_range"),
                 options=[
-                    {"label": AgentLocaleString.from_i18n_path(f"{_I18N}.time_ranges.{period}"), "value": period}
+                    {"label": AgentLocaleString.from_i18n_path(f"{_I18N}.time_ranges.{period}"), "value": period.value}
                     for period in SearxngTimeRange
                 ],
                 option_label="label",
