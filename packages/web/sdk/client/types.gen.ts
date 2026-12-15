@@ -18619,6 +18619,10 @@ export type SchedulePreviewRequest = {
    * The schedule being edited, so its runs are not counted against it; None for a new one.
    */
   schedule_id?: string | null;
+  /**
+   * The kind of a new schedule; a personal one is also checked against the caller's own ceiling. An edited schedule is checked as the kind it is.
+   */
+  kind?: ScheduleKind;
 };
 
 /**

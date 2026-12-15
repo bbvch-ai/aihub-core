@@ -502,6 +502,10 @@ async def _create_personal(client: AsyncClient, **overrides) -> dict:
 
 async def _someone_elses(**fields) -> ScheduleEntity:
     schedule_id = PydanticObjectId()
+    defaults = {
+        "tenant_id": TEST_TENANT_ID,
+        "owner": ScheduleActor(user_id="someone-else", display_name="Paul"),
+    }
     return await ScheduleEntity(
         id=schedule_id,
         kind=ScheduleKind.PERSONAL,
@@ -509,13 +513,11 @@ async def _someone_elses(**fields) -> ScheduleEntity:
         agent_class="ChatAgent",
         agent_id="chat",
         cron=_HOURLY,
-        tenant_id=TEST_TENANT_ID,
-        owner=ScheduleActor(user_id="someone-else", display_name="Paul"),
         message="Paul's question",
         scope=["aihub.user.agent.ChatAgent.chat"],
         effective_since=datetime.now(UTC),
         thread_id=PydanticObjectId(),
-        **fields,
+        **(defaults | fields),
     ).insert()
 
 
@@ -738,6 +740,116 @@ class TestPersonalBlocked:
         assert shown["status"] == "blocked"
         assert shown["blocked_reason"] == "owner_lost_agent_access"
         assert shown["next_runs"] == []
+
+
+_EVERY_TEN_MINUTES = {**_HOURLY, "minute": "*/10"}
+
+
+class TestTheOwnerCeiling:
+    """One user's personal schedules together are bounded (default 1500 runs per 30 days), so no one user drains
+    the deployment's runs or has a chat agent poll in their name."""
+
+    async def test_a_personal_schedule_over_the_owners_ceiling_is_refused(self, api_client: AsyncClient):
+        """Every ten minutes is 4,320 runs in 30 days."""
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.post(SCHEDULES, json=_personal_body(cron=_EVERY_TEN_MINUTES))
+
+        assert response.status_code == 400
+        assert "more than 1500 times per 30 days" in response.json()["detail"]
+
+    async def test_the_owners_other_schedules_count(self, api_client: AsyncClient):
+        """Hourly is 720 runs: two fit under 1500, a third does not."""
+        await _create_personal(api_client)
+        await _create_personal(api_client)
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.post(SCHEDULES, json=_personal_body())
+
+        assert response.status_code == 400
+        assert "already run 1440 times" in response.json()["detail"]
+
+    async def test_an_edit_is_measured_without_its_old_version(self, api_client: AsyncClient):
+        first = await _create_personal(api_client)
+        await _create_personal(api_client)
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.put(
+                f"{SCHEDULES}/{first['id']}", json={"name": "Renamed", "cron": _DAILY, "message": _MESSAGE}
+            )
+
+        assert response.status_code == 200, response.text
+
+    async def test_another_user_at_their_ceiling_does_not_hold_this_one_back(self, api_client: AsyncClient):
+        await _someone_elses()
+        await _someone_elses()
+
+        created = await _create_personal(api_client)
+
+        assert created["kind"] == "personal"
+
+    async def test_the_owners_schedules_in_another_tenant_do_not_count(self, api_client: AsyncClient):
+        """Roles are per tenant, and so is the allowance."""
+        await _someone_elses(owner=ScheduleActor(user_id=TEST_USER_OID, display_name="Me"), tenant_id="tenant-b")
+        await _someone_elses(owner=ScheduleActor(user_id=TEST_USER_OID, display_name="Me"), tenant_id="tenant-b")
+
+        await _create_personal(api_client)
+
+    async def test_resuming_checks_the_ceiling_again(self, api_client: AsyncClient):
+        """Paused schedules do not count, so a schedule paused to make room cannot simply be resumed past it."""
+        paused = await _create_personal(api_client)
+        with _as(_SCHEDULER, _USE_CHAT):
+            await api_client.post(f"{SCHEDULES}/{paused['id']}/pause")
+        await _create_personal(api_client)
+        await _create_personal(api_client)
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.post(f"{SCHEDULES}/{paused['id']}/resume")
+
+        assert response.status_code == 400
+
+    async def test_a_blocked_schedule_does_not_count(self, api_client: AsyncClient):
+        blocked = await _create_personal(api_client)
+        await ScheduleEntity.record_run(
+            PydanticObjectId(blocked["id"]),
+            datetime.now(UTC),
+            ScheduleRunOutcome.BLOCKED,
+            ScheduleBlockReason.OWNER_LOST_AGENT_ACCESS,
+        )
+        await _create_personal(api_client)
+
+        await _create_personal(api_client)
+
+    async def test_a_system_schedule_is_not_held_to_it(self, api_client: AsyncClient):
+        with _as(_SCHEDULE_ADMIN, "aihub.admin.agent.>"):
+            response = await api_client.post(SCHEDULES, json=_create_body(cron=_EVERY_TEN_MINUTES))
+
+        assert response.status_code == 201, response.text
+
+    async def test_preview_warns_about_it_before_save(self, api_client: AsyncClient):
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.post(
+                f"{SCHEDULES}/preview", json={"cron": _EVERY_TEN_MINUTES, "kind": "personal"}
+            )
+
+        assert "more than 1500 times per 30 days" in response.json()["rejection_reason"]
+
+    async def test_preview_checks_an_edited_schedule_as_the_kind_it_is(self, api_client: AsyncClient):
+        """The stored kind decides, so a client cannot preview a personal schedule as a system one."""
+        created = await _create_personal(api_client)
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.post(
+                f"{SCHEDULES}/preview",
+                json={"cron": _EVERY_TEN_MINUTES, "schedule_id": created["id"], "kind": "system"},
+            )
+
+        assert response.json()["rejection_reason"] is not None
+
+    async def test_preview_of_a_system_schedule_ignores_it(self, api_client: AsyncClient):
+        with _as(_SCHEDULE_ADMIN):
+            response = await api_client.post(f"{SCHEDULES}/preview", json={"cron": _EVERY_TEN_MINUTES})
+
+        assert response.json()["rejection_reason"] is None
 
 
 class TestCapabilities:

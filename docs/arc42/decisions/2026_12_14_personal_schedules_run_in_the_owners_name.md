@@ -78,6 +78,19 @@ personal schedule, because either would make runs act in that user's name on the
 schedule is a 404 for a non-admin. The rule ships in the `user_schedules` preset; no seeded role receives it, since
 admins grant it per role.
 
+### 7. Each owner's personal schedules share a ceiling
+
+`SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH` (default 1500, 0 disables it) bounds the runs one user's active personal
+schedules in one tenant produce together in 30 days. `ScheduleAdmission` checks it on save, resume and preview, next to
+the per-schedule and total ceilings, and the refusal gives the owner their own numbers. Without it, anyone granted the
+personal rule could have a chat agent run every minute in their name, and one user could fill the deployment's total so
+that no admin could save or resume a system schedule. 1500 fits ten daily schedules and an hourly one and refuses
+polling. Unlike the other ceilings it is on by default: personal schedules are new, so no save that worked before starts
+failing. System schedules belong to the tenant and are not counted against anyone.
+
+Every ceiling now leaves out schedules whose last occurrence was blocked: their owner may not run them, so they cost
+nothing, and a deleted owner's schedules no longer hold a share of the total until someone deletes them.
+
 ## Consequences
 
 - **Positive:** a user schedules their own chat questions; losing access stops them with a reason, and regaining it
@@ -89,8 +102,8 @@ admins grant it per role.
 - **Negative:** until #2653, the scope is shown and stored but not applied inside the run.
 - **Negative:** retention prunes a personal schedule's thread like any scheduled thread, so the owner's run history ages
   out with `SCHEDULER_EVENT_RETENTION_DAYS`. #2657 moves results to Open WebUI.
-- **Negative:** personal schedules count toward the same run ceilings as system ones, with no cap per owner. Where an
-  operator sets `MAX_TOTAL_RUNS_PER_MONTH`, one user's personal schedules can use up the deployment's total, so admins
-  can no longer save or resume system schedules. A blocked schedule stays active, so a deleted owner's schedules keep
-  counting until someone deletes them. A per-owner cap, or leaving blocked schedules out of the total, is left open.
+- **Negative:** the owner ceiling is checked on save and resume only, like the total. Lowering it leaves schedules saved
+  under the old value running until they are edited, and an owner who regains access has their blocked schedules run
+  again without being counted anew. Many users together can still fill `MAX_TOTAL_RUNS_PER_MONTH`; separate pools for
+  system and personal runs are left open until an operator needs them.
 - **Neutral:** an admin sees the message of every personal schedule in the tenant.

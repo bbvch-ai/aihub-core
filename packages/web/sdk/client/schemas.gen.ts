@@ -27839,6 +27839,12 @@ export const SchedulePreviewRequestSchema = {
       description:
         "The schedule being edited, so its runs are not counted against it; None for a new one.",
     },
+    kind: {
+      $ref: "#/components/schemas/ScheduleKind",
+      description:
+        "The kind of a new schedule; a personal one is also checked against the caller's own ceiling. An edited schedule is checked as the kind it is.",
+      default: "system",
+    },
   },
   additionalProperties: false,
   type: "object",

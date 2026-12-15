@@ -95,7 +95,7 @@ class ScheduleService:
                 schedule.owner = ScheduleActor.from_user(user)
                 schedule.locale = t.locale
         await ScheduleService._require_runnable_profile(request.kind, request.agent_class, request.agent_id)
-        await ScheduleService._require_admissible(request.cron, schedule_id=None)
+        await ScheduleService._require_admissible(request.cron, None, schedule.owner, schedule.tenant_id)
         await schedule.insert()
         return (await ScheduleService._to_dtos([schedule], access, t))[0]
 
@@ -109,7 +109,9 @@ class ScheduleService:
         ScheduleService._apply_kind_fields(schedule, access, request)
         cron = request.cron.model_dump()
         if cron != schedule.cron:
-            await ScheduleService._require_admissible(request.cron, schedule_id=str(schedule.id))
+            await ScheduleService._require_admissible(
+                request.cron, str(schedule.id), schedule.owner, schedule.tenant_id
+            )
             schedule.cron = cron
             # Occurrences of the old cron that fell due before the edit are not owed by the new one.
             schedule.effective_since = datetime.now(UTC)
@@ -138,7 +140,7 @@ class ScheduleService:
                 raise HTTPException(status_code=400, detail="The stored schedule is not valid; edit it first.")
             if schedule.kind == ScheduleKind.PERSONAL:
                 ScheduleService._require_owner_may_run(access, schedule.agent_class, schedule.agent_id)
-            await ScheduleService._require_admissible(cron, schedule_id=str(schedule.id))
+            await ScheduleService._require_admissible(cron, str(schedule.id), schedule.owner, schedule.tenant_id)
             schedule.effective_since = datetime.now(UTC)
         schedule.active = active
         schedule.updated_by = ScheduleActor.from_user(user)
@@ -155,11 +157,22 @@ class ScheduleService:
     @staticmethod
     @trace_fn
     async def preview(user: UserIdentity, request: SchedulePreviewRequest) -> SchedulePreviewDTO:
-        """Only a schedule the caller could edit is left out of the total; any other id counts as a new schedule."""
-        edited = await ScheduleService._editable_schedule_id(ScheduleAccess(user), request.schedule_id)
+        """Only a schedule the caller could edit is left out of the totals; any other id counts as a new schedule.
+
+        An edited schedule is checked as what it is; a new one as the kind the request names, a personal one with
+        the caller as its owner, so the editor warns about the owner ceiling before Save does.
+        """
+        edited = await ScheduleService._editable_schedule_or_none(ScheduleAccess(user), request.schedule_id)
+        if edited is not None:
+            schedule_id, owner = str(edited.id), edited.owner
+        else:
+            schedule_id = None
+            owner = ScheduleActor.from_user(user) if request.kind == ScheduleKind.PERSONAL else None
         return SchedulePreviewDTO(
             next_runs=CronScheduleCalculator.next_occurrences(request.cron, datetime.now(UTC), _PREVIEW_RUNS),
-            rejection_reason=await ScheduleAdmission.rejection_reason(request.cron, schedule_id=edited),
+            rejection_reason=await ScheduleService._rejection_reason(
+                request.cron, schedule_id, owner, ScheduleService._tenant_id(user)
+            ),
         )
 
     @staticmethod
@@ -216,14 +229,14 @@ class ScheduleService:
         schedule.scope = scope.to_rules()
 
     @staticmethod
-    async def _editable_schedule_id(access: ScheduleAccess, schedule_id: str | None) -> str | None:
-        """The id if it names a schedule in the acting tenant the caller may edit, else None."""
+    async def _editable_schedule_or_none(access: ScheduleAccess, schedule_id: str | None) -> ScheduleEntity | None:
+        """The schedule if the id names one in the acting tenant the caller may edit, else None."""
         if schedule_id is None or not PydanticObjectId.is_valid(schedule_id):
             return None
         schedule = await ScheduleEntity.find_in_tenant(
             ScheduleService._tenant_id(access.user), PydanticObjectId(schedule_id)
         )
-        return schedule_id if schedule is not None and access.can_edit(schedule) else None
+        return schedule if schedule is not None and access.can_edit(schedule) else None
 
     @staticmethod
     def _tenant_id(user: UserIdentity) -> str:
@@ -293,10 +306,24 @@ class ScheduleService:
             raise HTTPException(status_code=400, detail=f"The agent '{agent_class}' cannot run a {kind} schedule.")
 
     @staticmethod
-    async def _require_admissible(cron: CronSchedule, schedule_id: str | None) -> None:
-        rejection = await ScheduleAdmission.rejection_reason(cron, schedule_id=schedule_id)
+    async def _require_admissible(
+        cron: CronSchedule, schedule_id: str | None, owner: ScheduleActor | None, tenant_id: str
+    ) -> None:
+        rejection = await ScheduleService._rejection_reason(cron, schedule_id, owner, tenant_id)
         if rejection:
             raise HTTPException(status_code=400, detail=f"Schedule rejected: {rejection}")
+
+    @staticmethod
+    async def _rejection_reason(
+        cron: CronSchedule, schedule_id: str | None, owner: ScheduleActor | None, tenant_id: str
+    ) -> str | None:
+        """A personal schedule is also counted with its owner's others in the tenant; a system one has no owner."""
+        return await ScheduleAdmission.rejection_reason(
+            cron,
+            schedule_id=schedule_id,
+            owner_id=owner.user_id if owner is not None else None,
+            tenant_id=tenant_id if owner is not None else None,
+        )
 
     @staticmethod
     async def _to_dtos(schedules: list[ScheduleEntity], access: ScheduleAccess, t: LocaleHandler) -> list[ScheduleDTO]:

@@ -430,9 +430,11 @@ retention prunes exactly these threads. Deleting a profile deletes its schedules
 A schedule's cost is checked when it is **saved or resumed**, not metered while it runs: `ScheduleService` calls
 `ScheduleAdmission`, which computes how many runs the expression declares and rejects it with a 400 if it passes
 `SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH` (default every-minute, so it refuses nothing expressible) or
-`SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH` across all active schedules (default off). This bounds how *often* an agent starts,
-not what it spends — that is #1766/#1767/#1452/#441. See ADR `2026_08_11_cron_scheduled_agent_runs` §9 for why runtime
-metering was implemented and withdrawn.
+`SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH` across all active schedules (default off). A personal schedule is also counted with
+its owner's other active personal schedules in the tenant against `SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH` (default
+1500, 0 disables it). No ceiling counts a schedule whose last occurrence was blocked. This bounds how *often* an agent
+starts, not what it spends — that is #1766/#1767/#1452/#441. See ADR `2026_08_11_cron_scheduled_agent_runs` §9 for why
+runtime metering was implemented and withdrawn.
 
 ## Testing
 

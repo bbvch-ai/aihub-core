@@ -11,6 +11,7 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
+from swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome import ScheduleRunOutcome
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.schedule_admission import ScheduleAdmission
 from swiss_ai_hub.core.scheduling.scheduler_settings import SchedulerSettings
@@ -25,8 +26,14 @@ def _schedule(raw: dict) -> CronSchedule:
     return CronSchedule.model_validate(raw)
 
 
-def _stored(schedule_id: str, raw: dict | None = None):
-    """An active stored schedule, as `ScheduleEntity.find_active` returns it."""
+def _stored(
+    schedule_id: str,
+    raw: dict | None = None,
+    *,
+    active: bool = True,
+    last_run_outcome: ScheduleRunOutcome | None = None,
+):
+    """A stored schedule, as `ScheduleEntity.find_active` or `find_for_owner` returns it."""
     cron = raw or _HOURLY
 
     def parsed_cron() -> CronSchedule | None:
@@ -35,7 +42,9 @@ def _stored(schedule_id: str, raw: dict | None = None):
         except ValidationError:
             return None
 
-    return SimpleNamespace(id=schedule_id, cron=cron, parsed_cron=parsed_cron)
+    return SimpleNamespace(
+        id=schedule_id, cron=cron, parsed_cron=parsed_cron, active=active, last_run_outcome=last_run_outcome
+    )
 
 
 def _reject(schedule: CronSchedule, settings: SchedulerSettings, stored: list | None = None) -> str | None:
@@ -222,3 +231,109 @@ class TestTheCountingStaysOffTheEventLoop:
             assert asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), None, settings)) is not None
 
         find_active.assert_not_called()
+
+
+class TestBlockedSchedulesCostNothing:
+    """A blocked schedule's owner may not run it, so it fires nothing; counting it would let a deleted owner's
+    schedules hold a share of the ceiling forever."""
+
+    def test_a_blocked_schedule_is_left_out_of_the_total(self) -> None:
+        settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=1000)
+        blocked = _stored("blocked", _HOURLY, last_run_outcome=ScheduleRunOutcome.BLOCKED)
+
+        assert _reject(_schedule(_HOURLY), settings, [blocked]) is None
+
+    @pytest.mark.parametrize("outcome", [None, ScheduleRunOutcome.STARTED, ScheduleRunOutcome.FAILED_TO_START])
+    def test_any_other_schedule_still_counts(self, outcome: ScheduleRunOutcome | None) -> None:
+        settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=1000)
+        running = _stored("running", _HOURLY, last_run_outcome=outcome)
+
+        assert _reject(_schedule(_HOURLY), settings, [running]) is not None
+
+
+_OWNER_ID = "owner-1"
+_TENANT_ID = "tenant-a"
+
+
+def _reject_personal(
+    schedule: CronSchedule,
+    settings: SchedulerSettings,
+    owned: list | None = None,
+    schedule_id: str | None = None,
+) -> str | None:
+    """Checks the schedule as one of `owner-1`'s personal schedules in `tenant-a`, with `owned` their stored ones."""
+    with (
+        patch(f"{_MODULE}.ScheduleEntity.find_active", return_value=[]),
+        patch(f"{_MODULE}.ScheduleEntity.find_for_owner", return_value=owned or []) as find_for_owner,
+    ):
+        rejection = asyncio.run(
+            ScheduleAdmission.rejection_reason(
+                schedule, schedule_id, settings, owner_id=_OWNER_ID, tenant_id=_TENANT_ID
+            )
+        )
+    if find_for_owner.called:
+        find_for_owner.assert_called_once_with(_TENANT_ID, _OWNER_ID)
+    return rejection
+
+
+class TestThePerOwnerCeiling:
+    """One user's personal schedules together, so no one user drains the deployment or polls a chat agent."""
+
+    def test_is_on_by_default(self) -> None:
+        assert SchedulerSettings().enforced_owner_ceiling == 1500
+
+    def test_refuses_an_every_minute_personal_schedule_by_default(self) -> None:
+        assert _reject_personal(_schedule(_EVERY_MINUTE), SchedulerSettings()) is not None
+
+    def test_admits_a_daily_personal_schedule_by_default(self) -> None:
+        assert _reject_personal(_schedule(_DAILY), SchedulerSettings()) is None
+
+    def test_counts_the_owners_other_schedules_with_the_new_one(self) -> None:
+        """Hourly is 720 runs in 30 days: two fit under 1500, a third does not."""
+        owned = [_stored("a", _HOURLY), _stored("b", _HOURLY)]
+
+        assert _reject_personal(_schedule(_HOURLY), SchedulerSettings(), owned[:1]) is None
+        assert _reject_personal(_schedule(_HOURLY), SchedulerSettings(), owned) is not None
+
+    def test_tells_the_owner_their_own_numbers(self) -> None:
+        rejection = _reject_personal(_schedule(_HOURLY), SchedulerSettings(), [_stored("a"), _stored("b")])
+
+        assert "your personal schedules would run more than 1500 times per 30 days" in rejection
+        assert "already run 1440 times" in rejection
+
+    def test_an_edit_is_not_counted_against_its_own_old_version(self) -> None:
+        owned = [_stored("a", _HOURLY), _stored("edited", _HOURLY)]
+
+        assert _reject_personal(_schedule(_HOURLY), SchedulerSettings(), owned, schedule_id="edited") is None
+
+    def test_paused_schedules_do_not_count(self) -> None:
+        owned = [_stored("a", _HOURLY, active=False), _stored("b", _HOURLY, active=False)]
+
+        assert _reject_personal(_schedule(_HOURLY), SchedulerSettings(), owned) is None
+
+    def test_blocked_schedules_do_not_count(self) -> None:
+        owned = [_stored(str(i), _HOURLY, last_run_outcome=ScheduleRunOutcome.BLOCKED) for i in range(2)]
+
+        assert _reject_personal(_schedule(_HOURLY), SchedulerSettings(), owned) is None
+
+    def test_zero_disables_it(self) -> None:
+        settings = SchedulerSettings(MAX_RUNS_PER_OWNER_PER_MONTH=0)
+
+        assert _reject_personal(_schedule(_EVERY_MINUTE), settings) is None
+
+    def test_a_system_schedule_is_not_held_to_it(self) -> None:
+        """System schedules belong to the tenant, so no owner's allowance applies."""
+        with patch(f"{_MODULE}.ScheduleEntity.find_for_owner") as find_for_owner:
+            assert _reject(_schedule(_EVERY_MINUTE), SchedulerSettings()) is None
+
+        find_for_owner.assert_not_called()
+
+    def test_the_per_schedule_ceiling_is_named_first(self) -> None:
+        """A single schedule over its own limit is the problem to fix, whatever the owner's others run."""
+        settings = SchedulerSettings(MAX_RUNS_PER_SCHEDULE_PER_MONTH=500)
+
+        assert "for a single schedule" in _reject_personal(_schedule(_HOURLY), settings)
+
+    def test_an_owner_without_a_tenant_is_a_programming_error(self) -> None:
+        with pytest.raises(ValueError, match="both or neither"):
+            asyncio.run(ScheduleAdmission.rejection_reason(_schedule(_HOURLY), owner_id=_OWNER_ID))

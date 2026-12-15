@@ -305,7 +305,7 @@ const databaseOptions = computed(() =>
 )
 
 const scheduleId = computed(() => props.schedule?.id)
-const { preview, previewIsLoading, previewError, debouncedCron } = useSchedulePreview(cron, scheduleId)
+const { preview, previewIsLoading, previewError, debouncedCron } = useSchedulePreview(cron, scheduleId, kind)
 
 // The API refuses a cron croniter cannot read, or an unknown timezone, with a 422 listing each problem; the first one
 // is shown, since without it Save stays disabled with no reason given.

@@ -83,6 +83,9 @@ succeeded is visible in the agent's run history.
 - Your operator can limit how often schedules may run, per schedule and in total
   (`SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH`, `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH`). The editor tells you before
   saving when a schedule would pass a limit.
+- Your personal schedules together may run at most 1,500 times per 30 days by default, enough for ten daily schedules
+  and an hourly one (`SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH`). Paused schedules, and schedules you may no longer run,
+  do not count.
 - Deleting a schedule keeps its earlier runs. Deleting an agent profile deletes its schedules.
 
 ## Upgrading from profile schedules
