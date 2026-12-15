@@ -55,10 +55,9 @@ create the thread before the first run.
 
 The thread id is **stored** on the schedule rather than recomputed. Retention prunes the threads of every schedule,
 paused and skipped ones included, so their old runs fall under the retention window too; this used to be safe because
-the ids were recomputed from live profiles. It now rests on an invariant: only
-the server sets `thread_id`. The create path and the migration are its only writers, nothing updates it, no request DTO
-has the field and they forbid unknown fields, the API never returns it, and a unique index keeps two schedules off one
-thread.
+the ids were recomputed from live profiles. It now rests on an invariant: only the server sets `thread_id`. The create
+path and the migration are its only writers, nothing updates it, no request DTO has the field and they forbid unknown
+fields, the API never returns it, and a unique index keeps two schedules off one thread.
 
 `CronStartEvent` gains `schedule_id`, optional because discovery's `POST .../CronStartEvent` route, a manual trigger,
 has no schedule behind it.
@@ -66,11 +65,19 @@ has no schedule behind it.
 ### 4. The upgrade migration
 
 `ProfileCronScheduleMigration` runs at API start, before the scheduler. For each profile with a schedule it inserts a
-system schedule in the startup tenant, with no creator, under an id derived from the profile, writing every field with
+system schedule in the profile's tenant, with no creator, under an id derived from the profile, writing every field with
 `$setOnInsert` so replicas starting together converge on the first write. It then removes `cron` from the profile only
 while the profile still holds what was read; a failed removal is retried on the next start. A migrated schedule keeps
 the profile's existing thread, so its history stays together. An invalid cron is migrated raw and shown as invalid
 rather than dropped, so the admin keeps a trace of it.
+
+A profile has no `tenant_id`, but it records the tenant it was made in, and the schedule goes there so that tenant's
+admins keep seeing and stopping it. A tenant's default profile names it in `default_for_tenant_id`. Otherwise creating a
+profile gave the creator's tenant a role holding the profile's admin rule `aihub.admin.agent.{class}.{id}` (#1482, which
+predates schedules), and the one tenant holding such a role is used. Roles are matched by that rule, not by the
+`{AgentId}Admin` name, which PascalCases the agent id, so two ids can share it, and which an admin can give any role. A
+profile that resolves to no tenant or to several, such as one seeded or created by a script, goes to the startup tenant
+with a warning.
 
 The `cronInput` form element is removed with the field. Agent class forms stored by discovery before the upgrade still
 list it, and reading such a form fails validation, which would stop the API at its first read of stored forms. So
@@ -96,7 +103,9 @@ shown in the navigation to holders of the admin rule only, until #2656 brings a 
 
 `ScheduleAdmission` counts per schedule. `SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH` becomes
 `SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH`, without an alias. The total ceiling counts every other *active* schedule,
-so resuming a paused one is checked again. Many schedules on one profile are bounded by the total ceiling.
+so resuming a paused one is checked again. Editing a schedule is checked only when its cron changes and it is active:
+the cron is compared parsed, so a migrated one stored without `timezone` is not taken as changed by a rename, and a
+paused schedule is checked when it resumes. Many schedules on one profile are bounded by the total ceiling.
 
 ### 7. `cronstrue` for the plain-language description
 
@@ -113,8 +122,9 @@ combines day of month and day of week with OR, as croniter does.
 
 **Negative**
 
-- **Migrated schedules belong to the startup tenant.** Profiles have no tenant, so there is nothing better to derive it
-  from. Admins of other tenants do not see them.
+- **Some migrated schedules land in the startup tenant.** A profile whose tenant cannot be told (no role holding its
+  admin rule, or roles in several tenants) migrates there, and other tenants' admins do not see that schedule. The
+  migration logs each such profile.
 - **Schedules have a tenant, profiles do not.** An admin in tenant B with admin rights on profile P cannot see P's
   schedules in tenant A and may create a second one without knowing; the page does not warn, because that would reveal
   another tenant's schedules. Deleting P deletes its schedules in every tenant, including ones the deleting admin cannot
@@ -132,10 +142,10 @@ combines day of month and day of week with OR, as croniter does.
 - **Agent state per schedule.** Each schedule has its own thread and so its own `ThreadContext`. A blueprint that must
   not run twice at once on one profile needs its own lock, as `MailboxRunLease` is for the email classification agent.
 - Deleting a schedule leaves its thread and events, as deleting a profile always has.
-- **The total ceiling can be overshot by concurrent saves.** It is checked before a schedule is written, so two
-  creates or resumes at the same moment can each pass and together exceed `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH`; the
-  scheduler re-checks only the per-schedule ceiling, so the overshoot stays until an admin acts. The profile save path
-  had the same race. An atomic check would need a lock around every schedule write, which is out of proportion for an
+- **The total ceiling can be overshot by concurrent saves.** It is checked before a schedule is written, so two creates
+  or resumes at the same moment can each pass and together exceed `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH`; the scheduler
+  re-checks only the per-schedule ceiling, so the overshoot stays until an admin acts. The profile save path had the
+  same race. An atomic check would need a lock around every schedule write, which is out of proportion for an
   operational ceiling.
 - **A refused save names only the deployment's limit.** The total spans every tenant, so the message does not say how
   many runs are already scheduled, and a preview counts an edited schedule out only when the caller could edit it.

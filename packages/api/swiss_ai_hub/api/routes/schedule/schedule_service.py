@@ -78,10 +78,13 @@ class ScheduleService:
         user: UserIdentity, schedule_id: str, request: ScheduleUpdateRequest, t: LocaleHandler
     ) -> ScheduleDTO:
         schedule = await ScheduleService._administered_schedule(user, schedule_id)
-        cron = request.cron.model_dump()
-        if cron != schedule.cron:
-            await ScheduleService._require_admissible(request.cron, schedule_id=str(schedule.id))
-            schedule.cron = cron
+        # Compared parsed rather than raw: a migrated cron may be stored without `timezone` or with extra keys, and
+        # would then never equal the request's dump, so a rename alone would move the floor and face the ceiling.
+        if request.cron != schedule.parsed_cron():
+            if schedule.active:
+                # A paused schedule fires nothing, and resuming it checks again.
+                await ScheduleService._require_admissible(request.cron, schedule_id=str(schedule.id))
+            schedule.cron = request.cron.model_dump()
             # Occurrences of the old cron that fell due before the edit are not owed by the new one.
             schedule.effective_since = datetime.now(UTC)
         renamed = request.name != schedule.name

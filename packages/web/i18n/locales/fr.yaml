@@ -1382,6 +1382,7 @@ schedules:
       invalid: 'Cette planification n’est pas valide : {reason}'
       no_backfill: Les exécutions dues avant l’enregistrement ne sont pas démarrées.
       rejected: 'Cette planification ne peut pas être enregistrée : {reason}'
+      rejected_paused: 'En pause, cette planification peut être enregistrée, mais pas reprise tant que ceci n’est pas résolu : {reason}'
     cancel: Annuler
     save: Enregistrer
     saved: Planification enregistrée

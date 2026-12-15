@@ -8,7 +8,8 @@ description: Agentenprofile automatisch zu festgelegten Zeiten ausführen. Ein P
 Ein **Zeitplan** startet ein Agentenprofil automatisch zu den festgelegten Zeiten: stündlich, werktags um 07:30, am
 Ersten jedes Monats. Sie verwalten Zeitpläne auf der Seite **Zeitpläne** der Admin-Oberfläche. Nur Agenten, die für
 unbeaufsichtigte Läufe gebaut sind, lassen sich planen, etwa der
-[Email Processing Agent](../12_email_classification_agent/); die Profilauswahl zeigt genau diejenigen an, deren Profil Sie verwalten.
+[Email Processing Agent](../12_email_classification_agent/); die Profilauswahl zeigt genau diejenigen an, deren Profil
+Sie verwalten.
 
 Ein Profil kann mehrere Zeitpläne haben. Jeder hat eigene Zeiten, einen eigenen Pausenschalter und einen eigenen
 Verlauf. So können Sie dieselbe Posteingangssortierung während der Bürozeiten alle fünf Minuten und nachts stündlich
@@ -42,7 +43,8 @@ nicht ändern; erstellen Sie für einen anderen Agenten einen neuen Zeitplan.
 
 Der Schalter **Aktiv** pausiert einen Zeitplan. Solange er pausiert ist, läuft nichts. Wenn Sie ihn fortsetzen, werden
 die verpassten Läufe **nicht** gestartet; er macht einfach mit dem nächsten Zeitpunkt weiter. Beim Ändern der Zeiten
-gilt dasselbe: Läufe nach den alten Zeiten werden nicht nachgeholt.
+gilt dasselbe: Läufe nach den alten Zeiten werden nicht nachgeholt. Ein pausierter Zeitplan lässt sich frei bearbeiten;
+das Laufzeitlimit des Deployments wird beim Fortsetzen geprüft.
 
 ## Status
 
@@ -73,5 +75,6 @@ erfolgreich war, sehen Sie im Verlauf des Agenten.
 ## Upgrade von Profil-Zeitplänen
 
 Bevor es diese Seite gab, war ein Zeitplan eine Einstellung am Agentenprofil. Beim Upgrade wird jede solche Einstellung
-zu einem Zeitplan im Startmandanten, benannt nach seinem Profil, und behält ihren Verlauf. Eine ungültige Einstellung
-bleibt als **Ungültiger Zeitplan** erhalten, damit Sie ihn korrigieren oder löschen können.
+zu einem Zeitplan in dem Mandanten, in dem das Profil erstellt wurde, benannt nach seinem Profil, und behält ihren
+Verlauf. Ein Profil, dessen Mandant sich nicht bestimmen lässt, etwa eines aus einem Skript, landet im Startmandanten.
+Eine ungültige Einstellung bleibt als **Ungültiger Zeitplan** erhalten, damit Sie ihn korrigieren oder löschen können.

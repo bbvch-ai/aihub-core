@@ -1393,6 +1393,7 @@ schedules:
       invalid: 'Dieser Zeitplan ist ungültig: {reason}'
       no_backfill: Läufe, die vor dem Speichern fällig waren, werden nicht gestartet.
       rejected: 'Dieser Zeitplan kann nicht gespeichert werden: {reason}'
+      rejected_paused: 'Pausiert lässt sich dieser Zeitplan speichern, aber erst fortsetzen, wenn dies behoben ist: {reason}'
     cancel: Abbrechen
     save: Speichern
     saved: Zeitplan gespeichert

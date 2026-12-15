@@ -1382,6 +1382,7 @@ schedules:
       invalid: 'Questa pianificazione non è valida: {reason}'
       no_backfill: Le esecuzioni dovute prima del salvataggio non vengono avviate.
       rejected: 'Questa pianificazione non può essere salvata: {reason}'
+      rejected_paused: 'In pausa, questa pianificazione può essere salvata, ma non ripresa finché questo non è risolto: {reason}'
     cancel: Annulla
     save: Salva
     saved: Pianificazione salvata

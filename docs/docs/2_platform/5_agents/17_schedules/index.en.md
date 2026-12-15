@@ -41,7 +41,8 @@ new schedule to run another agent.
 
 The **Active** switch pauses a schedule. While it is paused, nothing runs. When you resume it, the runs it missed are
 **not** started; it simply continues with its next time. Changing a schedule's times works the same way: occurrences of
-the old times are not caught up.
+the old times are not caught up. A paused schedule can be edited freely; the deployment's run limit is checked when you
+resume it.
 
 ## Status
 
@@ -69,5 +70,6 @@ succeeded is visible in the agent's run history.
 ## Upgrading from profile schedules
 
 Before this page existed, a schedule was a setting on the agent profile. On upgrade, each such setting becomes a
-schedule in the startup tenant, named after its profile, and keeps its run history. An invalid setting is kept as an
+schedule in the tenant the profile was created in, named after its profile, and keeps its run history. A profile whose
+tenant cannot be told, such as one created by a script, goes to the startup tenant. An invalid setting is kept as an
 **Invalid schedule** so you can fix or delete it.

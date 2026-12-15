@@ -521,7 +521,10 @@ def warn_about_renamed_scheduler_settings() -> None:
 # Transitional: a profile's schedule moved from its `cron` field into a schedule record of its own (#2655). Runs before
 # the scheduler starts. Delete it and `ProfileCronScheduleMigration` once deployments have upgraded past it.
 async def move_profile_crons_to_schedules() -> None:
-    """Creates a system schedule in the startup tenant for every profile still carrying a `cron`, then drops the key."""
+    """Moves each profile's `cron` into a system schedule in the profile's tenant, then drops the key.
+
+    The startup tenant takes the schedules of profiles whose tenant cannot be told.
+    """
     migrated = await ProfileCronScheduleMigration(StartupTenantSettings().ID).run()
     if migrated:
         logger.info(f"Moved the profile schedule into a system schedule for: {', '.join(migrated)}")
