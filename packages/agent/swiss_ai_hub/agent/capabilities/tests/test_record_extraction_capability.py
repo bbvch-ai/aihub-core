@@ -66,6 +66,8 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_reque
     DocumentExtractionRequestedEvent,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extraction import DocumentRecordExtraction
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
     ExtractionCallFormRequestEvent,
 )
@@ -93,6 +95,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools im
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 from swiss_ai_hub.agent.workflow.decorators.step import step
@@ -300,6 +303,35 @@ class TestTable:
         assert table.file is not None
         assert (table.file.filename, table.file.row_count) == (UNDATED_TABLE, 3)
         assert "**Shown here:**" not in table.summary
+        assert table.sums == "**Sums over all 3 rows:** Amount 2120"
+        assert "Sums over" not in table.summary
+
+    @pytest.mark.asyncio
+    async def test_the_sums_cover_every_row_not_only_the_preview(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": f"item {index}", "amount": 2} for index in range(PREVIEW_ROWS + 50)]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.sums == "**Sums over all 150 rows:** Amount 300"
+
+    @pytest.mark.asyncio
+    async def test_a_sample_gives_no_sums_since_they_are_not_the_selection_s(self, store: _Store):
+        run = _run(file_count=1, sample=True)
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+
+        assert table.sums == ""
+        assert "Sums over" not in table.summary
+
+    @pytest.mark.asyncio
+    async def test_the_sums_with_unsure_rows_say_they_include_them(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": "Rack", "amount": 1, "record_match": "unsure"}, {"item": "Cable", "amount": 2}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.sums == "**Sums over all 2 rows, the 1 rows marked unsure included:** Amount 3"
 
     @pytest.mark.asyncio
     async def test_the_preview_shows_at_most_its_rows_and_the_file_holds_every_row(self, store: _Store):
@@ -418,6 +450,16 @@ class TestTable:
 
         assert table.table.splitlines()[2] == "| Path | File | Item |"
         assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |"]
+
+    @pytest.mark.asyncio
+    async def test_a_field_named_like_a_column_the_table_adds_gets_a_number(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=["file", "item", "Item"])
+        rows = [{"file": "scan-7", "item": "Rack", "Item": "Cable"}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.table.splitlines()[2] == "| Path | File | File 2 | Item | Item 2 |"
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | scan-7 | Rack | Cable |"]
 
     @pytest.mark.asyncio
     async def test_a_column_with_one_value_stays_in_the_preview(self, store: _Store):
@@ -662,6 +704,10 @@ class _Thread:
             return False
         self.values[key] = value
         return True
+
+    async def update(self, key: str, change: Any, default: Any = None) -> Any:
+        self.values[key] = change(self.values.get(key, default))
+        return self.values[key]
 
 
 def _redis(done: int = 1) -> MagicMock:
@@ -1205,6 +1251,19 @@ class TestPlanning:
         assert not {"max_files", "minutes_per_turn", "max_rows"} & set(config.model_dump())
 
 
+class LoopTableConfig(ToolLoopFields, RecordExtractionFields, AgentConfig):
+    pass
+
+
+def _kept_in(
+    thread: "_Thread | None" = None, t: AgentLocaleHandler = T, disabled: list[str] | None = None
+) -> dict[str, Any]:
+    """Where the extraction step keeps a table for the aggregation tool: the thread, the profile and its locale."""
+    loop = ToolLoopConfig(disable_tools=bool(disabled), disabled_tools=disabled or [])
+    config = LoopTableConfig(**_config().model_dump(), tool_loop=loop)
+    return {"thread": thread or _Thread(), "agent_config": config, "t": t}
+
+
 def _decided(*call_ids: str) -> ToolCallsDecidedEvent:
     state = ToolLoopState(messages=[], mode=ToolLoopMode.ANSWER)
     return ToolCallsDecidedEvent(state=state, tool_call_ids=list(call_ids))
@@ -1503,7 +1562,7 @@ class TestAsATool:
             extraction_id="x", summary="s", table="| a |", row_count=1, tool_call_id="c1", awaiting_confirmation=True
         )
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context
+            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context, **_kept_in()
         )
 
         refused = await _tool_call({"confirm_sample": True}, run_context, "c2")
@@ -1518,7 +1577,7 @@ class TestAsATool:
         run_context = _Thread()
         sample = RecordsExtractedEvent(extraction_id="x", summary="s", tool_call_id="c1", awaiting_confirmation=True)
         await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context
+            MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context, **_kept_in()
         )
 
         request = await _tool_call({"any_of": [{"path_glob": "invoices/2025/**"}], "fields": "item"}, run_context, "c2")
@@ -1531,7 +1590,7 @@ class TestAsATool:
         whole = RecordsExtractedEvent(extraction_id="x", summary="s", table="| a |", row_count=1, tool_call_id="c1")
 
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=whole, decided=_decided("c1"), run_context=run_context
+            MagicMock(), extracted=whole, decided=_decided("c1"), run_context=run_context, **_kept_in()
         )
 
         assert run_context.values == {}
@@ -1544,7 +1603,7 @@ class TestAsATool:
 
         assert await answers_an_extraction_call(table, _decided("c1"))
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=table, decided=_decided("c1"), run_context=_Thread()
+            TableAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in()
         )
 
         assert result.tool_call_id == "c1"
@@ -1553,15 +1612,89 @@ class TestAsATool:
         assert "| a.pdf | a.pdf | x | 1 |" in result.content
 
     @pytest.mark.asyncio
+    async def test_a_table_is_kept_for_aggregation_only_where_the_blueprint_offers_it(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        offering, plain = _Thread(), _Thread()
+
+        offered = await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(offering)
+        )
+        not_offered = await RecordExtraction.extract_tool_result_step(
+            TableAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(plain)
+        )
+
+        kept = await ExtractedTables.load(offering, "tables")
+        assert [(entry.extraction_id, entry.file, entry.sample) for entry in kept] == [("x1", table.file, False)]
+        assert "call aggregate_extracted_table with table x1" in offered.content
+        assert await ExtractedTables.load(plain, "tables") == []
+        assert "aggregate_extracted_table" not in not_offered.content
+        assert "When the summary gives no figure for what was asked" in not_offered.content
+
+    @pytest.mark.asyncio
+    async def test_a_sample_above_the_ceiling_is_kept_as_a_sample_though_no_one_can_confirm_it(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1", sample=True, above_ceiling=True)
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(thread)
+        )
+
+        assert (table.sample, table.awaiting_confirmation) == (True, False)
+        assert [entry.sample for entry in await ExtractedTables.load(thread, "tables")] == [True]
+
+    @pytest.mark.asyncio
+    async def test_a_table_is_not_offered_for_aggregation_when_the_profile_disables_the_tool(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        result = await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(),
+            extracted=table,
+            decided=_decided("c1"),
+            run_context=_Thread(),
+            **_kept_in(thread, disabled=["aggregate_extracted_table"]),
+        )
+
+        assert await ExtractedTables.load(thread, "tables") == []
+        assert "aggregate_extracted_table" not in result.content
+        assert "When the summary gives no figure for what was asked" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_kept_table_remembers_the_locale_it_was_written_in(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(),
+            extracted=table,
+            decided=_decided("c1"),
+            run_context=_Thread(),
+            **_kept_in(thread, t=AgentLocaleHandler("de")),
+        )
+
+        assert [entry.locale for entry in await ExtractedTables.load(thread, "tables")] == ["de"]
+
+    @pytest.mark.asyncio
     async def test_an_answer_without_a_table_hands_back_only_the_summary(self):
         answer = RecordsExtractedEvent(extraction_id="x", summary="No document matches.", tool_call_id="c1")
 
         assert not await answers_an_extraction_call(answer, _decided("c2"))
         result = await RecordExtraction.extract_tool_result_step(
-            MagicMock(), extracted=answer, decided=_decided("c1"), run_context=_Thread()
+            MagicMock(), extracted=answer, decided=_decided("c1"), run_context=_Thread(), **_kept_in()
         )
 
         assert result.content == "No document matches."
+
+    def test_the_sums_reach_the_model_right_after_the_summary(self):
+        extracted = RecordsExtractedEvent(
+            extraction_id="x", summary="s", sums="**Sums over all 2 rows:** Amount 3", table="| a |", tool_call_id="c"
+        )
+
+        assert RecordsToolResult.content(extracted).startswith("s\n\n**Sums over all 2 rows:** Amount 3\n\n")
 
     def test_a_long_table_reaches_the_model_only_in_part(self):
         rows = "\n".join(f"| row {index} | {'x' * 80} |" for index in range(500))
@@ -1588,6 +1721,10 @@ class TableAgent(Agent):
     @step()
     async def answer_step(self, extracted: RecordExtraction.Extracted) -> Conversation.CompleteRequest:
         return Conversation.complete(answer=LLMEvent(), stop=StopEvent())
+
+
+class AggregatingAgent(TableAgent):
+    tools = ToolLoop.over(KnowledgeDocumentTools, RecordSelectionTools, RecordExtraction, ExtractedTableTools)
 
 
 class TableAgentConfig(RecordExtractionFields, ToolLoopFields, AgentConfig):

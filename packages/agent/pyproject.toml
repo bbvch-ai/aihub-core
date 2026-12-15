@@ -36,6 +36,7 @@ dependencies = [
     "nh3>=0.3.7",
     "markdown-it-py>=4.2.0",
     "linkify-it-py>=2.0.3",
+    "regex>=2026.5.9",
 ]
 
 [dependency-groups]

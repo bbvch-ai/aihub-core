@@ -17252,6 +17252,12 @@ export type RecordsExtractedEvent = {
    */
   summary: string;
   /**
+   * Sums
+   *
+   * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
+   */
+  sums?: string;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -17293,6 +17299,12 @@ export type RecordsExtractedEvent = {
    * Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.
    */
   awaiting_confirmation?: boolean;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
+   */
+  sample?: boolean;
   /**
    * Tool Call Id
    *
@@ -32785,6 +32797,12 @@ export type RecordsExtractedEventWritable = {
    */
   summary: string;
   /**
+   * Sums
+   *
+   * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
+   */
+  sums?: string;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -32826,6 +32844,12 @@ export type RecordsExtractedEventWritable = {
    * Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.
    */
   awaiting_confirmation?: boolean;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
+   */
+  sample?: boolean;
   /**
    * Tool Call Id
    *

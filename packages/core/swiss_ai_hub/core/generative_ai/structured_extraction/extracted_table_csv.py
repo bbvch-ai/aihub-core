@@ -28,6 +28,19 @@ class ExtractedTableCsv:
         return (_BYTE_ORDER_MARK + buffer.getvalue()).encode("utf-8")
 
     @staticmethod
+    def decode(body: Annotated[bytes, "A file `encode` wrote"]) -> tuple[list[str], list[list[str]]]:
+        """The header and the rows as the cells' text, with the marks `encode` added for spreadsheets taken off again,
+        so code reading the file sees what the document said. A cell the document itself wrote as `'=x` reads back as
+        `=x`, since the file cannot tell its quote from a mark; no figure depends on such a cell."""
+        reader = csv.reader(io.StringIO(body.decode("utf-8").removeprefix(_BYTE_ORDER_MARK)))
+        lines = [[ExtractedTableCsv._unmarked(cell) for cell in line] for line in reader]
+        return (lines[0], lines[1:]) if lines else ([], [])
+
+    @staticmethod
+    def _unmarked(cell: str) -> str:
+        return cell[1:] if cell.startswith("'") and cell[1:].startswith(_FORMULA_STARTS) else cell
+
+    @staticmethod
     def _cell(value: str | float | int | bool | None) -> str:
         if value is None:
             return ""

@@ -25879,6 +25879,13 @@ export const RecordsExtractedEventSchema = {
       description:
         "Files matched, rows found, files that failed and why, and what was cut short.",
     },
+    sums: {
+      type: "string",
+      title: "Sums",
+      description:
+        "The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.",
+      default: "",
+    },
     file_count: {
       type: "integer",
       minimum: 0,
@@ -25927,6 +25934,13 @@ export const RecordsExtractedEventSchema = {
       title: "Awaiting Confirmation",
       description:
         "Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.",
+      default: false,
+    },
+    sample: {
+      type: "boolean",
+      title: "Sample",
+      description:
+        "Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.",
       default: false,
     },
     tool_call_id: {
@@ -49964,6 +49978,13 @@ export const RecordsExtractedEventWritableSchema = {
       description:
         "Files matched, rows found, files that failed and why, and what was cut short.",
     },
+    sums: {
+      type: "string",
+      title: "Sums",
+      description:
+        "The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.",
+      default: "",
+    },
     file_count: {
       type: "integer",
       minimum: 0,
@@ -50012,6 +50033,13 @@ export const RecordsExtractedEventWritableSchema = {
       title: "Awaiting Confirmation",
       description:
         "Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.",
+      default: false,
+    },
+    sample: {
+      type: "boolean",
+      title: "Sample",
+      description:
+        "Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.",
       default: false,
     },
     tool_call_id: {

@@ -42,5 +42,8 @@ class ToolContext(BaseModel):
     ] = None
     run_context: Annotated[
         SkipValidation[RunContext | None],
-        Field(description="The run's context, where a tool family keeps what it offered for its calls to find."),
+        Field(
+            description="The run's context, where a tool family keeps what it offered for its calls to find; its "
+            "store also reaches the thread's, for tools that find what an earlier turn made."
+        ),
     ] = None

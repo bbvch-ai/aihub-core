@@ -25,6 +25,12 @@ _RANKING_NEXT = (
     "them to check a condition on their rows (an amount, a cap, a date), since the extraction checks it in every "
     "selected document."
 )
+# A model shown 2 of a workbook's 72 matching lines read one part of it and answered with the sum of that part as the
+# total; the count alone did not stop it, so the result says what the shown lines cannot be used for.
+_MORE_LINES_NEXT = (
+    "Not every matching line is shown: never count or add up rows from the lines shown or from one part read with "
+    "read_knowledge_document; a count or a total needs every matching row of the document."
+)
 
 
 class KnowledgeDocumentToolOutput:
@@ -90,7 +96,10 @@ class KnowledgeDocumentToolOutput:
         end = offset + len(result.matches)
         more = f"; more with offset={result.next_offset}" if result.next_offset is not None else ""
         header = f"Documents {offset + 1}-{end} of {result.total_documents} that contain it{more}. {scope.describe()}"
-        return "\n".join([header, *(KnowledgeDocumentToolOutput._match(scope, match) for match in result.matches)])
+        lines = [header, *(KnowledgeDocumentToolOutput._match(scope, match) for match in result.matches)]
+        if any(match.lines_truncated for match in result.matches):
+            lines.append(_MORE_LINES_NEXT)
+        return "\n".join(lines)
 
     @staticmethod
     def ranking(
@@ -179,5 +188,9 @@ class KnowledgeDocumentToolOutput:
     @staticmethod
     def _match(scope: KnowledgeDocumentRunScope, match: KnowledgeContentMatch) -> str:
         lines = "\n".join(f"  line {line.line_number} at {line.start}: {line.text}" for line in match.lines)
-        count = f" ({match.matching_line_count} matching lines)" if match.matching_line_count > len(match.lines) else ""
+        count = (
+            f" ({match.matching_line_count} matching lines, the first {len(match.lines)} shown)"
+            if match.lines_truncated
+            else ""
+        )
         return f"{KnowledgeDocumentToolOutput._entry(scope, match.summary)}{count}\n{lines}"

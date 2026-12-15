@@ -1,0 +1,216 @@
+import pytest
+
+from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import MAX_GROUPS, TableAggregation
+from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
+from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
+from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
+
+COLUMNS = ["File", "Item name", "Size", "Quantity"]
+ROWS = [
+    ["a.xlsx", "Lancôme Toner", "125 ml", "15"],
+    ["a.xlsx", "LANCOME  toner", "400 ml", "18"],
+    ["b.xlsx", "Lancome Tonique Confort", "400 ml", "9"],
+    ["b.xlsx", "Clarins Lotion", "200 ml", "4"],
+    ["c.xlsx", "Lancome Toner", "125 ml", "about 3"],
+]
+COUNT = TableMeasure(function="count")
+QUANTITY = TableMeasure(function="sum", column="Quantity")
+
+
+def _when(column: str, operator: str, value: str) -> TableCondition:
+    return TableCondition.model_validate({"column": column, "operator": operator, "value": value})
+
+
+def test_a_sum_covers_every_row_and_names_the_rows_without_a_number():
+    report = TableAggregation.report(COLUMNS, ROWS, [COUNT, QUANTITY], [], [])
+
+    assert report.splitlines() == [
+        "5 rows in the table.",
+        "| Rows | Sum of Quantity |",
+        "| --- | --- |",
+        "| 5 | 46 |",
+        "1 of these rows have no number in Quantity and are left out of it.",
+    ]
+
+
+def test_conditions_ignore_case_accents_and_repeated_spaces():
+    where = [_when("Item name", "contains", "lancome toner")]
+
+    report = TableAggregation.report(COLUMNS, ROWS, [QUANTITY], [], where)
+
+    assert report.splitlines()[0] == "5 rows in the table, 3 meet the conditions."
+    assert "| 33 |" in report
+
+
+def test_a_pattern_keeps_alternatives_and_excludes_with_not_matches():
+    where = [_when("Item name", "matches", "toner|tonique"), _when("Item name", "not_matches", r"tonique\s")]
+
+    matching = TableAggregation.matching(COLUMNS, ROWS, where)
+
+    assert [row[1] for row in matching] == ["Lancôme Toner", "LANCOME  toner", "Lancome Toner"]
+
+
+def test_groups_are_sorted_by_the_first_figure_and_totalled():
+    where = [_when("Item name", "contains", "lancome")]
+
+    lines = TableAggregation.report(COLUMNS, ROWS, [QUANTITY, COUNT], ["size"], where).splitlines()
+
+    assert lines[1:6] == [
+        "| Size | Sum of Quantity | Rows |",
+        "| --- | --- | --- |",
+        "| 400 ml | 27 | 2 |",
+        "| 125 ml | 15 | 2 |",
+        "| All 4 rows | 42 | 4 |",
+    ]
+
+
+def test_groups_merge_spellings_and_keep_the_first_one():
+    lines = TableAggregation.report(COLUMNS, ROWS[:2], [COUNT], ["Item name"], []).splitlines()
+
+    assert lines[3] == "| Lancôme Toner | 2 |"
+
+
+def test_more_groups_than_listed_still_count_in_the_total():
+    rows = [[str(index), "1"] for index in range(MAX_GROUPS + 3)]
+
+    lines = TableAggregation.report(["Id", "Amount"], rows, [COUNT], ["Id"], []).splitlines()
+
+    assert len([line for line in lines if line.startswith("| ") and line[2].isdigit()]) == MAX_GROUPS
+    assert f"| All {MAX_GROUPS + 3} rows | {MAX_GROUPS + 3} |" in lines
+    assert lines[-1] == "3 more groups are not listed; the last line counts them too."
+
+
+def test_number_conditions_compare_numbers_and_skip_text():
+    where = [_when("Quantity", "at_least", "9"), _when("Quantity", "below", "18")]
+
+    matching = TableAggregation.matching(COLUMNS, ROWS, where)
+
+    assert [row[3] for row in matching] == ["15", "9"]
+
+
+def test_a_number_condition_without_a_number_is_refused():
+    condition = _when("Quantity", "above", "many")
+
+    with pytest.raises(ValueError, match="no number"):
+        TableAggregation.matching(COLUMNS, ROWS, [condition])
+
+
+def test_min_max_and_average():
+    measures = [TableMeasure(function=name, column="Quantity") for name in ("min", "max", "average")]
+
+    report = TableAggregation.report(COLUMNS, ROWS, measures, [], [])
+
+    assert "| 4 | 18 | 11.5 |" in report
+
+
+def test_no_matching_row_shows_how_the_column_is_spelled():
+    report = TableAggregation.report(COLUMNS, ROWS, [COUNT], [], [_when("Item name", "equals", "Toner")])
+
+    assert report.splitlines()[1].startswith("No row meets the conditions. Values in Item name: Lancôme Toner;")
+
+
+def test_an_unknown_column_names_the_columns_there_are():
+    with pytest.raises(LookupError, match="Its columns: File, Item name, Size, Quantity"):
+        TableAggregation.report(COLUMNS, ROWS, [COUNT], ["Brand"], [])
+
+
+@pytest.mark.parametrize(
+    ("measures", "group_by"),
+    [([], []), ([TableMeasure(function="sum")], []), ([COUNT], ["File", "Item name", "Size", "Quantity"])],
+)
+def test_requests_the_table_cannot_answer_are_refused(measures: list[TableMeasure], group_by: list[str]):
+    with pytest.raises(ValueError):
+        TableAggregation.report(COLUMNS, ROWS, measures, group_by, [])
+
+
+@pytest.mark.parametrize(("cell", "number"), [("15", 15.0), (" -2.5 ", -2.5), ("1e-05", 0.00001), ("1'200", None)])
+def test_a_cell_is_a_number_only_as_python_writes_one(cell: str, number: float | None):
+    assert TableNumber.parse(cell) == number
+
+
+def test_written_numbers_carry_no_float_noise():
+    assert TableNumber.written(0.1 + 0.2) == "0.3"
+    assert TableNumber.written(552.0) == "552"
+
+
+def test_an_invalid_pattern_is_refused_before_any_row_is_read():
+    condition = _when("Item name", "matches", "toner(")
+
+    with pytest.raises(ValueError, match="no valid regular expression"):
+        TableAggregation.matching(COLUMNS, ROWS, [condition])
+
+
+def test_a_pattern_longer_than_the_limit_is_refused():
+    condition = _when("Item name", "matches", "a" * 501)
+
+    with pytest.raises(ValueError, match="longer than 500 characters"):
+        TableAggregation.matching(COLUMNS, ROWS, [condition])
+
+
+def test_a_pattern_that_backtracks_without_end_is_stopped(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation.PATTERN_SECONDS", 0.2)
+    rows = [["a.xlsx", "a" * 40 + "!", "1 ml", "1"]]
+
+    condition = _when("Item name", "matches", "(a|a)+b")
+
+    with pytest.raises(ValueError, match="took longer than"):
+        TableAggregation.matching(COLUMNS, rows, [condition])
+
+
+def test_a_pattern_folds_sharp_s_like_the_other_text_conditions():
+    rows = [["a.xlsx", "Straße 12", "1 ml", "1"], ["a.xlsx", "Strasse 14", "1 ml", "1"]]
+    pattern, text = _when("Item name", "matches", "straße"), _when("Item name", "contains", "straße")
+
+    assert TableAggregation.matching(COLUMNS, rows, [pattern]) == TableAggregation.matching(COLUMNS, rows, [text])
+    assert len(TableAggregation.matching(COLUMNS, rows, [pattern])) == 2
+
+
+def test_equals_compares_a_number_field_stored_as_a_float_by_value():
+    rows = [
+        ["a.xlsx", "Toner", "50 ml", "2.0"],
+        ["a.xlsx", "Toner", "50 ml", "12.0"],
+        ["a.xlsx", "Toner", "50 ml", "2"],
+    ]
+
+    assert len(TableAggregation.matching(COLUMNS, rows, [_when("Quantity", "equals", "2")])) == 2
+    assert len(TableAggregation.matching(COLUMNS, rows, [_when("Quantity", "not_equals", "2")])) == 1
+
+
+def test_equals_keeps_comparing_text_as_written():
+    rows = [["a.xlsx", "Toner 2", "50 ml", "1"], ["a.xlsx", "Toner", "50 ml", "1"]]
+
+    assert len(TableAggregation.matching(COLUMNS, rows, [_when("Item name", "equals", "toner")])) == 1
+
+
+def test_no_matching_row_shows_the_spellings_of_the_first_text_condition():
+    where = [_when("Quantity", "above", "0"), _when("Item name", "equals", "Toner")]
+
+    report = TableAggregation.report(COLUMNS, ROWS, [COUNT], [], where)
+
+    assert report.splitlines()[1].startswith("No row meets the conditions. Values in Item name: Lancôme Toner;")
+
+
+def test_a_number_condition_alone_gets_no_spelling_hint():
+    report = TableAggregation.report(COLUMNS, ROWS, [COUNT], [], [_when("Quantity", "above", "1000")])
+
+    assert report.splitlines()[1:] == []
+
+
+def test_a_spent_budget_stops_even_a_cheap_pattern_instead_of_running_without_limit(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation.PATTERN_SECONDS", 0.0)
+    condition = _when("Item name", "matches", "toner")
+
+    with pytest.raises(ValueError, match="took longer than"):
+        TableAggregation.matching(COLUMNS, ROWS, [condition])
+
+
+def test_a_budget_spent_on_earlier_rows_stops_the_later_ones(monkeypatch: pytest.MonkeyPatch):
+    clock = iter([0.0, 0.5, 3.0])
+    monkeypatch.setattr(
+        "swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation.time.monotonic", lambda: next(clock)
+    )
+    rows = [["a.xlsx", "Toner", "50 ml", "1"], ["a.xlsx", "Toner", "50 ml", "1"]]
+    condition = _when("Item name", "matches", "toner")
+
+    with pytest.raises(ValueError, match="took longer than"):
+        TableAggregation.matching(COLUMNS, rows, [condition])

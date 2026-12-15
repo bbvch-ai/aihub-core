@@ -48,7 +48,8 @@ browser-visible and must not contain secrets.
 
 `OPENWEBUI_MODS_DEFAULTS` is a JSON array of bundled mod IDs, passed identically to the main API and SysAdmin API.
 The shipped `.env.dev` and `.env.prod` enable `aihub-chat-disclaimer`, `aihub-account-menu`, `aihub-locale-recovery`,
-`aihub-speech-recovery`, `aihub-pdf-export-guard` and `aihub-streaming-indicator`. Unset or `[]` enables no defaults.
+`aihub-speech-recovery`, `aihub-pdf-export-guard`, `aihub-streaming-indicator` and `aihub-edit-view`. Unset or `[]`
+enables no defaults.
 Unknown or duplicate IDs are rejected. After changing it, update/restart both API services; no Open WebUI rebuild is
 needed.
 
@@ -200,6 +201,7 @@ uploaded mods. Check their upstream dependencies when upgrading Open WebUI:
 | `streaming-indicator` | A lifecycle-owned stylesheet replaces the pulsing bar with dots. Check response selectors, competing progress, reduced motion and disposal. |
 | `chat-disclaimer` | A lifecycle-owned renderer adds text below the composer. Check both chat layouts, wrapping, populated native footers, locale changes and disposal. |
 | `account-menu` | Removes redundant account controls while preserving admin access. Check the native sidebar, allowed admin tabs and About, empty section headings, and blocked settings entry points for ordinary users. |
+| `edit-view` | Replaces `OutputEditView.svelte` and keeps its `output`/`onChange` contract. Borrows the native `Markdown.svelte` (HTML and remote content off) and `RichTextInput.svelte` by catalog ID, falling back to plain text and a textarea when either has not loaded. Check thoughts, tool calls and their results stay read-only, that saving an unedited answer leaves `output` unchanged, and that an edit changes only its `message` item, citations and tables included. |
 
 The [customization browser suite](../../e2e/openwebui-mods/customizations/README.md) uses an authenticated disposable
 native host and the actual bundled archives. Also verify the real AI Hub login, installation, tenant switching and
