@@ -80,7 +80,8 @@ def failed_ingestion_retry_sensor(
         minimum_interval_seconds=60,
         default_status=DefaultSensorStatus.RUNNING,
         name=f"FailedIngestionRetrySensorFor_{job.name}",
-        description="Retries documents whose ingestion failed, a bounded number of times per pipeline version.",
+        description="Retries documents whose ingestion failed, was canceled or was never requested, a bounded number "
+        "of times per pipeline version.",
     )
     def _sensor(context: SensorEvaluationContext):
         ensure_main_db_connection()
@@ -133,16 +134,22 @@ def _earliest_unfinished_asset_by_partition(
     from the queue, as every queued run is when its code location restarts, leaves it missing. The run history decides
     whether that is a canceled attempt or one automation has yet to request. Retrying the earliest asset alone lets
     automation carry the rest of the chain as it does for a new file; requesting the downstream assets too would race
-    the automation runs the upstream one triggers.
+    the automation runs the upstream one triggers. An asset Dagster has no statuses for at all ends the scan there:
+    reading it as every partition missing would re-request the whole corpus.
     """
     status_by_asset = {
-        asset_key: instance.get_status_by_partition(asset_key, partition_keys, partitions) or {}
-        for asset_key in asset_keys
+        asset_key: instance.get_status_by_partition(asset_key, partition_keys, partitions) for asset_key in asset_keys
     }
+    for asset_key, statuses in status_by_asset.items():
+        if statuses is None:
+            logger.warning(f"No partition statuses for {asset_key.to_user_string()}; not scanning it or later assets")
     unfinished: dict[str, AssetKey] = {}
     for partition_key in partition_keys:
         for asset_key in asset_keys:
-            status = status_by_asset[asset_key].get(partition_key)
+            statuses = status_by_asset[asset_key]
+            if statuses is None:
+                break
+            status = statuses.get(partition_key)
             if status is AssetPartitionStatus.IN_PROGRESS:
                 break
             if status is None or status is AssetPartitionStatus.FAILED:

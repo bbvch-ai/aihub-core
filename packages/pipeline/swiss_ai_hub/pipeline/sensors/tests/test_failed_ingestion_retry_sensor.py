@@ -1,5 +1,7 @@
 """The retry sensor re-drives a failed document's earliest failed asset and reports the failure on its record."""
 
+import logging
+import time
 from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
@@ -7,6 +9,8 @@ import pytest
 from dagster import (
     AssetKey,
     AssetsDefinition,
+    DagsterEvent,
+    DagsterEventType,
     DagsterInstance,
     DagsterRun,
     DagsterRunStatus,
@@ -16,6 +20,7 @@ from dagster import (
     build_sensor_context,
     partition_loading_context,
 )
+from dagster._core.events.log import EventLogEntry
 from dagster._core.storage.partition_status_cache import AssetPartitionStatus
 from dagster._core.storage.tags import PARTITION_NAME_TAG, PRIORITY_TAG
 
@@ -72,6 +77,21 @@ def _finished_run(
 
 def _failed_run(instance: DagsterInstance, run_id: str, partition_key: str, **tags: str) -> None:
     _finished_run(instance, run_id, partition_key, DagsterRunStatus.FAILURE, **tags)
+
+
+def _run_succeeded_minutes_ago(instance: DagsterInstance, run_id: str, partition_key: str, minutes: float) -> None:
+    """Only a run's success event gives it an end time, which the backoff is measured from."""
+    _finished_run(instance, run_id, partition_key, DagsterRunStatus.STARTED)
+    instance.handle_new_event(
+        EventLogEntry(
+            error_info=None,
+            level=logging.INFO,
+            user_message="",
+            run_id=run_id,
+            timestamp=time.time() - minutes * 60,
+            dagster_event=DagsterEvent(event_type_value=DagsterEventType.RUN_SUCCESS.value, job_name="__ASSET_JOB"),
+        )
+    )
 
 
 def _stand_in(key: AssetKey, upstream: AssetKey | None) -> AssetsDefinition:
@@ -245,6 +265,51 @@ def test_a_document_canceled_before_its_parse_is_retried_from_the_documents(inst
 
 def test_a_new_file_automation_has_not_requested_yet_is_left_alone(instance) -> None:
     result, report = _tick(instance, {})
+
+    assert not result.run_requests
+    report.assert_not_called()
+
+
+def test_nodes_automation_did_not_request_within_the_backoff_after_the_parse_are_retried(instance) -> None:
+    """A code location restart can fail automation's backfill before it creates the nodes run."""
+    _run_succeeded_minutes_ago(instance, "parse", _INVOICE, minutes=11)
+
+    result, _ = _tick(instance, {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED}})
+
+    [request] = result.run_requests
+    assert request.asset_selection == [_NODES]
+    assert request.tags[INGESTION_RETRY_ORIGIN_TAG] == "parse"
+
+
+def test_nodes_are_left_to_automation_while_the_parse_is_within_the_backoff(instance) -> None:
+    _run_succeeded_minutes_ago(instance, "parse", _INVOICE, minutes=1)
+
+    result, report = _tick(instance, {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED}})
+
+    assert not result.run_requests
+    report.assert_not_called()
+
+
+def test_summaries_still_missing_after_the_backoff_are_retried(instance) -> None:
+    _run_succeeded_minutes_ago(instance, "ingest", _INVOICE, minutes=11)
+
+    result, _ = _tick(
+        instance,
+        {
+            _DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED},
+            _NODES: {_INVOICE: AssetPartitionStatus.MATERIALIZED},
+        },
+    )
+
+    [request] = result.run_requests
+    assert request.asset_selection == [_SUMMARIES]
+
+
+def test_an_asset_without_any_statuses_does_not_count_its_partitions_as_missing(instance) -> None:
+    """Dagster returns no statuses for an asset it has no status cache for; that must not re-request the corpus."""
+    _run_succeeded_minutes_ago(instance, "parse", _INVOICE, minutes=11)
+
+    result, report = _tick(instance, {_DOCUMENTS: None})
 
     assert not result.run_requests
     report.assert_not_called()

@@ -80,9 +80,18 @@ retry and no failure (aihub-core-private#562).
   canceled run is finished and did not succeed, so it is a failed attempt with the same budget and record.
 - **A success counts only within the backoff.** A partition whose newest run succeeded is left to automation for
   `DOCUMENT_INGESTION_RETRY_BACKOFF_MINUTES` after that run ended; after that, automation has dropped the next asset and
-  it is retried from that success.
-- **Cost.** Every partition with a missing asset now costs one run-history read per tick, as a failed one does. A new
-  upload is read only until automation queues it; documents parked by a release gone wrong are read until retried or
-  given up.
+  it is retried from that success. The backoff stands in for "automation would have acted by now": if the automation
+  sensor lags behind by more than that, both request the asset. Both writes are upserts, so the cost is the work done
+  twice, and a duplicate that fails counts against the budget. That success also belongs to the failure's runs, so a
+  successful retry followed by a dropped next asset counts against the budget too; a chain that keeps getting dropped
+  can therefore give up although every run succeeded.
+- **An asset without statuses ends the scan.** Dagster returns no statuses for an asset it has no status cache for.
+  Reading that as every partition missing would, with the rule above, re-request the whole corpus, so the sensor logs it
+  and does not scan that asset or the ones after it.
+- **Cost.** Every partition with a missing asset now costs one run-history read (up to 100 runs) per tick, as a failed
+  one does. A new upload is read only until automation queues it. Partitions that gave up are read until their file
+  changes or the next release, as failed ones already were, and so are partitions with a missing asset but no runs left
+  (run-storage retention deleted them): the decider leaves those to automation, so they are read every tick. Skipping a
+  partition whose history came back empty is left for when the backlog makes ticks slow.
 - **Not covered.** A changed file whose new `nodes` run was canceled while an older materialization exists still shows
   that asset as materialized, so the document stays "Processing" until the file changes again.

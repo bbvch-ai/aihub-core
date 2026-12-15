@@ -1134,8 +1134,9 @@ Four triggering mechanisms work together:
   whose newest run succeeded is left to automation (`IngestionAttempt.succeeded`) for the backoff after it ended: a
   changed file's re-parse succeeded while its nodes still show the old failure, and counting that run as a failed
   attempt showed the document as retrying. Past the backoff, automation has dropped the next asset (its backfill failed
-  while the code location was down) and it is retried. Retries run at priority -1, at most 50 per tick. The sensor writes the failure to the document's record
-  (`RefDoc.record_ingestion_failure`: attempts, time, given up; only onto a record dated strictly before the failed
+  while the code location was down) and it is retried. An asset Dagster has no statuses for ends the scan, so it is
+  never read as every partition missing. Retries run at priority -1, at most 50 per tick. The sensor writes the failure
+  to the document's record (`RefDoc.record_ingestion_failure`: attempts, time, given up; only onto a record dated strictly before the failed
   attempt started, so a re-upload made while the old run was still going is never marked with its failure), inserting a placeholder that carries the failure
   for a synced file that never parsed (`RefDoc.create_failed_placeholder`, insert-only so a concurrent parse is never
   overwritten). A record it cannot write is logged and skipped, and the retry is still requested, so one document never
