@@ -84,4 +84,8 @@ admins grant it per role.
 - **Negative:** until #2653, the scope is shown and stored but not applied inside the run.
 - **Negative:** retention prunes a personal schedule's thread like any scheduled thread, so the owner's run history ages
   out with `SCHEDULER_EVENT_RETENTION_DAYS`. #2657 moves results to Open WebUI.
+- **Negative:** personal schedules count toward the same run ceilings as system ones, with no cap per owner. Where an
+  operator sets `MAX_TOTAL_RUNS_PER_MONTH`, one user's personal schedules can use up the deployment's total, so admins
+  can no longer save or resume system schedules. A blocked schedule stays active, so a deleted owner's schedules keep
+  counting until someone deletes them. A per-owner cap, or leaving blocked schedules out of the total, is left open.
 - **Neutral:** an admin sees the message of every personal schedule in the tenant.

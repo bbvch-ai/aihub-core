@@ -194,9 +194,8 @@ class ScheduleService:
             case ScheduleKind.PERSONAL:
                 if request.message is None:
                     raise HTTPException(status_code=400, detail="A personal schedule needs a message.")
-                ScheduleService._apply_personal_fields(
-                    schedule, access, request.message, request.scope or ScheduleScope()
-                )
+                scope = request.scope if request.scope is not None else ScheduleScope.from_rules(schedule.scope or [])
+                ScheduleService._apply_personal_fields(schedule, access, request.message, scope)
             case ScheduleKind.SYSTEM:
                 if request.message is not None or request.scope is not None:
                     raise HTTPException(status_code=400, detail="A system schedule takes no message and no scope.")

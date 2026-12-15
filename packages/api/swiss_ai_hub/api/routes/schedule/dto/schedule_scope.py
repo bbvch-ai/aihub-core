@@ -66,6 +66,7 @@ class ScheduleScope(BaseModel):
             database
             for database in self.knowledge_databases
             if not AccessChecker.is_concrete_identifier(database)
-            or not access_checker.has_access_to_knowledge_database(database)
+            # The scope stores `<db>.>`, so a rule naming one namespace must not let it through.
+            or not access_checker.has_access_to_all_knowledge_namespaces(database)
         ]
         return refused
