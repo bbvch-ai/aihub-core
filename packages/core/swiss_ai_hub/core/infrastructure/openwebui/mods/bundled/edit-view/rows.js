@@ -40,6 +40,17 @@ export function withMessageText(output, index, text) {
   return next;
 }
 
+// While the editor holds what it opened with, the answer is put back exactly as it was stored, so opening Edit and
+// saving never stores the editor's Markdown round-trip of text nobody changed.
+export function withAnswer(output, original, index, text, unchanged) {
+  if (!unchanged) return withMessageText(output, index, text);
+  if (original[index]?.type !== 'message') throw new Error(`Output item ${index} is not answer text`);
+  if (output[index] === original[index]) return output;
+  const next = [...output];
+  next[index] = original[index];
+  return next;
+}
+
 // Splits indented JSON into keys, strings and other literals so the arguments can be coloured like code.
 export function jsonTokens(text) {
   const tokens = [];

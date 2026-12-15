@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { jsonTokens, outputRows, withMessageText } from '../bundled/edit-view/rows.js';
+import { jsonTokens, outputRows, withAnswer, withMessageText } from '../bundled/edit-view/rows.js';
 
 const answer = [
   { type: 'reasoning', id: 'r1', content: [{ type: 'output_text', text: 'Checking the request' }], summary: null },
@@ -34,6 +34,23 @@ test('only answer text can be edited', () => {
   for (const index of [0, 1, 2, 9]) {
     assert.throws(() => withMessageText(answer, index, 'changed'), /is not answer text/);
   }
+});
+
+test('an answer whose editor still holds what it opened with stays the stored output itself', () => {
+  assert.equal(withAnswer(answer, answer, 3, '## Answer\n\nIt is sunny.', true), answer);
+});
+
+test('an answer edited and then changed back is restored exactly as it was stored', () => {
+  const edited = withAnswer(answer, answer, 3, 'It is **sunny**.', false);
+  assert.deepEqual(edited[3].content, [{ type: 'output_text', text: 'It is **sunny**.' }]);
+  const restored = withAnswer(edited, answer, 3, 'Answer\n\nIt is sunny.', true);
+  assert.notEqual(restored, edited);
+  assert.equal(restored[3], answer[3]);
+  assert.deepEqual(restored, answer);
+});
+
+test('only answer text is restored', () => {
+  assert.throws(() => withAnswer(answer, answer, 1, 'changed', true), /is not answer text/);
 });
 
 test('tool arguments split into keys, strings and literals and join back to the same text', () => {

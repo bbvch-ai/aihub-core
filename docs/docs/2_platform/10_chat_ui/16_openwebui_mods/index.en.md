@@ -67,7 +67,8 @@ Other users cannot open the Settings dialog.
 The Answer-only editing mod changes what **Edit** offers on an answer. Only the answer text can be changed, and it is
 edited formatted, as it reads in the chat. The agent's thoughts and tool calls stay visible above it, formatted and
 read-only: each tool call shows its arguments and its result, and a result never runs HTML or loads remote content.
-Saving changes nothing but the answer text, and an answer that was opened without typing is saved unchanged. The
+Saving changes nothing but the answer text. An answer whose text is the same as when it was opened, even after moving
+the cursor through it, is saved exactly as it was stored; formatting applied with the toolbar counts as a change. The
 JSON editor of the native view is removed. Disable the mod to get the native editor back.
 
 ## Changes across all tenants

@@ -1,7 +1,7 @@
 <script>
   import { getContext } from 'svelte';
   import { getOriginalComponent } from '@aihub/mods';
-  import { jsonTokens, outputRows, withMessageText } from './rows.js';
+  import { jsonTokens, outputRows, withAnswer } from './rows.js';
 
   export let output = [];
   export let onChange = () => {};
@@ -10,10 +10,13 @@
   const Markdown = nativeComponent('src/lib/components/chat/Messages/Markdown.svelte');
   const RichTextInput = nativeComponent('src/lib/components/common/RichTextInput.svelte');
 
-  // The editor round-trips Markdown through HTML, which can rewrite text nobody touched, so an answer row is written
-  // back only after it was typed in, and the editor keeps the text it started with.
+  // The editor round-trips Markdown through HTML and reports a change on every transaction, cursor moves included, so
+  // an answer counts as edited only while its document differs from the one the user started from. That document is
+  // taken when the user first enters the box, after the editor has settled the text it was given.
+  const original = output;
   const startingText = new Map(outputRows(output).filter(row => row.kind === 'message').map(row => [row.index, row.text]));
-  const typedIn = new Set();
+  const startingDocuments = new Map();
+  let editors = {};
 
   $: rows = outputRows(output);
 
@@ -25,13 +28,22 @@
     }
   }
 
-  function markTyped(index) {
-    typedIn.add(index);
+  function rememberStartingDocument(index) {
+    const current = editors[index]?.state?.doc;
+    if (current && !startingDocuments.has(index)) startingDocuments.set(index, current);
   }
 
-  function saveText(index, text) {
-    if (!typedIn.has(index)) return;
-    output = withMessageText(output, index, text);
+  function saveEditorText(index, text) {
+    const current = editors[index]?.state?.doc;
+    const startingDocument = startingDocuments.get(index);
+    if (!current || !startingDocument) return;
+    saveAnswer(index, text, current.eq(startingDocument));
+  }
+
+  function saveAnswer(index, text, unchanged) {
+    const next = withAnswer(output, original, index, text, unchanged);
+    if (next === output) return;
+    output = next;
     onChange(output);
   }
 </script>
@@ -48,26 +60,24 @@
 
       <div class="aihub-edit-body">
         {#if row.kind === 'message'}
-          <!-- The editor inside handles the input; these listeners only note that the row was typed in. -->
+          <!-- The editor inside handles the input; these listeners only take its document before the first edit. -->
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <div
             class="aihub-edit-answer"
             role="group"
             aria-label={$i18n.t('Text')}
-            on:beforeinput={() => markTyped(row.index)}
-            on:keydown={() => markTyped(row.index)}
-            on:paste={() => markTyped(row.index)}
-            on:cut={() => markTyped(row.index)}
-            on:drop={() => markTyped(row.index)}
+            on:focusin={() => rememberStartingDocument(row.index)}
+            on:dragenter={() => rememberStartingDocument(row.index)}
           >
             {#if RichTextInput}
               <svelte:component
                 this={RichTextInput}
+                bind:editor={editors[row.index]}
                 id={`aihub-edit-view-${row.index}`}
                 className="input-prose min-h-fit h-full"
                 value={startingText.get(row.index) ?? ''}
                 placeholder={$i18n.t('Message text...')}
-                onChange={event => saveText(row.index, (event?.md ?? '').replace(/<br\/>/g, ''))}
+                onChange={event => saveEditorText(row.index, (event?.md ?? '').replace(/<br\/>/g, ''))}
               />
             {:else}
               <textarea
@@ -75,7 +85,7 @@
                 rows="6"
                 value={startingText.get(row.index) ?? ''}
                 placeholder={$i18n.t('Message text...')}
-                on:input={event => saveText(row.index, event.currentTarget.value)}
+                on:input={event => saveAnswer(row.index, event.currentTarget.value, event.currentTarget.value === startingText.get(row.index))}
               ></textarea>
             {/if}
           </div>
