@@ -19,6 +19,7 @@ from swiss_ai_hub.core.persistence import (
     ThreadEntity,
 )
 from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
+from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 from swiss_ai_hub.core.scheduling import SchedulerSettings
 
 from swiss_ai_hub.api.runners.lifetime.profile_cron_schedule_migration import ProfileCronScheduleMigration
@@ -46,7 +47,19 @@ def roles() -> list[Mock]:
         yield stored
 
 
-def _role(tenant_id: str, *rules: str, name: str = "InboxAdmin") -> Mock:
+@pytest.fixture(autouse=True)
+def ceilings() -> dict[str, list[str]]:
+    """Each stored tenant's ceiling; the two tenants the tests use may administer everything unless a test says not."""
+    stored: dict[str, list[str]] = {"acme": ["aihub.admin.>"], "globex": ["aihub.admin.>"]}
+
+    def matching(*, id__in: list[str]) -> list[Mock]:
+        return [Mock(id=tenant_id, access_rules=rules) for tenant_id, rules in stored.items() if tenant_id in id__in]
+
+    with patch.object(TenantMetadataEntity, "objects", side_effect=matching):
+        yield stored
+
+
+def _role(tenant_id: str | None, *rules: str, name: str = "InboxAdmin") -> Mock:
     role = Mock()
     role.name = name
     role.tenant_id = tenant_id
@@ -184,13 +197,92 @@ class TestTheSchedulesTenant:
         assert schedule.tenant_id == _TENANT
         assert "acme, globex" in caplog.text
 
-    async def test_reads_the_roles_once_for_every_profile(self):
+    async def test_reads_the_roles_and_the_tenants_once_for_every_profile(self, roles: list[Mock]):
+        roles.append(_role("acme", _INBOX_ADMIN))
         await _profile("one")
         await _profile("two")
 
         await _run()
 
         RoleEntity.objects.assert_called_once()
+        TenantMetadataEntity.objects.assert_called_once()
+
+
+class TestATenantThatOnlyHoldsTheRule:
+    """A tenant admin can put any rule into one of their roles, so a role alone must not claim another's profile."""
+
+    async def test_is_not_the_schedules_tenant_when_its_ceiling_does_not_grant_the_profile(
+        self, roles: list[Mock], ceilings: dict[str, list[str]], caplog: pytest.LogCaptureFixture
+    ):
+        ceilings["acme"] = ["aihub.user.>"]
+        roles.append(_role("acme", _INBOX_ADMIN))
+        await _profile()
+
+        await _run()
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == _TENANT
+        assert "CronDemoAgent/inbox" in caplog.text
+
+    async def test_leaves_the_profile_to_the_one_tenant_whose_ceiling_grants_it(
+        self, roles: list[Mock], ceilings: dict[str, list[str]]
+    ):
+        ceilings["acme"] = ["aihub.admin.agent.CronDemoAgent.other"]
+        roles.append(_role("acme", _INBOX_ADMIN))
+        roles.append(_role("globex", _INBOX_ADMIN))
+        await _profile()
+
+        await _run()
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == "globex"
+
+    async def test_counts_a_ceiling_that_names_the_profile_itself(
+        self, roles: list[Mock], ceilings: dict[str, list[str]]
+    ):
+        ceilings["acme"] = [_INBOX_ADMIN]
+        roles.append(_role("acme", _INBOX_ADMIN))
+        await _profile()
+
+        await _run()
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == "acme"
+
+    async def test_is_not_the_schedules_tenant_when_it_has_no_metadata(
+        self, roles: list[Mock], ceilings: dict[str, list[str]]
+    ):
+        del ceilings["acme"]
+        roles.append(_role("acme", _INBOX_ADMIN))
+        await _profile()
+
+        await _run()
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == _TENANT
+
+
+class TestARoleWithoutATenant:
+    """Saving requires a role's tenant, but a row written around MongoEngine may lack it."""
+
+    async def test_is_ignored_next_to_a_tenants_role(self, roles: list[Mock]):
+        roles.append(_role(None, _INBOX_ADMIN))
+        roles.append(_role("acme", _INBOX_ADMIN))
+        await _profile()
+
+        await _run()
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == "acme"
+
+    async def test_alone_does_not_stop_the_migration(self, roles: list[Mock]):
+        roles.append(_role(None, _INBOX_ADMIN))
+        await _profile()
+
+        assert await _run() == ["CronDemoAgent/inbox"]
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == _TENANT
 
 
 class TestTheProfilesThread:

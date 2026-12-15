@@ -8,11 +8,12 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.persistence import (
     AgentConfigEntityDocument,
     AgentInstanceRef,
+    RoleEntity,
     ScheduleEntity,
     ScheduleKind,
+    TenantMetadataEntity,
     ThreadEntity,
 )
-from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 from swiss_ai_hub.core.scheduling import CronSchedule, SchedulerSettings
 
 logger = logging.getLogger(__name__)
@@ -57,19 +58,35 @@ class ProfileCronScheduleMigration:
 
     @staticmethod
     def _tenants_holding_admin_rules(profiles: list[AgentConfigEntityDocument]) -> dict[str, set[str]]:
-        """For each profile's admin rule, the tenants with a role holding exactly that rule; one query for all.
+        """For each profile's admin rule, the tenants with a role holding exactly that rule whose own ceiling grants
+        it too; one query for the roles and one for the tenants.
 
         Matched by rule rather than by the `{AgentId}Admin` role name: that name PascalCases the agent id, so two ids
-        can share it, and a tenant admin can give any role that name.
+        can share it, and a tenant admin can give any role that name. The ceiling decides because a tenant admin can
+        also put any rule into one of their roles: without it, a tenant could claim another tenant's profile, and its
+        schedule, by holding the rule alone.
         """
         rules = {AccessChecker.agent_instance_admin_rule(p.agent_class, p.agent_id) for p in profiles}
         if not rules:
             return {}
-        tenants_by_admin_rule: dict[str, set[str]] = {}
+        roles_by_admin_rule: dict[str, set[str]] = {}
         for role in RoleEntity.objects(access_rules__in=list(rules)):
+            # Required on save, but a row written around MongoEngine may lack it, and one such row must not stop the
+            # API from starting.
+            if not role.tenant_id:
+                continue
             for rule in rules.intersection(role.access_rules):
-                tenants_by_admin_rule.setdefault(rule, set()).add(role.tenant_id)
-        return tenants_by_admin_rule
+                roles_by_admin_rule.setdefault(rule, set()).add(role.tenant_id)
+        candidates = set().union(*roles_by_admin_rule.values())
+        ceilings = {tenant.id: tenant.access_rules for tenant in TenantMetadataEntity.objects(id__in=list(candidates))}
+        return {
+            rule: {
+                tenant_id
+                for tenant_id in tenant_ids
+                if AccessChecker.rules_grant_admin(ceilings.get(tenant_id, []), rule)
+            }
+            for rule, tenant_ids in roles_by_admin_rule.items()
+        }
 
     def _tenant_for(self, profile: AgentConfigEntityDocument, tenants_by_admin_rule: dict[str, set[str]]) -> str:
         if profile.default_for_tenant_id:
