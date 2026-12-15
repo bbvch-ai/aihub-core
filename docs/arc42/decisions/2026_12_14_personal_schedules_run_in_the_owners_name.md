@@ -97,8 +97,13 @@ nothing, and a deleted owner's schedules no longer hold a share of the total unt
   resumes them without anyone touching the schedule.
 - **Positive:** system schedules and the engine are unchanged apart from choosing the start event by kind.
 - **Negative:** each owner with a personal occurrence due in a tick costs two Keycloak calls and two role reads, plus a
-  rule read per schedule. The scheduler still starts runs one after another, so many owners due in the same minute can
-  outlast the leader lease and fire late; starting them with bounded concurrency is left open.
+  rule read per schedule. The scheduler still starts runs one after another, across every tenant of the instance in one
+  tick. Measured on the dev stack (2026-12-15, the scheduler's own firing path against local Keycloak, FerretDB, Valkey
+  and NATS), a start takes about 12 ms for a system schedule, 15 ms for a personal one whose owner was already looked up
+  in the tick and 25–30 ms for one with a new owner. 100 personal schedules of 100 different owners due in the same
+  minute start within 2.5 s, 1,000 within 30 s, against a 120 s lease. Starting runs with bounded concurrency is
+  therefore not planned; it becomes worth doing only at thousands of runs due in the same minute, where the API's event
+  persister also needed minutes to catch up.
 - **Negative:** until #2653, the scope is stored but not applied inside the run. The page does not offer it meanwhile,
   so no one picks a limit that does nothing: a schedule created there is scoped to its target, and an edit keeps the
   stored scope. The API still accepts one.
