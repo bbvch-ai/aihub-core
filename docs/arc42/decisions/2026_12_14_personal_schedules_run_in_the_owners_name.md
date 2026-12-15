@@ -32,12 +32,16 @@ system schedule. No migration: every existing row is a system schedule. The targ
 
 ### 2. The owner is rebuilt at every due occurrence
 
-`ScheduleOwnerResolver` reads the owner from Keycloak (account exists, tenant membership, account enabled) and the tenant's roles, and
-builds the `UserIdentity` a chat request would carry, **never with the sysadmin bypass**. It then checks the personal
-schedule rule (`aihub.user.service.schedule`) and use of the target agent, under the tenant ceiling. A failure is a
-`ScheduleBlockReason`, not an exception. The save and resume paths apply the same check
+`ScheduleOwnerResolver` reads the owner from Keycloak (account exists, tenant membership, account enabled) and the
+tenant's roles, and builds the `UserIdentity` a chat request would carry, **never with the sysadmin bypass**. It then
+checks the personal schedule rule (`aihub.user.service.schedule`) and use of the target agent, under the tenant ceiling.
+A failure is a `ScheduleBlockReason`, not an exception. The save and resume paths apply the same check
 (`ScheduleOwnerResolver.block_reason`), on the caller without the bypass, so a schedule cannot be saved in a state that
 blocks at its first run.
+
+The owner is looked up once per scheduler tick, not once per schedule: the scheduler makes one resolver per tick, and it
+shares each owner's lookup (and a failed one) between that owner's schedules due in the tick, while the target agent is
+still checked for each schedule. Nothing is kept across ticks, so what the owner may do is never older than a tick.
 
 Storing the identity at save time was rejected: it would keep running with access the owner had lost.
 
@@ -79,8 +83,9 @@ admins grant it per role.
 - **Positive:** a user schedules their own chat questions; losing access stops them with a reason, and regaining it
   resumes them without anyone touching the schedule.
 - **Positive:** system schedules and the engine are unchanged apart from choosing the start event by kind.
-- **Negative:** each due personal occurrence costs two Keycloak calls and two role reads. Bounded by the run ceilings,
-  and off the event loop for the MongoEngine reads.
+- **Negative:** each owner with a personal occurrence due in a tick costs two Keycloak calls and two role reads, plus a
+  rule read per schedule. The scheduler still starts runs one after another, so many owners due in the same minute can
+  outlast the leader lease and fire late; starting them with bounded concurrency is left open.
 - **Negative:** until #2653, the scope is shown and stored but not applied inside the run.
 - **Negative:** retention prunes a personal schedule's thread like any scheduled thread, so the owner's run history ages
   out with `SCHEDULER_EVENT_RETENTION_DAYS`. #2657 moves results to Open WebUI.

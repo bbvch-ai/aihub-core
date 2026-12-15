@@ -137,7 +137,7 @@ packages/core/swiss_ai_hub/core/
 │   └── health/                      # HealthController, HealthServer, health checks
 ├── rpc/                             # AgentConfigClient, ProcessConfigClient (request-reply)
 ├── runners/                         # Execution runners
-├── scheduling/                      # Cron-scheduled agent runs: CronScheduler fires active ScheduleEntity records (claims per schedule, effective_since floor; personal ones as a UserMessageEvent in the owner's name after ScheduleOwnerResolver rebuilds and checks the owner), CronSchedule, calculator, admission, Redis state, settings
+├── scheduling/                      # Cron-scheduled agent runs: CronScheduler fires active ScheduleEntity records (claims per schedule, effective_since floor; personal ones as a UserMessageEvent in the owner's name after a per-tick ScheduleOwnerResolver rebuilds the owner once per tick and checks each schedule's agent), CronSchedule, calculator, admission, Redis state, settings
 ├── settings/                        # App-level configuration (EnvironmentSettings)
 ├── streams/                         # StreamManager (JetStream stream lifecycle)
 ├── subscribers/                     # JSSubscriber + NCSubscriber + agent/process specializations

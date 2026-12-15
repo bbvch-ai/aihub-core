@@ -179,8 +179,10 @@ class CronScheduler:
             report.schedules_scanned = len(snapshot.online) + len(snapshot.offline)
             report.dropped_by_clamp = snapshot.dropped_by_clamp
             window_start = snapshot.window_start
+            # Per tick, so each owner is looked up once however many of their schedules fall due in it.
+            owners = ScheduleOwnerResolver()
             for schedule, entity in snapshot.online:
-                await self._fire_occurrences(schedule, entity, window_start, now, report)
+                await self._fire_occurrences(schedule, entity, window_start, now, report, owners)
             self._report_occurrences_dropped_while_offline(snapshot, window_start, now, report)
 
             await self._store.set_watermark(now)
@@ -422,6 +424,7 @@ class CronScheduler:
         window_start: datetime,
         now: datetime,
         report: _TickReport,
+        owners: ScheduleOwnerResolver,
     ) -> None:
         schedule_window_start = self._schedule_window_start(entity, window_start)
         for occurrence in CronScheduleCalculator.occurrences_between(schedule, schedule_window_start, now):
@@ -434,7 +437,7 @@ class CronScheduler:
             # occurrences too and the next tick rediscovers the same broken row. The occurrence stays
             # claimed, keeping the at-most-once posture the no-duplicate-runs guarantee is built on.
             try:
-                blocked_reason = await self._start_run(entity, occurrence)
+                blocked_reason = await self._start_run(entity, occurrence, owners)
             except Exception:
                 report.publish_failures += 1
                 self._report_publish_failure(entity, occurrence, report)
@@ -504,7 +507,9 @@ class CronScheduler:
             report.publish_failures,
         )
 
-    async def _start_run(self, entity: ScheduleEntity, occurrence: datetime) -> ScheduleBlockReason | None:
+    async def _start_run(
+        self, entity: ScheduleEntity, occurrence: datetime, owners: ScheduleOwnerResolver
+    ) -> ScheduleBlockReason | None:
         """Publishes a scheduled start event on the normal agent control path, or returns why it may not.
 
         A system schedule starts a system run: no user, no thread members. A personal one sends its message as a
@@ -515,7 +520,7 @@ class CronScheduler:
         owner: UserIdentity | None = None
         event: StartEvent = CronStartEvent(scheduled_for=occurrence, schedule_id=str(entity.id))
         if entity.kind == ScheduleKind.PERSONAL:
-            resolved = await ScheduleOwnerResolver.resolve(entity)
+            resolved = await owners.resolve(entity)
             if isinstance(resolved, ScheduleBlockReason):
                 logger.warning(
                     "Not starting occurrence %s of personal schedule %s: %s",

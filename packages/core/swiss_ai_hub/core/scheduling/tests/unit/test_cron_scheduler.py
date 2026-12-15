@@ -924,13 +924,14 @@ class TestPublishFailureReporting:
         assert "publish_failures=2" in caplog.text
 
 
-def _personal_schedule():
+def _personal_schedule(schedule_id: str = "s-personal", owner_id: str = "owner-1"):
     """A personal schedule (#2656): owned, with a message, aimed at a chat agent."""
     return SimpleNamespace(
         **{
-            **vars(_schedule(agent_class="ChatAgent", agent_id="helper", schedule_id="s-personal")),
+            **vars(_schedule(agent_class="ChatAgent", agent_id="helper", schedule_id=schedule_id)),
             "kind": ScheduleKind.PERSONAL,
-            "owner": ScheduleActor(user_id="owner-1", display_name="Olga"),
+            "tenant_id": "tenant-a",
+            "owner": ScheduleActor(user_id=owner_id, display_name="Olga"),
             "message": "Summarise yesterday's tickets",
             "locale": "de",
         }
@@ -1014,3 +1015,78 @@ class TestPersonalSchedules:
             await _run_tick(service)
 
         resolve.assert_not_awaited()
+
+
+class TestOwnerLookupsPerTick:
+    """The owner is looked up once per tick, so a morning of 08:00 schedules costs one lookup per user."""
+
+    @staticmethod
+    def _rebuild_owner(failing_owner: str | None = None) -> AsyncMock:
+        async def rebuild(user_id: str, tenant_id: str):
+            if user_id == failing_owner:
+                raise ConnectionError("Keycloak unreachable")
+            return fake_user().model_copy(update={"id": user_id})
+
+        return AsyncMock(side_effect=rebuild)
+
+    @pytest.mark.asyncio
+    async def test_ten_schedules_of_one_owner_due_together_look_the_owner_up_once(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        rebuild_owner = self._rebuild_owner()
+        with (
+            patch(f"{_MODULE}.ScheduleOwnerResolver.rebuild_owner", new=rebuild_owner),
+            patch(f"{_MODULE}.ScheduleOwnerResolver.block_reason", return_value=None),
+        ):
+            await _run_tick(
+                service,
+                schedules=[_personal_schedule(schedule_id=f"s-{i}") for i in range(10)],
+                agent_classes=[_chat_agent_class()],
+            )
+
+        rebuild_owner.assert_awaited_once_with("owner-1", "tenant-a")
+        assert distributor.distribute_event.await_count == 10
+
+    @pytest.mark.asyncio
+    async def test_every_tick_looks_the_owner_up_afresh(self, service: CronScheduler) -> None:
+        """Nothing is kept between ticks, so access the owner lost stops their next occurrence."""
+        rebuild_owner = self._rebuild_owner()
+        with (
+            patch(f"{_MODULE}.ScheduleOwnerResolver.rebuild_owner", new=rebuild_owner),
+            patch(f"{_MODULE}.ScheduleOwnerResolver.block_reason", return_value=None),
+        ):
+            for _ in range(2):
+                await _run_tick(service, schedules=[_personal_schedule()], agent_classes=[_chat_agent_class()])
+
+        assert rebuild_owner.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_a_keycloak_failure_fails_only_that_owners_runs(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        record_run = AsyncMock()
+        rebuild_owner = self._rebuild_owner(failing_owner="owner-down")
+        with (
+            patch(f"{_MODULE}.ScheduleOwnerResolver.rebuild_owner", new=rebuild_owner),
+            patch(f"{_MODULE}.ScheduleOwnerResolver.block_reason", return_value=None),
+        ):
+            await _run_tick(
+                service,
+                schedules=[
+                    _personal_schedule(schedule_id="s-down-1", owner_id="owner-down"),
+                    _personal_schedule(schedule_id="s-up", owner_id="owner-up"),
+                    _personal_schedule(schedule_id="s-down-2", owner_id="owner-down"),
+                ],
+                agent_classes=[_chat_agent_class()],
+                record_run=record_run,
+            )
+
+        outcomes = {call.args[0]: call.args[2] for call in record_run.await_args_list}
+        assert outcomes == {
+            "s-down-1": ScheduleRunOutcome.FAILED_TO_START,
+            "s-up": ScheduleRunOutcome.STARTED,
+            "s-down-2": ScheduleRunOutcome.FAILED_TO_START,
+        }
+        # The failure is shared by the owner's schedules in the tick rather than retried, timeout and all, for each.
+        assert [call.args[0] for call in rebuild_owner.await_args_list] == ["owner-down", "owner-up"]
+        assert distributor.distribute_event.await_count == 1

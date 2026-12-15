@@ -73,3 +73,36 @@ async def test_a_user_listed_without_enabled_stops_the_listing(patch_admin) -> N
 
     with pytest.raises(KeyError):
         await KeycloakAdminService.get_enabled_by_user_id()
+
+
+@pytest.mark.asyncio
+async def test_finding_an_existing_user_returns_it(patch_admin) -> None:
+    admin = AsyncMock()
+    admin.a_get_user = AsyncMock(return_value={"id": "user-1", "email": "olga@example.com", "enabled": False})
+    patch_admin(admin)
+
+    user = await KeycloakAdminService.find_user_by_id("user-1")
+
+    assert user is not None
+    assert user.email == "olga@example.com"
+    assert user.enabled is False
+
+
+@pytest.mark.asyncio
+async def test_finding_a_user_keycloak_answers_404_for_returns_none(patch_admin) -> None:
+    admin = AsyncMock()
+    admin.a_get_user = AsyncMock(side_effect=KeycloakGetError(error_message="User not found", response_code=404))
+    patch_admin(admin)
+
+    assert await KeycloakAdminService.find_user_by_id("gone") is None
+
+
+@pytest.mark.asyncio
+async def test_finding_a_user_propagates_any_other_error(patch_admin) -> None:
+    """A scheduled run reads None as a deleted owner, so an outage must not look like one."""
+    admin = AsyncMock()
+    admin.a_get_user = AsyncMock(side_effect=KeycloakGetError(error_message="Server error", response_code=500))
+    patch_admin(admin)
+
+    with pytest.raises(KeycloakGetError):
+        await KeycloakAdminService.find_user_by_id("user-1")
