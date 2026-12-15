@@ -3399,6 +3399,11 @@ services:
       PLAYWRIGHT_PROXY_URL: http://browser-proxy:3128
       SEARXNG_BASE_URL: http://searxng:8080
 
+      # Staan (paid web search; an empty key keeps web search on SearXNG). Its requests leave through the browser's
+      # filtering proxy, the agent's only way out.
+      STAAN_API_KEY: ${STAAN_API_KEY}
+      STAAN_PROXY_URL: http://browser-proxy:3128
+
       # MinerU (document parsing)
       MINERU_API_BASE_URL: http://mineru-api:8000
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}

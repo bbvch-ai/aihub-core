@@ -179,3 +179,22 @@ class TestSearched:
         await _process(pipe, _searched([], queries=[]), _context(pipe, emitter))
 
         assert emitter.statuses == [{"action": None, "description": "", "done": True}]
+
+    @pytest.mark.asyncio
+    async def test_a_search_the_backup_answered_ends_with_the_agents_notice(self, pipe: Any) -> None:
+        """Shown last, so it is the status the user sees while the answer streams."""
+        emitter = _Recorder()
+        notice = "Our premium web search is temporarily unavailable."
+
+        await _process(pipe, {**_searched([(RELEASE, "Release")]), "notice": notice}, _context(pipe, emitter))
+
+        assert emitter.statuses[0]["action"] == "web_search"
+        assert emitter.statuses[-1] == {"description": notice, "done": True}
+
+    @pytest.mark.asyncio
+    async def test_a_search_without_a_notice_shows_none(self, pipe: Any) -> None:
+        emitter = _Recorder()
+
+        await _process(pipe, {**_searched([(RELEASE, "Release")]), "notice": None}, _context(pipe, emitter))
+
+        assert len(emitter.statuses) == 1

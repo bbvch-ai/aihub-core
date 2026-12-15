@@ -23298,6 +23298,12 @@ export type WebSearchedEvent = {
    */
   unresponsive_engines?: Array<string>;
   /**
+   * Notice
+   *
+   * A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.
+   */
+  notice?: string | null;
+  /**
    * Tool Call Id
    *
    * The tool call this answers when the model chose the search in a tool loop; none otherwise.
@@ -36757,6 +36763,12 @@ export type WebSearchedEventWritable = {
    * Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.
    */
   unresponsive_engines?: Array<string>;
+  /**
+   * Notice
+   *
+   * A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.
+   */
+  notice?: string | null;
   /**
    * Tool Call Id
    *

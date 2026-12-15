@@ -1836,7 +1836,8 @@ class WebSearchedEventHandler(EventHandler):
     """Shows the search as OpenWebUI's own: "Searched N sites" with the sites listed, and each hit as a source.
 
     OpenWebUI renders a `web_search` status with `items` as its native search result list, and translates the
-    `{{count}}` in its description itself.
+    `{{count}}` in its description itself. A search the backup engine answered ends with the agent's notice, already
+    in the user's language, so lower quality results are not a surprise.
     """
 
     async def can_handle(
@@ -1861,6 +1862,8 @@ class WebSearchedEventHandler(EventHandler):
             await context.emitter({"type": "status", "data": status})
         else:
             await context.emitter({"type": "status", "data": {"action": None, "description": "", "done": True}})
+        if event.get("notice"):
+            await context.emitter({"type": "status", "data": {"description": event["notice"], "done": True}})
         return True
 
 

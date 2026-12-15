@@ -83,3 +83,6 @@ config:
     week: Letzte Woche
     month: Letzter Monat
     year: Letztes Jahr
+notice:
+  fallback: Unsere Premium-Websuche ist vorübergehend nicht verfügbar. Die Ergebnisse
+    stammen vorerst aus unserer Standard-Websuche und können weniger vollständig sein.

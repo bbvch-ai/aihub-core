@@ -315,11 +315,19 @@ question is not rejected for retrieval finding nothing. `UniversalAgent` offers 
 `max_results`, `read_top_results`, `engines`, `language`, `safe_search`, `time_range` and the page limits):
 `search(queries, web, cite_sources)` → `WebSearch.Searched` (`WebSearchedEvent`), the hits as `results` and one block
 with the best `read_top_results` read whole through `WebPageFetcher` (so `RequestGuard` and `browser-proxy` apply) and
-the snippets of the rest, marked as such. Hits come from core's `SearxngClient` (one request per query, at most three,
-taken in turns, each site once). It serves the Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that
-turned it on (`chat_feature_config_field = "web_search"`, published as `Agent.feature_config_fields()` and applied by
-the provisioner), and `web_search_step` searches nothing unless `RequestedFeatures.contains(WEB_SEARCH, ...)`. Its steps
-are named `web_search_*`, since `Knowledge` already has `search_*`. Hits without a host are dropped by the client, and
+the snippets of the rest, marked as such. Hits come from `WebSearchHits`: core's `StaanClient` when `STAAN_API_KEY` is
+set, else core's `SearxngClient` (one request per query, at most three, taken in turns, each site once). A Staan hit
+carries the page Staan read (`WebSearchHit.page`), which is used instead of the browser, cut to the search's per-page
+share (`FetchedWebPage.within`); only hits without one are opened through `WebPageFetcher`. Staan is sent the market of
+the profile's `language`, or of the user's locale when it is `auto` (`StaanMarket.for_language`), since Staan ranks for
+`fr-fr` when told none; Italian has no Staan market and uses `en-gb`. When Staan cannot answer (`StaanUnavailableError`:
+unreachable, key refused, credit spent) the same search runs on SearXNG, the reason joins `unresponsive_engines` as
+`staan: …`, and `WebSearchedEvent.notice` carries a general sentence in the user's language
+(`agent.web_search.notice.fallback`, no provider named) that the OpenWebUI pipe shows as the last status. It serves the
+Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that turned it on
+(`chat_feature_config_field = "web_search"`, published as `Agent.feature_config_fields()` and applied by the
+provisioner), and `web_search_step` searches nothing unless `RequestedFeatures.contains(WEB_SEARCH, ...)`. Its steps are
+named `web_search_*`, since `Knowledge` already has `search_*`. Hits without a host are dropped by the client, and
 `WebSearchedEvent.unresponsive_engines` names the engines that refused, so a blocked search does not pass for an empty
 one. The pages of one search share `PAGES_CHARACTER_BUDGET` (40,000 characters, `WebSearchConfig.page_characters`),
 because the result carries every page twice and events escape non-ASCII text, while NATS refuses an event over 1 MB.
