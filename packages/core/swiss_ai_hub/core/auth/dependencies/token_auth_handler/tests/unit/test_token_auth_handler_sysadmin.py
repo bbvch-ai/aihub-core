@@ -169,4 +169,6 @@ async def test_issued_token_of_a_sys_admin_is_not_sys_admin(
 
     assert identity.id == token_owner
     assert identity.is_sys_admin is False
+    assert identity.acting_within_tenant.id == StartupTenantSettings().ID
+    assert identity.roles == ["AIHubUser"]
     realm_roles.assert_not_awaited()

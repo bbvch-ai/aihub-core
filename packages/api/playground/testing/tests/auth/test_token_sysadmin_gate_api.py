@@ -16,8 +16,10 @@ from mongoengine import connect, disconnect
 from swiss_ai_hub.core.auth.dependencies.token_auth_handler.token_auth_handler import TokenAuthHandler
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.auth.realm_roles import SYS_ADMIN_ROLE
+from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.infrastructure import AIHubSettings, MongoSettings
 from swiss_ai_hub.core.persistence.access.entities.bearer_token import TOKEN_PREFIX, BearerToken
+from swiss_ai_hub.core.runners import Runner
 
 from swiss_ai_hub.api.routes.access.access_controller import AccessController
 from swiss_ai_hub.api.routes.access.access_matrix_service import MAX_MATRIX_TENANTS, AccessMatrixService
@@ -39,7 +41,7 @@ def _sys_admin_with_stubbed_matrix(monkeypatch: pytest.MonkeyPatch) -> Generator
         KeycloakAdminService, "get_user_realm_roles", AsyncMock(return_value=[SYS_ADMIN_ROLE, "AIHubAccess"])
     )
 
-    async def _matrix(runner, t, tenant_ids) -> AccessMatrixResponse:  # noqa: ANN001
+    async def _matrix(runner: Runner, t: LocaleHandler, tenant_ids: list[str] | None = None) -> AccessMatrixResponse:
         return AccessMatrixResponse(tenants=[], rows=[], unavailable_types=[], max_tenants=MAX_MATRIX_TENANTS)
 
     monkeypatch.setattr(AccessMatrixService, "build_tenant_matrix", _matrix)
