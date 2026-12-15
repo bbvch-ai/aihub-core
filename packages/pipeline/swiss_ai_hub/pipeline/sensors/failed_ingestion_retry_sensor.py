@@ -18,8 +18,9 @@ from dagster import (
     sensor,
 )
 from dagster._core.definitions.unresolved_asset_job_definition import UnresolvedAssetJobDefinition
+from dagster._core.execution.backfill import BulkActionStatus
 from dagster._core.storage.partition_status_cache import AssetPartitionStatus
-from dagster._core.storage.tags import PARTITION_NAME_TAG, PRIORITY_TAG
+from dagster._core.storage.tags import BACKFILL_ID_TAG, PARTITION_NAME_TAG, PRIORITY_TAG
 from swiss_ai_hub.core.infrastructure import MongoConnectionRegistry
 from swiss_ai_hub.core.persistence import BucketEntity, RefDoc
 
@@ -48,6 +49,8 @@ UNFINISHED_RUN_STATUSES = [
     DagsterRunStatus.STARTING,
     DagsterRunStatus.STARTED,
 ]
+# A backfill that fails goes through FAILING, during which Dagster cancels the runs it still had queued.
+FAILED_BACKFILL_STATUSES = {BulkActionStatus.FAILING, BulkActionStatus.FAILED}
 
 
 def failed_ingestion_retry_sensor(
@@ -61,14 +64,15 @@ def failed_ingestion_retry_sensor(
     encode_partition_keys: bool = True,
     pipeline_version: Annotated[str | None, "Defaults to the installed swiss-ai-hub-pipeline version"] = None,
 ):
-    """Retries a document whose latest ingestion attempt failed or was canceled, and reports it on its record.
+    """Retries a document whose latest ingestion attempt failed or was canceled by Dagster, and shows it on its record.
 
     Automation materializes a partition when its file's data version changes, and a failed or canceled run changes
     nothing, so without this such a document would wait for its file to change. The partition statuses Dagster keeps
     are the work queue, as the `deleting` flag is for the teardown sensor: whatever is still failed or missing is still
-    owed, and the partition's run history tells a canceled attempt from one automation has yet to request. Retries are
-    bounded per pipeline version (see `IngestionRetryDecider`), so a file that can never be ingested stops after
-    `max_retries`, and the release that fixes a bug retries what it left failed. A run it did not request clears the
+    owed, and the partition's run history tells a canceled attempt from one automation has yet to request. A run someone
+    canceled on purpose is shown as failed and not retried. Retries are bounded per pipeline version (see
+    `IngestionRetryDecider`), so a file that can never be ingested stops after `max_retries`, and the release that
+    fixes a bug retries what it left failed. A run it did not request clears the
     failure from the record while it is queued or running, so a changed file shows as processing, not as failed.
     """
     current_version = pipeline_version or version("swiss-ai-hub-pipeline")
@@ -97,13 +101,9 @@ def failed_ingestion_retry_sensor(
         unfinished = _earliest_unfinished_asset_by_partition(context.instance, asset_keys, partitions, partition_keys)
 
         run_requests: list[RunRequest] = []
+        backfill_failed_by_id: dict[str, bool] = {}
         for partition_key, asset_key in unfinished.items():
-            history = [
-                IngestionAttempt.from_run_record(record)
-                for record in context.instance.get_run_records(
-                    RunsFilter(tags={PARTITION_NAME_TAG: partition_key}), limit=HISTORY_LIMIT
-                )
-            ]
+            history = _history(context.instance, partition_key, backfill_failed_by_id)
             decision = IngestionRetryDecider.decide(
                 history, current_version, max_retries, backoff_seconds, now=time.time()
             )
@@ -122,6 +122,35 @@ def failed_ingestion_retry_sensor(
     return _sensor
 
 
+def _history(
+    instance: DagsterInstance, partition_key: str, backfill_failed_by_id: dict[str, bool]
+) -> list[IngestionAttempt]:
+    """The partition's runs, newest first; `backfill_failed_by_id` caches the backfills already looked up this tick."""
+    records = instance.get_run_records(RunsFilter(tags={PARTITION_NAME_TAG: partition_key}), limit=HISTORY_LIMIT)
+    return [
+        IngestionAttempt.from_run_record(
+            record,
+            record.dagster_run.status == DagsterRunStatus.CANCELED
+            and _backfill_failed(instance, record.dagster_run.tags, backfill_failed_by_id),
+        )
+        for record in records
+    ]
+
+
+def _backfill_failed(
+    instance: DagsterInstance, tags: Mapping[str, str], backfill_failed_by_id: dict[str, bool]
+) -> bool:
+    """Whether the run belonged to a backfill that failed, which tells a cancel Dagster made from one made by hand: a
+    failed backfill cancels its queued runs, while someone canceling a backfill leaves it canceled."""
+    backfill_id = tags.get(BACKFILL_ID_TAG)
+    if backfill_id is None:
+        return False
+    if backfill_id not in backfill_failed_by_id:
+        backfill = instance.get_backfill(backfill_id)
+        backfill_failed_by_id[backfill_id] = backfill is not None and backfill.status in FAILED_BACKFILL_STATUSES
+    return backfill_failed_by_id[backfill_id]
+
+
 def _earliest_unfinished_asset_by_partition(
     instance: DagsterInstance,
     asset_keys: Sequence[AssetKey],
@@ -131,10 +160,10 @@ def _earliest_unfinished_asset_by_partition(
     """For each partition, the first asset that failed or was never materialized, unless one before it is running.
 
     A never materialized asset counts because Dagster marks a partition failed only when its run failed: a run canceled
-    from the queue, as every queued run is when its code location restarts, leaves it missing. The run history decides
-    whether that is a canceled attempt or one automation has yet to request. Retrying the earliest asset alone lets
-    automation carry the rest of the chain as it does for a new file; requesting the downstream assets too would race
-    the automation runs the upstream one triggers. An asset Dagster has no statuses for at all ends the scan there:
+    from the queue, as every queued run of a backfill is when the backfill fails, leaves it missing. The run history
+    decides whether that is a canceled attempt or one automation has yet to request. Retrying the earliest asset alone
+    lets automation carry the rest of the chain as it does for a new file; requesting the downstream assets too would
+    race the automation runs the upstream one triggers. An asset Dagster has no statuses for at all ends the scan there:
     reading it as every partition missing would re-request the whole corpus.
     """
     status_by_asset = {

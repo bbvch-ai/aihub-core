@@ -105,8 +105,8 @@ def test_the_next_asset_is_retried_when_automation_did_not_request_it_within_the
     assert decision.retry_number == 1
 
 
-def test_a_canceled_run_is_a_failed_attempt() -> None:
-    """A code location restart cancels every queued run, which leaves the partition missing rather than failed."""
+def test_a_run_dagster_canceled_is_a_failed_attempt() -> None:
+    """A failed backfill cancels the runs it still had queued, which leaves the partition missing rather than failed."""
     canceled = IngestionAttempt(run_id="canceled", is_retry=False, is_finished=True, end_time=_NOW - _BACKOFF)
     parse = IngestionAttempt(run_id="parse", is_retry=False, is_finished=True, succeeded=True, end_time=1_000.0)
 
@@ -123,3 +123,16 @@ def test_nothing_is_decided_for_a_partition_without_runs() -> None:
 
 def test_no_retries_configured_gives_up_at_once() -> None:
     assert _decide(_automation_run(), max_retries=0).action is IngestionRetryAction.GIVE_UP
+
+
+def test_a_run_someone_canceled_is_given_up_at_once() -> None:
+    canceled = IngestionAttempt(
+        run_id="canceled", is_retry=False, is_finished=True, canceled_on_purpose=True, end_time=_NOW
+    )
+    parse = IngestionAttempt(run_id="parse", is_retry=False, is_finished=True, succeeded=True, end_time=1_000.0)
+
+    decision = _decide(canceled, parse)
+
+    assert decision.action is IngestionRetryAction.GIVE_UP
+    assert decision.origin_run_id == "canceled"
+    assert decision.retry_number == 0

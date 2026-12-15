@@ -69,15 +69,21 @@ failed stayed failed.
 
 ## Amendment 2026-12-10: Canceled and Dropped Runs
 
-Dagster marks a partition failed only when its run ended in `FAILURE`. A run canceled from the queue, as every queued
-run is when its code location restarts, leaves the partition missing, and so does an automation backfill that fails to
-load while the code location is down, before it creates the downstream run. The sensor never saw either: a production
-code server restarting under CPU starvation left 945 documents parsed but never embedded, shown as "Processing" with no
-retry and no failure (aihub-core-private#562).
+Dagster marks a partition failed only when its run ended in `FAILURE`. An automation backfill reloads its assets from
+the code location on every daemon pass, so a code location restart fails it, and Dagster then cancels every run the
+backfill still had queued. That leaves the partition missing, and so does a backfill that fails before it creates the
+downstream run. The sensor never saw either: a production code server restarting under CPU starvation failed the
+automation backfills, Dagster canceled their queued runs, and 945 documents were left parsed but never embedded, shown
+as "Processing" with no retry and no failure.
 
 - **Missing counts like failed.** For each partition the sensor takes the earliest asset that failed or was never
   materialized, and the run history decides. No run at all, or one still going, is left to automation, as before. A
-  canceled run is finished and did not succeed, so it is a failed attempt with the same budget and record.
+  run Dagster canceled because its backfill failed (the run's `dagster/backfill` backfill is `FAILING` or `FAILED`) is
+  a failed attempt with the same budget and record.
+- **A cancel made by hand is given up.** Any other canceled run, whether someone canceled the run or the backfill it
+  belonged to, was stopped on purpose, for example a file starving the code server. Retrying it would undo that, so the
+  sensor shows the document as failed at once and does not retry it until the file changes or someone runs it again.
+  With automation requesting runs rather than backfills, most canceled runs are of this kind.
 - **A success counts only within the backoff.** A partition whose newest run succeeded is left to automation for
   `DOCUMENT_INGESTION_RETRY_BACKOFF_MINUTES` after that run ended; after that, automation has dropped the next asset and
   it is retried from that success. The backoff stands in for "automation would have acted by now": if the automation

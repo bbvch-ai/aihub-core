@@ -1125,8 +1125,10 @@ Four triggering mechanisms work together:
   asset) and requests the **earliest** asset of a partition (`documents` → `nodes` → `summary_nodes`) that failed or
   was never materialized through `{ingestor}_retry_failed_ingestion`, letting automation carry the rest. Missing counts
   because Dagster marks a partition failed only for a `FAILURE` run: a run canceled from the queue, as every queued run
-  is when the code location restarts, leaves it missing (aihub-core-private#562). The run history decides: no run, or
-  one still going, is left to automation; a canceled run is a failed attempt. The rules live in `IngestionRetryDecider`
+  of a backfill is when a code location restart fails the backfill, leaves it missing. The run history decides: no
+  run, or one still going, is left to automation; a run canceled by its failed backfill (`FAILING` or `FAILED`) is a
+  failed attempt; any other canceled run was stopped by hand on purpose, so it is given up at once
+  (`IngestionAttempt.canceled_on_purpose`) and shown as failed, not retried. The rules live in `IngestionRetryDecider`
   (pure, unit-tested): a failure starts at the latest run the sensor did not request; retries are counted per
   pipeline version (`aihub/pipeline_version`, the installed `swiss-ai-hub-pipeline` version) up to
   `DOCUMENT_INGESTION_MAX_RETRIES` (3), each `DOCUMENT_INGESTION_RETRY_BACKOFF_MINUTES` (10) after the last attempt
