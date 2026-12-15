@@ -1370,6 +1370,7 @@ schedules:
       invalid: 'This schedule is not valid: {reason}'
       no_backfill: Runs that fell due before the schedule is saved are not started.
       rejected: 'This schedule cannot be saved: {reason}'
+      rejected_paused: 'Saved while paused, this schedule cannot be resumed until this is resolved: {reason}'
     cancel: Cancel
     save: Save
     saved: Schedule saved

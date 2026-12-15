@@ -1,6 +1,6 @@
 ---
 title: Zeitpläne
-source_sha: 839b0079d9e8ee7fbaedb133aa3a08d83c399674eea7ddc5365df121aa7f2766
+source_sha: 8dc6947113034899d5d0aba471d37a5d5edbbf357ec318581f507c6363063e18
 description: Agentenprofile automatisch zu festgelegten Zeiten ausführen oder eine eigene Nachricht an einen Chat-Agenten planen. Ein Profil kann mehrere Zeitpläne haben, die einzeln pausiert, fortgesetzt und bearbeitet werden.
 ---
 
@@ -54,7 +54,8 @@ nicht ändern; erstellen Sie für einen anderen Agenten einen neuen Zeitplan.
 
 Der Schalter **Aktiv** pausiert einen Zeitplan. Solange er pausiert ist, läuft nichts. Wenn Sie ihn fortsetzen, werden
 die verpassten Läufe **nicht** gestartet; er macht einfach mit dem nächsten Zeitpunkt weiter. Beim Ändern der Zeiten
-gilt dasselbe: Läufe nach den alten Zeiten werden nicht nachgeholt.
+gilt dasselbe: Läufe nach den alten Zeiten werden nicht nachgeholt. Ein pausierter Zeitplan lässt sich frei bearbeiten;
+das Laufzeitlimit des Deployments wird beim Fortsetzen geprüft.
 
 ## Status
 
@@ -96,5 +97,6 @@ erfolgreich war, sehen Sie im Verlauf des Agenten.
 ## Upgrade von Profil-Zeitplänen
 
 Bevor es diese Seite gab, war ein Zeitplan eine Einstellung am Agentenprofil. Beim Upgrade wird jede solche Einstellung
-zu einem Zeitplan im Startmandanten, benannt nach seinem Profil, und behält ihren Verlauf. Eine ungültige Einstellung
-bleibt als **Ungültiger Zeitplan** erhalten, damit Sie ihn korrigieren oder löschen können.
+zu einem Zeitplan in dem Mandanten, in dem das Profil erstellt wurde, benannt nach seinem Profil, und behält ihren
+Verlauf. Ein Profil, dessen Mandant sich nicht bestimmen lässt, etwa eines aus einem Skript, landet im Startmandanten.
+Eine ungültige Einstellung bleibt als **Ungültiger Zeitplan** erhalten, damit Sie ihn korrigieren oder löschen können.

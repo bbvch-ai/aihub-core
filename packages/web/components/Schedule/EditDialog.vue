@@ -125,11 +125,11 @@
           {{ t('schedules.edit.preview.invalid', { reason: previewProblem }) }}
         </Message>
         <Message
-          v-if="preview?.rejection_reason"
+          v-if="preview?.rejection_reason && cronChanged"
           severity="warn"
           :closable="false"
         >
-          {{ t('schedules.edit.preview.rejected', { reason: preview.rejection_reason }) }}
+          {{ t(verdictBlocksSave ? 'schedules.edit.preview.rejected' : 'schedules.edit.preview.rejected_paused', { reason: preview.rejection_reason }) }}
         </Message>
       </div>
 
@@ -217,6 +217,7 @@ const name = ref('')
 const message = ref('')
 const target = ref<string | null>(null)
 const cron = ref<Required<CronSchedule>>(newCron())
+const openedCron = ref<Required<CronSchedule>>(newCron())
 const error = ref<string | null>(null)
 
 const targetKey = (agentClass: string, agentId: string) => `${agentClass}/${agentId}`
@@ -228,6 +229,7 @@ function reset() {
   message.value = props.schedule?.message ?? ''
   target.value = props.schedule ? targetKey(props.schedule.agent_class, props.schedule.agent_id) : null
   cron.value = props.schedule ? storedCron(props.schedule.cron) : newCron()
+  openedCron.value = { ...cron.value }
 }
 
 // Before the dialog renders its content, not on its `show` event: the editor reads the cron once when it mounts, and
@@ -269,8 +271,15 @@ const previewProblem = computed<string | null>(() => {
 // The preview answers for the cron as it was 400 ms ago; until it catches up, its verdict is not this cron's.
 const previewIsCurrent = computed(() => JSON.stringify(cron.value) === JSON.stringify(debouncedCron.value))
 
+const cronChanged = computed(() => !props.schedule || JSON.stringify(cron.value) !== JSON.stringify(openedCron.value))
+
+// Mirrors the API: the ceiling is checked for a new schedule and for an active one whose cron changes. A rename is not
+// checked, and a paused schedule is checked when it resumes, so the verdict must not hold those back.
+const verdictBlocksSave = computed(() => cronChanged.value && (props.schedule?.active ?? true))
+
 const canSave = computed(() =>
-  Boolean(name.value.trim() && target.value && (!isPersonal.value || message.value.trim()) && previewIsCurrent.value && preview.value && !preview.value.rejection_reason)
+  Boolean(name.value.trim() && target.value && (!isPersonal.value || message.value.trim()) && previewIsCurrent.value && preview.value)
+  && !(verdictBlocksSave.value && preview.value?.rejection_reason)
   && !scheduleIsSaving.value,
 )
 

@@ -6,7 +6,7 @@ runs fired before the upgrade in one thread, keep catch-up across the restart, a
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from cryptography.fernet import Fernet
@@ -18,6 +18,7 @@ from swiss_ai_hub.core.persistence import (
     ScheduleKind,
     ThreadEntity,
 )
+from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 from swiss_ai_hub.core.scheduling import SchedulerSettings
 
 from swiss_ai_hub.api.runners.lifetime.profile_cron_schedule_migration import ProfileCronScheduleMigration
@@ -33,7 +34,35 @@ def _instance_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AIHUB_CONFIG_ENCRYPTION_KEY", Fernet.generate_key().decode())
 
 
-async def _profile(agent_id: str = "inbox", cron: object = _HOURLY, **config_data: object) -> AgentConfigEntityDocument:
+@pytest.fixture(autouse=True)
+def roles() -> list[Mock]:
+    """The stored roles the migration reads tenants from; none unless a test adds some."""
+    stored: list[Mock] = []
+
+    def matching(*, access_rules__in: list[str]) -> list[Mock]:
+        return [role for role in stored if set(role.access_rules) & set(access_rules__in)]
+
+    with patch.object(RoleEntity, "objects", side_effect=matching):
+        yield stored
+
+
+def _role(tenant_id: str, *rules: str, name: str = "InboxAdmin") -> Mock:
+    role = Mock()
+    role.name = name
+    role.tenant_id = tenant_id
+    role.access_rules = list(rules)
+    return role
+
+
+_INBOX_ADMIN = "aihub.admin.agent.CronDemoAgent.inbox"
+
+
+async def _profile(
+    agent_id: str = "inbox",
+    cron: object = _HOURLY,
+    default_for_tenant_id: str | None = None,
+    **config_data: object,
+) -> AgentConfigEntityDocument:
     data = {"system_prompt": "hi", **config_data}
     if cron is not None:
         data["cron"] = cron
@@ -44,6 +73,7 @@ async def _profile(agent_id: str = "inbox", cron: object = _HOURLY, **config_dat
         description=LocaleString(en="Files mail"),
         icon="mage:robot",
         config_data=data,
+        default_for_tenant_id=default_for_tenant_id,
     ).insert()
 
 
@@ -96,6 +126,71 @@ class TestASchedulesProfile:
         [schedule] = await ScheduleEntity.find_all().to_list()
         catch_up = SchedulerSettings().max_catchup
         assert before - catch_up - timedelta(seconds=1) <= schedule.effective_since <= datetime.now(UTC) - catch_up
+
+
+class TestTheSchedulesTenant:
+    """A profile has no tenant field, but records the tenant it was made in; its schedule goes there."""
+
+    async def test_is_the_tenant_whose_role_holds_the_profiles_admin_rule(self, roles: list[Mock]):
+        """Creating a profile gives the creator's tenant a role with its admin rule, so that tenant's admins keep it."""
+        roles.append(_role("acme", _INBOX_ADMIN))
+        await _profile()
+
+        await _run()
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == "acme"
+
+    async def test_is_the_tenant_a_default_profile_was_made_for(self, roles: list[Mock]):
+        roles.append(_role("acme", _INBOX_ADMIN))
+        await _profile(default_for_tenant_id="globex")
+
+        await _run()
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == "globex"
+
+    async def test_is_matched_by_rule_not_by_role_name(self, roles: list[Mock]):
+        """Role names PascalCase the agent id, so two ids can share one, and an admin may give any role that name."""
+        roles.append(_role("acme", "aihub.admin.agent.CronDemoAgent.other", name="InboxAdmin"))
+        roles.append(_role("globex", _INBOX_ADMIN, name="Triage"))
+        await _profile()
+
+        await _run()
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == "globex"
+
+    async def test_falls_back_when_no_tenant_holds_the_rule(self, caplog: pytest.LogCaptureFixture):
+        """A profile seeded or created by a script gets no role of its own."""
+        await _profile()
+
+        await _run()
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == _TENANT
+        assert "CronDemoAgent/inbox" in caplog.text
+
+    async def test_falls_back_when_several_tenants_hold_the_rule(
+        self, roles: list[Mock], caplog: pytest.LogCaptureFixture
+    ):
+        roles.append(_role("acme", _INBOX_ADMIN))
+        roles.append(_role("globex", _INBOX_ADMIN))
+        await _profile()
+
+        await _run()
+
+        [schedule] = await ScheduleEntity.find_all().to_list()
+        assert schedule.tenant_id == _TENANT
+        assert "acme, globex" in caplog.text
+
+    async def test_reads_the_roles_once_for_every_profile(self):
+        await _profile("one")
+        await _profile("two")
+
+        await _run()
+
+        RoleEntity.objects.assert_called_once()
 
 
 class TestTheProfilesThread:

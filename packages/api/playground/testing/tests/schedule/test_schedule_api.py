@@ -325,6 +325,53 @@ class TestUpdate:
 
         assert (await _stored(created["id"])).effective_since == floor
 
+    async def test_renaming_a_migrated_schedule_stored_without_a_timezone_keeps_its_floor_at_the_ceiling(
+        self, api_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Stored without the `timezone` the request carries, it is still the same cron, so nothing is rechecked."""
+        monkeypatch.setenv("SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH", "1000")
+        await _schedule_in("another-tenant")
+        migrated = await _schedule_in(TEST_TENANT_ID)
+        migrated.cron = {key: value for key, value in _HOURLY.items() if key != "timezone"}
+        await migrated.save()
+        floor = (await _stored(str(migrated.id))).effective_since
+
+        response = await api_client.put(f"{SCHEDULES}/{migrated.id}", json={"name": "Renamed", "cron": _HOURLY})
+
+        assert response.status_code == 200, response.text
+        assert (await _stored(str(migrated.id))).effective_since == floor
+
+    async def test_a_paused_schedules_cron_can_change_at_the_ceiling_and_resuming_checks_it(
+        self, api_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """A paused schedule fires nothing, so the ceiling is checked when it resumes, not when it is edited."""
+        monkeypatch.setenv("SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH", "1000")
+        await _schedule_in("another-tenant")
+        paused = await _schedule_in(TEST_TENANT_ID)
+        paused.active = False
+        await paused.save()
+
+        edited = await api_client.put(
+            f"{SCHEDULES}/{paused.id}", json={"name": "Half past", "cron": {**_HOURLY, "minute": "30"}}
+        )
+        resumed = await api_client.post(f"{SCHEDULES}/{paused.id}/resume")
+
+        assert edited.status_code == 200, edited.text
+        assert resumed.status_code == 400
+
+    async def test_an_active_schedules_cron_change_is_still_checked_against_the_ceiling(
+        self, api_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setenv("SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH", "1000")
+        await _schedule_in("another-tenant")
+        active = await _schedule_in(TEST_TENANT_ID)
+
+        response = await api_client.put(
+            f"{SCHEDULES}/{active.id}", json={"name": "Half past", "cron": {**_HOURLY, "minute": "30"}}
+        )
+
+        assert response.status_code == 400
+
     async def test_refuses_a_client_chosen_thread_id(self, api_client: AsyncClient):
         created = await _create(api_client)
         thread_id = (await _stored(created["id"])).thread_id
