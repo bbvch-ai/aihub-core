@@ -1103,7 +1103,7 @@ Four triggering mechanisms work together:
   changes. Enabled by `default_automation_sensor(assets, minimum_interval_seconds=60)`, which requests **runs, not
   backfills** (`emit_backfills=False`). A backfill reloads its assets from the code location on every daemon pass, so
   a code server restart failed it and Dagster canceled every run it still had queued: 1,334 runs in one incident,
-  leaving 945 documents parsed but never embedded (aihub-core-private#562). A run requested directly reaches the code
+  leaving 945 documents parsed but never embedded. A run requested directly reaches the code
   location only when launched, so a restart fails at most the runs launched meanwhile. In the document ingestion
   pipeline the failed-ingestion retry sensor retries them; the rclone and deploy-time Stage-1 pipelines have no retry
   sensor, so such a run waits until its file changes at the source. A failed run, unlike a canceled one, also triggers
