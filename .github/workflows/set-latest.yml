@@ -25,7 +25,7 @@
 #
 #   PATTERN NOT MATCHED - simple string values (third-party infrastructure):
 #     postgres: pgvector:pg17  # Simple string = excluded
-#     valkey: valkey:8.0.5
+#     valkey: valkey:8.0.13
 #
 #   PATTERN NOT MATCHED - dicts without "build: localbuild" (external images):
 #     some_external:
