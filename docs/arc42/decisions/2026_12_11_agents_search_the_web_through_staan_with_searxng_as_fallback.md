@@ -35,7 +35,8 @@ deployment, and a profile field would put the key in front of every agent admini
 
 ### SearXNG answers when Staan cannot
 
-On `StaanUnavailableError` the same queries go to SearXNG. The reason joins `WebSearchedEvent.unresponsive_engines` as
+On `StaanUnavailableError` the same queries go to SearXNG, all of them even when only one of a search's queries
+failed: the answers Staan gave for the others are not kept, so one search never mixes both providers' rankings. The reason joins `WebSearchedEvent.unresponsive_engines` as
 `staan: <reason>`, so the trace and our UI say why, and `WebSearchedEvent.notice` carries one general sentence in the
 user's language: the premium search is temporarily unavailable and results come from the standard search. The OpenWebUI
 pipe shows it as the search's last status. The sentence names no provider and no error; the reason stays in the trace
@@ -70,6 +71,7 @@ networks only. Agents run outside Docker in development call Staan directly.
 - **Two paths to keep working.** SearXNG stays deployed, configured and tested, though it now serves only fallbacks and
   deployments without a key.
 - **Profile settings that only SearXNG reads.** `engines`, `safe_search` and `time_range` apply to SearXNG searches
-  only; Staan ignores them.
+  only; Staan has no parameters for them. Staan also returns ten hits per query at most (it refuses any other
+  `count`), so a profile keeping more than ten gets ten per query from Staan.
 - **Kubernetes deployments** need the key from their secret store and an egress path to `api.staan.ai`; the compose
   files cover Docker deployments only.

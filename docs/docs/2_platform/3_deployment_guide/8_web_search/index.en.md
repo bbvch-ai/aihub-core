@@ -118,7 +118,8 @@ no internet access of its own; allow `api.staan.ai` in your egress rules (see
 - **Language.** Staan ranks results for a market: the profile's search language picks it, and `auto` uses the user's
   language. Staan has French, German and English markets only; Italian searches use the English market, which returns
   Swiss and international sources rather than Italian-language pages.
-- **Profile settings.** The engine list, safe search and time range apply to SearXNG searches only.
+- **Profile settings.** The engine list, safe search and time range apply to SearXNG searches only. Staan returns
+  at most ten results per query, also where a profile keeps more.
 - **Cost.** Each query is one paid request; one search sends at most three.
 
 ## Disabling web search entirely

@@ -92,7 +92,9 @@ the run's events and its trace, and its cost counts towards the agent like any o
 
 - **Admins switch it on per profile.** In the profile's settings, turn on **Web Search** and choose how many results a
   search keeps, how many of the best are read whole, which search engines are asked, the result language, safe search
-  and how recent the results must be. While it is off, the profile shows no "Web Search" button in the chat.
+  and how recent the results must be. Where the deployment searches through Staan, the engines, safe search and recency
+  settings apply only when the search falls back to SearXNG, and Staan returns at most ten results per query. While Web
+  Search is off, the profile shows no "Web Search" button in the chat.
 - **Users switch it on per message.** With the button on, the agent decides for itself whether the question needs a
   search; with it off, nothing is searched. Admins who want every search confirmed first set an approval rule for the
   `search_web` tool in the profile's tool settings.
