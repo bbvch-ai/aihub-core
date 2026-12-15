@@ -37,8 +37,7 @@ Schedules belong to the tenant they were created in.
 
 1. Open **Schedules** and choose **New schedule**. If you are a schedule admin, choose **Personal** or **System**.
 2. Give it a name and pick the agent profile.
-3. For a personal schedule, write the message and, optionally, limit the run to other agents it may call and
-   knowledge it may read. The scheduled agent is always included, and you can only choose what you can use yourself.
+3. For a personal schedule, write the message.
 4. Choose how often it repeats: **Hourly**, **Daily**, **Weekdays**, **Weekly**, or **Custom** for any cron expression.
    The editor describes the schedule in plain words and shows the next five runs.
 5. Pick the timezone. Times are read in that zone, so "every day at 08:00" stays at 08:00 across daylight-saving
@@ -76,8 +75,8 @@ succeeded is visible in the agent's run history.
   saving. Before each run the platform checks that the owner is still a member of the tenant, may still schedule
   messages and may still use the agent. If not, the run is not started and the schedule shows **Stopped** with the
   reason; it runs again by itself once the access is back.
-- The scope you choose is stored with the schedule. Applying it inside the run, so the agent reaches only what you
-  chose, follows with [#2653](https://github.com/bbvch-ai/aihub-core/issues/2653).
+- A personal run acts with everything you may use yourself. Limiting a schedule's runs to some agents and knowledge
+  follows with [#2653](https://github.com/bbvch-ai/aihub-core/issues/2653).
 - Each schedule's runs land in one conversation thread of their own.
 - If the platform was down, runs from at most the last 15 minutes are caught up; older ones are skipped.
 - Your operator can limit how often schedules may run, per schedule and in total

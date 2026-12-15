@@ -1396,11 +1396,6 @@ schedules:
       label: "Nachricht"
       placeholder: "z. B. Fasse die Tickets von gestern zusammen"
       help: "Wird jeweils an den Agenten gesendet, als hätten Sie sie eingegeben."
-    scope:
-      label: "Läufe beschränken auf"
-      agents: "Weitere Agenten, die der Lauf aufrufen darf"
-      knowledge: "Wissen, das der Lauf lesen darf"
-      help: "Der geplante Agent ist immer enthalten. Sie können nur auswählen, was Sie selbst nutzen dürfen."
     preview:
       title: Nächste Läufe
       invalid: 'Dieser Zeitplan ist ungültig: {reason}'

@@ -1365,11 +1365,6 @@ schedules:
       label: "Message"
       placeholder: "e.g. Summarise yesterday's tickets"
       help: "Sent to the agent at each time, as if you had typed it."
-    scope:
-      label: "Limit runs to"
-      agents: "Other agents the run may call"
-      knowledge: "Knowledge the run may read"
-      help: "The scheduled agent is always included. You can only choose what you can use yourself."
     preview:
       title: Next runs
       invalid: 'This schedule is not valid: {reason}'

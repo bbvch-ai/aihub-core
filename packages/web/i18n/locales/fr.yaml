@@ -1385,11 +1385,6 @@ schedules:
       label: "Message"
       placeholder: "p. ex. Résume les tickets d’hier"
       help: "Envoyé à l’agent à chaque fois, comme si vous l’aviez saisi."
-    scope:
-      label: "Limiter les exécutions à"
-      agents: "Autres agents que l’exécution peut appeler"
-      knowledge: "Connaissances que l’exécution peut lire"
-      help: "L’agent planifié est toujours inclus. Vous ne pouvez choisir que ce que vous pouvez utiliser vous-même."
     preview:
       title: Prochaines exécutions
       invalid: 'Cette planification n’est pas valide : {reason}'

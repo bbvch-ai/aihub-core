@@ -61,7 +61,7 @@ message, so it never pulls in the thread's earlier runs as history. Where the re
 
 ### 5. The scope is stored as access rules, enforced by #2653
 
-The page edits agents and knowledge databases; the API stores them as `aihub.user.agent.<class>.<id>` and
+The API takes agents and knowledge databases and stores them as `aihub.user.agent.<class>.<id>` and
 `aihub.user.knowledge.<db>.>`, the patterns roles and scoped tokens (#2651) use. The target is always added. A scope
 naming anything the owner cannot use is refused on save rather than trimmed. Until #2653 carries the scope into the run,
 a personal run acts with the owner's full access.
@@ -99,7 +99,9 @@ nothing, and a deleted owner's schedules no longer hold a share of the total unt
 - **Negative:** each owner with a personal occurrence due in a tick costs two Keycloak calls and two role reads, plus a
   rule read per schedule. The scheduler still starts runs one after another, so many owners due in the same minute can
   outlast the leader lease and fire late; starting them with bounded concurrency is left open.
-- **Negative:** until #2653, the scope is shown and stored but not applied inside the run.
+- **Negative:** until #2653, the scope is stored but not applied inside the run. The page does not offer it meanwhile,
+  so no one picks a limit that does nothing: a schedule created there is scoped to its target, and an edit keeps the
+  stored scope. The API still accepts one.
 - **Negative:** retention prunes a personal schedule's thread like any scheduled thread, so the owner's run history ages
   out with `SCHEDULER_EVENT_RETENTION_DAYS`. #2657 moves results to Open WebUI.
 - **Negative:** the owner ceiling is checked on save and resume only, like the total. Lowering it leaves schedules saved
