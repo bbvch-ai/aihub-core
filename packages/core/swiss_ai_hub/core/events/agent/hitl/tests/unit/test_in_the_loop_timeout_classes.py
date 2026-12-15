@@ -2,6 +2,7 @@
 class, as it is answered as its own class."""
 
 import pytest
+
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
     AgentInTheLoopTimeoutEvent,

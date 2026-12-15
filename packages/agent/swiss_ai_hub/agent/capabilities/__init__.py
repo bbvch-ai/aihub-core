@@ -35,6 +35,10 @@ if TYPE_CHECKING:
     from swiss_ai_hub.agent.capabilities.memory.memory import RECALL_MEMORY_TOOL, Memory
     from swiss_ai_hub.agent.capabilities.memory.memory_fields import MemoryFields
     from swiss_ai_hub.agent.capabilities.memory.user_memory_config import UserMemoryConfig
+    from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
+        AGGREGATE_EXTRACTED_TABLE_TOOL,
+        ExtractedTableTools,
+    )
     from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
         ExtractionCallFormRequestEvent,
     )
@@ -81,6 +85,7 @@ __all__ = [
     "READ_ATTACHED_FILES_TOOL",
     "READ_KNOWLEDGE_DOCUMENT_TOOL",
     "RECALL_MEMORY_TOOL",
+    "AGGREGATE_EXTRACTED_TABLE_TOOL",
     "SEARCH_KNOWLEDGE_CONTENT_TOOL",
     "SEARCH_KNOWLEDGE_TOOL",
     "SELECT_KNOWLEDGE_DOCUMENTS_TOOL",
@@ -105,6 +110,7 @@ __all__ = [
     "KnowledgeToolScope",
     "Memory",
     "MemoryFields",
+    "ExtractedTableTools",
     "RecordExtraction",
     "RecordExtractionConfig",
     "RecordExtractionFields",
@@ -136,8 +142,10 @@ _KNOWLEDGE_DOCUMENT_TOOLS_MODULE = "swiss_ai_hub.agent.capabilities.knowledge_do
 _MEMORY_MODULE = "swiss_ai_hub.agent.capabilities.memory.memory"
 _RECORD_EXTRACTION_MODULE = "swiss_ai_hub.agent.capabilities.record_extraction.record_extraction"
 _RECORD_SELECTION_TOOLS_MODULE = "swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools"
+_EXTRACTED_TABLE_TOOLS_MODULE = "swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools"
 
 _LAZY_IMPORTS: dict[str, str] = {
+    "AGGREGATE_EXTRACTED_TABLE_TOOL": _EXTRACTED_TABLE_TOOLS_MODULE,
     "AgentTools": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tools",
     "AgentToolFields": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields",
     "AgentToolsConfig": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config",
@@ -181,6 +189,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "RecordExtractionConfig": "swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_config",
     "RecordExtractionFields": "swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields",
     "RecordSelectionTools": _RECORD_SELECTION_TOOLS_MODULE,
+    "ExtractedTableTools": _EXTRACTED_TABLE_TOOLS_MODULE,
     "RequestedFeatures": "swiss_ai_hub.agent.capabilities.requested_features",
     "SandboxTools": "swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools",
     "SandboxWorkspace": "swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace",
