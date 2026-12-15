@@ -160,3 +160,10 @@ Route OpenWebUI's code-execution path to a new **`open-terminal`** service:
 > of following them, uses an S3 identity limited to that bucket, and is on `backend` only, never on `code-sandbox`, so
 > sandboxed code has no path to it or to its credentials. What the sandbox deleted is kept under `.deleted/` for a week.
 > The volume stays the only place sandbox files are written, so a one-way copy is enough.
+
+> **Amendment 2026-12-15 — each home is mirrored up to a size cap.** The mirror copies at most
+> `SANDBOX_MIRROR_MAX_HOME_MB` of each home (#2040), newest files first, which bounds each home's copy in
+> `sandbox-files`; a capped user's older files are not in the bucket, and a restore brings back only what was copied.
+> `.deleted/` is outside the cap: it keeps a week of deleted and overwritten versions and so grows with how often files
+> change (retention is #1533). To pick the files, each home is synced on its own, and homes that were removed are moved
+> to `.deleted/` by a separate pass. Empty or 0 copies every home in full.

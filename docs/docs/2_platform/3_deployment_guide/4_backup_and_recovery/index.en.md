@@ -151,10 +151,28 @@ The users' homes in the code sandbox (the files behind My Files) live on the hos
 overwritten file under `.deleted/<timestamp>/` for a week. The mirror protects against losing the homes volume, not
 SeaweedFS itself; see [What is NOT backed up](#what-is-not-backed-up-by-the-platform).
 
+The mirror copies at most `SANDBOX_MIRROR_MAX_HOME_MB` of each home (`200` in `.env.prod`; 1 MB is 1,048,576 bytes),
+which bounds each home's copy in the bucket. What counts is what the mirror would copy: caches (`.cache`, `.local`,
+`.npm`), `.venv`, `node_modules` and `__pycache__` folders, links and files over 200 MiB are left out. From a larger
+home the mirror copies the newest files that fit under the cap, skips any that would not, and logs on every run
+`NOTICE: sandbox-mirror: capped user=<home> home_mb=<size of the home> cap_mb=<cap> copied_mb=<size copied>`, with sizes
+in MB to one decimal and `<home>` the name of the home's folder. The home's other files stay in the sandbox but not in
+the bucket: copies the mirror made earlier move to `.deleted/` and expire after a week, so a restore brings that user
+back only the copied files. `docker compose logs sandbox-mirror | grep "capped user="` lists the capped homes.
+
+The cap does not cover `.deleted/`. It keeps every version deleted or overwritten in the last week, so it grows with how
+often files change, not with the size of the homes: a file rewritten before every run leaves a copy there each run.
+
+To raise the cap, set a larger whole number of MB in `.env` and run `docker compose up -d sandbox-mirror`. Where your
+deployment tooling writes `.env` on every deploy, set the value in that tooling's variables instead, or the next deploy
+resets it. An empty value or `0` copies every home in full. A value that is not a whole number of MB, such as `2G` or
+`1.5`, keeps the mirror from running: Docker restarts it, and each start logs why.
+
 To bring the homes back after the volume is lost:
 
-1. Stop the mirror **first**, then the sandbox. A running mirror would copy the empty volume over the bucket and move
-   every file into `.deleted/`.
+1. Stop the mirror **first**, then the sandbox. A running mirror would copy each home the sandbox recreates empty over
+   its copy in the bucket and move those files into `.deleted/`; it leaves the bucket alone only while the volume holds
+   no home at all.
 
    ```bash
    docker compose stop sandbox-mirror open-terminal
