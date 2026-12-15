@@ -66,3 +66,38 @@ failed stayed failed.
   release, so a tick's work grows with the number of files that can never be ingested. Skipping a partition that gave
   up and has had no new run since needs the record to name the failure and version it gave up on; that is left for
   when the number of such files makes ticks slow.
+
+## Amendment 2026-12-10: Canceled and Dropped Runs
+
+Dagster marks a partition failed only when its run ended in `FAILURE`. An automation backfill reloads its assets from
+the code location on every daemon pass, so a code location restart fails it, and Dagster then cancels every run the
+backfill still had queued. That leaves the partition missing, and so does a backfill that fails before it creates the
+downstream run. The sensor never saw either: a production code server restarting under CPU starvation failed the
+automation backfills, Dagster canceled their queued runs, and 945 documents were left parsed but never embedded, shown
+as "Processing" with no retry and no failure.
+
+- **Missing counts like failed.** For each partition the sensor takes the earliest asset that failed or was never
+  materialized, and the run history decides. No run at all, or one still going, is left to automation, as before. A
+  run Dagster canceled because its backfill failed (the run's `dagster/backfill` backfill is `FAILING` or `FAILED`) is
+  a failed attempt with the same budget and record.
+- **A cancel made by hand is given up.** Any other canceled run, whether someone canceled the run or the backfill it
+  belonged to, was stopped on purpose, for example a file starving the code server. Retrying it would undo that, so the
+  sensor shows the document as failed at once and does not retry it until the file changes or someone runs it again.
+  With automation requesting runs rather than backfills, most canceled runs are of this kind.
+- **A success counts only within the backoff.** A partition whose newest run succeeded is left to automation for
+  `DOCUMENT_INGESTION_RETRY_BACKOFF_MINUTES` after that run ended; after that, automation has dropped the next asset and
+  it is retried from that success. The backoff stands in for "automation would have acted by now": if the automation
+  sensor lags behind by more than that, both request the asset. Both writes are upserts, so the cost is the work done
+  twice, and a duplicate that fails counts against the budget. That success also belongs to the failure's runs, so a
+  successful retry followed by a dropped next asset counts against the budget too; a chain that keeps getting dropped
+  can therefore give up although every run succeeded.
+- **An asset without statuses ends the scan.** Dagster returns no statuses for an asset it has no status cache for.
+  Reading that as every partition missing would, with the rule above, re-request the whole corpus, so the sensor logs it
+  and does not scan that asset or the ones after it.
+- **Cost.** Every partition with a missing asset now costs one run-history read (up to 100 runs) per tick, as a failed
+  one does. A new upload is read only until automation queues it. Partitions that gave up are read until their file
+  changes or the next release, as failed ones already were, and so are partitions with a missing asset but no runs left
+  (run-storage retention deleted them): the decider leaves those to automation, so they are read every tick. Skipping a
+  partition whose history came back empty is left for when the backlog makes ticks slow.
+- **Not covered.** A changed file whose new `nodes` run was canceled while an older materialization exists still shows
+  that asset as materialized, so the document stays "Processing" until the file changes again.
