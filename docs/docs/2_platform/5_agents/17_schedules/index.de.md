@@ -1,14 +1,18 @@
 ---
 title: Zeitpläne
-description: Agentenprofile automatisch zu festgelegten Zeiten ausführen. Ein Profil kann mehrere Zeitpläne haben, die einzeln pausiert, fortgesetzt und bearbeitet werden.
+source_sha: 839b0079d9e8ee7fbaedb133aa3a08d83c399674eea7ddc5365df121aa7f2766
+description: Agentenprofile automatisch zu festgelegten Zeiten ausführen oder eine eigene Nachricht an einen Chat-Agenten planen. Ein Profil kann mehrere Zeitpläne haben, die einzeln pausiert, fortgesetzt und bearbeitet werden.
 ---
 
 # Zeitpläne
 
 Ein **Zeitplan** startet ein Agentenprofil automatisch zu den festgelegten Zeiten: stündlich, werktags um 07:30, am
-Ersten jedes Monats. Sie verwalten Zeitpläne auf der Seite **Zeitpläne** der Admin-Oberfläche. Nur Agenten, die für
-unbeaufsichtigte Läufe gebaut sind, lassen sich planen, etwa der
-[Email Processing Agent](../12_email_classification_agent/); die Profilauswahl zeigt genau diejenigen an, deren Profil Sie verwalten.
+Ersten jedes Monats. Sie verwalten Zeitpläne auf der Seite **Zeitpläne** der Admin-Oberfläche. Es gibt zwei Arten:
+
+- Ein **persönlicher Zeitplan** sendet zu jedem Zeitpunkt Ihre eigene Nachricht in Ihrem Namen an einen Chat-Agenten,
+  den Sie nutzen dürfen: «Fasse die Tickets von gestern zusammen» werktags um 07:00.
+- Ein **Systemzeitplan** startet einen Agenten, der für unbeaufsichtigte Läufe gebaut ist, etwa den
+  [Email Processing Agent](../12_email_classification_agent/). Er gehört der Organisation, nicht einer Person.
 
 Ein Profil kann mehrere Zeitpläne haben. Jeder hat eigene Zeiten, einen eigenen Pausenschalter und einen eigenen
 Verlauf. So können Sie dieselbe Posteingangssortierung während der Bürozeiten alle fünf Minuten und nachts stündlich
@@ -16,24 +20,32 @@ laufen lassen.
 
 ## Wer Zeitpläne verwalten darf
 
-Sie brauchen zweierlei:
+**Persönliche Zeitpläne** brauchen die Berechtigung **Zeitpläne → Ansehen & nutzen** (`aihub.user.service.schedule`,
+Vorlage «Nachrichten an Agenten planen»). Keine Rolle enthält sie standardmässig; ein Admin vergibt sie pro Rolle. Sie
+können nur Chat-Agenten planen, die Sie nutzen dürfen, und Sie sehen und ändern nur Ihre eigenen persönlichen Zeitpläne.
+
+**Systemzeitpläne** brauchen zweierlei:
 
 - die Berechtigung **Zeitpläne → Verwalten** (`aihub.admin.service.schedule`), die in den Rollen **AIHubAdmin** und
   **AIHubAgentAdmin** enthalten ist, und
 - Verwaltungszugriff auf das Agentenprofil, das der Zeitplan ausführt.
 
-Zeitpläne gehören zu dem Mandanten, in dem sie erstellt wurden. Die Liste zeigt die Zeitpläne dieses Mandanten für die
-Profile, die Sie verwalten dürfen.
+Wer Zeitpläne verwaltet, sieht auch die persönlichen Zeitpläne aller Benutzer im Mandanten und kann sie pausieren oder
+löschen, aber nicht ändern oder fortsetzen: Ihre Läufe handeln im Namen ihres Besitzers.
+
+Zeitpläne gehören zu dem Mandanten, in dem sie erstellt wurden.
 
 ## Einen Zeitplan erstellen
 
-1. Öffnen Sie **Zeitpläne** und wählen Sie **Neuer Zeitplan**.
+1. Öffnen Sie **Zeitpläne** und wählen Sie **Neuer Zeitplan**. Wenn Sie Zeitpläne verwalten, wählen Sie **Persönlich**
+   oder **System**.
 2. Geben Sie einen Namen ein und wählen Sie das Agentenprofil.
-3. Wählen Sie die Wiederholung: **Stündlich**, **Täglich**, **Werktags**, **Wöchentlich** oder **Benutzerdefiniert** für
+3. Schreiben Sie bei einem persönlichen Zeitplan die Nachricht.
+4. Wählen Sie die Wiederholung: **Stündlich**, **Täglich**, **Werktags**, **Wöchentlich** oder **Benutzerdefiniert** für
    einen beliebigen Cron-Ausdruck. Der Editor beschreibt den Zeitplan in Worten und zeigt die nächsten fünf Läufe.
-4. Wählen Sie die Zeitzone. Die Zeiten gelten in dieser Zone, sodass «täglich um 08:00» auch über die Umstellung auf
+5. Wählen Sie die Zeitzone. Die Zeiten gelten in dieser Zone, sodass «täglich um 08:00» auch über die Umstellung auf
    Sommer- oder Winterzeit um 08:00 bleibt.
-5. Speichern Sie.
+6. Speichern Sie.
 
 Ein neuer Zeitplan startet keine Läufe, die vor dem Speichern fällig waren. Der Agent eines Zeitplans lässt sich später
 nicht ändern; erstellen Sie für einen anderen Agenten einen neuen Zeitplan.
@@ -53,20 +65,31 @@ gilt dasselbe: Läufe nach den alten Zeiten werden nicht nachgeholt.
 | Agent offline       | Der Agent läuft nicht. Fällige Läufe werden übersprungen, bis er wieder da ist.                     |
 | Kann nicht laufen   | Der Agent unterstützt keine Zeitpläne mehr.                                                         |
 | Ungültiger Zeitplan | Der gespeicherte Zeitplan ist ungültig und läuft nie. Das betrifft nur Zeitpläne aus einem Upgrade. |
+| Gestoppt            | Der Besitzer eines persönlichen Zeitplans darf ihn nicht mehr ausführen. Die Liste nennt den Grund. |
 
 **Letzter Lauf** zeigt, wann der Zeitplan zuletzt einen Lauf gestartet hat und ob der Start gelang. Ob der Lauf selbst
 erfolgreich war, sehen Sie im Verlauf des Agenten.
 
 ## Wie Läufe sich verhalten
 
-- Geplante Läufe sind **Systemläufe**: Sie tragen keinen Benutzer, und der Agent arbeitet mit der Konfiguration seines
-  eigenen Profils.
+- Die Läufe eines Systemzeitplans sind **Systemläufe**: Sie tragen keinen Benutzer, und der Agent arbeitet mit der
+  Konfiguration seines eigenen Profils.
+- Die Läufe eines persönlichen Zeitplans sind Chat-Nachrichten **im Namen des Besitzers** und werden in der Sprache
+  beantwortet, die der Besitzer beim Speichern verwendet hat. Vor jedem Lauf prüft die Plattform, ob der Besitzer noch
+  Mitglied des Mandanten ist, noch Nachrichten planen und den Agenten noch nutzen darf. Wenn nicht, wird der Lauf nicht
+  gestartet und der Zeitplan zeigt **Gestoppt** mit dem Grund; sobald der Zugriff wieder besteht, läuft er von selbst
+  weiter.
+- Ein persönlicher Lauf handelt mit allem, was Sie selbst nutzen dürfen. Die Läufe eines Zeitplans auf bestimmte Agenten
+  und Wissen zu beschränken, folgt mit [#2653](https://github.com/bbvch-ai/aihub-core/issues/2653).
 - Die Läufe eines Zeitplans landen in einem eigenen Gesprächsverlauf.
 - War die Plattform nicht erreichbar, werden Läufe der höchstens letzten 15 Minuten nachgeholt; ältere werden
   übersprungen.
 - Ihr Betreiber kann begrenzen, wie oft Zeitpläne laufen dürfen, je Zeitplan und insgesamt
   (`SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH`, `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH`). Der Editor sagt Ihnen vor dem
   Speichern, wenn ein Zeitplan eine Grenze überschreiten würde.
+- Ihre persönlichen Zeitpläne dürfen zusammen standardmässig höchstens 1500 Mal in 30 Tagen laufen, genug für zehn
+  tägliche Zeitpläne und einen stündlichen (`SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH`). Pausierte Zeitpläne und solche,
+  die Sie nicht mehr ausführen dürfen, zählen nicht.
 - Beim Löschen eines Zeitplans bleiben seine früheren Läufe erhalten. Beim Löschen eines Agentenprofils werden seine
   Zeitpläne gelöscht.
 
