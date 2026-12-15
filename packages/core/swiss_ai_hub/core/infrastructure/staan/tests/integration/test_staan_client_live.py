@@ -31,9 +31,9 @@ async def test_a_search_returns_hits_with_the_pages_they_lead_to(settings: Staan
 
 async def test_a_refused_key_reads_as_staan_being_unavailable():
     """Needs no key of its own, so it also tells a missing CI secret apart from Staan being unreachable."""
-    refused = StaanSettings(API_KEY=SecretStr("not-a-staan-key"))
+    client = StaanClient(StaanSettings(API_KEY=SecretStr("not-a-staan-key")))
 
     with pytest.raises(StaanUnavailableError) as raised:
-        await StaanClient(refused).search("Zürich")
+        await client.search("Zürich")
 
     assert raised.value.reason.startswith("HTTP 401")

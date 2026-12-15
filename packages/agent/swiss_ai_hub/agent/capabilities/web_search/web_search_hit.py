@@ -10,6 +10,8 @@ from swiss_ai_hub.core.infrastructure import SearxngResult, StaanResult
 from swiss_ai_hub.agent.capabilities.web_fetch.fetched_web_page import WEB_NAMESPACE, FetchedWebPage
 from swiss_ai_hub.agent.capabilities.web_fetch.page_content_converter import MIN_CONTENT_CHARACTERS
 
+STAAN_ENGINE = "staan"
+
 
 class WebSearchHit(BaseModel):
     """A hit whose page was not read whole, convertible to a node so its snippet is cited like a page read.
@@ -36,7 +38,7 @@ class WebSearchHit(BaseModel):
 
     @classmethod
     def from_staan(cls, result: StaanResult) -> Self:
-        return cls(url=result.url, title=result.title, snippet=result.snippet, engine="staan", page=result.content)
+        return cls(url=result.url, title=result.title, snippet=result.snippet, engine=STAAN_ENGINE, page=result.content)
 
     @property
     def has_page(self) -> bool:

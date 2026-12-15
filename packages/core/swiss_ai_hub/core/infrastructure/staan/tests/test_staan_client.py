@@ -52,6 +52,14 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> RecordedCalls:
                 raise httpx.ReadTimeout("timed out", request=request)
             case "empty":
                 return httpx.Response(200, json={"search_id": "e", "query": {"q": "empty"}})
+            case "no web":
+                return httpx.Response(200, json={"search_id": "n", "web": None})
+            case "html":
+                return httpx.Response(200, text="<html>Proxy login</html>", headers={"content-type": "text/html"})
+            case "list":
+                return httpx.Response(200, json=["not", "an", "object"])
+            case "broken refusal":
+                return httpx.Response(502, text="{not json", headers={"content-type": "application/json"})
         return httpx.Response(200, json={"search_id": "s", "query": {"q": "x"}, "web": {"results": HITS}})
 
     real_client = httpx.AsyncClient
@@ -113,8 +121,33 @@ async def test_keeps_only_as_many_hits_as_asked_for(calls: RecordedCalls) -> Non
 
 
 @pytest.mark.asyncio
-async def test_an_answer_without_results_is_an_empty_search(calls: RecordedCalls) -> None:
-    assert await _client().search("empty") == []
+@pytest.mark.parametrize("query", ["empty", "no web"])
+async def test_an_answer_without_results_is_an_empty_search(calls: RecordedCalls, query: str) -> None:
+    assert await _client().search(query) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("query", "reason"),
+    [("html", "unreadable answer (JSONDecodeError)"), ("list", "unreadable answer (AttributeError)")],
+)
+async def test_an_answer_of_another_shape_is_unavailable(calls: RecordedCalls, query: str, reason: str) -> None:
+    client = _client()
+
+    with pytest.raises(StaanUnavailableError) as raised:
+        await client.search(query)
+
+    assert raised.value.reason == reason
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_with_an_unreadable_body_names_the_status(calls: RecordedCalls) -> None:
+    client = _client()
+
+    with pytest.raises(StaanUnavailableError) as raised:
+        await client.search("broken refusal")
+
+    assert raised.value.reason == "HTTP 502"
 
 
 @pytest.mark.asyncio
@@ -126,8 +159,10 @@ async def test_goes_through_the_platform_proxy_when_one_is_set(calls: RecordedCa
 
 @pytest.mark.asyncio
 async def test_a_refused_key_is_named_without_the_key(calls: RecordedCalls) -> None:
+    client = _client()
+
     with pytest.raises(StaanUnavailableError) as raised:
-        await _client().search("refused")
+        await client.search("refused")
 
     assert raised.value.reason == "HTTP 401 INVALID_CREDENTIALS"
     assert API_KEY not in str(raised.value)
@@ -135,16 +170,20 @@ async def test_a_refused_key_is_named_without_the_key(calls: RecordedCalls) -> N
 
 @pytest.mark.asyncio
 async def test_a_refusal_without_a_code_names_the_status(calls: RecordedCalls) -> None:
+    client = _client()
+
     with pytest.raises(StaanUnavailableError) as raised:
-        await _client().search("overloaded")
+        await client.search("overloaded")
 
     assert raised.value.reason == "HTTP 503"
 
 
 @pytest.mark.asyncio
 async def test_an_unreachable_staan_is_unavailable(calls: RecordedCalls) -> None:
+    client = _client()
+
     with pytest.raises(StaanUnavailableError) as raised:
-        await _client().search("slow")
+        await client.search("slow")
 
     assert raised.value.reason == "unreachable (ReadTimeout)"
 
@@ -152,8 +191,10 @@ async def test_an_unreachable_staan_is_unavailable(calls: RecordedCalls) -> None
 @pytest.mark.asyncio
 @pytest.mark.parametrize("api_key", [None, ""])
 async def test_without_a_key_nothing_is_sent(calls: RecordedCalls, api_key: str | None) -> None:
+    client = _client(api_key=api_key)
+
     with pytest.raises(StaanUnavailableError):
-        await _client(api_key=api_key).search("vector database comparison")
+        await client.search("vector database comparison")
 
     assert calls.requests == []
 

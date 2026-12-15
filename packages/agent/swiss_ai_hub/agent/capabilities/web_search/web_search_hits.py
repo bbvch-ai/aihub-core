@@ -14,11 +14,9 @@ from swiss_ai_hub.core.infrastructure import (
 )
 
 from swiss_ai_hub.agent.capabilities.web_search.web_search_config import WebSearchConfig
-from swiss_ai_hub.agent.capabilities.web_search.web_search_hit import WebSearchHit
+from swiss_ai_hub.agent.capabilities.web_search.web_search_hit import STAAN_ENGINE, WebSearchHit
 
 logger = logging.getLogger(__name__)
-
-STAAN_ENGINE = "staan"
 
 
 class WebSearchHits(BaseModel):

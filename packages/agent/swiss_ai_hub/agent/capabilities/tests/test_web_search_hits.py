@@ -16,6 +16,7 @@ from swiss_ai_hub.core.infrastructure import (
 )
 
 from swiss_ai_hub.agent.capabilities.web_search.web_search_config import WebSearchConfig
+from swiss_ai_hub.agent.capabilities.web_search.web_search_hit import WebSearchHit
 from swiss_ai_hub.agent.capabilities.web_search.web_search_hits import WebSearchHits
 
 pytestmark = pytest.mark.asyncio
@@ -132,3 +133,12 @@ async def test_staan_ranks_for_the_profiles_language_or_else_the_users(
     _, staan_search, _ = await _search(["news"], WITH_STAAN, {}, {}, config=config, locale=locale)
 
     assert staan_search.await_args.kwargs["market"] == market
+
+
+@pytest.mark.parametrize(("content", "has_page"), [("x" * 24, False), (" x" * 25, True), ("Accept cookies", False)])
+async def test_a_staan_page_counts_as_read_only_with_enough_text(content: str, has_page: bool):
+    """A page Staan barely read, such as a cookie banner, still goes through the browser."""
+    hit = WebSearchHit.from_staan(StaanResult(url="https://a.example", content=content))
+
+    assert hit.has_page is has_page
+    assert hit.engine == "staan"

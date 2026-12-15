@@ -24,7 +24,7 @@ class StaanClient:
         self,
         query: Annotated[str, "What to search for."],
         market: Annotated[StaanMarket | None, "The market to rank results for; none leaves it to Staan."] = None,
-        max_results: Annotated[int, "How many hits to keep, best first; Staan returns ten."] = 10,
+        max_results: Annotated[int, "How many hits to keep, best first; Staan returns ten at most."] = 10,
     ) -> list[StaanResult]:
         params = {"q": query, "extra_snippets": "true", "full_content": "markdown"}
         if market:
@@ -32,12 +32,11 @@ class StaanClient:
         response = await self._get(params)
         if response.is_error:
             raise StaanUnavailableError(self._refusal(response))
-        hits = response.json().get("web", {}).get("results", [])
-        return [StaanResult.from_staan(hit) for hit in hits if hit.get("url")][:max_results]
+        return self._results(response)[:max_results]
 
     async def _get(self, params: dict[str, str]) -> httpx.Response:
         api_key = self._settings.API_KEY
-        if api_key is None or not api_key.get_secret_value():
+        if api_key is None or not self._settings.is_configured:
             raise StaanUnavailableError("no API key configured")
         try:
             async with httpx.AsyncClient(
@@ -51,8 +50,21 @@ class StaanClient:
             raise StaanUnavailableError(f"unreachable ({type(error).__name__})") from error
 
     @staticmethod
+    def _results(response: httpx.Response) -> list[StaanResult]:
+        """An answer of another shape, such as a proxy's HTML page, counts as Staan not answering, so the caller still
+        falls back instead of losing the search."""
+        try:
+            hits = (response.json().get("web") or {}).get("results") or []
+            return [StaanResult.from_staan(hit) for hit in hits if hit.get("url")]
+        except (ValueError, TypeError, AttributeError) as error:
+            raise StaanUnavailableError(f"unreadable answer ({type(error).__name__})") from error
+
+    @staticmethod
     def _refusal(response: httpx.Response) -> str:
-        """Staan names its refusals (`INVALID_CREDENTIALS`), which tells a spent credit from a wrong key."""
-        is_json = response.headers.get("content-type", "").startswith("application/json")
-        code = response.json().get("code") if is_json else None
+        """Staan names its refusals (`INVALID_CREDENTIALS`), which tells a spent credit from a wrong key; a refusal
+        that is not Staan's own JSON is named by its status alone."""
+        try:
+            code = response.json().get("code")
+        except (ValueError, AttributeError):
+            code = None
         return f"HTTP {response.status_code}" + (f" {code}" if code else "")
