@@ -18,7 +18,7 @@ from typing import Self
 
 import pytest
 import yaml
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from pydantic import BaseModel
 
 DEPLOYMENT_DIR = Path(__file__).resolve().parents[2]
@@ -102,7 +102,9 @@ IMAGE = _image()
 
 def _render_script(directory: Path) -> Path:
     """Renders the template as generate_compose does, so the test runs the script that ships."""
-    environment = Environment(loader=FileSystemLoader(DEPLOYMENT_DIR), keep_trailing_newline=True)
+    environment = Environment(
+        loader=FileSystemLoader(DEPLOYMENT_DIR), keep_trailing_newline=True, autoescape=select_autoescape()
+    )
     script = directory / "sandbox-mirror.sh"
     script.write_text(environment.get_template(TEMPLATE).render(), encoding="utf-8")
     return script

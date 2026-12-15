@@ -21,7 +21,7 @@ from typing import Self
 
 import pytest
 import yaml
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from pydantic import BaseModel
 
 HERE = Path(__file__).resolve().parent
@@ -129,7 +129,9 @@ def bucket() -> dict[str, S3Object]:
 
 
 def _render_script(directory: Path) -> Path:
-    environment = Environment(loader=FileSystemLoader(DEPLOYMENT_DIR), keep_trailing_newline=True)
+    environment = Environment(
+        loader=FileSystemLoader(DEPLOYMENT_DIR), keep_trailing_newline=True, autoescape=select_autoescape()
+    )
     script = directory / "sandbox-mirror.sh"
     script.write_text(environment.get_template("templates/configs/sandbox-mirror.sh.j2").render(), encoding="utf-8")
     return script
