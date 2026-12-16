@@ -201,9 +201,36 @@ class TestScopeOnTheIdentity:
 
         assert checker.scope_valid_access_rules == set(HR_BOT_SCOPE)
 
-    def test_the_scope_stays_out_of_serialized_identities(self) -> None:
-        """Serialized identities ride along into agent runs, which do not apply token scopes yet."""
-        user = self._user(HR_BOT_SCOPE, tenant=None)
+    def test_the_scope_survives_the_round_trip_into_a_run(self) -> None:
+        """A run rebuilds its user from the start event's JSON, so the scope must come back out of it."""
+        tenant = TenantIdentity(id="tenant-1", name="acme", access_rules=TENANT_RULES)
 
-        assert "token_scope" not in user.model_dump()
-        assert "token_scope" not in user.model_dump_json()
+        restored = UserIdentity.model_validate_json(self._user(HR_BOT_SCOPE, tenant).model_dump_json())
+        checker = AccessChecker.from_user(restored)
+
+        assert restored.token_scope == HR_BOT_SCOPE
+        assert not checker.has_access_to_agent("RAGAgent", "finance-bot")
+
+    def test_an_identity_without_a_scope_serializes_none(self) -> None:
+        assert self._user(None, tenant=None).model_dump(mode="json")["token_scope"] is None
+
+
+class TestScopeOnly:
+    """Retrieval a profile does not restrict to the user consults no rules, so the scope alone must narrow it."""
+
+    def test_without_a_scope_there_is_nothing_to_narrow_by(self) -> None:
+        assert _checker(None).scope_only() is None
+
+    def test_the_scope_alone_decides_whatever_the_owner_holds(self) -> None:
+        owner_without_access = _checker(POLICIES_SCOPE, owner_rules=[])
+
+        scope_only = owner_without_access.scope_only()
+
+        assert not owner_without_access.has_access_to_knowledge_namespace("policies", "handbook")
+        assert scope_only.has_access_to_knowledge_namespace("policies", "handbook")
+        assert not scope_only.has_access_to_knowledge_namespace("finance", "reports")
+
+    def test_it_carries_no_sysadmin_bypass(self) -> None:
+        checker = AccessChecker([], tenant_access_rules=[], is_sys_admin=True, scope_access_rules=POLICIES_SCOPE)
+
+        assert not checker.scope_only().has_access_to_knowledge_namespace("finance", "reports")

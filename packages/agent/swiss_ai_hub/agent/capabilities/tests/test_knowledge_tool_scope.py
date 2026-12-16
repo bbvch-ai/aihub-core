@@ -3,6 +3,7 @@ only while they exist and the asking user may read them."""
 
 from unittest.mock import MagicMock
 
+from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events.agent import KnowledgeReference
 from swiss_ai_hub.core.persistence import MilvusVectorStoreConfig
 
@@ -126,3 +127,16 @@ def test_a_referenced_collection_the_user_may_not_read_is_ignored():
 
     assert scope.collections == [POLICIES]
     assert scope.ignored == [REPORTS]
+
+
+def test_a_token_scope_narrows_what_the_owner_may_read():
+    """The tool already narrows by the injected checker, which holds the scope of the API token behind the run, so a
+    scoped run is offered only the collections its scope names (#2653)."""
+    config = _listing(MilvusVectorStoreConfig(collection_name="hr", all_namespaces=True), everything=True)
+    access = AccessChecker(
+        ["aihub.user.>"],
+        tenant_access_rules=["aihub.user.>"],
+        scope_access_rules=["aihub.user.service.agent", "aihub.user.knowledge.hr.policies"],
+    )
+
+    assert _scope(config, [CONTRACTS], access) == [POLICIES]

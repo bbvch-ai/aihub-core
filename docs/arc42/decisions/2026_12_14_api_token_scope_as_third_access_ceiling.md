@@ -26,7 +26,8 @@ other ways:
 - **Full access is today's behaviour.** A token limited to `aihub.admin.>` must behave as an unlimited one, so existing
   tokens can be given that scope without any visible change.
 - **No side door.** A route that skips the role check must not let a scoped token past its scope.
-- **Agent runs are out of scope.** Applying a token's scope inside a run is a separate issue (#2653).
+- **Agent runs are out of scope.** Applying a token's scope inside a run is a separate issue (#2653), decided in ADR
+  `2026_12_15_token_scope_travels_into_agent_runs`.
 
 ## Decision
 
@@ -59,7 +60,8 @@ not limited, which is the case for logins, OpenWebUI's signed headers and the st
 - **A scoped token cannot bring an agent outside its scope into a thread**, neither by creating the thread nor by adding
   the agent.
 - **The scope stays in the API.** `token_scope` is excluded from serialization, so the identity that rides into a run's
-  `StartEvent` carries no scope until #2653 decides how runs apply it.
+  `StartEvent` carries no scope until #2653 decides how runs apply it. Superseded by ADR
+  `2026_12_15_token_scope_travels_into_agent_runs`: the scope now rides into runs.
 - **The scope is stored on the token.** `BearerToken.scope` defaults to `["aihub.admin.>"]`, and a row from before
   scopes loads with that default, so existing tokens keep working without a migration and are listed with full access.
   Model rules are normalized on creation as role rules are. The static superuser token ignores any scope on its row.
@@ -120,3 +122,4 @@ for the first.
 - `2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`: user-issued tokens are already held to their owner's
   tenant roles.
 - `2026_04_14_opaque_api_token_format`: the tokens that carry a scope.
+- `2026_12_15_token_scope_travels_into_agent_runs`: carries the scope into the agent runs a token starts.

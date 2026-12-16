@@ -113,6 +113,7 @@ def _dispatcher(config: AgentConfig, group: str | None, exporter: InMemorySpanEx
         get_user_input=AsyncMock(return_value=""),
         get_user_id=AsyncMock(return_value=""),
         get_tenant_id=AsyncMock(return_value=""),
+        get_token_scope=AsyncMock(return_value=None),
         get_output=AsyncMock(return_value=""),
         get_aitl_parent_context=AsyncMock(return_value=None),
         get_run_context_carrier=AsyncMock(return_value=None),

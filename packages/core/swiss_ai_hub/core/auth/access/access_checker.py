@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable, Iterable
+from typing import Self
 
 from swiss_ai_hub.core.auth.access.access_level import AccessLevel
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
@@ -136,9 +137,19 @@ class AccessChecker:
         rules, such as routes open to anyone signed in. No scope permits everything."""
         if scope_access_rules is None:
             return True
-        return cls(user_access_rules=scope_access_rules, tenant_access_rules=scope_access_rules).has_access(
-            permission_template
-        )
+        return cls._of_scope(scope_access_rules).has_access(permission_template)
+
+    def scope_only(self) -> Self | None:
+        """A checker holding this one's scope alone, or None without a scope. For a step that otherwise consults no
+        rules, such as retrieval from a profile not restricted to the user's access: the scope still limits it."""
+        if self.scope_valid_access_rules is None:
+            return None
+        return self._of_scope(list(self.scope_valid_access_rules))
+
+    @classmethod
+    def _of_scope(cls, scope_access_rules: list[str]) -> Self:
+        """The scope standing in for the tenant and the user tiers, so it alone decides."""
+        return cls(user_access_rules=scope_access_rules, tenant_access_rules=scope_access_rules)
 
     @classmethod
     def scope_permits_agent(cls, scope_access_rules: list[str] | None, agent_class: str, agent_id: str) -> bool:
