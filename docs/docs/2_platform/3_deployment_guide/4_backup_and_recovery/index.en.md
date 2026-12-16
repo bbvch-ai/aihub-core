@@ -172,8 +172,9 @@ To bring the homes back after the volume is lost:
    Files come back with their owner and mode. Folders do not: the bucket holds no folder metadata, so each home comes
    back owned by `root` with mode `755` until the next step.
 
-3. Recreate the sandbox, then start the mirror again. The new container provisions each user's account on their next
-   request, which makes them the owner of their home again and sets it to `2770`, so only they can read it.
+3. Recreate the sandbox, then start the mirror again. Before it serves a request, the new container creates an account
+   for every home on the volume, makes it the owner of its home and sets the home to `2770`, so only that user can read
+   it. Each account keeps the uid its files came back with.
 
    ```bash
    docker compose up -d --force-recreate open-terminal
