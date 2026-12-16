@@ -111,6 +111,9 @@ for the first.
   to add them.
 - Services that hold only the user's own data, such as notifications, incidents, my tenants and my account, are reached
   as a whole once their service rule is in the scope.
+- A token whose scope holds `aihub.user.service.token` can revoke every token of its owner, full-access ones included,
+  so if it leaks it can cut off the owner's other scripts. A scope without that rule keeps the token off the token
+  routes altogether.
 - A narrow scope costs an aggregation over a thread's events on every thread read, over the events of all the owner's
   threads on every listing, and, while a narrowly scoped WebSocket is open, over each active thread's events once a
   minute. A scope that reaches every agent, such as full access, skips all three. The lookups run in a worker thread, as

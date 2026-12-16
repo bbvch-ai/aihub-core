@@ -92,13 +92,9 @@ class BearerToken(Document):
         """Creates a new API token with a freshly generated ``sk-<random>`` value, with full access when no scope is
         given."""
         token_value = f"{TOKEN_PREFIX}{secrets.token_urlsafe(48)}"
-        token_obj = cls(
-            name=name,
-            expiry_date=expiry_date,
-            user_oid=user_oid,
-            token=token_value,
-            scope=[AccessChecker.FULL_ACCESS_RULE] if scope is None else scope,
-        )
+        token_obj = cls(name=name, expiry_date=expiry_date, user_oid=user_oid, token=token_value)
+        if scope is not None:
+            token_obj.scope = scope
         token_obj.save()
         return token_obj
 
