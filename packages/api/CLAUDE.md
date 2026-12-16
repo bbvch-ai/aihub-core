@@ -346,6 +346,12 @@ alone is caller-controlled, and a JSON route reads a multipart-labelled body who
 `exempt_path_suffixes` (the parsing upload, which streams and bounds itself at 100 MB) are left out. It is registered
 first in `ApiRunner._get_api_app`, so CORS still wraps its 413.
 
+**Response compression**: `GZipMiddleware` (level 6) compresses every response over 500 bytes for a client that accepts
+gzip; the compose Traefik router does not compress API traffic. `/agents/instances` repeats class-level schemas in every
+profile: 16 MB on staging, 2.3 MB gzipped. It sits inside `I18nMiddleware`, because that `BaseHTTPMiddleware` re-sends
+every response as a stream, and gzip outside it would compress even the smallest one and drop its `Content-Length`. SSE
+(`text/event-stream`) and audio are never compressed.
+
 ## Agent-API Communication
 
 **API → Agents** (pub/sub): `ExternalAgentEventDistributor` publishes `StartEvent`/`HumanInTheLoopResponseEvent` to
