@@ -456,11 +456,12 @@ class ToolLoop(Capability):
         displayer: EventDisplayer,
         t: LocaleHandler,
         topic: AgentInstanceTopic,
+        run_context: RunContext,
         user: UserIdentity | None = None,
         access: AccessChecker | None = None,
     ) -> ToolResultEvent:
         """Run a LlamaIndex tool; a failure goes back to the model as an error result rather than ending the run."""
-        context = ToolLoop._context(request, agent_config, displayer, t, user, access, topic)
+        context = ToolLoop._context(request, agent_config, displayer, t, user, access, topic, run_context)
         tool_set = type(agent).tool_set_offering(call.name)
         tool = tool_set.function_tools(context, loop.tool_loop).get(call.name) if tool_set else None
         if tool is None:

@@ -80,3 +80,23 @@ def test_a_cell_starting_with_an_ordinary_character_is_unchanged():
     body = ExtractedTableCsv.encode(["a"], [["a=b", "100 - 5"]])
 
     assert _parsed(body)[1] == ["a=b", "100 - 5"]
+
+
+def test_decoding_gives_back_the_cells_without_the_spreadsheet_marks():
+    columns, rows = ["Item", "Amount", "Note"], [["Gerät, ü", 2.5, "=SUM(A1)"], ["-Rabatt", -3, None]]
+
+    decoded = ExtractedTableCsv.decode(ExtractedTableCsv.encode(columns, rows))
+
+    assert decoded == (columns, [["Gerät, ü", "2.5", "=SUM(A1)"], ["-Rabatt", "-3", ""]])
+
+
+def test_decoding_an_empty_file_gives_no_columns():
+    assert ExtractedTableCsv.decode(b"") == ([], [])
+
+
+def test_decoding_gives_back_a_signed_amount_written_as_text_and_a_marked_mention():
+    columns, rows = ["Amount", "Contact"], [["-264.00", "@sales"]]
+
+    decoded = ExtractedTableCsv.decode(ExtractedTableCsv.encode(columns, rows))
+
+    assert decoded == (columns, [["-264.00", "@sales"]])

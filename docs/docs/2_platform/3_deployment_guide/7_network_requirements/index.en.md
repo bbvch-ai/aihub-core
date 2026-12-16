@@ -40,6 +40,16 @@ is enabled. The active engine set is configured in `infra/configs/searxng/settin
 Disable web search in Open-WebUI to drop all of these requirements.
 :::
 
+::: details Staan (agents' web search, optional)
+Only for deployments that set `STAAN_API_KEY`. The Universal Agent reaches Staan through `browser-proxy`, so the
+outbound connection comes from the `browser-proxy` container. See
+[Web search](../8_web_search/#staan-as-the-agents-search-provider).
+
+| Service | Endpoint       | Port | Purpose                                  |
+| ------- | -------------- | ---- | ---------------------------------------- |
+| Staan   | `api.staan.ai` | 443  | Web search for agents, with page content |
+:::
+
 Agents and pipelines can call your existing enterprise systems.
 
 ::: details Example customer integration endpoints

@@ -52,6 +52,9 @@ tools:
       all only when they agree, with confirm_sample set to true. Before a new extraction
       runs, the user confirms or corrects it in a form; follow what the result then
       says.
+  aggregate:
+    label: Compute over a Table
+    approval: Compute figures over the extracted table
   select:
     label: Select Documents
     approval: 'Select knowledge documents for a table with these columns: {fields}'
@@ -98,6 +101,9 @@ summary:
     is available now.
   preview: '**Shown here:** the first %{shown} of %{rows} rows; the file holds all
     of them.'
+  sums: '**Sums over all %{rows} rows:** %{sums}'
+  sums_with_unsure: '**Sums over all %{rows} rows, the %{unsure} rows marked unsure
+    included:** %{sums}'
   empty_columns: '**No values found for:** %{columns}. These columns are left out
     here; the file still has them.'
   every_row: every row

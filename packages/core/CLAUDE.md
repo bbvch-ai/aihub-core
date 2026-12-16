@@ -830,7 +830,9 @@ read no agent configuration:
   half the output limit, because the records come back as JSON. Windows break at line ends, so a table row is never cut.
   `RecordMerger` drops overlap copies between adjacent windows only. Every later window is also shown the document's
   opening (`DOCUMENT_OPENING_TOKENS`, at most half a window), so header values such as an invoice number reach records
-  far below the header.
+  far below the header. Dense table rows can still yield more JSON than the output limit: an answer cut off there (JSON
+  ending mid-value) is extracted again in halves, down to `MIN_WINDOW_TOKENS`, and every later text of the document as
+  long as one already cut off is halved before it is sent.
 - **Document condition:** with `document_condition` ("only contracts with Hooli"), window 0 runs first and alone with a
   records model whose first field is `DocumentMatch` (`verdict` "yes" / "no" / "unsure", `reason`); the prompt's
   condition block and rule appear only then, so without a condition the prompt is main's (pinned by

@@ -920,6 +920,7 @@ class TestFunctionTools:
             displayer=MagicMock(spec=EventDisplayer),
             t=T,
             topic=TOPIC,
+            run_context=_Context(),
         )
 
     def test_the_steps_building_a_tool_context_receive_the_run_topic(self):
@@ -959,6 +960,7 @@ class TestFunctionTools:
             displayer=MagicMock(spec=EventDisplayer),
             t=T,
             topic=TOPIC,
+            run_context=_Context(),
         )
 
         assert "echo" not in LoopAgent.tools.function_tools(context, restricted)

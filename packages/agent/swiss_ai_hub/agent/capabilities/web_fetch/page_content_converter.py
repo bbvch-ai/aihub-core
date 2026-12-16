@@ -75,13 +75,7 @@ class PageContentConverter:
         markdown = await asyncio.to_thread(cls._extract, html, final_url)
         if len("".join(markdown.split())) < MIN_CONTENT_CHARACTERS:
             return WebFetchFailure(url=url, reason=WebFetchFailureReason.EMPTY_CONTENT)
-        truncated = len(markdown) > max_characters
-        return FetchedWebPage(
-            url=url,
-            title=title.strip() or None,
-            markdown=cls._truncate(markdown, max_characters) if truncated else markdown,
-            truncated=truncated,
-        )
+        return FetchedWebPage.within(url, title.strip() or None, markdown, max_characters)
 
     @classmethod
     def _extract(cls, html: str, final_url: str) -> str:
@@ -142,10 +136,3 @@ class PageContentConverter:
             if isinstance(child.tag, str) and child not in left_out:
                 yield from cls._text_of(child, left_out)
             yield child.tail or ""
-
-    @staticmethod
-    def _truncate(markdown: str, max_characters: int) -> str:
-        """Cuts at the last paragraph break that keeps at least half the budget, so the page does not end
-        mid-sentence."""
-        paragraph_end = markdown.rfind("\n\n", 0, max_characters)
-        return markdown[: paragraph_end if paragraph_end >= max_characters // 2 else max_characters]

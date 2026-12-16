@@ -5,9 +5,12 @@ from typing import Annotated, Self
 from pydantic import BaseModel, Field
 from swiss_ai_hub.core.events.agent import WebSearchResult
 from swiss_ai_hub.core.generative_ai import IngestedNode
-from swiss_ai_hub.core.infrastructure import SearxngResult
+from swiss_ai_hub.core.infrastructure import SearxngResult, StaanResult
 
-from swiss_ai_hub.agent.capabilities.web_fetch.fetched_web_page import WEB_NAMESPACE
+from swiss_ai_hub.agent.capabilities.web_fetch.fetched_web_page import WEB_NAMESPACE, FetchedWebPage
+from swiss_ai_hub.agent.capabilities.web_fetch.page_content_converter import MIN_CONTENT_CHARACTERS
+
+STAAN_ENGINE = "staan"
 
 
 class WebSearchHit(BaseModel):
@@ -21,6 +24,10 @@ class WebSearchHit(BaseModel):
     title: Annotated[str, Field(description="The page's title as the search engine reported it.")] = ""
     snippet: Annotated[str, Field(description="The search engine's excerpt of the page.")] = ""
     engine: Annotated[str, Field(description="The search engine that ranked the hit highest.")] = ""
+    page: Annotated[
+        str | None,
+        Field(description="The page's text as markdown when the search provider read it, so the browser need not."),
+    ] = None
     found_at: Annotated[datetime, Field(description="When the search returned the hit.")] = Field(
         default_factory=lambda: datetime.now(UTC)
     )
@@ -28,6 +35,19 @@ class WebSearchHit(BaseModel):
     @classmethod
     def from_searxng(cls, result: SearxngResult) -> Self:
         return cls(url=result.url, title=result.title, snippet=result.content, engine=result.engine)
+
+    @classmethod
+    def from_staan(cls, result: StaanResult) -> Self:
+        return cls(url=result.url, title=result.title, snippet=result.snippet, engine=STAAN_ENGINE, page=result.content)
+
+    @property
+    def has_page(self) -> bool:
+        """Whether the provider read the page, judged as an empty page read by the browser is."""
+        return self.page is not None and len("".join(self.page.split())) >= MIN_CONTENT_CHARACTERS
+
+    def to_fetched_page(self, max_characters: int) -> FetchedWebPage:
+        """The page the provider read, cut to the characters each page of the search may keep."""
+        return FetchedWebPage.within(self.url, self.title or None, self.page or "", max_characters)
 
     def to_result(self, read: bool) -> WebSearchResult:
         return WebSearchResult(url=self.url, title=self.title, snippet=self.snippet, engine=self.engine, read=read)

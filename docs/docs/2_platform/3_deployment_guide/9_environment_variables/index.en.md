@@ -38,7 +38,7 @@ These variables are referenced as `${VAR}` (without a `${VAR:-default}` fallback
 | `AIHUB_SHOW_LEGACY_KNOWLEDGE` | `AIHubSettings.SHOW_LEGACY_KNOWLEDGE` | `api` | Whether the legacy deploy-bound knowledge databases (default_rag / shared_rag) are listed and readable. Off by default: their pipelines are disabled in every stage, so the databases are obsolete unless a deployment still runs a legacy pipeline — set this to true there to keep managing them. With it off they are neither listed nor browsable, so their documents cannot be reached by name either. Read once at startup: changing it requires an API restart. |
 | `AIHUB_STARTUP_TENANT_ACCESS_RULES` | `StartupTenantSettings.ACCESS_RULES` | `api` | Comma-separated access rules for the startup tenant. Use 'aihub.admin.>' for unrestricted access to all platform features. Leave empty to derive the ceiling from the models this instance actually serves, minus AIHUB_TENANT_DEFAULT_ACCESS_EXCLUDED_MODELS — the same default a sysadmin-created tenant gets. Setting it explicitly skips that lookup entirely, so a deployment whose model gateway is not reachable at first boot can still seed its tenant. |
 | `AIHUB_STARTUP_TENANT_DESCRIPTION` | `StartupTenantSettings.DESCRIPTION` | `api` | Description of the startup tenant. |
-| `AIHUB_STARTUP_TENANT_ID` | `StartupTenantSettings.ID` | `api`, `keycloak` | Unique identifier for the startup tenant. Also used as the Keycloak group name. |
+| `AIHUB_STARTUP_TENANT_ID` | `StartupTenantSettings.ID` | `api`, `keycloak`, `sysadmin-api` | Unique identifier for the startup tenant. Also used as the Keycloak group name. |
 | `AIHUB_STARTUP_TENANT_NAME` | `StartupTenantSettings.NAME` | `api` | Display name of the startup tenant. |
 | `AIHUB_TENANT_DEFAULT_ACCESS_AGENT_CLASSES` | `TenantDefaultAccessSettings.AGENT_CLASSES` | `api` | Comma-separated agent classes a new tenant's default ceiling grants, each named as the blueprint reports itself (e.g. ``RAGAgent``). The grant is the blueprint itself, not its existing profiles: the tenant may create assistants of these types, and reaches only the ones it creates. Every other blueprint stays hidden from that tenant until a sysadmin grants it. An allow list rather than exclusions because the discovered-class roster is still empty when the startup tenant is seeded. Listing ``UniversalAgent`` also gives a new tenant configured in sysadmin-web, or the startup tenant at its first boot, a default Universal Agent assistant. |
 | `AIHUB_TENANT_DEFAULT_ACCESS_EXCLUDED_MODELS` | `TenantDefaultAccessSettings.EXCLUDED_MODELS` | `api` | Comma-separated models withheld from a new tenant's default ceiling, each as ``capability/name`` exactly as LiteLLM reports it (e.g. ``text-generation/Apertus-70B-Instruct-2509``). Matched against the live roster verbatim, so a renamed or removed model silently matches nothing and the capability falls back to a plain wildcard. |
@@ -210,6 +210,7 @@ These variables are referenced as `${VAR}` (without a `${VAR:-default}` fallback
 | `SEAWEEDFS_TOKEN` |  | `env-guard`, `seaweedfs-filer`, `seaweedfs-master`, `seaweedfs-s3`, `seaweedfs-volume` |  |
 | `SLACK_CHANNEL_ID` |  | `expert_asking_agent` |  |
 | `SLACK_SERVICE_URL` |  | `expert_asking_agent` |  |
+| `STAAN_API_KEY` | `StaanSettings.API_KEY` | `universal_agent` | The deployment's Staan API key; empty keeps web search on SearXNG. |
 | `STONEY_CLOUD_API_BASE_URL` | `litellm-config.yml` | `litellm` |  |
 | `STONEY_CLOUD_API_KEY` | `litellm-config.yml` | `litellm` |  |
 | `STRUCTURED_PIPELINE_ALLOWED_PRIVATE_HOSTS` | `StructuredPipelineSettings.ALLOWED_PRIVATE_HOSTS` | `structured_pipeline` | Comma-separated host names a source URL may name although they are internal, such as a Jira Data Center reachable only on the company network. Every other internal host is refused, because a knowledge administrator sets the URL and the pipeline can reach the platform's own services. |
@@ -299,6 +300,8 @@ These variables have sensible defaults (or are supplied to containers by docker-
 | `BACKUP_VALKEY_CONTAINER` | `BackupSettings.VALKEY_CONTAINER` | `'valkey'` | `backup-code` |  |
 | `BACKUP_VALKEY_HOST` | `BackupSettings.VALKEY_HOST` | `'valkey'` |  |  |
 | `BACKUP_VALKEY_PORT` | `BackupSettings.VALKEY_PORT` | `6379` |  |  |
+| `DOCUMENT_INGESTION_MAX_RETRIES` | `DocumentIngestionPipelineSettings.MAX_RETRIES` | `3` |  | Retries of a document whose ingestion failed, per pipeline version, before it is reported as failed. A new pipeline version grants the same number again, so a fixed bug recovers its documents. |
+| `DOCUMENT_INGESTION_RETRY_BACKOFF_MINUTES` | `DocumentIngestionPipelineSettings.RETRY_BACKOFF_MINUTES` | `10` |  | Minutes between a failed ingestion attempt and its retry. |
 | `INCIDENT_MAX_ATTACHMENTS` | `IncidentSettings.MAX_ATTACHMENTS` | `5` |  | How many files one report may carry. Attachments are committed to the repository and cannot meaningfully be removed from its history afterwards, which is why this is deliberately small. |
 | `INCIDENT_MAX_ATTACHMENT_BYTES` | `IncidentSettings.MAX_ATTACHMENT_BYTES` | `5242880` |  | Largest single attachment accepted, in bytes. |
 | `KEYCLOAK_API_SERVICE_CLIENT_ID` | `KeycloakSettings.API_SERVICE_CLIENT_ID` | `'aihub-api-service'` |  | Client ID for the API service account |
@@ -368,6 +371,9 @@ These variables have sensible defaults (or are supplied to containers by docker-
 | `S3_STORAGE_REGION` | `S3StorageSettings.REGION` | `'us-east-1'` |  | The region for the s3 endpoint. For minio, value does not matter |
 | `SEARXNG_BASE_URL` | `SearxngSettings.BASE_URL` | `'http://searxng:8080'` | `searxng`, `universal_agent` | SearXNG's endpoint on the backend network. |
 | `SEARXNG_TIMEOUT` | `SearxngSettings.TIMEOUT` | `15.0` |  | Seconds one search may take; SearXNG waits for its slowest engine. |
+| `STAAN_BASE_URL` | `StaanSettings.BASE_URL` | `'https://api.staan.ai'` |  | Staan's API endpoint. |
+| `STAAN_PROXY_URL` | `StaanSettings.PROXY_URL` | `None` | `universal_agent` | The proxy requests leave the platform through; none connects directly. |
+| `STAAN_TIMEOUT` | `StaanSettings.TIMEOUT` | `10.0` |  | Seconds one search may take; Staan advises 8 to 10 when full content is asked for. |
 | `USAGE_LIMIT_WARNING_THRESHOLD_PERCENT` | `UsageLimitSettings.WARNING_THRESHOLD_PERCENT` | `80` |  | Usage percentage at which warning headers are emitted |
 
 ## Additional variables for `GPU` deployments

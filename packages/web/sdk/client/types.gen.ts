@@ -17150,6 +17150,12 @@ export type RecordsExtractedEvent = {
    */
   summary: string;
   /**
+   * Sums
+   *
+   * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
+   */
+  sums?: string;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -17191,6 +17197,12 @@ export type RecordsExtractedEvent = {
    * Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.
    */
   awaiting_confirmation?: boolean;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
+   */
+  sample?: boolean;
   /**
    * Tool Call Id
    *
@@ -23609,6 +23621,12 @@ export type WebSearchedEvent = {
    * Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.
    */
   unresponsive_engines?: Array<string>;
+  /**
+   * Notice
+   *
+   * A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.
+   */
+  notice?: string | null;
   /**
    * Tool Call Id
    *
@@ -32960,6 +32978,12 @@ export type RecordsExtractedEventWritable = {
    */
   summary: string;
   /**
+   * Sums
+   *
+   * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
+   */
+  sums?: string;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -33001,6 +33025,12 @@ export type RecordsExtractedEventWritable = {
    * Whether this is a sample of a selection too large to extract unasked; every document is extracted once the user confirms.
    */
   awaiting_confirmation?: boolean;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
+   */
+  sample?: boolean;
   /**
    * Tool Call Id
    *
@@ -36906,6 +36936,12 @@ export type WebSearchedEventWritable = {
    * Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.
    */
   unresponsive_engines?: Array<string>;
+  /**
+   * Notice
+   *
+   * A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.
+   */
+  notice?: string | null;
   /**
    * Tool Call Id
    *

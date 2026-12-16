@@ -1169,7 +1169,7 @@ services:
   # License: BSD-3-Clause — third-party (see LICENSE_REPORT.md)
   valkey:
     container_name: valkey
-    image: ghcr.io/bbvch-ai/aihub-core/valkey:8.0.5
+    image: ghcr.io/bbvch-ai/aihub-core/valkey:8.0.13
     restart: always
     # Password authentication enabled via --requirepass.
     # --appendonly yes enables AOF persistence for durability between RDB snapshots.
@@ -3618,6 +3618,11 @@ services:
       PLAYWRIGHT_WS_URL: ws://playwright:3000
       PLAYWRIGHT_PROXY_URL: http://browser-proxy:3128
       SEARXNG_BASE_URL: http://searxng:8080
+
+      # Staan (paid web search; an empty key keeps web search on SearXNG). Its requests leave through the browser's
+      # filtering proxy, the agent's only way out.
+      STAAN_API_KEY: ${STAAN_API_KEY}
+      STAAN_PROXY_URL: http://browser-proxy:3128
 
       # MinerU (document parsing)
       MINERU_API_BASE_URL: http://mineru-api:8000

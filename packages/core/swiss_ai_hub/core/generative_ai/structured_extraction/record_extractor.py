@@ -16,7 +16,11 @@ from swiss_ai_hub.core.generative_ai.structured_extraction.extraction_window_cal
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_merger import RecordMerger
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_provenance import RecordProvenance
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
-from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import TextWindows
+from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import (
+    MIN_WINDOW_TOKENS,
+    WINDOW_OVERLAP_RATIO,
+    TextWindows,
+)
 from swiss_ai_hub.core.generative_ai.structured_extraction.window_selection import WindowSelection
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
@@ -32,15 +36,9 @@ INPUT_BUDGET_SAFETY_FACTOR = 0.85
 # strict mode turns into unterminated JSON rather than a shorter answer.
 OUTPUT_TOKENS_PER_WINDOW_TOKEN = 2
 
-# Wide enough to hold any single table row or paragraph whole, so a record cut at one boundary is complete in the
-# neighbouring window.
-WINDOW_OVERLAP_RATIO = 0.1
-
 # Room for a header (invoice number, supplier, contract parties) that every later window is shown, so a value stated
 # once at the top still reaches records far below it.
 DOCUMENT_OPENING_TOKENS = 512
-
-MIN_WINDOW_TOKENS = 256
 
 MAX_FAILURE_REASON_CHARACTERS = 300
 
@@ -89,10 +87,18 @@ class RecordExtractor:
         windows = TextWindows.split(
             document.text, window_tokens, int(window_tokens * WINDOW_OVERLAP_RATIO), llm_config.token_counter
         )
-        opening = RecordExtractor._opening(document.text, window_tokens, llm_config) if len(windows) > 1 else ""
+        # Also for a single window: should its answer be cut off, the halves after the first need the header too.
+        opening = RecordExtractor._opening(document.text, window_tokens, llm_config) if windows else ""
         positions = WindowSelection.choose(windows, max_windows or len(windows), row_terms)
         call = ExtractionWindowCall(
-            llm, schema.to_records_model(), prompt, prompt_args, windows, opening, limiter or asyncio.Semaphore(1)
+            llm,
+            schema.to_records_model(),
+            prompt,
+            prompt_args,
+            windows,
+            opening,
+            limiter or asyncio.Semaphore(1),
+            llm_config.token_counter,
         )
         if document_condition and positions:
             return await RecordExtractor._judged_first(
@@ -105,14 +111,7 @@ class RecordExtractor:
     async def _side_by_side(
         call: ExtractionWindowCall, positions: list[int]
     ) -> list[list[dict[str, RecordValue]] | ValueError]:
-        try:
-            async with asyncio.TaskGroup() as group:
-                tasks = [group.create_task(call.records(position)) for position in positions]
-        except ExceptionGroup as failed_calls:
-            # The group cancelled the other windows; callers expect the infrastructure error itself, as before the
-            # windows ran side by side.
-            raise failed_calls.exceptions[0] from failed_calls
-        return [task.result() for task in tasks]
+        return await ExtractionWindowCall.side_by_side([call.records(position) for position in positions])
 
     @staticmethod
     async def _judged_first(

@@ -4,8 +4,9 @@ Use a locally built AI Hub Open WebUI image. This fixture retains native authent
 host. It compiles the actual bundled packages; only the AI Hub service transport and model/audio responses are fixtures.
 It creates a disposable native user and chat data. No production identity provider, model or tenant service is used.
 
-The `Open WebUI Mods` PR workflow builds the derived image once, including its host and native backend tests, then
-runs both the component-boundary and bundled-customization browser suites against this fixture. It retains logs and
+The `Open WebUI Mods` PR workflow builds the derived image once, including its host and native backend tests, runs the
+bundled mods' Node tests (`packages/core/.../openwebui/mods/tests/*.test.mjs`), then runs both the component-boundary
+and bundled-customization browser suites against this fixture. It retains logs and
 browser traces on failure and removes the fixture after the run. The image is not published by this workflow.
 
 ```sh
@@ -27,7 +28,9 @@ and Database are excluded; empty section headings disappear while populated head
 open Settings through shortcuts, commands or direct links. Tests retain
 unrelated shortcuts, slash commands and terminal selection while hiding personal-terminal configuration. They also
 cover native sidebar styling, role changes, mobile navigation and restoring native behavior on disposal or in standalone
-Open WebUI. Renderer checks
+Open WebUI. The edit view check opens Edit on a stored answer with a thought and a tool call: both stay read-only,
+saving after only moving the cursor leaves the stored `output` unchanged, and bold applied with the formatting toolbar
+alone is saved. Renderer checks
 also exercise disclaimer wrapping, navigation, translations, invalid settings and disposal against native markup.
 The renderer checks deliberately bypass the host to isolate that DOM contract; the other tests use actual publications.
 

@@ -128,3 +128,17 @@ def test_the_download_link_names_the_file_as_an_attachment():
 def test_a_reference_refuses_a_filename_with_a_path():
     with pytest.raises(ValueError):
         _table(filename="a/b.csv")
+
+
+@pytest.mark.asyncio
+async def test_a_stored_table_is_read_back_as_its_cells(s3: _S3):
+    table = await ExtractionFileStore.put_table("x1", "t.csv", ["Item", "Amount"], [["=x", 1.5]])
+
+    assert await ExtractionFileStore.read_table(table) == (["Item", "Amount"], [["=x", "1.5"]])
+
+
+@pytest.mark.asyncio
+async def test_a_table_the_bucket_expired_reads_as_none(s3: _S3):
+    s3.get_object = MagicMock(side_effect=ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject"))
+
+    assert await ExtractionFileStore.read_table(_table()) is None
