@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 
 import pytest
+from fastapi import Response
 from fastapi.responses import StreamingResponse
 from httpx import ASGITransport, AsyncClient
 
@@ -20,6 +21,10 @@ def client() -> AsyncClient:
     @app.get("/small")
     async def small() -> dict:
         return {"ok": True}
+
+    @app.get("/download")
+    async def download() -> Response:
+        return Response(content=b"x" * 10_000, media_type="application/octet-stream")
 
     @app.get("/events")
     async def events() -> StreamingResponse:
@@ -54,6 +59,15 @@ async def test_a_small_response_is_not_compressed(client: AsyncClient):
     response = await client.get("/small", headers={"Accept-Encoding": "gzip"})
 
     assert "content-encoding" not in response.headers
+
+
+@pytest.mark.asyncio
+async def test_a_file_download_is_not_compressed(client: AsyncClient):
+    """Downloads are octet-stream whatever they hold, mostly files that are compressed already."""
+    response = await client.get("/download", headers={"Accept-Encoding": "gzip"})
+
+    assert "content-encoding" not in response.headers
+    assert response.headers["content-length"] == "10000"
 
 
 @pytest.mark.asyncio

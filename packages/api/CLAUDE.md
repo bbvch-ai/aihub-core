@@ -350,7 +350,8 @@ first in `ApiRunner._get_api_app`, so CORS still wraps its 413.
 gzip; the compose Traefik router does not compress API traffic. `/agents/instances` repeats class-level schemas in every
 profile: 16 MB on staging, 2.3 MB gzipped. It sits inside `I18nMiddleware`, because that `BaseHTTPMiddleware` re-sends
 every response as a stream, and gzip outside it would compress even the smallest one and drop its `Content-Length`. SSE
-(`text/event-stream`) and audio are never compressed.
+(`text/event-stream`), audio, images and archives are never compressed, and neither is `application/octet-stream`: file
+downloads use it whatever they hold, mostly PDFs and Office files that are compressed already.
 
 ## Agent-API Communication
 
