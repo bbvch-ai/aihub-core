@@ -318,6 +318,33 @@ user's access" reads them without checking any folder rule. A folder cell marked
 cannot open the folder directly (browse, search, source documents), not that no agent reads it.
 :::
 
+## Copying access rules between tenants (sysadmin)
+
+A tenant's overview page in the sysadmin UI has **Export access rules** and **Import access rules**. Export downloads
+`<tenant-id>-access-rules.yaml`: the tenant-level rules and every role with its name, description and rules. Members,
+role assignments and usage limits are not part of the file.
+
+```yaml
+tenant_rules:
+- aihub.user.agent.>
+roles:
+- name: Finance
+  description: Finance team
+  rules:
+  - aihub.user.knowledge.finance.>
+```
+
+Import reads such a file into a tenant (another one, or the same tenant on another instance) and first lists every
+change: roles it creates, and rules added to or removed from each role and from the tenant. Nothing is written until
+**Apply changes**; **Cancel** leaves the tenant as it was. When the file names roles that already exist, or tenant
+rules while the tenant has some, the sysadmin picks **Add to existing** (keep the current rules and add the file's) or
+**Replace existing** (the file's rules take their place). Neither mode deletes a role: roles missing from the file stay
+as they are, and a file without `tenant_rules` leaves the tenant-level rules alone.
+
+A file with a rule that breaks the rules below, a reserved or repeated role name, or invalid YAML is rejected as a
+whole, and the message names the line, for example `Line 14: invalid access rule 'aihub.foo bar'.` Only sysadmins can
+export or import, because only they may change a tenant's tenant-level rules.
+
 ## Validation rules
 
 ::: warning Access Rule Format Requirements

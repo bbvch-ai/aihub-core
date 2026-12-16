@@ -338,6 +338,104 @@ export type AccessPresetDto = {
 };
 
 /**
+ * AccessRulesExportResponse
+ *
+ * A tenant's access rules file, returned as data so the browser saves it under the suggested name.
+ */
+export type AccessRulesExportResponse = {
+  /**
+   * File Name
+   *
+   * The suggested file name.
+   */
+  file_name: string;
+  /**
+   * Content
+   *
+   * The YAML text of the file.
+   */
+  content: string;
+};
+
+/**
+ * AccessRulesImportMode
+ *
+ * How an import treats rules a tenant or one of its roles already holds. Neither mode deletes a role.
+ */
+export const AccessRulesImportMode = {
+  ADD: "add",
+  REPLACE: "replace",
+} as const;
+
+/**
+ * AccessRulesImportMode
+ *
+ * How an import treats rules a tenant or one of its roles already holds. Neither mode deletes a role.
+ */
+export type AccessRulesImportMode =
+  (typeof AccessRulesImportMode)[keyof typeof AccessRulesImportMode];
+
+/**
+ * AccessRulesImportPreview
+ *
+ * Every change an import makes to a tenant, computed without writing anything.
+ */
+export type AccessRulesImportPreview = {
+  /**
+   * The mode the changes were computed for.
+   */
+  mode: AccessRulesImportMode;
+  /**
+   * Overlaps Existing
+   *
+   * Whether the file names rules the tenant or its roles already hold, so the mode matters.
+   */
+  overlaps_existing: boolean;
+  /**
+   * Tenant Rules Added
+   *
+   * Tenant-level rules the tenant gains.
+   */
+  tenant_rules_added?: Array<string>;
+  /**
+   * Tenant Rules Removed
+   *
+   * Tenant-level rules the tenant loses.
+   */
+  tenant_rules_removed?: Array<string>;
+  /**
+   * Role Changes
+   *
+   * Roles the import creates or changes.
+   */
+  role_changes?: Array<RoleRulesChange>;
+  /**
+   * Untouched Roles
+   *
+   * Existing roles the import leaves as they are.
+   */
+  untouched_roles?: Array<string>;
+};
+
+/**
+ * AccessRulesImportRequest
+ *
+ * An access rules file to preview or import into a tenant.
+ */
+export type AccessRulesImportRequest = {
+  /**
+   * Content
+   *
+   * The text of an exported access rules file.
+   */
+  content: string;
+  /**
+   * Whether existing rules are kept and added to, or replaced by the file's.
+   */
+  mode?: AccessRulesImportMode;
+};
+
+/**
  * AgentHealthChecks
  *
  * Health check results for Agent service dependencies.
@@ -1262,6 +1360,38 @@ export type RoleResponse = {
    * Tenant ID this role belongs to.
    */
   tenant_id: string;
+};
+
+/**
+ * RoleRulesChange
+ *
+ * What an import does to one role named in the file.
+ */
+export type RoleRulesChange = {
+  /**
+   * Name
+   *
+   * The role name.
+   */
+  name: string;
+  /**
+   * Is New
+   *
+   * Whether the import creates the role.
+   */
+  is_new: boolean;
+  /**
+   * Rules Added
+   *
+   * Rules the role gains.
+   */
+  rules_added?: Array<string>;
+  /**
+   * Rules Removed
+   *
+   * Rules the role loses.
+   */
+  rules_removed?: Array<string>;
 };
 
 /**
@@ -2252,6 +2382,102 @@ export type ProvisionTenantResponses = {
 
 export type ProvisionTenantResponse =
   ProvisionTenantResponses[keyof ProvisionTenantResponses];
+
+export type ExportAccessRulesData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/access-rules/export";
+};
+
+export type ExportAccessRulesErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ExportAccessRulesError =
+  ExportAccessRulesErrors[keyof ExportAccessRulesErrors];
+
+export type ExportAccessRulesResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessRulesExportResponse;
+};
+
+export type ExportAccessRulesResponse =
+  ExportAccessRulesResponses[keyof ExportAccessRulesResponses];
+
+export type PreviewAccessRulesImportData = {
+  body: AccessRulesImportRequest;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/access-rules/preview";
+};
+
+export type PreviewAccessRulesImportErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type PreviewAccessRulesImportError =
+  PreviewAccessRulesImportErrors[keyof PreviewAccessRulesImportErrors];
+
+export type PreviewAccessRulesImportResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessRulesImportPreview;
+};
+
+export type PreviewAccessRulesImportResponse =
+  PreviewAccessRulesImportResponses[keyof PreviewAccessRulesImportResponses];
+
+export type ImportAccessRulesData = {
+  body: AccessRulesImportRequest;
+  path: {
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/admin/tenants/{tenant_id}/access-rules/import";
+};
+
+export type ImportAccessRulesErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ImportAccessRulesError =
+  ImportAccessRulesErrors[keyof ImportAccessRulesErrors];
+
+export type ImportAccessRulesResponses = {
+  /**
+   * Successful Response
+   */
+  200: AccessRulesImportPreview;
+};
+
+export type ImportAccessRulesResponse =
+  ImportAccessRulesResponses[keyof ImportAccessRulesResponses];
 
 export type GetTenantBrandingData = {
   body?: never;

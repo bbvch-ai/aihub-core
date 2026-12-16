@@ -31,6 +31,9 @@ def non_sysadmin_client():
         .get_tenant()
         .create_tenant_metadata()
         .update_tenant_metadata()
+        .export_access_rules()
+        .preview_access_rules_import()
+        .import_access_rules()
         .delete_tenant_metadata()
     )
     return TestClient(runner.create_app())
@@ -46,6 +49,9 @@ def non_sysadmin_client():
         ("get", f"{BASE}/some-tenant-id", None),
         ("post", f"{BASE}/", {"tenant_id": "x", "name": "X"}),
         ("patch", f"{BASE}/some-tenant-id", {"name": "X"}),
+        ("get", f"{BASE}/some-tenant-id/access-rules/export", None),
+        ("post", f"{BASE}/some-tenant-id/access-rules/preview", {"content": "", "mode": "add"}),
+        ("post", f"{BASE}/some-tenant-id/access-rules/import", {"content": "", "mode": "add"}),
         ("delete", f"{BASE}/some-tenant-id", None),
     ],
 )

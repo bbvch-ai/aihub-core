@@ -68,6 +68,24 @@ openwebui_mods:
   installed: '{name} installed'
   replace_help: 'This replaces version {version} wherever this mod is enabled. Saved settings are kept. Active users may need to reload.'
 tenant_admin:
+  access_rules_transfer:
+    title: Access rules file
+    export: Export access rules
+    import: Import access rules
+    export_error: The access rules could not be exported.
+    preview_title: 'Import {file}'
+    preview_error: The file could not be read.
+    mode_question: Some of these roles or tenant rules already exist. Add the file's rules to them, or replace their rules with the file's?
+    mode_add: Add to existing
+    mode_replace: Replace existing
+    no_changes: Importing this file changes nothing.
+    tenant_rules: Tenant rules
+    new_role: 'New role {name}'
+    changed_role: 'Role {name}'
+    untouched_roles: 'Unchanged roles: {roles}'
+    cancel: Cancel
+    apply: Apply changes
+    imported: Access rules imported.
   title: System Administration
   exit: Exit
   tenants_title: Tenants
