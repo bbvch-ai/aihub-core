@@ -88,6 +88,12 @@
           />
           <small class="text-surface-500">{{ t('schedules.edit.message.help') }}</small>
         </div>
+        <Message
+          severity="warn"
+          :closable="false"
+        >
+          {{ t('schedules.edit.scope_not_applied') }}
+        </Message>
       </template>
 
       <ScheduleCronEditor
@@ -125,7 +131,7 @@
           {{ t('schedules.edit.preview.invalid', { reason: previewProblem }) }}
         </Message>
         <Message
-          v-if="preview?.rejection_reason && cronChanged"
+          v-if="preview?.rejection_reason && verdictApplies"
           severity="warn"
           :closable="false"
         >
@@ -163,7 +169,7 @@
 </template>
 
 <script setup lang="ts">
-import { type CronSchedule, type ScheduleDto, ScheduleKind } from '@core/sdk/client'
+import { type CronSchedule, type ScheduleDto, ScheduleKind, ScheduleStatus } from '@core/sdk/client'
 
 const NAME_MAX_LENGTH = 200
 // The API's own limit on a personal schedule's message.
@@ -272,10 +278,14 @@ const previewProblem = computed<string | null>(() => {
 const previewIsCurrent = computed(() => JSON.stringify(cron.value) === JSON.stringify(debouncedCron.value))
 
 const cronChanged = computed(() => !props.schedule || JSON.stringify(cron.value) !== JSON.stringify(openedCron.value))
+// Saving a stopped schedule lifts the block once the owner may run it again, so it counts against the ceilings again.
+const liftsBlock = computed(() => props.schedule?.status === ScheduleStatus.BLOCKED)
+const verdictApplies = computed(() => cronChanged.value || liftsBlock.value)
 
-// Mirrors the API: the ceiling is checked for a new schedule and for an active one whose cron changes. A rename is not
-// checked, and a paused schedule is checked when it resumes, so the verdict must not hold those back.
-const verdictBlocksSave = computed(() => cronChanged.value && (props.schedule?.active ?? true))
+// Mirrors the API: the ceiling is checked for a new schedule, and for an active one whose cron changes or whose block
+// the save lifts. A plain rename is not checked, and a paused schedule is checked when it resumes, so the verdict must
+// not hold those back.
+const verdictBlocksSave = computed(() => verdictApplies.value && (props.schedule?.active ?? true))
 
 const canSave = computed(() =>
   Boolean(name.value.trim() && target.value && (!isPersonal.value || message.value.trim()) && previewIsCurrent.value && preview.value)

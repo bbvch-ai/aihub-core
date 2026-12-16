@@ -1330,7 +1330,7 @@ schedules:
   title: Schedules
   create: New schedule
   empty: No schedules yet.
-  intro: "A schedule starts an agent automatically at the times you set. Schedule your own message to a chat agent, and it is sent in your name at each time, limited to the agents and knowledge you choose."
+  intro: "A schedule starts an agent automatically at the times you set. Schedule your own message to a chat agent, and it is sent in your name at each time."
   editor:
     repeat: Repeat
     weekday: Day
@@ -1365,6 +1365,7 @@ schedules:
       label: "Message"
       placeholder: "e.g. Summarise yesterday's tickets"
       help: "Sent to the agent at each time, as if you had typed it."
+    scope_not_applied: "For now, its runs can use everything you can use yourself. Limiting a schedule to some agents and knowledge is not available yet."
     preview:
       title: Next runs
       invalid: 'This schedule is not valid: {reason}'

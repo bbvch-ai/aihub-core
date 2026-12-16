@@ -1350,7 +1350,7 @@ schedules:
   title: Pianificazioni
   create: Nuova pianificazione
   empty: Ancora nessuna pianificazione.
-  intro: "Una pianificazione avvia automaticamente un agente agli orari impostati. Pianifica un tuo messaggio a un agente di chat: viene inviato a tuo nome ogni volta, limitato agli agenti e alle conoscenze che scegli."
+  intro: "Una pianificazione avvia automaticamente un agente agli orari impostati. Pianifica un tuo messaggio a un agente di chat: viene inviato a tuo nome ogni volta."
   editor:
     repeat: Ripeti
     weekday: Giorno
@@ -1385,6 +1385,7 @@ schedules:
       label: "Messaggio"
       placeholder: "ad es. Riassumi i ticket di ieri"
       help: "Inviato all’agente ogni volta, come se lo avessi digitato tu."
+    scope_not_applied: "Per ora, le sue esecuzioni possono usare tutto ciò che puoi usare tu. Limitare una pianificazione a determinati agenti e conoscenze non è ancora possibile."
     preview:
       title: Prossime esecuzioni
       invalid: 'Questa pianificazione non è valida: {reason}'
