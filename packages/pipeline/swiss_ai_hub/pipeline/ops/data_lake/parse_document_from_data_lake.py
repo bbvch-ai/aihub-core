@@ -1,5 +1,6 @@
-from dagster import Backoff, OpExecutionContext, ResourceParam, RetryPolicy, op
+from dagster import Backoff, Failure, OpExecutionContext, ResourceParam, RetryPolicy, op
 from fsspec import AbstractFileSystem
+from swiss_ai_hub.core.generative_ai import MineruNoAnswerError, MineruRequestError
 
 from swiss_ai_hub.pipeline.resources.parser.document_parser_resource import DocumentParserResource
 from swiss_ai_hub.pipeline.types.data_lake_file import DataLakeFile
@@ -16,18 +17,26 @@ async def parse_document_from_data_lake(
     data_lake_file_system: ResourceParam[AbstractFileSystem],
     document_parser: DocumentParserResource,
 ) -> RefDocDocument:
-    """Loads and parses the document from data lake storage."""
+    """
+    Loads and parses the document from data lake storage.
+
+    The retry policy rides out a MinerU restart or a VLM call LiteLLM could not serve. A document MinerU did not answer
+    for is still being parsed there, and one it cannot open fails the same way again, so neither is retried.
+    """
     context.log.info(f"Parsing document from data lake file with uri: {data_lake_file.uri}")
     reader = document_parser.get_document_parser_for_filetype(data_lake_file.filetype)
     context.log.info(f"Found reader for filetype {data_lake_file.filetype}")
     reader_name = reader.__class__.__name__
     context.log.info(f"Using reader {reader_name} for document of type {data_lake_file.filetype}")
     context.log.info(f"Data Lake file uri: {data_lake_file.uri}")
-    documents = await reader.aload_data(
-        data_lake_file.uri,
-        fs=data_lake_file_system,
-        include_images=document_parser.include_images,
-    )
+    try:
+        documents = await reader.aload_data(
+            data_lake_file.uri,
+            fs=data_lake_file_system,
+            include_images=document_parser.include_images,
+        )
+    except (MineruNoAnswerError, MineruRequestError) as e:
+        raise Failure(description=str(e), allow_retries=False) from e
     context.log.info(f"Loaded {len(documents)} documents from data lake file")
     document = documents[0]
     context.log.info(f"Parsed document with id {document.id_}")

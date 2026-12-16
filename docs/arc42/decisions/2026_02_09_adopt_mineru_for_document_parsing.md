@@ -122,11 +122,13 @@ and build stages publish its port on `127.0.0.1` only, so nobody else on a devel
 key scoped to the OCR model, in place of the master key, would narrow this further and is a follow-up.
 
 **What the callers change.** MinerU 3.x waits in one queue for every caller instead of answering 503, and it keeps
-parsing a request whose caller gave up. The loader therefore does not resend a request that timed out (it raises
-`MineruNoAnswerError`), retries 409, MinerU's answer for a failed parse task, and no longer sends `model_name`, which
-MinerU now takes from `MINERU_VL_MODEL_NAME`. It turns off `image_analysis`, which MinerU 3.x enables by default and
-only the Pro models were trained for. The image keeps finished task output for 10 minutes instead of 24 hours, because
-the parse cache already holds every result. Sizing the timeout and the caller limits against the queue is #2440.
+parsing a request whose caller gave up. The loader therefore does not resend a request that timed out, whether its read
+timeout or the conversion deadline ran out first (both raise `MineruNoAnswerError`), and the ingestion op skips
+Dagster's retries for it and for a PDF MinerU cannot open. The loader retries 409, MinerU's answer for a failed parse
+task, and no longer sends `model_name`, which MinerU now takes from `MINERU_VL_MODEL_NAME`. It turns off
+`image_analysis`, which MinerU 3.x enables by default and only the Pro models were trained for. The image keeps finished
+task output for 10 minutes instead of 24 hours, because the parse cache already holds every result. Sizing the timeout
+and the caller limits against the queue is #2440.
 
 **GPU driver.** `mineru-vlm` builds on `vllm/vllm-openai:v0.21.0-cu129`, the CUDA 12.9 base the `vllm` services already
 use, so the host needs an NVIDIA driver of R575 or newer. vLLM's default 0.21 image needs CUDA 13.0 (R580).

@@ -333,25 +333,33 @@ class TestConversionDeadline:
         monkeypatch.setenv("MINERU_MAX_CONCURRENT_BATCH_REQUESTS", "2")
         return MineruLoader()
 
+    @staticmethod
+    async def hang_forever(*args: object, **kwargs: object) -> MineruParseResponse:
+        await asyncio.sleep(30)
+        raise AssertionError("unreachable")
+
     @pytest.mark.asyncio
     async def test_multi_batch_conversion_times_out(self, slow_loader: MineruLoader):
-        async def hang_forever(*args: object, **kwargs: object) -> MineruParseResponse:
-            await asyncio.sleep(30)
-            raise AssertionError("unreachable")
-
-        with patch.object(slow_loader, "_execute_conversion", AsyncMock(side_effect=hang_forever)):
-            with pytest.raises(TimeoutError, match="timed out after"):
+        with patch.object(slow_loader, "_execute_conversion", AsyncMock(side_effect=self.hang_forever)):
+            with pytest.raises(MineruNoAnswerError, match="timed out after"):
                 await slow_loader.aload_data_from_bytes(make_pdf(4), FILENAME, embed_base64=True)
 
     @pytest.mark.asyncio
-    async def test_unbatched_conversion_times_out(self, slow_loader: MineruLoader):
-        async def hang_forever(*args: object, **kwargs: object) -> MineruParseResponse:
-            await asyncio.sleep(30)
-            raise AssertionError("unreachable")
+    @pytest.mark.parametrize(
+        ("content", "filename"),
+        [(b"png-bytes", "scan.png"), (make_pdf(2), FILENAME)],
+        ids=["image", "single-batch-pdf"],
+    )
+    async def test_unbatched_conversion_times_out_without_a_resend(
+        self, slow_loader: MineruLoader, content: bytes, filename: str
+    ):
+        """The deadline starts before the upload, so it runs out ahead of the request's read timeout."""
+        execute_conversion = AsyncMock(side_effect=self.hang_forever)
+        with patch.object(slow_loader, "_execute_conversion", execute_conversion):
+            with pytest.raises(MineruNoAnswerError, match="timed out after"):
+                await slow_loader.aload_data_from_bytes(content, filename, embed_base64=True)
 
-        with patch.object(slow_loader, "_execute_conversion", AsyncMock(side_effect=hang_forever)):
-            with pytest.raises(TimeoutError, match="timed out after"):
-                await slow_loader.aload_data_from_bytes(b"png-bytes", "scan.png", embed_base64=True)
+        assert execute_conversion.await_count == 1
 
 
 class TestErrorClassification:

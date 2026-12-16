@@ -86,6 +86,10 @@ class MineruLoader(BaseReader):
         ".jp2": "image/jp2",
     }
     UNREADABLE_PDF_ERROR: str = "Failed to load document (PDFium:"
+    NOT_SENT_AGAIN: str = (
+        "Not sent again: MinerU keeps parsing a request after its caller gives up, so each resend would queue another "
+        "copy."
+    )
 
     def __init__(
         self,
@@ -284,12 +288,20 @@ class MineruLoader(BaseReader):
         return await self._with_deadline(convert_all(), num_batches=len(ranges), filename=filename)
 
     async def _with_deadline[T](self, awaitable: Awaitable[T], num_batches: int, filename: str) -> T:
-        """Poison-document guard: the deadline scales with batch waves so a hung backend cannot stall a run forever."""
+        """
+        Poison-document guard: the deadline scales with batch waves so a hung backend cannot stall a run forever.
+
+        It starts before the upload, so for a single batch it runs out just ahead of the request's own read timeout and
+        must fail the same way: MinerU is still parsing what was sent.
+        """
         deadline = self.config.API_TIMEOUT * math.ceil(num_batches / self.config.MAX_CONCURRENT_BATCH_REQUESTS)
         try:
             return await asyncio.wait_for(awaitable, timeout=deadline)
-        except TimeoutError:
-            raise TimeoutError(f"MinerU conversion timed out after {deadline}s for {filename} ({num_batches} batches)")
+        except TimeoutError as e:
+            raise MineruNoAnswerError(
+                f"MinerU conversion timed out after {deadline}s for {filename} ({num_batches} batches). "
+                f"{self.NOT_SENT_AGAIN}"
+            ) from e
 
     @staticmethod
     def _unwrap_batch_failure(exception_group: ExceptionGroup, filename: str) -> Exception:
@@ -392,8 +404,7 @@ class MineruLoader(BaseReader):
         except httpx.ReadTimeout as e:
             logger.error(f"[MineruLoader] No answer for {filename} within {self.config.API_TIMEOUT}s")
             raise MineruNoAnswerError(
-                f"MinerU did not answer within {self.config.API_TIMEOUT}s for {filename}. Not sent again: MinerU "
-                "keeps parsing a request after its caller gives up, so each resend would queue another copy."
+                f"MinerU did not answer within {self.config.API_TIMEOUT}s for {filename}. {self.NOT_SENT_AGAIN}"
             ) from e
         except httpx.HTTPError as e:
             logger.exception(f"[MineruLoader] HTTP error for {filename}: {type(e).__name__}: {e}")

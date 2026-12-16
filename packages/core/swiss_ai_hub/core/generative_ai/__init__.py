@@ -44,7 +44,12 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.generative_ai.document.loaders.eml_loader import EmlLoader
     from swiss_ai_hub.core.generative_ai.document.loaders.image_loader import ImageLoader
     from swiss_ai_hub.core.generative_ai.document.loaders.mark_it_down_loader import MarkItDownLoader
-    from swiss_ai_hub.core.generative_ai.document.loaders.mineru_loader import MineruLoader
+    from swiss_ai_hub.core.generative_ai.document.loaders.mineru_loader import (
+        MineruLoader,
+        MineruNoAnswerError,
+        MineruRequestError,
+        MineruTransientError,
+    )
     from swiss_ai_hub.core.generative_ai.document.loaders.parse_cache_bucket import ParseCacheBucket
     from swiss_ai_hub.core.generative_ai.document.loaders.raw_loader import RawLoader
     from swiss_ai_hub.core.generative_ai.document.parsers.markdown_structural_node_parser import (
@@ -313,6 +318,9 @@ __all__ = [
     "ReferencedKnowledge",
     "UserScopedRetrievers",
     "MineruLoader",
+    "MineruNoAnswerError",
+    "MineruRequestError",
+    "MineruTransientError",
     "UnsupportedDocumentTypeError",
     "ModeOptions",
     "OrgMemoryNamespaceResolver",
@@ -458,6 +466,9 @@ _LAZY_IMPORTS = {
     "ReferencedKnowledge": "swiss_ai_hub.core.generative_ai.retrievers.referenced_knowledge",
     "UserScopedRetrievers": "swiss_ai_hub.core.generative_ai.retrievers.user_scoped_retrievers",
     "MineruLoader": "swiss_ai_hub.core.generative_ai.document.loaders.mineru_loader",
+    "MineruNoAnswerError": "swiss_ai_hub.core.generative_ai.document.loaders.mineru_loader",
+    "MineruRequestError": "swiss_ai_hub.core.generative_ai.document.loaders.mineru_loader",
+    "MineruTransientError": "swiss_ai_hub.core.generative_ai.document.loaders.mineru_loader",
     "ModeOptions": "swiss_ai_hub.core.generative_ai.processors.vector_prev_next_post_processor",
     "OrgMemoryNamespaceResolver": "swiss_ai_hub.core.generative_ai.memory.org_memory_namespace_resolver",
     "OrgMemoryReadConfig": "swiss_ai_hub.core.generative_ai.memory.org_memory_read_config",
