@@ -215,6 +215,31 @@ jobs:
         run: uv run pytest infra/deployment/tests/test_openwebui_mod_control.py
       - name: Check that Keycloak restarts when its login theme changes
         run: uv run pytest infra/deployment/tests/test_keycloak_theme_digest.py
+      - name: Check the sandbox mirror's wiring
+        run: uv run pytest infra/deployment/tests/test_sandbox_mirror_wiring.py
+  sandbox-mirror-script:
+    name: Sandbox mirror script
+    runs-on: ubuntu-latest  # the rclone image is published for linux/amd64 only
+    if: ${{ !github.event.pull_request.draft }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - name: Set up Python 3.13
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version: '3.13'
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7.6.0
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --all-packages --dev --frozen
+      - name: Run the sandbox mirror script against a local destination
+        run: uv run pytest infra/deployment/tests/sandbox_mirror/test_sandbox_mirror_script.py
+          -v
   pytest-coverage-comment:
     name: Pytest Coverage Comment
     needs: [changes, test-modules, merge-shards]
