@@ -14,6 +14,10 @@ presets:
   admin_all_agents:
     name: Gestisci tutti gli agenti
     description: Crea, configura ed elimina ogni istanza di agente.
+  admin_schedules:
+    name: Gestire le pianificazioni
+    description: Creare, sospendere ed eliminare pianificazioni per le istanze di
+      agenti che amministri anche.
   user_all_processes:
     name: Usa tutti i processi
     description: Avvia e partecipa a ogni processo.

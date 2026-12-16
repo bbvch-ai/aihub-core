@@ -22,6 +22,7 @@ from swiss_ai_hub.core.events.agent import (
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.infrastructure import trace_fn
+from swiss_ai_hub.core.persistence import ScheduleEntity
 from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 from swiss_ai_hub.core.persistence.access.entities.user_tenant_role_entity import UserTenantRoleEntity
@@ -374,9 +375,7 @@ class AgentService:
         # Before the generated model, which only sees the schema's notion of required — a key being
         # present. A starred field submitted as "" or None satisfies that and is caught only here.
         InstanceConfigHelper.reject_blank_required_fields(class_entity.form_elements, configuration)
-        config_instance = await InstanceConfigHelper.validate_config_for_update(
-            configuration, config_model, AgentInstanceRef(agent_class=agent_class, agent_id=agent_id)
-        )
+        config_instance = InstanceConfigHelper.validate_config_for_update(configuration, config_model)
         InstanceConfigHelper.reject_invalid_values(class_entity.form_elements, configuration, t)
         await ModelLimitValidator.reject_values_beyond_model_limits(class_entity.form_elements, configuration, user, t)
 
@@ -502,9 +501,7 @@ class AgentService:
         # Before the generated model, which only sees the schema's notion of required — a key being
         # present. A starred field submitted as "" or None satisfies that and is caught only here.
         InstanceConfigHelper.reject_blank_required_fields(class_entity.form_elements, config)
-        config_instance = await InstanceConfigHelper.validate_config_for_create(
-            config, config_model, AgentInstanceRef(agent_class=class_entity.agent_class, agent_id=agent_id)
-        )
+        config_instance = InstanceConfigHelper.validate_config_for_create(config, config_model)
         InstanceConfigHelper.reject_invalid_values(class_entity.form_elements, config, t)
         return config, config_instance
 
@@ -548,11 +545,18 @@ class AgentService:
     @staticmethod
     @trace_fn
     async def delete_agent_instance(agent_class: str, agent_id: str) -> None:
-        """Deletes an agent instance and the per-instance access it was granted on creation."""
+        """Deletes an agent instance, its schedules in every tenant, and the per-instance access it was granted.
+
+        Profiles belong to no tenant, so the schedules go wherever they were created; their threads and events stay,
+        as a deleted profile's always have.
+        """
         config = await AgentConfigEntityDocument.find_for_class_and_id(agent_class, agent_id)
         if not config:
             raise HTTPException(status_code=404, detail=f"Agent instance '{agent_class}/{agent_id}' not found.")
 
+        # Schedules first: a failure here leaves the profile with fewer schedules, which is harmless, while the other
+        # order could leave schedules aimed at a profile that no longer exists, skipped with a warning every tick.
+        await ScheduleEntity.delete_for_profile(agent_class, agent_id)
         await config.delete()
 
         rules = [

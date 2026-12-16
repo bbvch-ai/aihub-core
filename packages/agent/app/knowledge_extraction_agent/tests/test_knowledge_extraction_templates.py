@@ -14,7 +14,7 @@ from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 _TEMPLATES = get_all_templates()
 
 _PUBLISHED_CONFIG = ToolLoop.published_config(
-    KnowledgeExtractionAgentConfig.as_form().for_discovery(is_schedulable=False), KnowledgeExtractionAgent
+    KnowledgeExtractionAgentConfig.as_form().for_discovery(), KnowledgeExtractionAgent
 )
 
 

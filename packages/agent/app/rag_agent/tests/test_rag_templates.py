@@ -30,7 +30,7 @@ _SEEDED_COLLECTIONS = {AIHubSettings().DEFAULT_BUCKET_NAME, AIHubSettings().SHAR
 
 def _published_config() -> RAGAgentConfig:
     """The form `AgentRunner` announces for the blueprint, built the same way."""
-    config = RAGAgentConfig.as_form().for_discovery(is_schedulable=False)
+    config = RAGAgentConfig.as_form().for_discovery()
     for capability in RAGAgent.installed_capabilities():
         config = capability.published_config(config, RAGAgent)
     return config
@@ -76,11 +76,6 @@ def test_no_description_points_at_a_blueprint_the_tenant_may_not_have(template: 
 def test_agent_ids_are_unique():
     agent_ids = [template.agent_id for template in _TEMPLATES]
     assert len(set(agent_ids)) == len(agent_ids)
-
-
-def test_templates_ship_unscheduled(template: RAGAgentConfig):
-    """Scheduling is opt-in per profile; a shipped cron would start firing the moment the profile is saved."""
-    assert template.cron is None
 
 
 def test_template_data_validates_against_the_published_form(template: RAGAgentConfig):

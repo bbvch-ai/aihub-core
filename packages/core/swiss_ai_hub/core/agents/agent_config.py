@@ -5,25 +5,20 @@ from pydantic import ConfigDict, Field, model_validator
 
 from swiss_ai_hub.core.form.constraints import Pattern
 from swiss_ai_hub.core.form.elements.checkbox import Checkbox
-from swiss_ai_hub.core.form.elements.cron_input import CronInput
 from swiss_ai_hub.core.form.elements.icon_selector import IconSelector
 from swiss_ai_hub.core.form.elements.input_text import InputText
 from swiss_ai_hub.core.form.elements.locale_input import LocaleInput
 from swiss_ai_hub.core.form.form import Form
 from swiss_ai_hub.core.form.secret_field_walker import SecretFieldWalker
 from swiss_ai_hub.core.i18n.locale_string import LocaleString
-from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 
 if TYPE_CHECKING:
     from swiss_ai_hub.core.persistence.agents.agent_config_entity_document import AgentConfigEntityDocument
 
 logger = logging.getLogger(__name__)
 
-# The config key holding a profile's schedule. Platform-owned: `AgentRunner` writes the form element and
-# `CronScheduler` reads the stored value, so neither depends on a blueprint naming the field correctly.
-CRON_CONFIG_KEY = "cron"
-# The config key of the anonymisation toggle. Platform-owned like `cron`: the dispatcher reads it on every run, and
-# `AgentRunner` offers it on every blueprint's form.
+# The config key of the anonymisation toggle. Platform-owned: the dispatcher reads it on every run, and `AgentRunner`
+# offers it on every blueprint's form.
 ANONYMISE_CONFIG_KEY = "anonymise"
 
 
@@ -96,17 +91,8 @@ class AgentConfig(Form):
         str | IconSelector,
         Field(description="The icon representing the process or agent."),
     ] = "mage:robot"
-    # Platform-owned, so the scheduler can read a schedule off any profile without the blueprint having
-    # to name the field correctly. Deliberately left None by `as_form()`: `AgentRunner` injects the
-    # element for schedulable classes only (see `cron_form_field`), which is what keeps a cron control
-    # off every other agent's form. The union carries CronSchedule rather than a bare cron string
-    # because a string has no timezone, and "every day at 09:00" would then shift twice a year.
-    cron: Annotated[
-        CronSchedule | CronInput | None,
-        Field(description="Cron schedule controlling when this profile runs automatically."),
-    ] = None
-    # Platform-owned like `cron`, and for the same reason left out of `as_form()`: `for_discovery` puts the
-    # element on every blueprint's form, so no blueprint needs code for it. On means every LLM call of a run asks
+    # Platform-owned and left out of `as_form()`: `for_discovery` puts the element on every blueprint's form, so no
+    # blueprint needs code for it. On means every LLM call of a run asks
     # the gateway to anonymise, also for models the gateway would not anonymise on its own.
     anonymise: Annotated[
         bool | Checkbox,
@@ -138,11 +124,6 @@ class AgentConfig(Form):
 
         Subclasses should override this method and call super().as_form() to get
         the base identity fields, then extend with their own fields.
-
-        `cron` is deliberately not populated here. A form element is only configurable while its value is
-        one, so leaving it None keeps the schedule out of both the rendered form and the generated
-        submission schema for every agent — and `AgentRunner` injects `cron_form_field()` for the
-        schedulable ones. That is also why subclass overrides need no `cron=` line of their own.
         """
         return cls(
             agent_id=InputText(
@@ -178,15 +159,6 @@ class AgentConfig(Form):
         return SecretFieldWalker.secret_paths(cls.as_form().to_formkit_form())
 
     @classmethod
-    def cron_form_field(cls) -> CronInput:
-        """The schedule element, offered to schedulable classes only."""
-        return CronInput(
-            label=LocaleString.from_i18n_path("lib.agents.config.cron.label"),
-            help=LocaleString.from_i18n_path("lib.agents.config.cron.help"),
-            timezone_placeholder=LocaleString.from_i18n_path("lib.agents.config.cron.timezone_placeholder"),
-        )
-
-    @classmethod
     def anonymise_form_field(cls) -> Checkbox:
         """The anonymisation toggle, offered on every profile."""
         return Checkbox(
@@ -194,21 +166,14 @@ class AgentConfig(Form):
             help=LocaleString.from_i18n_path("lib.agents.config.anonymise.help"),
         )
 
-    def for_discovery(self, *, is_schedulable: bool) -> Self:
-        """This config as discovery should publish it, with the schedule offered only where it applies.
+    def for_discovery(self) -> Self:
+        """This config as discovery should publish it, with the platform-owned anonymisation toggle added.
 
-        Whether a field is configurable follows from its *value* being a form element, so setting or
-        clearing `cron` here settles both published surfaces at once: the rendered form and the
-        submission JSON schema. Clearing rather than leaving it alone is deliberate — a blueprint that
-        declared its own `cron` must not be able to offer a schedule it will never be fired on. The
-        anonymisation toggle applies to every profile, so it is always offered.
+        Whether a field is configurable follows from its *value* being a form element, so setting it here
+        settles both published surfaces at once: the rendered form and the submission JSON schema. A
+        profile's schedules are not part of its form: they are records of their own (#2655).
         """
-        return self.model_copy(
-            update={
-                CRON_CONFIG_KEY: self.cron_form_field() if is_schedulable else None,
-                ANONYMISE_CONFIG_KEY: self.anonymise_form_field(),
-            }
-        )
+        return self.model_copy(update={ANONYMISE_CONFIG_KEY: self.anonymise_form_field()})
 
     @classmethod
     def from_entity(cls, entity: "AgentConfigEntityDocument") -> Self:
@@ -226,7 +191,7 @@ class AgentConfig(Form):
     def memory_llm_model_name(self) -> str | None:
         """The model this profile's memory extraction runs on; None means the platform default (issue #1590).
 
-        Platform-owned like `cron`: the dispatcher injects `AgentMemory` for any blueprint and cannot import a
+        Platform-owned like `anonymise`: the dispatcher injects `AgentMemory` for any blueprint and cannot import a
         specific agent's config to find where that agent keeps the choice. A blueprint that offers a memory
         model overrides this to point at its own field.
         """
