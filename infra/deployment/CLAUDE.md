@@ -32,6 +32,7 @@ deployment/
 │       ├── s3-entrypoint.sh.j2        # SeaweedFS S3 gateway startup
 │       ├── s3-init-buckets.sh.j2      # S3 bucket creation + CORS
 │       ├── s3-ttl-init.sh.j2          # Bucket expiry as filer TTL rules (never S3 lifecycle, see ADR 2026_10_27)
+│       ├── sandbox-mirror.sh.j2       # Sandbox mirror loop: one sync per home, size cap, removed homes
 │       ├── pg-init-multiple-dbs.sh.j2 # PostgreSQL multi-database init
 │       ├── openwebui-init-openwebui.sh.j2  # OpenWebUI init (functions + service account + default language + Code Interpreter prompt)
 │       ├── openwebui-code-interpreter-prompt.txt  # Replaces OpenWebUI's Code Interpreter prompt (no /mnt/uploads links)
@@ -56,8 +57,8 @@ deployment/
 - `infra/docker-compose.{stage}{.gpu}.yml` — 10 compose files
 - `infra/configs/{service}/{config}.{stage}{.gpu}.{ext}` — ~80 stage-variant config files
 - `infra/configs/litellm/litellm-config.{variant}.{stage}{.gpu}.yml` — 20 files, see "LiteLLM provider variants"
-- `infra/configs/{service}/{static-scripts}` — ~7 stage-independent scripts (etcd, seaweedfs, postgres, openwebui,
-  ferretdb)
+- `infra/configs/{service}/{static-scripts}` — ~8 stage-independent scripts (etcd, seaweedfs, postgres, openwebui,
+  ferretdb, sandbox-mirror)
 
 ### LiteLLM provider variants
 
@@ -306,10 +307,17 @@ pypdf/matplotlib/Pillow/numpy/scipy/lxml/PyYAML plus the ffmpeg and pandoc binar
 The baked-in inventory decides which file formats the sandbox can produce for end users, so re-verify the format matrix
 in `docs/docs/2_platform/10_chat_ui/13_file_generation/index.en.md` whenever the base tag moves.
 
+The image also replaces upstream's entrypoint with `provision_existing_homes.sh`, which recreates the account of every
+home on the volume before the server starts and then runs upstream's `/app/entrypoint.sh`. Upstream keeps accounts only
+in the container and hands out uids in request order, so without it a recreated sandbox could give one user the uid
+owning another user's home. Re-check the script against upstream's entrypoint and `user_isolation.py` whenever the base
+tag moves, and keep the Dockerfile's `CMD` equal to upstream's (`docker inspect` the base image): setting `ENTRYPOINT`
+drops the inherited one. Tests: `test_provision_existing_homes.py` (needs Docker, see its docstring).
+
 After publishing, all stages pull the new image automatically via `docker compose pull`. See ADR:
 `docs/arc42/decisions/2026_06_22_openwebui_code_execution_open_terminal.md`.
 
-> **Deployment checklist:** Publish `open-terminal-office:0.11.34-4` to ghcr **before any non-dev stage pulls it**.
+> **Deployment checklist:** Publish `open-terminal-office:0.11.34-6` to ghcr **before any non-dev stage pulls it**.
 > Non-dev stages (`local`/`build` build locally, but `nightly`/`latest` pull from the registry) reference this exact
 > tag; if it is not yet published, `open-webui` fails its `depends_on: open-terminal (service_healthy)` gate and the
 > stack will not come up. Run `make -C infra/deployment build-and-push-open-terminal-image` first.

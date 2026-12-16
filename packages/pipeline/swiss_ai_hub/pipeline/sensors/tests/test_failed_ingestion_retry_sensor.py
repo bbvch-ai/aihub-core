@@ -1,5 +1,7 @@
 """The retry sensor re-drives a failed document's earliest failed asset and reports the failure on its record."""
 
+import logging
+import time
 from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
@@ -7,6 +9,8 @@ import pytest
 from dagster import (
     AssetKey,
     AssetsDefinition,
+    DagsterEvent,
+    DagsterEventType,
     DagsterInstance,
     DagsterRun,
     DagsterRunStatus,
@@ -16,8 +20,10 @@ from dagster import (
     build_sensor_context,
     partition_loading_context,
 )
+from dagster._core.events.log import EventLogEntry
+from dagster._core.execution.backfill import BulkActionStatus
 from dagster._core.storage.partition_status_cache import AssetPartitionStatus
-from dagster._core.storage.tags import PARTITION_NAME_TAG, PRIORITY_TAG
+from dagster._core.storage.tags import BACKFILL_ID_TAG, PARTITION_NAME_TAG, PRIORITY_TAG
 
 from swiss_ai_hub.pipeline.jobs.retry_failed_ingestion_job import retry_failed_ingestion_job
 from swiss_ai_hub.pipeline.sensors.failed_ingestion_retry_sensor import (
@@ -74,6 +80,26 @@ def _failed_run(instance: DagsterInstance, run_id: str, partition_key: str, **ta
     _finished_run(instance, run_id, partition_key, DagsterRunStatus.FAILURE, **tags)
 
 
+def _canceled_run(instance: DagsterInstance, run_id: str, partition_key: str, backfill_id: str | None = None) -> None:
+    tags = {BACKFILL_ID_TAG: backfill_id} if backfill_id else {}
+    _finished_run(instance, run_id, partition_key, DagsterRunStatus.CANCELED, **tags)
+
+
+def _run_succeeded_minutes_ago(instance: DagsterInstance, run_id: str, partition_key: str, minutes: float) -> None:
+    """Only a run's success event gives it an end time, which the backoff is measured from."""
+    _finished_run(instance, run_id, partition_key, DagsterRunStatus.STARTED)
+    instance.handle_new_event(
+        EventLogEntry(
+            error_info=None,
+            level=logging.INFO,
+            user_message="",
+            run_id=run_id,
+            timestamp=time.time() - minutes * 60,
+            dagster_event=DagsterEvent(event_type_value=DagsterEventType.RUN_SUCCESS.value, job_name="__ASSET_JOB"),
+        )
+    )
+
+
 def _stand_in(key: AssetKey, upstream: AssetKey | None) -> AssetsDefinition:
     @asset(key=key, partitions_def=_PARTITIONS, deps=[upstream] if upstream else [])
     def _asset() -> None:
@@ -103,9 +129,12 @@ def _tick(
     statuses: dict[AssetKey, dict],
     buckets: list[MagicMock] | None = None,
     report_side_effect=None,
+    backfill_statuses: dict[str, BulkActionStatus] | None = None,
 ):
+    backfills = {backfill_id: MagicMock(status=status) for backfill_id, status in (backfill_statuses or {}).items()}
     with (
         patch(f"{_MODULE}.ensure_main_db_connection"),
+        patch.object(instance, "get_backfill", side_effect=backfills.get),
         patch(f"{_MODULE}.BucketEntity.get_all_buckets", return_value=buckets or [_bucket("invoices")]),
         patch.object(instance, "get_status_by_partition", side_effect=lambda key, *_: statuses.get(key, {})),
         patch(f"{_MODULE}._report_on_record", side_effect=report_side_effect) as report,
@@ -216,6 +245,104 @@ def test_a_re_parse_that_succeeded_is_left_to_automation_and_not_reported(instan
         instance,
         {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED}, _NODES: {_INVOICE: AssetPartitionStatus.FAILED}},
     )
+
+    assert not result.run_requests
+    report.assert_not_called()
+
+
+def test_a_document_whose_nodes_run_was_canceled_by_its_failed_backfill_is_retried(instance) -> None:
+    """A code location restart fails the backfill, which cancels its queued nodes run and leaves the partition missing
+    rather than failed."""
+    _finished_run(instance, "parse", _INVOICE, DagsterRunStatus.SUCCESS)
+    _canceled_run(instance, "canceled-nodes", _INVOICE, backfill_id="automation")
+
+    result, report = _tick(
+        instance,
+        {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED}},
+        backfill_statuses={"automation": BulkActionStatus.FAILED},
+    )
+
+    [request] = result.run_requests
+    assert request.asset_selection == [_NODES]
+    assert request.tags[INGESTION_RETRY_ORIGIN_TAG] == "canceled-nodes"
+    assert report.call_args.args[1].failed_attempts == 1
+
+
+def test_a_document_canceled_before_its_parse_is_retried_from_the_documents(instance) -> None:
+    _canceled_run(instance, "canceled-chain", _INVOICE, backfill_id="automation")
+
+    result, _ = _tick(instance, {}, backfill_statuses={"automation": BulkActionStatus.FAILING})
+
+    [request] = result.run_requests
+    assert request.asset_selection == [_DOCUMENTS]
+
+
+@pytest.mark.parametrize(
+    ("backfill_id", "backfill_statuses"),
+    [(None, {}), ("by-hand", {"by-hand": BulkActionStatus.CANCELED})],
+    ids=["run canceled", "backfill canceled"],
+)
+def test_a_document_someone_canceled_is_reported_given_up_and_not_retried(
+    instance, backfill_id: str | None, backfill_statuses: dict[str, BulkActionStatus]
+) -> None:
+    _finished_run(instance, "parse", _INVOICE, DagsterRunStatus.SUCCESS)
+    _canceled_run(instance, "canceled-nodes", _INVOICE, backfill_id=backfill_id)
+
+    result, report = _tick(
+        instance, {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED}}, backfill_statuses=backfill_statuses
+    )
+
+    assert not result.run_requests
+    assert report.call_args.args[1].action is IngestionRetryAction.GIVE_UP
+
+
+def test_a_new_file_automation_has_not_requested_yet_is_left_alone(instance) -> None:
+    result, report = _tick(instance, {})
+
+    assert not result.run_requests
+    report.assert_not_called()
+
+
+def test_nodes_automation_did_not_request_within_the_backoff_after_the_parse_are_retried(instance) -> None:
+    """A code location restart can fail automation's backfill before it creates the nodes run."""
+    _run_succeeded_minutes_ago(instance, "parse", _INVOICE, minutes=11)
+
+    result, _ = _tick(instance, {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED}})
+
+    [request] = result.run_requests
+    assert request.asset_selection == [_NODES]
+    assert request.tags[INGESTION_RETRY_ORIGIN_TAG] == "parse"
+
+
+def test_nodes_are_left_to_automation_while_the_parse_is_within_the_backoff(instance) -> None:
+    _run_succeeded_minutes_ago(instance, "parse", _INVOICE, minutes=1)
+
+    result, report = _tick(instance, {_DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED}})
+
+    assert not result.run_requests
+    report.assert_not_called()
+
+
+def test_summaries_still_missing_after_the_backoff_are_retried(instance) -> None:
+    _run_succeeded_minutes_ago(instance, "ingest", _INVOICE, minutes=11)
+
+    result, _ = _tick(
+        instance,
+        {
+            _DOCUMENTS: {_INVOICE: AssetPartitionStatus.MATERIALIZED},
+            _NODES: {_INVOICE: AssetPartitionStatus.MATERIALIZED},
+        },
+    )
+
+    [request] = result.run_requests
+    assert request.asset_selection == [_SUMMARIES]
+
+
+def test_an_asset_without_any_statuses_does_not_count_its_partitions_as_missing(instance) -> None:
+    """Dagster returns no statuses for an asset it has no status cache for; that must not re-request the corpus."""
+    _run_succeeded_minutes_ago(instance, "parse", _INVOICE, minutes=11)
+
+    result, report = _tick(instance, {_DOCUMENTS: None})
 
     assert not result.run_requests
     report.assert_not_called()

@@ -54,6 +54,8 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
           cache-dependency-path: e2e/pnpm-lock.yaml
+      - name: Test bundled mod logic
+        run: node --test packages/core/swiss_ai_hub/core/infrastructure/openwebui/mods/tests/*.test.mjs
       - name: Install browser test dependencies
         run: |
           pnpm -C e2e install --frozen-lockfile

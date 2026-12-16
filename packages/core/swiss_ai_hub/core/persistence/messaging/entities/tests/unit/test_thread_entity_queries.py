@@ -1,7 +1,7 @@
 from datetime import datetime
 
 import pytest
-from cryptography.fernet import Fernet
+from bson import ObjectId
 
 from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import (
     AgentInstanceRef,
@@ -105,52 +105,46 @@ class TestCountThreadsByUser:
         assert await ThreadEntity.count_threads_by_user("u1", filters=ThreadFilters(search="budget")) == 2
 
 
-class TestGetOrCreateScheduledThread:
-    """One thread per profile rather than per occurrence: a five-minute schedule would otherwise leave
+class TestGetOrCreateThreadWithId:
+    """One thread per schedule rather than per occurrence: a five-minute schedule would otherwise leave
     ~105k single-run threads a year, with nothing cleaning them up."""
 
-    @pytest.fixture(autouse=True)
-    def _instance_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("AIHUB_CONFIG_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    AGENT = AgentInstanceRef(agent_class="ImapAgent", agent_id="inbox-1")
 
     async def test_creates_the_thread_on_first_call(self):
-        agent = AgentInstanceRef(agent_class="ImapAgent", agent_id="inbox-1")
+        thread = await ThreadEntity.get_or_create_thread_with_id("Daily triage", ObjectId(), self.AGENT)
 
-        thread = await ThreadEntity.get_or_create_scheduled_thread("Scheduled runs", agent)
-
-        assert thread.name == "Scheduled runs"
+        assert thread.name == "Daily triage"
         assert thread.users == []
         assert [(a.agent_class, a.agent_id) for a in thread.agents] == [("ImapAgent", "inbox-1")]
 
-    async def test_returns_the_same_thread_on_every_later_call(self):
-        agent = AgentInstanceRef(agent_class="ImapAgent", agent_id="inbox-1")
+    async def test_creates_it_under_the_given_id(self):
+        thread_id = ObjectId()
 
-        first = await ThreadEntity.get_or_create_scheduled_thread("Scheduled runs", agent)
-        second = await ThreadEntity.get_or_create_scheduled_thread("Scheduled runs", agent)
+        thread = await ThreadEntity.get_or_create_thread_with_id("Daily triage", thread_id, self.AGENT)
+
+        assert thread.id == thread_id
+
+    async def test_returns_the_same_thread_on_every_later_call(self):
+        thread_id = ObjectId()
+
+        first = await ThreadEntity.get_or_create_thread_with_id("Daily triage", thread_id, self.AGENT)
+        second = await ThreadEntity.get_or_create_thread_with_id("Daily triage", thread_id, self.AGENT)
 
         assert first.id == second.id
         assert await ThreadEntity.count() == 1
 
     async def test_does_not_reset_created_at_of_an_existing_thread(self):
-        """The thread accumulates a profile's whole run history, so its age must stay its first run's."""
-        agent = AgentInstanceRef(agent_class="ImapAgent", agent_id="inbox-1")
-        first = await ThreadEntity.get_or_create_scheduled_thread("Scheduled runs", agent)
+        """The thread accumulates a schedule's whole run history, so its age must stay its first run's."""
+        thread_id = ObjectId()
+        await ThreadEntity.get_or_create_thread_with_id("Daily triage", thread_id, self.AGENT)
         # Read back rather than trusting the in-memory instance: Mongo stores milliseconds, so the
         # saved object still carries microseconds the stored document never had.
-        stored_created_at = (await ThreadEntity.get_thread_by_id(str(first.id))).created_at
+        stored_created_at = (await ThreadEntity.get_thread_by_id(str(thread_id))).created_at
 
-        assert (
-            await ThreadEntity.get_or_create_scheduled_thread("Scheduled runs", agent)
-        ).created_at == stored_created_at
+        again = await ThreadEntity.get_or_create_thread_with_id("Daily triage", thread_id, self.AGENT)
 
-    async def test_keeps_profiles_apart(self):
-        first = AgentInstanceRef(agent_class="ImapAgent", agent_id="inbox-1")
-        second = AgentInstanceRef(agent_class="ImapAgent", agent_id="inbox-2")
-
-        await ThreadEntity.get_or_create_scheduled_thread("Scheduled runs", first)
-        await ThreadEntity.get_or_create_scheduled_thread("Scheduled runs", second)
-
-        assert await ThreadEntity.count() == 2
+        assert again.created_at == stored_created_at
 
 
 class TestUpdateThreadName:

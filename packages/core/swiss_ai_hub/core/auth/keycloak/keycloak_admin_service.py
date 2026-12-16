@@ -85,6 +85,20 @@ class KeycloakAdminService:
 
     @staticmethod
     @trace_fn
+    async def find_user_by_id(keycloak_user_id: str) -> KeycloakUser | None:
+        """None only when Keycloak answers 404, like `user_exists`, so an outage never reads as a deleted user; one
+        call where `user_exists` followed by `get_user_by_id` would make two."""
+        admin = _create_admin()
+        try:
+            data = await admin.a_get_user(keycloak_user_id)
+        except KeycloakGetError as error:
+            if error.response_code == 404:
+                return None
+            raise
+        return KeycloakUser.model_validate(data)
+
+    @staticmethod
+    @trace_fn
     async def get_users_by_ids(keycloak_user_ids: list[str]) -> dict[str, KeycloakUser]:
         admin = _create_admin()
         result: dict[str, KeycloakUser] = {}

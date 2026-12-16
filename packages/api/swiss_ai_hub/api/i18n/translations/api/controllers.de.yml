@@ -81,3 +81,6 @@ organization_memory:
 webhook:
   name: Webhooks
   description: Webhook-Empfänger für externe Dienste
+schedule:
+  name: Zeitpläne
+  description: Agentenprofile automatisch nach Cron-Zeitplänen ausführen

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.api.routes.openai.openai_controller import OpenaiController
     from swiss_ai_hub.api.routes.process.process_controller import ProcessController
     from swiss_ai_hub.api.routes.role.role_controller import RoleController
+    from swiss_ai_hub.api.routes.schedule.schedule_controller import ScheduleController
     from swiss_ai_hub.api.routes.thread.thread_controller import ThreadController
     from swiss_ai_hub.api.routes.user.user_controller import UserController
     from swiss_ai_hub.api.runners.api_runner import ApiRunner
@@ -55,6 +56,7 @@ __all__ = [
     "OpenaiController",
     "ProcessController",
     "RoleController",
+    "ScheduleController",
     "SimulatedAgentApiTestRunner",
     "SimulatedProcessApiTestRunner",
     "ThreadController",
@@ -84,6 +86,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "OpenaiController": "swiss_ai_hub.api.routes.openai.openai_controller",
     "ProcessController": "swiss_ai_hub.api.routes.process.process_controller",
     "RoleController": "swiss_ai_hub.api.routes.role.role_controller",
+    "ScheduleController": "swiss_ai_hub.api.routes.schedule.schedule_controller",
     "SimulatedAgentApiTestRunner": "swiss_ai_hub.api.runners.simulation.agent.simulated_agent_api_test_runner",
     "SimulatedProcessApiTestRunner": "swiss_ai_hub.api.runners.simulation.process.simulated_process_api_test_runner",
     "ThreadController": "swiss_ai_hub.api.routes.thread.thread_controller",

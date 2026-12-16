@@ -84,3 +84,43 @@ class TestScheduledThreadId:
 
         with pytest.raises(ValueError):
             ThreadEntity.scheduled_thread_id(self.PROFILE)
+
+
+class TestScheduleThreadId:
+    """Keyed like a profile's scheduled thread, and for the same reason: the schedule id is returned by the API, so a
+    plain hash of it would let anyone create the thread before the first run (aihub-core-private#377)."""
+
+    SCHEDULE_ID = "6759a0f1c2d3e4f5a6b7c8d9"
+
+    @pytest.fixture(autouse=True)
+    def _instance_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(ENCRYPTION_KEY_VARIABLE, Fernet.generate_key().decode())
+
+    def test_is_stable_for_the_same_schedule(self):
+        """Two calls, not one compared with itself: the replica resolving the thread is rarely the one that made it."""
+        first = ThreadEntity.schedule_thread_id(self.SCHEDULE_ID)
+        rebuilt = ThreadEntity.schedule_thread_id(str(ObjectId(self.SCHEDULE_ID)))
+
+        assert first == rebuilt
+
+    def test_differs_per_schedule(self):
+        assert ThreadEntity.schedule_thread_id(self.SCHEDULE_ID) != ThreadEntity.schedule_thread_id(
+            "6759a0f1c2d3e4f5a6b7c8da"
+        )
+
+    def test_is_not_the_plain_digest_of_the_schedule_id(self):
+        unkeyed = ObjectId(hashlib.sha256(f"schedule/{self.SCHEDULE_ID}".encode()).digest()[:12])
+
+        assert ThreadEntity.schedule_thread_id(self.SCHEDULE_ID) != unkeyed
+
+    def test_differs_per_instance_key(self, monkeypatch: pytest.MonkeyPatch):
+        first = ThreadEntity.schedule_thread_id(self.SCHEDULE_ID)
+        monkeypatch.setenv(ENCRYPTION_KEY_VARIABLE, Fernet.generate_key().decode())
+
+        assert ThreadEntity.schedule_thread_id(self.SCHEDULE_ID) != first
+
+    def test_never_equals_a_profile_thread_naming_the_same_string(self):
+        """Its own key domain: an agent class named `schedule` must not reach a schedule's thread."""
+        profile = AgentInstanceRef(agent_class="schedule", agent_id=self.SCHEDULE_ID)
+
+        assert ThreadEntity.schedule_thread_id(self.SCHEDULE_ID) != ThreadEntity.scheduled_thread_id(profile)

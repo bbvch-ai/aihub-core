@@ -15,7 +15,9 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extracted_event import DocumentExtractedEvent
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_column_sums import ExtractionColumnSums
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import ExtractionRun
+from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 
 # Every row is in the CSV file; the event carries a preview. Open WebUI re-renders a whole message on every event, so
 # the preview stays within what the pipe shows inline (100 rows, 64,000 characters), and its JSON-escaped size (every
@@ -85,8 +87,16 @@ class ExtractionTable:
             table=table,
             file=stored,
             summary=ExtractionTable._summary(
-                run, ordered, failed, len(found), shown, unsure, [columns[index] for index in sorted(empty)], t
+                run,
+                ordered,
+                failed,
+                len(found),
+                shown,
+                unsure,
+                [columns[index] for index in sorted(empty)],
+                t,
             ),
+            sums=ExtractionTable._sums_line(run, ExtractionColumnSums.of(columns, found), len(found), unsure, t),
             file_count=len(ordered),
             failed_count=len(failed),
             skipped_count=len(skipped),
@@ -94,6 +104,7 @@ class ExtractionTable:
             total_row_count=len(found),
             truncated=run.cut_short,
             awaiting_confirmation=run.sample and not run.above_ceiling,
+            sample=run.sample,
             tool_call_id=run.tool_call_id,
         )
 
@@ -174,8 +185,20 @@ class ExtractionTable:
         source = [t("agent.record_extraction.table.path"), t("agent.record_extraction.table.filename")]
         if run.show_collection:
             source.insert(0, t("agent.record_extraction.table.collection"))
-        fields = [name.replace("_", " ").capitalize() for name in run.field_names]
-        return [*source, *fields, *([t("agent.record_extraction.table.match")] if with_match else [])]
+        match = [t("agent.record_extraction.table.match")] if with_match else []
+        taken = {TableAggregation.folded(column) for column in [*source, *match]}
+        fields = [ExtractionTable._apart(name.replace("_", " ").capitalize(), taken) for name in run.field_names]
+        return [*source, *fields, *match]
+
+    @staticmethod
+    def _apart(header: str, taken: set[str]) -> str:
+        """A field named like a column the table adds itself ("File", "Match") or like another field gets a number, so
+        neither a figure nor a note over the table reads the wrong column."""
+        unique, number = header, 2
+        while TableAggregation.folded(unique) in taken:
+            unique, number = f"{header} {number}", number + 1
+        taken.add(TableAggregation.folded(unique))
+        return unique
 
     @staticmethod
     def _values(
@@ -258,6 +281,16 @@ class ExtractionTable:
             )
         lines.extend(run.notices)
         return ExtractionTable.capped("\n\n".join(lines))
+
+    @staticmethod
+    def _sums_line(run: ExtractionRun, sums: list[tuple[str, str]], rows: int, unsure: int, t: LocaleHandler) -> str:
+        """For the model only: a sample's sums cover five documents, and none answers for the selection."""
+        if run.sample or not sums:
+            return ""
+        written = " · ".join(f"{column} {total}" for column, total in sums)
+        if unsure:
+            return t(f"{SUMMARY_KEY}.sums_with_unsure", sums=written, rows=rows, unsure=unsure)
+        return t(f"{SUMMARY_KEY}.sums", sums=written, rows=rows)
 
     @staticmethod
     def _document_lines(run: ExtractionRun, results: list[DocumentExtractedEvent], t: LocaleHandler) -> list[str]:

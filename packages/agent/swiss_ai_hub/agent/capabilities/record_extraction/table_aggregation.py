@@ -1,0 +1,265 @@
+import re
+import time
+import unicodedata
+from typing import Annotated
+
+import regex
+
+from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
+from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
+from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
+
+# The model reads the result whole: more groups than this still count in the last line, but are not listed.
+MAX_GROUPS = 50
+MAX_GROUP_COLUMNS = 3
+MAX_MEASURES = 6
+# When no row meets the conditions, this many of the condition column's values show how the table spells them.
+VALUES_SHOWN = 15
+# A pattern comes from the model, whose arguments a document's text can steer: one that backtracks without end is
+# stopped after this long over the whole table rather than holding the agent's event loop.
+PATTERN_SECONDS = 2.0
+MAX_PATTERN_LENGTH = 500
+_SPACES = re.compile(r"\s+")
+_EMPTY = "(empty)"
+
+type Row = list[str]
+type Figure = tuple[TableMeasure, int | None]
+_NUMBER_OPERATORS = ("above", "at_least", "below", "at_most")
+
+
+class TableAggregation:
+    """Counts, sums and other figures over every row of an extracted table, computed by code. The model reads only a
+    table's first rows, so a figure it worked out itself covered those rows only; a 74-sheet workbook was answered
+    with 18 pieces where its rows held 552."""
+
+    @staticmethod
+    def report(
+        columns: list[str],
+        rows: list[Row],
+        measures: list[TableMeasure],
+        group_by: list[str],
+        where: list[TableCondition],
+        matched: Annotated[
+            list[Row] | None,
+            "The rows that meet `where`, when the caller filtered them already, so patterns run once per "
+            "call within one time budget",
+        ] = None,
+    ) -> str:
+        keys, figures = TableAggregation.resolved(columns, measures, group_by)
+        matching = TableAggregation.matching(columns, rows, where) if matched is None else matched
+        lines = [f"{len(rows)} rows in the table" + (f", {len(matching)} meet the conditions." if where else ".")]
+        if not matching:
+            return "\n".join([*lines, *TableAggregation._spellings(columns, rows, where)])
+        lines.extend(TableAggregation._table(columns, matching, keys, figures))
+        lines.extend(TableAggregation._left_out(columns, matching, figures))
+        return "\n".join(lines)
+
+    @staticmethod
+    def resolved(
+        columns: list[str], measures: list[TableMeasure], group_by: list[str]
+    ) -> tuple[list[int], list[Figure]]:
+        """The group and measure columns, checked before any row is filtered: a wrong name or measure fails at once,
+        not after the conditions spent their time over the whole table."""
+        TableAggregation._check(measures, group_by)
+        keys = [TableAggregation.column_index(columns, name) for name in group_by]
+        figures = [(measure, TableAggregation._measure_index(columns, measure)) for measure in measures]
+        return keys, figures
+
+    @staticmethod
+    def matching(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[Row]:
+        conditions = [
+            (TableAggregation.column_index(columns, condition.column), condition, TableAggregation._pattern(condition))
+            for condition in where
+        ]
+        deadline = time.monotonic() + PATTERN_SECONDS
+        return [
+            row
+            for row in rows
+            if all(TableAggregation._meets(row[index], c, pattern, deadline) for index, c, pattern in conditions)
+        ]
+
+    @staticmethod
+    def column_index(columns: list[str], name: str) -> int:
+        """The column a model named, as the table shows it or as its field ("item_name" for "Item name")."""
+        wanted = TableAggregation.folded(name.replace("_", " "))
+        for index, column in enumerate(columns):
+            if TableAggregation.folded(column) == wanted:
+                return index
+        raise LookupError(f"The table has no column '{name}'. Its columns: {', '.join(columns)}.")
+
+    @staticmethod
+    def folded(text: str) -> str:
+        """Text as conditions and groups compare it: "Lancôme  Toner" and "lancome toner" are the same product."""
+        return _SPACES.sub(" ", TableAggregation._unaccented(text)).strip().casefold()
+
+    @staticmethod
+    def _unaccented(text: str) -> str:
+        """Accents taken off and nothing else, so a regular expression keeps its meaning ("\\S" is not "\\s")."""
+        decomposed = unicodedata.normalize("NFKD", text)
+        return "".join(character for character in decomposed if not unicodedata.combining(character))
+
+    @staticmethod
+    def _check(measures: list[TableMeasure], group_by: list[str]) -> None:
+        if not measures or len(measures) > MAX_MEASURES:
+            raise ValueError(f"Ask for between 1 and {MAX_MEASURES} measures.")
+        if len(group_by) > MAX_GROUP_COLUMNS:
+            raise ValueError(f"Group by at most {MAX_GROUP_COLUMNS} columns.")
+        if any(measure.function != "count" and not measure.column for measure in measures):
+            raise ValueError("Every measure but count needs the column it is computed over.")
+
+    @staticmethod
+    def _measure_index(columns: list[str], measure: TableMeasure) -> int | None:
+        if measure.function == "count" or measure.column is None:
+            return None
+        return TableAggregation.column_index(columns, measure.column)
+
+    @staticmethod
+    def _pattern(condition: TableCondition) -> regex.Pattern[str] | None:
+        """A pattern condition compiled once per call, so an invalid one fails before any row is read."""
+        if condition.operator not in ("matches", "not_matches"):
+            return None
+        if len(condition.value) > MAX_PATTERN_LENGTH:
+            raise ValueError(f"The pattern is longer than {MAX_PATTERN_LENGTH} characters; write a shorter one.")
+        try:
+            return regex.compile(TableAggregation._unaccented(condition.value), regex.IGNORECASE | regex.FULLCASE)
+        except regex.error as compile_error:
+            raise ValueError(f"'{condition.value}' is no valid regular expression: {compile_error}.") from compile_error
+
+    @staticmethod
+    def _found(pattern: regex.Pattern[str], text: str, deadline: float) -> bool:
+        try:
+            return pattern.search(text, timeout=max(deadline - time.monotonic(), 0.0), concurrent=True) is not None
+        except TimeoutError as timeout_error:
+            raise ValueError(
+                f"The pattern took longer than {PATTERN_SECONDS:g} seconds over the table; write a simpler one."
+            ) from timeout_error
+
+    @staticmethod
+    def _meets(cell: str, condition: TableCondition, pattern: regex.Pattern[str] | None, deadline: float) -> bool:
+        operator = condition.operator
+        if operator in _NUMBER_OPERATORS:
+            return TableAggregation._compares(cell, condition)
+        text = TableAggregation.folded(cell)
+        if pattern is not None:
+            found = TableAggregation._found(pattern, text, deadline)
+            return found if operator == "matches" else not found
+        value = TableAggregation.folded(condition.value)
+        match operator:
+            case "contains":
+                return value in text
+            case "not_contains":
+                return value not in text
+            case "equals":
+                return TableAggregation._same(text, value)
+            case _:
+                return not TableAggregation._same(text, value)
+
+    @staticmethod
+    def _same(text: str, value: str) -> bool:
+        """Numbers by value: a number field is stored as a float, so a quantity of 2 reads "2.0" and `equals 2` meant
+        it; text as written."""
+        number, wanted = TableNumber.parse(text), TableNumber.parse(value)
+        if number is not None and wanted is not None:
+            return number == wanted
+        return text == value
+
+    @staticmethod
+    def _compares(cell: str, condition: TableCondition) -> bool:
+        bound = TableNumber.parse(condition.value)
+        if bound is None:
+            raise ValueError(f"'{condition.value}' is no number to compare {condition.column} with.")
+        number = TableNumber.parse(cell)
+        if number is None:
+            return False
+        match condition.operator:
+            case "above":
+                return number > bound
+            case "at_least":
+                return number >= bound
+            case "below":
+                return number < bound
+            case _:
+                return number <= bound
+
+    @staticmethod
+    def _table(columns: list[str], rows: list[Row], keys: list[int], figures: list[Figure]) -> list[str]:
+        header = [*(columns[index] for index in keys), *(TableAggregation._label(columns, f) for f in figures)]
+        lines = [TableAggregation._line(header), TableAggregation._line(["---"] * len(header))]
+        if not keys:
+            return [*lines, TableAggregation._line(TableAggregation._written(rows, figures))]
+        groups = TableAggregation._groups(rows, keys)
+        groups.sort(key=lambda group: TableAggregation._first_value(group[1], figures), reverse=True)
+        for names, members in groups[:MAX_GROUPS]:
+            lines.append(TableAggregation._line([*names, *TableAggregation._written(members, figures)]))
+        total = [f"All {len(rows)} rows", *([""] * (len(keys) - 1))]
+        lines.append(TableAggregation._line([*total, *TableAggregation._written(rows, figures)]))
+        if len(groups) > MAX_GROUPS:
+            lines.append(f"{len(groups) - MAX_GROUPS} more groups are not listed; the last line counts them too.")
+        return lines
+
+    @staticmethod
+    def _groups(rows: list[Row], keys: list[int]) -> list[tuple[list[str], list[Row]]]:
+        """Rows grouped by their folded values, each group named as its first row spells it."""
+        groups: dict[tuple[str, ...], tuple[list[str], list[Row]]] = {}
+        for row in rows:
+            key = tuple(TableAggregation.folded(row[index]) for index in keys)
+            names = [row[index].strip() or _EMPTY for index in keys]
+            groups.setdefault(key, (names, []))[1].append(row)
+        return list(groups.values())
+
+    @staticmethod
+    def _first_value(rows: list[Row], figures: list[Figure]) -> float:
+        value = TableAggregation._value(rows, *figures[0])
+        return float("-inf") if value is None else value
+
+    @staticmethod
+    def _written(rows: list[Row], figures: list[Figure]) -> list[str]:
+        values = (TableAggregation._value(rows, measure, index) for measure, index in figures)
+        return ["" if value is None else TableNumber.written(value) for value in values]
+
+    @staticmethod
+    def _value(rows: list[Row], measure: TableMeasure, index: int | None) -> float | None:
+        if index is None:
+            return float(len(rows))
+        numbers = [number for row in rows if (number := TableNumber.parse(row[index])) is not None]
+        if not numbers:
+            return None
+        match measure.function:
+            case "sum":
+                return sum(numbers)
+            case "min":
+                return min(numbers)
+            case "max":
+                return max(numbers)
+            case _:
+                return sum(numbers) / len(numbers)
+
+    @staticmethod
+    def _label(columns: list[str], figure: Figure) -> str:
+        measure, index = figure
+        return "Rows" if index is None else f"{measure.function.capitalize()} of {columns[index]}"
+
+    @staticmethod
+    def _left_out(columns: list[str], rows: list[Row], figures: list[Figure]) -> list[str]:
+        """Rows a figure could not use, said aloud: a quantity written as text is missing from its sum."""
+        notes = []
+        for index in dict.fromkeys(index for _, index in figures if index is not None):
+            missing = sum(1 for row in rows if TableNumber.parse(row[index]) is None)
+            if missing:
+                notes.append(f"{missing} of these rows have no number in {columns[index]} and are left out of it.")
+        return notes
+
+    @staticmethod
+    def _spellings(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[str]:
+        """No row met the conditions: how the table spells the first text condition's column, to try again with; a
+        number condition has no spelling to correct."""
+        texts = [condition for condition in where if condition.operator not in _NUMBER_OPERATORS]
+        if not texts or not rows:
+            return []
+        index = TableAggregation.column_index(columns, texts[0].column)
+        values = list(dict.fromkeys(row[index].strip() for row in rows if row[index].strip()))
+        return [f"No row meets the conditions. Values in {columns[index]}: {'; '.join(values[:VALUES_SHOWN])}"]
+
+    @staticmethod
+    def _line(cells: list[str]) -> str:
+        return "| " + " | ".join(cell.replace("|", "\\|").replace("\n", " ") for cell in cells) + " |"

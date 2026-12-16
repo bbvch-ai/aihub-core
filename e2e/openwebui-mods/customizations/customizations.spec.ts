@@ -480,3 +480,97 @@ test.describe('admin shortcut', () => {
     await expect(frame.locator('#settings-tabs-container')).toBeVisible()
   })
 })
+
+const answerText = '## Forecast\n\nIt is sunny.\n\n> [!NOTE]\n> Check again tomorrow.'
+const storedAnswer = [
+  { type: 'reasoning', id: 'r1', content: [{ type: 'output_text', text: 'Checking the forecast' }], summary: null, status: 'completed' },
+  { type: 'function_call', id: 'fc1', call_id: 'c1', name: 'search_weather', arguments: '{"city": "Bern"}', status: 'completed' },
+  { type: 'function_call_output', id: 'fco1', call_id: 'c1', status: 'completed', output: [{ type: 'input_text', text: 'Sunny, 21 degrees' }] },
+  { type: 'message', id: 'm1', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: answerText }] },
+]
+
+async function createAnsweredChat(frame: Frame) {
+  return frame.evaluate(async ({ output, content }) => {
+    const question = crypto.randomUUID()
+    const answer = { id: crypto.randomUUID(), role: 'assistant', content, output, parentId: question, childrenIds: [],
+      model: 'model-a', modelIdx: 0, done: true, timestamp: 2 }
+    const messages = [{ id: question, role: 'user', content: 'Weather?', parentId: null, childrenIds: [answer.id], models: ['model-a'], timestamp: 1 }, answer]
+    const response = await fetch('/api/v1/chats/new', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.token}` },
+      body: JSON.stringify({ chat: { id: crypto.randomUUID(), title: 'Edit view', models: ['model-a'], messages, params: {},
+        history: { messages: Object.fromEntries(messages.map(message => [message.id, message])), currentId: answer.id } } }),
+    })
+    if (!response.ok) throw new Error(`Create chat: ${response.status}`)
+    return { chatId: (await response.json()).id as string, answerId: answer.id }
+  }, { output: storedAnswer, content: answerText })
+}
+
+async function storedOutput(frame: Frame, chatId: string, answerId: string) {
+  return frame.evaluate(async ({ chatId, answerId }) => {
+    const response = await fetch(`/api/v1/chats/${chatId}`, { headers: { Authorization: `Bearer ${localStorage.token}` } })
+    return (await response.json()).chat.history.messages[answerId].output
+  }, { chatId, answerId })
+}
+
+test('edit view keeps thoughts and tool calls read-only and stores only real answer edits', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.addInitScript((native) => { if (location.origin === native) localStorage.locale = 'en-US' }, native)
+  await page.goto(parent)
+  await expect(page.frameLocator('iframe').locator('#chat-input')).toBeVisible()
+  const frame = page.frames().find(frame => frame.url().startsWith(native))!
+  const { chatId, answerId } = await createAnsweredChat(frame)
+  const saved = () => page.waitForResponse(response => response.url().endsWith(`/api/v1/chats/${chatId}`) && response.request().method() === 'POST')
+  try {
+    await frame.goto(`${native}/c/${chatId}`)
+    const message = frame.locator(`#message-${answerId}`)
+    await expect(message.getByText('It is sunny.')).toBeVisible()
+
+    await message.getByRole('button', { name: 'Edit', exact: true }).click()
+    const view = frame.locator('.aihub-edit-view')
+    await expect(view.getByText('read-only', { exact: true })).toHaveCount(2)
+    await expect(view.getByText('Checking the forecast')).toBeVisible()
+    await expect(view.getByText('search_weather')).toBeVisible()
+    await expect(view.getByText('Sunny, 21 degrees')).toBeVisible()
+    await expect(view.locator('[contenteditable="true"]')).toHaveCount(1)
+    await expect(view.locator('textarea')).toHaveCount(0)
+
+    // Moving the cursor is a transaction the editor reports as a change; it must not store a round-trip of the text.
+    const answer = view.locator('.aihub-edit-answer [contenteditable="true"]')
+    await answer.click()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('End')
+    let request = saved()
+    await frame.getByRole('button', { name: 'Save', exact: true }).click()
+    await request
+    expect(await storedOutput(frame, chatId, answerId)).toEqual(storedAnswer)
+
+    // A word made bold with the formatting toolbar alone, without typing, is an edit and must be stored.
+    await message.getByRole('button', { name: 'Edit', exact: true }).click()
+    await answer.click()
+    await frame.evaluate(() => {
+      const paragraph = [...document.querySelectorAll('.aihub-edit-answer [contenteditable="true"] p')].find(p => p.textContent === 'It is sunny.')!
+      const text = paragraph.firstChild!
+      const range = document.createRange()
+      range.setStart(text, 'It is '.length)
+      range.setEnd(text, 'It is sunny'.length)
+      getSelection()!.removeAllRanges()
+      getSelection()!.addRange(range)
+    })
+    // Outside a list, Open WebUI's toolbar is H1, H2, H3, bullet, ordered and task list, then Bold.
+    await frame.locator('#bubble-menu').filter({ visible: true }).getByRole('button').nth(6).click()
+    request = saved()
+    await frame.getByRole('button', { name: 'Save', exact: true }).click()
+    await request
+    const edited = await storedOutput(frame, chatId, answerId)
+    expect(edited.slice(0, 3)).toEqual(storedAnswer.slice(0, 3))
+    expect(edited[3].id).toBe('m1')
+    expect(edited[3].content[0].text).toContain('It is **sunny**.')
+    expect(errors).toEqual([])
+  }
+  finally {
+    await frame.evaluate(async (id) => {
+      await fetch(`/api/v1/chats/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${localStorage.token}` } })
+    }, chatId)
+  }
+})

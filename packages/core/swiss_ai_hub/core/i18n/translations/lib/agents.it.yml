@@ -21,8 +21,3 @@ config:
       segnaposto prima che una richiesta di questo profilo raggiunga un modello linguistico,
       anche se il modello è eseguito in questo deployment. Le risposte mostrano comunque
       i valori originali.
-  cron:
-    label: Pianificazione
-    help: Quando questo profilo viene eseguito automaticamente. Lasciare vuoto per
-      disattivare le esecuzioni pianificate.
-    timezone_placeholder: Seleziona fuso orario...

@@ -108,6 +108,7 @@ async def lifespan(application):
         "speech-recovery",
         "pdf-export-guard",
         "streaming-indicator",
+        "edit-view",
     ]:
         root = Path("/bundled") / name
         files = {str(path.relative_to(root)): path.read_bytes() for path in root.rglob("*") if path.is_file()}

@@ -1,6 +1,6 @@
 import hashlib
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Self
 
 from pydantic import BaseModel, Field
 from swiss_ai_hub.core.generative_ai import IngestedNode
@@ -19,6 +19,16 @@ class FetchedWebPage(BaseModel):
     fetched_at: Annotated[datetime, Field(description="When the page was read.")] = Field(
         default_factory=lambda: datetime.now(UTC)
     )
+
+    @classmethod
+    def within(cls, url: str, title: str | None, markdown: str, max_characters: int) -> Self:
+        """The page cut to the characters it may keep, at the last paragraph break that keeps at least half of them,
+        so it does not end mid-sentence."""
+        if len(markdown) <= max_characters:
+            return cls(url=url, title=title, markdown=markdown)
+        paragraph_end = markdown.rfind("\n\n", 0, max_characters)
+        cut = paragraph_end if paragraph_end >= max_characters // 2 else max_characters
+        return cls(url=url, title=title, markdown=markdown[:cut], truncated=True)
 
     def to_ingested_node(self) -> IngestedNode:
         """One node per page, its id from the URL alone, so the same page cited on two turns keeps one citation id.

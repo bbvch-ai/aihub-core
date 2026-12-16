@@ -41,3 +41,10 @@ class CronStartEvent(StartEvent):
             "when the scheduler published the event — the two differ by the scheduler's tick latency."
         ),
     ]
+    schedule_id: Annotated[
+        str | None,
+        Field(
+            description="The schedule that fired this run. None for a run started by hand through the agent's "
+            "CronStartEvent endpoint, which no schedule stands behind."
+        ),
+    ] = None

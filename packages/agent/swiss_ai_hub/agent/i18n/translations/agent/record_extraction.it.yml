@@ -55,6 +55,9 @@ tools:
       tutti solo se è d'accordo, con confirm_sample impostato a true. Prima che una
       nuova estrazione venga eseguita, l'utente la conferma o la corregge in un modulo;
       segui poi ciò che dice il risultato.
+  aggregate:
+    label: Calcolare su una tabella
+    approval: Calcolare cifre sulla tabella estratta
   select:
     label: Seleziona documenti
     approval: 'Selezionare documenti di conoscenza per una tabella con queste colonne:
@@ -103,6 +106,9 @@ summary:
     estrarre da ciò che è disponibile ora.
   preview: '**Mostrate qui:** le prime %{shown} di %{rows} righe; il file le contiene
     tutte.'
+  sums: '**Somme su tutte le %{rows} righe:** %{sums}'
+  sums_with_unsure: '**Somme su tutte le %{rows} righe, incluse le %{unsure} segnate
+    come incerte:** %{sums}'
   empty_columns: '**Nessun valore trovato per:** %{columns}. Queste colonne sono omesse
     qui; il file le contiene.'
   every_row: ogni riga

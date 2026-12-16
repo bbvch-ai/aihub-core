@@ -88,6 +88,7 @@ def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_the_sa
         "read_knowledge_document",
         "rank_knowledge_documents",
         "select_knowledge_documents",
+        "aggregate_extracted_table",
     ]
 
 

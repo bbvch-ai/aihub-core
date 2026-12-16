@@ -8,9 +8,7 @@ import inspect
 
 from swiss_ai_hub.agent import AgentRunner
 from swiss_ai_hub.agent.imap import MailboxLeaseLostError, MailboxRunLease
-from swiss_ai_hub.core.agents import CRON_CONFIG_KEY
 from swiss_ai_hub.core.events.agent import CronStartEvent, StopEvent
-from swiss_ai_hub.core.form import CronInput
 
 from swiss_ai_hub.ee.agents.email_classification_agent.configs.email_classification_agent_config import (
     EmailClassificationAgentConfig,
@@ -32,22 +30,11 @@ def test_the_blueprint_stays_out_of_the_chat_ui():
     assert not any(event.__name__ == "UserMessageEvent" for event in EmailClassificationAgent.get_start_events())
 
 
-def test_the_blueprint_declares_no_schedule_of_its_own():
-    """`cron` is platform-owned: the runner injects it for schedulable classes. A blueprint that declares its own
-    would shadow the base field and take the schedule back out of the scheduler's reach."""
-    form = EmailClassificationAgentConfig.as_form()
-
-    assert form.cron is None
-    assert CRON_CONFIG_KEY not in form.get_configurable_fields()
-
-
-def test_the_scheduler_can_read_the_schedule_off_the_published_form():
-    """`CronScheduler` reads `config_data["cron"]` by name, at the top level only. Deriving schedulability and
-    injecting the element are separate steps in the runner, and only their combination makes a profile fire."""
+def test_the_runner_reports_the_blueprint_as_schedulable():
+    """Only profiles of a class discovery reports as schedulable can be the target of a schedule (#2655)."""
     runner = AgentRunner(agent_type=EmailClassificationAgent, agent_config=EmailClassificationAgentConfig.as_form())
 
-    assert isinstance(runner.published_config.cron, CronInput)
-    assert CRON_CONFIG_KEY in [element.name for element in runner.form]
+    assert runner.is_schedulable is True
 
 
 def test_every_terminal_step_accounts_for_the_lease():

@@ -1485,21 +1485,12 @@ services:
         condition: service_started
     # One-way copy of every user's sandbox home into the sandbox-files bucket. The homes volume is read-only here and
     # every write goes through the sandbox's API, so the volume stays the only place anything is written. Links are
-    # skipped rather than followed, so a link in a home cannot make the mirror copy anything outside it.
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - >-
-        while true; do
-        rclone sync /home mirror:sandbox-files
-        --metadata --skip-links --max-size 200M
-        --exclude "/.deleted/**" --exclude "/user/**"
-        --exclude ".cache/**" --exclude ".local/**" --exclude ".npm/**"
-        --exclude "**/.venv/**" --exclude "**/node_modules/**" --exclude "**/__pycache__/**"
-        --backup-dir "mirror:sandbox-files/.deleted/$$(date +%Y-%m-%dT%H%M%S)"
-        --log-level NOTICE;
-        sleep ${SANDBOX_MIRROR_INTERVAL_SECONDS};
-        done
+    # skipped rather than followed, so a link in a home cannot make the mirror copy anything outside it. It copies at
+    # most SANDBOX_MIRROR_MAX_HOME_MB of each home's live copy, newest files first (sandbox-mirror.sh).
+    entrypoint: ["/bin/sh", "/usr/local/bin/sandbox-mirror.sh"]
     environment:
+      SANDBOX_MIRROR_INTERVAL_SECONDS: ${SANDBOX_MIRROR_INTERVAL_SECONDS}
+      SANDBOX_MIRROR_MAX_HOME_MB: ${SANDBOX_MIRROR_MAX_HOME_MB}
       RCLONE_CONFIG_MIRROR_TYPE: s3
       RCLONE_CONFIG_MIRROR_PROVIDER: SeaweedFS
       RCLONE_CONFIG_MIRROR_ENDPOINT: {{ S3_STORAGE_ENDPOINT }}
@@ -1508,6 +1499,11 @@ services:
       RCLONE_CONFIG_MIRROR_NO_CHECK_BUCKET: "true"
     volumes:
       - {{ global.volume_root }}/open-terminal:/home:ro{{ selinux_ro }}
+      - ./configs/sandbox-mirror/sandbox-mirror.sh:/usr/local/bin/sandbox-mirror.sh:ro{{ selinux_ro }}
+    # The digest changes with the script, so `docker compose up` recreates the mirror when a release changes only it;
+    # the bind-mounted file alone changes nothing compose compares.
+    labels:
+      aihub.sandbox-mirror-digest: "sha256:{{ sandbox_mirror_digest }}"
     networks:
       - backend  # reaches seaweedfs-s3; never code-sandbox, so the sandbox has no path to it
     logging:
@@ -3410,8 +3406,9 @@ services:
       SCHEDULER_REDIS_KEY_PREFIX: ${SCHEDULER_REDIS_KEY_PREFIX}
       SCHEDULER_EVENT_RETENTION_DAYS: ${SCHEDULER_EVENT_RETENTION_DAYS}
       SCHEDULER_RETENTION_INTERVAL_SECONDS: ${SCHEDULER_RETENTION_INTERVAL_SECONDS}
-      SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH}
+      SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH}
       SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH: ${SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH}
+      SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH}
 
       # Agent/process discovery rounds
       DISCOVERY_INTERVAL_SECONDS: ${DISCOVERY_INTERVAL_SECONDS}
@@ -4053,6 +4050,11 @@ services:
       PLAYWRIGHT_WS_URL: {{ PLAYWRIGHT_WS_URL }}
       PLAYWRIGHT_PROXY_URL: {{ PLAYWRIGHT_PROXY_URL }}
       SEARXNG_BASE_URL: {{ SEARXNG_BASE_URL }}
+
+      # Staan (paid web search; an empty key keeps web search on SearXNG). Its requests leave through the browser's
+      # filtering proxy, the agent's only way out.
+      STAAN_API_KEY: ${STAAN_API_KEY}
+      STAAN_PROXY_URL: {{ PLAYWRIGHT_PROXY_URL }}
 
       # MinerU (document parsing)
       MINERU_API_BASE_URL: {{ MINERU_API_BASE_URL }}
