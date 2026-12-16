@@ -1246,8 +1246,6 @@ export {
   type SchedulePreviewDto,
   type SchedulePreviewRequest,
   ScheduleRunOutcome,
-  type ScheduleScope,
-  type ScheduleScopeAgent,
   ScheduleStatus,
   type ScheduleTargetDto,
   type ScheduleUpdateRequest,

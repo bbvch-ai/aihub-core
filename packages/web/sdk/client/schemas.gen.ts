@@ -27578,18 +27578,6 @@ export const ScheduleCreateRequestSchema = {
       description:
         "What a personal schedule sends to its chat agent; required for one, refused otherwise.",
     },
-    scope: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/ScheduleScope",
-        },
-        {
-          type: "null",
-        },
-      ],
-      description:
-        "What a personal schedule's runs are limited to; refused for a system schedule.",
-    },
   },
   additionalProperties: false,
   type: "object",
@@ -27722,18 +27710,6 @@ export const ScheduleDTOSchema = {
       ],
       title: "Message",
       description: "What a personal schedule sends; None for a system one.",
-    },
-    scope: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/ScheduleScope",
-        },
-        {
-          type: "null",
-        },
-      ],
-      description:
-        "What a personal schedule's runs may reach; None for a system one.",
     },
     editable: {
       type: "boolean",
@@ -27875,57 +27851,6 @@ export const ScheduleRunOutcomeSchema = {
     "Whether the scheduler managed to start a run, not whether the run finished (#2657 reports that).",
 } as const;
 
-export const ScheduleScopeSchema = {
-  properties: {
-    agents: {
-      items: {
-        $ref: "#/components/schemas/ScheduleScopeAgent",
-      },
-      type: "array",
-      title: "Agents",
-      description: "Agent profiles the run may reach.",
-      default: [],
-    },
-    knowledge_databases: {
-      items: {
-        type: "string",
-      },
-      type: "array",
-      title: "Knowledge Databases",
-      description:
-        "Knowledge databases the run may read, every folder in them.",
-      default: [],
-    },
-  },
-  additionalProperties: false,
-  type: "object",
-  title: "ScheduleScope",
-  description:
-    "The agents and knowledge databases a personal schedule's runs are limited to, as the page edits them.\n\nStored as access rules in the patterns roles use, the form scoped API tokens take (#2651), so #2653 can apply\nboth the same way. Only these two shapes are written, which is what lets the rules be read back here.",
-} as const;
-
-export const ScheduleScopeAgentSchema = {
-  properties: {
-    agent_class: {
-      type: "string",
-      minLength: 1,
-      title: "Agent Class",
-      description: "Class of the profile.",
-    },
-    agent_id: {
-      type: "string",
-      minLength: 1,
-      title: "Agent Id",
-      description: "Id of the profile.",
-    },
-  },
-  additionalProperties: false,
-  type: "object",
-  required: ["agent_class", "agent_id"],
-  title: "ScheduleScopeAgent",
-  description: "One agent profile a personal schedule's runs may reach.",
-} as const;
-
 export const ScheduleStatusSchema = {
   type: "string",
   enum: [
@@ -27995,25 +27920,13 @@ export const ScheduleUpdateRequestSchema = {
       description:
         "A personal schedule's new message; required for one, refused for a system schedule.",
     },
-    scope: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/ScheduleScope",
-        },
-        {
-          type: "null",
-        },
-      ],
-      description:
-        "A personal schedule's new scope; refused for a system schedule.",
-    },
   },
   additionalProperties: false,
   type: "object",
   required: ["name", "cron"],
   title: "ScheduleUpdateRequest",
   description:
-    "A schedule's new name and cron, and a personal one's message and scope.\n\nThe target profile and the kind are fixed: the runs already live in the schedule's thread.",
+    "A schedule's new name and cron, and a personal one's message.\n\nThe target profile and the kind are fixed: the runs already live in the schedule's thread.",
 } as const;
 
 export const SearchContextCostPerQueryDTOSchema = {

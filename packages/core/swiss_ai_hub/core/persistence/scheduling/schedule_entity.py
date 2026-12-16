@@ -24,7 +24,7 @@ class ScheduleEntity(Document):
 
     A profile can carry any number of these, each with its own tenant, owner, pause state and run thread, which is
     what the single `cron` field on the profile could not express (#2655). A personal one (#2656) also names its
-    owner, the message it sends and the scope its runs are limited to.
+    owner and the message it sends.
     """
 
     kind: Annotated[ScheduleKind, Field(description="Who the schedule belongs to.")] = ScheduleKind.SYSTEM
@@ -78,13 +78,6 @@ class ScheduleEntity(Document):
     ] = None
     locale: Annotated[
         str | None, Field(description="The owner's language when saving, which a personal run answers in.")
-    ] = None
-    scope: Annotated[
-        list[str] | None,
-        Field(
-            description="The access rules a personal schedule's runs are limited to: agents and knowledge, in the "
-            "patterns roles use. Stored for #2653, which carries it into the run; None for a system schedule."
-        ),
     ] = None
 
     class Settings:

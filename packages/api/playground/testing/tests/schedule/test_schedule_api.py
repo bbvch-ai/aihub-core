@@ -563,7 +563,6 @@ async def _someone_elses(**fields) -> ScheduleEntity:
         agent_id="chat",
         cron=_HOURLY,
         message="Paul's question",
-        scope=["aihub.user.agent.ChatAgent.chat"],
         effective_since=datetime.now(UTC),
         thread_id=PydanticObjectId(),
         **(defaults | fields),
@@ -581,36 +580,14 @@ class TestPersonalCreate:
         assert stored.locale
         assert created["editable"] is True
 
-    async def test_the_scope_always_holds_the_target(self, api_client: AsyncClient):
-        created = await _create_personal(api_client)
-
-        assert (await _stored(created["id"])).scope == [_USE_CHAT]
-        assert created["scope"] == {
-            "agents": [{"agent_class": "ChatAgent", "agent_id": "chat"}],
-            "knowledge_databases": [],
-        }
-
-    async def test_a_readable_knowledge_database_is_stored_as_a_rule(self, api_client: AsyncClient):
-        with _as(_SCHEDULER, _USE_CHAT, "aihub.user.knowledge.tickets.>"):
+    async def test_a_scope_is_refused_until_runs_can_apply_one(self, api_client: AsyncClient):
+        """Removed until #2653 limits a run to it: a stored scope the runs ignore would promise a limit that is not
+        there. The request refuses unknown fields, so a client still sending one learns it at once."""
+        with _as(_SCHEDULER, _USE_CHAT):
             response = await api_client.post(SCHEDULES, json=_personal_body(scope={"knowledge_databases": ["tickets"]}))
 
-        assert response.status_code == 201, response.text
-        assert (await _stored(response.json()["id"])).scope == [_USE_CHAT, "aihub.user.knowledge.tickets.>"]
-
-    async def test_refuses_a_scope_wider_than_the_owners_access(self, api_client: AsyncClient):
-        with _as(_SCHEDULER, _USE_CHAT):
-            response = await api_client.post(SCHEDULES, json=_personal_body(scope={"knowledge_databases": ["hr"]}))
-
-        assert response.status_code == 403
-        assert "hr" in response.json()["detail"]
-
-    async def test_refuses_a_whole_database_when_the_owner_reads_one_folder(self, api_client: AsyncClient):
-        """The scope stores the whole database, so reading one of its folders is not enough."""
-        with _as(_SCHEDULER, _USE_CHAT, "aihub.user.knowledge.hr.payroll"):
-            response = await api_client.post(SCHEDULES, json=_personal_body(scope={"knowledge_databases": ["hr"]}))
-
-        assert response.status_code == 403
-        assert "hr" in response.json()["detail"]
+        assert response.status_code == 422
+        assert await ScheduleEntity.find_all().count() == 0
 
     async def test_needs_a_message(self, api_client: AsyncClient):
         with _as(_SCHEDULER, _USE_CHAT):
@@ -706,38 +683,27 @@ class TestPersonalAuthorization:
 
 
 class TestPersonalUpdate:
-    async def test_the_owner_changes_the_message_and_scope(self, api_client: AsyncClient):
+    async def test_the_owner_changes_the_message(self, api_client: AsyncClient):
         created = await _create_personal(api_client)
 
-        with _as(_SCHEDULER, _USE_CHAT, "aihub.user.knowledge.tickets.>"):
+        with _as(_SCHEDULER, _USE_CHAT):
             response = await api_client.put(
-                f"{SCHEDULES}/{created['id']}",
-                json={
-                    "name": "Ticket digest",
-                    "cron": _HOURLY,
-                    "message": "Only the urgent ones",
-                    "scope": {"knowledge_databases": ["tickets"]},
-                },
+                f"{SCHEDULES}/{created['id']}", json=_personal_update(message="Only the urgent ones")
             )
 
         assert response.status_code == 200, response.text
-        stored = await _stored(created["id"])
-        assert stored.message == "Only the urgent ones"
-        assert stored.scope == [_USE_CHAT, "aihub.user.knowledge.tickets.>"]
+        assert (await _stored(created["id"])).message == "Only the urgent ones"
 
-    async def test_an_update_without_a_scope_keeps_the_stored_one(self, api_client: AsyncClient):
-        """A rename through the API must not reset what the owner chose the runs may reach."""
-        with _as(_SCHEDULER, _USE_CHAT, "aihub.user.knowledge.tickets.>"):
-            created = (
-                await api_client.post(SCHEDULES, json=_personal_body(scope={"knowledge_databases": ["tickets"]}))
-            ).json()
+    async def test_an_update_with_a_scope_is_refused(self, api_client: AsyncClient):
+        created = await _create_personal(api_client)
+
+        with _as(_SCHEDULER, _USE_CHAT):
             response = await api_client.put(
-                f"{SCHEDULES}/{created['id']}",
-                json={"name": "Renamed", "cron": _HOURLY, "message": "Still the same question"},
+                f"{SCHEDULES}/{created['id']}", json=_personal_update(scope={"knowledge_databases": ["tickets"]})
             )
 
-        assert response.status_code == 200, response.text
-        assert (await _stored(created["id"])).scope == [_USE_CHAT, "aihub.user.knowledge.tickets.>"]
+        assert response.status_code == 422
+        assert (await _stored(created["id"])).message == _MESSAGE
 
     async def test_a_personal_schedule_keeps_a_message(self, api_client: AsyncClient):
         created = await _create_personal(api_client)

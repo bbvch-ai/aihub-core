@@ -18453,10 +18453,6 @@ export type ScheduleCreateRequest = {
    * What a personal schedule sends to its chat agent; required for one, refused otherwise.
    */
   message?: string | null;
-  /**
-   * What a personal schedule's runs are limited to; refused for a system schedule.
-   */
-  scope?: ScheduleScope | null;
 };
 
 /**
@@ -18547,10 +18543,6 @@ export type ScheduleDto = {
    * What a personal schedule sends; None for a system one.
    */
   message?: string | null;
-  /**
-   * What a personal schedule's runs may reach; None for a system one.
-   */
-  scope?: ScheduleScope | null;
   /**
    * Editable
    *
@@ -18657,49 +18649,6 @@ export type ScheduleRunOutcome =
   (typeof ScheduleRunOutcome)[keyof typeof ScheduleRunOutcome];
 
 /**
- * ScheduleScope
- *
- * The agents and knowledge databases a personal schedule's runs are limited to, as the page edits them.
- *
- * Stored as access rules in the patterns roles use, the form scoped API tokens take (#2651), so #2653 can apply
- * both the same way. Only these two shapes are written, which is what lets the rules be read back here.
- */
-export type ScheduleScope = {
-  /**
-   * Agents
-   *
-   * Agent profiles the run may reach.
-   */
-  agents?: Array<ScheduleScopeAgent>;
-  /**
-   * Knowledge Databases
-   *
-   * Knowledge databases the run may read, every folder in them.
-   */
-  knowledge_databases?: Array<string>;
-};
-
-/**
- * ScheduleScopeAgent
- *
- * One agent profile a personal schedule's runs may reach.
- */
-export type ScheduleScopeAgent = {
-  /**
-   * Agent Class
-   *
-   * Class of the profile.
-   */
-  agent_class: string;
-  /**
-   * Agent Id
-   *
-   * Id of the profile.
-   */
-  agent_id: string;
-};
-
-/**
  * ScheduleStatus
  *
  * Whether a schedule can fire right now, judged from its target, its stored cron and, for a personal one,
@@ -18754,7 +18703,7 @@ export type ScheduleTargetDto = {
 /**
  * ScheduleUpdateRequest
  *
- * A schedule's new name and cron, and a personal one's message and scope.
+ * A schedule's new name and cron, and a personal one's message.
  *
  * The target profile and the kind are fixed: the runs already live in the schedule's thread.
  */
@@ -18775,10 +18724,6 @@ export type ScheduleUpdateRequest = {
    * A personal schedule's new message; required for one, refused for a system schedule.
    */
   message?: string | null;
-  /**
-   * A personal schedule's new scope; refused for a system schedule.
-   */
-  scope?: ScheduleScope | null;
 };
 
 /**

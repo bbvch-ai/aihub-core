@@ -3,7 +3,6 @@ import {
   type CronSchedule,
   type ScheduleDto,
   ScheduleKind,
-  type ScheduleScope,
   updateSchedule,
 } from '@core/sdk/client'
 
@@ -14,11 +13,10 @@ export interface ScheduleDraft {
   agentId: string
   cron: CronSchedule
   message?: string
-  scope?: ScheduleScope
 }
 
 // Creates a schedule, or changes it when an id is given. Its target profile and kind are fixed once it exists: its
-// runs already live in the schedule's thread. Only a personal schedule carries a message and a scope.
+// runs already live in the schedule's thread. Only a personal schedule carries a message.
 export const useSaveSchedule = defineMutation(() => {
   const queryCache = useQueryCache()
   const { tenantId } = useTenant()
@@ -26,7 +24,7 @@ export const useSaveSchedule = defineMutation(() => {
   const { mutateAsync: saveSchedule, isLoading: scheduleIsSaving } = useMutation({
     mutation: async ({ scheduleId, draft }: { scheduleId?: string, draft: ScheduleDraft }): Promise<ScheduleDto> => {
       const path = { tenant_id: tenantId.value! }
-      const personal = draft.kind === ScheduleKind.PERSONAL ? { message: draft.message, scope: draft.scope } : {}
+      const personal = draft.kind === ScheduleKind.PERSONAL ? { message: draft.message } : {}
       if (scheduleId) {
         return await updateSchedule({
           composable: '$fetch',

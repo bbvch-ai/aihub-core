@@ -8,7 +8,8 @@ kind open for this.
 Since #2655 only admins create schedules, and only for agents built to run without a message. Issue
 [#2656](https://github.com/bbvch-ai/aihub-core/issues/2656) lets a user schedule a message to any chat agent they can
 use. The run is an ordinary chat run started by a timer: in the owner's name, limited to a scope the owner chose, the
-same kind of scope a limited API token has (#2651). Carrying that scope through the run is #2653.
+same kind of scope a limited API token has (#2651). Carrying that scope through the run is #2653, which has not landed;
+§5 records why this decision ships without a scope and what #2653 has to bring back.
 
 A timer has no request to take an identity from, and the owner's access can change between saving the schedule and any
 of its runs.
@@ -26,8 +27,8 @@ of its runs.
 
 ### 1. One record, a `personal` kind
 
-`ScheduleEntity` gains `owner`, `message`, `locale` (the owner's language when saving) and `scope`, all `None` for a
-system schedule. No migration: every existing row is a system schedule. The target must be a conversational class
+`ScheduleEntity` gains `owner`, `message` and `locale` (the owner's language when saving), all `None` for a system
+schedule. No migration: every existing row is a system schedule. The target must be a conversational class
 (`AgentClassEntity.runs_schedules_of`), where a system schedule needs a schedulable one.
 
 ### 2. The owner is rebuilt at every due occurrence
@@ -63,12 +64,31 @@ distributor with the owner as the user. The schedule's thread is created with th
 satisfies the distributor's membership check and lets the owner read the runs. A personal run sends only its own
 message, so it never pulls in the thread's earlier runs as history. Where the results appear is #2657.
 
-### 5. The scope is stored as access rules, enforced by #2653
+### 5. No scope until #2653 can apply it
 
-The API takes agents and knowledge databases and stores them as `aihub.user.agent.<class>.<id>` and
-`aihub.user.knowledge.<db>.>`, the patterns roles and scoped tokens (#2651) use. The target is always added. A scope
-naming anything the owner cannot use is refused on save rather than trimmed. Until #2653 carries the scope into the run,
-a personal run acts with the owner's full access.
+A personal schedule has **no scope** for now: the record, the API and the page carry none, and a personal run acts with
+everything its owner may use at that moment, as a chat message from them would. The dialog says so in a warning
+(`schedules.edit.scope_not_applied`), and a request that sends `scope` is refused (422), since the request DTOs forbid
+unknown fields.
+
+A scope was first built and stored, then removed before release: nothing applied it inside the run, so a stored scope
+promised a limit the runs did not have. The editor's field went first (`4cb44c8a1`), then the API, the record field
+and `ScheduleScope` (PR #2739, after review). Rows saved on a development stack in between may still hold a `scope`
+field; Beanie ignores it.
+
+**What #2653 (or whoever continues this stack) has to add back**, as designed and reviewed here, recoverable from
+the history of PR #2739:
+
+- **Format.** Store the scope as access rules in the patterns roles and scoped tokens (#2651) use:
+  `aihub.user.agent.<class>.<id>` per agent and `aihub.user.knowledge.<db>.>` per whole database, without duplicates
+  and in a stable order. Reading them back must skip any other shape, never raise or widen.
+- **Save rules.** The target agent is always in the scope. A scope naming anything the owner may not use themselves,
+  checked without the sysadmin bypass (`ScheduleAccess.as_run_owner`), is refused rather than trimmed; holding one
+  folder of a database does not grant the whole database. An update without a scope keeps the stored one.
+- **Run.** The scheduler checks the scope next to the owner's access at every due occurrence and carries it into the
+  run's identity, so the run is limited from its first step to its last. Only then may the editor offer the field
+  again and the warning go.
+- **Ticket.** #2656's acceptance criterion "the run acts only within the chosen scope" is met only by this.
 
 ### 6. Who may do what
 
@@ -108,9 +128,8 @@ they cost nothing, and a deleted owner's schedules no longer hold a share of the
   minute start within 2.5 s, 1,000 within 30 s, against a 120 s lease. Starting runs with bounded concurrency is
   therefore not planned; it becomes worth doing only at thousands of runs due in the same minute, where the API's event
   persister also needed minutes to catch up.
-- **Negative:** until #2653, the scope is stored but not applied inside the run. The page does not offer it meanwhile,
-  so no one picks a limit that does nothing: a schedule created there is scoped to its target, and an edit keeps the
-  stored scope. The API still accepts one.
+- **Negative:** until #2653, a personal run acts with everything its owner may use, not with a narrower scope; the
+  dialog warns about it. Bringing the scope back is a schema, API, editor and scheduler change, listed in §5.
 - **Negative:** retention prunes a personal schedule's thread like any scheduled thread, so the owner's run history ages
   out with `SCHEDULER_EVENT_RETENTION_DAYS`. #2657 moves results to Open WebUI.
 - **Negative:** the owner ceiling is checked on save and resume only, like the total. Lowering it leaves schedules saved

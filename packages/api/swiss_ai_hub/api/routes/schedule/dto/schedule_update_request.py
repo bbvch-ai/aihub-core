@@ -4,11 +4,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.scheduling import CronSchedule
 
 from swiss_ai_hub.api.routes.schedule.dto.schedule_create_request import MAX_MESSAGE_LENGTH
-from swiss_ai_hub.api.routes.schedule.dto.schedule_scope import ScheduleScope
 
 
 class ScheduleUpdateRequest(BaseModel):
-    """A schedule's new name and cron, and a personal one's message and scope.
+    """A schedule's new name and cron, and a personal one's message.
 
     The target profile and the kind are fixed: the runs already live in the schedule's thread.
     """
@@ -24,8 +23,4 @@ class ScheduleUpdateRequest(BaseModel):
             max_length=MAX_MESSAGE_LENGTH,
             description="A personal schedule's new message; required for one, refused for a system schedule.",
         ),
-    ] = None
-    scope: Annotated[
-        ScheduleScope | None,
-        Field(description="A personal schedule's new scope; refused for a system schedule."),
     ] = None

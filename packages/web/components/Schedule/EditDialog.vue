@@ -305,8 +305,6 @@ async function save() {
         agentClass,
         agentId,
         cron: cron.value,
-        // No scope until #2653 applies it inside the run: a new schedule is limited to its target, and an edit keeps
-        // the stored scope, which the API does when none is sent.
         message: message.value.trim(),
       },
     })

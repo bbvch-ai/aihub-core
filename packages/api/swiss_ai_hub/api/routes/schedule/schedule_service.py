@@ -24,7 +24,6 @@ from swiss_ai_hub.api.routes.schedule.dto.schedule_create_request import Schedul
 from swiss_ai_hub.api.routes.schedule.dto.schedule_dto import ScheduleDTO
 from swiss_ai_hub.api.routes.schedule.dto.schedule_preview_dto import SchedulePreviewDTO
 from swiss_ai_hub.api.routes.schedule.dto.schedule_preview_request import SchedulePreviewRequest
-from swiss_ai_hub.api.routes.schedule.dto.schedule_scope import ScheduleScope
 from swiss_ai_hub.api.routes.schedule.dto.schedule_status import ScheduleStatus
 from swiss_ai_hub.api.routes.schedule.dto.schedule_target_dto import ScheduleTargetDTO
 from swiss_ai_hub.api.routes.schedule.dto.schedule_update_request import ScheduleUpdateRequest
@@ -89,9 +88,7 @@ class ScheduleService:
                 ScheduleService._require_admin_on_target(access, request.agent_class, request.agent_id)
             case ScheduleKind.PERSONAL:
                 ScheduleService._require_owner_may_run(access, request.agent_class, request.agent_id)
-                ScheduleService._apply_personal_fields(
-                    schedule, access, request.message, request.scope or ScheduleScope()
-                )
+                schedule.message = request.message
                 schedule.owner = ScheduleActor.from_user(user)
                 schedule.locale = t.locale
         await ScheduleService._require_runnable_profile(request.kind, request.agent_class, request.agent_id)
@@ -217,29 +214,13 @@ class ScheduleService:
             case ScheduleKind.PERSONAL:
                 if request.message is None:
                     raise HTTPException(status_code=400, detail="A personal schedule needs a message.")
-                # The check every due occurrence repeats: the scope check below covers the agent, not the personal
-                # rule, and the route's own check lets a sysadmin through on the bypass no run gets.
+                # The check every due occurrence repeats; the route's own check lets a sysadmin through on the bypass
+                # no run gets.
                 ScheduleService._require_owner_may_run(access, schedule.agent_class, schedule.agent_id)
-                scope = request.scope if request.scope is not None else ScheduleScope.from_rules(schedule.scope or [])
-                ScheduleService._apply_personal_fields(schedule, access, request.message, scope)
+                schedule.message = request.message
             case ScheduleKind.SYSTEM:
-                if request.message is not None or request.scope is not None:
-                    raise HTTPException(status_code=400, detail="A system schedule takes no message and no scope.")
-
-    @staticmethod
-    def _apply_personal_fields(
-        schedule: ScheduleEntity, access: ScheduleAccess, message: str | None, scope: ScheduleScope
-    ) -> None:
-        """Sets the message and the scope, the target always in it. A scope reaching past the owner's own access
-        is refused rather than trimmed, so the page never shows a scope the runs would not have."""
-        scope = scope.with_agent(schedule.agent_class, schedule.agent_id)
-        refused = scope.outside_access_of(AccessChecker.from_user(access.as_run_owner()))
-        if refused:
-            raise HTTPException(
-                status_code=403, detail=f"Forbidden: the scope names what you may not use: {', '.join(refused)}."
-            )
-        schedule.message = message
-        schedule.scope = scope.to_rules()
+                if request.message is not None:
+                    raise HTTPException(status_code=400, detail="A system schedule takes no message.")
 
     @staticmethod
     async def _editable_schedule_or_none(access: ScheduleAccess, schedule_id: str | None) -> ScheduleEntity | None:

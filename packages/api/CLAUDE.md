@@ -420,8 +420,9 @@ process also serves every HTTP and WebSocket request.
 needs `aihub.admin.service.schedule` plus admin access to its target profile; a personal one (#2656, ADR
 `2026_12_14_personal_schedules_run_in_the_owners_name`) is changed and resumed only by its owner, while a schedule admin
 may see, pause and delete it. Another tenant's schedule, and another user's personal one for a non-admin, is a 404.
-Personal schedules are saved only if the caller, without the sysadmin bypass, passes `ScheduleOwnerResolver.block_reason`
-and their `ScheduleScope` names nothing they cannot use.
+Personal schedules are saved only if the caller, without the sysadmin bypass, passes
+`ScheduleOwnerResolver.block_reason`. They have no scope until #2653 can apply one inside the run: a request sending
+`scope` is a 422, and the ADR's §5 lists what bringing it back takes.
 Create, resume and every cron change move `effective_since` to now, so missed runs never fire. The thread id is set by
 the server only (`ThreadEntity.schedule_thread_id`), never returned, and the request DTOs forbid unknown fields:
 retention prunes exactly these threads. Deleting a profile deletes its schedules in every tenant; deleting a tenant

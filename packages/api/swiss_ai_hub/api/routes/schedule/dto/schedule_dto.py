@@ -12,7 +12,6 @@ from swiss_ai_hub.core.persistence import (
 )
 from swiss_ai_hub.core.scheduling import CronScheduleCalculator
 
-from swiss_ai_hub.api.routes.schedule.dto.schedule_scope import ScheduleScope
 from swiss_ai_hub.api.routes.schedule.dto.schedule_status import ScheduleStatus
 
 _UPCOMING_RUNS = 5
@@ -49,9 +48,6 @@ class ScheduleDTO(BaseModel):
         ScheduleActor | None, Field(description="Whose name a personal schedule runs in; None for a system one.")
     ] = None
     message: Annotated[str | None, Field(description="What a personal schedule sends; None for a system one.")] = None
-    scope: Annotated[
-        ScheduleScope | None, Field(description="What a personal schedule's runs may reach; None for a system one.")
-    ] = None
     editable: Annotated[
         bool,
         Field(
@@ -112,7 +108,6 @@ class ScheduleDTO(BaseModel):
             blocked_reason=entity.blocked_reason if status == ScheduleStatus.BLOCKED else None,
             owner=entity.owner,
             message=entity.message,
-            scope=ScheduleScope.from_rules(entity.scope) if entity.scope is not None else None,
             editable=editable,
             created_by=entity.created_by,
             updated_by=entity.updated_by,
