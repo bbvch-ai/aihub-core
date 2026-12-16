@@ -142,13 +142,13 @@ A request that leaves its service out of the scope is refused with `403`, even w
 
 ### Examples
 
-| Scope                                                            | Reaches                                                                           |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `aihub.user.service.openai`, `aihub.user.agent.RAGAgent.hr-bot`  | Chats with the `hr-bot` instance of `RAGAgent` through the OpenAI-compatible API. |
-| `aihub.user.service.agent`, `aihub.user.agent.RAGAgent.hr-bot`   | The agent endpoints of that one instance.                                         |
-| `aihub.user.service.knowledge`, `aihub.user.knowledge.manuals.>` | Lists and browses the `manuals` knowledge database, and no other.                 |
-| `aihub.user.>`                                                   | Everything you can use, but no administration, even if you administer the tenant. |
-| `aihub.admin.>`                                                  | Everything you can reach, as when you are logged in.                              |
+| Scope                                                            | Reaches                                                                                                                                 |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `aihub.user.service.openai`, `aihub.user.agent.RAGAgent.hr-bot`  | Chats with the `hr-bot` instance of `RAGAgent` through the OpenAI-compatible API, without its knowledge: see [Agent runs](#agent-runs). |
+| `aihub.user.service.agent`, `aihub.user.agent.RAGAgent.hr-bot`   | The agent endpoints of that one instance.                                                                                               |
+| `aihub.user.service.knowledge`, `aihub.user.knowledge.manuals.>` | Lists and browses the `manuals` knowledge database, and no other.                                                                       |
+| `aihub.user.>`                                                   | Everything you can use, but no administration, even if you administer the tenant.                                                       |
+| `aihub.admin.>`                                                  | Everything you can reach, as when you are logged in.                                                                                    |
 
 ### Threads and live events
 
@@ -160,10 +160,32 @@ needs the sub-agents in its scope as well.
 The live event stream at `/events/ws` needs `aihub.user.service.event` and sends a scoped token only the events of the
 threads it could read.
 
-::: warning Agent runs are not limited yet
-The scope decides which agents a token can call, not what an agent does once it runs. An agent the token may call
-searches the knowledge its configuration names and calls the agents it is configured to call, whether or not the scope
-includes them.
-:::
+### Agent runs
+
+A run that a scoped token starts stays within the scope, and so does every run it hands work to:
+
+- It searches only the knowledge the scope names, even when the agent is configured with more. An agent whose knowledge
+  lies entirely outside the scope says that no knowledge is available.
+- It calls only the agents the scope names. A call to any other agent fails with a message naming that agent, and a
+  model that picks agents as tools is offered only those in the scope.
+- It reads and stores your memory only when the scope holds `aihub.user.memory.user`, and reads the organization's
+  memory only when it holds `aihub.user.memory.organization`.
+
+A token for chatting with an agent therefore names the knowledge the agent should search, and the memory it should use,
+next to the agent itself:
+
+```text
+aihub.user.service.openai
+aihub.user.agent.RAGAgent.hr-bot
+aihub.user.knowledge.policies.>
+aihub.user.memory.user
+```
+
+The scope does not limit the model the agent is configured with, web search and web fetch, the code sandbox, or tools
+that sign in to another service with credentials of their own. A follow-up in a thread that was answered under a
+different scope does not reuse the sources found for the previous answer.
+
+The run's trace in Langfuse carries the tag `token-scoped` and the scope as `token_scope` metadata. A token with full
+access (`aihub.admin.>`) starts runs exactly as a login does.
 
 The superuser token that operators configure for internal services (`SUPERUSER_TOKEN`) has no scope and is not affected.

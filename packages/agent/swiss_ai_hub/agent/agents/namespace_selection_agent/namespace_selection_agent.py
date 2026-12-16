@@ -233,8 +233,9 @@ class NamespaceSelectionAgent(Agent):
 
             available_namespaces[bucket_name] = namespaces_names
 
-        if agent_config.restrict_to_user_access and access is not None and available_namespaces:
-            available_namespaces = UserScopedRetrievers.readable_namespaces(access, available_namespaces)
+        narrowing = UserScopedRetrievers.narrowing_checker(access, agent_config.restrict_to_user_access)
+        if narrowing is not None and available_namespaces:
+            available_namespaces = UserScopedRetrievers.readable_namespaces(narrowing, available_namespaces)
             if not available_namespaces:
                 return await ReadableSelection.refuse(NamespaceSelectionAgent.__name__, displayer, t)
 

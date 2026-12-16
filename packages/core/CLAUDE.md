@@ -513,8 +513,8 @@ handler. They use `Security(self.sys_admin_user())` from the `Controller` base c
 and gates on `UserIdentity.is_sys_admin`. The flag itself is populated by the regular auth handlers from the JWT roles
 claim (or, for the static superuser token only, via `KeycloakAdminService.get_user_realm_roles`). `TokenAuthHandler`
 never sets it for a token a user issued, even a sysadmin's: such a token is held to its owner's tenant roles (ADR
-`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`). `OpenWebuiAuthHandler` never sets it either: it
-runs first on every route, and its signed headers prove only who the user is. A sysadmin arriving that way is marked
+`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`). `OpenWebuiAuthHandler` never sets it either: it runs
+first on every route, and its signed headers prove only who the user is. A sysadmin arriving that way is marked
 `openwebui_sys_admin` instead, which `AccessChecker.from_user` turns into `SYS_ADMIN_OPENWEBUI_ACCESS_RULES`
 (`aihub.user.>`) under the tenant ceiling, the same rule the OpenWebUI sysadmin group carries.
 
@@ -568,10 +568,13 @@ no scope. The scope covers the service gate too. Checks that consult no roles us
 `ChatService.event_within_token_scope` filters a run's response per event. `ThreadEntity.within_token_scope` (async)
 applies the rule to a thread's stored agents and every agent with an event in it
 (`PersistedAgentEventEntity.agents_by_thread`, which leaves out the members' own messages, published as
-`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is excluded from serialization, so it does not ride into
-agent runs. `BearerToken.scope` stores it (default `AccessChecker.FULL_ACCESS_RULE`, which rows from before scopes load
-with); `TokenAuthHandler` passes it on for user-issued tokens and `None` for the static token. `scope_grants_full_access`
-decides who may create tokens. See ADR `2026_12_14_api_token_scope_as_third_access_ceiling.md`.
+`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is serialized with the identity, so it rides in
+`StartEvent.user` into agent runs, where every injected `AccessChecker` applies it; `scope_only()` is a checker of the
+scope alone, for a step that otherwise consults no rules (`UserScopedRetrievers.narrowing_checker`). `BearerToken.scope`
+stores it (default `AccessChecker.FULL_ACCESS_RULE`, which rows from before scopes load with); `TokenAuthHandler` passes
+it on for user-issued tokens, and `None` for the static token and for a scope that grants full access, so such runs look
+like a login's. `scope_grants_full_access` decides who may create tokens. See ADRs
+`2026_12_14_api_token_scope_as_third_access_ceiling.md` and `2026_12_15_token_scope_travels_into_agent_runs.md`.
 
 ## Internationalization (i18n)
 
