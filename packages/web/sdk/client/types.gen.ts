@@ -15113,6 +15113,36 @@ export type MultiSelect = {
 };
 
 /**
+ * MyAccessLevelsRequest
+ *
+ * The permission templates one page needs resolved against the caller's own access, sent in a single call.
+ */
+export type MyAccessLevelsRequest = {
+  /**
+   * Permission Templates
+   *
+   * Permission templates to resolve, each naming concrete resources or ending in the `?*`/`?>` existence wildcards. Fill in every placeholder such as `{bucket_id}` before sending.
+   */
+  permission_templates: Array<string>;
+};
+
+/**
+ * MyAccessLevelsResponse
+ *
+ * The caller's access level for each requested permission template.
+ */
+export type MyAccessLevelsResponse = {
+  /**
+   * Levels
+   *
+   * Access level per permission template, keyed by the template as sent. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.
+   */
+  levels: {
+    [key: string]: AccessMatrixLevel;
+  };
+};
+
+/**
  * MyLocaleDTO
  *
  * The UI language the user wants persisted against their account.
@@ -37355,6 +37385,40 @@ export type GetMyIdentityResponses = {
 
 export type GetMyIdentityResponse =
   GetMyIdentityResponses[keyof GetMyIdentityResponses];
+
+export type ResolveMyAccessLevelsData = {
+  body: MyAccessLevelsRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/my-account/access-levels";
+};
+
+export type ResolveMyAccessLevelsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ResolveMyAccessLevelsError =
+  ResolveMyAccessLevelsErrors[keyof ResolveMyAccessLevelsErrors];
+
+export type ResolveMyAccessLevelsResponses = {
+  /**
+   * Successful Response
+   */
+  200: MyAccessLevelsResponse;
+};
+
+export type ResolveMyAccessLevelsResponse =
+  ResolveMyAccessLevelsResponses[keyof ResolveMyAccessLevelsResponses];
 
 export type GetMyDashboardData = {
   body?: never;

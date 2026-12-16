@@ -96,6 +96,13 @@ logic. This component accepts a user identity and permission pattern, evaluates 
 the pattern, and returns either boolean access decisions or detailed access level enumeration (denied, user access,
 administrative access).
 
+**Self-Service Access Checks**: A page deciding whether to offer a control asks the backend instead of guessing.
+`POST /api/v1/{tenant_id}/my-account/access-levels` takes up to 100 permission templates, concrete or ending in the `?*`
+or `?>` existence wildcards, and returns the caller's level for each (`none`, `user` or `admin`). It resolves them
+exactly as the route guards do, tenant ceiling included. A malformed template is refused with an error naming it rather
+than answered `none`. A route also requires its service rule (`aihub.user.service.<name>`), so a page mirroring a whole
+route sends that template too.
+
 **Efficient Permission Queries**: Permission evaluation is optimized for performance through caching strategies and
 efficient pattern matching algorithms. When the suite endpoint evaluates service visibility for a user, it performs
 these evaluations in parallel rather than sequentially, ensuring responsive interface load times even with numerous
