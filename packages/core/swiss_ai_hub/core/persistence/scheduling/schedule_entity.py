@@ -132,6 +132,7 @@ class ScheduleEntity(Document):
 
         Every field goes under `$setOnInsert` and none under `$set`, so when replicas race the first write wins and
         the others change nothing. Beanie's `upsert(on_insert=...)` reads before it inserts, which is not atomic.
+        Under such a race FerretDB may report every racer as the inserter, so the result is fit for logging only.
         """
         fields = schedule.model_dump(by_alias=True, exclude={"id", "revision_id"}, exclude_none=True)
         result = await cls.get_pymongo_collection().update_one(
