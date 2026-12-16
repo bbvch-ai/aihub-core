@@ -86,9 +86,9 @@ class EmailClassificationAgent(Agent):
     chat UI. Categories are configuration — a name, a target folder, and a description of what belongs in it — so a
     customer adds or renames one without a deployment.
 
-    Schedulable: accepting `CronStartEvent` alongside its own start event is the entire opt-in, and the platform-owned
-    `cron` field on the `AgentConfig` base is what `CronScheduler` reads to decide when a profile fires. Scheduled runs
-    carry no user, which costs this agent nothing — it reads its mailbox and its tenant from its own profile.
+    Schedulable: accepting `CronStartEvent` alongside its own start event is the entire opt-in, and a profile then fires
+    on whatever schedules an admin creates for it on the Schedules page. Scheduled runs carry no user, which costs this
+    agent nothing — it reads its mailbox and its tenant from its own profile.
 
     Mail the model is not confident about is never forced into a bucket; it goes to the configured fallback folder, or
     stays unread in the inbox when the admin keeps uncategorised mail there. Filing is also what makes a re-run safe:

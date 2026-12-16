@@ -10,7 +10,6 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.form.elements.cascade_select import CascadeSelect
     from swiss_ai_hub.core.form.elements.checkbox import Checkbox
     from swiss_ai_hub.core.form.elements.chips_input import ChipsInput
-    from swiss_ai_hub.core.form.elements.cron_input import CronInput
     from swiss_ai_hub.core.form.elements.date_picker import DatePicker
     from swiss_ai_hub.core.form.elements.group import Group
     from swiss_ai_hub.core.form.elements.input_number import InputNumber
@@ -45,7 +44,6 @@ __all__ = [
     "AgentSelector",
     "CascadeSelect",
     "Checkbox",
-    "CronInput",
     "ChipsInput",
     "ConfigAuthorizationViolation",
     "ConfigSpecs",
@@ -84,7 +82,6 @@ _LAZY_IMPORTS = {
     "AgentSelector": "swiss_ai_hub.core.form.elements.agent_selector",
     "CascadeSelect": "swiss_ai_hub.core.form.elements.cascade_select",
     "Checkbox": "swiss_ai_hub.core.form.elements.checkbox",
-    "CronInput": "swiss_ai_hub.core.form.elements.cron_input",
     "ChipsInput": "swiss_ai_hub.core.form.elements.chips_input",
     "ConfigAuthorizationViolation": "swiss_ai_hub.core.form.base.config_authorization_violation",
     "ConfigSpecs": "swiss_ai_hub.core.form.config_specs",

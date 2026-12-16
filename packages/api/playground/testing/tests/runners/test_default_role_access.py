@@ -27,6 +27,7 @@ from swiss_ai_hub.api.routes.openai.openai_controller import OpenaiController
 from swiss_ai_hub.api.routes.parsing.parsing_controller import ParsingController
 from swiss_ai_hub.api.routes.process.process_controller import ProcessController
 from swiss_ai_hub.api.routes.role.role_controller import RoleController
+from swiss_ai_hub.api.routes.schedule.schedule_controller import ScheduleController
 from swiss_ai_hub.api.routes.suite.suite_controller import SuiteController
 from swiss_ai_hub.api.routes.suite.suite_service import SuiteService
 from swiss_ai_hub.api.routes.thread.thread_controller import ThreadController
@@ -72,6 +73,7 @@ TENANT_USER_CLOSED_SERVICES = [
         OrganizationMemoryController,
         UserController,
         RoleController,
+        ScheduleController,
         AccessController,
         TokenController,
         TranslationController,

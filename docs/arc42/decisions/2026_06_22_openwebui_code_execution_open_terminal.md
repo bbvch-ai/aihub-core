@@ -161,6 +161,15 @@ Route OpenWebUI's code-execution path to a new **`open-terminal`** service:
 > sandboxed code has no path to it or to its credentials. What the sandbox deleted is kept under `.deleted/` for a week.
 > The volume stays the only place sandbox files are written, so a one-way copy is enough.
 
+> **Amendment 2026-12-11 — accounts are recreated from the homes at start.** The sandbox keeps its accounts in the
+> container, not on the homes volume, and creates one on a user's first request with the next free uid. So after every
+> recreate (an image bump, a config change, a restore) a user could be given the uid that owns another user's home and
+> read it with shell commands until that other user's first request, and homes restored from `sandbox-files` stayed
+> owned by `root`. Our image now starts through `provision_existing_homes.sh`, which creates the account of every home
+> on the volume before the server starts, keeping the uid the home is owned by where that uid is free, owns each home by
+> its account and sets it to `2770`. The server is then started through `sudo -u`, because only a new login picks up
+> the groups it reads the homes through.
+
 > **Amendment 2026-12-15 — each home is mirrored up to a size cap.** The mirror copies at most
 > `SANDBOX_MIRROR_MAX_HOME_MB` of each home (#2040), newest files first, which bounds each home's copy in
 > `sandbox-files`; a capped user's older files are not in the bucket, and a restore brings back only what was copied.

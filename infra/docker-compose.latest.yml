@@ -1713,7 +1713,7 @@ services:
   # License: MIT — third-party (see LICENSE_REPORT.md)
   open-terminal:
     container_name: open-terminal
-    image: ghcr.io/bbvch-ai/aihub-core/open-terminal-office:0.11.34-4
+    image: ghcr.io/bbvch-ai/aihub-core/open-terminal-office:0.11.34-6
     restart: always
     volumes: ['${VOLUME_ROOT:-./.docker-volumes}/open-terminal:/home']
     environment:
@@ -2765,7 +2765,7 @@ services:
       SCHEDULER_REDIS_KEY_PREFIX: ${SCHEDULER_REDIS_KEY_PREFIX}
       SCHEDULER_EVENT_RETENTION_DAYS: ${SCHEDULER_EVENT_RETENTION_DAYS}
       SCHEDULER_RETENTION_INTERVAL_SECONDS: ${SCHEDULER_RETENTION_INTERVAL_SECONDS}
-      SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH}
+      SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH: ${SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH}
       SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH: ${SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH}
 
       # Agent/process discovery rounds
@@ -3338,6 +3338,11 @@ services:
       PLAYWRIGHT_WS_URL: ws://playwright:3000
       PLAYWRIGHT_PROXY_URL: http://browser-proxy:3128
       SEARXNG_BASE_URL: http://searxng:8080
+
+      # Staan (paid web search; an empty key keeps web search on SearXNG). Its requests leave through the browser's
+      # filtering proxy, the agent's only way out.
+      STAAN_API_KEY: ${STAAN_API_KEY}
+      STAAN_PROXY_URL: http://browser-proxy:3128
 
       # MinerU (document parsing)
       MINERU_API_BASE_URL: http://mineru-api:8000

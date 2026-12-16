@@ -72,14 +72,15 @@ class ScheduleStateStore:
                     self._lease_ttl,
                 )
 
-    async def claim_occurrence(self, agent_class: str, agent_id: str, occurrence: datetime) -> bool:
+    async def claim_occurrence(self, schedule_id: str, occurrence: datetime) -> bool:
         """Claims one occurrence for firing, returning False if it was already claimed.
 
         `SET NX` makes the claim atomic, so exactly one replica ever gets True for a given
-        (agent, occurrence) pair. The claim outlives the catch-up window so a replay after downtime
-        cannot re-fire an occurrence that already ran.
+        (schedule, occurrence) pair. Keyed by schedule rather than by profile, so two schedules of one
+        profile due in the same minute both fire. The claim outlives the catch-up window so a replay after
+        downtime cannot re-fire an occurrence that already ran.
         """
-        key = self._key(f"{_CLAIM_SUFFIX}:{agent_class}:{agent_id}:{occurrence.isoformat()}")
+        key = self._key(f"{_CLAIM_SUFFIX}:{schedule_id}:{occurrence.isoformat()}")
         return bool(await self._redis.set(key, "1", nx=True, ex=self._claim_ttl))
 
     async def get_watermark(self) -> datetime | None:

@@ -201,8 +201,8 @@ These variables are referenced as `${VAR}` (without a `${VAR:-default}` fallback
 | `SCHEDULER_EVENT_RETENTION_DAYS` | `SchedulerSettings.EVENT_RETENTION_DAYS` | `api` | Age beyond which events in a scheduled thread are pruned. Zero disables pruning entirely, which is the default: deleting a tenant's history must be something an operator turned on, never something a deploy started doing. |
 | `SCHEDULER_LEASE_TTL_SECONDS` | `SchedulerSettings.LEASE_TTL_SECONDS` | `api` | Leader-lease lifetime. Must exceed the worst-case tick runtime, or the lease expires mid-tick and a second replica starts one concurrently. |
 | `SCHEDULER_MAX_CATCHUP_MINUTES` | `SchedulerSettings.MAX_CATCHUP_MINUTES` | `api` | How far back a tick replays after downtime. Occurrences older than this are logged and dropped rather than fired as a burst of stale runs. |
-| `SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH` | `SchedulerSettings.MAX_RUNS_PER_PROFILE_PER_MONTH` | `api` | Most runs a single schedule may produce in 30 days, rejected when the profile is saved. Defaults to the tightest schedule cron can express (every minute), so out of the box it rejects nothing expressible and exists for a deployment that wants to allow less. |
-| `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH` | `SchedulerSettings.MAX_TOTAL_RUNS_PER_MONTH` | `api` | Most runs all schedules together may produce in 30 days, checked when a profile is saved. Zero disables the check, which is the default — the right ceiling depends on how many agents a deployment runs and what they cost, and no platform-wide constant knows that. |
+| `SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH` | `SchedulerSettings.MAX_RUNS_PER_SCHEDULE_PER_MONTH` | `api` | Most runs a single schedule may produce in 30 days, rejected when the schedule is saved. Defaults to the tightest schedule cron can express (every minute), so out of the box it rejects nothing expressible and exists for a deployment that wants to allow less. |
+| `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH` | `SchedulerSettings.MAX_TOTAL_RUNS_PER_MONTH` | `api` | Most runs all schedules together may produce in 30 days, checked when a schedule is saved or resumed. Zero disables the check, which is the default — the right ceiling depends on how many agents a deployment runs and what they cost, and no platform-wide constant knows that. |
 | `SCHEDULER_REDIS_KEY_PREFIX` | `SchedulerSettings.REDIS_KEY_PREFIX` | `api` | Namespace for all scheduler keys in Redis. Change it to run an isolated scheduler. |
 | `SCHEDULER_RETENTION_INTERVAL_SECONDS` | `SchedulerSettings.RETENTION_INTERVAL_SECONDS` | `api` | Minimum seconds between prunes, enforced cluster-wide. Keeps bulk deletes off the tick. |
 | `SCHEDULER_TICK_INTERVAL_SECONDS` | `SchedulerSettings.TICK_INTERVAL_SECONDS` | `api` | Seconds between scheduler ticks. Bounds how late an occurrence can fire. |
@@ -210,6 +210,7 @@ These variables are referenced as `${VAR}` (without a `${VAR:-default}` fallback
 | `SEAWEEDFS_TOKEN` |  | `env-guard`, `seaweedfs-filer`, `seaweedfs-master`, `seaweedfs-s3`, `seaweedfs-volume` |  |
 | `SLACK_CHANNEL_ID` |  | `expert_asking_agent` |  |
 | `SLACK_SERVICE_URL` |  | `expert_asking_agent` |  |
+| `STAAN_API_KEY` | `StaanSettings.API_KEY` | `universal_agent` | The deployment's Staan API key; empty keeps web search on SearXNG. |
 | `STONEY_CLOUD_API_BASE_URL` | `litellm-config.yml` | `litellm` |  |
 | `STONEY_CLOUD_API_KEY` | `litellm-config.yml` | `litellm` |  |
 | `STRUCTURED_PIPELINE_ALLOWED_PRIVATE_HOSTS` | `StructuredPipelineSettings.ALLOWED_PRIVATE_HOSTS` | `structured_pipeline` | Comma-separated host names a source URL may name although they are internal, such as a Jira Data Center reachable only on the company network. Every other internal host is refused, because a knowledge administrator sets the URL and the pipeline can reach the platform's own services. |
@@ -370,6 +371,9 @@ These variables have sensible defaults (or are supplied to containers by docker-
 | `S3_STORAGE_REGION` | `S3StorageSettings.REGION` | `'us-east-1'` |  | The region for the s3 endpoint. For minio, value does not matter |
 | `SEARXNG_BASE_URL` | `SearxngSettings.BASE_URL` | `'http://searxng:8080'` | `searxng`, `universal_agent` | SearXNG's endpoint on the backend network. |
 | `SEARXNG_TIMEOUT` | `SearxngSettings.TIMEOUT` | `15.0` |  | Seconds one search may take; SearXNG waits for its slowest engine. |
+| `STAAN_BASE_URL` | `StaanSettings.BASE_URL` | `'https://api.staan.ai'` |  | Staan's API endpoint. |
+| `STAAN_PROXY_URL` | `StaanSettings.PROXY_URL` | `None` | `universal_agent` | The proxy requests leave the platform through; none connects directly. |
+| `STAAN_TIMEOUT` | `StaanSettings.TIMEOUT` | `10.0` |  | Seconds one search may take; Staan advises 8 to 10 when full content is asked for. |
 | `USAGE_LIMIT_WARNING_THRESHOLD_PERCENT` | `UsageLimitSettings.WARNING_THRESHOLD_PERCENT` | `80` |  | Usage percentage at which warning headers are emitted |
 
 ## Additional variables for `GPU` deployments

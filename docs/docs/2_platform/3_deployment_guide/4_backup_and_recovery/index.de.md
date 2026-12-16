@@ -1,6 +1,6 @@
 ---
 title: Sicherung und Wiederherstellung
-source_sha: 2fa8a7b8e36f4c3ae4f94892c773dd3dde9220596e5b2be2ceb752b977c8dee0
+source_sha: 491aa9f5e5fea1e2e100cc760353a413d1366d041b0306fe4f4407ee07c19b9b
 ---
 
 # Sicherung und Wiederherstellung
@@ -210,9 +210,10 @@ So stellen Sie die Homes nach dem Verlust des Volumes wieder her:
    Dateien kommen mit ihrem Eigentümer und Modus zurück. Ordner nicht: Der Bucket enthält keine Ordner-Metadaten,
    weshalb jedes Home bis zum nächsten Schritt `root` gehört und den Modus `755` hat.
 
-3. Erstellen Sie die Sandbox neu und starten Sie dann den Mirror wieder. Der neue Container richtet das Konto jedes
-   Benutzers bei dessen nächster Anfrage ein; dadurch wird er wieder Eigentümer seines Homes und der Modus wird auf
-   `2770` gesetzt, sodass nur er es lesen kann.
+3. Erstellen Sie die Sandbox neu und starten Sie dann den Mirror wieder. Bevor der neue Container eine Anfrage
+   beantwortet, legt er für jedes Home auf dem Volume ein Konto an, macht es zum Eigentümer seines Homes und setzt das
+   Home auf `2770`, sodass nur dieser Benutzer es lesen kann. Jedes Konto behält die uid, mit der seine Dateien
+   zurückgekommen sind.
 
    ```bash
    docker compose up -d --force-recreate open-terminal

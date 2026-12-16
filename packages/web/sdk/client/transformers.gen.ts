@@ -3,6 +3,7 @@
 import type {
   CreateDatabaseResponse,
   CreateDatasetResponse,
+  CreateScheduleResponse,
   CreateTokenEndpointResponse,
   GetAccessCapabilitiesResponse,
   GetAgentEventTimeseriesResponse,
@@ -10,12 +11,18 @@ import type {
   GetDatasetResponse,
   GetDatasetsResponse,
   GetNotificationsResponse,
+  GetScheduleResponse,
+  GetSchedulesResponse,
   ListTokensEndpointResponse,
+  PauseScheduleResponse,
+  PreviewScheduleResponse,
   RequestClassificationResponse,
+  ResumeScheduleResponse,
   UpdateDatabaseSourceResponse,
   UpdateDatasetResponse,
   UpdateNotificationResponse,
   UpdateNotificationsBulkResponse,
+  UpdateScheduleResponse,
 } from "./types.gen";
 
 const eventBucketSchemaResponseTransformer = (data: any) => {
@@ -65,6 +72,70 @@ export const createTokenEndpointResponseTransformer = async (
   data: any,
 ): Promise<CreateTokenEndpointResponse> => {
   data = createTokenResponseSchemaResponseTransformer(data);
+  return data;
+};
+
+const scheduleDtoSchemaResponseTransformer = (data: any) => {
+  data.next_runs = data.next_runs.map((item: any) => new Date(item));
+  if (data.last_run_at) {
+    data.last_run_at = new Date(data.last_run_at);
+  }
+  data.created_at = new Date(data.created_at);
+  data.updated_at = new Date(data.updated_at);
+  return data;
+};
+
+export const getSchedulesResponseTransformer = async (
+  data: any,
+): Promise<GetSchedulesResponse> => {
+  data = data.map((item: any) => scheduleDtoSchemaResponseTransformer(item));
+  return data;
+};
+
+export const createScheduleResponseTransformer = async (
+  data: any,
+): Promise<CreateScheduleResponse> => {
+  data = scheduleDtoSchemaResponseTransformer(data);
+  return data;
+};
+
+const schedulePreviewDtoSchemaResponseTransformer = (data: any) => {
+  data.next_runs = data.next_runs.map((item: any) => new Date(item));
+  return data;
+};
+
+export const previewScheduleResponseTransformer = async (
+  data: any,
+): Promise<PreviewScheduleResponse> => {
+  data = schedulePreviewDtoSchemaResponseTransformer(data);
+  return data;
+};
+
+export const getScheduleResponseTransformer = async (
+  data: any,
+): Promise<GetScheduleResponse> => {
+  data = scheduleDtoSchemaResponseTransformer(data);
+  return data;
+};
+
+export const updateScheduleResponseTransformer = async (
+  data: any,
+): Promise<UpdateScheduleResponse> => {
+  data = scheduleDtoSchemaResponseTransformer(data);
+  return data;
+};
+
+export const pauseScheduleResponseTransformer = async (
+  data: any,
+): Promise<PauseScheduleResponse> => {
+  data = scheduleDtoSchemaResponseTransformer(data);
+  return data;
+};
+
+export const resumeScheduleResponseTransformer = async (
+  data: any,
+): Promise<ResumeScheduleResponse> => {
+  data = scheduleDtoSchemaResponseTransformer(data);
   return data;
 };
 

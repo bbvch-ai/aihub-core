@@ -133,7 +133,6 @@ def test_manifest_validates_hints_without_executing_mod_code():
         "primeInputMask",
         "primeInputOtp",
         "chipsInput",
-        "cronInput",
         "iconSelector",
         "localeInput",
         "primeSelect",

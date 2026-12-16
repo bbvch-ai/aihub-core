@@ -199,13 +199,13 @@ class TestTruncationBoundary:
     def test_cuts_at_a_paragraph_break_when_one_is_close(self):
         markdown = "First paragraph here.\n\nSecond paragraph that runs well past the budget."
 
-        assert PageContentConverter._truncate(markdown, 40) == "First paragraph here."
+        assert FetchedWebPage.within(URL, None, markdown, 40).markdown == "First paragraph here."
 
     def test_cuts_hard_when_the_last_paragraph_break_is_too_early(self):
         """Falling back to a break in the first half would throw away most of the budget."""
         markdown = "Tiny.\n\n" + "x" * 100
 
-        assert PageContentConverter._truncate(markdown, 60) == markdown[:60]
+        assert FetchedWebPage.within(URL, None, markdown, 60).markdown == markdown[:60]
 
 
 class TestPageText:

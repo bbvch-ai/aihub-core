@@ -5,10 +5,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from bson import ObjectId
-from pydantic import ValidationError
 from redis.asyncio import Redis
 
-from swiss_ai_hub.core.agents.agent_config import CRON_CONFIG_KEY
 from swiss_ai_hub.core.distributor.events.external_agent_event import ExternalAgentEvent
 from swiss_ai_hub.core.distributor.external_agent_event_distributor import ExternalAgentEventDistributor
 from swiss_ai_hub.core.events.agent.control.start.cron_start_event import CronStartEvent
@@ -16,6 +14,8 @@ from swiss_ai_hub.core.persistence.agents.agent_class_entity import AgentClassEn
 from swiss_ai_hub.core.persistence.agents.agent_config_entity_document import AgentConfigEntityDocument
 from swiss_ai_hub.core.persistence.messaging.entities.persisted_agent_event_entity import PersistedAgentEventEntity
 from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import AgentInstanceRef, ThreadEntity
+from swiss_ai_hub.core.persistence.scheduling.schedule_entity import ScheduleEntity
+from swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome import ScheduleRunOutcome
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.cron_schedule_calculator import CronScheduleCalculator
 from swiss_ai_hub.core.scheduling.schedule_state_store import ScheduleStateStore
@@ -23,9 +23,7 @@ from swiss_ai_hub.core.scheduling.scheduler_settings import SchedulerSettings
 
 logger = logging.getLogger(__name__)
 
-_SCHEDULED_THREAD_NAME = "Scheduled runs"
-
-_ScheduledProfile = tuple[CronSchedule, AgentConfigEntityDocument]
+_ScheduledRun = tuple[CronSchedule, ScheduleEntity]
 
 # How many clamped-away occurrences a tick will count before reporting "at least N". Diagnostics must not
 # be able to outrun the tick that produces them, and past a few thousand the exact figure says nothing the
@@ -37,8 +35,8 @@ _MAX_CLAMPED_OCCURRENCES_COUNTED = 10_000
 class _SchedulableSnapshot:
     """Everything one tick needs from Mongo, read in a single pass off the event loop."""
 
-    online: list[_ScheduledProfile] = field(default_factory=list)
-    offline: list[tuple[_ScheduledProfile, datetime]] = field(default_factory=list)
+    online: list[_ScheduledRun] = field(default_factory=list)
+    offline: list[tuple[_ScheduledRun, datetime]] = field(default_factory=list)
     scheduled_thread_ids: list[str] = field(default_factory=list)
     # Both computed in the worker thread alongside the reads. The clamp's dropped-occurrence count spans
     # the whole downtime rather than the catch-up window — the watermark key has no TTL — so it is capped
@@ -58,7 +56,7 @@ class _TickReport:
     set a later migration to real counters would need, which keeps that migration mechanical.
     """
 
-    profiles_scanned: int = 0
+    schedules_scanned: int = 0
     occurrences_fired: int = 0
     dropped_by_clamp: int = 0
     dropped_offline: int = 0
@@ -73,12 +71,11 @@ class CronScheduler:
     downstream can mistake a scheduled run for one a person initiated. Everything the agent needs to
     know about its tenant already lives on its own profile.
 
+    The schedules are `ScheduleEntity` records (#2655): a profile can carry several, each with its own
+    occurrence claims, run thread and `effective_since` floor below which nothing fires.
+
     The service holds no state of its own — leadership, watermark, and occurrence claims all live in
     Redis via `ScheduleStateStore`, so it can be lifted out of the API into `aihub-daemon` unchanged.
-
-    The schedule is read from `config_data[CRON_CONFIG_KEY]`, a platform-owned field on `AgentConfig`
-    that `AgentRunner` populates for schedulable classes. A blueprint therefore cannot mis-name it, so
-    there is no reconciling to do between "advertised as schedulable" and "has a readable schedule".
     """
 
     def __init__(
@@ -168,11 +165,11 @@ class CronScheduler:
                 self._load_schedulable_snapshot(now, watermark),
                 timeout=self._lease_ttl / 2,
             )
-            report.profiles_scanned = len(snapshot.online) + len(snapshot.offline)
+            report.schedules_scanned = len(snapshot.online) + len(snapshot.offline)
             report.dropped_by_clamp = snapshot.dropped_by_clamp
             window_start = snapshot.window_start
-            for schedule, config in snapshot.online:
-                await self._fire_occurrences(schedule, config, window_start, now, report)
+            for schedule, entity in snapshot.online:
+                await self._fire_occurrences(schedule, entity, window_start, now, report)
             self._report_occurrences_dropped_while_offline(snapshot, window_start, now, report)
 
             await self._store.set_watermark(now)
@@ -183,14 +180,20 @@ class CronScheduler:
             self._log_tick_summary(report, time.monotonic() - started)
 
     async def _load_schedulable_snapshot(self, now: datetime, watermark: datetime) -> _SchedulableSnapshot:
-        """Reads every schedulable class and its profiles in one pass.
+        """Reads every schedulable class and the active schedules aimed at their profiles, in one pass.
 
         The online/offline split is judged against completed discovery rounds, not `now`: a discovery round
         that stalls must not make this tick drop every scheduled run as if all agents had gone away.
         """
+        window_start = self._clamp_window_start(watermark, now)
+        # Every schedule's thread, not only those firing this tick: a paused or skipped schedule's old runs fall under
+        # the retention window as well. Safe because only the server ever sets a schedule's `thread_id` (the API
+        # accepts none from a client, and a unique index keeps two schedules off one thread), so pruning stays
+        # confined to threads scheduled runs fire into.
+        thread_ids = await ScheduleEntity.all_thread_ids()
         entities = await AgentClassEntity.get_all_schedulable()
         if not entities:
-            return _SchedulableSnapshot(window_start=self._clamp_window_start(watermark, now))
+            return _SchedulableSnapshot(window_start=window_start, scheduled_thread_ids=thread_ids)
 
         online_threshold = await AgentClassEntity.online_threshold()
         offline_last_seen = {
@@ -199,32 +202,23 @@ class CronScheduler:
             if not AgentClassEntity.is_online_since(entity, online_threshold)
         }
 
-        online: list[_ScheduledProfile] = []
-        offline: list[tuple[_ScheduledProfile, datetime]] = []
-        profiles = await self._scheduled_profiles(
-            [entity.agent_class for entity in entities], self._settings.enforced_profile_ceiling
-        )
-        for profile in profiles:
-            _, config = profile
-            if config.agent_class in offline_last_seen:
-                offline.append((profile, offline_last_seen[config.agent_class]))
+        online: list[_ScheduledRun] = []
+        offline: list[tuple[_ScheduledRun, datetime]] = []
+        schedulable_classes = {entity.agent_class for entity in entities}
+        ceiling = self._settings.enforced_schedule_ceiling
+        for scheduled in await self._admissible_schedules(schedulable_classes, ceiling):
+            _, schedule = scheduled
+            if schedule.agent_class in offline_last_seen:
+                offline.append((scheduled, offline_last_seen[schedule.agent_class]))
             else:
-                online.append(profile)
+                online.append(scheduled)
 
-        window_start = self._clamp_window_start(watermark, now)
         return _SchedulableSnapshot(
             online=online,
             offline=offline,
             window_start=window_start,
             dropped_by_clamp=self._count_clamped_away(online, watermark, window_start),
-            # Recomputed from live profiles rather than read from a marker on the thread, which is what
-            # makes over-deletion unrepresentable: only a thread derived from a current profile can be
-            # pruned. ThreadEntity carries no discriminator, and adding one would leave every already
-            # created thread unlabelled with no migration mechanism in this repo to backfill it.
-            scheduled_thread_ids=[
-                str(ThreadEntity.scheduled_thread_id(AgentInstanceRef(agent_class=c.agent_class, agent_id=c.agent_id)))
-                for _, c in online + [p for p, _ in offline]
-            ],
+            scheduled_thread_ids=thread_ids,
         )
 
     @staticmethod
@@ -273,7 +267,7 @@ class CronScheduler:
 
     def _count_clamped_away(
         self,
-        online: list[_ScheduledProfile],
+        online: list[_ScheduledRun],
         watermark: datetime,
         window_start: datetime,
     ) -> int:
@@ -294,12 +288,16 @@ class CronScheduler:
         if window_start <= watermark:
             return 0
 
-        # Bounds the total rather than each profile, so the work is flat in profile count too. At roughly
+        # Bounds the total rather than each schedule, so the work is flat in schedule count too. At roughly
         # 90k croniter steps a second this is a tenth of a second, against a tick budget of half the lease.
         budget = _MAX_CLAMPED_OCCURRENCES_COUNTED
         dropped = 0
-        for schedule, _ in online:
-            counted = CronScheduleCalculator.count_between(schedule, watermark, window_start, budget)
+        for schedule, entity in online:
+            # A schedule created or resumed inside the clamped-away span never owed those occurrences.
+            counted_from = max(watermark, entity.effective_since)
+            if counted_from >= window_start:
+                continue
+            counted = CronScheduleCalculator.count_between(schedule, counted_from, window_start, budget)
             dropped += counted
             budget -= counted
             if not budget:
@@ -314,60 +312,60 @@ class CronScheduler:
         return dropped
 
     @staticmethod
-    async def _scheduled_profiles(
-        agent_classes: list[str],
-        max_runs_per_profile: int | None,
-    ) -> list[tuple[CronSchedule, AgentConfigEntityDocument]]:
-        """Profiles of the given classes that carry a parseable, admissible schedule.
+    def _schedule_window_start(entity: ScheduleEntity, window_start: datetime) -> datetime:
+        """Where one schedule's window starts: never at or before its `effective_since`.
 
-        Paired with the schedule so the caller does not parse it twice.
+        This is what keeps a resumed schedule from firing the runs it missed while paused, and a new or
+        edited one from firing an occurrence that fell due before it existed in its current form.
         """
-        instances: list[tuple[CronSchedule, AgentConfigEntityDocument]] = []
-        for config in await AgentConfigEntityDocument.find_for_classes(agent_classes):
-            raw_schedule = (config.config_data or {}).get(CRON_CONFIG_KEY)
-            # The same predicate the save path uses, rather than a falsy check restating it: an untouched
-            # schedule group is stored as blank strings, which are truthy but not a schedule. Reading one
-            # as malformed would put an ERROR with a traceback in the log on every tick, forever, for
-            # every profile of a schedulable class that simply is not scheduled — burying the genuinely
-            # broken rows this log exists to surface.
-            if CronSchedule.is_unscheduled(raw_schedule):
-                continue
-            # Deliberately not fail-fast. The profile store is shared, and the config save path
-            # validates against a generated JSON-schema model that cannot carry CronSchedule's cron
-            # and timezone validators — so a malformed schedule can reach storage. Letting it raise
-            # here would abort the tick before the watermark advanced, and every subsequent tick would
-            # rediscover the same row: one bad profile would permanently starve every other schedule.
-            try:
-                schedule = CronSchedule.model_validate(raw_schedule)
-            except ValidationError:
-                logger.exception(
-                    "Skipping %s/%s: stored schedule is not valid",
-                    config.agent_class,
-                    config.agent_id,
-                )
-                continue
-            # The save path rejects an over-budget schedule, but only for rows written since it existed
-            # and only while the setting held its current value. Lowering the ceiling must not leave the
-            # profiles that were admissible under the old one firing forever, so the scan re-checks it —
-            # the same write-time-validation-plus-scan-side-skip pairing a malformed schedule gets.
-            # None means the ceiling is unreachable, so there is no verdict to reach; counting anyway
-            # would cost half a second per every-minute profile per tick to confirm a foregone answer.
-            if max_runs_per_profile is None:
-                instances.append((schedule, config))
-                continue
-            runs = CronScheduleCalculator.runs_per_month(schedule, max_runs_per_profile + 1)
-            if runs > max_runs_per_profile:
+        return max(window_start, entity.effective_since)
+
+    @staticmethod
+    async def _admissible_schedules(
+        schedulable_classes: set[str],
+        max_runs_per_schedule: int | None,
+    ) -> list[_ScheduledRun]:
+        """Active schedules aimed at an existing profile of a schedulable class, with a parseable, admissible cron.
+
+        Paired with the parsed cron so the caller does not parse it twice.
+        """
+        candidates = [s for s in await ScheduleEntity.find_active() if s.agent_class in schedulable_classes]
+        profiles = await AgentConfigEntityDocument.find_for_instances({(s.agent_class, s.agent_id) for s in candidates})
+
+        admissible: list[_ScheduledRun] = []
+        for entity in candidates:
+            if (entity.agent_class, entity.agent_id) not in profiles:
+                # Deleting a profile deletes its schedules; this only covers a profile removed some other way.
                 logger.warning(
-                    "Skipping %s/%s: its schedule runs more than %d times per 30 days, over this "
-                    "deployment's per-agent limit. Edit the schedule, or raise "
-                    "SCHEDULER_MAX_RUNS_PER_PROFILE_PER_MONTH.",
-                    config.agent_class,
-                    config.agent_id,
-                    max_runs_per_profile,
+                    "Skipping schedule %s: its profile %s/%s no longer exists",
+                    entity.id,
+                    entity.agent_class,
+                    entity.agent_id,
                 )
                 continue
-            instances.append((schedule, config))
-        return instances
+            schedule = entity.parsed_cron()
+            # Deliberately not fail-fast. Only a schedule migrated from a profile can hold an invalid cron,
+            # and letting it raise here would abort the tick before the watermark advanced — every later
+            # tick would rediscover the same row, and one bad schedule would starve every other.
+            if schedule is None:
+                logger.error("Skipping schedule %s: its stored cron is not valid", entity.id)
+                continue
+            # The save path rejects an over-budget schedule, but only while the setting held its current
+            # value. Lowering the ceiling must not leave the schedules admitted under the old one firing
+            # forever, so the scan re-checks it. None means the ceiling is unreachable, so there is nothing
+            # to count for.
+            if max_runs_per_schedule is not None:
+                runs = CronScheduleCalculator.runs_per_month(schedule, max_runs_per_schedule + 1)
+                if runs > max_runs_per_schedule:
+                    logger.warning(
+                        "Skipping schedule %s: it runs more than %d times per 30 days, over this deployment's "
+                        "per-schedule limit. Edit the schedule, or raise SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH.",
+                        entity.id,
+                        max_runs_per_schedule,
+                    )
+                    continue
+            admissible.append((schedule, entity))
+        return admissible
 
     @staticmethod
     def _report_occurrences_dropped_while_offline(
@@ -383,55 +381,68 @@ class CronScheduler:
         watermark advances either way, so they are gone rather than deferred, and silence made that
         indistinguishable from a schedule that simply had nothing due.
 
-        Pure: the profiles and their last-seen times come from the tick's snapshot, so reporting a drop
+        Pure: the schedules and their last-seen times come from the tick's snapshot, so reporting a drop
         costs no extra query.
         """
-        for (schedule, config), last_seen in snapshot.offline:
-            dropped = CronScheduleCalculator.occurrences_between(schedule, window_start, now)
+        for (schedule, entity), last_seen in snapshot.offline:
+            schedule_window_start = CronScheduler._schedule_window_start(entity, window_start)
+            dropped = CronScheduleCalculator.occurrences_between(schedule, schedule_window_start, now)
             if not dropped:
                 continue
             report.dropped_offline += len(dropped)
             logger.warning(
-                "Skipped %d occurrence(s) for %s/%s — class offline since %s",
+                "Skipped %d occurrence(s) of schedule %s for %s/%s — class offline since %s",
                 len(dropped),
-                config.agent_class,
-                config.agent_id,
+                entity.id,
+                entity.agent_class,
+                entity.agent_id,
                 last_seen,
             )
 
     async def _fire_occurrences(
         self,
         schedule: CronSchedule,
-        config: AgentConfigEntityDocument,
+        entity: ScheduleEntity,
         window_start: datetime,
         now: datetime,
         report: _TickReport,
     ) -> None:
-        for occurrence in CronScheduleCalculator.occurrences_between(schedule, window_start, now):
-            if not await self._store.claim_occurrence(config.agent_class, config.agent_id, occurrence):
-                logger.debug(
-                    "Occurrence %s for %s/%s already claimed",
-                    occurrence.isoformat(),
-                    config.agent_class,
-                    config.agent_id,
-                )
+        schedule_window_start = self._schedule_window_start(entity, window_start)
+        for occurrence in CronScheduleCalculator.occurrences_between(schedule, schedule_window_start, now):
+            if not await self._store.claim_occurrence(str(entity.id), occurrence):
+                logger.debug("Occurrence %s of schedule %s already claimed", occurrence.isoformat(), entity.id)
                 continue
             # Deliberately not fail-fast, for the same reason a malformed schedule is skipped rather
-            # than raised: the loop over profiles is shared. Letting a publish failure propagate aborts
-            # the window before the watermark advances, so every *other* profile loses its due
+            # than raised: the loop over schedules is shared. Letting a publish failure propagate aborts
+            # the window before the watermark advances, so every *other* schedule loses its due
             # occurrences too and the next tick rediscovers the same broken row. The occurrence stays
             # claimed, keeping the at-most-once posture the no-duplicate-runs guarantee is built on.
             try:
-                await self._start_run(config, occurrence)
+                await self._start_run(entity, occurrence)
             except Exception:
                 report.publish_failures += 1
-                self._report_publish_failure(config, occurrence, report)
+                self._report_publish_failure(entity, occurrence, report)
+                await self._record_run(entity, occurrence, ScheduleRunOutcome.FAILED_TO_START)
             else:
                 report.occurrences_fired += 1
+                await self._record_run(entity, occurrence, ScheduleRunOutcome.STARTED)
+
+    @staticmethod
+    async def _record_run(entity: ScheduleEntity, occurrence: datetime, outcome: ScheduleRunOutcome) -> None:
+        """Writes the schedule's last run, without letting a failed write cost other schedules their runs.
+
+        The run itself already started or already failed by now; this only feeds the page. Propagating a
+        database error would abort the tick before the watermark advanced, which is the failure every other
+        catch in this loop exists to prevent.
+        """
+        try:
+            await ScheduleEntity.record_run(entity.id, occurrence, outcome)
+        except Exception:
+            logger.exception("Could not record the last run of schedule %s (occurrence %s)", entity.id, occurrence)
 
     @staticmethod
     def _report_publish_failure(
-        config: AgentConfigEntityDocument,
+        entity: ScheduleEntity,
         occurrence: datetime,
         report: _TickReport,
     ) -> None:
@@ -439,47 +450,53 @@ class CronScheduler:
 
         Every failure gets a line, because each one is a distinct business run that did not happen — the
         watermark advances either way, so nothing will retry it. But when the cause is systemic (a broker
-        outage takes down every profile at once) the stacks are identical, and repeating one per
-        occurrence buries the profile names that are the useful part. So the first failure carries the
+        outage takes down every schedule at once) the stacks are identical, and repeating one per
+        occurrence buries the schedule names that are the useful part. So the first failure carries the
         traceback and the rest carry the identity, with `publish_failures` in the tick summary giving the
         total.
 
         Volume is bounded by schedule density rather than by tick rate: an occurrence is attempted once
         and logged once, because the watermark advances past it whether the publish succeeded or not.
         """
-        detail = (
-            "Failed to start scheduled run for %s/%s (occurrence %s); the occurrence stays claimed and "
-            "will not be retried"
-        )
         if report.publish_failures == 1:
-            logger.exception(detail, config.agent_class, config.agent_id, occurrence.isoformat())
+            logger.exception(
+                "Failed to start scheduled run of schedule %s for %s/%s (occurrence %s); the occurrence stays "
+                "claimed and will not be retried",
+                entity.id,
+                entity.agent_class,
+                entity.agent_id,
+                occurrence.isoformat(),
+            )
             return
 
         logger.error(
-            f"{detail} (failure %d this tick; see the first for the traceback)",
-            config.agent_class,
-            config.agent_id,
+            "Failed to start scheduled run of schedule %s for %s/%s (occurrence %s); the occurrence stays "
+            "claimed and will not be retried (failure %d this tick; see the first for the traceback)",
+            entity.id,
+            entity.agent_class,
+            entity.agent_id,
             occurrence.isoformat(),
             report.publish_failures,
         )
 
-    async def _start_run(self, config: AgentConfigEntityDocument, occurrence: datetime) -> None:
+    async def _start_run(self, entity: ScheduleEntity, occurrence: datetime) -> None:
         """Publishes a scheduled start event on the normal agent control path."""
-        agent = AgentInstanceRef(agent_class=config.agent_class, agent_id=config.agent_id)
+        agent = AgentInstanceRef(agent_class=entity.agent_class, agent_id=entity.agent_id)
         # Query plus conditional insert, and it runs once per fired occurrence rather than once per tick.
-        thread = await ThreadEntity.get_or_create_scheduled_thread(_SCHEDULED_THREAD_NAME, agent)
+        thread = await ThreadEntity.get_or_create_thread_with_id(entity.name, entity.thread_id, agent)
 
         external_event = ExternalAgentEvent(
             thread_id=str(thread.id),
             display_id=str(ObjectId()),
-            event=CronStartEvent(scheduled_for=occurrence),
+            event=CronStartEvent(scheduled_for=occurrence, schedule_id=str(entity.id)),
         )
         await self._distributor.distribute_event(external_event, user=None, target_agent=agent)
 
         logger.info(
-            "Started scheduled run for %s/%s (occurrence %s, thread %s)",
-            config.agent_class,
-            config.agent_id,
+            "Started scheduled run of schedule %s for %s/%s (occurrence %s, thread %s)",
+            entity.id,
+            entity.agent_class,
+            entity.agent_id,
             occurrence.isoformat(),
             thread.id,
         )
@@ -493,9 +510,9 @@ class CronScheduler:
     ) -> None:
         """Bounds how much run history one scheduled thread accumulates.
 
-        Every scheduled run of a profile shares one thread, so nothing bounds that thread's event count —
-        a `*/5` schedule eventually makes it expensive to open. Only the events are pruned: the thread id
-        is derived from the profile, so deleting the document merely makes the next fire recreate it.
+        Every run of a schedule shares one thread, so nothing bounds that thread's event count — a `*/5`
+        schedule eventually makes it expensive to open. Only the events are pruned: the thread id is stored
+        on the schedule, so deleting the document would merely make the next fire recreate it.
 
         Runs inside the leader lease already held by the tick, which is free — a separate loop would
         contend for the same key and starve one of the two — but gated to at most once per retention
@@ -558,9 +575,9 @@ class CronScheduler:
             return
 
         logger.info(
-            "Scheduler tick: profiles_scanned=%d occurrences_fired=%d dropped_by_clamp=%d "
+            "Scheduler tick: schedules_scanned=%d occurrences_fired=%d dropped_by_clamp=%d "
             "dropped_offline=%d publish_failures=%d events_pruned=%d duration_ms=%d",
-            report.profiles_scanned,
+            report.schedules_scanned,
             report.occurrences_fired,
             report.dropped_by_clamp,
             report.dropped_offline,

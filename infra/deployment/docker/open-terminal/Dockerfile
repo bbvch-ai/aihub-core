@@ -24,6 +24,10 @@
 # symlinks into other homes and paths such as /proc/1/environ (holding the API key) through. Rebuilding against a
 # changed upstream fails until the patch is re-checked.
 #
+# provision_existing_homes.sh recreates the account of every home on the volume before the server starts. Upstream keeps
+# accounts in the container and creates one on a user's first request with the next free uid, so after a recreate a
+# user could get the uid owning another user's home, and homes restored from the mirror would stay owned by root.
+#
 # Pinned to an explicit version (not `latest`) for reproducible builds — bump this tag
 # deliberately. Re-publish via `make -C infra/deployment build-and-push-open-terminal-image`
 # after editing this file. Non-build stages then pick it up via `docker compose pull`.
@@ -46,4 +50,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY confine_file_api_to_home.py /tmp/confine_file_api_to_home.py
 RUN python3 /tmp/confine_file_api_to_home.py && rm /tmp/confine_file_api_to_home.py
+COPY --chmod=0755 provision_existing_homes.sh /usr/local/sbin/provision_existing_homes.sh
 USER user
+# Upstream's entrypoint is /app/entrypoint.sh behind tini; provision_existing_homes.sh ends by starting it.
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/sbin/provision_existing_homes.sh"]
+CMD ["run"]

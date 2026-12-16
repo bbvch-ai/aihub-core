@@ -82,3 +82,6 @@ config:
     week: Last week
     month: Last month
     year: Last year
+notice:
+  fallback: Our premium web search is temporarily unavailable. Results come from our
+    standard web search for now and may be less complete.
