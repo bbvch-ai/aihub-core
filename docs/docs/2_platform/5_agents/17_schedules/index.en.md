@@ -18,9 +18,11 @@ run the same mailbox triage every five minutes during office hours and once an h
 
 ## Who can manage schedules
 
-**Personal schedules** need the **Schedules → Use** permission (`aihub.user.service.schedule`, preset "Schedule
-messages to agents"). No role includes it by default; an admin grants it per role. You can only schedule chat agents
-you can use, and you see and change only your own personal schedules.
+**Personal schedules** need the **Schedules → Use** permission (`aihub.user.service.schedule`, preset "Schedule messages
+to agents"). Any role that grants all user access includes it, so the default **AIHubUser** role, and the **AIHubAdmin**
+and **AIHubAgentAdmin** roles through the administer permission below. The narrower default roles, such as
+**AIHubTenantUser** and **AIHubAgentUser**, do not. You can only schedule chat agents you can use, and you see and
+change only your own personal schedules.
 
 **System schedules** need two things:
 
@@ -28,8 +30,8 @@ you can use, and you see and change only your own personal schedules.
   **AIHubAgentAdmin** roles include, and
 - admin access to the agent profile the schedule runs.
 
-A schedule admin also sees every user's personal schedules in the tenant and can pause or delete them, but cannot
-change or resume them: their runs act in their owner's name.
+A schedule admin also sees every user's personal schedules in the tenant and can pause or delete them, but cannot change
+or resume them: their runs act in their owner's name.
 
 Schedules belong to the tenant they were created in.
 
@@ -63,7 +65,7 @@ resume it.
 | Agent offline    | The agent is not running. Runs that fall due are skipped until it is back.                       |
 | Cannot run       | The agent no longer supports schedules.                                                          |
 | Invalid schedule | The stored schedule is not valid and never runs. This only happens to schedules from an upgrade. |
-| Stopped          | The owner of a personal schedule may no longer run it. The list says why.                         |
+| Stopped          | The owner of a personal schedule may no longer run it. The list says why.                        |
 
 **Last run** shows when the schedule last started a run and whether starting it succeeded. Whether the run itself
 succeeded is visible in the agent's run history.
@@ -95,3 +97,10 @@ Before this page existed, a schedule was a setting on the agent profile. On upgr
 schedule in the tenant the profile was created in, named after its profile, and keeps its run history. A profile whose
 tenant cannot be told, such as one created by a script, goes to the startup tenant. An invalid setting is kept as an
 **Invalid schedule** so you can fix or delete it.
+
+::: warning Personal schedules are on for most users after the upgrade
+Members holding **AIHubUser**, **AIHubAdmin** or **AIHubAgentAdmin** can create personal schedules as soon as you
+upgrade, with no role change. Their runs act with everything the owner may use, since a schedule cannot be limited to
+some agents and knowledge yet. To keep personal schedules to some users, give the others a role without
+`aihub.user.service.schedule`, for example **AIHubTenantUser** together with the agents and knowledge they need.
+:::

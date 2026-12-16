@@ -1,6 +1,6 @@
 ---
 title: Zeitpläne
-source_sha: a90d41f993af5ce0a4f8d6750126ffb0740f5f5145967de43b47da29dd466385
+source_sha: 3d5b5c32fb0c789fe7ecaf2f34ce4251781c24931c3dfb47ab3bf4e08c49f239
 description: Agentenprofile automatisch zu festgelegten Zeiten ausführen oder eine eigene Nachricht an einen Chat-Agenten planen. Ein Profil kann mehrere Zeitpläne haben, die einzeln pausiert, fortgesetzt und bearbeitet werden.
 ---
 
@@ -21,7 +21,9 @@ laufen lassen.
 ## Wer Zeitpläne verwalten darf
 
 **Persönliche Zeitpläne** brauchen die Berechtigung **Zeitpläne → Ansehen & nutzen** (`aihub.user.service.schedule`,
-Vorlage «Nachrichten an Agenten planen»). Keine Rolle enthält sie standardmässig; ein Admin vergibt sie pro Rolle. Sie
+Vorlage «Nachrichten an Agenten planen»). Jede Rolle, die den gesamten Benutzerzugriff gewährt, enthält sie, also die
+Standardrolle **AIHubUser**, und über die unten genannte Verwaltungsberechtigung auch die Rollen **AIHubAdmin** und
+**AIHubAgentAdmin**. Die engeren Standardrollen wie **AIHubTenantUser** und **AIHubAgentUser** enthalten sie nicht. Sie
 können nur Chat-Agenten planen, die Sie nutzen dürfen, und Sie sehen und ändern nur Ihre eigenen persönlichen Zeitpläne.
 
 **Systemzeitpläne** brauchen zweierlei:
@@ -101,3 +103,11 @@ Bevor es diese Seite gab, war ein Zeitplan eine Einstellung am Agentenprofil. Be
 zu einem Zeitplan in dem Mandanten, in dem das Profil erstellt wurde, benannt nach seinem Profil, und behält ihren
 Verlauf. Ein Profil, dessen Mandant sich nicht bestimmen lässt, etwa eines aus einem Skript, landet im Startmandanten.
 Eine ungültige Einstellung bleibt als **Ungültiger Zeitplan** erhalten, damit Sie ihn korrigieren oder löschen können.
+
+::: warning Persönliche Zeitpläne sind nach dem Upgrade für die meisten Benutzer verfügbar
+Mitglieder mit **AIHubUser**, **AIHubAdmin** oder **AIHubAgentAdmin** können ab dem Upgrade persönliche Zeitpläne
+erstellen, ohne dass eine Rolle geändert wird. Ihre Ausführungen handeln mit allem, was der Besitzer nutzen darf, da
+sich ein Zeitplan noch nicht auf einige Agenten und Wissen beschränken lässt. Um persönliche Zeitpläne auf einige
+Benutzer zu beschränken, geben Sie den anderen eine Rolle ohne `aihub.user.service.schedule`, zum Beispiel
+**AIHubTenantUser** zusammen mit den Agenten und dem Wissen, die sie brauchen.
+:::
