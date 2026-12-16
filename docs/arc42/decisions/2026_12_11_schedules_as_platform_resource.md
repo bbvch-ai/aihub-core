@@ -76,8 +76,10 @@ admins keep seeing and stopping it. A tenant's default profile names it in `defa
 profile gave the creator's tenant a role holding the profile's admin rule `aihub.admin.agent.{class}.{id}` (#1482, which
 predates schedules), and the one tenant holding such a role is used. Roles are matched by that rule, not by the
 `{AgentId}Admin` name, which PascalCases the agent id, so two ids can share it, and which an admin can give any role. A
-profile that resolves to no tenant or to several, such as one seeded or created by a script, goes to the startup tenant
-with a warning.
+tenant counts only if its own ceiling grants admin on the profile too, since a tenant admin can put any rule into one of
+their roles and would otherwise claim another tenant's profile; a role without a tenant, which only a row written around
+MongoEngine can be, is skipped rather than stopping the start. A profile that resolves to no tenant or to several, such
+as one seeded or created by a script, goes to the startup tenant with a warning.
 
 The `cronInput` form element is removed with the field. Agent class forms stored by discovery before the upgrade still
 list it, and reading such a form fails validation, which would stop the API at its first read of stored forms. So
@@ -123,8 +125,8 @@ combines day of month and day of week with OR, as croniter does.
 **Negative**
 
 - **Some migrated schedules land in the startup tenant.** A profile whose tenant cannot be told (no role holding its
-  admin rule, or roles in several tenants) migrates there, and other tenants' admins do not see that schedule. The
-  migration logs each such profile.
+  admin rule in a tenant whose ceiling grants it, or such roles in several tenants) migrates there, and other tenants'
+  admins do not see that schedule. The migration logs each such profile.
 - **Schedules have a tenant, profiles do not.** An admin in tenant B with admin rights on profile P cannot see P's
   schedules in tenant A and may create a second one without knowing; the page does not warn, because that would reveal
   another tenant's schedules. Deleting P deletes its schedules in every tenant, including ones the deleting admin cannot

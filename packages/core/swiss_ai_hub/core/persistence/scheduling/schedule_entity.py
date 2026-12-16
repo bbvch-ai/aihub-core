@@ -9,6 +9,7 @@ from pymongo import ASCENDING, IndexModel
 
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
 from swiss_ai_hub.core.persistence.scheduling.schedule_actor import ScheduleActor
+from swiss_ai_hub.core.persistence.scheduling.schedule_block_reason import ScheduleBlockReason
 from swiss_ai_hub.core.persistence.scheduling.schedule_kind import ScheduleKind
 from swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome import ScheduleRunOutcome
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
@@ -22,7 +23,8 @@ class ScheduleEntity(Document):
     """One cron schedule aimed at one agent profile, stored in the `schedules` collection.
 
     A profile can carry any number of these, each with its own tenant, owner, pause state and run thread, which is
-    what the single `cron` field on the profile could not express (#2655).
+    what the single `cron` field on the profile could not express (#2655). A personal one (#2656) also names its
+    owner and the message it sends.
     """
 
     kind: Annotated[ScheduleKind, Field(description="Who the schedule belongs to.")] = ScheduleKind.SYSTEM
@@ -63,6 +65,20 @@ class ScheduleEntity(Document):
     last_run_outcome: Annotated[
         ScheduleRunOutcome | None, Field(description="Whether that occurrence's run was started.")
     ] = None
+    blocked_reason: Annotated[
+        ScheduleBlockReason | None,
+        Field(description="Why the last due occurrence was not started; set only with a `blocked` outcome."),
+    ] = None
+    owner: Annotated[
+        ScheduleActor | None,
+        Field(description="Whose name a personal schedule's runs act in; None for a system schedule."),
+    ] = None
+    message: Annotated[
+        str | None, Field(description="What a personal schedule sends to its chat agent; None for a system schedule.")
+    ] = None
+    locale: Annotated[
+        str | None, Field(description="The owner's language when saving, which a personal run answers in.")
+    ] = None
 
     class Settings:
         name = "schedules"
@@ -73,6 +89,7 @@ class ScheduleEntity(Document):
             IndexModel([("agent_class", ASCENDING), ("agent_id", ASCENDING)]),
             IndexModel([("tenant_id", ASCENDING)]),
             IndexModel([("active", ASCENDING)]),
+            IndexModel([("tenant_id", ASCENDING), ("owner.user_id", ASCENDING)]),
             IndexModel([("thread_id", ASCENDING)], unique=True),
         ]
 
@@ -115,6 +132,7 @@ class ScheduleEntity(Document):
 
         Every field goes under `$setOnInsert` and none under `$set`, so when replicas race the first write wins and
         the others change nothing. Beanie's `upsert(on_insert=...)` reads before it inserts, which is not atomic.
+        Under such a race FerretDB may report every racer as the inserter, so the result is fit for logging only.
         """
         fields = schedule.model_dump(by_alias=True, exclude={"id", "revision_id"}, exclude_none=True)
         result = await cls.get_pymongo_collection().update_one(
@@ -167,8 +185,25 @@ class ScheduleEntity(Document):
 
     @classmethod
     @trace_fn
-    async def record_run(cls, schedule_id: PydanticObjectId, occurrence: datetime, outcome: ScheduleRunOutcome) -> None:
-        """One `$set`, so the scheduler never overwrites an admin's concurrent edit of the same document."""
-        await cls.find({"_id": schedule_id}).update(
-            {"$set": {"last_run_at": occurrence, "last_run_outcome": outcome.value}}
-        )
+    async def find_for_owner(cls, tenant_id: str, user_id: str) -> list[Self]:
+        return await cls.find({"tenant_id": tenant_id, "owner.user_id": user_id}).sort("name").to_list()
+
+    @classmethod
+    @trace_fn
+    async def record_run(
+        cls,
+        schedule_id: PydanticObjectId,
+        occurrence: datetime,
+        outcome: ScheduleRunOutcome,
+        blocked_reason: ScheduleBlockReason | None = None,
+    ) -> None:
+        """One update, so the scheduler never overwrites a concurrent edit of the same document.
+
+        The reason is cleared by any outcome but `blocked`, so the page stops saying why once the owner may run it.
+        """
+        update: dict[str, Any] = {"$set": {"last_run_at": occurrence, "last_run_outcome": outcome.value}}
+        if blocked_reason is None:
+            update["$unset"] = {"blocked_reason": ""}
+        else:
+            update["$set"]["blocked_reason"] = blocked_reason.value
+        await cls.find({"_id": schedule_id}).update(update)

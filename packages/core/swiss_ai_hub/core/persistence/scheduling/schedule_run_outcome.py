@@ -6,3 +6,4 @@ class ScheduleRunOutcome(StrEnum):
 
     STARTED = "started"
     FAILED_TO_START = "failed_to_start"
+    BLOCKED = "blocked"

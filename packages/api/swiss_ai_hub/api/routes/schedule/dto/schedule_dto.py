@@ -3,7 +3,13 @@ from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, Field
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
-from swiss_ai_hub.core.persistence import ScheduleActor, ScheduleEntity, ScheduleKind, ScheduleRunOutcome
+from swiss_ai_hub.core.persistence import (
+    ScheduleActor,
+    ScheduleBlockReason,
+    ScheduleEntity,
+    ScheduleKind,
+    ScheduleRunOutcome,
+)
 from swiss_ai_hub.core.scheduling import CronScheduleCalculator
 
 from swiss_ai_hub.api.routes.schedule.dto.schedule_status import ScheduleStatus
@@ -34,6 +40,21 @@ class ScheduleDTO(BaseModel):
     last_run_outcome: Annotated[
         ScheduleRunOutcome | None, Field(description="Whether that occurrence's run was started.")
     ] = None
+    blocked_reason: Annotated[
+        ScheduleBlockReason | None,
+        Field(description="Why the last due run of a personal schedule was not started, while that holds."),
+    ] = None
+    owner: Annotated[
+        ScheduleActor | None, Field(description="Whose name a personal schedule runs in; None for a system one.")
+    ] = None
+    message: Annotated[str | None, Field(description="What a personal schedule sends; None for a system one.")] = None
+    editable: Annotated[
+        bool,
+        Field(
+            description="Whether the caller may change and resume it. An admin may see, pause and delete another "
+            "user's personal schedule but not change it, since its runs act in that user's name."
+        ),
+    ]
     created_by: Annotated[ScheduleActor | None, Field(description="None for a schedule migrated from a profile.")] = (
         None
     )
@@ -48,6 +69,7 @@ class ScheduleDTO(BaseModel):
         *,
         agent_name: LocaleString | None,
         target_status: ScheduleStatus,
+        editable: bool,
         now: datetime,
         t: LocaleHandler,
     ) -> Self:
@@ -57,6 +79,10 @@ class ScheduleDTO(BaseModel):
             status = ScheduleStatus.INVALID_SCHEDULE
         elif not entity.active:
             status = ScheduleStatus.PAUSED
+        # The reason, not the outcome: an owner's save or resume clears it once the owner may run the schedule again,
+        # while "Not started" stays true of the occurrence it describes.
+        elif target_status.fires and entity.blocked_reason is not None:
+            status = ScheduleStatus.BLOCKED
         else:
             status = target_status
         # Only where the scheduler will actually fire: listing runs it is going to skip would promise work that
@@ -79,6 +105,10 @@ class ScheduleDTO(BaseModel):
             next_runs=next_runs,
             last_run_at=entity.last_run_at,
             last_run_outcome=entity.last_run_outcome,
+            blocked_reason=entity.blocked_reason if status == ScheduleStatus.BLOCKED else None,
+            owner=entity.owner,
+            message=entity.message,
+            editable=editable,
             created_by=entity.created_by,
             updated_by=entity.updated_by,
             created_at=entity.created_at,

@@ -10,6 +10,10 @@ import pytest
 from pydantic import ValidationError
 
 from swiss_ai_hub.core.events.agent.control.start.cron_start_event import CronStartEvent
+from swiss_ai_hub.core.events.agent.user.user_message_event import UserMessageEvent
+from swiss_ai_hub.core.persistence.scheduling.schedule_actor import ScheduleActor
+from swiss_ai_hub.core.persistence.scheduling.schedule_block_reason import ScheduleBlockReason
+from swiss_ai_hub.core.persistence.scheduling.schedule_kind import ScheduleKind
 from swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome import ScheduleRunOutcome
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.cron_scheduler import (
@@ -19,6 +23,7 @@ from swiss_ai_hub.core.scheduling.cron_scheduler import (
     _TickReport,
 )
 from swiss_ai_hub.core.scheduling.scheduler_settings import SchedulerSettings
+from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
 
 _MODULE = "swiss_ai_hub.core.scheduling.cron_scheduler"
 _NOW = datetime(2026, 8, 11, 12, 0, 30, tzinfo=UTC)
@@ -55,6 +60,7 @@ def _schedule(
 
     return SimpleNamespace(
         id=schedule_id or f"s-{agent_id}",
+        kind=ScheduleKind.SYSTEM,
         name="Scheduled runs",
         agent_class=agent_class,
         agent_id=agent_id,
@@ -70,6 +76,7 @@ def _agent_class(agent_class: str = "CronDemoAgent", last_discovered: datetime |
     return SimpleNamespace(
         agent_class=agent_class,
         last_discovered=_LOCAL_NOW if last_discovered is None else last_discovered,
+        runs_schedules_of=lambda kind: kind == ScheduleKind.SYSTEM,
     )
 
 
@@ -132,7 +139,7 @@ async def _run_tick(
 
     with (
         patch(f"{_MODULE}.datetime", **{"now.return_value": _NOW}),
-        patch(f"{_MODULE}.AgentClassEntity.get_all_schedulable", return_value=classes),
+        patch(f"{_MODULE}.AgentClassEntity.get_all_runnable_by_schedules", return_value=classes),
         patch(f"{_MODULE}.AgentClassEntity.online_threshold", return_value=_ONLINE_THRESHOLD),
         patch(f"{_MODULE}.ScheduleEntity.find_active", return_value=stored),
         patch(
@@ -200,9 +207,10 @@ class TestFiring:
         the thread this resolves to still has none."""
         scheduled_thread = await _run_tick(service, schedules=[_schedule(thread_id="thread-of-schedule")])
 
-        _, thread_id, agent = scheduled_thread.call_args[0]
+        _, thread_id, agent, members = scheduled_thread.call_args[0]
         assert thread_id == "thread-of-schedule"
         assert (agent.agent_class, agent.agent_id) == ("CronDemoAgent", "demo")
+        assert members == []
 
     @pytest.mark.asyncio
     async def test_names_the_schedule_on_the_start_event(self, service: CronScheduler, distributor: MagicMock) -> None:
@@ -216,7 +224,9 @@ class TestFiring:
 
         await _run_tick(service, record_run=record_run)
 
-        record_run.assert_awaited_once_with("s-demo", datetime(2026, 8, 11, 12, tzinfo=UTC), ScheduleRunOutcome.STARTED)
+        record_run.assert_awaited_once_with(
+            "s-demo", datetime(2026, 8, 11, 12, tzinfo=UTC), ScheduleRunOutcome.STARTED, None
+        )
 
     @pytest.mark.asyncio
     async def test_advances_the_watermark(self, service: CronScheduler) -> None:
@@ -329,7 +339,7 @@ class TestPublishFailureIsolation:
         await _run_tick(service, record_run=record_run)
 
         record_run.assert_awaited_once_with(
-            "s-demo", datetime(2026, 8, 11, 12, tzinfo=UTC), ScheduleRunOutcome.FAILED_TO_START
+            "s-demo", datetime(2026, 8, 11, 12, tzinfo=UTC), ScheduleRunOutcome.FAILED_TO_START, None
         )
 
     @pytest.mark.asyncio
@@ -912,3 +922,171 @@ class TestPublishFailureReporting:
             await _run_tick(service, schedules=[_schedule(agent_id="a"), _schedule(agent_id="b")])
 
         assert "publish_failures=2" in caplog.text
+
+
+def _personal_schedule(schedule_id: str = "s-personal", owner_id: str = "owner-1"):
+    """A personal schedule (#2656): owned, with a message, aimed at a chat agent."""
+    return SimpleNamespace(
+        **{
+            **vars(_schedule(agent_class="ChatAgent", agent_id="helper", schedule_id=schedule_id)),
+            "kind": ScheduleKind.PERSONAL,
+            "tenant_id": "tenant-a",
+            "owner": ScheduleActor(user_id=owner_id, display_name="Olga"),
+            "message": "Summarise yesterday's tickets",
+            "locale": "de",
+        }
+    )
+
+
+def _chat_agent_class():
+    return SimpleNamespace(
+        agent_class="ChatAgent",
+        last_discovered=_LOCAL_NOW,
+        runs_schedules_of=lambda kind: kind == ScheduleKind.PERSONAL,
+    )
+
+
+class TestPersonalSchedules:
+    @pytest.mark.asyncio
+    async def test_sends_the_message_in_the_owners_name(self, service: CronScheduler, distributor: MagicMock) -> None:
+        owner = fake_user()
+        with patch(f"{_MODULE}.ScheduleOwnerResolver.resolve", new=AsyncMock(return_value=owner)):
+            await _run_tick(service, schedules=[_personal_schedule()], agent_classes=[_chat_agent_class()])
+
+        external_event = distributor.distribute_event.call_args[0][0]
+        assert isinstance(external_event.event, UserMessageEvent)
+        assert external_event.event.user == owner
+        assert external_event.event.locale == "de"
+        assert [m.content for m in external_event.event.messages] == ["Summarise yesterday's tickets"]
+        assert distributor.distribute_event.call_args.kwargs["user"] == owner
+
+    @pytest.mark.asyncio
+    async def test_the_owner_is_a_member_of_the_runs_thread(self, service: CronScheduler) -> None:
+        """The distributor refuses a user who is not in the thread, and the owner reads the runs there."""
+        with patch(f"{_MODULE}.ScheduleOwnerResolver.resolve", new=AsyncMock(return_value=fake_user())):
+            scheduled_thread = await _run_tick(
+                service, schedules=[_personal_schedule()], agent_classes=[_chat_agent_class()]
+            )
+
+        members = scheduled_thread.call_args[0][3]
+        assert [member.user_id for member in members] == [fake_user().id]
+
+    @pytest.mark.asyncio
+    async def test_a_blocked_owner_starts_nothing_and_says_why(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        record_run = AsyncMock()
+        with patch(
+            f"{_MODULE}.ScheduleOwnerResolver.resolve",
+            new=AsyncMock(return_value=ScheduleBlockReason.OWNER_LOST_AGENT_ACCESS),
+        ):
+            await _run_tick(
+                service, schedules=[_personal_schedule()], agent_classes=[_chat_agent_class()], record_run=record_run
+            )
+
+        distributor.distribute_event.assert_not_awaited()
+        record_run.assert_awaited_once_with(
+            "s-personal",
+            datetime(2026, 8, 11, 12, tzinfo=UTC),
+            ScheduleRunOutcome.BLOCKED,
+            ScheduleBlockReason.OWNER_LOST_AGENT_ACCESS,
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_personal_schedule_on_an_agent_without_chat_is_skipped(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        """The class only handles the scheduled start event, so it could not take the message."""
+        resolve = AsyncMock(return_value=fake_user())
+        with patch(f"{_MODULE}.ScheduleOwnerResolver.resolve", new=resolve):
+            await _run_tick(
+                service,
+                schedules=[_personal_schedule()],
+                agent_classes=[SimpleNamespace(**{**vars(_agent_class("ChatAgent"))})],
+            )
+
+        distributor.distribute_event.assert_not_awaited()
+        resolve.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_system_schedule_never_looks_up_an_owner(self, service: CronScheduler) -> None:
+        resolve = AsyncMock()
+        with patch(f"{_MODULE}.ScheduleOwnerResolver.resolve", new=resolve):
+            await _run_tick(service)
+
+        resolve.assert_not_awaited()
+
+
+class TestOwnerLookupsPerTick:
+    """The owner is looked up once per tick, so a morning of 08:00 schedules costs one lookup per user."""
+
+    @staticmethod
+    def _rebuild_owner(failing_owner: str | None = None) -> AsyncMock:
+        async def rebuild(user_id: str, tenant_id: str):
+            if user_id == failing_owner:
+                raise ConnectionError("Keycloak unreachable")
+            return fake_user().model_copy(update={"id": user_id})
+
+        return AsyncMock(side_effect=rebuild)
+
+    @pytest.mark.asyncio
+    async def test_ten_schedules_of_one_owner_due_together_look_the_owner_up_once(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        rebuild_owner = self._rebuild_owner()
+        with (
+            patch(f"{_MODULE}.ScheduleOwnerResolver.rebuild_owner", new=rebuild_owner),
+            patch(f"{_MODULE}.ScheduleOwnerResolver.block_reason", return_value=None),
+        ):
+            await _run_tick(
+                service,
+                schedules=[_personal_schedule(schedule_id=f"s-{i}") for i in range(10)],
+                agent_classes=[_chat_agent_class()],
+            )
+
+        rebuild_owner.assert_awaited_once_with("owner-1", "tenant-a")
+        assert distributor.distribute_event.await_count == 10
+
+    @pytest.mark.asyncio
+    async def test_every_tick_looks_the_owner_up_afresh(self, service: CronScheduler) -> None:
+        """Nothing is kept between ticks, so access the owner lost stops their next occurrence."""
+        rebuild_owner = self._rebuild_owner()
+        with (
+            patch(f"{_MODULE}.ScheduleOwnerResolver.rebuild_owner", new=rebuild_owner),
+            patch(f"{_MODULE}.ScheduleOwnerResolver.block_reason", return_value=None),
+        ):
+            for _ in range(2):
+                await _run_tick(service, schedules=[_personal_schedule()], agent_classes=[_chat_agent_class()])
+
+        assert rebuild_owner.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_a_keycloak_failure_fails_only_that_owners_runs(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        record_run = AsyncMock()
+        rebuild_owner = self._rebuild_owner(failing_owner="owner-down")
+        with (
+            patch(f"{_MODULE}.ScheduleOwnerResolver.rebuild_owner", new=rebuild_owner),
+            patch(f"{_MODULE}.ScheduleOwnerResolver.block_reason", return_value=None),
+        ):
+            await _run_tick(
+                service,
+                schedules=[
+                    _personal_schedule(schedule_id="s-down-1", owner_id="owner-down"),
+                    _personal_schedule(schedule_id="s-up", owner_id="owner-up"),
+                    _personal_schedule(schedule_id="s-down-2", owner_id="owner-down"),
+                ],
+                agent_classes=[_chat_agent_class()],
+                record_run=record_run,
+            )
+
+        outcomes = {call.args[0]: call.args[2] for call in record_run.await_args_list}
+        assert outcomes == {
+            "s-down-1": ScheduleRunOutcome.FAILED_TO_START,
+            "s-up": ScheduleRunOutcome.STARTED,
+            "s-down-2": ScheduleRunOutcome.FAILED_TO_START,
+        }
+        # The failure is shared by the owner's schedules in the tick rather than retried, timeout and all, for each.
+        assert [call.args[0] for call in rebuild_owner.await_args_list] == ["owner-down", "owner-up"]
+        assert distributor.distribute_event.await_count == 1

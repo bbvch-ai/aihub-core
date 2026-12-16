@@ -14,10 +14,12 @@ presets:
   admin_all_agents:
     name: Manage all agents
     description: Create, configure and delete every agent instance.
+  user_schedules:
+    name: Schedule messages to agents
+    description: Schedule your own messages to the chat agents you can use. Admins of schedules see and can pause them.
   admin_schedules:
     name: Manage schedules
-    description: Create, pause and delete schedules for the agent instances you also
-      administer.
+    description: Create, pause and delete system schedules for the agent instances you also administer, and see, pause and delete every user's personal schedules.
   user_all_processes:
     name: Use all processes
     description: Start and participate in every process.

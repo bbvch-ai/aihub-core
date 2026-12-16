@@ -18374,11 +18374,57 @@ export type ScheduleActor = {
 };
 
 /**
+ * ScheduleBlockReason
+ *
+ * Why a personal schedule's run was not started: its owner no longer may do what the schedule does.
+ *
+ * Checked again at every due occurrence, so a schedule whose owner gets the access back runs again on its own.
+ */
+export const ScheduleBlockReason = {
+  OWNER_DELETED: "owner_deleted",
+  OWNER_LEFT_TENANT: "owner_left_tenant",
+  OWNER_DISABLED: "owner_disabled",
+  OWNER_LOST_SCHEDULE_ACCESS: "owner_lost_schedule_access",
+  OWNER_LOST_AGENT_ACCESS: "owner_lost_agent_access",
+} as const;
+
+/**
+ * ScheduleBlockReason
+ *
+ * Why a personal schedule's run was not started: its owner no longer may do what the schedule does.
+ *
+ * Checked again at every due occurrence, so a schedule whose owner gets the access back runs again on its own.
+ */
+export type ScheduleBlockReason =
+  (typeof ScheduleBlockReason)[keyof typeof ScheduleBlockReason];
+
+/**
+ * ScheduleCapabilitiesDTO
+ *
+ * What the caller may do on the Schedules page beyond their own personal schedules.
+ *
+ * Decided by the API, under the tenant ceiling and the sysadmin bypass, which the page cannot reproduce from the
+ * rules it sees.
+ */
+export type ScheduleCapabilitiesDto = {
+  /**
+   * Is Schedule Admin
+   *
+   * May create system schedules and see, pause and delete every user's personal schedules.
+   */
+  is_schedule_admin: boolean;
+};
+
+/**
  * ScheduleCreateRequest
  *
  * A new schedule. Unknown fields are refused, so a client cannot set what only the server may set.
  */
 export type ScheduleCreateRequest = {
+  /**
+   * A system schedule, or a personal one with a message.
+   */
+  kind?: ScheduleKind;
   /**
    * Name
    *
@@ -18401,6 +18447,12 @@ export type ScheduleCreateRequest = {
    * When the schedule fires.
    */
   cron: CronSchedule;
+  /**
+   * Message
+   *
+   * What a personal schedule sends to its chat agent; required for one, refused otherwise.
+   */
+  message?: string | null;
 };
 
 /**
@@ -18478,6 +18530,26 @@ export type ScheduleDto = {
    */
   last_run_outcome?: ScheduleRunOutcome | null;
   /**
+   * Why the last due run of a personal schedule was not started, while that holds.
+   */
+  blocked_reason?: ScheduleBlockReason | null;
+  /**
+   * Whose name a personal schedule runs in; None for a system one.
+   */
+  owner?: ScheduleActor | null;
+  /**
+   * Message
+   *
+   * What a personal schedule sends; None for a system one.
+   */
+  message?: string | null;
+  /**
+   * Editable
+   *
+   * Whether the caller may change and resume it. An admin may see, pause and delete another user's personal schedule but not change it, since its runs act in that user's name.
+   */
+  editable: boolean;
+  /**
    * None for a schedule migrated from a profile.
    */
   created_by?: ScheduleActor | null;
@@ -18498,14 +18570,20 @@ export type ScheduleDto = {
 /**
  * ScheduleKind
  *
- * Who a schedule belongs to. An enum rather than a flag so personal schedules (#2656) need no migration.
+ * Who a schedule belongs to.
+ *
+ * A system schedule starts an agent built to run without a message and belongs to the tenant; a personal one sends
+ * its owner's message to a chat agent, in the owner's name (#2656).
  */
-export const ScheduleKind = { SYSTEM: "system" } as const;
+export const ScheduleKind = { SYSTEM: "system", PERSONAL: "personal" } as const;
 
 /**
  * ScheduleKind
  *
- * Who a schedule belongs to. An enum rather than a flag so personal schedules (#2656) need no migration.
+ * Who a schedule belongs to.
+ *
+ * A system schedule starts an agent built to run without a message and belongs to the tenant; a personal one sends
+ * its owner's message to a chat agent, in the owner's name (#2656).
  */
 export type ScheduleKind = (typeof ScheduleKind)[keyof typeof ScheduleKind];
 
@@ -18545,6 +18623,10 @@ export type SchedulePreviewRequest = {
    * The schedule being edited, so its runs are not counted against it; None for a new one.
    */
   schedule_id?: string | null;
+  /**
+   * The kind of a new schedule; a personal one is also checked against the caller's own ceiling. An edited schedule is checked as the kind it is.
+   */
+  kind?: ScheduleKind;
 };
 
 /**
@@ -18555,6 +18637,7 @@ export type SchedulePreviewRequest = {
 export const ScheduleRunOutcome = {
   STARTED: "started",
   FAILED_TO_START: "failed_to_start",
+  BLOCKED: "blocked",
 } as const;
 
 /**
@@ -18568,7 +18651,8 @@ export type ScheduleRunOutcome =
 /**
  * ScheduleStatus
  *
- * Whether a schedule can fire right now, judged from its target and its stored cron.
+ * Whether a schedule can fire right now, judged from its target, its stored cron and, for a personal one,
+ * whether its last due run was blocked because its owner lost access.
  */
 export const ScheduleStatus = {
   OK: "ok",
@@ -18578,12 +18662,14 @@ export const ScheduleStatus = {
   PROFILE_MISSING: "profile_missing",
   OVER_LIMIT: "over_limit",
   INVALID_SCHEDULE: "invalid_schedule",
+  BLOCKED: "blocked",
 } as const;
 
 /**
  * ScheduleStatus
  *
- * Whether a schedule can fire right now, judged from its target and its stored cron.
+ * Whether a schedule can fire right now, judged from its target, its stored cron and, for a personal one,
+ * whether its last due run was blocked because its owner lost access.
  */
 export type ScheduleStatus =
   (typeof ScheduleStatus)[keyof typeof ScheduleStatus];
@@ -18617,7 +18703,9 @@ export type ScheduleTargetDto = {
 /**
  * ScheduleUpdateRequest
  *
- * A schedule's new name and cron. The target profile is fixed: its runs already live in the schedule's thread.
+ * A schedule's new name and cron, and a personal one's message.
+ *
+ * The target profile and the kind are fixed: the runs already live in the schedule's thread.
  */
 export type ScheduleUpdateRequest = {
   /**
@@ -18630,6 +18718,12 @@ export type ScheduleUpdateRequest = {
    * When the schedule fires.
    */
   cron: CronSchedule;
+  /**
+   * Message
+   *
+   * A personal schedule's new message; required for one, refused for a system schedule.
+   */
+  message?: string | null;
 };
 
 /**
@@ -39564,6 +39658,30 @@ export type CreateRoleResponses = {
 
 export type CreateRoleResponse = CreateRoleResponses[keyof CreateRoleResponses];
 
+export type GetScheduleCapabilitiesData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/capabilities";
+};
+
+export type GetScheduleCapabilitiesResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleCapabilitiesDto;
+};
+
+export type GetScheduleCapabilitiesResponse =
+  GetScheduleCapabilitiesResponses[keyof GetScheduleCapabilitiesResponses];
+
 export type GetSchedulesData = {
   body?: never;
   path: {
@@ -39634,9 +39752,24 @@ export type GetScheduleTargetsData = {
      */
     tenant_id: string;
   };
-  query?: never;
+  query?: {
+    /**
+     * The kind of schedule to be aimed.
+     */
+    kind?: ScheduleKind;
+  };
   url: "/{tenant_id}/schedules/targets";
 };
+
+export type GetScheduleTargetsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetScheduleTargetsError =
+  GetScheduleTargetsErrors[keyof GetScheduleTargetsErrors];
 
 export type GetScheduleTargetsResponses = {
   /**

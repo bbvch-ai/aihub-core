@@ -1350,8 +1350,7 @@ schedules:
   title: Planifications
   create: Nouvelle planification
   empty: Aucune planification pour l’instant.
-  intro: Une planification démarre automatiquement un profil d’agent aux heures que vous définissez. Un profil peut avoir
-    plusieurs planifications, et une planification suspendue ne rattrape jamais les exécutions manquées.
+  intro: "Une planification démarre automatiquement un agent aux heures que vous définissez. Planifiez votre propre message à un agent de chat : il est envoyé en votre nom à chaque fois."
   editor:
     repeat: Répéter
     weekday: Jour
@@ -1368,6 +1367,10 @@ schedules:
   edit:
     title_create: Nouvelle planification
     title_edit: Modifier la planification
+    kind:
+      label: "Type"
+      help_personal: "Envoie votre message à un agent de chat en votre nom. Vous seul pouvez la modifier."
+      help_system: "Démarre un agent conçu pour s’exécuter sans message. Elle appartient à l’organisation, pas à vous."
     name:
       label: Nom
       placeholder: p. ex. Tri matinal de la boîte de réception
@@ -1375,8 +1378,14 @@ schedules:
       label: Agent
       placeholder: Sélectionner un agent
       empty: Aucun agent que vous pouvez planifier n’est disponible.
-      help: Seuls les agents pouvant s’exécuter selon une planification sont listés. Vous devez être autorisé à gérer l’agent.
+      help_personal: "Seuls les agents de chat que vous pouvez utiliser sont listés."
+      help_system: "Seuls les agents pouvant s’exécuter selon une planification sont listés. Vous devez être autorisé à gérer l’agent."
       fixed: L’agent d’une planification ne peut pas être changé. Créez une nouvelle planification pour un autre agent.
+    message:
+      label: "Message"
+      placeholder: "p. ex. Résume les tickets d’hier"
+      help: "Envoyé à l’agent à chaque fois, comme si vous l’aviez saisi."
+    scope_not_applied: "Pour l’instant, ses exécutions peuvent utiliser tout ce que vous pouvez utiliser vous-même. Limiter une planification à certains agents et connaissances n’est pas encore possible."
     preview:
       title: Prochaines exécutions
       invalid: 'Cette planification n’est pas valide : {reason}'
@@ -1389,6 +1398,7 @@ schedules:
     error: La planification n’a pas pu être enregistrée. Veuillez réessayer.
   list:
     name: Nom
+    owner: "Propriétaire"
     agent: Agent
     when: Quand
     next_run: Prochaine exécution
@@ -1406,6 +1416,7 @@ schedules:
   outcome:
     started: Démarrée
     failed_to_start: Échec du démarrage
+    blocked: "Non démarrée"
   status:
     ok: Active
     paused: Suspendue
@@ -1414,6 +1425,7 @@ schedules:
     invalid_schedule: Planification non valide
     profile_missing: Agent supprimé
     over_limit: Au-delà de la limite
+    blocked: "Arrêtée"
   status_help:
     ok: S’exécute à la prochaine heure affichée.
     paused: Ne s’exécute plus jusqu’à la reprise. Les exécutions manquées pendant la pause ne sont pas démarrées.
@@ -1422,6 +1434,16 @@ schedules:
     invalid_schedule: La planification enregistrée n’est pas valide et ne s’exécute jamais. Modifiez-la pour la corriger.
     profile_missing: Le profil d’agent n’existe plus, rien ne s’exécute. Supprimez cette planification.
     over_limit: S’exécute plus souvent que ce déploiement ne l’autorise pour une planification, rien ne s’exécute. Modifiez-la pour qu’elle s’exécute moins souvent.
+    blocked: "Le propriétaire ne peut plus exécuter cette planification ; rien ne s’exécute tant que cela ne change pas."
+  kind:
+    personal: "Personnelle"
+    system: "Système"
+  blocked_reason:
+    owner_deleted: "Le compte du propriétaire n’existe plus."
+    owner_left_tenant: "Le propriétaire n’est plus membre de cette organisation."
+    owner_disabled: "Le compte du propriétaire est désactivé."
+    owner_lost_schedule_access: "Le propriétaire ne peut plus planifier de messages."
+    owner_lost_agent_access: "Le propriétaire ne peut plus utiliser cet agent."
   delete:
     confirm: Supprimer cette planification ?
     explanation: « {name} » ne démarre plus d’exécutions. Les exécutions passées restent dans l’historique.

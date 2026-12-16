@@ -113,6 +113,7 @@ runner.mount(
     TokenController(auth=auth).create_token().list_tokens().revoke_token(),
     RoleController(auth=auth).get_role().get_roles().create_role().update_role().delete_role(),
     ScheduleController(auth=auth)
+    .get_schedule_capabilities()
     .get_schedules()
     .get_schedule_targets()
     .preview_schedule()

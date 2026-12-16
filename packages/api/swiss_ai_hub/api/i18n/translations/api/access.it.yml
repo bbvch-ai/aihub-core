@@ -14,10 +14,12 @@ presets:
   admin_all_agents:
     name: Gestisci tutti gli agenti
     description: Crea, configura ed elimina ogni istanza di agente.
+  user_schedules:
+    name: Pianificare messaggi agli agenti
+    description: Pianificare i propri messaggi agli agenti di chat che si possono usare. Gli amministratori delle pianificazioni le vedono e possono sospenderle.
   admin_schedules:
     name: Gestire le pianificazioni
-    description: Creare, sospendere ed eliminare pianificazioni per le istanze di
-      agenti che amministri anche.
+    description: Creare, sospendere ed eliminare pianificazioni di sistema per le istanze di agenti che amministri anche, e vedere, sospendere ed eliminare le pianificazioni personali di tutti gli utenti.
   user_all_processes:
     name: Usa tutti i processi
     description: Avvia e partecipa a ogni processo.

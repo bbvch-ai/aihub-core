@@ -27503,8 +27503,43 @@ export const ScheduleActorSchema = {
     "The person who created or last changed a schedule, kept with a display name so the page needs no lookup.",
 } as const;
 
+export const ScheduleBlockReasonSchema = {
+  type: "string",
+  enum: [
+    "owner_deleted",
+    "owner_left_tenant",
+    "owner_disabled",
+    "owner_lost_schedule_access",
+    "owner_lost_agent_access",
+  ],
+  title: "ScheduleBlockReason",
+  description:
+    "Why a personal schedule's run was not started: its owner no longer may do what the schedule does.\n\nChecked again at every due occurrence, so a schedule whose owner gets the access back runs again on its own.",
+} as const;
+
+export const ScheduleCapabilitiesDTOSchema = {
+  properties: {
+    is_schedule_admin: {
+      type: "boolean",
+      title: "Is Schedule Admin",
+      description:
+        "May create system schedules and see, pause and delete every user's personal schedules.",
+    },
+  },
+  type: "object",
+  required: ["is_schedule_admin"],
+  title: "ScheduleCapabilitiesDTO",
+  description:
+    "What the caller may do on the Schedules page beyond their own personal schedules.\n\nDecided by the API, under the tenant ceiling and the sysadmin bypass, which the page cannot reproduce from the\nrules it sees.",
+} as const;
+
 export const ScheduleCreateRequestSchema = {
   properties: {
+    kind: {
+      $ref: "#/components/schemas/ScheduleKind",
+      description: "A system schedule, or a personal one with a message.",
+      default: "system",
+    },
     name: {
       type: "string",
       maxLength: 200,
@@ -27527,6 +27562,21 @@ export const ScheduleCreateRequestSchema = {
     cron: {
       $ref: "#/components/schemas/CronSchedule",
       description: "When the schedule fires.",
+    },
+    message: {
+      anyOf: [
+        {
+          type: "string",
+          maxLength: 4000,
+          minLength: 1,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Message",
+      description:
+        "What a personal schedule sends to its chat agent; required for one, refused otherwise.",
     },
   },
   additionalProperties: false,
@@ -27625,6 +27675,48 @@ export const ScheduleDTOSchema = {
       ],
       description: "Whether that occurrence's run was started.",
     },
+    blocked_reason: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/ScheduleBlockReason",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "Why the last due run of a personal schedule was not started, while that holds.",
+    },
+    owner: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/ScheduleActor",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "Whose name a personal schedule runs in; None for a system one.",
+    },
+    message: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Message",
+      description: "What a personal schedule sends; None for a system one.",
+    },
+    editable: {
+      type: "boolean",
+      title: "Editable",
+      description:
+        "Whether the caller may change and resume it. An admin may see, pause and delete another user's personal schedule but not change it, since its runs act in that user's name.",
+    },
     created_by: {
       anyOf: [
         {
@@ -27669,6 +27761,7 @@ export const ScheduleDTOSchema = {
     "active",
     "status",
     "next_runs",
+    "editable",
     "created_at",
     "updated_at",
   ],
@@ -27679,10 +27772,10 @@ export const ScheduleDTOSchema = {
 
 export const ScheduleKindSchema = {
   type: "string",
-  enum: ["system"],
+  enum: ["system", "personal"],
   title: "ScheduleKind",
   description:
-    "Who a schedule belongs to. An enum rather than a flag so personal schedules (#2656) need no migration.",
+    "Who a schedule belongs to.\n\nA system schedule starts an agent built to run without a message and belongs to the tenant; a personal one sends\nits owner's message to a chat agent, in the owner's name (#2656).",
 } as const;
 
 export const SchedulePreviewDTOSchema = {
@@ -27736,6 +27829,12 @@ export const SchedulePreviewRequestSchema = {
       description:
         "The schedule being edited, so its runs are not counted against it; None for a new one.",
     },
+    kind: {
+      $ref: "#/components/schemas/ScheduleKind",
+      description:
+        "The kind of a new schedule; a personal one is also checked against the caller's own ceiling. An edited schedule is checked as the kind it is.",
+      default: "system",
+    },
   },
   additionalProperties: false,
   type: "object",
@@ -27746,7 +27845,7 @@ export const SchedulePreviewRequestSchema = {
 
 export const ScheduleRunOutcomeSchema = {
   type: "string",
-  enum: ["started", "failed_to_start"],
+  enum: ["started", "failed_to_start", "blocked"],
   title: "ScheduleRunOutcome",
   description:
     "Whether the scheduler managed to start a run, not whether the run finished (#2657 reports that).",
@@ -27762,10 +27861,11 @@ export const ScheduleStatusSchema = {
     "profile_missing",
     "over_limit",
     "invalid_schedule",
+    "blocked",
   ],
   title: "ScheduleStatus",
   description:
-    "Whether a schedule can fire right now, judged from its target and its stored cron.",
+    "Whether a schedule can fire right now, judged from its target, its stored cron and, for a personal one,\nwhether its last due run was blocked because its owner lost access.",
 } as const;
 
 export const ScheduleTargetDTOSchema = {
@@ -27805,13 +27905,28 @@ export const ScheduleUpdateRequestSchema = {
       $ref: "#/components/schemas/CronSchedule",
       description: "When the schedule fires.",
     },
+    message: {
+      anyOf: [
+        {
+          type: "string",
+          maxLength: 4000,
+          minLength: 1,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Message",
+      description:
+        "A personal schedule's new message; required for one, refused for a system schedule.",
+    },
   },
   additionalProperties: false,
   type: "object",
   required: ["name", "cron"],
   title: "ScheduleUpdateRequest",
   description:
-    "A schedule's new name and cron. The target profile is fixed: its runs already live in the schedule's thread.",
+    "A schedule's new name and cron, and a personal one's message.\n\nThe target profile and the kind are fixed: the runs already live in the schedule's thread.",
 } as const;
 
 export const SearchContextCostPerQueryDTOSchema = {

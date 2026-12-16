@@ -90,6 +90,17 @@ class SchedulerSettings(EnvironmentSettings):
             "many agents a deployment runs and what they cost, and no platform-wide constant knows that.",
         ),
     ] = 0
+    MAX_RUNS_PER_OWNER_PER_MONTH: Annotated[
+        int,
+        Field(
+            # On by default, unlike the other ceilings: personal schedules are new, so no save that worked before
+            # starts failing, and without a bound any user granted schedules could have a chat agent run every minute.
+            ge=0,
+            description="Most runs one user's personal schedules in one tenant may produce together in 30 days, "
+            "checked when a personal schedule is saved or resumed. Zero disables the check. The default, 1500, fits "
+            "ten daily schedules and an hourly one, and refuses polling.",
+        ),
+    ] = 1500
 
     @property
     def max_catchup(self) -> timedelta:
@@ -104,6 +115,11 @@ class SchedulerSettings(EnvironmentSettings):
         name differing only in case would let a caller take the 0 for a ceiling, rejecting every schedule.
         """
         return self.MAX_TOTAL_RUNS_PER_MONTH or None
+
+    @property
+    def enforced_owner_ceiling(self) -> int | None:
+        """The per-owner ceiling, or None when `MAX_RUNS_PER_OWNER_PER_MONTH` is 0 and the check is disabled."""
+        return self.MAX_RUNS_PER_OWNER_PER_MONTH or None
 
     @property
     def enforced_schedule_ceiling(self) -> int | None:
