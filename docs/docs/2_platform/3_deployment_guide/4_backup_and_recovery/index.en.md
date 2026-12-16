@@ -158,7 +158,9 @@ home the mirror copies the newest files that fit under the cap, skips any that w
 `NOTICE: sandbox-mirror: capped user=<home> home_mb=<size of the home> cap_mb=<cap> copied_mb=<size copied>`, with sizes
 in MB to one decimal and `<home>` the name of the home's folder. The home's other files stay in the sandbox but not in
 the bucket: copies the mirror made earlier move to `.deleted/` and expire after a week, so a restore brings that user
-back only the copied files. `docker compose logs sandbox-mirror | grep "capped user="` lists the capped homes.
+back only the copied files. `docker compose logs sandbox-mirror | grep "capped user="` lists the capped homes. The cap
+holds per run, not at every moment: a file written or grown while the mirror reads and copies a home is copied too, and
+the next run brings the copy back under the cap.
 
 The cap does not cover `.deleted/`. It keeps every version deleted or overwritten in the last week, so it grows with how
 often files change, not with the size of the homes: a file rewritten before every run leaves a copy there each run.

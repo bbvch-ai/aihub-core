@@ -1,6 +1,6 @@
 ---
 title: Sicherung und Wiederherstellung
-source_sha: b35bacab1f3092f0e89f4b04044d9f465ff0542c6674122914dc3fb9bcd715b2
+source_sha: 2fa8a7b8e36f4c3ae4f94892c773dd3dde9220596e5b2be2ceb752b977c8dee0
 ---
 
 # Sicherung und Wiederherstellung
@@ -174,7 +174,9 @@ die nicht mehr passen würden, und protokolliert bei jedem Lauf
 Grössen in MB auf eine Dezimalstelle und dem Namen des Home-Ordners als `<home>`. Die übrigen Dateien des Homes bleiben
 in der Sandbox, aber nicht im Bucket: Kopien, die der Mirror früher angelegt hat, werden nach `.deleted/` verschoben und
 verfallen nach einer Woche; eine Wiederherstellung bringt diesem Benutzer also nur die kopierten Dateien zurück.
-`docker compose logs sandbox-mirror | grep "capped user="` listet die begrenzten Homes auf.
+`docker compose logs sandbox-mirror | grep "capped user="` listet die begrenzten Homes auf. Die Grenze gilt pro Lauf,
+nicht in jedem Moment: Eine Datei, die geschrieben wird oder wächst, während der Mirror ein Home liest und kopiert, wird
+mitkopiert, und der nächste Lauf bringt die Kopie wieder unter die Grenze.
 
 Die Grenze gilt nicht für `.deleted/`. Dort liegt jede Version, die in der letzten Woche gelöscht oder überschrieben
 wurde; der Ordner wächst also mit der Häufigkeit der Änderungen, nicht mit der Grösse der Homes: Eine Datei, die vor

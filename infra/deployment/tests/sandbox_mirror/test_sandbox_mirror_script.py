@@ -388,6 +388,23 @@ def _write_shim(shim: Path) -> None:
     (shim / "rclone").chmod(0o755)
 
 
+def test_a_failed_selection_leaves_the_copy_in_the_bucket(workspace: Path, script: Path) -> None:
+    """A sort that fails (a full /tmp, say) would otherwise leave an empty list, which moves the whole copy aside."""
+    homes, destination, shim = workspace / "homes", workspace / "dest", workspace / "shim"
+    _seed_bob(homes / "bob", time.time())
+    before = _live(run_mirror(homes, destination, script, "").files, "bob")
+    assert set(before) == {f"bob/{name}" for name, _ in BOB_FILES}
+    (shim / "sort").write_text("#!/bin/sh\nexit 4\n", encoding="utf-8")
+    (shim / "sort").chmod(0o755)
+
+    run = run_mirror(homes, destination, script, "3", shim)
+
+    assert "ERROR: sandbox-mirror: user=bob step=select exit=4, home left as it is in the bucket" in run.logs
+    assert "ERROR: sandbox-mirror: run finished homes=1 capped=1 failed=1" in run.logs
+    assert _live(run.files, "bob") == before
+    assert _set_aside(run.files, "bob") == set()
+
+
 @pytest.mark.parametrize("cap", ["", "0", "00"])
 def test_no_cap_copies_every_home_in_full_without_measuring(workspace: Path, script: Path, cap: str) -> None:
     """E12"""
@@ -433,8 +450,16 @@ def test_a_cap_that_is_not_a_whole_number_stops_the_mirror(workspace: Path, scri
             {"SANDBOX_MIRROR_INTERVAL_SECONDS": "", "SANDBOX_MIRROR_MAX_HOME_MB": "3"},
             "SANDBOX_MIRROR_INTERVAL_SECONDS must be a number of seconds",
         ),
+        (
+            {"SANDBOX_MIRROR_INTERVAL_SECONDS": "0", "SANDBOX_MIRROR_MAX_HOME_MB": "3"},
+            "SANDBOX_MIRROR_INTERVAL_SECONDS must be at least 1, not '0'",
+        ),
+        (
+            {"SANDBOX_MIRROR_INTERVAL_SECONDS": "00", "SANDBOX_MIRROR_MAX_HOME_MB": "3"},
+            "SANDBOX_MIRROR_INTERVAL_SECONDS must be at least 1, not '00'",
+        ),
     ],
-    ids=["cap-unset", "interval-unset", "interval-empty"],
+    ids=["cap-unset", "interval-unset", "interval-empty", "interval-zero", "interval-zeros"],
 )
 def test_a_missing_setting_stops_the_mirror(
     workspace: Path, script: Path, settings: dict[str, str], error: str

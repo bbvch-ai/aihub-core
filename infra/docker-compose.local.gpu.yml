@@ -1260,6 +1260,10 @@ services:
     volumes:
       - ${VOLUME_ROOT:-./.docker-volumes}/open-terminal:/home:ro
       - ./configs/sandbox-mirror/sandbox-mirror.sh:/usr/local/bin/sandbox-mirror.sh:ro
+    # The digest changes with the script, so `docker compose up` recreates the mirror when a release changes only it;
+    # the bind-mounted file alone changes nothing compose compares.
+    labels:
+      aihub.sandbox-mirror-digest: sha256:d33a069a2953f8bc
     networks:
       - backend  # reaches seaweedfs-s3; never code-sandbox, so the sandbox has no path to it
     logging:

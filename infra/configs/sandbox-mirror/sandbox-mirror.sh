@@ -8,7 +8,8 @@
 # home larger than SANDBOX_MIRROR_MAX_HOME_MB (whole MB of 1048576 bytes) only the newest files that fit are copied,
 # which bounds each home's copy in the bucket; an empty value or 0 copies every home in full. A home's size is what the
 # mirror would copy: excluded folders, links and files over the size limit do not count. What the mirror moves aside
-# under .deleted/ is not capped: it grows with how often files change and expires after a week.
+# under .deleted/ is not capped: it grows with how often files change and expires after a week. The cap holds per run,
+# not at every moment: a file written or grown between a home's listing and its sync is copied too, until the next run.
 #
 # Each home is synced on its own: --files-from-raw, which picks a capped home's files, cannot be combined with any
 # filter flag, and with --delete-excluded a sync of all of /home would move .deleted/ itself into every new backup.
@@ -58,6 +59,8 @@ read_settings() {
   cap_mb=$SANDBOX_MIRROR_MAX_HOME_MB
   case $interval in
     *[!0-9]*) refuse "SANDBOX_MIRROR_INTERVAL_SECONDS must be a number of seconds, not '$interval'" ;;
+    *[1-9]*) ;;
+    *) refuse "SANDBOX_MIRROR_INTERVAL_SECONDS must be at least 1, not '$interval'" ;;
   esac
   case $cap_mb in
     *[!0-9]*) refuse "SANDBOX_MIRROR_MAX_HOME_MB must be a whole number of MB, not '$cap_mb'" ;;
@@ -93,19 +96,22 @@ sync_selected() {
     --metadata --skip-links --backup-dir "$bucket/.deleted/$ts/$user" --log-level NOTICE
 }
 
+# move_removed_homes calls this inside a loop that reads the bucket's prefixes from stdin; rclone gets none of it.
 move_aside() {
   rclone sync "$work/empty" "$bucket/$1" \
     --metadata --backup-dir "$bucket/.deleted/$ts/$1" --log-level NOTICE < /dev/null
 }
 
 # Newest first; a file that would push the total over the cap is skipped, so one large new file does not cost the
-# user every older one. The path is the rest of the line, as names may contain the separator.
+# user every older one. The path is the rest of the line, as names may contain the separator. sort writes to a file
+# rather than a pipe, so its failure is not hidden behind awk's exit status.
 select_newest() {
-  : > "$work/keep"
-  sort -t '|' -k1,1r -k3 "$work/listing" | awk -F '|' -v cap="$cap" -v keep="$work/keep" '
+  : > "$work/keep" || return
+  sort -t '|' -k1,1r -k3 "$work/listing" > "$work/sorted" || return
+  awk -F '|' -v cap="$cap" -v keep="$work/keep" '
     { size = $2; path = substr($0, length($1) + length($2) + 3) }
     kept + size <= cap { kept += size; print path > keep }
-    END { printf "%.0f", kept }'
+    END { printf "%.0f", kept }' "$work/sorted"
 }
 
 measure_and_sync() {
@@ -122,6 +128,13 @@ measure_and_sync() {
   else
     capped=$((capped + 1))
     copied_bytes=$(select_newest)
+    status=$?
+    # An empty or cut list would move the user's whole copy aside, so a failed selection leaves the bucket as it is.
+    # An empty list with nothing kept is valid: every file is larger than the cap.
+    if [ "$status" -ne 0 ] || { [ "$copied_bytes" != 0 ] && [ ! -s "$work/keep" ]; }; then
+      fail "user=$user step=select exit=$status, home left as it is in the bucket"
+      return 0
+    fi
     home_mb=$(in_mb_rounded_up "$home_bytes")
     log NOTICE "capped user=$user home_mb=$home_mb cap_mb=$cap_mb copied_mb=$(in_mb "$copied_bytes")"
     sync_selected

@@ -4,6 +4,7 @@ the generator writes, pass both settings through, and keep the lines an external
 Run with: uv run pytest infra/deployment/tests/test_sandbox_mirror_wiring.py
 """
 
+import hashlib
 import re
 import subprocess
 from pathlib import Path
@@ -56,6 +57,16 @@ def test_container_name_and_image_open_the_service_block(stage: str, hardware: s
 
     assert any(re.match(r"^    container_name: sandbox-mirror$", line) for line in first_lines)
     assert any(re.match(r"^    image: \S+rclone:\S+$", line) for line in first_lines)
+
+
+@pytest.mark.parametrize("stage", STAGES)
+@pytest.mark.parametrize("hardware", ["", ".gpu"])
+def test_the_mirror_carries_the_digest_of_the_script(stage: str, hardware: str) -> None:
+    """A release that changes only the bind-mounted script must still change the service, or compose keeps the old
+    container running the old script."""
+    digest = hashlib.sha256(SCRIPT.read_bytes()).hexdigest()[:16]
+
+    assert _sandbox_mirror(stage, hardware)["labels"] == {"aihub.sandbox-mirror-digest": f"sha256:{digest}"}
 
 
 def test_the_generated_script_is_the_template() -> None:
