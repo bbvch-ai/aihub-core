@@ -432,9 +432,10 @@ A schedule's cost is checked when it is **saved or resumed**, not metered while 
 `SCHEDULER_MAX_RUNS_PER_SCHEDULE_PER_MONTH` (default every-minute, so it refuses nothing expressible) or
 `SCHEDULER_MAX_TOTAL_RUNS_PER_MONTH` across all active schedules (default off). A personal schedule is also counted with
 its owner's other active personal schedules in the tenant against `SCHEDULER_MAX_RUNS_PER_OWNER_PER_MONTH` (default
-1500, 0 disables it). No ceiling counts a schedule whose last occurrence was blocked. This bounds how *often* an agent
-starts, not what it spends — that is #1766/#1767/#1452/#441. See ADR `2026_08_11_cron_scheduled_agent_runs` §9 for why
-runtime metering was implemented and withdrawn.
+1500, 0 disables it). No ceiling counts a blocked schedule (its `blocked_reason` set); an owner's save or resume
+clears the reason once the owner check passes, and is then checked against the ceilings. This bounds how *often* an
+agent starts, not what it spends — that is #1766/#1767/#1452/#441. See ADR `2026_08_11_cron_scheduled_agent_runs` §9
+for why runtime metering was implemented and withdrawn.
 
 ## Testing
 

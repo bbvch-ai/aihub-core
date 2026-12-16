@@ -11,6 +11,7 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
+from swiss_ai_hub.core.persistence.scheduling.schedule_block_reason import ScheduleBlockReason
 from swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome import ScheduleRunOutcome
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.schedule_admission import ScheduleAdmission
@@ -32,6 +33,7 @@ def _stored(
     *,
     active: bool = True,
     last_run_outcome: ScheduleRunOutcome | None = None,
+    blocked_reason: ScheduleBlockReason | None = None,
 ):
     """A stored schedule, as `ScheduleEntity.find_active` or `find_for_owner` returns it."""
     cron = raw or _HOURLY
@@ -43,7 +45,22 @@ def _stored(
             return None
 
     return SimpleNamespace(
-        id=schedule_id, cron=cron, parsed_cron=parsed_cron, active=active, last_run_outcome=last_run_outcome
+        id=schedule_id,
+        cron=cron,
+        parsed_cron=parsed_cron,
+        active=active,
+        last_run_outcome=last_run_outcome,
+        blocked_reason=blocked_reason,
+    )
+
+
+def _blocked(schedule_id: str, raw: dict | None = None):
+    """A schedule whose last occurrence was not started because its owner may not run it, as the scheduler records."""
+    return _stored(
+        schedule_id,
+        raw,
+        last_run_outcome=ScheduleRunOutcome.BLOCKED,
+        blocked_reason=ScheduleBlockReason.OWNER_LOST_AGENT_ACCESS,
     )
 
 
@@ -239,9 +256,15 @@ class TestBlockedSchedulesCostNothing:
 
     def test_a_blocked_schedule_is_left_out_of_the_total(self) -> None:
         settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=1000)
-        blocked = _stored("blocked", _HOURLY, last_run_outcome=ScheduleRunOutcome.BLOCKED)
+        assert _reject(_schedule(_HOURLY), settings, [_blocked("blocked", _HOURLY)]) is None
 
-        assert _reject(_schedule(_HOURLY), settings, [blocked]) is None
+    def test_a_schedule_whose_block_was_lifted_counts_again(self) -> None:
+        """An owner's save or resume clears the reason once they may run it again; the occurrence it describes was
+        still not started, so the outcome stays, and the schedule must count from then on."""
+        settings = SchedulerSettings(MAX_TOTAL_RUNS_PER_MONTH=1000)
+        lifted = _stored("lifted", _HOURLY, last_run_outcome=ScheduleRunOutcome.BLOCKED)
+
+        assert _reject(_schedule(_HOURLY), settings, [lifted]) is not None
 
     @pytest.mark.parametrize("outcome", [None, ScheduleRunOutcome.STARTED, ScheduleRunOutcome.FAILED_TO_START])
     def test_any_other_schedule_still_counts(self, outcome: ScheduleRunOutcome | None) -> None:
@@ -312,7 +335,7 @@ class TestThePerOwnerCeiling:
         assert _reject_personal(_schedule(_HOURLY), SchedulerSettings(), owned) is None
 
     def test_blocked_schedules_do_not_count(self) -> None:
-        owned = [_stored(str(i), _HOURLY, last_run_outcome=ScheduleRunOutcome.BLOCKED) for i in range(2)]
+        owned = [_blocked(str(i), _HOURLY) for i in range(2)]
 
         assert _reject_personal(_schedule(_HOURLY), SchedulerSettings(), owned) is None
 

@@ -109,15 +109,20 @@ class ScheduleService:
         ScheduleService._apply_kind_fields(schedule, access, request)
         # Compared parsed rather than raw: a migrated cron may be stored without `timezone` or with extra keys, and
         # would then never equal the request's dump, so a rename alone would move the floor and face the ceiling.
-        if request.cron != schedule.parsed_cron():
-            if schedule.active:
-                # A paused schedule fires nothing, and resuming it checks again.
-                await ScheduleService._require_admissible(
-                    request.cron, str(schedule.id), schedule.owner, schedule.tenant_id
-                )
+        cron_changed = request.cron != schedule.parsed_cron()
+        # The owner check in `_apply_kind_fields` just passed, so the block no longer holds; lifting it makes the
+        # schedule count against the ceilings again, which it did not while blocked.
+        unblocks = schedule.blocked_reason is not None
+        if schedule.active and (cron_changed or unblocks):
+            # A paused schedule fires nothing, and resuming it checks again.
+            await ScheduleService._require_admissible(
+                request.cron, str(schedule.id), schedule.owner, schedule.tenant_id
+            )
+        if cron_changed:
             schedule.cron = request.cron.model_dump()
             # Occurrences of the old cron that fell due before the edit are not owed by the new one.
             schedule.effective_since = datetime.now(UTC)
+        schedule.blocked_reason = None
         renamed = request.name != schedule.name
         schedule.name = request.name
         schedule.updated_by = ScheduleActor.from_user(user)
@@ -145,6 +150,8 @@ class ScheduleService:
                 ScheduleService._require_owner_may_run(access, schedule.agent_class, schedule.agent_id)
             await ScheduleService._require_admissible(cron, str(schedule.id), schedule.owner, schedule.tenant_id)
             schedule.effective_since = datetime.now(UTC)
+            # The owner check just passed, so the reason the last occurrence was not started no longer holds.
+            schedule.blocked_reason = None
         schedule.active = active
         schedule.updated_by = ScheduleActor.from_user(user)
         await schedule.save_changes()
@@ -210,6 +217,9 @@ class ScheduleService:
             case ScheduleKind.PERSONAL:
                 if request.message is None:
                     raise HTTPException(status_code=400, detail="A personal schedule needs a message.")
+                # The check every due occurrence repeats: the scope check below covers the agent, not the personal
+                # rule, and the route's own check lets a sysadmin through on the bypass no run gets.
+                ScheduleService._require_owner_may_run(access, schedule.agent_class, schedule.agent_id)
                 scope = request.scope if request.scope is not None else ScheduleScope.from_rules(schedule.scope or [])
                 ScheduleService._apply_personal_fields(schedule, access, request.message, scope)
             case ScheduleKind.SYSTEM:

@@ -83,7 +83,9 @@ class ScheduleDTO(BaseModel):
             status = ScheduleStatus.INVALID_SCHEDULE
         elif not entity.active:
             status = ScheduleStatus.PAUSED
-        elif target_status.fires and entity.last_run_outcome == ScheduleRunOutcome.BLOCKED:
+        # The reason, not the outcome: an owner's save or resume clears it once the owner may run the schedule again,
+        # while "Not started" stays true of the occurrence it describes.
+        elif target_status.fires and entity.blocked_reason is not None:
             status = ScheduleStatus.BLOCKED
         else:
             status = target_status

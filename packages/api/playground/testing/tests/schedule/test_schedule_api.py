@@ -1,5 +1,6 @@
 """The Schedules API (#2655, #2656): who may manage which schedules, and what create, edit, pause and resume store."""
 
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from unittest.mock import patch
 
@@ -11,6 +12,7 @@ from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
 from mongoengine import connect, disconnect
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
+from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.i18n.locale_string import LocaleString
 from swiss_ai_hub.core.infrastructure import AIHubSettings, MongoSettings
 from swiss_ai_hub.core.persistence import (
@@ -787,6 +789,144 @@ class TestPersonalBlocked:
         assert shown["status"] == "blocked"
         assert shown["blocked_reason"] == "owner_lost_agent_access"
         assert shown["next_runs"] == []
+
+    async def test_the_owners_save_lifts_the_block(self, api_client: AsyncClient):
+        """The save runs the check each due occurrence does, so once it passes the page must stop saying the owner
+        may not run the schedule, rather than waiting a whole period for the next occurrence to say so."""
+        created = await _create_personal(api_client)
+        await _block(created["id"])
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.put(f"{SCHEDULES}/{created['id']}", json=_personal_update())
+
+        assert response.status_code == 200, response.text
+        shown = response.json()
+        assert shown["status"] == "ok"
+        assert shown["blocked_reason"] is None
+        assert shown["next_runs"]
+        assert shown["last_run_outcome"] == "blocked", "the occurrence it describes was still not started"
+        assert (await _stored(created["id"])).blocked_reason is None
+
+    async def test_resuming_lifts_the_block(self, api_client: AsyncClient):
+        created = await _create_personal(api_client)
+        with _as(_SCHEDULER, _USE_CHAT):
+            await api_client.post(f"{SCHEDULES}/{created['id']}/pause")
+        await _block(created["id"])
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.post(f"{SCHEDULES}/{created['id']}/resume")
+
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "ok"
+        assert (await _stored(created["id"])).blocked_reason is None
+
+    async def test_a_save_the_owner_may_not_make_keeps_the_block(self, api_client: AsyncClient):
+        """The owner lost the agent: the save is refused, and the reason stays what the page shows."""
+        created = await _create_personal(api_client)
+        await _block(created["id"])
+
+        with _as(_SCHEDULER):
+            response = await api_client.put(f"{SCHEDULES}/{created['id']}", json=_personal_update())
+
+        assert response.status_code == 403
+        assert (await _stored(created["id"])).blocked_reason == ScheduleBlockReason.OWNER_LOST_AGENT_ACCESS
+
+    async def test_lifting_the_block_checks_the_owners_ceiling_again(self, api_client: AsyncClient):
+        """A blocked schedule counts against no ceiling, so the owner may have filled theirs meanwhile; lifting the
+        block makes it count again, even on a save that leaves the cron as it is."""
+        blocked = await _create_personal(api_client)
+        await _block(blocked["id"])
+        await _create_personal(api_client, name="Half-hourly", cron=_EVERY_HALF_HOUR)
+
+        with _as(_SCHEDULER, _USE_CHAT):
+            response = await api_client.put(f"{SCHEDULES}/{blocked['id']}", json=_personal_update())
+
+        assert response.status_code == 400
+        assert "1500" in response.json()["detail"]
+        assert (await _stored(blocked["id"])).blocked_reason is not None
+
+
+_EVERY_HALF_HOUR = {**_HOURLY, "minute": "*/30"}
+
+
+async def _block(schedule_id: str) -> None:
+    """Records what the scheduler records when the owner may not run the schedule at a due occurrence."""
+    await ScheduleEntity.record_run(
+        PydanticObjectId(schedule_id),
+        datetime.now(UTC),
+        ScheduleRunOutcome.BLOCKED,
+        ScheduleBlockReason.OWNER_LOST_AGENT_ACCESS,
+    )
+
+
+def _personal_update(**overrides) -> dict:
+    return {"name": "Ticket digest", "cron": _HOURLY, "message": _MESSAGE, **overrides}
+
+
+@contextmanager
+def _as_sysadmin(*user_rules: str):
+    """Runs the request as a sysadmin whose tenant roles hold exactly these rules: the bypass applies wherever the
+    identity keeps `is_sys_admin`, as `AccessChecker.from_user` does, and nowhere it was stripped."""
+    authenticate = TestAuthHandler.authenticate_token
+
+    async def as_sysadmin(self, token_str: str, request=None) -> UserIdentity:
+        identity = await authenticate(self, token_str, request)
+        return identity.model_copy(update={"is_sys_admin": True, "openwebui_sys_admin": True})
+
+    def checker(user: UserIdentity) -> AccessChecker:
+        return AccessChecker(list(user_rules), _WIDE_CEILING, is_sys_admin=user.is_sys_admin)
+
+    with (
+        patch.object(TestAuthHandler, "authenticate_token", as_sysadmin),
+        patch.object(AccessChecker, "from_user", side_effect=checker),
+    ):
+        yield
+
+
+class TestARunOwnerHasNoSysadminBypass:
+    """A personal run never gets the bypass, so saving one is checked as the run will be: a sysadmin cannot save a
+    schedule that would be blocked at its first run, nor be offered an agent their roles do not grant."""
+
+    async def test_a_sysadmin_without_the_agent_rule_cannot_save(self, api_client: AsyncClient):
+        with _as_sysadmin(_SCHEDULER):
+            response = await api_client.post(SCHEDULES, json=_personal_body())
+
+        assert response.status_code == 403
+        assert "owner_lost_agent_access" in response.json()["detail"]
+
+    async def test_a_sysadmin_without_the_personal_rule_cannot_save(self, api_client: AsyncClient):
+        """The route lets them in on the bypass; the run would not have it."""
+        with _as_sysadmin(_USE_CHAT):
+            response = await api_client.post(SCHEDULES, json=_personal_body())
+
+        assert response.status_code == 403
+        assert "owner_lost_schedule_access" in response.json()["detail"]
+
+    async def test_a_sysadmin_is_not_offered_an_agent_their_roles_do_not_grant(self, api_client: AsyncClient):
+        with _as_sysadmin(_SCHEDULER):
+            response = await api_client.get(f"{SCHEDULES}/targets", params={"kind": "personal"})
+
+        assert response.status_code == 200
+        assert {(t["agent_class"], t["agent_id"]) for t in response.json()} == set()
+
+    async def test_a_sysadmin_holding_the_rules_saves(self, api_client: AsyncClient):
+        with _as_sysadmin(_SCHEDULER, _USE_CHAT):
+            response = await api_client.post(SCHEDULES, json=_personal_body())
+
+        assert response.status_code == 201, response.text
+
+    async def test_a_sysadmins_save_of_their_blocked_schedule_is_checked_without_the_bypass(
+        self, api_client: AsyncClient
+    ):
+        with _as_sysadmin(_SCHEDULER, _USE_CHAT):
+            created = (await api_client.post(SCHEDULES, json=_personal_body())).json()
+        await _block(created["id"])
+
+        with _as_sysadmin(_USE_CHAT):
+            response = await api_client.put(f"{SCHEDULES}/{created['id']}", json=_personal_update())
+
+        assert response.status_code == 403
+        assert (await _stored(created["id"])).blocked_reason is not None
 
 
 _EVERY_TEN_MINUTES = {**_HOURLY, "minute": "*/10"}

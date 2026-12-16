@@ -49,8 +49,12 @@ Storing the identity at save time was rejected: it would keep running with acces
 
 The scheduler records the occurrence as `blocked` with its reason (`ScheduleEntity.record_run`) and starts nothing; the
 claim is spent, as for a run that failed to start. The schedule stays active, so it runs again on its own once the owner
-may run it, and the next started run clears the reason. Flipping `active` was rejected: the owner would have to find and
-resume a schedule that stopped for a reason an admin fixed.
+may run it, and the next started run clears the reason. The owner saving or resuming it clears the reason too, since
+both run the owner check first: otherwise a weekly schedule would show "Stopped" and no next runs for up to a week after
+access returned. The outcome stays `blocked`, still true of the occurrence it describes, so the page and every ceiling
+read the reason, not the outcome, and a schedule cleared this way counts against the ceilings again, which is checked
+on that save. Flipping `active` was rejected: the owner would have to find and resume a schedule that stopped for a
+reason an admin fixed.
 
 ### 4. A run is a chat message in the owner's name
 
@@ -88,8 +92,8 @@ that no admin could save or resume a system schedule. 1500 fits ten daily schedu
 polling. Unlike the other ceilings it is on by default: personal schedules are new, so no save that worked before starts
 failing. System schedules belong to the tenant and are not counted against anyone.
 
-Every ceiling now leaves out schedules whose last occurrence was blocked: their owner may not run them, so they cost
-nothing, and a deleted owner's schedules no longer hold a share of the total until someone deletes them.
+Every ceiling now leaves out blocked schedules, those whose `blocked_reason` is set: their owner may not run them, so
+they cost nothing, and a deleted owner's schedules no longer hold a share of the total until someone deletes them.
 
 ## Consequences
 

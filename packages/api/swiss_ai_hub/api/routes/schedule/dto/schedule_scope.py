@@ -35,14 +35,19 @@ class ScheduleScope(BaseModel):
 
     @classmethod
     def from_rules(cls, rules: list[str]) -> Self:
+        """The scope these rules describe. A rule of any other shape is left out rather than raised on: only
+        `to_rules` writes them, and #2653 reads the same list, so a stray rule must not make a schedule unreadable."""
         agents: list[ScheduleScopeAgent] = []
         databases: list[str] = []
         for rule in rules:
             if rule.startswith(_AGENT_RULE_PREFIX):
-                agent_class, agent_id = rule.removeprefix(_AGENT_RULE_PREFIX).split(".", 1)
-                agents.append(ScheduleScopeAgent(agent_class=agent_class, agent_id=agent_id))
+                agent_class, _, agent_id = rule.removeprefix(_AGENT_RULE_PREFIX).partition(".")
+                if AccessChecker.is_concrete_identifier(agent_class) and AccessChecker.is_concrete_identifier(agent_id):
+                    agents.append(ScheduleScopeAgent(agent_class=agent_class, agent_id=agent_id))
             elif rule.startswith(_KNOWLEDGE_RULE_PREFIX) and rule.endswith(_WHOLE_DATABASE_SUFFIX):
-                databases.append(rule.removeprefix(_KNOWLEDGE_RULE_PREFIX).removesuffix(_WHOLE_DATABASE_SUFFIX))
+                database = rule.removeprefix(_KNOWLEDGE_RULE_PREFIX).removesuffix(_WHOLE_DATABASE_SUFFIX)
+                if AccessChecker.is_concrete_identifier(database):
+                    databases.append(database)
         return cls(agents=agents, knowledge_databases=databases)
 
     def with_agent(self, agent_class: str, agent_id: str) -> Self:

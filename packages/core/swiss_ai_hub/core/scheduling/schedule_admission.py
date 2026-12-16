@@ -2,7 +2,6 @@ import asyncio
 import logging
 
 from swiss_ai_hub.core.persistence.scheduling.schedule_entity import ScheduleEntity
-from swiss_ai_hub.core.persistence.scheduling.schedule_run_outcome import ScheduleRunOutcome
 from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
 from swiss_ai_hub.core.scheduling.cron_schedule_calculator import CronScheduleCalculator
 from swiss_ai_hub.core.scheduling.scheduler_settings import SchedulerSettings
@@ -165,7 +164,7 @@ class ScheduleAdmission:
         for stored in others:
             if schedule_id is not None and str(stored.id) == schedule_id:
                 continue
-            if stored.last_run_outcome == ScheduleRunOutcome.BLOCKED:
+            if stored.blocked_reason is not None:
                 continue
 
             parsed = stored.parsed_cron()

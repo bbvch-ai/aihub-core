@@ -75,7 +75,8 @@ succeeded is visible in the agent's run history.
 - A personal schedule's runs are chat messages **in the owner's name**, answered in the language the owner used when
   saving. Before each run the platform checks that the owner is still a member of the tenant, may still schedule
   messages and may still use the agent. If not, the run is not started and the schedule shows **Stopped** with the
-  reason; it runs again by itself once the access is back.
+  reason; it runs again by itself once the access is back. It shows **Stopped** until its next time comes, unless the
+  owner saves or resumes it first, which checks the access at once.
 - A personal run acts with everything you may use yourself. Limiting a schedule's runs to some agents and knowledge
   follows with [#2653](https://github.com/bbvch-ai/aihub-core/issues/2653).
 - Each schedule's runs land in one conversation thread of their own.
