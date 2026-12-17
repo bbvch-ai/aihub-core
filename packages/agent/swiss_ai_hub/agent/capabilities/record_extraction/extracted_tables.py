@@ -1,8 +1,10 @@
 from typing import Annotated
 
 from pydantic import TypeAdapter
+from swiss_ai_hub.core.topics import AgentInstanceTopic
 
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
+from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
 
 TABLES_KEY = "record_extraction_tables"
@@ -29,6 +31,15 @@ class ExtractedTables:
     @staticmethod
     async def load(thread: ThreadContext, agent_id: str) -> list[ExtractedTableEntry]:
         return _ENTRIES.validate_python(await thread.get(ExtractedTables._key(agent_id), []))
+
+    @staticmethod
+    async def of_run(
+        run_context: RunContext | None, topic: AgentInstanceTopic | None, agent_id: str
+    ) -> list[ExtractedTableEntry]:
+        """The run's conversation's tables, none for a run outside a conversation."""
+        if run_context is None or topic is None:
+            return []
+        return await ExtractedTables.load(ThreadContext.for_topic(run_context.redis, topic), agent_id)
 
     @staticmethod
     def find(

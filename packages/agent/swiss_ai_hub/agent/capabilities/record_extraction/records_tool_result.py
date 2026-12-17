@@ -6,6 +6,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
     AGGREGATE_EXTRACTED_TABLE_TOOL,
     READ_EXTRACTED_TABLE_ROWS_TOOL,
 )
+from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import RUN_COMMAND_TOOL
 
 # The model reads the summary and only enough rows to describe the table: given most of a table, models retype it
 # below the one the user is already shown, despite being told not to.
@@ -19,7 +20,9 @@ class RecordsToolResult:
     @staticmethod
     def content(
         extracted: RecordsExtractedEvent,
-        table_tools: Annotated[list[str] | None, "The table tools the model may call on this table."] = None,
+        table_tools: Annotated[
+            list[str] | None, "The tools the model may call on this table: the table tools and the code sandbox's."
+        ] = None,
     ) -> str:
         summary = f"{extracted.summary}\n\n{extracted.sums}" if extracted.sums else extracted.summary
         if not extracted.table:
@@ -31,7 +34,8 @@ class RecordsToolResult:
             f"{RecordsToolResult._file(extracted)}. Do not write a table or a list of its rows yourself: you see only "
             "its first rows, so anything you write would be incomplete or invented. Say in a few sentences what it "
             "holds and point out anything notable. Never add up or count the first rows below, which are only part "
-            f"of the table. {RecordsToolResult._figures(extracted, table_tools or [])} Its first rows:\n"
+            f"of the table. {RecordsToolResult._figures(extracted, table_tools or [])}"
+            f"{RecordsToolResult._sandbox(extracted, table_tools or [])} Its first rows:\n"
             f"{head}{RecordsToolResult._left(extracted)}"
         )
 
@@ -62,6 +66,17 @@ class RecordsToolResult:
                 "covers; never answer it from the first rows below."
             )
         return " ".join(told)
+
+    @staticmethod
+    def _sandbox(extracted: RecordsExtractedEvent, table_tools: list[str]) -> str:
+        """The whole table as a file the code can open, for what the table tools cannot compute."""
+        if RUN_COMMAND_TOOL not in table_tools or extracted.file is None:
+            return ""
+        return (
+            f" Every row and column of it is also the file {extracted.file.filename} in this conversation's folder of "
+            "the code sandbox: for work the table tools cannot do, such as a chart, a computed column or a join with "
+            "an attached file, open that file in code with run_command, and never type its rows into a script."
+        )
 
     @staticmethod
     def _file(extracted: RecordsExtractedEvent) -> str:
