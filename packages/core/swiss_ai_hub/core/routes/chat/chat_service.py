@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from llama_index.core.base.llms.types import ChatMessage, TextBlock
 from nats.aio.client import Client as NATS
 
+from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.distributor.events.external_agent_event import ExternalAgentEvent
 from swiss_ai_hub.core.distributor.external_agent_event_distributor import ExternalAgentEventDistributor
@@ -103,10 +104,13 @@ class ChatService:
     Orchestrates chat interactions for both streaming and JSON-based endpoints.
     """
 
+    OUTSIDE_TOKEN_SCOPE_DETAIL = "This API token is not scoped to every agent in this thread."
+
     @staticmethod
     async def existing_thread_of(user: UserIdentity, thread_id: ObjectId | None) -> ThreadEntity | None:
         """The thread a message continues, or None when it does not exist yet. A thread the user is no member of is
-        refused, before anything the message carries is stored."""
+        refused, before anything the message carries is stored, and so is one holding an agent outside the scope of
+        the API token the message came with."""
         if not thread_id:
             return None
         try:
@@ -115,7 +119,19 @@ class ChatService:
             return None
         if user.id not in [u.user_id for u in thread.users]:
             raise HTTPException(status_code=403, detail="User not part of the thread")
+        thread_agents = [(agent.agent_class, agent.agent_id) for agent in thread.agents]
+        if not await ThreadEntity.within_token_scope(str(thread.id), thread_agents, user.token_scope):
+            raise HTTPException(status_code=403, detail=ChatService.OUTSIDE_TOKEN_SCOPE_DETAIL)
         return thread
+
+    @staticmethod
+    def event_within_token_scope(topic: AgentInstanceTopic, token_scope: list[str] | None) -> bool:
+        """Whether an event of a run may reach the API token that started it. The response carries every agent of the
+        run's display, and a sub-agent the run delegates to, or an agent another member brings into the display, may
+        lie outside the scope. A member's own message is published as the UserAgent, which names no agent."""
+        if topic.agent_class == PersistedAgentEventEntity.USER_AGENT_CLASS:
+            return True
+        return AccessChecker.scope_permits_agent(token_scope, topic.agent_class, topic.agent_id)
 
     @staticmethod
     async def iter_streamed_display_events(
@@ -306,6 +322,8 @@ class ChatService:
             stop_signal.set()
 
         async def response_aggregator(event: DisplayEvent, topic: AgentInstanceTopic):
+            if not ChatService.event_within_token_scope(topic, user.token_scope):
+                return
             is_primary_agent = topic.agent_class == agent_class and topic.agent_id == agent_id
             logger.debug(f"Received display event: {event.event_name}")
             if event.is_chunk_event:
@@ -428,6 +446,8 @@ class ChatService:
             resources.stop_signal.set()
 
         async def response_aggregator(event: DisplayEvent, topic: AgentInstanceTopic):
+            if not ChatService.event_within_token_scope(topic, user.token_scope):
+                return
             logger.debug(f"Received display event: {event.event_name}")
             is_primary_agent = topic.agent_class == agent_class and topic.agent_id == agent_id
             if event.is_chunk_event:

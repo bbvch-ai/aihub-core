@@ -225,6 +225,7 @@ class AgentController(TenantScopedController):
                 page=page,
                 page_size=page_size,
                 user_id=user.id,
+                token_scope=user.token_scope,
             )
 
             total_pages = (total + page_size - 1) // page_size
