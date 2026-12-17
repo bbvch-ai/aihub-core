@@ -246,7 +246,7 @@ Everything the admin UI needs ships inside this package:
 | **SDK client**     | Auto-generated TypeScript API client ([HeyAPI](https://heyapi.dev/))                                                                    |
 | **Layouts**        | `default` (authenticated) and `anonymous` layouts                                                                                       |
 | **Middleware**     | OIDC auth guard on all routes                                                                                                           |
-| **Plugins**        | OIDC client, config loader, ApexCharts                                                                                                  |
+| **Plugins**        | OIDC client, config loader, ApexCharts, `v-can` access directive                                                                        |
 | **i18n**           | German, English, French, Italian (lazy-loaded YAML files)                                                                               |
 | **Theme**          | PrimeVue [Aura](https://primevue.org/theming/styled/#aura)-based theme with dark mode support                                           |
 | **FormKit config** | Custom form inputs (agent selector, model select, knowledge database selector, icon selector, locale input, vector store input)         |
@@ -278,6 +278,50 @@ ready. These are the two layout primitives that all admin UI pages are built on.
 
 To add navigation for your page, you can extend the sidebar by overriding the navigation component (see
 [Override a component](#override-a-component) below).
+
+### Show only what the user may do
+
+The API refuses what a user's roles do not grant, but a button that leads to an error is a poor way to find out. Three
+primitives ask the API for the user's access to a permission template, the same string a route guard checks, and hide or
+disable what the answer rules out:
+
+```vue
+<template>
+  <!-- v-can hides the element unless the user has at least user access; v-can.admin asks for admin -->
+  <Button v-can="'aihub.user.service.knowledge'" :label="t('knowledge.open')" />
+  <Button v-can.admin="`aihub.admin.knowledge.${databaseId}`" :label="t('knowledge.delete')" />
+
+  <!-- <CanAccess> renders #fallback instead, and content it leaves out never mounts -->
+  <CanAccess :permission="`aihub.admin.knowledge.${databaseId}`">
+    <DatabaseSettingsForm :database-id="databaseId" />
+    <template #fallback>
+      <DatabaseSettingsSummary :database-id="databaseId" />
+    </template>
+  </CanAccess>
+
+  <!-- useCanAccess for anything else: a disabled state, or gating another query -->
+  <Button :disabled="!canCreate" :label="t('knowledge.create')" />
+</template>
+
+<script setup lang="ts">
+// The guard of the create-database route
+const { canAccess: canCreate } = useCanAccess('aihub.admin.knowledge')
+</script>
+```
+
+- **One request per render.** Every check made while a page renders goes out in a single request. Each template's answer
+  is cached for five minutes and dropped when the tenant changes or a role is edited.
+- **Nothing is shown before the answer arrives.** A check is false until then, and while its template is `undefined`, so
+  pass `undefined` until the parts it is built from, such as a route parameter, are known.
+- **Fill in every placeholder.** Send `aihub.user.knowledge.handbook`, not `aihub.user.knowledge.{database}`. A
+  malformed template fails its own check with a 422 and leaves the others alone. `?*` and `?>` at the end ask whether
+  the user has access to anything below a node.
+- **Mind the service rule outside its pages.** A route also requires its service rule, e.g.
+  `aihub.user.service.knowledge`. A user on one of that service's pages already has it, but a shortcut elsewhere, such
+  as on the dashboard, checks it as well: nest `<CanAccess>` for the service around the resource check.
+- **`v-can` or `<CanAccess>`.** `v-can` hides like `v-show`: the element and its components stay mounted and keep
+  fetching. Use `<CanAccess>` when hidden content would call an API the user cannot reach. Do not combine `v-can` with
+  `v-show` on the same element.
 
 ### Override translations
 
