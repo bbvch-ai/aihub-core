@@ -212,10 +212,10 @@ class AgentRunTracer:
     @classmethod
     def _root_trace_attributes(
         cls,
-        topic: AgentInstanceTopic,
-        user_input: str,
-        user_id: str,
-        tenant_id: str,
+        topic: Annotated[AgentInstanceTopic, "The run that owns the trace"],
+        user_input: Annotated[str, "The input that started the run"],
+        user_id: Annotated[str, "The user the run acts for"],
+        tenant_id: Annotated[str, "The run's tenant, empty for sysadmin and system runs"],
         token_scope: Annotated[list[str] | None, "The scope of the API token that started the run, if any"],
     ) -> dict[str, Any]:
         """The trace-level display of a run that owns its trace. Tenant and token scope each ride along as a tag
@@ -224,6 +224,8 @@ class AgentRunTracer:
         trace_tags = [topic.agent_class, topic.agent_id]
         if tenant_id:
             trace_tags.append(f"tenant:{tenant_id}")
+        if token_scope is not None:
+            trace_tags.append(cls.TOKEN_SCOPED_TAG)
         attributes: dict[str, Any] = {
             "langfuse.trace.name": f"🤖 {topic.agent_class}/{topic.agent_id}",
             "langfuse.trace.input": user_input,
@@ -238,7 +240,6 @@ class AgentRunTracer:
             "deployment.environment.name": "agent",
         }
         if token_scope is not None:
-            trace_tags.append(cls.TOKEN_SCOPED_TAG)
             attributes["langfuse.trace.metadata.token_scope"] = token_scope
         return attributes
 

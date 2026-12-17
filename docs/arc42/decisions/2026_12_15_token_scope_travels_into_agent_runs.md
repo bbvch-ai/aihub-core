@@ -93,11 +93,17 @@ not restrict retrieval would change more than the scope does.
 ### Trade-offs
 
 - A narrow scope must name the knowledge and memory an agent should use, and every sub-agent it calls. A scope naming
-  only the agent leaves a RAG run with nothing to search; the run says so. The token picker (#2652) is to help.
-- The scope is visible to the members of a thread, in the user of the start events they can read, as the tenant's access
-  rules already are.
+  only the agent leaves a RAG or retrieval run with nothing to search; the run says so. The token picker (#2652) is to
+  help.
+- The scope is stored with the thread's events, in the user of their start events, beside the email and roles stored
+  there already. Whoever may read the thread sees it: its members, anyone with access to the process that made it, and
+  sysadmins. Keeping it out of the stored history alone is not possible: a delegated run reads the scope from the start
+  event it receives, so the scope is on the wire, and JetStream keeps it there.
 - A thread that switches between tokens of different scopes loses the previous answer's sources for one turn. Threads
   stored before this change lose them once, because the carried nodes moved to a new key.
+- Only the sources are held back. The conversation of an earlier turn with a wider scope still reaches a narrower turn,
+  and its answers may quote knowledge the narrower scope leaves out. A token's thread access is limited by the thread's
+  agents, not by its knowledge, so the token can read those answers through the thread API anyway.
 
 ### Related Decisions
 

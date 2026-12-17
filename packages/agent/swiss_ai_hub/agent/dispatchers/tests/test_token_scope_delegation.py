@@ -138,6 +138,22 @@ async def _delegate(dispatcher: AgentDispatcher, run_user: UserIdentity | None, 
     return dispatcher.js_publisher.publish_event.await_args.args[0]
 
 
+async def _delegate_twice(dispatcher: AgentDispatcher, target_agent_id: str) -> StartEvent:
+    """A scoped run delegates to hr-bot, and hr-bot to the target, as the target receives it off the wire."""
+    hr_bot = _topic(agent_id="hr-bot", run_id="hr-run")
+    await _handle(dispatcher, _delegated_start(_user(HR_BOT_SCOPE)), hr_bot)
+    request = AgentInTheLoop.invoke(
+        agent_class="_ScopedAgent",
+        agent_id=target_agent_id,
+        start_event=StartEvent(user=_user(None, user_id="someone-else")),
+    )
+
+    await dispatcher.trigger_agent_in_the_loop(request, hr_bot)
+
+    published = dispatcher.js_publisher.publish_event.await_args.args[0]
+    return StartEvent.model_validate(published.model_dump(mode="json"))
+
+
 class TestTheDelegatedRunInheritsTheScope:
     @pytest.mark.asyncio
     async def test_a_scoped_run_hands_its_own_user_whatever_the_step_put_on_the_start(self, dispatcher) -> None:
@@ -220,3 +236,37 @@ class TestADelegatedStartOutsideTheScopeIsRefused:
 
         stored_user = await RunContext.for_topic(dispatcher.redis, topic).get("user")
         assert UserIdentity.model_validate(stored_user).token_scope == HR_BOT_SCOPE
+
+
+class TestTheScopeHoldsAcrossTwoDelegations:
+    """A scoped run delegates to B, and B to C. B's user is the one A's dispatcher stamped, so C sees A's scope."""
+
+    @pytest.mark.asyncio
+    async def test_c_receives_the_original_scope_over_the_wire(self, dispatcher) -> None:
+        second_start = await _delegate_twice(dispatcher, "finance-bot")
+
+        assert second_start.user.id == "alice"
+        assert second_start.user.token_scope == HR_BOT_SCOPE
+        assert second_start.delegated_by.depth == 2
+
+    @pytest.mark.asyncio
+    async def test_c_outside_the_original_scope_is_refused(self, dispatcher) -> None:
+        second_start = await _delegate_twice(dispatcher, "finance-bot")
+        dispatcher._config_client.fetch_config.reset_mock()
+
+        await _handle(dispatcher, second_start, _topic(agent_id="finance-bot", run_id="finance-run"))
+
+        dispatcher._config_client.fetch_config.assert_not_awaited()
+        [failure, _] = dispatcher.publish_event.await_args.args
+        assert isinstance(failure, ExceptionEvent)
+        assert "_ScopedAgent/finance-bot" in failure.message
+
+    @pytest.mark.asyncio
+    async def test_c_inside_the_original_scope_runs(self, dispatcher) -> None:
+        second_start = await _delegate_twice(dispatcher, "hr-bot")
+        dispatcher._config_client.fetch_config.reset_mock()
+
+        await _handle(dispatcher, second_start, _topic(agent_id="hr-bot", run_id="second-hr-run"))
+
+        dispatcher._config_client.fetch_config.assert_awaited_once()
+        dispatcher.publish_event.assert_not_awaited()

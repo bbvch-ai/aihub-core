@@ -53,11 +53,13 @@ class RetrievalAgent(Agent):
     ) -> RetrieverEvent:
         """
         Retrieves relevant nodes from the knowledge base, within the scope of the API token that started the run.
-        Nothing the scope leaves out is searched, so a run whose scope reaches none of it finds nothing.
+        Nothing the scope leaves out is searched, so a run whose scope reaches none of it finds nothing, and says why,
+        since its caller cannot tell an empty result from one that matched nothing.
         """
         await displayer.display_thought(t("agent.thought.searching_knowledge"))
         retriever = await UserScopedRetrievers.narrow_to_token_scope(agent_config.retriever, access)
         if retriever is None:
+            await displayer.display_thought(t("agent.thought.knowledge_outside_token_scope"))
             return RetrieverEvent.from_nodes([])
         credentials = await LiteLLMCredentials.for_user(user)
         embedding, _ = retriever.embed_model.to_llama_index(
