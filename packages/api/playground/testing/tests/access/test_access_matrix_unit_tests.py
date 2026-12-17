@@ -124,7 +124,7 @@ class _AgentService:
         ]
 
     @classmethod
-    async def get_all_agent_instances(cls, t):
+    async def get_agent_instance_summaries(cls, t):
         return [
             SimpleNamespace(agent_class=c, agent_id=i, name=label, is_conversational=conversational)
             for c, i, label, conversational in cls.instances

@@ -44,7 +44,7 @@ class _AgentService:
         return [SimpleNamespace(agent_class="WeatherAgent", name=LocaleString(en="Weather Agent"), icon="mage:robot")]
 
     @staticmethod
-    async def get_all_agent_instances(t):
+    async def get_agent_instance_summaries(t):
         return [
             SimpleNamespace(agent_class="WeatherAgent", agent_id="inst1", name="Prod Weather", is_conversational=True)
         ]

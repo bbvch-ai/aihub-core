@@ -35,6 +35,7 @@ from swiss_ai_hub.core.topic_managers import AgentThreadTopicManager
 from swiss_ai_hub.core.topics.agents import AgentInstanceTopic
 
 from swiss_ai_hub.api.routes.agent.dto.agent_class_dto import AgentClassDTO
+from swiss_ai_hub.api.routes.agent.dto.agent_instance_summary_dto import AgentInstanceSummaryDTO
 from swiss_ai_hub.api.routes.agent.dto.create_agent_instance_request import CreateAgentInstanceRequest
 from swiss_ai_hub.api.routes.agent.dto.full_agent_instance_dto import FullAgentInstanceDTO
 from swiss_ai_hub.api.routes.agent.dto.minimal_agent_instance_dto import MinimalAgentInstanceDTO
@@ -134,6 +135,29 @@ class AgentService:
                 if dto is not None:
                     agents.append(dto)
         return agents
+
+    @staticmethod
+    @trace_fn
+    async def get_agent_instance_summaries(
+        t: LocaleHandler, online: bool | None = None
+    ) -> list[AgentInstanceSummaryDTO]:
+        """Every registered agent instance by name only, grouped by class.
+
+        For callers that go through all instances of the hub: `get_all_agent_instances` builds each one's form,
+        events and workflow graph, which blocks the event loop for seconds on a hub with hundreds of instances.
+        """
+        online_threshold = await AgentClassEntity.online_threshold()
+        classes = {
+            class_entity.agent_class: class_entity
+            for class_entity in await AgentClassEntity.get_all()
+            if online is None or class_entity.is_online_since(online_threshold) == online
+        }
+        summaries_by_class = {agent_class: [] for agent_class in classes}
+        for summary in await AgentConfigEntityDocument.find_summaries(list(classes)):
+            summaries_by_class[summary.agent_class].append(
+                AgentInstanceSummaryDTO.from_class_and_summary(classes[summary.agent_class], summary, t)
+            )
+        return [summary for summaries in summaries_by_class.values() for summary in summaries]
 
     @staticmethod
     async def _send_event(

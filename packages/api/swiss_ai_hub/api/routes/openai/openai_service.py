@@ -91,7 +91,7 @@ class OpenaiService:
     @trace_fn
     async def agent_models(access_checker: AccessChecker, t: LocaleHandler) -> list[ModelDetails]:
         """The online conversational agents the user may call, as the models the chat completions endpoint accepts."""
-        agent_instances = await AgentService.get_all_agent_instances(t, online=True)
+        agent_instances = await AgentService.get_agent_instance_summaries(t, online=True)
         return [
             ModelDetails(
                 id=f"{agent.agent_class}/{agent.agent_id}",
