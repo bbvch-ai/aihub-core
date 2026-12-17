@@ -34,8 +34,8 @@ flowchart LR
 1. **Read the request.** One model call reads the message: the columns the user asks for, which documents count (the
    document condition), which rows to keep, any folder or file the user names, the period that dates the wanted
    documents, and any calculation asked for. A follow-up such as *"the same for 2024"* is read with the conversation.
-2. **Confirm the request, where the profile asks.** With **Confirm the Request Before Reading** on, the agent shows
-   what it understood in a form before any document is read, and the user confirms or corrects it (see
+2. **Confirm the request, where the profile asks.** With **Confirm the Request Before Reading** on, the agent shows what
+   it understood in a form before any document is read, and the user confirms or corrects it (see
    [The request form](#the-request-form)). By default the request is extracted as read, without a question, and the
    answer states how it was read (see [Without the form](#without-the-form)). A request from another agent, such as the
    Universal Agent, is never asked back.
@@ -76,8 +76,8 @@ still being read. An answer can take many minutes when many documents are read; 
 
 By default (**Confirm the Request Before Reading** off) the agent asks nothing back: no form, and no sample of a large
 selection. It reads the request, extracts it within the profile's collections, path filter and
-[ceiling](#when-more-documents-match-than-the-ceiling), and answers with the table. The same holds whenever another agent
-asks, whatever the switch says, since nobody could answer a question there. This makes the agent usable from the
+[ceiling](#when-more-documents-match-than-the-ceiling), and answers with the table. The same holds whenever another
+agent asks, whatever the switch says, since nobody could answer a question there. This makes the agent usable from the
 [Universal Agent](../13_universal_agent/) and for runs nobody watches.
 
 Since nobody confirms the reading, the answer starts with the **request as understood**: the collections, the location,
@@ -92,24 +92,38 @@ condition on whole documents and on rows, and the columns, for example *"Collect
 
 ### Document types in the profile
 
-A profile can list **Document Types** under **Knowledge Documents**, such as *contract*. They are part of the
-profile's boundary, like its collections and path filter, and code enforces them: the listing, search, ranking and
-reading tools, the request and the extraction only ever see documents of those types. Two kinds of document stay,
-because classification mixes them up and dropping them would lose right documents without a word:
+A profile can list **Document Types** under **Knowledge Documents**, such as *contract*. They are part of the profile's
+boundary, like its collections and path filter, and code enforces them: the listing, search, ranking and reading tools,
+the request and the extraction only ever see documents of those types. Two kinds of document stay, because
+classification mixes them up and dropping them would lose right documents without a word:
 
 - documents of a closely related type (a contract profile keeps policies and service level agreements, an invoice
   profile keeps credit notes, offers and receipts), and
 - documents with no recorded type.
 
-Both are judged on reading, against the request's document condition. A request narrows the types further, never
-widens them: in a contract profile, *"only the contracts with Hooli"* reads contracts, while *"all invoices"* reads
-nothing, and the answer says that this agent reads only contracts. Types named in the profile's **Instructions** count
-like types the request names.
+Both are judged on reading, against the request's document condition. A request narrows the types further, never widens
+them: in a contract profile, *"only the contracts with Hooli"* reads contracts, while *"all invoices"* reads nothing,
+and the answer says that this agent reads only contracts. Types named in the profile's **Instructions** count like types
+the request names.
 
-Leave **Document Types** empty to let each request choose its types (*"all contracts with Hooli"*, *"invoices from
-Hooli in 2025"*). One profile then serves any research task. A tightly configured profile, with one collection, a path
-filter and one type, suits recurring runs nobody watches; a broadly configured one suits flexible use from the chat or
-from the Universal Agent.
+Leave **Document Types** empty to let each request choose its types (*"all contracts with Hooli"*, *"invoices from Hooli
+in 2025"*). One profile then serves any research task. A tightly configured profile, with one collection, a path filter
+and one type, suits recurring runs nobody watches; a broadly configured one suits flexible use from the chat or from the
+Universal Agent.
+
+### Asked by the Universal Agent
+
+A [Universal Agent](../13_universal_agent/) whose profile lets it ask other agents can ask a Knowledge Extraction
+profile for a table, and calculate on it, compare it or combine it with other tables. The Universal Agent knows the
+profile only by its **name** and **description**: it reads neither the collections nor the path filter nor the document
+types. Write the description so it says what the profile reads and what it is for, naming the collections, for example
+*"Extracts tables from the supplier invoices in the collection Finance/Invoices, from 2023 on."* The Universal Agent
+then picks the right profile, and can name a collection or folder in its request, which the reading step takes as a
+place within the profile's boundary.
+
+One profile per purpose, such as one for invoices and one for contracts, each with a description like the one above,
+lets a Universal Agent ask each for its table in one conversation. A place the request names outside the profile's
+collections reads nothing, and the answer says so, so a description that names the wrong collection shows quickly.
 
 ### The request form
 
@@ -151,8 +165,8 @@ assistant that answers questions, such as the Knowledge Assistant.
 
 ### When more than 100 documents would be read
 
-Only with **Confirm the Request Before Reading** on: reading every document of a large scope takes long, so above
-100 documents the agent first asks. The answer shows:
+Only with **Confirm the Request Before Reading** on: reading every document of a large scope takes long, so above 100
+documents the agent first asks. The answer shows:
 
 - how many documents would be read and about how long that takes;
 - what the table would hold: its columns and which rows are kept;
@@ -171,20 +185,21 @@ message, as the chat UI does.
 ### When more documents match than the ceiling
 
 **Most Documents per Table** (1000 by default) is the most documents one table reads; documents of unknown type count.
-Above it nothing is read. By default the answer says how many documents match, what the request was read as, and how
-the matching documents break down by folder, year, type and collection, counted over all of them, so the request can be
+Above it nothing is read. By default the answer says how many documents match, what the request was read as, and how the
+matching documents break down by folder, year, type and collection, counted over all of them, so the request can be
 narrowed. With **Confirm the Request Before Reading** on, the answer shows a sample instead and lists the folders and
 years of the first 1000 documents by path without counts, since the rest were not looked at.
 
 ### Discovery mode
 
-A profile can switch on **Discovery mode**. Once the request is read (and confirmed, where the profile asks), the model finds the documents with four
-tools: it lists their paths, searches their text for exact terms such as a supplier name, ranks them by meaning to find
-documents written in other words or another language, and reads a document when unsure. The confirmed keywords guide it:
-the exact keywords go to the text search, the semantic keywords to the ranking. It then selects the documents to read,
-and only those are extracted. This is faster on large collections, but a document the search does not find is missing
-from the table. The search is bounded by **Maximum Decisions** and **Maximum Tool Calls**; at the limit the agent
-selects by folder and checks the request's conditions in each document, and the answer says so.
+A profile can switch on **Discovery mode**. Once the request is read (and confirmed, where the profile asks), the model
+finds the documents with four tools: it lists their paths, searches their text for exact terms such as a supplier name,
+ranks them by meaning to find documents written in other words or another language, and reads a document when unsure.
+The confirmed keywords guide it: the exact keywords go to the text search, the semantic keywords to the ranking. It then
+selects the documents to read, and only those are extracted. This is faster on large collections, but a document the
+search does not find is missing from the table. The search is bounded by **Maximum Decisions** and **Maximum Tool
+Calls**; at the limit the agent selects by folder and checks the request's conditions in each document, and the answer
+says so.
 
 Whatever the search chose, the confirmed parts decide: the confirmed **Location** replaces any path the search set, the
 confirmed **Values to extract**, **Document Condition** and **Filter Condition** are what is extracted, and the
@@ -321,7 +336,9 @@ so; ask again to extract from what is available.
 1. **Grant the blueprint.** The Knowledge Extraction Agent is not part of a new tenant's default set; a sysadmin grants
    it (see [Access control](../../16_multi_tenancy/4_access_control/)).
 2. **Create a profile.** In **Admin > Agents > Blueprints**, select **Knowledge Extraction Agent** and click **Create
-   Profile**, or start from the **Document Tables** template.
+   Profile**, or start from the **Document Tables** template. If the Universal Agent is to ask it, describe in the
+   profile's description what it reads, naming its collections (see
+   [Asked by the Universal Agent](#asked-by-the-universal-agent)).
 3. **Choose the collections.** Under **Knowledge Tool**, list the databases and collections the agent works on. Saving
    checks that you may read them.
 4. **Set a path filter** (recommended). Under **Knowledge Documents**, a pattern such as `invoices/**` limits the agent
@@ -334,16 +351,16 @@ so; ask again to extract from what is available.
 
 ## Configuration reference
 
-| Field                                              | Default     | Description                                                                                                  |
-| -------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
-| **Instructions**                                   | *(empty)*   | Added to the agent's instructions, e.g. how documents are named.                                             |
-| **Knowledge Tool > Collections**                   | —           | The databases and collections the agent works on.                                                            |
-| **Knowledge Documents > Document Path Filter**     | *(empty)*   | Only documents whose path matches this pattern, e.g. `invoices/2025/**`.                                     |
-| **Knowledge Documents > Document Types**          | *(empty)*   | Only documents of these types, of a related type or of no recorded type. Empty: every type. |
-| **Knowledge Documents > Discovery mode**           | off         | Let the model search for the documents and read only those it selects; the form then also asks for keywords. |
-| **Table Extraction > Confirm the Request Before Reading** | off | Ask the user to confirm the request in a form, and a sample above 100 documents, before reading. Never asked when another agent asks. |
-| **Table Extraction > Extraction Model**            | main model  | The model that reads each document and extracts its rows.                                                    |
-| **Table Extraction > Most Documents per Table**    | `1000`      | Above it nothing is read, and the answer says how to narrow the request.                                     |
-| **Table Extraction > Longest Fully Read Document** | `500000`    | Longer documents (in characters) are read in their relevant parts.                                           |
-| **Table Extraction > Model Calls at Once**         | `4`         | Extraction calls one agent instance makes at the same time.                                                  |
-| **Tools > Maximum Decisions / Maximum Tool Calls** | `15` / `30` | How long the model may search, with **Discovery mode**.                                                      |
+| Field                                                     | Default     | Description                                                                                                                           |
+| --------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Instructions**                                          | *(empty)*   | Added to the agent's instructions, e.g. how documents are named.                                                                      |
+| **Knowledge Tool > Collections**                          | —           | The databases and collections the agent works on.                                                                                     |
+| **Knowledge Documents > Document Path Filter**            | *(empty)*   | Only documents whose path matches this pattern, e.g. `invoices/2025/**`.                                                              |
+| **Knowledge Documents > Document Types**                  | *(empty)*   | Only documents of these types, of a related type or of no recorded type. Empty: every type.                                           |
+| **Knowledge Documents > Discovery mode**                  | off         | Let the model search for the documents and read only those it selects; the form then also asks for keywords.                          |
+| **Table Extraction > Confirm the Request Before Reading** | off         | Ask the user to confirm the request in a form, and a sample above 100 documents, before reading. Never asked when another agent asks. |
+| **Table Extraction > Extraction Model**                   | main model  | The model that reads each document and extracts its rows.                                                                             |
+| **Table Extraction > Most Documents per Table**           | `1000`      | Above it nothing is read, and the answer says how to narrow the request.                                                              |
+| **Table Extraction > Longest Fully Read Document**        | `500000`    | Longer documents (in characters) are read in their relevant parts.                                                                    |
+| **Table Extraction > Model Calls at Once**                | `4`         | Extraction calls one agent instance makes at the same time.                                                                           |
+| **Tools > Maximum Decisions / Maximum Tool Calls**        | `15` / `30` | How long the model may search, with **Discovery mode**.                                                                               |

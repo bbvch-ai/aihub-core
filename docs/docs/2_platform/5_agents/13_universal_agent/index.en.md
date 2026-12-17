@@ -99,8 +99,8 @@ the instructions are not.
   profile lists them or the profile allows "every collection".
 - **Its code sandbox is shared hardware.** Each user's sandbox home is separate, but all users share one container, so
   it is not a hard boundary between users; see [Coding](../../10_chat_ui/6_coding/).
-- **No tools from external systems yet.** MCP tool servers and handing off to other agents are planned follow-ups; use
-  the MCP Tool Agent for those today.
+- **No tools from external systems yet.** MCP tool servers are a planned follow-up; use the MCP Tool Agent for those
+  today.
 
 ## Setting it up
 
@@ -176,6 +176,10 @@ file attached to the answer (a download link through the API). The summary start
 misreading shows. By default the extraction runs without a question; a selection above **Most Documents per Table** is
 not read, and the model is told how to narrow it. The same holds when another agent asks this one, whatever the profile
 says.
+
+To ask a Knowledge Extraction Agent profile instead, such as one per purpose for invoices and one for contracts, the
+model sees that profile's name and description only. Describe there what the profile reads, naming its collections; see
+[Asked by the Universal Agent](../14_knowledge_extraction_agent/#asked-by-the-universal-agent).
 
 With **Table Extraction > Confirm the Request Before Reading** on, a selection of more than 100 documents first gets a
 sample, and the model asks the user before it extracts them all; an answer that showed a sample extracts nothing more, so
