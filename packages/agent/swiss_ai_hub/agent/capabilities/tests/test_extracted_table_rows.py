@@ -1,0 +1,202 @@
+import asyncio
+import re
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from swiss_ai_hub.core.displayers import EventDisplayer
+
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
+from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import (
+    FALLBACK_PAGE_CHARACTERS,
+    PAGE_SHARE_OF_RESULT,
+    TableReadingBudget,
+)
+from swiss_ai_hub.agent.capabilities.tests.test_extracted_table_tools import COLUMNS, ROWS, TOPIC, _entry
+from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import (
+    LoopTableConfig,
+    T,
+    _config,
+    _Thread,
+)
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
+
+TOOLS = "swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools"
+BUDGET = "swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget.TableReadingBudget"
+CONTRACTS = ["Supplier", "Notice period"]
+CONTRACT_ROWS = [[f"Supplier {number:03}", f"{number % 6 + 1} months"] for number in range(1, 251)]
+
+
+async def _read(
+    thread: _Thread,
+    stored: Any,
+    run_context: _Thread | None = None,
+    page: int | None = None,
+    turn: int | None = None,
+    **arguments: Any,
+) -> str:
+    context = ToolContext(
+        agent_config=_config(),
+        displayer=MagicMock(spec=EventDisplayer),
+        t=T,
+        topic=TOPIC,
+        run_context=run_context or _Thread(),
+    )
+    context.run_context.redis = MagicMock()
+    budgets = [patch(f"{BUDGET}.page_characters", return_value=page)] if page else []
+    budgets += [patch(f"{BUDGET}.turn_characters", return_value=turn)] if turn else []
+    with (
+        patch(f"{TOOLS}.ThreadContext.for_topic", return_value=thread),
+        patch(f"{TOOLS}.ExtractionFileStore.read_table", AsyncMock(return_value=stored)),
+    ):
+        for budget in budgets:
+            budget.start()
+        try:
+            return await ExtractedTableTools(context).read_extracted_table_rows(**arguments)
+        finally:
+            for budget in budgets:
+                budget.stop()
+
+
+async def _kept(*entries: Any) -> _Thread:
+    thread = _Thread()
+    for entry in entries:
+        await ExtractedTables.add(thread, "tables", entry)
+    return thread
+
+
+def _row_numbers(result: str) -> list[int]:
+    return [int(found.group(1)) for line in result.splitlines() if (found := re.match(r"(\d+),", line))]
+
+
+@pytest.mark.asyncio
+async def test_a_small_table_is_read_whole_with_its_row_numbers_and_said_to_be_complete():
+    result = await _read(await _kept(_entry()), (COLUMNS, ROWS))
+
+    assert "Table x1.csv (id x1): rows 1 to 3 of 3." in result
+    assert "row,File,Item,Quantity,Match" in result
+    assert "3,b.xlsx,Tonique,9,yes" in result
+    assert "These are the last rows: every row is read." in result
+
+
+@pytest.mark.asyncio
+async def test_a_long_table_is_read_page_by_page_until_every_row_is_covered():
+    thread = await _kept(_entry())
+    run = _Thread()
+    read: list[int] = []
+    first_row = 1
+    while True:
+        result = await _read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=2_000, first_row=first_row)
+        read += _row_numbers(result)
+        if "every row is read" in result:
+            break
+        assert f"call again with first_row {read[-1] + 1}" in result
+        first_row = read[-1] + 1
+
+    assert read == list(range(1, 251))
+
+
+@pytest.mark.asyncio
+async def test_only_the_columns_asked_for_are_read():
+    result = await _read(await _kept(_entry()), (COLUMNS, ROWS), columns=["item", "Quantity"])
+
+    assert "row,Item,Quantity\n1,Toner 125 ml,15\n" in result
+    assert "a.xlsx" not in result
+
+
+@pytest.mark.asyncio
+async def test_rows_meeting_conditions_keep_their_numbers_in_the_table():
+    where = [{"column": "Item", "operator": "contains", "value": "toner"}]
+
+    result = await _read(await _kept(_entry()), (COLUMNS, ROWS), where=where, columns=["Item"])
+
+    assert "rows 1 to 2 of 2 rows meeting the conditions, of 3 in the table." in result
+    assert _row_numbers(result) == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_an_answer_that_read_its_share_names_the_rows_it_left():
+    thread = await _kept(_entry())
+    run = _Thread()
+
+    first = await _read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=2_000, turn=3_000)
+    covered = _row_numbers(first)[-1]
+    second = await _read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=2_000, turn=3_000, first_row=covered + 1)
+    after_second = _row_numbers(second)[-1]
+    third = await _read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=2_000, turn=3_000, first_row=after_second + 1)
+
+    assert after_second > covered
+    assert third.startswith("This answer cannot read more rows.")
+    assert f"Rows {after_second + 1} to 250 are not read" in third
+    assert f"answer for the {after_second} rows read, say that {250 - after_second} rows are left" in third
+
+
+@pytest.mark.asyncio
+async def test_a_row_longer_than_a_page_is_cut_but_the_reading_moves_on():
+    long_rows = [["Hooli", "liability " * 500], ["Initech", "none"]]
+
+    result = await _read(await _kept(_entry()), (["Supplier", "Clause"], long_rows), page=300)
+
+    assert _row_numbers(result) == [1]
+    assert "…" in result
+    assert "Row 1 is longer than a page" in result
+    assert "call again with first_row 2" in result
+
+
+@pytest.mark.asyncio
+async def test_the_notes_the_figures_pass_on_are_passed_on_when_reading():
+    result = await _read(await _kept(_entry(sample=True)), (COLUMNS, ROWS))
+
+    assert "only a sample of the selection" in result
+    assert "1 of the counted rows are marked unsure" in result
+    assert "1 of the counted rows come from documents read only in part" in result
+
+
+@pytest.mark.asyncio
+async def test_an_expired_table_asks_for_a_new_extraction():
+    with pytest.raises(LookupError, match="expired"):
+        await _read(await _kept(_entry()), None)
+
+
+@pytest.mark.asyncio
+async def test_a_row_past_the_end_or_before_the_first_is_named():
+    thread = await _kept(_entry())
+
+    assert "row 4 is past its end" in await _read(thread, (COLUMNS, ROWS), first_row=4)
+    with pytest.raises(ValueError, match="from 1"):
+        await _read(thread, (COLUMNS, ROWS), first_row=0)
+
+
+@pytest.mark.asyncio
+async def test_no_row_meeting_the_conditions_is_said_so():
+    where = [{"column": "Item", "operator": "equals", "value": "Shampoo"}]
+
+    assert "No row of table x1.csv" in await _read(await _kept(_entry()), (COLUMNS, ROWS), where=where)
+
+
+@pytest.mark.asyncio
+async def test_pages_read_side_by_side_share_one_answers_budget():
+    run = _Thread()
+
+    granted = await asyncio.gather(*(TableReadingBudget.grant(run, 400, 1_000) for _ in range(4)))
+
+    assert sorted(granted) == [0, 200, 400, 400]
+
+
+def test_a_page_stays_under_the_loops_cap_on_one_result():
+    config = LoopTableConfig(**_config().model_dump(), tool_loop=ToolLoopConfig(max_result_tokens=2_000))
+
+    assert TableReadingBudget.page_characters(config) == int(2_000 * 4 * PAGE_SHARE_OF_RESULT)
+    assert TableReadingBudget.page_characters(_config()) == FALLBACK_PAGE_CHARACTERS
+
+
+def test_a_page_ends_before_the_row_that_would_overflow_it():
+    rows = [(number, [f"cell {number}"]) for number in range(1, 6)]
+
+    page = TablePage.of(["A"], rows, 2, len("row,A\n") + 2 * len("2,cell 2\n"))
+
+    assert (page.first, page.last, page.cut) == (2, 3, False)
+    assert page.text == "row,A\n2,cell 2\n3,cell 3\n"

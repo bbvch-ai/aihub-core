@@ -1,0 +1,57 @@
+# The Content of an Extracted Table Is Read in Pages, Within One Answer's Budget
+
+## Context
+
+`aggregate_extracted_table` (ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`) answers counts and totals
+over every row of an extracted table. Questions about what the rows say still reach the model through the table's first
+rows only, about 1,500 characters: "summarise the notice periods per supplier", "which contracts differ from the others
+in their liability clause". On a table of a few hundred rows the answer describes the first rows as if they were the
+whole table, and nothing tells the user so.
+
+Code cannot answer these questions: whether a clause differs from the others in meaning is the model's judgement. The
+model has to read the rows. Two limits stand in the way:
+
+- **One tool result** is cut at the profile's `max_result_tokens` (4,000 by default), mid-row if need be.
+- **One answer's prompt** is condensed by the tool loop once the conversation outgrows `input_budget`: earlier results
+  are summarised in place. Rows read early would then reach the answer as a summary, and the answer could no longer say
+  which rows it covered.
+
+## Decision Drivers
+
+- *No row left out unnoticed*: an answer covers every row, or says how many it did not cover.
+- *The model judges, code counts*: the model reads and compares rows; the tool decides which rows a page holds, how many
+  were read and how many are left.
+- *Works without the code sandbox*: Code Interpreter is off for many profiles and users.
+- *No new kind of model call*: no summarising model inside the tool.
+
+## Decision
+
+1. **A row reader next to the aggregation.** `read_extracted_table_rows` (`ExtractedTableTools`) reads a table kept in
+   the thread, the newest or one named by id or file name, and returns one page as CSV: a `row` column with each row's
+   number in the stored table, then only the columns asked for (every column when none are), only the rows meeting the
+   same conditions the aggregation takes. Each page states the rows it holds ("rows 41 to 80 of 212") and the
+   `first_row` of the next page, or that every row is read, followed by the notes the aggregation passes on (sample,
+   unsure rows, partly read documents).
+2. **A page fits one result.** A page holds rows up to `PAGE_SHARE_OF_RESULT` (0.75) of `max_result_tokens`, counted at
+   four characters a token. A row longer than a page is shown alone with its cells shortened, so reading always moves
+   on.
+3. **An answer reads within a budget.** One run reads at most `TURN_SHARE_OF_INPUT` (0.5) of `input_budget` in table
+   rows (`TableReadingBudget`), counted in the run context in one step, because the pages of one round are read side by
+   side. Past it the tool returns no rows: it tells the model to answer for the rows read, to say how many rows are left
+   and to offer going on from the next row in the next message, where a new run has a budget of its own.
+4. **Each table tool is offered on its own.** `AggregatableTables.keep` keeps a table where the run may call either tool
+   and returns the ones it may call; `RecordsToolResult` points the model at exactly those, so a profile that disables
+   the aggregation can still read rows, and the other way round.
+
+## Consequences
+
+- Summaries, comparisons and groupings by meaning cover every row of a table that fits one answer's budget, and a
+  follow-up question reads the same table without extracting again.
+- A table larger than the budget is answered in parts, and every part says how many rows are left. With the default
+  limits, a page holds about 12,000 characters: 250 rows of a supplier and a notice period fit one page, while all
+  columns of the same table may take several.
+- The model reads rows it must not retype. The tool and the prompt tell it so; whether it complies is checked by hand,
+  as with the first rows of a table.
+- Reading costs prompt tokens: a full budget is half the input window, every round of the loop.
+- The rows reach the model's provider like any tool result. Nothing new leaves the platform: the same rows were already
+  extracted by a model.

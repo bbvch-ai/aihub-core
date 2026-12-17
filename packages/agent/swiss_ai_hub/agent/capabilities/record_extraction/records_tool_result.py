@@ -2,6 +2,11 @@ from typing import Annotated
 
 from swiss_ai_hub.core.events.agent import RecordsExtractedEvent
 
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
+    AGGREGATE_EXTRACTED_TABLE_TOOL,
+    READ_EXTRACTED_TABLE_ROWS_TOOL,
+)
+
 # The model reads the summary and only enough rows to describe the table: given most of a table, models retype it
 # below the one the user is already shown, despite being told not to.
 HEAD_CHARACTERS = 1_500
@@ -14,7 +19,7 @@ class RecordsToolResult:
     @staticmethod
     def content(
         extracted: RecordsExtractedEvent,
-        aggregatable: Annotated[bool, "Whether the model may call aggregate_extracted_table on this table."] = False,
+        table_tools: Annotated[list[str] | None, "The table tools the model may call on this table."] = None,
     ) -> str:
         summary = f"{extracted.summary}\n\n{extracted.sums}" if extracted.sums else extracted.summary
         if not extracted.table:
@@ -26,26 +31,37 @@ class RecordsToolResult:
             f"{RecordsToolResult._file(extracted)}. Do not write a table or a list of its rows yourself: you see only "
             "its first rows, so anything you write would be incomplete or invented. Say in a few sentences what it "
             "holds and point out anything notable. Never add up or count the first rows below, which are only part "
-            f"of the table. {RecordsToolResult._figures(extracted, aggregatable)} Its first rows:\n"
+            f"of the table. {RecordsToolResult._figures(extracted, table_tools or [])} Its first rows:\n"
             f"{head}{RecordsToolResult._left(extracted)}"
         )
 
     @staticmethod
-    def _figures(extracted: RecordsExtractedEvent, aggregatable: bool) -> str:
-        """Where a count or a total comes from: the summary and the sums cover every row, and the aggregation tool every
-        part of them; without it, a figure the summary does not give is left to the file."""
+    def _figures(extracted: RecordsExtractedEvent, table_tools: list[str]) -> str:
+        """Where a count or a total comes from, and what the rows say: the summary and the sums cover every row, the
+        aggregation tool every part of them and the row reader every row's content; without them, what the summary
+        does not give is left to the file."""
         whole = (
             "A count of all its rows is the number the summary gives, and a total over all its rows a sum given after "
             "it, which the user does not see. A sum of a column that is no amount or quantity, such as a year or a "
             "number, means nothing: never report it."
         )
-        if aggregatable:
-            return (
-                f"{whole} For a count or a total over only some rows (a product, a size, a period) or per group (a "
-                f"unit, a currency, a month), call aggregate_extracted_table with table {extracted.extraction_id}; "
-                "never extract again for it."
+        told = [whole]
+        if AGGREGATE_EXTRACTED_TABLE_TOOL in table_tools:
+            told.append(
+                "For a count or a total over only some rows (a product, a size, a period) or per group (a unit, a "
+                f"currency, a month), call aggregate_extracted_table with table {extracted.extraction_id}; never "
+                "extract again for it."
             )
-        return f"{whole} When the summary gives no figure for what was asked, say so and point to the file."
+        else:
+            told.append("When the summary gives no figure for what was asked, say so and point to the file.")
+        if READ_EXTRACTED_TABLE_ROWS_TOOL in table_tools:
+            told.append(
+                "For a question about what the rows say (a summary, a comparison, rows that differ from the others, a "
+                "grouping by meaning), read every row with read_extracted_table_rows with table "
+                f"{extracted.extraction_id}, only the columns the question needs, and say how many rows your answer "
+                "covers; never answer it from the first rows below."
+            )
+        return " ".join(told)
 
     @staticmethod
     def _file(extracted: RecordsExtractedEvent) -> str:

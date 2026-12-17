@@ -67,14 +67,19 @@ class TableAggregation:
 
     @staticmethod
     def matching(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[Row]:
+        return [row for _, row in TableAggregation.numbered_matching(columns, rows, where)]
+
+    @staticmethod
+    def numbered_matching(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[tuple[int, Row]]:
+        """The rows meeting every condition, each with its number in the table, from 1."""
         conditions = [
             (TableAggregation.column_index(columns, condition.column), condition, TableAggregation._pattern(condition))
             for condition in where
         ]
         deadline = time.monotonic() + PATTERN_SECONDS
         return [
-            row
-            for row in rows
+            (number, row)
+            for number, row in enumerate(rows, start=1)
             if all(TableAggregation._meets(row[index], c, pattern, deadline) for index, c, pattern in conditions)
         ]
 

@@ -1637,7 +1637,9 @@ class TestAsATool:
         kept = await ExtractedTables.load(offering, "tables")
         assert [(entry.extraction_id, entry.file, entry.sample) for entry in kept] == [("x1", table.file, False)]
         assert "call aggregate_extracted_table with table x1" in offered.content
+        assert "read every row with read_extracted_table_rows with table x1" in offered.content
         assert await ExtractedTables.load(plain, "tables") == []
+        assert "read_extracted_table_rows" not in not_offered.content
         assert "aggregate_extracted_table" not in not_offered.content
         assert "When the summary gives no figure for what was asked" in not_offered.content
 
@@ -1655,7 +1657,26 @@ class TestAsATool:
         assert [entry.sample for entry in await ExtractedTables.load(thread, "tables")] == [True]
 
     @pytest.mark.asyncio
-    async def test_a_table_is_not_offered_for_aggregation_when_the_profile_disables_the_tool(self, store: _Store):
+    async def test_a_table_is_not_kept_when_the_profile_disables_both_table_tools(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        result = await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(),
+            extracted=table,
+            decided=_decided("c1"),
+            run_context=_Thread(),
+            **_kept_in(thread, disabled=["aggregate_extracted_table", "read_extracted_table_rows"]),
+        )
+
+        assert await ExtractedTables.load(thread, "tables") == []
+        assert "aggregate_extracted_table" not in result.content
+        assert "read_extracted_table_rows" not in result.content
+        assert "When the summary gives no figure for what was asked" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_table_is_kept_for_reading_when_only_the_aggregation_is_disabled(self, store: _Store):
         run = _run(file_count=1, tool_call_id="c1")
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
         thread = _Thread()
@@ -1668,9 +1689,9 @@ class TestAsATool:
             **_kept_in(thread, disabled=["aggregate_extracted_table"]),
         )
 
-        assert await ExtractedTables.load(thread, "tables") == []
+        assert [entry.extraction_id for entry in await ExtractedTables.load(thread, "tables")] == ["x1"]
         assert "aggregate_extracted_table" not in result.content
-        assert "When the summary gives no figure for what was asked" in result.content
+        assert "read every row with read_extracted_table_rows with table x1" in result.content
 
     @pytest.mark.asyncio
     async def test_a_kept_table_remembers_the_locale_it_was_written_in(self, store: _Store):

@@ -13,25 +13,35 @@ from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields 
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import Row, TableAggregation
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition, TableOperator
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
+from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
+from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import TableReadingBudget
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
+from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
 AGGREGATE_EXTRACTED_TABLE_TOOL = "aggregate_extracted_table"
+READ_EXTRACTED_TABLE_ROWS_TOOL = "read_extracted_table_rows"
 _MEASURES = TypeAdapter(list[TableMeasure])
 _CONDITIONS = TypeAdapter(list[TableCondition])
 # The columns the table adds itself, by their translation key; a field named like one is numbered apart from it.
 _OWN_COLUMNS = ("collection", "path", "filename", "match")
+_NO_CONVERSATION = "Extracted tables belong to a conversation, and this run has none."
+_EXPIRED = (
+    "This table expired from storage; extract the rows again, or ask the agent that handed it back again, to work on "
+    "them."
+)
 
 
 class ExtractedTableTools(BaseToolSpec):
     """Lets the model count and add up the rows of a table `extract_records` made in this conversation, or that an
-    agent it asked as a tool handed back, by condition and per group, without extracting again. The model sees only a
-    table's first rows; every figure comes from code over the stored file, the same rows the user downloads."""
+    agent it asked as a tool handed back, by condition and per group, and read every row page by page, without
+    extracting again. The model sees only a table's first rows with the result; every figure comes from code over the
+    stored file, the same rows the user downloads, and every page says which rows it covers."""
 
-    spec_functions = [AGGREGATE_EXTRACTED_TABLE_TOOL]
+    spec_functions = [AGGREGATE_EXTRACTED_TABLE_TOOL, READ_EXTRACTED_TABLE_ROWS_TOOL]
 
     def __init__(self, context: ToolContext) -> None:
         self.context = context
@@ -64,14 +74,7 @@ class ExtractedTableTools(BaseToolSpec):
         part of a table (one product, a size, a period) or per group, instead of extracting again or adding up rows
         yourself. Add up amounts per unit or currency when the table has such a column. Conditions and groups ignore
         case, accents and repeated spaces."""
-        entry = ExtractedTables.find(await ExtractedTables.load(self._thread(), self._agent_id()), table)
-        stored = await ExtractionFileStore.read_table(entry.file)
-        if stored is None:
-            raise LookupError(
-                "This table expired from storage; extract the rows again, or ask the agent that handed it back again, "
-                "to compute over them."
-            )
-        columns, rows = stored
+        entry, columns, rows = await self._stored(table)
         conditions = _CONDITIONS.validate_python(where or [])
         figures = _MEASURES.validate_python(measures)
         named = [*(group_by or []), *(m.column for m in figures if m.column), *(c.column for c in conditions)]
@@ -83,6 +86,97 @@ class ExtractedTableTools(BaseToolSpec):
         )
         notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
         return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *notes])
+
+    @ToolOptions.of(
+        label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.read_rows.label"),
+        approval_summary=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.read_rows.approval"),
+    )
+    async def read_extracted_table_rows(
+        self,
+        first_row: Annotated[
+            int, "The position, from 1, of the first row to read; each page says where the next one starts."
+        ] = 1,
+        columns: Annotated[
+            list[str] | None, "Only these columns, e.g. the supplier and the notice period; every column when left out."
+        ] = None,
+        where: Annotated[list[TableCondition] | None, "Conditions every row read meets, all of them."] = None,
+        table: Annotated[str | None, "The table's id or file name; the newest table when left out."] = None,
+    ) -> str:
+        """Reads every row of a table extract_records made in this conversation, or that an agent asked as a tool
+        handed back, page by page, for a question about what the rows say: a summary, a comparison, the rows that
+        differ from the others, a grouping by meaning. Read only the columns the question needs, from row 1 on, until
+        the last row or until the tool says this answer can read no more, and say how many rows the answer covers.
+        For counts and totals use aggregate_extracted_table. Never copy the rows into the answer: the user already
+        has the table."""
+        if first_row < 1:
+            raise ValueError("first_row counts from 1.")
+        entry, all_columns, rows = await self._stored(table)
+        conditions = _CONDITIONS.validate_python(where or [])
+        shown = columns or all_columns
+        ExtractedTableTools._unambiguous(entry, all_columns, [*shown, *(c.column for c in conditions)])
+        indices = [TableAggregation.column_index(all_columns, name) for name in shown]
+        numbered = await asyncio.to_thread(TableAggregation.numbered_matching, all_columns, rows, conditions)
+        if not numbered:
+            return f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
+        if first_row > len(numbered):
+            return f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
+        header = [all_columns[index] for index in indices]
+        projected = [(number, [row[index] for index in indices]) for number, row in numbered]
+        page = await self._page(header, projected, first_row)
+        if page is None:
+            return ExtractedTableTools._out_of_room(first_row, len(numbered))
+        matched = [row for _, row in numbered]
+        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, matched)
+        return "\n".join(
+            [
+                ExtractedTableTools._covered(entry, page, len(numbered), len(rows)),
+                page.text.rstrip("\n"),
+                *ExtractedTableTools._next(page, len(numbered)),
+                *notes,
+            ]
+        )
+
+    async def _page(self, header: list[str], rows: list[tuple[int, Row]], first_row: int) -> TablePage | None:
+        """The page from `first_row` within what this answer may still read; None once it can read no more."""
+        config = self.context.agent_config
+        page = TablePage.of(header, rows, first_row, TableReadingBudget.page_characters(config))
+        granted = await TableReadingBudget.grant(
+            self._run_context(), page.size, TableReadingBudget.turn_characters(config)
+        )
+        if granted >= page.size:
+            return page
+        shorter = TablePage.of(header, rows, first_row, granted)
+        return None if shorter.cut or shorter.size > granted else shorter
+
+    @staticmethod
+    def _covered(entry: ExtractedTableEntry, page: TablePage, readable: int, total: int) -> str:
+        of = f"{readable} rows meeting the conditions, of {total} in the table" if readable < total else f"{total}"
+        return f"Table {entry.file.filename} (id {entry.extraction_id}): rows {page.first} to {page.last} of {of}."
+
+    @staticmethod
+    def _next(page: TablePage, readable: int) -> list[str]:
+        cut = [f"Row {page.first} is longer than a page: its cells are cut where they end in …."] if page.cut else []
+        if page.last < readable:
+            following = page.last + 1
+            return [*cut, f"Rows {following} to {readable} are not read yet: call again with first_row {following}."]
+        return [*cut, "These are the last rows: every row is read."]
+
+    @staticmethod
+    def _out_of_room(first_row: int, readable: int) -> str:
+        left = readable - first_row + 1
+        return (
+            f"This answer cannot read more rows. Rows {first_row} to {readable} are not read: answer for the "
+            f"{first_row - 1} rows read, say that {left} rows are left, and offer to go on from row {first_row} in the "
+            "next message."
+        )
+
+    async def _stored(self, table: str | None) -> tuple[ExtractedTableEntry, list[str], list[Row]]:
+        entry = ExtractedTables.find(await ExtractedTables.load(self._thread(), self._agent_id()), table)
+        stored = await ExtractionFileStore.read_table(entry.file)
+        if stored is None:
+            raise LookupError(_EXPIRED)
+        columns, rows = stored
+        return entry, columns, rows
 
     @staticmethod
     def _unambiguous(entry: ExtractedTableEntry, columns: list[str], names: list[str]) -> None:
@@ -145,8 +239,13 @@ class ExtractedTableTools(BaseToolSpec):
     def _thread(self) -> ThreadContext:
         run_context, topic = self.context.run_context, self.context.topic
         if run_context is None or topic is None:
-            raise LookupError("Extracted tables belong to a conversation, and this run has none.")
+            raise LookupError(_NO_CONVERSATION)
         return ThreadContext.for_topic(run_context.redis, topic)
+
+    def _run_context(self) -> RunContext:
+        if self.context.run_context is None:
+            raise LookupError(_NO_CONVERSATION)
+        return self.context.run_context
 
     def _agent_id(self) -> str:
         return self.context.agent_config.agent_id

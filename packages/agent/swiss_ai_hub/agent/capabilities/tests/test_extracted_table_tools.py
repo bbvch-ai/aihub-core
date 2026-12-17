@@ -13,6 +13,7 @@ from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config import Agent
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
     AGGREGATE_EXTRACTED_TABLE_TOOL,
+    READ_EXTRACTED_TABLE_ROWS_TOOL,
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
@@ -151,7 +152,7 @@ async def test_an_expired_table_asks_for_a_new_extraction():
 
 
 def test_a_profile_without_knowledge_documents_offers_no_aggregation():
-    assert _tools().spec_functions == [AGGREGATE_EXTRACTED_TABLE_TOOL]
+    assert _tools().spec_functions == [AGGREGATE_EXTRACTED_TABLE_TOOL, READ_EXTRACTED_TABLE_ROWS_TOOL]
     assert _tools(knowledge_documents=False).spec_functions == []
 
 
