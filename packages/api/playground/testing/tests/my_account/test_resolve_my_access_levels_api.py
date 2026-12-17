@@ -25,7 +25,9 @@ _MY_ACCOUNT_SERVICE = "aihub.user.service.myaccount"
 _UNBOUNDED_CEILING = ["aihub.admin.>"]
 
 
-def _identity(*, tenant_access_rules: list[str], is_sys_admin: bool = False) -> UserIdentity:
+def _identity(
+    *, tenant_access_rules: list[str], is_sys_admin: bool = False, token_scope: list[str] | None = None
+) -> UserIdentity:
     return UserIdentity(
         id="68b1df1f4fa54f9aeab2e6b7",
         name="Tenant Member",
@@ -35,6 +37,7 @@ def _identity(*, tenant_access_rules: list[str], is_sys_admin: bool = False) -> 
             id="customer-tenant", name="Customer Tenant", access_rules=list(tenant_access_rules)
         ),
         is_sys_admin=is_sys_admin,
+        token_scope=token_scope,
     )
 
 
@@ -57,9 +60,10 @@ def _client(
     role_rules: list[str],
     tenant_access_rules: list[str] = _UNBOUNDED_CEILING,
     is_sys_admin: bool = False,
+    token_scope: list[str] | None = None,
 ) -> TestClient:
     monkeypatch.setattr(RoleEntity, "get_access_rules_for_roles", lambda roles, tenant_id: set(role_rules))
-    identity = _identity(tenant_access_rules=tenant_access_rules, is_sys_admin=is_sys_admin)
+    identity = _identity(tenant_access_rules=tenant_access_rules, is_sys_admin=is_sys_admin, token_scope=token_scope)
     runner = ApiTestRunner()
     runner.mount(MyAccountController(auth=_AuthHandler(identity)).resolve_my_access_levels())
     return TestClient(runner.create_app())
@@ -141,6 +145,30 @@ def test_a_role_admin_is_capped_by_the_tenant_ceiling(monkeypatch: pytest.Monkey
         "aihub.user.knowledge.handbook": "admin",
         "aihub.user.knowledge.finance": "none",
         "aihub.user.process.?>": "none",
+    }
+
+
+def test_a_scoped_api_token_caps_the_answers_to_its_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page served through a scoped token must offer only what that token can reach, not all the owner can."""
+    client = _client(
+        monkeypatch,
+        role_rules=["aihub.admin.>"],
+        token_scope=[_MY_ACCOUNT_SERVICE, "aihub.user.knowledge.handbook"],
+    )
+
+    assert _levels(
+        client,
+        [
+            "aihub.user.knowledge.handbook",
+            "aihub.admin.knowledge.handbook",
+            "aihub.user.knowledge.finance",
+            "aihub.user.agent.?>",
+        ],
+    ) == {
+        "aihub.user.knowledge.handbook": "user",
+        "aihub.admin.knowledge.handbook": "none",
+        "aihub.user.knowledge.finance": "none",
+        "aihub.user.agent.?>": "none",
     }
 
 
