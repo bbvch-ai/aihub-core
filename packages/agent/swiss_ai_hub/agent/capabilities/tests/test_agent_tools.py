@@ -420,7 +420,8 @@ class TestCall:
         assert (request.other_agent_topic.agent_class, request.other_agent_topic.agent_id) == ("RAGAgent", "law")
         assert request.tool_call_id == "call-1"
         assert request.timeout_seconds == 60
-        assert not request.share_thread_id and not request.share_display_id
+        assert not request.share_thread_id
+        assert not request.share_display_id
         assert request.start_event.user.id == fake_user().id
         assert request.start_event.messages[-1].content == "Is it legal?"
 
@@ -432,7 +433,8 @@ class TestCall:
 
         result = await AgentTools.ask_agent_step(CallerAgent(), call, _config(), _Context(), T, fake_user())
 
-        assert result.is_error and result.tool_call_id == "call-1"
+        assert result.is_error
+        assert result.tool_call_id == "call-1"
 
     @pytest.mark.asyncio
     async def test_a_call_to_the_bare_family_name_is_answered_as_not_offered(self):
@@ -463,7 +465,8 @@ class TestCall:
 
         result = await AgentTools.ask_agent_step(CallerAgent(), call, config, run_context, T, fake_user())
 
-        assert result.is_error and result.content == T("agent.agent_tools.result.not_offered")
+        assert result.is_error
+        assert result.content == T("agent.agent_tools.result.not_offered")
 
 
 class TestAnswer:
@@ -506,9 +509,11 @@ class TestAnswer:
         failed = await _answered(failure, failing_context)
         silent = await _answered(timeout, silent_context)
 
-        assert failed.is_error and failed.content == T("agent.agent_tools.result.failed")
+        assert failed.is_error
+        assert failed.content == T("agent.agent_tools.result.failed")
         assert "db-internal" not in failed.content
-        assert silent.is_error and "30" in silent.content
+        assert silent.is_error
+        assert "30" in silent.content
 
     @pytest.mark.asyncio
     async def test_a_second_answer_to_the_same_call_finds_nothing_to_answer(self):
@@ -661,7 +666,8 @@ class TestHandedBackTable:
 
         owned_by.assert_awaited_once_with(HANDED.file, fake_user())
         assert (result.tool_call_id, result.name, result.is_error) == ("call-1", LAW_TOOL, False)
-        assert HANDED.summary in result.content and "invoice-0.pdf" in result.content
+        assert HANDED.summary in result.content
+        assert "invoice-0.pdf" in result.content
         assert "invoice-199.pdf" not in result.content
         assert "invoices.csv" in result.content
         shown = displayer.display_event.await_args.args[0]
@@ -770,8 +776,10 @@ class TestStructured:
         wrong_type = await self._call({"contract_number": "seven"})
         missing = await self._call({"clause": "termination"})
 
-        assert wrong_type.is_error and "contract_number" in wrong_type.content
-        assert missing.is_error and "contract_number" in missing.content
+        assert wrong_type.is_error
+        assert "contract_number" in wrong_type.content
+        assert missing.is_error
+        assert "contract_number" in missing.content
 
     @pytest.mark.asyncio
     async def test_valid_inputs_start_the_typed_event_for_the_asking_user_and_nothing_the_server_fills_in(self):
@@ -789,7 +797,8 @@ class TestStructured:
         assert (event.contract_number, event.clause) == (7, "liability")
         assert event.user.id == fake_user().id
         assert event.event_id != "chosen-by-the-model"
-        assert event.delegated_by is None and "agent_config" not in event.model_dump()
+        assert event.delegated_by is None
+        assert "agent_config" not in event.model_dump()
 
     @pytest.mark.asyncio
     async def test_an_event_class_the_asking_agent_lacks_is_sent_under_its_own_name(self):
