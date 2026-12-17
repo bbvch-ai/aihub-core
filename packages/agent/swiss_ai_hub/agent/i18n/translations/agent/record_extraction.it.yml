@@ -21,15 +21,16 @@ steps:
     description: Restituisce il riepilogo della tabella al ciclo di strumenti del
       modello
 config:
+  confirm_request:
+    label: Confermare la richiesta prima della lettura
+    help: 'L''utente conferma o corregge la richiesta in un modulo, e un campione di una selezione ampia, prima che un documento venga letto. Disattivato: la richiesta viene estratta come letta, entro le raccolte, il filtro dei percorsi e il limite di questo profilo, e la risposta indica come è stata letta. Una richiesta di un altro agente non viene mai rimandata indietro.'
   extraction_model_name:
     label: Modello di estrazione
     help: Il modello che legge ogni documento ed estrae le sue righe. Vuoto usa il
       modello principale.
   max_documents_total:
     label: Documenti al massimo per tabella
-    help: "Oltre questo numero di documenti corrispondenti non viene estratto nulla:\
-      \ l'utente vede un campione e gli viene chiesto di restringere la richiesta.\
-      \ Al di sotto, una risposta estrae ogni documento."
+    help: 'Il numero massimo di documenti letti per una tabella. Oltre, non viene letto nulla: la risposta indica il numero di documenti corrispondenti e come restringere la richiesta (con «Confermare la richiesta prima della lettura» viene invece mostrato un campione).'
   max_document_chars:
     label: Documento più lungo letto per intero (caratteri)
     help: I documenti più lunghi vengono letti solo nelle parti pertinenti, e le loro
@@ -43,18 +44,7 @@ tools:
     label: Estrai una tabella
     approval: 'Estrarre una tabella con queste colonne dai documenti di conoscenza:
       {fields}'
-    description: Estrae una tabella da molti documenti di conoscenza, una riga per
-      ogni record trovato, ogni riga con il suo file. Usalo quando l'utente vuole
-      record raccolti da più documenti, ad esempio ogni posizione hardware sulle fatture
-      2025 di un fornitore; non per una domanda a cui risponde un solo documento o
-      la ricerca nella conoscenza. Trova prima i documenti con gli strumenti di elenco
-      e ricerca e verificali con select_knowledge_documents; poi chiamalo con le stesse
-      condizioni. L'utente vede la tabella direttamente e può scaricarla per intero;
-      tu ricevi il suo riepilogo. Quando corrispondono più documenti di quanti una
-      risposta ne estrae senza chiedere, l'utente riceve un campione e decide; estraili
-      tutti solo se è d'accordo, con confirm_sample impostato a true. Prima che una
-      nuova estrazione venga eseguita, l'utente la conferma o la corregge in un modulo;
-      segui poi ciò che dice il risultato.
+    description: 'Estrae una tabella da molti documenti di conoscenza, una riga per ogni record trovato, ogni riga con il suo file. Usalo quando l''utente vuole record raccolti da più documenti, ad esempio ogni posizione hardware sulle fatture 2025 di un fornitore; non per una domanda a cui risponde un solo documento o la ricerca nella conoscenza. Trova prima i documenti con gli strumenti di elenco e ricerca e verificali con select_knowledge_documents; poi chiamalo con le stesse condizioni. L''utente vede la tabella direttamente e può scaricarla per intero; tu ricevi il suo riepilogo. Quando corrispondono più documenti di quanti questo profilo ne legga, non viene estratto nulla e il risultato dice come restringere la richiesta. Dove il profilo chiede prima all''utente, l''utente conferma o corregge una nuova estrazione in un modulo, e una selezione ampia dà un campione: estrai tutto solo se è d''accordo, con confirm_sample impostato a true. Segui ciò che dice il risultato.'
   aggregate:
     label: Calcolare su una tabella
     approval: Calcolare cifre sulla tabella estratta
@@ -71,6 +61,7 @@ table:
   path: Percorso
   filename: File
 summary:
+  above_ceiling: '**%{total} documenti corrispondono, più di quanti questo agente ne legga per una tabella (%{ceiling}).** Non è stato letto nulla.'
   document_condition: '**Condizione sul documento:** %{condition}'
   skipped: '**Saltati, condizione sul documento non soddisfatta:** %{count} documenti'
   skipped_more: …e altri %{count} documenti saltati, ciascuno con il motivo nell'avanzamento

@@ -20,15 +20,16 @@ steps:
     name: Return the Table to the Model
     description: Hands the table's summary back to the model's tool loop
 config:
+  confirm_request:
+    label: Confirm the Request Before Reading
+    help: 'Asks the user to confirm or correct the request in a form, and a sample of a large selection, before any document is read. Off: the request is extracted as read, within this profile''s collections, path filter and ceiling, and the answer states how it was read. A request from another agent is never asked back.'
   extraction_model_name:
     label: Extraction Model
     help: The model that reads each document and extracts its rows. Empty uses the
       main model.
   max_documents_total:
     label: Most Documents per Table
-    help: 'Above this many matching documents nothing is extracted: the user is shown
-      a sample and asked to narrow the request. Below it, one answer extracts every
-      document.'
+    help: 'The most documents one table reads. Above it, nothing is read: the answer gives the number of matching documents and how to narrow the request (with Confirm the Request Before Reading, a sample is shown instead).'
   max_document_chars:
     label: Longest Fully Read Document (Characters)
     help: Longer documents are read only in their relevant parts, and their rows are
@@ -41,17 +42,7 @@ tools:
   extract:
     label: Extract a Table
     approval: 'Extract a table with these columns from knowledge documents: {fields}'
-    description: Extracts one table from many knowledge documents, one row per record
-      found, each row naming its file. Use it when the user wants records collected
-      across documents, such as every hardware position on the 2025 invoices of a
-      supplier; not for a question one document or the knowledge search answers. First
-      find the documents with the listing and search tools and check them with select_knowledge_documents;
-      then call this with the same conditions. The user sees the table directly and
-      can download all of it; you get its summary. When more documents match than
-      one answer extracts unasked, the user gets a sample and decides; extract them
-      all only when they agree, with confirm_sample set to true. Before a new extraction
-      runs, the user confirms or corrects it in a form; follow what the result then
-      says.
+    description: 'Extracts one table from many knowledge documents, one row per record found, each row naming its file. Use it when the user wants records collected across documents, such as every hardware position on the 2025 invoices of a supplier; not for a question one document or the knowledge search answers. First find the documents with the listing and search tools and check them with select_knowledge_documents; then call this with the same conditions. The user sees the table directly and can download all of it; you get its summary. When more documents match than this profile reads, nothing is extracted and the result says how to narrow the request. Where the profile asks the user first, the user confirms or corrects a new extraction in a form, and a large selection gives a sample: extract all of it only when the user agrees, with confirm_sample set to true. Follow what the result says.'
   aggregate:
     label: Compute over a Table
     approval: Compute figures over the extracted table
@@ -67,6 +58,7 @@ table:
   path: Path
   filename: File
 summary:
+  above_ceiling: '**%{total} documents match, more than this agent reads for one table (%{ceiling}).** Nothing was read.'
   document_condition: '**Document condition:** %{condition}'
   skipped: '**Skipped, not meeting the document condition:** %{count} documents'
   skipped_more: …and %{count} more skipped documents, each named with its reason in

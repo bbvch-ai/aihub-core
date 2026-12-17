@@ -462,8 +462,17 @@ the model:
   `KnowledgeDocumentSelector` within the profile's glob, up to `max_documents_total`; the columns come from
   `RecordSchemaBuilder` on `fields` with the main model. ADR
   `2026_10_26_whole_scope_extraction_and_tables_by_reference`.
-  - **One answer extracts the whole selection.** There are no parts and no *continue*. A selection of more than
-    `SAMPLE_ABOVE_DOCUMENTS` (100, fixed) first extracts a sample of five documents picked by `ExtractionSample` (ranked
+  - **Asking is a profile switch** (#573). `RecordExtractionConfig.confirm_request` (off by default) turns on the
+    request forms and the sample below; `ExtractionConfirmation.asks(config, run_context)` is false without it and always
+    in a run called as a tool (`ToolApprovals.nobody_to_ask`), since the dispatcher fails such a run when it asks. A run
+    that does not ask resolves the selection uncapped (`sys.maxsize`) and reads every document up to
+    `max_documents_total`; above it `ExtractionPlanner._above_ceiling` answers with the exact count, the reading, the
+    path-date and metadata counts and the facets over all matches, and builds no schema. The KEA then starts the
+    extraction (or its discovery loop, after the request as read) through `ExtractionStart` without a form, and
+    `complete_step` puts `UnderstoodRequest.text` (the reading kept in the run, the run's collections, and with
+    discovery that documents may be missing) above the table and into the follow-ups' summary.
+  - **One answer extracts the whole selection.** There are no parts and no *continue*. Where the run asks, a selection of
+    more than `SAMPLE_ABOVE_DOCUMENTS` (100, fixed) first extracts a sample of five documents picked by `ExtractionSample` (ranked
     by meaning on `document_terms` + `document_condition` + `instructions` + `fields` unless
     `knowledge_documents.discovery` is on, whose model already ranked; a ranking that fails, times out or places none
     falls back to documents matching `document_terms` and `row_terms` in one id-only scan each; then
@@ -525,8 +534,8 @@ the model:
   - The join is per extraction: every per-document event carries its `ExtractionRun` (id, file count), and
     `assemble_table_step` is triggered by each result and fires once its extraction has a result per document. A failing
     document answers with its failure rather than raising, since the join waits for one result per document.
-  - As a tool, `extract_records` (default approval `NEVER`; the shipped templates still set it explicitly) asks a new
-    extraction back first: `ExtractionCallForm` returns an `ExtractionCallFormRequestEvent` (a core
+  - As a tool, `extract_records` (default approval `NEVER`; the shipped templates still set it explicitly) runs as
+    called unless the run asks; where it asks, it asks a new extraction back first: `ExtractionCallForm` returns an `ExtractionCallFormRequestEvent` (a core
     `HumanInTheLoopQuestionsRequestEvent`) with Location (the call's `any_of`, the scope's collections, when several,
     and largest folders as the hint, `ExtractionForm.places`), Filter Condition and Values to extract, pre-filled from
     the arguments; no keywords, the model already searched. `answer_extraction_form_step` applies a dialog answer (an

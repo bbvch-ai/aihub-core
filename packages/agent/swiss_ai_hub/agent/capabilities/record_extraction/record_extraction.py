@@ -44,6 +44,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_requ
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_response_event import (
     ExtractionCallFormResponseEvent,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_confirmation import ExtractionConfirmation
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import ExtractionTable
@@ -106,11 +107,11 @@ class RecordExtraction(Capability):
       every document is extracted in parallel before one table is assembled and stored as a file. A document that
       fails is listed, never fatal. With a `document_condition`, a document whose start clearly fails it is skipped
       and listed with its reason, and one the model is unsure about is read whole with its rows marked for checking.
-      A selection too large to extract unasked is sampled first, and `confirm_sample` extracts it whole once the user
-      agrees.
-    - In a tool set the model chooses when to extract (`extract_records`); a new extraction is first asked back in
-      the request form (`ExtractionCallForm`), which replaces the yes/no approval, and the table then reaches the user
-      from the result event itself, and the model reads its summary.
+      Where the profile asks (`ExtractionConfirmation`), a selection too large to extract unasked is sampled first,
+      and `confirm_sample` extracts it whole once the user agrees; elsewhere a selection above the ceiling is not read.
+    - In a tool set the model chooses when to extract (`extract_records`); where the profile asks, a new extraction is
+      first asked back in the request form (`ExtractionCallForm`), which replaces the yes/no approval. The table then
+      reaches the user from the result event itself, and the model reads its summary.
     """
 
     calls: ClassVar[dict] = {ExtractRecordsEvent: (RecordsExtractedEvent,)}
@@ -185,11 +186,14 @@ class RecordExtraction(Capability):
         displayer: EventDisplayer,
         t: LocaleHandler,
         thread: ThreadContext,
+        run_context: RunContext,
         user: UserIdentity | None = None,
     ) -> list[DocumentExtractionRequestedEvent] | RecordsExtractedEvent:
-        """Resolve the documents and design the columns, then ask for every document at once so they run in parallel;
-        a selection too large to extract unasked gets a sample and waits in the conversation for the user's go-ahead."""
-        return await ExtractionPlanner.plan(request, config, displayer, t, thread, user)
+        """Resolve the documents and design the columns, then ask for every document at once so they run in parallel.
+        Where the profile asks, a selection too large to extract unasked gets a sample and waits in the conversation for
+        the user's go-ahead; elsewhere one above the ceiling is not read, and the answer says how to narrow it."""
+        asks = await ExtractionConfirmation.asks(config, run_context)
+        return await ExtractionPlanner.plan(request, config, displayer, t, thread, user, asks)
 
     @staticmethod
     @step(
@@ -244,8 +248,9 @@ class RecordExtraction(Capability):
         run_context: RunContext,
         access: AccessChecker | None = None,
     ) -> ExtractRecordsEvent | ToolResultEvent | ExtractionCallFormRequestEvent:
-        """The model chose to extract: the same extraction as an explicit call, over the collections of this run. A new
-        extraction is asked back in the request form first, unless it is the one the user's typed answer asked for."""
+        """The model chose to extract: the same extraction as an explicit call, over the collections of this run. Where
+        the profile asks, a new extraction is asked back in the request form first, unless it is the one the user's
+        typed answer asked for; elsewhere it runs as called."""
         scope = await asyncio.to_thread(KnowledgeDocumentScope.of, tool, request.knowledge_references, access, t.locale)
         try:
             arguments = ExtractRecordsToolArguments.model_validate(call.arguments)
@@ -261,7 +266,7 @@ class RecordExtraction(Capability):
                 )
             event = RecordExtraction.confirm_sample(scope.pairs())
             return event.model_copy(update={"tool_call_id": call.tool_call_id})
-        if await run_context.pop(REWRITTEN_KEY):
+        if await run_context.pop(REWRITTEN_KEY) or not await ExtractionConfirmation.asks(tool, run_context):
             return RecordExtraction._called(call.tool_call_id, arguments, scope.pairs())
         form = ExtractionCallForm(
             tool_call_id=call.tool_call_id,

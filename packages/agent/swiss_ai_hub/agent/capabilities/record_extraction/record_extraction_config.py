@@ -1,7 +1,7 @@
 from typing import Annotated, Self
 
 from pydantic import Field
-from swiss_ai_hub.core.form import InputNumber, ModelSelect
+from swiss_ai_hub.core.form import Checkbox, InputNumber, ModelSelect
 from swiss_ai_hub.core.form.constraints import Ge, Le
 from swiss_ai_hub.core.form.form import Form
 
@@ -12,9 +12,18 @@ class RecordExtractionConfig(Form):
     """How tables are extracted from knowledge documents: with which model, and within which limits.
 
     One answer extracts every document of a selection, so the ceiling bounds its time and cost: every file is one or
-    more model calls. Nothing is cut: a selection above the ceiling is not extracted, the user is asked to narrow it,
-    and every row goes into the table's file.
+    more model calls. Nothing is cut: a selection above the ceiling is not extracted, the answer asks to narrow it,
+    and every row goes into the table's file. Without `confirm_request` nothing is asked back, so a run nobody watches
+    (another agent asking, later a schedule) ends with a table or a text answer instead of a question.
     """
+
+    confirm_request: Annotated[
+        bool | Checkbox,
+        Field(
+            description="Ask the user to confirm the request in a form, and a sample of a large selection, before "
+            "reading. A run asked by another agent never asks."
+        ),
+    ] = False
 
     extraction_model_name: Annotated[
         str | ModelSelect | None,
@@ -42,6 +51,10 @@ class RecordExtractionConfig(Form):
     @classmethod
     def as_form(cls) -> Self:
         return cls(
+            confirm_request=Checkbox(
+                label=cls._text("confirm_request.label"),
+                help=cls._text("confirm_request.help"),
+            ),
             extraction_model_name=ModelSelect(
                 label=cls._text("extraction_model_name.label"),
                 help=cls._text("extraction_model_name.help"),

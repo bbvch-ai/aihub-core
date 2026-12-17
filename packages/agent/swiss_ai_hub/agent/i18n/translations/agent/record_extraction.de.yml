@@ -22,15 +22,16 @@ steps:
     description: Gibt die Zusammenfassung der Tabelle an die Werkzeugschleife des
       Modells zurück
 config:
+  confirm_request:
+    label: Anfrage vor dem Lesen bestätigen
+    help: 'Der Benutzer bestätigt oder korrigiert die Anfrage in einem Formular, bei einer grossen Auswahl auch eine Stichprobe, bevor ein Dokument gelesen wird. Aus: Die Anfrage wird so extrahiert, wie sie gelesen wurde, innerhalb der Sammlungen, des Pfadfilters und der Obergrenze dieses Profils, und die Antwort nennt, wie sie gelesen wurde. Eine Anfrage eines anderen Agenten wird nie zurückgefragt.'
   extraction_model_name:
     label: Extraktionsmodell
     help: Das Modell, das jedes Dokument liest und seine Zeilen extrahiert. Leer verwendet
       das Hauptmodell.
   max_documents_total:
     label: Höchstens Dokumente pro Tabelle
-    help: 'Passen mehr Dokumente, wird nichts extrahiert: Der Benutzer sieht eine
-      Stichprobe und wird gebeten, die Anfrage einzugrenzen. Darunter extrahiert eine
-      Antwort jedes Dokument.'
+    help: 'Höchstens so viele Dokumente liest eine Tabelle. Passen mehr, wird nichts gelesen: Die Antwort nennt die Zahl der passenden Dokumente und wie die Anfrage einzugrenzen ist (mit «Anfrage vor dem Lesen bestätigen» wird stattdessen eine Stichprobe gezeigt).'
   max_document_chars:
     label: Längstes vollständig gelesenes Dokument (Zeichen)
     help: Längere Dokumente werden nur in ihren relevanten Teilen gelesen, und ihre
@@ -44,18 +45,7 @@ tools:
     label: Tabelle extrahieren
     approval: 'Eine Tabelle mit diesen Spalten aus Wissensdokumenten extrahieren:
       {fields}'
-    description: Extrahiert eine Tabelle aus vielen Wissensdokumenten, eine Zeile
-      pro gefundenem Eintrag, jede Zeile mit ihrer Datei. Verwende es, wenn der Benutzer
-      Einträge aus mehreren Dokumenten gesammelt haben möchte, etwa jede Hardware-Position
-      auf den Rechnungen 2025 eines Lieferanten; nicht für eine Frage, die ein Dokument
-      oder die Wissenssuche beantwortet. Finde zuerst die Dokumente mit den Listen-
-      und Suchwerkzeugen und prüfe sie mit select_knowledge_documents; rufe dies dann
-      mit denselben Bedingungen auf. Der Benutzer sieht die Tabelle direkt und kann
-      sie ganz herunterladen; du erhältst ihre Zusammenfassung. Passen mehr Dokumente,
-      als eine Antwort ungefragt extrahiert, erhält der Benutzer eine Stichprobe und
-      entscheidet; extrahiere alle nur, wenn er zustimmt, mit confirm_sample auf true.
-      Bevor eine neue Extraktion läuft, bestätigt oder korrigiert der Benutzer sie
-      in einem Formular; folge dann dem, was das Ergebnis sagt.
+    description: 'Extrahiert eine Tabelle aus vielen Wissensdokumenten, eine Zeile pro gefundenem Eintrag, jede Zeile mit ihrer Datei. Verwende es, wenn der Benutzer Einträge aus mehreren Dokumenten gesammelt haben möchte, etwa jede Hardware-Position auf den Rechnungen 2025 eines Lieferanten; nicht für eine Frage, die ein Dokument oder die Wissenssuche beantwortet. Finde zuerst die Dokumente mit den Listen- und Suchwerkzeugen und prüfe sie mit select_knowledge_documents; rufe dies dann mit denselben Bedingungen auf. Der Benutzer sieht die Tabelle direkt und kann sie ganz herunterladen; du erhältst ihre Zusammenfassung. Passen mehr Dokumente, als dieses Profil liest, wird nichts extrahiert, und das Ergebnis sagt, wie die Anfrage einzugrenzen ist. Wo das Profil den Benutzer zuerst fragt, bestätigt oder korrigiert er eine neue Extraktion in einem Formular, und eine grosse Auswahl ergibt eine Stichprobe: Extrahiere alles nur, wenn er zustimmt, mit confirm_sample auf true. Folge dem, was das Ergebnis sagt.'
   aggregate:
     label: Über eine Tabelle rechnen
     approval: Kennzahlen über die extrahierte Tabelle berechnen
@@ -71,6 +61,7 @@ table:
   path: Pfad
   filename: Datei
 summary:
+  above_ceiling: '**%{total} Dokumente passen, mehr als dieser Agent für eine Tabelle liest (%{ceiling}).** Es wurde nichts gelesen.'
   document_condition: '**Dokumentbedingung:** %{condition}'
   skipped: '**Übersprungen, Dokumentbedingung nicht erfüllt:** %{count} Dokumente'
   skipped_more: …und %{count} weitere übersprungene Dokumente, jedes mit Grund im

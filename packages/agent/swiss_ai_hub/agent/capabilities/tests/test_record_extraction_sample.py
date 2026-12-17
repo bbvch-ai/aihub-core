@@ -2,6 +2,7 @@
 documents likeliest to hold wanted rows and confirms; the confirmation extracts every document with the sample's
 columns. Above the profile's ceiling only narrowing is offered."""
 
+import sys
 from datetime import UTC, date, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -175,7 +176,7 @@ class _Planning:
         self.displayer = _displayer()
 
     async def plan(
-        self, request: ExtractRecordsEvent, config: SampleConfig, thread: _Thread
+        self, request: ExtractRecordsEvent, config: SampleConfig, thread: _Thread, asks: bool = True
     ) -> list[DocumentExtractionRequestedEvent] | RecordsExtractedEvent:
         with (
             patch(f"{PLANNER}.KnowledgeDocumentSelector.resolve", self.resolve),
@@ -185,7 +186,7 @@ class _Planning:
             patch.object(LLMConfig, "get_model_info", return_value={}),
             patch.object(LLMConfig, "cost_reporting_llm", return_value=_schema_llm()),
         ):
-            return await ExtractionPlanner.plan(request, config, self.displayer, T, thread, None)
+            return await ExtractionPlanner.plan(request, config, self.displayer, T, thread, None, asks)
 
     def thoughts(self) -> list[str]:
         return [call.args[0] for call in self.displayer.display_thought.await_args_list]
@@ -226,6 +227,66 @@ class TestWhole:
 
         assert table.awaiting_confirmation is False
         assert table.summary.startswith("**Files:** 3")
+
+
+class TestUnasked:
+    """A run that does not ask (the profile's switch off, or another agent asking) never samples: it reads every
+    document up to the ceiling and nothing above it."""
+
+    @pytest.mark.asyncio
+    async def test_above_the_sample_threshold_every_document_is_extracted_without_a_sample(self):
+        planning = _Planning(KnowledgeDocumentSelectionResult(documents=_documents(150)))
+        thread = _Thread()
+
+        planned = await planning.plan(_request(), _config(), thread, asks=False)
+
+        assert len(planned) == 150
+        assert (planned[0].run.sample, planned[0].run.file_count) == (False, 150)
+        assert thread.values == {}
+
+    @pytest.mark.asyncio
+    async def test_every_match_is_counted_so_the_ceiling_compares_the_whole_selection(self):
+        planning = _Planning(KnowledgeDocumentSelectionResult(documents=_documents(3)))
+
+        await planning.plan(_request(), _config(max_documents_total=2), _Thread(), asks=False)
+
+        assert planning.resolve.await_args.args[2] == sys.maxsize
+
+    @pytest.mark.asyncio
+    async def test_above_the_ceiling_nothing_is_read_and_the_answer_counts_the_matches_and_how_to_narrow(self):
+        planning = _Planning(KnowledgeDocumentSelectionResult(documents=_documents(12)))
+        thread = _Thread()
+
+        answer = await planning.plan(
+            _request(instructions="only hardware"), _config(max_documents_total=10), thread, asks=False
+        )
+
+        assert isinstance(answer, RecordsExtractedEvent)
+        assert not answer.table
+        assert answer.summary.startswith(
+            "**12 documents match, more than this agent reads for one table (10).** Nothing was read."
+        )
+        assert "**Columns:** item, amount · **Rows kept:** only hardware" in answer.summary
+        assert "**By year in the path:** 2024 (6), 2025 (6)" in answer.summary
+        assert answer.summary.endswith(T("agent.record_extraction.summary.options_narrow"))
+        planning.build.assert_not_awaited()
+        assert thread.values == {}
+
+    @pytest.mark.asyncio
+    async def test_at_the_ceiling_every_document_is_extracted(self):
+        planning = _Planning(KnowledgeDocumentSelectionResult(documents=_documents(10)))
+
+        planned = await planning.plan(_request(), _config(max_documents_total=10), _Thread(), asks=False)
+
+        assert len(planned) == 10
+
+    @pytest.mark.asyncio
+    async def test_a_run_that_asks_resolves_only_up_to_the_ceiling(self):
+        planning = _Planning(KnowledgeDocumentSelectionResult(documents=_documents(3)))
+
+        await planning.plan(_request(), _config(max_documents_total=2), _Thread())
+
+        assert planning.resolve.await_args.args[2] == 2
 
 
 class TestSample:

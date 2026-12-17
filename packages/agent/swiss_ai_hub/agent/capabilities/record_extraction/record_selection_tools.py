@@ -118,14 +118,13 @@ class RecordSelectionTools(BaseToolSpec):
     def _count(documents: list[KnowledgeDocumentSummary], truncated: bool, settings: RecordExtractionConfig) -> str:
         if truncated:
             return (
-                f"more than {len(documents)}, more than this profile extracts; the user will be shown a sample and "
-                "asked to narrow the request."
+                f"more than {len(documents)}, more than this profile extracts; nothing will be read, and the user "
+                "will be asked to narrow the request."
             )
         minutes = ExtractionEstimate.minutes(documents, settings.max_parallel_extractions)
         if len(documents) <= SAMPLE_ABOVE_DOCUMENTS:
             return f"{len(documents)}, extracted in one answer (about {minutes} minutes)."
         return (
-            f"{len(documents)} (about {minutes} minutes). Do not ask the user yourself: the extraction shows a "
-            "sample first and asks whether to extract them all or to narrow the request. When you have the "
-            "extract_records tool, call it now."
+            f"{len(documents)} (about {minutes} minutes). Do not ask the user yourself: the extraction asks first "
+            "where the profile wants it to. When you have the extract_records tool, call it now."
         )

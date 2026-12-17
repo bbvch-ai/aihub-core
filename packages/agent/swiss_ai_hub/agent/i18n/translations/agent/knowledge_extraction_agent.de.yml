@@ -11,8 +11,7 @@ steps:
       er arbeitet, vor die Unterhaltung
   discover:
     name: Anfrage lesen
-    description: Liest, welche Spalten und Zeilen der Benutzer möchte, und lässt sie
-      in einem Formular bestätigen
+    description: 'Liest, welche Spalten und Zeilen der Benutzer möchte, und lässt sie, wo das Profil es verlangt, in einem Formular bestätigen'
   confirm_request:
     name: Anfrage bestätigen
     description: Lässt den Benutzer bestätigen oder korrigieren, wo, welche Zeilen
@@ -112,6 +111,9 @@ prompt:
     </message>
     {% endchat %}
 messages:
+  understood: '**Anfrage, wie verstanden:**'
+  understood_collections: '**Sammlungen:** %{collections}'
+  searched: 'Die Dokumente wurden mit den Stichwörtern oben gesucht, daher können einige fehlen. Nennen Sie einen Ordner oder einen Dokumenttyp, um stattdessen jedes Dokument dort zu lesen.'
   no_collections: Es gibt hier keine Wissenssammlung, die ich für dich lesen darf,
     daher kann ich nichts extrahieren. Bitte eine Administratorin oder einen Administrator
     um Zugriff oder um die Konfiguration der Sammlungen des Agenten.

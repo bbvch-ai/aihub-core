@@ -11,8 +11,7 @@ steps:
       della conversazione
   discover:
     name: Leggere la richiesta
-    description: Legge quali colonne e righe vuole l'utente e gliele fa confermare
-      in un modulo
+    description: 'Legge quali colonne e righe vuole l''utente e, dove il profilo lo chiede, gliele fa confermare in un modulo'
   confirm_request:
     name: Confermare la richiesta
     description: Chiede all'utente di confermare o correggere dove, quali righe e
@@ -111,6 +110,9 @@ prompt:
     </message>
     {% endchat %}
 messages:
+  understood: '**Richiesta come capita:**'
+  understood_collections: '**Raccolte:** %{collections}'
+  searched: 'I documenti sono stati cercati con le parole chiave sopra, quindi alcuni potrebbero mancare. Indicate una cartella o un tipo di documento per leggere invece ogni documento lì presente.'
   no_collections: Qui non c'è nessuna raccolta di conoscenza che posso leggere per
     te, quindi non posso estrarre nulla. Chiedi a un amministratore di darti accesso
     o di configurare le raccolte dell'agente.

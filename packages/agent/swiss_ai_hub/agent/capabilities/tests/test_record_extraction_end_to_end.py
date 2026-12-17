@@ -146,7 +146,7 @@ def _config(**settings: Any) -> TablesConfig:
         description=LocaleString(en="Extraction fixture"),
         llm=LLMConfig(model_name="text-generation/dummy"),
         knowledge_documents=KnowledgeDocumentConfig(enabled=True),
-        record_extraction=RecordExtractionConfig(**settings),
+        record_extraction=RecordExtractionConfig(**{"confirm_request": True, **settings}),
     )
 
 

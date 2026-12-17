@@ -11,8 +11,7 @@ steps:
       of the conversation
   discover:
     name: Read the Request
-    description: Reads which columns and rows the user wants and asks the user to
-      confirm them in a form
+    description: 'Reads which columns and rows the user wants and, where the profile asks, has the user confirm them in a form'
   confirm_request:
     name: Confirm the Request
     description: Asks the user to confirm or correct where, which rows and which columns,
@@ -112,6 +111,9 @@ prompt:
     </message>
     {% endchat %}
 messages:
+  understood: '**Request as understood:**'
+  understood_collections: '**Collections:** %{collections}'
+  searched: 'The documents were searched for with the keywords above, so some may be missing. Name a folder or a document type to read every document there instead.'
   no_collections: There is no knowledge collection I may read for you here, so I cannot
     extract anything. Ask an administrator to give you access or to configure the
     agent's collections.

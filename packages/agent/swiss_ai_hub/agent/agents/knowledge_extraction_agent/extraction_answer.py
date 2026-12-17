@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import LLMEvent, LLMStopEvent, Message, RecordsExtractedEvent
 
@@ -20,12 +22,18 @@ class ExtractionAnswer:
 
     @staticmethod
     async def table(
-        extracted: RecordsExtractedEvent, query: str, displayer: EventDisplayer
+        extracted: RecordsExtractedEvent,
+        query: str,
+        displayer: EventDisplayer,
+        understood: Annotated[str | None, "The request as read, stated above the table; None when unknown"] = None,
     ) -> Conversation.CompleteRequest:
-        parts = ExtractionAnswer._parts(extracted)
+        """The understood request rides on the follow-ups' summary too, so a follow-up correcting it reads it."""
+        heading = [f"{understood}\n\n"] if understood else []
+        parts = [*heading, *ExtractionAnswer._parts(extracted)]
         for part in parts:
             await displayer.display_chunk(part, model_name=ANSWER_MODEL_NAME)
-        return ExtractionAnswer._complete("".join(parts), extracted.summary, query)
+        summary = f"{understood}\n\n{extracted.summary}" if understood else extracted.summary
+        return ExtractionAnswer._complete("".join(parts), summary, query)
 
     @staticmethod
     async def notice(text: str, query: str, displayer: EventDisplayer) -> Conversation.CompleteRequest:

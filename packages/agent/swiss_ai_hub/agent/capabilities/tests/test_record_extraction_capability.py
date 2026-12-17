@@ -1285,8 +1285,10 @@ async def _tool_call(
     call_id: str = "c1",
     answer: str | None = AS_UNDERSTOOD,
     listing: KnowledgeDocumentListing | None = None,
+    asks: bool = True,
 ) -> Any:
-    """The tool step, and, when it asks the request form, the form's answer step with the given answer."""
+    """The tool step, and, when it asks the request form, the form's answer step with the given answer; `asks` is the
+    profile's switch, on by default as these tests are about the form."""
     call = ToolCallApprovedEvent(tool_call_id=call_id, name="extract_records", arguments=arguments, kind="capability")
     listing = listing or KnowledgeDocumentListing.from_summaries(
         [_summary("invoices/2025/a.pdf"), _summary("invoices/2025/b.pdf"), _summary("invoices/2024/c.pdf")]
@@ -1296,7 +1298,12 @@ async def _tool_call(
         patch(f"{RECORDS}.KnowledgeDocumentReader.list_documents", AsyncMock(return_value=listing)),
     ):
         result = await RecordExtraction.extract_tool_call_step(
-            MagicMock(), call=call, request=RunToolLoopEvent(), tool=_config(), t=T, run_context=run_context
+            MagicMock(),
+            call=call,
+            request=RunToolLoopEvent(),
+            tool=_config(confirm_request=asks),
+            t=T,
+            run_context=run_context,
         )
         if isinstance(result, ExtractionCallFormRequestEvent) and answer is not None:
             response = ExtractionCallFormResponseEvent(response=answer, request_event=result)
@@ -1329,6 +1336,26 @@ class TestAsATool:
         assert isinstance(request, ExtractRecordsEvent)
         assert (request.tool_call_id, request.collections, request.instructions) == ("c1", [FINANCE], "hardware")
         assert (request.row_terms, request.document_terms, request.confirmed) == ("Laptop|Rack", "Hooli", False)
+
+    @pytest.mark.asyncio
+    async def test_without_the_switch_a_new_extraction_runs_as_called_without_a_form(self):
+        request = await _tool_call(
+            {"any_of": [{"path_glob": "invoices/**"}], "fields": "item, amount"}, _Thread(), answer=None, asks=False
+        )
+
+        assert isinstance(request, ExtractRecordsEvent)
+        assert (request.tool_call_id, request.fields, request.collections) == ("c1", "item, amount", [FINANCE])
+
+    @pytest.mark.asyncio
+    async def test_a_run_another_agent_asked_never_shows_the_form_even_with_the_switch_on(self):
+        run_context = _Thread()
+        await run_context.set("delegated_by", {"tool_call_id": "caller-call"})
+
+        request = await _tool_call(
+            {"any_of": [{"path_glob": "invoices/**"}], "fields": "item, amount"}, run_context, answer=None
+        )
+
+        assert isinstance(request, ExtractRecordsEvent)
 
     @pytest.mark.asyncio
     async def test_invalid_arguments_go_back_to_the_model(self):

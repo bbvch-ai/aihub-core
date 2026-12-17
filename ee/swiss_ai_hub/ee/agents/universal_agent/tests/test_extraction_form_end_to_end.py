@@ -25,6 +25,7 @@ from swiss_ai_hub.agent.capabilities import (
     KnowledgeDocumentRunScope,
     KnowledgeDocumentScope,
     KnowledgeToolScope,
+    RecordExtractionConfig,
     ToolLoop,
     UserMemoryConfig,
 )
@@ -66,6 +67,7 @@ def _config() -> UniversalAgentConfig:
         description=LocaleString(en="Universal fixture"),
         llm=LLMConfig(model_name="text-generation/dummy"),
         knowledge_documents=KnowledgeDocumentConfig(enabled=True),
+        record_extraction=RecordExtractionConfig(confirm_request=True),
         user_memory=UserMemoryConfig(enable_user_memory_retrieval=False, enable_user_memory_storage=False),
     )
 

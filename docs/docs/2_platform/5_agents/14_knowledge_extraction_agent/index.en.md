@@ -16,7 +16,7 @@ Use it when the answer is a list of records collected across documents: invoice 
 deadlines. For a question one passage answers, the
 [Document Intelligence Assistant](../5_document_intelligence_assistant/) is faster and cites its sources. The
 [Universal Agent](../13_universal_agent/) offers the same extraction as one of its tools when its profile switches the
-document tools on, with the same request form before it extracts.
+document tools on, with the same request form before it extracts where its profile asks for one.
 :::
 
 ## What it does
@@ -24,7 +24,7 @@ document tools on, with the same request form before it extracts.
 ```mermaid
 flowchart LR
     A[User message] --> B[Read the request]
-    B --> C[User confirms<br/>in the form]
+    B --> C[User confirms in the form,<br/>where the profile asks]
     C --> D[Every document<br/>in scope]
     D --> E[Design the columns]
     E --> F[Extract from every<br/>document in parallel]
@@ -34,9 +34,11 @@ flowchart LR
 1. **Read the request.** One model call reads the message: the columns the user asks for, which documents count (the
    document condition), which rows to keep, any folder or file the user names, the period that dates the wanted
    documents, and any calculation asked for. A follow-up such as *"the same for 2024"* is read with the conversation.
-2. **Confirm the request.** Before any document is read, the agent shows what it understood in a form, and the user
-   confirms or corrects it (see [The request form](#the-request-form)). What the user confirms is what is read and
-   extracted.
+2. **Confirm the request, where the profile asks.** With **Confirm the Request Before Reading** on, the agent shows
+   what it understood in a form before any document is read, and the user confirms or corrects it (see
+   [The request form](#the-request-form)). By default the request is extracted as read, without a question, and the
+   answer states how it was read (see [Without the form](#without-the-form)). A request from another agent, such as the
+   Universal Agent, is never asked back.
 3. **Take every document in scope.** Every document in the profile's collections and path filter is read, narrowed only
    by the confirmed location. A file the user names, by its path or only by its name, with or without the extension,
    means that file alone, not the folder it is in. No search decides which documents count, so a document is never
@@ -70,10 +72,28 @@ rows ("12 of 150 · invoice.pdf: 3 rows — Laptop X1, 1,200; Dock D2, 180") or 
 initech-0412.pdf: skipped, Supplier: Initech AG"); and, while a document takes more than a minute, a line saying it is
 still being read. An answer can take many minutes when many documents are read; the progress shows it is alive.
 
+### Without the form
+
+By default (**Confirm the Request Before Reading** off) the agent asks nothing back: no form, and no sample of a large
+selection. It reads the request, extracts it within the profile's collections, path filter and
+[ceiling](#when-more-documents-match-than-the-ceiling), and answers with the table. The same holds whenever another agent
+asks, whatever the switch says, since nobody could answer a question there. This makes the agent usable from the
+[Universal Agent](../13_universal_agent/) and for runs nobody watches.
+
+Since nobody confirms the reading, the answer starts with the **request as understood**: the collections, the location,
+the document condition with its period, the filter condition and the columns. The summary under the table then says how
+many documents were read, left out by their period or type, skipped by the document condition, or judged unknown. A
+misread part shows there, and a follow-up message corrects it, such as *"only invoices/2025"*. With
+[Discovery mode](#discovery-mode) on, the answer also says that the documents were searched for, so some may be missing.
+
+Write the request so it names what matters: the place (a collection or folder), the kind of document, the period, any
+condition on whole documents and on rows, and the columns, for example *"Collection Finance: invoices from Hooli dated
+2025, only hardware lines; columns: invoice number, date, item, amount"*.
+
 ### The request form
 
-A misread part of a request used to show only in the finished table, after every document had been read. So every new
-table request is first asked back, in four parts:
+With **Confirm the Request Before Reading** on, every new table request is first asked back, in four parts, so a misread
+part shows before any document is read:
 
 | Part                   | What it says                                                                                                                                                                                                                                                | Alternative    |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
@@ -110,7 +130,8 @@ assistant that answers questions, such as the Knowledge Assistant.
 
 ### When more than 100 documents would be read
 
-Reading every document of a large scope takes long, so above 100 documents the agent first asks. The answer shows:
+Only with **Confirm the Request Before Reading** on: reading every document of a large scope takes long, so above
+100 documents the agent first asks. The answer shows:
 
 - how many documents would be read and about how long that takes;
 - what the table would hold: its columns and which rows are kept;
@@ -126,13 +147,17 @@ the table would hold. Asking something new instead of *yes* replaces the waiting
 conversation, so a client of the OpenAI-compatible API passes the conversation's `thread_id` in `metadata` with every
 message, as the chat UI does.
 
-Above **Most Documents per Table** (1000 by default) nothing is read: the answer shows a sample and asks to narrow the
-request, and lists the folders and years of the first 1000 documents by path without counts, since the rest were not
-looked at.
+### When more documents match than the ceiling
+
+**Most Documents per Table** (1000 by default) is the most documents one table reads; documents of unknown type count.
+Above it nothing is read. By default the answer says how many documents match, what the request was read as, and how
+the matching documents break down by folder, year, type and collection, counted over all of them, so the request can be
+narrowed. With **Confirm the Request Before Reading** on, the answer shows a sample instead and lists the folders and
+years of the first 1000 documents by path without counts, since the rest were not looked at.
 
 ### Discovery mode
 
-A profile can switch on **Discovery mode**. After the user confirms the form, the model finds the documents with four
+A profile can switch on **Discovery mode**. Once the request is read (and confirmed, where the profile asks), the model finds the documents with four
 tools: it lists their paths, searches their text for exact terms such as a supplier name, ranks them by meaning to find
 documents written in other words or another language, and reads a document when unsure. The confirmed keywords guide it:
 the exact keywords go to the text search, the semantic keywords to the ranking. It then selects the documents to read,
@@ -260,8 +285,8 @@ Every request is bounded, and nothing is cut without the answer saying so:
 
 | Limit                           | What happens at the limit                                                                                   |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **Most Documents per Table**    | Above it nothing is read; the answer shows a sample and asks to narrow the request.                         |
-| **More than 100 documents**     | A sample first; everything is read once the user confirms.                                                  |
+| **Most Documents per Table**    | Above it nothing is read; the answer gives the number of matches and how to narrow the request.             |
+| **More than 100 documents**     | Only where the profile asks: a sample first; everything is read once the user confirms.                     |
 | **Longest Fully Read Document** | A longer document is read in its relevant parts and its rows are marked *partly read*.                      |
 | **Model Calls at Once**         | How many extraction calls one agent instance makes at the same time; bounds the load and how long it takes. |
 | **Maximum Decisions / Calls**   | Only with **Discovery mode**: the search stops and the agent selects by folder.                             |
@@ -293,8 +318,9 @@ so; ask again to extract from what is available.
 | **Knowledge Tool > Collections**                   | —           | The databases and collections the agent works on.                                                            |
 | **Knowledge Documents > Document Path Filter**     | *(empty)*   | Only documents whose path matches this pattern, e.g. `invoices/2025/**`.                                     |
 | **Knowledge Documents > Discovery mode**           | off         | Let the model search for the documents and read only those it selects; the form then also asks for keywords. |
+| **Table Extraction > Confirm the Request Before Reading** | off | Ask the user to confirm the request in a form, and a sample above 100 documents, before reading. Never asked when another agent asks. |
 | **Table Extraction > Extraction Model**            | main model  | The model that reads each document and extracts its rows.                                                    |
-| **Table Extraction > Most Documents per Table**    | `1000`      | Above it, the user is only asked to narrow the request.                                                      |
+| **Table Extraction > Most Documents per Table**    | `1000`      | Above it nothing is read, and the answer says how to narrow the request.                                     |
 | **Table Extraction > Longest Fully Read Document** | `500000`    | Longer documents (in characters) are read in their relevant parts.                                           |
 | **Table Extraction > Model Calls at Once**         | `4`         | Extraction calls one agent instance makes at the same time.                                                  |
 | **Tools > Maximum Decisions / Maximum Tool Calls** | `15` / `30` | How long the model may search, with **Discovery mode**.                                                      |

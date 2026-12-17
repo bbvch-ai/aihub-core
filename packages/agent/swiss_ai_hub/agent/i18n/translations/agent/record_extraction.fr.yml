@@ -20,15 +20,16 @@ steps:
     name: Renvoyer le tableau au modèle
     description: Renvoie le résumé du tableau à la boucle d'outils du modèle
 config:
+  confirm_request:
+    label: Confirmer la demande avant la lecture
+    help: 'L''utilisateur confirme ou corrige la demande dans un formulaire, ainsi qu''un échantillon d''une grande sélection, avant qu''un document ne soit lu. Désactivé : la demande est extraite telle que lue, dans les collections, le filtre de chemin et le plafond de ce profil, et la réponse indique comment elle a été lue. Une demande d''un autre agent n''est jamais renvoyée.'
   extraction_model_name:
     label: Modèle d'extraction
     help: Le modèle qui lit chaque document et en extrait les lignes. Vide utilise
       le modèle principal.
   max_documents_total:
     label: Documents au maximum par tableau
-    help: "Au-delà de ce nombre de documents correspondants, rien n'est extrait :\
-      \ l'utilisateur voit un échantillon et est invité à préciser la demande. En\
-      \ deçà, une réponse extrait chaque document."
+    help: 'Le nombre maximal de documents lus pour un tableau. Au-delà, rien n''est lu : la réponse indique le nombre de documents correspondants et comment préciser la demande (avec « Confirmer la demande avant la lecture », un échantillon est montré à la place).'
   max_document_chars:
     label: Document le plus long lu entièrement (caractères)
     help: Les documents plus longs ne sont lus que dans leurs parties pertinentes,
@@ -42,19 +43,7 @@ tools:
     label: Extraire un tableau
     approval: 'Extraire un tableau avec ces colonnes des documents de connaissances
       : {fields}'
-    description: Extrait un tableau de nombreux documents de connaissances, une ligne
-      par enregistrement trouvé, chaque ligne indiquant son fichier. Utilise-le quand
-      l'utilisateur veut des enregistrements rassemblés à travers plusieurs documents,
-      par exemple chaque position de matériel sur les factures 2025 d'un fournisseur
-      ; pas pour une question à laquelle un seul document ou la recherche de connaissances
-      répond. Trouve d'abord les documents avec les outils de liste et de recherche
-      et vérifie-les avec select_knowledge_documents ; puis appelle-le avec les mêmes
-      conditions. L'utilisateur voit le tableau directement et peut le télécharger
-      en entier ; tu reçois son résumé. Quand plus de documents correspondent qu'une
-      réponse n'en extrait sans demander, l'utilisateur reçoit un échantillon et décide
-      ; extrais-les tous seulement s'il est d'accord, avec confirm_sample à true.
-      Avant qu'une nouvelle extraction ne s'exécute, l'utilisateur la confirme ou
-      la corrige dans un formulaire ; suis ensuite ce que dit le résultat.
+    description: 'Extrait un tableau de nombreux documents de connaissances, une ligne par enregistrement trouvé, chaque ligne indiquant son fichier. Utilise-le quand l''utilisateur veut des enregistrements rassemblés à travers plusieurs documents, par exemple chaque position de matériel sur les factures 2025 d''un fournisseur ; pas pour une question à laquelle un seul document ou la recherche de connaissances répond. Trouve d''abord les documents avec les outils de liste et de recherche et vérifie-les avec select_knowledge_documents ; puis appelle-le avec les mêmes conditions. L''utilisateur voit le tableau directement et peut le télécharger en entier ; tu reçois son résumé. Au-delà du plafond du profil, rien n''est extrait et le résultat dit comment préciser la demande. Si le profil demande d''abord à l''utilisateur, il confirme ou corrige une nouvelle extraction dans un formulaire, et une grande sélection donne un échantillon : extrais tout seulement s''il est d''accord, avec confirm_sample à true. Suis ce que dit le résultat.'
   aggregate:
     label: Calculer sur un tableau
     approval: Calculer des chiffres sur le tableau extrait
@@ -71,6 +60,7 @@ table:
   path: Chemin
   filename: Fichier
 summary:
+  above_ceiling: '**%{total} documents correspondent, plus que ce que cet agent lit pour un tableau (%{ceiling}).** Rien n''a été lu.'
   document_condition: '**Condition sur le document :** %{condition}'
   skipped: '**Ignorés, condition sur le document non remplie :** %{count} documents'
   skipped_more: …et %{count} autres documents ignorés, chacun avec sa raison dans

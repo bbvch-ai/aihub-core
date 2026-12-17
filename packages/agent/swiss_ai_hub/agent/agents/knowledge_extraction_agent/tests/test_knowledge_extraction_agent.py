@@ -76,6 +76,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_arguments import ExtractRecordsArguments
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM, ExtractionForm
+from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_config import RecordExtractionConfig
 from swiss_ai_hub.agent.capabilities.record_extraction.sample_awaiting_confirmation import SampleAwaitingConfirmation
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
@@ -95,12 +96,13 @@ def _discovering(discovery: bool) -> KnowledgeDocumentConfig:
 
 
 def _config(**fields: Any) -> KnowledgeExtractionAgentConfig:
+    """A profile that asks the user to confirm, as every profile did before the form became a switch."""
     return KnowledgeExtractionAgentConfig(
         agent_id="extraction-test",
         name=LocaleString(en="Extraction"),
         description=LocaleString(en="Extraction fixture"),
         llm=LLMConfig(model_name="text-generation/dummy"),
-        **fields,
+        **{"record_extraction": RecordExtractionConfig(confirm_request=True), **fields},
     )
 
 
@@ -297,6 +299,76 @@ async def test_with_discovery_the_confirmed_request_gathers_with_the_messages_re
     ask.assert_awaited_once()
 
 
+class TestUnasked:
+    """Without the switch, or when another agent asks, the request is extracted as read and stated above the table."""
+
+    @pytest.mark.asyncio
+    async def test_without_the_switch_the_request_is_extracted_as_read_without_a_form(self):
+        run_context = _Thread()
+        request, ask, _ = await _discover(_reading(), asks=False, answer=None, run_context=run_context)
+
+        assert isinstance(request, ExtractRecordsEvent)
+        assert (request.fields, request.instructions) == ("item, amount", "only Hooli hardware")
+        assert await ExtractionRequestForm.confirmed(run_context) == _reading()
+        ask.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_a_run_another_agent_asked_is_not_asked_back_even_with_the_switch_on(self):
+        run_context = _Thread()
+        await run_context.set("delegated_by", {"tool_call_id": "caller-call"})
+
+        request, _, _ = await _discover(_reading(), answer=None, run_context=run_context)
+
+        assert isinstance(request, ExtractRecordsEvent)
+
+    @pytest.mark.asyncio
+    async def test_with_discovery_the_search_reads_the_request_as_understood(self):
+        loop, _, _ = await _discover(_reading(), discovery=True, asks=False, answer=None)
+
+        assert (loop.mode, loop.knowledge_references, loop.hands_back_results) == (
+            ToolLoopMode.GATHER,
+            [CONTRACTS],
+            False,
+        )
+        assert [message.content for message in loop.history[-2:]][0] == "**Request as understood:**"
+        assert "**Filter Condition:** only Hooli hardware" in loop.history[-1].content
+
+    @pytest.mark.asyncio
+    async def test_a_place_holding_nothing_is_answered_without_a_form(self):
+        place = RequestedLocation(collection=None, path_glob="contracts/**", path_regex=None)
+
+        answer, _, _ = await _discover(_reading(place), asks=False, answer=None)
+
+        assert "`contracts/**`" in answer.stop.output_messages[-1].content
+
+    @pytest.mark.parametrize("discovery", [False, True])
+    @pytest.mark.asyncio
+    async def test_the_table_is_answered_below_the_request_as_understood(self, discovery: bool):
+        run_context = _Thread()
+        await ExtractionRequestForm.confirm(run_context, _reading())
+        extracted = RecordsExtractedEvent(extraction_id="x", table="| a |", summary="**Files:** 1", row_count=1)
+        displayer = _displayer()
+
+        with patch(SCOPE_OF, return_value=_scope()):
+            request = await KnowledgeExtractionAgent().complete_step(
+                extracted,
+                _ctx(),
+                _event(),
+                agent_config=_config(knowledge_documents=_discovering(discovery)),
+                displayer=displayer,
+                t=T,
+                run_context=run_context,
+            )
+
+        streamed = request.stop.output_messages[-1].content
+        understood = streamed.split("\n\n")[0].splitlines()
+        assert understood[:3] == ["**Request as understood:**", "- **Collections:** Finance", "- **Location:** all documents in scope"]
+        assert "- **Filter Condition:** only Hooli hardware" in understood
+        assert ("searched for with the keywords" in streamed) is discovery
+        assert streamed.index("**Request as understood:**") < streamed.index("| a |") < streamed.index("**Files:** 1")
+        assert request.answer.output_messages[-1].content.startswith("**Request as understood:**")
+
+
 def test_the_last_successful_selection_wins_by_the_loops_own_order():
     calls = [_select("c1", "first/**"), _select("c2", "second/**"), _select("c3", "third/**")]
     decided = [_decided(0, "c1"), _decided(1, "c3", "c2")]
@@ -389,7 +461,9 @@ async def test_the_table_is_streamed_in_parts_and_follow_ups_see_only_the_summar
     extracted = RecordsExtractedEvent(extraction_id="x", table=table, summary="**Files:** 1", row_count=120)
     displayer = _displayer()
 
-    request = await KnowledgeExtractionAgent().complete_step(extracted, _ctx(), displayer)
+    request = await KnowledgeExtractionAgent().complete_step(
+        extracted, _ctx(), _event(), agent_config=_config(), displayer=displayer, t=T, run_context=_Thread()
+    )
 
     streamed = "".join(call.args[0] for call in displayer.display_chunk.await_args_list)
     assert displayer.display_chunk.await_count == 4
@@ -670,13 +744,19 @@ async def _discover(
     answer: str | None = AS_UNDERSTOOD,
     reread: ExtractionRequestAnswer | None = None,
     earlier: tuple[ChatMessage, ...] = (),
+    asks: bool = True,
+    run_context: _Thread | None = None,
 ) -> tuple[Any, AsyncMock, AsyncMock]:
-    """The discover step, and, when it asks the request form, the confirm step with the given answer."""
+    """The discover step, and, when it asks the request form, the confirm step with the given answer; `asks` is the
+    profile's switch."""
     ask = AsyncMock(side_effect=[reading, reread])
     list_documents = AsyncMock(return_value=listing or _listing())
     history = [*earlier, ChatMessage(role=MessageRole.USER, content=message)]
     ctx = ConversationContextualizedEvent(history=history, query=message)
-    run_context = _Thread()
+    run_context = run_context or _Thread()
+    agent_config = _config(
+        knowledge_documents=_discovering(discovery), record_extraction=RecordExtractionConfig(confirm_request=asks)
+    )
     with (
         patch(SCOPE_OF, return_value=scope or _scope()),
         patch(f"{WHOLE}.ExtractionRequestReading.ask", ask),
@@ -685,7 +765,7 @@ async def _discover(
         step = await KnowledgeExtractionAgent().discover_step(
             ctx,
             _event(),
-            agent_config=_config(knowledge_documents=_discovering(discovery)),
+            agent_config=agent_config,
             displayer=_displayer(),
             t=T,
             thread=thread or _Thread(),
@@ -697,7 +777,7 @@ async def _discover(
                 response,
                 ctx,
                 _event(),
-                agent_config=_config(knowledge_documents=_discovering(discovery)),
+                agent_config=agent_config,
                 displayer=_displayer(),
                 t=T,
                 run_context=run_context,

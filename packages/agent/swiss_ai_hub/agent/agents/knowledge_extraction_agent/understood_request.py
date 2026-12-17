@@ -1,0 +1,29 @@
+from swiss_ai_hub.core.i18n import LocaleHandler
+
+from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
+    KnowledgeDocumentRunScope,
+)
+
+_MESSAGES = "agent.knowledge_extraction_agent.messages"
+
+
+class UnderstoodRequest:
+    """The request as the agent read it, stated above the table so a misreading shows and a follow-up message can
+    correct it: without the form, nobody confirmed the reading before the documents were read. With discovery it also
+    says that the documents were searched for, and with which keywords, so some may be missing."""
+
+    @staticmethod
+    def text(
+        reading: ExtractionRequestAnswer, scope: KnowledgeDocumentRunScope, searches: bool, t: LocaleHandler
+    ) -> str:
+        collections = ", ".join(collection.label for collection in scope.collections)
+        lines = [
+            t(f"{_MESSAGES}.understood"),
+            t(f"{_MESSAGES}.understood_collections", collections=collections),
+            *ExtractionRequestParts.of(reading, t, searches).lines(t),
+        ]
+        if searches:
+            lines.append(t(f"{_MESSAGES}.searched"))
+        return "\n".join(f"- {line}" if index else line for index, line in enumerate(lines))
