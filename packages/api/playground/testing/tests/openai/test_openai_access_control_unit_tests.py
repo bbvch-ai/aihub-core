@@ -8,6 +8,7 @@ from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.testing.auth_utils import TestAuthHandler
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
 
+from swiss_ai_hub.api.i18n.api_locale_handler import ApiLocaleHandler
 from swiss_ai_hub.api.routes.openai.openai_controller import OpenaiController
 from swiss_ai_hub.api.routes.openai.openai_service import OpenaiService
 
@@ -16,6 +17,7 @@ _SERVICE = "swiss_ai_hub.api.routes.openai.openai_service"
 
 # Tenant allows everything; the user's own rules are what each test varies.
 _TENANT_FULL = ["aihub.admin.>"]
+_T = ApiLocaleHandler(locale="en")
 
 
 def _checker(user_rules: list[str]) -> AccessChecker:
@@ -38,20 +40,20 @@ class TestAssertModelAccessHelper:
         with patch(
             f"{_SERVICE}.AccessChecker.from_user", return_value=_checker(["aihub.user.model.text-generation.*"])
         ):
-            OpenaiService._assert_model_access(fake_user(), "text-generation/gemma-4-31B-it")  # no raise
+            OpenaiService._assert_model_access(fake_user(), "text-generation/gemma-4-31B-it", _T)  # no raise
 
     def test_denies_other_capability(self):
         with patch(
             f"{_SERVICE}.AccessChecker.from_user", return_value=_checker(["aihub.user.model.text-generation.*"])
         ):
             with pytest.raises(HTTPException) as exc:
-                OpenaiService._assert_model_access(fake_user(), "embedding/bge-m3")
+                OpenaiService._assert_model_access(fake_user(), "embedding/bge-m3", _T)
         assert exc.value.status_code == 403
 
     def test_denies_bare_name_without_capability(self):
         with patch(f"{_SERVICE}.AccessChecker.from_user", return_value=_checker(["aihub.user.model.>"])):
             with pytest.raises(HTTPException) as exc:
-                OpenaiService._assert_model_access(fake_user(), "transcription")  # no slash -> empty name
+                OpenaiService._assert_model_access(fake_user(), "transcription", _T)  # no slash -> empty name
         assert exc.value.status_code == 403
 
 
@@ -63,7 +65,9 @@ class TestServiceInvocationEnforcesModelAccess:
     async def test_embeddings_denies_without_access(self):
         with patch(f"{_SERVICE}.AccessChecker.from_user", return_value=_checker([])):
             with pytest.raises(HTTPException) as exc:
-                await OpenaiService.get_embeddings(model_name="embedding/bge-m3", input_text="hi", user=fake_user())
+                await OpenaiService.get_embeddings(
+                    model_name="embedding/bge-m3", input_text="hi", user=fake_user(), t=_T
+                )
         assert exc.value.status_code == 403
 
     @pytest.mark.asyncio
@@ -74,6 +78,7 @@ class TestServiceInvocationEnforcesModelAccess:
                     model_name="transcription/whisper-large-v3",
                     file=Mock(),
                     user=fake_user(),
+                    t=_T,
                     language=None,
                     prompt=None,
                     response_format="json",
@@ -95,10 +100,13 @@ class TestChatCompletionModelAccess:
                     model_name="text-generation/gemma-4-31B-it",
                     chat_completion_request=Mock(),
                     user=fake_user(),
-                    t=Mock(),
+                    t=_T,
                 )
         assert exc.value.status_code == 403
-        assert "model" in exc.value.detail
+        assert exc.value.detail == {
+            "message": "You do not have access to the model 'gemma-4-31B-it'. Ask an administrator for access."
+        }
+        assert fake_user().id not in exc.value.detail["message"]
 
 
 class TestChatCompletionWithAssistantsBranching:
@@ -110,7 +118,7 @@ class TestChatCompletionWithAssistantsBranching:
             nc=Mock(),
             usage_limits=Mock(),
             external_agent_event_distributor=Mock(),
-            t=Mock(),
+            t=_T,
             s3_client=Mock(),
         )
 
@@ -124,11 +132,17 @@ class TestChatCompletionWithAssistantsBranching:
                 new=AsyncMock(side_effect=HTTPException(status_code=404, detail="not found")),
             ),
             patch(f"{_SERVICE}.AccessChecker.from_user", return_value=_checker([])),
+            patch(
+                f"{_SERVICE}.AgentService.get_agent_instance",
+                new=AsyncMock(return_value=SimpleNamespace(name="Research Assistant")),
+            ),
         ):
             with pytest.raises(HTTPException) as exc:
                 await self._call_with_assistants("ResearchAgent/inst1")
         assert exc.value.status_code == 403
-        assert "assistant" in exc.value.detail
+        assert exc.value.detail == {
+            "message": "You do not have access to the assistant 'Research Assistant'. Ask an administrator for access."
+        }
 
     @pytest.mark.asyncio
     async def test_model_denial_propagates_and_is_not_masked_as_assistant(self):
