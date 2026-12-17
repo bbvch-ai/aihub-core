@@ -113,8 +113,30 @@ async def test_rows_meeting_conditions_keep_their_numbers_in_the_table():
 
     result = await _read(await _kept(_entry()), (COLUMNS, ROWS), where=where, columns=["Item"])
 
-    assert "rows 1 to 2 of 2 rows meeting the conditions, of 3 in the table." in result
+    assert "matching rows 1 to 2 of 2 rows meeting the conditions, of 3 in the table (rows 1 to 2 in" in result
     assert _row_numbers(result) == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_following_the_hints_under_conditions_covers_every_matching_row_once():
+    thread = await _kept(_entry())
+    where = [{"column": "Notice period", "operator": "equals", "value": "3 months"}]
+    expected = [number for number in range(1, 251) if number % 6 == 2]
+    pages = [await _read(thread, (CONTRACTS, CONTRACT_ROWS), where=where, page=200, turn=100_000)]
+    while found := re.search(r"call again with first_row (\d+)", pages[-1]):
+        following = int(found.group(1))
+        pages.append(
+            await _read(thread, (CONTRACTS, CONTRACT_ROWS), where=where, page=200, turn=100_000, first_row=following)
+        )
+
+    read = [number for page in pages for number in _row_numbers(page)]
+
+    assert read == expected
+    assert len(pages) > 1
+    assert f"matching rows 1 to {len(_row_numbers(pages[0]))} of {len(expected)} rows meeting" in pages[0]
+    assert "(rows 2 to " in pages[0]
+    assert "first_row counts the rows meeting the conditions, not the row column" in pages[0]
+    assert "These are the last rows: every row is read." in pages[-1]
 
 
 @pytest.mark.asyncio
@@ -131,7 +153,20 @@ async def test_an_answer_that_read_its_share_names_the_rows_it_left():
     assert after_second > covered
     assert third.startswith("This answer cannot read more rows.")
     assert f"Rows {after_second + 1} to 250 are not read" in third
-    assert f"answer for the {after_second} rows read, say that {250 - after_second} rows are left" in third
+    assert "answer only for the pages you received" in third
+    assert "offer to go on from first_row " + str(after_second + 1) in third
+
+
+@pytest.mark.asyncio
+async def test_a_budget_spent_on_another_table_names_no_count_of_rows_read():
+    thread = await _kept(_entry("x1"), _entry("x2"))
+    run = _Thread()
+
+    await _read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=2_000, turn=2_000, table="x1")
+    other = await _read(thread, (COLUMNS, ROWS), run, page=2_000, turn=2_000, table="x2")
+
+    assert other.startswith("This answer cannot read more rows. Rows 1 to 3 are not read")
+    assert "0 rows" not in other
 
 
 @pytest.mark.asyncio
@@ -191,6 +226,19 @@ def test_a_page_stays_under_the_loops_cap_on_one_result():
 
     assert TableReadingBudget.page_characters(config) == int(2_000 * 4 * PAGE_SHARE_OF_RESULT)
     assert TableReadingBudget.page_characters(_config()) == FALLBACK_PAGE_CHARACTERS
+
+
+@pytest.mark.parametrize("columns", [3, 40, 120])
+def test_a_cut_row_fits_the_page_however_many_columns_and_quote_marks_it_has(columns: int):
+    header = [f"Column {index}" for index in range(columns)]
+    cells = [f'He said "{index}", then, "again"' * 20 for index in range(columns)]
+    characters = len(TablePage.of(header, [], 1, 10_000).text) + 4 * columns + 20
+
+    page = TablePage.of(header, [(7, cells)], 1, characters)
+
+    assert page.cut
+    assert page.size <= characters
+    assert _row_numbers(page.text) == [7]
 
 
 def test_a_page_ends_before_the_row_that_would_overflow_it():

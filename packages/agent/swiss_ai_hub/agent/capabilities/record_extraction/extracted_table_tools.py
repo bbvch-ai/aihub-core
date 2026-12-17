@@ -28,6 +28,7 @@ _MEASURES = TypeAdapter(list[TableMeasure])
 _CONDITIONS = TypeAdapter(list[TableCondition])
 # The columns the table adds itself, by their translation key; a field named like one is numbered apart from it.
 _OWN_COLUMNS = ("collection", "path", "filename", "match")
+_BY_POSITION = " (first_row counts the rows meeting the conditions, not the row column)"
 _NO_CONVERSATION = "Extracted tables belong to a conversation, and this run has none."
 _EXPIRED = (
     "This table expired from storage; extract the rows again, or ask the agent that handed it back again, to work on "
@@ -94,7 +95,9 @@ class ExtractedTableTools(BaseToolSpec):
     async def read_extracted_table_rows(
         self,
         first_row: Annotated[
-            int, "The position, from 1, of the first row to read; each page says where the next one starts."
+            int,
+            "The position, from 1, of the first row to read among the rows meeting the conditions, not the number in "
+            "the row column; each page says where the next one starts.",
         ] = 1,
         columns: Annotated[
             list[str] | None, "Only these columns, e.g. the supplier and the notice period; every column when left out."
@@ -120,18 +123,17 @@ class ExtractedTableTools(BaseToolSpec):
             return f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
         if first_row > len(numbered):
             return f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
-        header = [all_columns[index] for index in indices]
         projected = [(number, [row[index] for index in indices]) for number, row in numbered]
-        page = await self._page(header, projected, first_row)
+        page = await self._page([all_columns[index] for index in indices], projected, first_row)
+        filtered = len(numbered) < len(rows)
         if page is None:
-            return ExtractedTableTools._out_of_room(first_row, len(numbered))
-        matched = [row for _, row in numbered]
-        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, matched)
+            return ExtractedTableTools._out_of_room(first_row, len(numbered), filtered)
+        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, [row for _, row in numbered])
         return "\n".join(
             [
-                ExtractedTableTools._covered(entry, page, len(numbered), len(rows)),
+                ExtractedTableTools._covered(entry, page, projected, len(rows)),
                 page.text.rstrip("\n"),
-                *ExtractedTableTools._next(page, len(numbered)),
+                *ExtractedTableTools._next(page, len(numbered), filtered),
                 *notes,
             ]
         )
@@ -149,26 +151,42 @@ class ExtractedTableTools(BaseToolSpec):
         return None if shorter.cut or shorter.size > granted else shorter
 
     @staticmethod
-    def _covered(entry: ExtractedTableEntry, page: TablePage, readable: int, total: int) -> str:
-        of = f"{readable} rows meeting the conditions, of {total} in the table" if readable < total else f"{total}"
-        return f"Table {entry.file.filename} (id {entry.extraction_id}): rows {page.first} to {page.last} of {of}."
-
-    @staticmethod
-    def _next(page: TablePage, readable: int) -> list[str]:
-        cut = [f"Row {page.first} is longer than a page: its cells are cut where they end in …."] if page.cut else []
-        if page.last < readable:
-            following = page.last + 1
-            return [*cut, f"Rows {following} to {readable} are not read yet: call again with first_row {following}."]
-        return [*cut, "These are the last rows: every row is read."]
-
-    @staticmethod
-    def _out_of_room(first_row: int, readable: int) -> str:
-        left = readable - first_row + 1
+    def _covered(entry: ExtractedTableEntry, page: TablePage, readable: list[tuple[int, Row]], total: int) -> str:
+        """Under conditions, positions among the matching rows and the row column's numbers in the table differ: both
+        are named, so the model goes on by position."""
+        table = f"Table {entry.file.filename} (id {entry.extraction_id})"
+        if len(readable) == total:
+            return f"{table}: rows {page.first} to {page.last} of {total}."
+        numbers = f"rows {readable[page.first - 1][0]} to {readable[page.last - 1][0]} in the row column"
         return (
-            f"This answer cannot read more rows. Rows {first_row} to {readable} are not read: answer for the "
-            f"{first_row - 1} rows read, say that {left} rows are left, and offer to go on from row {first_row} in the "
-            "next message."
+            f"{table}: matching rows {page.first} to {page.last} of {len(readable)} rows meeting the conditions, of "
+            f"{total} in the table ({numbers})."
         )
+
+    @staticmethod
+    def _next(page: TablePage, readable: int, filtered: bool) -> list[str]:
+        cut = [f"Row {page.first} is longer than a page: its cells are cut where they end in …."] if page.cut else []
+        if page.last >= readable:
+            return [*cut, "These are the last rows: every row is read."]
+        following = page.last + 1
+        rows = ExtractedTableTools._rows(following, readable, filtered)
+        by_position = _BY_POSITION if filtered else ""
+        return [*cut, f"{rows} are not read yet: call again with first_row {following}{by_position}."]
+
+    @staticmethod
+    def _out_of_room(first_row: int, readable: int, filtered: bool) -> str:
+        """Names no count of rows read: the budget may have gone to another table or to pages read side by side, so
+        only the pages the model received tell what it covers."""
+        rows = ExtractedTableTools._rows(first_row, readable, filtered)
+        by_position = _BY_POSITION if filtered else ""
+        return (
+            f"This answer cannot read more rows. {rows} are not read: answer only for the pages you received, say "
+            f"which rows are not read, and offer to go on from first_row {first_row}{by_position} in the next message."
+        )
+
+    @staticmethod
+    def _rows(first: int, last: int, filtered: bool) -> str:
+        return f"Matching rows {first} to {last}" if filtered else f"Rows {first} to {last}"
 
     async def _stored(self, table: str | None) -> tuple[ExtractedTableEntry, list[str], list[Row]]:
         entry = ExtractedTables.find(await ExtractedTables.load(self._thread(), self._agent_id()), table)

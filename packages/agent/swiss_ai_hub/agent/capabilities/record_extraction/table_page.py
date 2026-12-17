@@ -8,6 +8,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import 
 
 ROW_NUMBER_COLUMN = "row"
 _CUT = "…"
+_SHORTEST_CELL = 2
 
 
 class TablePage(BaseModel):
@@ -37,7 +38,7 @@ class TablePage(BaseModel):
             line = cls._line([str(number), *cells])
             if size + len(line) > characters:
                 if last < first:
-                    lines.append(cls._line([str(number), *cls._shortened(cells, characters - size)]))
+                    lines.append(cls._shortened_line(str(number), cells, characters - size))
                     last, cut = first, True
                 break
             lines.append(line)
@@ -55,7 +56,14 @@ class TablePage(BaseModel):
         csv.writer(buffer, lineterminator="\n").writerow(cells)
         return buffer.getvalue()
 
-    @staticmethod
-    def _shortened(cells: list[str], characters: int) -> list[str]:
-        share = max(characters // max(len(cells), 1) - len(_CUT), 1)
-        return [cell if len(cell) <= share else cell[:share] + _CUT for cell in cells]
+    @classmethod
+    def _shortened_line(cls, number: str, cells: list[str], characters: int) -> str:
+        """Cells cut until the written line fits: commas, the row number and CSV quoting, which doubles every quote
+        mark, count too. A line that cannot fit even with every cell at its shortest is returned at that."""
+        share = max(characters // max(len(cells), 1), _SHORTEST_CELL)
+        while True:
+            line = cls._line([number, *(cell if len(cell) <= share else cell[: share - 1] + _CUT for cell in cells)])
+            overflow = len(line) - characters
+            if overflow <= 0 or share == _SHORTEST_CELL:
+                return line
+            share = max(share - max(overflow // max(len(cells), 1), 1), _SHORTEST_CELL)

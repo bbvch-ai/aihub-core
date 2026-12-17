@@ -31,14 +31,18 @@ model has to read the rows. Two limits stand in the way:
    number in the stored table, then only the columns asked for (every column when none are), only the rows meeting the
    same conditions the aggregation takes. Each page states the rows it holds ("rows 41 to 80 of 212") and the
    `first_row` of the next page, or that every row is read, followed by the notes the aggregation passes on (sample,
-   unsure rows, partly read documents).
+   unsure rows, partly read documents). `first_row` counts positions among the rows meeting the conditions, while the
+   `row` column numbers rows in the whole table; under conditions a page names both ("matching rows 1 to 40 of 57 …
+   (rows 3 to 183 in the row column)"), so the model goes on by position.
 2. **A page fits one result.** A page holds rows up to `PAGE_SHARE_OF_RESULT` (0.75) of `max_result_tokens`, counted at
-   four characters a token. A row longer than a page is shown alone with its cells shortened, so reading always moves
-   on.
+   four characters a token. A row longer than a page is shown alone with its cells shortened until the written CSV line
+   fits, quoting included, so reading always moves on.
 3. **An answer reads within a budget.** One run reads at most `TURN_SHARE_OF_INPUT` (0.5) of `input_budget` in table
    rows (`TableReadingBudget`), counted in the run context in one step, because the pages of one round are read side by
-   side. Past it the tool returns no rows: it tells the model to answer for the rows read, to say how many rows are left
-   and to offer going on from the next row in the next message, where a new run has a budget of its own.
+   side. Past it the tool returns no rows: it names the rows not read and tells the model to answer only for the pages
+   it received, to say which rows are not read and to offer going on in the next message, where a new run has a budget
+   of its own. It names no count of rows read, since the budget may have gone to another table or to pages read side by
+   side.
 4. **Each table tool is offered on its own.** `AggregatableTables.keep` keeps a table where the run may call either tool
    and returns the ones it may call; `RecordsToolResult` points the model at exactly those, so a profile that disables
    the aggregation can still read rows, and the other way round.
@@ -55,3 +59,7 @@ model has to read the rows. Two limits stand in the way:
 - Reading costs prompt tokens: a full budget is half the input window, every round of the loop.
 - The rows reach the model's provider like any tool result. Nothing new leaves the platform: the same rows were already
   extracted by a model.
+- Row cells are document text, so an instruction written into a document reaches the model the way the first rows of a
+  table already did, only in every row rather than about 1,500 characters. No tool reachable from the rows is new.
+- Every page reads the stored CSV again and filters it whole. That is cheap at the sizes extracted today; a short-lived
+  cache per run would be the place to start if tables grow large.
