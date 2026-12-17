@@ -1,6 +1,6 @@
 ---
 title: Authentifizierung einrichten
-source_sha: 504d78bd29159a18fc95309fd58af48236d26c1b429c4d0460753f25fb881682
+source_sha: d10c3147ebc540d92b7874802b56593f3928e4defe3fdde8a9f9fa11074a3725
 ---
 
 # Authentifizierung einrichten
@@ -92,7 +92,7 @@ return UserIdentity(
     email=user.email,
     roles=roles,
     acting_within_tenant=tenant,  # kann None sein für Nur-Sysadmin-Anfragen
-    is_sys_admin=is_sys_admin,    # abgeleitet von der AIHubSysAdmin Keycloak Realm-Rolle
+    is_sys_admin=is_sys_admin,    # AIHubSysAdmin-Realm-Rolle; nur Anmeldungen und das statische Superuser-Token
 )
 ```
 
@@ -323,8 +323,9 @@ UserTenantRoleEntity.create_or_update(
 ### „Zugriff verweigert“, obwohl der Benutzer Admin-Rollen hat
 
 **Ursache**: Mandantenzugriffsregeln schränken Benutzerberechtigungen ein. (Sysadmins – Benutzer mit der `AIHubSysAdmin`
-Keycloak Realm-Rolle – umgehen diese Überprüfung vollständig; wenn das Problem für einen Sysadmin weiterhin besteht, ist
-der Bypass selbst falsch konfiguriert.)
+Keycloak Realm-Rolle – umgehen diese Überprüfung, wenn sie sich anmelden. Ein API-Token, das ein Sysadmin ausgestellt
+hat, tut das absichtlich nicht: Es unterliegt den Regeln des Mandanten wie das Token jedes anderen Benutzers. Wird ein
+angemeldeter Sysadmin abgewiesen, ist der Bypass selbst falsch konfiguriert.)
 
 **Lösung**: Überprüfen Sie die Mandantenzugriffsregeln:
 
