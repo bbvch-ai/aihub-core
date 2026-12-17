@@ -39,7 +39,7 @@ client.setConfig({
     console.error('API error', response.status, response._data?.detail)
 
     // Invalid or inaccessible tenant → redirect to tenant selection
-    if (response.status === 403 && response._data?.detail === 'Access denied') {
+    if (isTenantAccessLost(response.status, response._data?.detail)) {
       await navigateTo(localePath('/select-tenant'), { replace: true })
       return
     }

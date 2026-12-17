@@ -25,6 +25,10 @@ export const apiErrorMessages = (detail: unknown): string[] => {
   return typeof message === 'string' ? [message] : []
 }
 
+// The API answers this when the acting tenant is no longer the user's; the user must pick another one.
+export const isTenantAccessLost = (status: number | undefined, detail: unknown): boolean =>
+  status === 403 && detail === 'Access denied'
+
 export const isConfigAccessRefusal = (detail: unknown): boolean => violationsOf(detail).length > 0
 
 // ofetch rejects with a FetchError carrying the parsed body as `data` and the HTTP status.
@@ -36,7 +40,8 @@ export const apiErrorStatusOf = (error: unknown): number | undefined =>
 
 // Spread into an SDK call whose caller shows the error itself. The generated client merges
 // `onRequest`/`onResponse` with the global config but replaces `onResponseError`, so this keeps the
-// global toast in app.vue from adding a second one for the same failure.
+// global toast in app.vue from adding a second one for the same failure; useApiErrorToast then also
+// takes over the global handler's redirect when the tenant is no longer accessible.
 export const CALLER_SHOWS_ERRORS = {
   onResponseError: (): void => {},
 } as const
