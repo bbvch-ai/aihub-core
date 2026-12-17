@@ -17,6 +17,7 @@ interface Waiter {
 
 type WaitersByTemplate = Map<string, Waiter[]>
 
+// Read from ofetch's FetchError by shape, so this module has no runtime import and its tests can load it alone.
 const isRefusedAsMalformed = (error: unknown): boolean =>
   (error as { statusCode?: number } | null)?.statusCode === UNPROCESSABLE_CONTENT
 

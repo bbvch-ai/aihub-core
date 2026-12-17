@@ -312,7 +312,8 @@ const { canAccess: canCreate } = useCanAccess('aihub.admin.knowledge')
 - **One request per render.** Every check made while a page renders goes out in a single request. Each template's answer
   is cached for five minutes and dropped when the tenant changes or a role is edited.
 - **Nothing is shown before the answer arrives.** A check is false until then, and while its template is `undefined`, so
-  pass `undefined` until the parts it is built from, such as a route parameter, are known.
+  pass `undefined` until the parts it is built from, such as a route parameter, are known. `<CanAccess>` renders neither
+  slot meanwhile, so no fallback flashes before the real content.
 - **Fill in every placeholder.** Send `aihub.user.knowledge.handbook`, not `aihub.user.knowledge.{database}`. A
   malformed template fails its own check with a 422 and leaves the others alone. `?*` and `?>` at the end ask whether
   the user has access to anything below a node.
@@ -320,8 +321,9 @@ const { canAccess: canCreate } = useCanAccess('aihub.admin.knowledge')
   `aihub.user.service.knowledge`. A user on one of that service's pages already has it, but a shortcut elsewhere, such
   as on the dashboard, checks it as well: nest `<CanAccess>` for the service around the resource check.
 - **`v-can` or `<CanAccess>`.** `v-can` hides like `v-show`: the element and its components stay mounted and keep
-  fetching. Use `<CanAccess>` when hidden content would call an API the user cannot reach. Do not combine `v-can` with
-  `v-show` on the same element.
+  fetching. Use `<CanAccess>` when hidden content would call an API the user cannot reach. `v-can` keeps an element
+  hidden through re-renders, also when its style binding sets `display`, but do not combine it with `v-show` on the same
+  element.
 
 ### Override translations
 

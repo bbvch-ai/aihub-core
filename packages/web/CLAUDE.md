@@ -41,7 +41,7 @@ packages/web/
 │   └── sysadmin/            # Sysadmin tenant management (requires AIHubSysAdmin realm role)
 ├── plugins/                 # 0.runtime-config.client.ts (config), api-client.client.ts (SDK), oidc-client.ts, apexcharts.client.ts, can-directive.client.ts (v-can)
 ├── sdk/client/              # Auto-generated HeyAPI TypeScript client (NEVER edit)
-├── tests/                   # node:test suites for plain TS modules (`make test`); not shipped, not run in CI
+├── tests/                   # node:test suites (`make test`) for plain TS modules and the v-can plugin, with Nuxt globals stubbed; not shipped
 ├── themes/                  # aihub-theme.ts (PrimeVue Aura preset customization)
 ├── types/                   # Shared TypeScript types (NavItem, DashboardWidget, etc.)
 └── utils/                   # Plain helpers with no Vue/Nuxt context (apiResponseGuard — SDK onResponse hook; ssoSessionCheck — once-per-session SSO probe flag; httpError — status and fatal error for a middleware's refusal; markdownSanitizeSchema — MDC allowlist; accessRuleMatcher + accessCapabilityDraft — in-browser preview of capability edits; accessLevelBatcher — collects the access checks of one render into one request)
@@ -381,7 +381,7 @@ The UI strictly separates blueprint from profile:
 | `pnpm build`        | Production build (static generation)                     |
 
 `make test` runs `node --test tests/*.test.mjs`: plain TS modules transpiled with `typescript.transpileModule`, as in
-sysadmin-web. There is no Vitest, and CI does not run these tests.
+sysadmin-web. There is no Vitest.
 
 ## Development Workflow (New Feature)
 
