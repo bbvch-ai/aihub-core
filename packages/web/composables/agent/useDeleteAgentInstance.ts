@@ -11,6 +11,7 @@ export const useDeleteAgentInstance = defineMutation(() => {
     mutation: async ({ agentClass, agentId, tenantId }: { agentClass: string, agentId: string, tenantId: string }) => {
       await deleteAgentInstance({
         composable: '$fetch',
+        ...CALLER_SHOWS_ERRORS,
         path: {
           tenant_id: tenantId,
           agent_class: agentClass,
