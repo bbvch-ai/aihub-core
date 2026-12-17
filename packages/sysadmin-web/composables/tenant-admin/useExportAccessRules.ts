@@ -1,5 +1,6 @@
 import { exportAccessRules } from '~/sdk/client'
 
+// A mutation, not a query: the file is fetched once per click to be saved, never cached or shown.
 export const useExportAccessRules = defineMutation(() => {
   const { mutateAsync: exportAccessRulesMutation, isLoading: isExporting } = useMutation({
     mutation: async (tenantId: string) => {
@@ -9,7 +10,8 @@ export const useExportAccessRules = defineMutation(() => {
       link.href = url
       link.download = file.file_name
       link.click()
-      URL.revokeObjectURL(url)
+      // Revoking in the same task can cancel the download in Firefox and Safari.
+      setTimeout(() => URL.revokeObjectURL(url))
     },
   })
   return { exportAccessRules: exportAccessRulesMutation, isExporting }

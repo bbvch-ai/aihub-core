@@ -24,6 +24,7 @@
         type="file"
         accept=".yaml,.yml,.txt,text/plain,application/yaml"
         class="hidden"
+        :aria-label="t('tenant_admin.access_rules_transfer.import')"
         @change="readFile"
       >
     </div>
@@ -84,6 +85,7 @@
               : t('tenant_admin.access_rules_transfer.changed_role', { name: change.name })"
             :added="change.rules_added ?? []"
             :removed="change.rules_removed ?? []"
+            :description="change.description ?? undefined"
           />
 
           <p
@@ -107,7 +109,7 @@
           :label="t('tenant_admin.access_rules_transfer.apply')"
           icon="pi pi-check"
           :loading="isImporting"
-          :disabled="!preview || !hasChanges || isPreviewing"
+          :disabled="!preview || !hasChanges || isPreviewing || preview.mode !== mode"
           data-testid="access-rules-apply"
           @click="applyImport"
         />
@@ -168,12 +170,18 @@ const readFile = async (event: Event) => {
   await loadPreview()
 }
 
+// Switching the mode quickly, or closing the dialog, can leave an older preview in flight; only the latest may land.
+let previewRequest = 0
+
 const loadPreview = async () => {
+  const request = ++previewRequest
   errorMessage.value = null
   try {
-    preview.value = await previewAccessRulesImport({ tenantId: props.tenantId, data: { content: content.value, mode: mode.value } })
+    const result = await previewAccessRulesImport({ tenantId: props.tenantId, data: { content: content.value, mode: mode.value } })
+    if (request === previewRequest) preview.value = result
   }
   catch (error) {
+    if (request !== previewRequest) return
     preview.value = null
     errorMessage.value = describeError(error, t('tenant_admin.access_rules_transfer.preview_error'))
   }
@@ -191,6 +199,7 @@ const applyImport = async () => {
 }
 
 const reset = () => {
+  previewRequest++
   preview.value = null
   errorMessage.value = null
   content.value = ''

@@ -338,8 +338,12 @@ Import reads such a file into a tenant (another one, or the same tenant on anoth
 change: roles it creates, and rules added to or removed from each role and from the tenant. Nothing is written until
 **Apply changes**; **Cancel** leaves the tenant as it was. When the file names roles that already exist, or tenant
 rules while the tenant has some, the sysadmin picks **Add to existing** (keep the current rules and add the file's) or
-**Replace existing** (the file's rules take their place). Neither mode deletes a role: roles missing from the file stay
-as they are, and a file without `tenant_rules` leaves the tenant-level rules alone.
+**Replace existing** (the file's rules and role descriptions take their place). Neither mode deletes a role: roles
+missing from the file stay as they are, and a file without `tenant_rules` leaves the tenant-level rules alone, while
+`tenant_rules: []` clears them in Replace mode.
+
+The rules that grant a tenant its own default assistant name an agent profile created for that tenant only. Export
+leaves them out, and import keeps the target tenant's own in either mode.
 
 A file with a rule that breaks the rules below, a reserved or repeated role name, or invalid YAML is rejected as a
 whole, and the message names the line, for example `Line 14: invalid access rule 'aihub.foo bar'.` Only sysadmins can

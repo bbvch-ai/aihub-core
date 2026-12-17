@@ -2,8 +2,7 @@ from typing import Annotated, Self
 
 import yaml
 from pydantic import BaseModel, Field
-from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
-from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
+from swiss_ai_hub.core.persistence import RoleEntity, TenantMetadataEntity
 
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file_role import AccessRulesFileRole
 

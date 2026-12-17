@@ -163,8 +163,7 @@ class TenantAdminController(Controller):
             _: Annotated[UserIdentity, Security(self.sys_admin_user())],
         ) -> AccessRulesExportResponse:
             """Returns the tenant-level rules and every role with its rules as an editable YAML file."""
-            file_name, content = TenantAccessRulesService.export_file(tenant_id)
-            return AccessRulesExportResponse(file_name=file_name, content=content)
+            return TenantAccessRulesService.export_file(tenant_id)
 
         return self
 

@@ -86,6 +86,7 @@ tenant_admin:
     new_role: 'Nuovo ruolo {name}'
     changed_role: 'Ruolo {name}'
     untouched_roles: 'Ruoli invariati: {roles}'
+    description: 'Descrizione: {description}'
     cancel: Annulla
     apply: Applica modifiche
     imported: Regole di accesso importate.

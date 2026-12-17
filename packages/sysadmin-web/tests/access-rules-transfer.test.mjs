@@ -99,3 +99,20 @@ test('a rejected file shows the line and leaves nothing to apply', async (t) => 
   assert.equal(instance.hasChanges.value, false)
   assert.deepEqual(calls.imports, [])
 })
+
+test('a preview that returns after the dialog closed or the mode changed is dropped', async (t) => {
+  const { instance } = setup(t)
+  await pickFile(instance, 'roles: []\n')
+  const late = instance.loadPreview()
+  instance.reset()
+  await late
+  assert.equal(instance.preview.value, null)
+
+  instance.content.value = 'roles: []\n'
+  instance.mode.value = 'add'
+  const stale = instance.loadPreview()
+  instance.mode.value = 'replace'
+  const latest = instance.loadPreview()
+  await Promise.all([stale, latest])
+  assert.equal(instance.preview.value.mode, 'replace')
+})

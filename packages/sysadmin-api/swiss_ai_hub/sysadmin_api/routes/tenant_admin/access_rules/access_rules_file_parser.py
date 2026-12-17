@@ -1,14 +1,16 @@
 import yaml
 from fastapi import HTTPException
-from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
+from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.auth.realm_roles import SYS_ADMIN_ROLE
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file import AccessRulesFile
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file_role import AccessRulesFileRole
 
+# The same limits as CreateRoleRequest in packages/api, which the role editor goes through.
 _MAX_ROLE_NAME_LENGTH = 120
 _MAX_ROLE_DESCRIPTION_LENGTH = 500
+_YAML_NULL_TAG = "tag:yaml.org,2002:null"
 _TOP_LEVEL_KEYS = {"tenant_rules", "roles"}
 _ROLE_KEYS = {"name", "description", "rules"}
 
@@ -68,14 +70,22 @@ class AccessRulesFileParser:
 
     @classmethod
     def _reject_unknown_keys(cls, mapping: MappingNode, allowed: set[str]) -> None:
+        """Also rejects a repeated key: plain YAML would keep the last one silently, so the admin would not learn
+        that the first was ignored."""
+        seen: set[str] = set()
         for key_node, _ in mapping.value:
-            if key_node.value not in allowed:
-                raise cls._reject(
-                    key_node, f"unknown key '{key_node.value}', expected one of {', '.join(sorted(allowed))}."
-                )
+            key = cls._text(key_node, "A key")
+            if key not in allowed:
+                raise cls._reject(key_node, f"unknown key '{key}', expected one of {', '.join(sorted(allowed))}.")
+            if key in seen:
+                raise cls._reject(key_node, f"key '{key}' appears more than once.")
+            seen.add(key)
 
     @classmethod
     def _rules(cls, node: Node) -> list[str]:
+        """A key with nothing under it means an empty list: what is left after deleting every rule in an editor."""
+        if isinstance(node, ScalarNode) and node.tag == _YAML_NULL_TAG:
+            return []
         rules: list[str] = []
         for rule_node in cls._sequence(node, "Rules").value:
             rule = cls._text(rule_node, "A rule")

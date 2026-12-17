@@ -1762,6 +1762,19 @@ export const RoleRulesChangeSchema = {
       description: "Rules the role loses.",
       default: [],
     },
+    description: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Description",
+      description:
+        "The role's description after the import, when the import sets or changes it.",
+    },
   },
   type: "object",
   required: ["name", "is_new"],

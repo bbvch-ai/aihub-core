@@ -83,6 +83,7 @@ tenant_admin:
     new_role: 'New role {name}'
     changed_role: 'Role {name}'
     untouched_roles: 'Unchanged roles: {roles}'
+    description: 'Description: {description}'
     cancel: Cancel
     apply: Apply changes
     imported: Access rules imported.

@@ -1392,6 +1392,12 @@ export type RoleRulesChange = {
    * Rules the role loses.
    */
   rules_removed?: Array<string>;
+  /**
+   * Description
+   *
+   * The role's description after the import, when the import sets or changes it.
+   */
+  description?: string | null;
 };
 
 /**

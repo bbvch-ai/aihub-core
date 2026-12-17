@@ -3,6 +3,12 @@
     <p class="text-sm font-medium">
       {{ label }}
     </p>
+    <p
+      v-if="description"
+      class="text-xs text-surface-500 dark:text-surface-400"
+    >
+      {{ t('tenant_admin.access_rules_transfer.description', { description }) }}
+    </p>
     <div class="flex flex-wrap gap-1">
       <Tag
         v-for="rule in added"
@@ -21,5 +27,7 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ label: string, added: string[], removed: string[] }>()
+defineProps<{ label: string, added: string[], removed: string[], description?: string }>()
+
+const { t } = useI18n()
 </script>
