@@ -137,7 +137,7 @@ class _Store:
         return self.stored_rows[key]
 
     async def _put_table(
-        self, extraction_id: str, filename: str, columns: list[str], rows: list[list[Any]]
+        self, extraction_id: str, filename: str, columns: list[str], rows: list[list[Any]], owner: Any = None
     ) -> ExtractedTableFile:
         self.tables.append((extraction_id, filename, columns, rows))
         return ExtractedTableFile(

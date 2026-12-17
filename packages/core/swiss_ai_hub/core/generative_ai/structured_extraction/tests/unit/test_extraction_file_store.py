@@ -6,6 +6,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from botocore.exceptions import ClientError
 
+from swiss_ai_hub.core.auth.identity.tenant_identity import TenantIdentity
+from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_table_csv import ExtractedTableCsv
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_table_file import ExtractedTableFile
 from swiss_ai_hub.core.generative_ai.structured_extraction.extraction_file_store import ExtractionFileStore
@@ -142,3 +144,52 @@ async def test_a_table_the_bucket_expired_reads_as_none(s3: _S3):
     s3.get_object = MagicMock(side_effect=ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject"))
 
     assert await ExtractionFileStore.read_table(_table()) is None
+
+
+def _user(user_id: str = "u1", tenant_id: str | None = "t1") -> UserIdentity:
+    tenant = TenantIdentity(id=tenant_id, name="Tenant", access_rules=[]) if tenant_id else None
+    return UserIdentity(id=user_id, name="User", email="u@example.com", roles=[], acting_within_tenant=tenant)
+
+
+@pytest.mark.asyncio
+async def test_a_table_is_stored_with_its_owner(s3: _S3):
+    table = await ExtractionFileStore.put_table("x1", "t.csv", ["a"], [[1]], owner=_user())
+
+    assert s3.objects[(table.bucket, table.key)]["Metadata"] == {"aihub-user-id": "u1", "aihub-tenant-id": "t1"}
+
+
+@pytest.mark.asyncio
+async def test_a_table_of_a_run_without_a_user_has_no_owner(s3: _S3):
+    table = await ExtractionFileStore.put_table("x1", "t.csv", ["a"], [[1]])
+
+    assert s3.objects[(table.bucket, table.key)]["Metadata"] == {}
+
+
+@pytest.mark.parametrize(
+    ("metadata", "owned"),
+    [
+        ({"aihub-user-id": "u1", "aihub-tenant-id": "t1"}, True),
+        ({"Aihub-User-Id": "u1", "Aihub-Tenant-Id": "t1"}, True),
+        ({"aihub-user-id": "u2", "aihub-tenant-id": "t1"}, False),
+        ({"aihub-user-id": "u1", "aihub-tenant-id": "t2"}, False),
+        ({}, False),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_table_belongs_only_to_its_user_in_their_tenant(s3: _S3, metadata: dict[str, str], owned: bool):
+    s3.head_object.return_value = {"Metadata": metadata}
+
+    assert await ExtractionFileStore.owned_by(_table(), _user()) is owned
+
+
+@pytest.mark.asyncio
+async def test_an_expired_table_has_no_owner_to_check(s3: _S3):
+    s3.head_object.side_effect = ClientError({"Error": {"Code": "NoSuchKey"}}, "HeadObject")
+
+    assert await ExtractionFileStore.owned_by(_table(), _user()) is None
+
+
+@pytest.mark.asyncio
+async def test_a_reference_to_another_object_belongs_to_no_one(s3: _S3):
+    assert await ExtractionFileStore.owned_by(_table(key="uploads/secret.pdf"), _user()) is False
+    s3.head_object.assert_not_called()
