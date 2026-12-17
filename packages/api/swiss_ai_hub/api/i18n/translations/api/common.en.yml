@@ -1,7 +1,6 @@
 ---
 test: This is an english test
-output_budget_exhausted: The model used its entire output budget on reasoning and
-  produced no answer. Try a shorter input or a model without reasoning.
+output_budget_exhausted: The model used its entire output budget on reasoning and produced no answer. Try a shorter input or a model without reasoning.
 translation:
   prompt: |
     You are a professional translator. Translate the text below from {source_language} into {target_language}, preserving meaning, tone, and formality.
@@ -19,10 +18,8 @@ translation:
 model_limits:
   above_maximum: '%{field}: at most %{maximum} is allowed for the model %{model}.'
   capability_missing: '%{field}: the model %{model} does not support this.'
-  requirements_unmet: '%{field}: the model %{model} does not meet what this field
-    requires (%{requirements}).'
-  special_purpose: '%{field}: the model %{model} is built for one job only and cannot
-    be chosen here.'
+  requirements_unmet: '%{field}: the model %{model} does not meet what this field requires (%{requirements}).'
+  special_purpose: '%{field}: the model %{model} is built for one job only and cannot be chosen here.'
   requirements:
     vision: image input
     tool_calling: tool calling
@@ -30,6 +27,5 @@ model_limits:
     reasoning: reasoning
     hosting_location: hosting location
 access_refused:
-  assistant: You do not have access to the assistant '%{name}'. Ask an administrator
-    for access.
-  model: You do not have access to the model '%{name}'. Ask an administrator for access.
+  assistant: "You do not have access to the assistant '%{name}'. Ask an administrator for access."
+  model: "You do not have access to the model '%{name}'. Ask an administrator for access."

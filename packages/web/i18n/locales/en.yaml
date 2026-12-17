@@ -90,8 +90,7 @@ http_error:
     502: A server error occurred. Please try again.
     503: Our service is temporarily unavailable.
     504: A server is not responding. Please try again.
-  access_refused_hint: Choose resources you have access to, or ask an administrator
-    for access.
+  access_refused_hint: Choose resources you have access to, or ask an administrator for access.
   unknown: Something went wrong. Please try again.
   back_to_start: Back to the start page
 user:
@@ -195,7 +194,7 @@ chat:
   image: Image
 event:
   delegatedProgress:
-    summary: '{agent} started: {step}'
+    summary: "{agent} started: {step}"
   inTheLoopTimeout:
     summary: No answer within {seconds} s, the run continued without it.
   list:
@@ -633,11 +632,8 @@ knowledge:
             Otherwise check that the file still exists and is not open in another
             application, then select it again.
         password_protected:
-          summary: File is password-protected
-          detail: '«{name}» is password-protected, so its content cannot be read.
-            Open it in the application it came from, remove the password (in Microsoft
-            Office: File › Info › Protect › Encrypt with Password, then clear the
-            password), save it and upload it again.'
+          summary: "File is password-protected"
+          detail: "«{name}» is password-protected, so its content cannot be read. Open it in the application it came from, remove the password (in Microsoft Office: File › Info › Protect › Encrypt with Password, then clear the password), save it and upload it again."
       file_kinds:
         pdf: PDF
         word: Word document
@@ -1195,12 +1191,9 @@ memory:
 openwebui:
   mods:
     changed_title: Chat customizations have changed
-    changed_detail: Refresh the page in your browser when you are ready to use the
-      updated interface. Refreshing may discard unsent input or unsaved changes.
+    changed_detail: Refresh the page in your browser when you are ready to use the updated interface. Refreshing may discard unsent input or unsaved changes.
     failed_title: Some chat customizations could not load
-    failed_detail: Refresh the page in your browser to try again. If the problem persists,
-      please contact your administrator. Refreshing may discard unsent input or unsaved
-      changes.
+    failed_detail: Refresh the page in your browser to try again. If the problem persists, please contact your administrator. Refreshing may discard unsent input or unsaved changes.
   memories:
     title: Agent Memories
     select_agent: Select Agent
@@ -1339,8 +1332,7 @@ schedules:
   title: Schedules
   create: New schedule
   empty: No schedules yet.
-  intro: A schedule starts an agent automatically at the times you set. Schedule your
-    own message to a chat agent, and it is sent in your name at each time.
+  intro: "A schedule starts an agent automatically at the times you set. Schedule your own message to a chat agent, and it is sent in your name at each time."
   editor:
     repeat: Repeat
     weekday: Day
@@ -1358,11 +1350,9 @@ schedules:
     title_create: New schedule
     title_edit: Edit schedule
     kind:
-      label: Type
-      help_personal: Sends your message to a chat agent in your name. Only you can
-        change it.
-      help_system: Starts an agent built to run without a message. It belongs to the
-        organisation, not to you.
+      label: "Type"
+      help_personal: "Sends your message to a chat agent in your name. Only you can change it."
+      help_system: "Starts an agent built to run without a message. It belongs to the organisation, not to you."
     name:
       label: Name
       placeholder: e.g. Morning inbox triage
@@ -1370,31 +1360,27 @@ schedules:
       label: Agent
       placeholder: Select an agent
       empty: No agent you can schedule is available.
-      help_personal: Only chat agents you can use are listed.
-      help_system: Only agents that can run on a schedule are listed. You need to
-        be allowed to manage the agent.
-      fixed: A schedule's agent cannot be changed. Create a new schedule to run another
-        agent.
+      help_personal: "Only chat agents you can use are listed."
+      help_system: "Only agents that can run on a schedule are listed. You need to be allowed to manage the agent."
+      fixed: A schedule's agent cannot be changed. Create a new schedule to run another agent.
     message:
-      label: Message
-      placeholder: e.g. Summarise yesterday's tickets
-      help: Sent to the agent at each time, as if you had typed it.
-    scope_not_applied: For now, its runs can use everything you can use yourself.
-      Limiting a schedule to some agents and knowledge is not available yet.
+      label: "Message"
+      placeholder: "e.g. Summarise yesterday's tickets"
+      help: "Sent to the agent at each time, as if you had typed it."
+    scope_not_applied: "For now, its runs can use everything you can use yourself. Limiting a schedule to some agents and knowledge is not available yet."
     preview:
       title: Next runs
       invalid: 'This schedule is not valid: {reason}'
       no_backfill: Runs that fell due before the schedule is saved are not started.
       rejected: 'This schedule cannot be saved: {reason}'
-      rejected_paused: 'Saved while paused, this schedule cannot be resumed until
-        this is resolved: {reason}'
+      rejected_paused: 'Saved while paused, this schedule cannot be resumed until this is resolved: {reason}'
     cancel: Cancel
     save: Save
     saved: Schedule saved
     error: The schedule could not be saved. Please try again.
   list:
     name: Name
-    owner: Owner
+    owner: "Owner"
     agent: Agent
     when: When
     next_run: Next run
@@ -1412,7 +1398,7 @@ schedules:
   outcome:
     started: Started
     failed_to_start: Failed to start
-    blocked: Not started
+    blocked: "Not started"
   status:
     ok: Active
     paused: Paused
@@ -1421,30 +1407,25 @@ schedules:
     invalid_schedule: Invalid schedule
     profile_missing: Agent deleted
     over_limit: Over the run limit
-    blocked: Stopped
+    blocked: "Stopped"
   status_help:
     ok: Runs at the next time shown.
     paused: Does not run until resumed. Runs missed while paused are not started.
-    agent_offline: The agent is not running, so runs that fall due are skipped until
-      it is back.
+    agent_offline: The agent is not running, so runs that fall due are skipped until it is back.
     agent_not_schedulable: The agent no longer supports schedules, so nothing runs.
-    invalid_schedule: The stored schedule is not valid and never runs. Edit it to
-      fix it.
-    profile_missing: The agent profile no longer exists, so nothing runs. Delete this
-      schedule.
-    over_limit: Runs more often than this deployment allows for one schedule, so nothing
-      runs. Edit it to run less often.
-    blocked: The owner may no longer run this schedule, so nothing runs until that
-      changes.
+    invalid_schedule: The stored schedule is not valid and never runs. Edit it to fix it.
+    profile_missing: The agent profile no longer exists, so nothing runs. Delete this schedule.
+    over_limit: Runs more often than this deployment allows for one schedule, so nothing runs. Edit it to run less often.
+    blocked: "The owner may no longer run this schedule, so nothing runs until that changes."
   kind:
-    personal: Personal
-    system: System
+    personal: "Personal"
+    system: "System"
   blocked_reason:
-    owner_deleted: The owner's account no longer exists.
-    owner_left_tenant: The owner is no longer a member of this organisation.
-    owner_disabled: The owner's account is disabled.
-    owner_lost_schedule_access: The owner may no longer schedule messages.
-    owner_lost_agent_access: The owner may no longer use this agent.
+    owner_deleted: "The owner's account no longer exists."
+    owner_left_tenant: "The owner is no longer a member of this organisation."
+    owner_disabled: "The owner's account is disabled."
+    owner_lost_schedule_access: "The owner may no longer schedule messages."
+    owner_lost_agent_access: "The owner may no longer use this agent."
   delete:
     confirm: Delete this schedule?
     explanation: '"{name}" stops starting runs. Its earlier runs stay in the run history.'

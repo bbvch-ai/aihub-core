@@ -1,8 +1,6 @@
 ---
 test: Ceci est un test français
-output_budget_exhausted: Le modèle a utilisé tout son budget de sortie pour raisonner
-  et n’a produit aucune réponse. Essayez une saisie plus courte ou un modèle sans
-  raisonnement.
+output_budget_exhausted: Le modèle a utilisé tout son budget de sortie pour raisonner et n’a produit aucune réponse. Essayez une saisie plus courte ou un modèle sans raisonnement.
 translation:
   prompt: |
     Vous êtes un traducteur professionnel. Traduisez le texte ci-dessous de {source_language} vers {target_language} en préservant le sens, le ton et le niveau de formalité.
@@ -20,10 +18,8 @@ translation:
 model_limits:
   above_maximum: '%{field} : au maximum %{maximum} sont autorisés pour le modèle %{model}.'
   capability_missing: '%{field} : le modèle %{model} ne prend pas cela en charge.'
-  requirements_unmet: '%{field} : le modèle %{model} ne remplit pas les exigences
-    de ce champ (%{requirements}).'
-  special_purpose: '%{field} : le modèle %{model} est conçu pour une seule tâche et
-    ne peut pas être choisi ici.'
+  requirements_unmet: '%{field} : le modèle %{model} ne remplit pas les exigences de ce champ (%{requirements}).'
+  special_purpose: '%{field} : le modèle %{model} est conçu pour une seule tâche et ne peut pas être choisi ici.'
   requirements:
     vision: entrée d’images
     tool_calling: appel d’outils
@@ -31,6 +27,5 @@ model_limits:
     reasoning: raisonnement
     hosting_location: lieu d’hébergement
 access_refused:
-  assistant: Vous n'avez pas accès à l'assistant '%{name}'. Demandez l'accès à un
-    administrateur.
-  model: Vous n'avez pas accès au modèle '%{name}'. Demandez l'accès à un administrateur.
+  assistant: "Vous n'avez pas accès à l'assistant '%{name}'. Demandez l'accès à un administrateur."
+  model: "Vous n'avez pas accès au modèle '%{name}'. Demandez l'accès à un administrateur."
