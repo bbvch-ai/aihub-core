@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 
 from fastapi import HTTPException
@@ -22,7 +23,9 @@ class ConfigAuthorizationService:
     ) -> None:
         accessible_tenant_ids = await KeycloakAdminService.get_user_tenant_ids(user.id)
 
-        ConfigAuthorizationService.validate_config_authorization_or_raise(
+        # A refusal names knowledge through synchronous entity lookups, so the check runs off the event loop.
+        await asyncio.to_thread(
+            ConfigAuthorizationService.validate_config_authorization_or_raise,
             form_elements=form_elements,
             config=config,
             access_checker=AccessChecker.from_user(user),
