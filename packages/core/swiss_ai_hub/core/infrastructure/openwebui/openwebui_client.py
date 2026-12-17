@@ -4,10 +4,10 @@ from contextlib import asynccontextmanager
 from typing import Any, cast
 
 import httpx
+from pydantic import ValidationError
 from scim2_client.engines.httpx import AsyncSCIMClient
 from scim2_client.errors import SCIMResponseError
-from pydantic import ValidationError
-from scim2_models import Context, Email, Group, GroupMember, ListResponse, Resource, SearchRequest, User
+from scim2_models import Context, Email, Group, GroupMember, Resource, SearchRequest, User
 
 from swiss_ai_hub.core.infrastructure.openwebui.access_grant import AccessGrant
 from swiss_ai_hub.core.infrastructure.openwebui.openwebui_token_service import OpenWebuiTokenService
@@ -118,19 +118,16 @@ class OpenWebuiClient:
 
     @staticmethod
     def _parse_user(payload: dict[str, Any]) -> User | None:
-        """Keeps a user whose email SCIM rejects, without its emails, and skips one that is invalid otherwise.
+        """Keeps a user whose only invalid attribute is its emails, without them, and skips any other invalid user.
 
         scim2-models rejects special-use domains such as ``.local``, which on-premises directories use, and one such
         user used to abort the group sync for everyone. The sync matches users by ``userName`` and ``externalId``, so
-        the user keeps their groups without the emails.
+        the user keeps their groups without the emails; that is routine for such directories, hence INFO.
         """
         try:
             return User.model_validate(payload, scim_ctx=Context.RESOURCE_QUERY_RESPONSE)
-        except ValidationError as email_error:
-            without_emails = {key: value for key, value in payload.items() if key != "emails"}
-            try:
-                user = User.model_validate(without_emails, scim_ctx=Context.RESOURCE_QUERY_RESPONSE)
-            except ValidationError as error:
+        except ValidationError as error:
+            if any(detail["loc"][:1] != ("emails",) for detail in error.errors()):
                 logger.warning(
                     "OpenWebUI user %s (userName=%s) skipped, its SCIM resource is invalid: %s",
                     payload.get("id"),
@@ -138,13 +135,12 @@ class OpenWebuiClient:
                     error,
                 )
                 return None
-            logger.warning(
-                "OpenWebUI user %s (userName=%s) kept without its emails, which SCIM rejects: %s",
-                user.id,
-                user.user_name,
-                email_error,
-            )
-            return user
+        without_emails = {key: value for key, value in payload.items() if key != "emails"}
+        user = User.model_validate(without_emails, scim_ctx=Context.RESOURCE_QUERY_RESPONSE)
+        logger.info(
+            "OpenWebUI user %s (userName=%s) kept without its emails, which SCIM rejects", user.id, user.user_name
+        )
+        return user
 
     # ------------------------------------------------------------------
     # Group methods (SCIM 2.0 via scim2-client)
@@ -254,13 +250,14 @@ class OpenWebuiClient:
         async with self.scim_session() as s:
             return await _create(s)
 
-    @staticmethod
-    async def _find_first_user(client: AsyncSCIMClient, scim_filter: str) -> User | None:
-        response = cast(
-            ListResponse[User],
-            await client.query(User, search_request=SearchRequest(filter=scim_filter)),
+    @classmethod
+    async def _find_first_user(cls, client: AsyncSCIMClient, scim_filter: str) -> User | None:
+        page = cast(
+            dict[str, Any],
+            await client.query(User, search_request=SearchRequest(filter=scim_filter), check_response_payload=False),
         )
-        return next(iter(response.resources or []), None)
+        users = (cls._parse_user(resource) for resource in page.get("Resources") or [])
+        return next((user for user in users if user is not None), None)
 
     # ------------------------------------------------------------------
     # Model methods (proprietary API + JWT auth)

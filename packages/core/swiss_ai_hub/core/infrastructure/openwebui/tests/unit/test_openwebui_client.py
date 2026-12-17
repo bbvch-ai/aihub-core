@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from pydantic import ValidationError
 from scim2_models import Context, Group, Resource, User
 
 import swiss_ai_hub.core.infrastructure.openwebui.openwebui_client as openwebui_client_module
@@ -469,7 +470,7 @@ class TestListUsersToleratesInvalidEmail:
             ]
         )
 
-        with caplog.at_level(logging.WARNING, logger=openwebui_client_module.__name__):
+        with caplog.at_level(logging.INFO, logger=openwebui_client_module.__name__):
             result = await owui_client.list_users(scim=scim)
 
         assert [(u.id, u.user_name, u.external_id) for u in result] == [
@@ -496,3 +497,27 @@ class TestListUsersToleratesInvalidEmail:
         assert [u.id for u in result] == ["owui-1"]
         assert "owui-2" in caplog.text
         assert "skipped" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_stops_on_total_results_although_a_user_was_skipped(self, owui_client: OpenWebuiClient) -> None:
+        broken = _scim_user_payload("owui-2", "bob@example.com") | {"active": "not-a-boolean"}
+        scim = AsyncMock()
+        scim.query.return_value = _list_response(
+            [_scim_user_payload("owui-1", "alice@example.com"), broken], items_per_page=SCIM_PAGE_SIZE
+        )
+
+        result = await owui_client.list_users(scim=scim)
+
+        assert [u.id for u in result] == ["owui-1"]
+        assert scim.query.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_invalid_group_still_fails_the_list(self, owui_client: OpenWebuiClient) -> None:
+        """Only users are tolerated: a broken group would make the sync delete or duplicate groups."""
+        scim = AsyncMock()
+        scim.query.return_value = _list_response(
+            [{"schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"], "displayName": "aihub:T:R"}]
+        )
+
+        with pytest.raises(ValidationError):
+            await owui_client.list_groups(scim=scim)
