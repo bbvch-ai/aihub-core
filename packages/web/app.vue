@@ -1,7 +1,7 @@
 <template>
   <NuxtLayout>
     <NuxtPage />
-    <Toast />
+    <Toast :pt="{ detail: { class: 'whitespace-pre-line' } }" />
     <ConfirmDialog />
     <div
       v-if="homeResolving"
@@ -47,21 +47,10 @@ client.setConfig({
     // Suppress error toasts on pages without tenant context (login, select-tenant, callback)
     if (!route.params.tenant) return
 
-    const rawDetail = response._data?.detail
-
-    let message = rawDetail
-
-    if (Array.isArray(rawDetail) && rawDetail.every(e => typeof e.msg === 'string')) {
-      message = rawDetail.map(e => e.msg).join('\n')
-    }
-    else if (typeof rawDetail === 'object' && rawDetail?.message) {
-      message = rawDetail.message
-    }
-
     toast.add({
       severity: 'error',
       summary: t(`http_error.code.${response.status}`),
-      detail: message,
+      detail: apiErrorMessages(response._data?.detail).join('\n'),
       life: 10_000,
     })
   },
