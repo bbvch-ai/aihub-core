@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from botocore.exceptions import ClientError, EndpointConnectionError
 from swiss_ai_hub.core.agents import AgentConfig, AgentRef
 from swiss_ai_hub.core.events import EventSpecs
 from swiss_ai_hub.core.events.agent import (
@@ -741,6 +742,35 @@ class TestHandedBackTable:
             result = await _answered(answer, run_context, user=fake_user())
 
         assert (result.is_error, result.content) == (True, T("agent.agent_tools.result.table_expired"))
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            ClientError({"Error": {"Code": "AccessDenied"}}, "HeadObject"),
+            ClientError({"Error": {"Code": "500"}}, "HeadObject"),
+            EndpointConnectionError(endpoint_url="http://seaweedfs-s3:8333"),
+        ],
+    )
+    async def test_a_storage_that_cannot_say_whose_the_table_is_leaves_the_answer_text(self, failure: Exception):
+        run_context, answer = await self._answer()
+        thread, displayer = _Thread(), AsyncMock()
+
+        with patch(OWNED_BY, AsyncMock(side_effect=failure)):
+            result = await _answered(
+                answer,
+                run_context,
+                user=fake_user(),
+                thread=thread,
+                displayer=displayer,
+                agent=TableCallerAgent(),
+                config=_table_caller_config(),
+            )
+
+        assert (result.tool_call_id, result.is_error) == ("call-1", False)
+        assert result.content == f"{TABLE}\n\n{HANDED.summary}"
+        assert thread.values == {}
+        displayer.display_event.assert_not_awaited()
 
 
 class TestStructured:

@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from typing import Any, ClassVar
 
 import pytest
+from botocore.exceptions import ClientError
 from bson import ObjectId
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from pydantic import BaseModel
@@ -452,6 +453,25 @@ async def test_a_table_gone_before_it_is_handed_back_is_reported_as_expired(mode
     assert handed.is_error
     assert "no longer stored" in handed.content
     assert _shown_tables(assistant) == []
+
+
+@pytest.mark.asyncio
+async def test_a_storage_error_on_the_owner_check_leaves_the_answer_text_and_the_run_answers(
+    model: ScriptedModel, monkeypatch: pytest.MonkeyPatch
+):
+    async def refused(*_: Any) -> bool | None:
+        raise ClientError({"Error": {"Code": "AccessDenied", "Message": "Access Denied"}}, "HeadObject")
+
+    monkeypatch.setattr(ExtractionFileStore, "owned_by", staticmethod(refused))
+    model.script = [_ask_hander(HandPlan(rows=6)), "Six invoices."]
+    assistant = _assistant()
+
+    await _ask(assistant, "How many invoices?", str(ObjectId()))
+
+    handed = _results(assistant)[0]
+    assert (handed.is_error, handed.content) == (False, "I extracted 6 invoice rows.")
+    assert _shown_tables(assistant) == []
+    assert assistant.get_event_of_class(LLMStopEvent).output_messages[-1].content == "Six invoices."
 
 
 @pytest.mark.asyncio

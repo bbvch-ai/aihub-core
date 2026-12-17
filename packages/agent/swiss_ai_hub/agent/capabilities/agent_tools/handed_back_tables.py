@@ -1,5 +1,6 @@
 import logging
 
+from botocore.exceptions import BotoCoreError, ClientError
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
@@ -40,11 +41,22 @@ class HandedBackTables:
         displayer: EventDisplayer,
         t: LocaleHandler,
     ) -> ToolResultEvent | None:
-        """The tool call's result built from the table; None when the table is not this user's, so the answer text
-        stands as it did before tables were handed back."""
+        """The tool call's result built from the table; None when the table is not this user's or the storage cannot
+        say whose it is, so the answer text stands as it did before tables were handed back."""
         if user is None:
             return None
-        owned = await ExtractionFileStore.owned_by(handed.file, user)
+        try:
+            owned = await ExtractionFileStore.owned_by(handed.file, user)
+        except (BotoCoreError, ClientError):
+            # The call is already taken from the pending ones, so failing here would leave it without a result and end
+            # the run, while the answer text is still there to give.
+            logger.warning(
+                "[agent-tools] Could not check the owner of table %s handed back by %s; using its answer text",
+                handed.extraction_id,
+                call.tool_name,
+                exc_info=True,
+            )
+            return None
         if owned is None:
             logger.warning(
                 "[agent-tools] %s handed back table %s, which is no longer stored; reporting it as expired",
