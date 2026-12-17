@@ -48,9 +48,8 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           working_directory: ${{ matrix.folder }}
           lockfile: pnpm-lock.yaml
-      - name: Test mod administration behavior
-        if: ${{ matrix.folder == 'packages/sysadmin-web' }}
-        working-directory: packages/sysadmin-web
+      - name: Run frontend tests
+        working-directory: ${{ matrix.folder }}
         run: make test
   lint-actions:
     name: Lint Actions
