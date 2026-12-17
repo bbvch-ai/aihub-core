@@ -141,3 +141,74 @@ def test_a_model_without_structured_outputs_gets_no_response_format_and_tools_st
     llm = SimpleNamespace(should_use_structured_outputs=False)
 
     assert EventDisplayer._answer_kwargs(llm, tools, ResponseSchema(name="any")) == {"tools": tools}
+
+
+def make_raw_llm(chunks: list[tuple[str, object]]) -> Mock:
+    """Fake LLM whose chunks carry the provider's raw chunk, as llama-index's OpenAI stream does."""
+
+    async def astream_chat(messages: list[ChatMessage]) -> AsyncIterator[SimpleNamespace]:
+        async def gen() -> AsyncIterator[SimpleNamespace]:
+            for delta, raw in chunks:
+                yield SimpleNamespace(delta=delta, raw=raw)
+
+        return gen()
+
+    llm = Mock()
+    llm.astream_chat = astream_chat
+    llm.callback_manager.handlers = []
+    return llm
+
+
+def raw_chunk(finish_reason: str | None) -> SimpleNamespace:
+    return SimpleNamespace(choices=[SimpleNamespace(finish_reason=finish_reason)])
+
+
+@pytest.mark.asyncio
+async def test_an_answer_the_output_limit_cut_short_says_so(displayer, llm_config):
+    llm = make_raw_llm([("Part one ", raw_chunk(None)), ("and", raw_chunk("length"))])
+
+    result = await displayer.display_llm_stream(llm_config, llm, [ChatMessage(role=MessageRole.USER, content="hi")])
+
+    assert result.finish_reason == "length"
+
+
+@pytest.mark.asyncio
+async def test_a_usage_only_last_chunk_keeps_the_reason(displayer, llm_config):
+    """With usage requested, the provider sends one more chunk without choices after the one that finished."""
+    usage_only = SimpleNamespace(choices=[], usage=SimpleNamespace(total_tokens=3))
+    llm = make_raw_llm([("Done.", raw_chunk("stop")), ("", usage_only)])
+
+    result = await displayer.display_llm_stream(llm_config, llm, [ChatMessage(role=MessageRole.USER, content="hi")])
+
+    assert result.finish_reason == "stop"
+
+
+@pytest.mark.asyncio
+async def test_a_dict_shaped_raw_chunk_is_read_too(displayer, llm_config):
+    llm = make_raw_llm([("Done.", {"choices": [{"finish_reason": "length"}]})])
+
+    result = await displayer.display_llm_stream(llm_config, llm, [ChatMessage(role=MessageRole.USER, content="hi")])
+
+    assert result.finish_reason == "length"
+
+
+@pytest.mark.asyncio
+async def test_no_reason_reported_leaves_it_unset(displayer, llm_config):
+    llm = make_llm(["Hello."])
+
+    result = await displayer.display_llm_stream(llm_config, llm, [ChatMessage(role=MessageRole.USER, content="hi")])
+
+    assert result.finish_reason is None
+
+
+@pytest.mark.asyncio
+async def test_the_reason_reaches_the_stop_event(displayer, llm_config):
+    llm = make_raw_llm([("Cut", raw_chunk("length"))])
+
+    result = await displayer.display_llm_stream(
+        llm_config, llm, [ChatMessage(role=MessageRole.USER, content="hi")], as_stop_step=True
+    )
+
+    assert isinstance(result, LLMStopEvent)
+    assert result.finish_reason == "length"
+    assert LLMStopEvent.model_validate(result.model_dump()).finish_reason == "length"

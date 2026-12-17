@@ -655,7 +655,9 @@ OpenTelemetry: `SmartTracer` for span creation, `@trace_fn` decorator for automa
 Real-time event emission for streaming LLM output to the UI:
 
 - **EventDisplayer**: Core class. `display_chunk(text)` → `ChunkEvent`, `display_thought(text)` → `ThoughtEvent`,
-  `display_llm_stream(stream)` → full streaming with token counting, `display_llm_costs()` → cost events.
+  `display_llm_stream(stream)` → full streaming with token counting, `display_llm_costs()` → cost events. The returned
+  `LLMEvent.finish_reason` is the last stop reason a chunk reported (`raw.choices[0].finish_reason`), so a blueprint can
+  mark an answer the output limit cut short (`length`); nothing in the platform marks it on its own.
 - **StreamProcessor**: Buffers and flushes output by `ContentType` (REGULAR vs THINKING). Call `process_chunk(delta)`
   for each streaming chunk, then `finalize()` to get the aggregate response.
 - **TagParser**: Parses `<think>...</think>` tags from LLM reasoning output, splitting into thinking vs regular content.

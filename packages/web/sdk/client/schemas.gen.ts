@@ -6908,7 +6908,7 @@ export const ContextualizeConversationEventSchema = {
       ],
       title: "User Query",
       description:
-        "The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.",
+        "The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.",
     },
     attached_file_names: {
       items: {
@@ -17764,6 +17764,19 @@ export const LLMEventSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -18056,6 +18069,19 @@ export const LLMStopEventSchema = {
       title: "Token Count Total",
       description:
         "The total number of tokens, including both prompt and completion.",
+    },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
     },
     tools: {
       anyOf: [
@@ -24548,7 +24574,7 @@ export const RAGFailureReasonSchema = {
   ],
   title: "RAGFailureReason",
   description:
-    "Why a RAG run failed to produce a useful answer. Input refusals live on `RefusalStopEvent`.",
+    "Why a RAG run failed to produce a useful answer. Refusals because of the input or a live source's answer live\non `RefusalStopEvent`.",
 } as const;
 
 export const RAGFailureStopEventSchema = {
@@ -25800,10 +25826,20 @@ export const RefusalReasonSchema = {
     "input_too_large",
     "out_of_scope",
     "too_many_images",
+    "invalid_configuration",
+    "access_denied",
+    "invalid_query",
+    "unknown_value",
+    "source_answer_malformed",
+    "source_unavailable",
+    "no_matches",
+    "too_many_results",
+    "selection_too_large",
+    "item_too_large",
   ],
   title: "RefusalReason",
   description:
-    "Why a conversational turn was refused before any answer was attempted.",
+    "Why a conversational turn ended without an answer: because of its input, or because of what a live source it\nreads answered. Named for the outcome, not the source, so a caller can act on it whichever blueprint it called.\nRAG's retrieval outcomes stay on `RAGFailureStopEvent`.",
 } as const;
 
 export const RefusalStopEventSchema = {
@@ -25995,6 +26031,19 @@ export const RefusalStopEventSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -26028,7 +26077,8 @@ export const RefusalStopEventSchema = {
     },
     reason: {
       $ref: "#/components/schemas/RefusalReason",
-      description: "What about the input made the turn unanswerable.",
+      description:
+        "Why the turn has no answer: its input, or what a live source answered.",
     },
     _event_name: {
       type: "string",
@@ -26053,7 +26103,7 @@ export const RefusalStopEventSchema = {
   required: ["reason", "_event_name", "_parent_event_names"],
   title: "RefusalStopEvent",
   description:
-    "Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The\nretrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
+    "Stop event for a turn that ended without an answer because of its input or because of what a live source\nanswered, not because of what RAG retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes\nstay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
 } as const;
 
 export const RepeaterSchema = {
@@ -38588,7 +38638,7 @@ export const ContextualizeConversationEventWritableSchema = {
       ],
       title: "User Query",
       description:
-        "The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.",
+        "The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.",
     },
     attached_file_names: {
       items: {
@@ -45417,6 +45467,19 @@ export const LLMEventWritableSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -45628,6 +45691,19 @@ export const LLMStopEventWritableSchema = {
       title: "Token Count Total",
       description:
         "The total number of tokens, including both prompt and completion.",
+    },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
     },
     tools: {
       anyOf: [
@@ -50289,6 +50365,19 @@ export const RefusalStopEventWritableSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -50322,7 +50411,8 @@ export const RefusalStopEventWritableSchema = {
     },
     reason: {
       $ref: "#/components/schemas/RefusalReason",
-      description: "What about the input made the turn unanswerable.",
+      description:
+        "Why the turn has no answer: its input, or what a live source answered.",
     },
   },
   additionalProperties: true,
@@ -50330,7 +50420,7 @@ export const RefusalStopEventWritableSchema = {
   required: ["reason"],
   title: "RefusalStopEvent",
   description:
-    "Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The\nretrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
+    "Stop event for a turn that ended without an answer because of its input or because of what a live source\nanswered, not because of what RAG retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes\nstay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
 } as const;
 
 export const RepeaterWritableSchema = {
