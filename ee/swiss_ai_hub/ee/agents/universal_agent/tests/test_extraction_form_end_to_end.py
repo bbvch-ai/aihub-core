@@ -96,7 +96,7 @@ async def _scripted_turn(messages: list[ChatMessage], tools: list[dict] | None, 
 
 
 def _stub_agent(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
-    _stub(monkeypatch, {"ACME AG": DOCUMENTS[:1], "**": DOCUMENTS})
+    _stub(monkeypatch, {None: DOCUMENTS[:1]})
     turn = AsyncMock(side_effect=_scripted_turn)
 
     async def detect_meta_question(**_kwargs: Any) -> NotAMetaQuestionEvent:
