@@ -183,3 +183,27 @@ async def test_a_figure_found_by_the_search_reaches_the_block_as_an_image():
 
     images = [block for block in event.block[0].blocks if block.block_type == "image"]
     assert [str(image.url) for image in images] == [signed]
+
+
+@pytest.mark.asyncio
+async def test_references_the_tool_passes_on_as_refused_are_never_searched():
+    """The knowledge tool hands the profile's unreadable collections to this search so the answer can name them;
+    only the search's own access check keeps them from being read, so a change to it must not let them through."""
+    with (
+        patch(f"{MODULE}.UserScopedRetrievers.namespaces_of", return_value=["policies", "reports"]),
+        patch(f"{MODULE}.ReferencedKnowledge.retrievers", return_value=["retriever"]) as retrievers,
+        patch(f"{MODULE}.retrieve_from_all_sources", new=AsyncMock(return_value=[])),
+        patch(f"{MODULE}.rerank_nodes", new=AsyncMock(return_value=[])),
+        patch(f"{MODULE}.KnowledgeCollectionLabel.of_reference", side_effect=lambda reference, _locale: "label"),
+    ):
+        event = await Knowledge.search_step(
+            LLMWrappingAgent(),
+            request=Knowledge.search([POLICIES, REPORTS], "How many vacation days?", True),
+            knowledge=KnowledgeFields(),
+            t=LocaleHandler("en"),
+            user=None,
+            access=_access({"policies"}),
+        )
+
+    assert [call.args[0] for call in retrievers.call_args_list] == [[POLICIES]]
+    assert event.refused == [REPORTS]
