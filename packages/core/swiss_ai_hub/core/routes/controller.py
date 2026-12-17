@@ -98,8 +98,8 @@ class Controller(abc.ABC):
         """Return a dependency that authenticates and requires the ``AIHubSysAdmin`` realm role.
 
         Use for global sysadmin-only endpoints. Relies on ``UserIdentity.is_sys_admin``,
-        which the JWT and static-token handlers set from the realm roles. OpenWebUI's signed
-        headers never set it, so this gate refuses every request coming through OpenWebUI.
+        which the JWT handler and the static superuser token set from the realm roles. Tokens
+        users issue and OpenWebUI's signed headers never set it, so this gate refuses both.
         """
 
         def check_sys_admin(

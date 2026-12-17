@@ -232,7 +232,12 @@ and the setting has no say in it. Existing tenants are untouched and keep whatev
 ## Sysadmin access
 
 Users with the Keycloak realm role `AIHubSysAdmin` receive implicit admin access to every tenant and every resource. The
-two-stage tenant/user check described above is bypassed — a sysadmin is treated as an admin everywhere.
+tenant and role checks described above are bypassed, and a sysadmin is treated as an admin everywhere.
+
+The bypass comes only with a login or the static `SUPERUSER_TOKEN` described below. An API token that a sysadmin issues
+does not carry it: the token acts with the roles its owner holds in the tenant, within the tenant's access rules, and
+the sysadmin endpoints refuse it. See [API Tokens](../../18_api/5_api_tokens/) and
+[ADR: User-issued API tokens carry no sysadmin bypass](/arc42/decisions/2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass.md).
 
 Sysadmins can also act without a tenant context, which enables cross-tenant endpoints such as the tenant administration
 UI. Every sysadmin is a real Keycloak user with a real user id, so their actions remain traceable in Langfuse and they

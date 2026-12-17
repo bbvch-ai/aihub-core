@@ -1,7 +1,7 @@
 ---
 title: API-Token
 description: Generieren, prüfen und widerrufen Sie persönliche API-Token, um REST API-Anfragen zu authentifizieren.
-source_sha: 256681263ce528de0f4fb12e0f24f1cf3a6b75e2cd913f62ae2fa78b248b42b8
+source_sha: 86f5fecd6c6ff2f51acb6cadae8b20ebb0bdfed8d4a2dc50e6cc0cab31a628ba
 ---
 
 # API-Token
@@ -10,6 +10,12 @@ Der Aufruf der REST API von einem Skript, einer Integration oder der Kommandozei
 das kurzlebige JWT aus Ihrer Browser-Session wiederzuverwenden, erstellen Sie ein langlebiges persönliches Token
 (präfixiert mit `sk-`), das sich als Ihr eigener Benutzer mit Ihren eigenen Berechtigungen authentifiziert. Ein Token
 gilt in allen Mandanten, denen Sie angehören, bis es abläuft oder Sie es widerrufen.
+
+::: info Systemadministratoren
+Ein Token trägt nie die Rolle `AIHubSysAdmin`. Wenn Sie Systemadministrator sind, hat Ihr Token nur die Rollen, die Sie
+im Mandanten haben, in dem es handelt, und Funktionen der Systemadministration, etwa die Systemadministrations-API unter
+`https://sysadmin.<domain>/api/v1`, lehnen es ab. Melden Sie sich an, um sie zu nutzen.
+:::
 
 ## Token in der Admin-Oberfläche verwalten
 

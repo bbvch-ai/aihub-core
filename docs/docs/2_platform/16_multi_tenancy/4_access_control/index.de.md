@@ -1,6 +1,6 @@
 ---
 title: Technische Referenz - Zugriffssteuerung
-source_sha: f156e5cc410b5e65e0bc1ce9a04972486ff08c94c2bd16030788eebaf082f66f
+source_sha: ef350dece0b8071d55c7303a53019c60b2abc49b9bda8e512b15990d6ae34bc6
 ---
 
 # Technische Referenz: Zugriffssteuerung
@@ -191,8 +191,14 @@ neuen Mandanten erhalten keinen Standardassistenten, solange sie `UniversalAgent
 ## Sysadmin-Zugriff
 
 Benutzer mit der Keycloak-Realm-Rolle `AIHubSysAdmin` erhalten impliziten Admin-Zugriff auf jeden Mandanten und jede
-Ressource. Die oben beschriebene zweistufige Mandanten-/Benutzerprüfung wird umgangen – ein Sysadmin wird überall als
+Ressource. Die oben beschriebenen Mandanten- und Rollenprüfungen werden umgangen, und ein Sysadmin wird überall als
 Admin behandelt.
+
+Die Umgehung gilt nur für eine Anmeldung und für das unten beschriebene statische `SUPERUSER_TOKEN`. Ein API-Token, das
+ein Sysadmin ausstellt, trägt sie nicht: Das Token handelt mit den Rollen, die sein Eigentümer im Mandanten hat,
+innerhalb der Zugriffsregeln des Mandanten, und die Sysadmin-Endpunkte weisen es ab. Siehe
+[API-Token](../../18_api/5_api_tokens/) und
+[ADR: Von Benutzern ausgestellte API-Token tragen keine Sysadmin-Umgehung](/arc42/decisions/2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass.md).
 
 Sysadmins können auch ohne Mandantenkontext agieren, was mandantenübergreifende Endpunkte wie die
 Mandantenverwaltungs-UI ermöglicht. Jeder Sysadmin ist ein echter Keycloak-Benutzer mit einer echten Benutzer-ID, sodass

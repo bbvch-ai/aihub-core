@@ -91,6 +91,8 @@ The system supports two types of permission checks:
 - Bearer token lookup in database
 - Token expiration validation
 - User identity from Keycloak via KeycloakAdminService
+- Only the static superuser token carries its owner's `AIHubSysAdmin` role; a token a user issued never does, so a
+  sysadmin's own token is held to their tenant roles
 
 ### Sysadmin Access
 
