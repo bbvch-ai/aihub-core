@@ -92,3 +92,35 @@ def test_namespace_routing_is_offered_only_what_the_user_may_read():
     readable = UserScopedRetrievers.readable_namespaces(checker, CATALOGUE)
 
     assert readable == {"hr": ["policies"]}
+
+
+def _unreadable(rules: list[str], *runtime_configs: RetrievalRuntimeConfig) -> list[tuple[str, str]]:
+    refused = UserScopedRetrievers.unreadable(list(runtime_configs), AccessChecker(rules, TENANT), CATALOGUE.__getitem__)
+    return [(reference.database, reference.namespace) for reference in refused]
+
+
+class TestUnreadable:
+    """What `restrict` leaves out, so the answer can say which collections were not searched."""
+
+    def test_names_each_named_namespace_the_user_may_not_read(self):
+        refused = _unreadable(["aihub.user.knowledge.hr.policies"], _runtime("hr", ["policies", "salaries"]))
+
+        assert refused == [("hr", "salaries")]
+
+    def test_names_every_namespace_of_a_dropped_retriever(self):
+        refused = _unreadable(["aihub.user.knowledge.engineering.>"], _runtime("hr", ["policies", "salaries"]))
+
+        assert refused == [("hr", "policies"), ("hr", "salaries")]
+
+    def test_a_whole_database_names_its_unreadable_namespaces(self):
+        refused = _unreadable(["aihub.user.knowledge.hr.policies"], _runtime("hr"))
+
+        assert refused == [("hr", "salaries")]
+
+    def test_nothing_is_left_out_for_a_user_who_may_read_everything(self):
+        assert _unreadable(["aihub.user.knowledge.>"], _runtime("hr"), _runtime("engineering", ["runbooks"])) == []
+
+    def test_a_namespace_two_retrievers_name_is_listed_once(self):
+        refused = _unreadable([], _runtime("hr", ["salaries"]), _runtime("hr", ["salaries", "policies"]))
+
+        assert refused == [("hr", "salaries"), ("hr", "policies")]

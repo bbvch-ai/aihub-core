@@ -123,6 +123,8 @@ messages:
   no_accessible_knowledge: "This agent's knowledge is not available to you: you do\
     \ not have access to any of the collections it answers from. Ask an administrator\
     \ for access if you need it."
+  skipped_inaccessible_knowledge: 'Not searched, because you do not have access: %{collections}.
+    Ask an administrator for access if you need it.'
   condensation_empty: I could not work out what to search for from that message. Please
     rephrase your question and try again.
   input_too_large: This file is too large for me to read in one go. Please upload

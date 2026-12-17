@@ -39,6 +39,10 @@ class KnowledgeDocumentScope:
             collections=[KnowledgeDocumentScope._collection(reference, locale) for reference in chosen],
             restricting_glob=settings.path_glob or None,
             ignored=ignored,
+            refused=[
+                KnowledgeCollectionLabel.of_reference(reference, locale)
+                for reference in KnowledgeToolScope.refused(config.knowledge_tool, access)
+            ],
         )
 
     @staticmethod

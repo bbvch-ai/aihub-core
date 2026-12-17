@@ -164,8 +164,11 @@ class Knowledge(Capability):
             return ToolResultEvent(
                 tool_call_id=call.tool_call_id, name=call.name, content=f"Invalid arguments: {error}", is_error=True
             )
-        offered = await asyncio.to_thread(
-            KnowledgeToolScope.collections, tool.knowledge_tool, request.knowledge_references, access
+        offered, refused = await asyncio.to_thread(
+            lambda: (
+                KnowledgeToolScope.collections(tool.knowledge_tool, request.knowledge_references, access),
+                KnowledgeToolScope.refused(tool.knowledge_tool, access),
+            )
         )
         chosen = [
             reference
@@ -173,7 +176,9 @@ class Knowledge(Capability):
             if not arguments.collections or f"{reference.database}/{reference.namespace}" in arguments.collections
         ]
         return SearchKnowledgeEvent(
-            references=chosen or offered,
+            # The profile's unreadable collections ride along so the search names them as refused, and the answer
+            # says what it could not look at instead of reading as complete.
+            references=[*(chosen or offered), *refused],
             query=arguments.query,
             cite_sources=call.cite_sources,
             tool_call_id=call.tool_call_id,
