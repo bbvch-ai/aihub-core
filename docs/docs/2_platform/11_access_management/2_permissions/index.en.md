@@ -99,9 +99,11 @@ administrative access).
 **Self-Service Access Checks**: A page deciding whether to offer a control asks the backend instead of guessing.
 `POST /api/v1/{tenant_id}/my-account/access-levels` takes up to 100 permission templates, concrete or ending in the `?*`
 or `?>` existence wildcards, and returns the caller's level for each (`none`, `user` or `admin`). It resolves them
-exactly as the route guards do, tenant ceiling and the scope of an API token included. A malformed template is refused
-with an error naming it rather than answered `none`. A route also requires its service rule
-(`aihub.user.service.<name>`), so a page mirroring a whole route sends that template too.
+exactly as the route guards do, tenant ceiling and the scope of an API token included. Only an API token needs
+`aihub.user.service.myaccount` in its scope: the endpoint requires no service rule from roles, so a user without any
+access gets `none` for every template instead of an error. A malformed template is refused with an error naming it
+rather than answered `none`. A route also requires its service rule (`aihub.user.service.<name>`), so a page mirroring a
+whole route sends that template too.
 
 **Efficient Permission Queries**: Permission evaluation is optimized for performance through caching strategies and
 efficient pattern matching algorithms. When the suite endpoint evaluates service visibility for a user, it performs

@@ -64,7 +64,9 @@ class MyAccountController(TenantScopedController):
         @self.router.post(route, tags=self.tags)
         async def resolve_my_access_levels(
             request: Annotated[MyAccessLevelsRequest, Body()],
-            user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.?>"))],
+            # No service gate: the answer is only about the caller, and a 403 here would leave the UI unable to tell
+            # a role without this service from a user without any access.
+            user: Annotated[UserIdentity, Security(self.authenticated_user())],
         ) -> MyAccessLevelsResponse:
             """Resolves permission templates against the caller's own access, so a page can offer only what the user
             may do. Each template is checked on its own: a route additionally requires its service rule

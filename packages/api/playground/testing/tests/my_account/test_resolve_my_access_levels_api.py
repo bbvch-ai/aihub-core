@@ -97,7 +97,7 @@ def _validation_messages(response: Response) -> str:
 def test_concrete_templates_resolve_to_the_callers_level(monkeypatch: pytest.MonkeyPatch) -> None:
     client = _client(
         monkeypatch,
-        role_rules=[_MY_ACCOUNT_SERVICE, "aihub.user.agent.RAGAgent.hr-bot", "aihub.admin.knowledge.handbook"],
+        role_rules=["aihub.user.agent.RAGAgent.hr-bot", "aihub.admin.knowledge.handbook"],
     )
 
     assert _levels(
@@ -116,7 +116,7 @@ def test_concrete_templates_resolve_to_the_callers_level(monkeypatch: pytest.Mon
 
 def test_an_admin_template_never_resolves_to_user(monkeypatch: pytest.MonkeyPatch) -> None:
     """Asking for admin is a yes/no question: user access to the same resource answers no."""
-    client = _client(monkeypatch, role_rules=[_MY_ACCOUNT_SERVICE, "aihub.user.agent.RAGAgent.hr-bot"])
+    client = _client(monkeypatch, role_rules=["aihub.user.agent.RAGAgent.hr-bot"])
 
     assert _levels(client, ["aihub.admin.agent.RAGAgent.hr-bot"]) == {"aihub.admin.agent.RAGAgent.hr-bot": "none"}
 
@@ -138,7 +138,7 @@ def test_an_admin_template_never_resolves_to_user(monkeypatch: pytest.MonkeyPatc
 def test_existence_wildcards_resolve_as_the_route_guards_do(
     monkeypatch: pytest.MonkeyPatch, role_rule: str, permission_template: str, expected: str
 ) -> None:
-    client = _client(monkeypatch, role_rules=[_MY_ACCOUNT_SERVICE, role_rule])
+    client = _client(monkeypatch, role_rules=[role_rule])
 
     assert _levels(client, [permission_template]) == {permission_template: expected}
 
@@ -147,7 +147,7 @@ def test_a_role_admin_is_capped_by_the_tenant_ceiling(monkeypatch: pytest.Monkey
     client = _client(
         monkeypatch,
         role_rules=["aihub.admin.>"],
-        tenant_access_rules=[_MY_ACCOUNT_SERVICE, "aihub.user.agent.>", "aihub.admin.knowledge.handbook"],
+        tenant_access_rules=["aihub.user.agent.>", "aihub.admin.knowledge.handbook"],
     )
 
     assert _levels(
@@ -191,7 +191,7 @@ def test_a_scoped_api_token_caps_the_answers_to_its_scope(monkeypatch: pytest.Mo
 
 
 def test_a_sysadmin_holds_admin_beyond_the_ceiling(monkeypatch: pytest.MonkeyPatch) -> None:
-    client = _client(monkeypatch, role_rules=[], tenant_access_rules=[_MY_ACCOUNT_SERVICE], is_sys_admin=True)
+    client = _client(monkeypatch, role_rules=[], tenant_access_rules=[], is_sys_admin=True)
 
     assert _levels(client, ["aihub.user.knowledge.finance", "aihub.admin.service.tenant"]) == {
         "aihub.user.knowledge.finance": "admin",
@@ -207,7 +207,7 @@ def test_a_sysadmin_arriving_through_openwebui_is_answered_without_the_admin_byp
     client = _client(
         monkeypatch,
         role_rules=[],
-        tenant_access_rules=[_MY_ACCOUNT_SERVICE, "aihub.admin.knowledge.handbook"],
+        tenant_access_rules=["aihub.admin.knowledge.handbook"],
         openwebui_sys_admin=True,
     )
 
@@ -224,7 +224,7 @@ def test_a_sysadmin_arriving_through_openwebui_is_answered_without_the_admin_byp
 def test_every_answer_is_the_one_the_route_guards_compute(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pins the endpoint to the guards' own resolution, so a reimplementation that drifts from it fails here."""
     role_rules = ["aihub.admin.>"]
-    tenant_access_rules = [_MY_ACCOUNT_SERVICE, "aihub.user.agent.>", "aihub.admin.knowledge.handbook.>"]
+    tenant_access_rules = ["aihub.user.agent.>", "aihub.admin.knowledge.handbook.>"]
     permission_templates = [
         "aihub.user.agent.RAGAgent.hr-bot",
         "aihub.admin.agent.RAGAgent.hr-bot",
@@ -244,7 +244,7 @@ def test_every_answer_is_the_one_the_route_guards_compute(monkeypatch: pytest.Mo
 
 
 def test_a_repeated_template_is_answered_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    client = _client(monkeypatch, role_rules=[_MY_ACCOUNT_SERVICE, "aihub.user.agent.>"])
+    client = _client(monkeypatch, role_rules=["aihub.user.agent.>"])
 
     assert _levels(client, ["aihub.user.agent.?>", "aihub.user.agent.?>"]) == {"aihub.user.agent.?>": "user"}
 
@@ -264,7 +264,7 @@ def test_an_invalid_template_is_refused_not_answered_none(
     monkeypatch: pytest.MonkeyPatch, invalid_template: str
 ) -> None:
     """A valid template next to it must not rescue the request, and the error has to name the culprit."""
-    client = _client(monkeypatch, role_rules=[_MY_ACCOUNT_SERVICE, "aihub.admin.>"])
+    client = _client(monkeypatch, role_rules=["aihub.admin.>"])
 
     response = client.post(ROUTE, json={"permission_templates": ["aihub.user.agent.?>", invalid_template]})
 
@@ -273,7 +273,7 @@ def test_an_invalid_template_is_refused_not_answered_none(
 
 def test_every_invalid_template_is_named_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
     """A page with several broken templates fixes them in one round trip, not one per request."""
-    client = _client(monkeypatch, role_rules=[_MY_ACCOUNT_SERVICE, "aihub.admin.>"])
+    client = _client(monkeypatch, role_rules=["aihub.admin.>"])
     invalid_templates = ["aihub.user.knowledge.{bucket_id}.?*", "aihub.user.agent.>"]
 
     response = client.post(ROUTE, json={"permission_templates": ["aihub.user.agent.?>", *invalid_templates]})
@@ -292,17 +292,41 @@ def test_every_invalid_template_is_named_at_once(monkeypatch: pytest.MonkeyPatch
     ids=["empty", "too-many", "too-long"],
 )
 def test_an_unbounded_request_is_refused(monkeypatch: pytest.MonkeyPatch, permission_templates: list[str]) -> None:
-    client = _client(monkeypatch, role_rules=[_MY_ACCOUNT_SERVICE, "aihub.admin.>"])
+    client = _client(monkeypatch, role_rules=["aihub.admin.>"])
 
     response = client.post(ROUTE, json={"permission_templates": permission_templates})
 
     assert response.status_code == 422
 
 
-def test_a_caller_without_the_my_account_service_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Guarded like the other my-account routes, so the check is no way around the service gate."""
-    client = _client(monkeypatch, role_rules=["aihub.user.agent.>"])
+def test_a_caller_without_the_my_account_service_is_still_answered(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A role or ceiling may leave out the my-account service, and the UI must still learn what the caller can do."""
+    client = _client(
+        monkeypatch,
+        role_rules=["aihub.user.agent.>"],
+        tenant_access_rules=["aihub.user.agent.>"],
+    )
 
-    response = client.post(ROUTE, json={"permission_templates": ["aihub.user.agent.?>"]})
+    assert _levels(client, ["aihub.user.agent.?>", _MY_ACCOUNT_SERVICE]) == {
+        "aihub.user.agent.?>": "user",
+        _MY_ACCOUNT_SERVICE: "none",
+    }
+
+
+def test_a_caller_without_any_access_gets_none_for_every_template(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The UI tells this user they have no access yet (#1780), which needs an answer rather than a 403."""
+    client = _client(monkeypatch, role_rules=[])
+
+    assert _levels(client, ["aihub.user.agent.?>", "aihub.admin.knowledge.handbook"]) == {
+        "aihub.user.agent.?>": "none",
+        "aihub.admin.knowledge.handbook": "none",
+    }
+
+
+def test_a_token_not_scoped_to_my_account_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without the service gate a token scope is the one limit left on who may ask, so it must still hold."""
+    client = _client(monkeypatch, role_rules=["aihub.admin.>"], token_scope=["aihub.user.knowledge.handbook"])
+
+    response = client.post(ROUTE, json={"permission_templates": ["aihub.user.knowledge.handbook"]})
 
     assert response.status_code == 403
