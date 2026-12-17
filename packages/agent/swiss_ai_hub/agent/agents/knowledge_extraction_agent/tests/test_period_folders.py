@@ -15,8 +15,8 @@ from swiss_ai_hub.core.generative_ai import (
     PathDateRange,
 )
 
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.requested_location import RequestedLocation
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 
 YEAR_2025 = PathDateRange(start=date(2025, 1, 1), end=date(2025, 12, 31))
 Q1_2025 = PathDateRange(start=date(2025, 1, 1), end=date(2025, 3, 31))

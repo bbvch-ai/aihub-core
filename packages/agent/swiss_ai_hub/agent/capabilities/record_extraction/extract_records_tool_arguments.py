@@ -7,8 +7,9 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_arguments
 
 
 class ExtractRecordsToolArguments(ExtractRecordsArguments):
-    """What a model passes to `extract_records`: a new extraction, or the whole selection whose sample the user just
-    agreed to. A separate model, so the selection preview and the blueprint's structured selection keep their fields."""
+    """An `extract_records` call as its request form shows and answers it: the places, rows and columns the request
+    was read as (`ExtractionCallReading.as_arguments`). A separate model, so the selection preview and the blueprint's
+    structured selection keep their fields; the model itself passes `ExtractRecordsRequest`."""
 
     any_of: Annotated[
         list[KnowledgeDocumentCriteria],

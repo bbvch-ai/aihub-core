@@ -1,12 +1,12 @@
 from swiss_ai_hub.core.i18n import LocaleHandler
 
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_parts import ExtractionRequestParts
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
 
-_MESSAGES = "agent.knowledge_extraction_agent.messages"
+_MESSAGES = "agent.record_extraction.request"
 
 
 class UnderstoodRequest:

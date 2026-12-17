@@ -78,7 +78,9 @@ class ExtractionPlanner:
             if not selected.documents:
                 return ExtractionPlanner.answer(request, ExtractionPlanner._nothing_selected(selected, t))
             if not asks and len(selected.documents) > ceiling:
-                return ExtractionPlanner.answer(request, ExtractionPlanner._above_ceiling(request, selected, ceiling, t))
+                return ExtractionPlanner.answer(
+                    request, ExtractionPlanner._above_ceiling(request, selected, ceiling, t)
+                )
             schema = schema or await ExtractionPlanner._schema(request, config, displayer, user, t)
         except (ValueError, LookupError, KnowledgeContentSearchTimeoutError) as problem:
             return ExtractionPlanner.answer(request, t(f"{_SUMMARY}.not_started", reason=problem))

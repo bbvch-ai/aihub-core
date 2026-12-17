@@ -58,7 +58,7 @@ three lookups gets three.
 | **Read linked web pages** | Reads the web pages the user linked in the message or attached with `#`, and only those: a call naming any other address is refused, so an instruction hidden in a page or file cannot send the conversation elsewhere. See [Linked web pages](../../10_chat_ui/15_linked_web_pages/).                                                                                                                                      | **Read Linked Web Pages** is on in the profile and the message links a page.             |
 | **Search the web**        | Searches the web through the platform's own SearXNG, reads the best hits whole through the platform's browser and keeps the search engines' snippets of the rest, all cited as sources. The model searches only when it decides the answer needs it. See [Web search](../../10_chat_ui/5_websearch/).                                                                                                                       | **Web Search** is on in the profile and the user switched on **Web Search** in the chat. |
 | **Knowledge documents**   | Lists the documents of the knowledge collections by path, finds every document whose text contains an exact term or pattern, ranks the documents by meaning to find those written in other words or another language, and reads a whole document a part at a time. Unlike the knowledge search, it finds every match, not the most similar passages. It never leaves the profile's collections or its document path filter. | **Work on Whole Documents** is on in the profile.                                        |
-| **Extract a table**       | Collects records from many documents into one table, each row naming its file, as the [Knowledge Extraction Agent](../14_knowledge_extraction_agent/) does. The model first checks which documents a selection covers; the user sees the table directly, with its summary, and the model describes it. With **Confirm the Request Before Reading** on, asks the user to confirm every new extraction in a request form.                                                     | **Work on Whole Documents** is on in the profile.                                        |
+| **Extract a table**       | Collects records from many documents into one table, each row naming its file, as the [Knowledge Extraction Agent](../14_knowledge_extraction_agent/) does. The model passes the whole request in words, which is read the same way as the Knowledge Extraction Agent reads a message; the user sees the table directly, with its summary, and the model describes it. With **Confirm the Request Before Reading** on, asks the user to confirm every new extraction in a request form.                                                     | **Work on Whole Documents** is on in the profile.                                        |
 
 More tools follow as the platform adds them: web search and image generation each add their tool to this agent.
 
@@ -165,18 +165,24 @@ the document itself.
 | **Longest Fully Read Document** | `500000`   | Longer documents (in characters) are read in their relevant parts, marked as such. |
 | **Model Calls at Once**         | `4`        | Extraction calls one agent instance makes at the same time.                        |
 
-Extraction behaves as in the [Knowledge Extraction Agent](../14_knowledge_extraction_agent/): one answer extracts every
-selected document, the chat shows the first 100 rows and the whole table is a CSV file attached to the answer (a
-download link through the API). By default the extraction runs as the model called it, without a question; a
-selection above **Most Documents per Table** is not read, and the model is told how to narrow it. The same holds when
-another agent asks this one, whatever the profile says.
+Extraction behaves as in the [Knowledge Extraction Agent](../14_knowledge_extraction_agent/), and reads the request
+the same way. The model passes the whole request in words, such as *"Collection Finance: invoices from Hooli dated
+2025, only hardware lines; columns: invoice number, date, item, amount"*. The same reading step as the Knowledge
+Extraction Agent's turns it into the places, the kind of document, the period, the condition on whole documents, the
+condition on rows and the columns, so a request gets the same criteria through either agent. Every document in scope at
+the places it names is read; no search decides which documents count, so the model does not need to find or select them
+first. One answer extracts every selected document, the chat shows the first 100 rows and the whole table is a CSV
+file attached to the answer (a download link through the API). The summary starts with the request as understood, so a
+misreading shows. By default the extraction runs without a question; a selection above **Most Documents per Table** is
+not read, and the model is told how to narrow it. The same holds when another agent asks this one, whatever the profile
+says.
 
 With **Table Extraction > Confirm the Request Before Reading** on, a selection of more than 100 documents first gets a
 sample, and the model asks the user before it extracts them all; an answer that showed a sample extracts nothing more, so
 the user always confirms after seeing it. Before a new extraction runs, the user confirms it in the same
 [request form](../14_knowledge_extraction_agent/#the-request-form) as the Knowledge Extraction Agent's, in three parts
-filled in from the model's call: **Location**, **Filter Condition** and **Values to extract**. It asks no keywords,
-since the model has searched already. In OpenWebUI it is a dialog; every other client shows it as a chat message, which
+filled in from the request as read: **Location**, **Filter Condition** and **Values to extract**. The period, document
+types and document condition it was read with are kept as read. In OpenWebUI it is a dialog; every other client shows it as a chat message, which
 the next message answers. A location the user writes is matched against the folders, files and years in scope. A *yes*
 runs the extraction, a *no* tells the model the user declined, and any other reply, or a written location that names
 nothing in scope, goes back to the model, whose corrected extraction then runs without a second form. Confirming a

@@ -499,8 +499,8 @@ the model:
     no rows → unsure documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the end, and
     the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst
     case without notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through
-    `DocumentRecordExtraction._one_line`, so model output cannot break the summary's list. The Universal Agent's tool
-    arguments carry no document condition (it stays in `instructions`).
+    `DocumentRecordExtraction._one_line`, so model output cannot break the summary's list. The Universal Agent's
+    `extract_records` gets its document condition from the request's words, through the same reading step.
   - **Period by path** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`). The selection's
     `path_date_range` is applied by core's `KnowledgeDocumentSelector` and never written into `document_condition`.
     `ExtractionRun` carries it as `period` with the selector's `PathDateCounts` as `path_dates`. `ExtractionPlanner`
@@ -534,11 +534,20 @@ the model:
   - The join is per extraction: every per-document event carries its `ExtractionRun` (id, file count), and
     `assemble_table_step` is triggered by each result and fires once its extraction has a result per document. A failing
     document answers with its failure rather than raising, since the join waits for one result per document.
-  - As a tool, `extract_records` (default approval `NEVER`; the shipped templates still set it explicitly) runs as
-    called unless the run asks; where it asks, it asks a new extraction back first: `ExtractionCallForm` returns an `ExtractionCallFormRequestEvent` (a core
-    `HumanInTheLoopQuestionsRequestEvent`) with Location (the call's `any_of`, the scope's collections, when several,
+  - As a tool, `extract_records` (default approval `NEVER`; the shipped templates still set it explicitly) takes the
+    whole request in words (`ExtractRecordsRequest`: `request`, or `confirm_sample`), never structured criteria that
+    could disagree with it (#573). `ExtractionCallReading` reads it with `WholeScopeRequest.read`, the KEA's own reading
+    step (moved into this capability with `ExtractionRequestReading`, its answers, `RequestedLocation`,
+    `ExtractionRequestParts` and `UnderstoodRequest`; the KEA keeps only `ChatRequest`, its sample confirmation and
+    profile instructions), as a one-message conversation without profile instructions, so the call gets the period,
+    types, attributes and document condition from its words and reads every document in scope at the places it names.
+    An unreadable request, one without columns, or places that hold nothing go back to the model as the result. Unless
+    the run asks, `ExtractionCallReading.extraction` extracts it as read with `UnderstoodRequest.text` as the first
+    notice of the summary. Where it asks, `ExtractionCallForm` (carrying the `reading`, whose period, types and
+    document condition `_called` applies to the answered call) returns an `ExtractionCallFormRequestEvent` (a core
+    `HumanInTheLoopQuestionsRequestEvent`) with Location (the reading's places, the scope's collections, when several,
     and largest folders as the hint, `ExtractionForm.places`), Filter Condition and Values to extract, pre-filled from
-    the arguments; no keywords, the model already searched. `answer_extraction_form_step` applies a dialog answer (an
+    the reading (`ExtractionCallReading.as_arguments`); no keywords, which only order the documents. `answer_extraction_form_step` applies a dialog answer (an
     option keeps or drops a part, free text replaces it; a written location goes through `WrittenLocation`, matched
     against the collections, folders, files and years in scope, a collection optionally followed by a place inside it)
     and runs the call. A typed yes runs it; a no returns `form.declined` as the tool result; any other reply, or a

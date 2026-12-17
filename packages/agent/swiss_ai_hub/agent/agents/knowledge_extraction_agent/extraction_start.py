@@ -6,13 +6,14 @@ from swiss_ai_hub.core.events.agent import ExtractRecordsEvent, KnowledgeReferen
 from swiss_ai_hub.core.generative_ai import KnowledgeDocumentListing
 from swiss_ai_hub.core.i18n import LocaleHandler
 
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_notices import ExtractionNotices
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form import ExtractionRequestForm
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_parts import ExtractionRequestParts
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.whole_scope_request import WholeScopeRequest
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_set import ToolSet
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 
@@ -44,8 +45,12 @@ class ExtractionStart:
         parts = "\n".join(ExtractionRequestParts.of(reading, t, searches).lines(t))
         await displayer.display_thought(parts)
         if searches:
-            asked = question or t("agent.knowledge_extraction_agent.messages.understood")
+            asked = question or t("agent.record_extraction.request.understood")
             answered = ExtractionRequestForm.answered(history, asked, parts)
             loop = tools.run(answered, mode=ToolLoopMode.GATHER, knowledge_references=references)
             return loop.model_copy(update={"hands_back_results": False})
-        return WholeScopeRequest.extraction_of(reading, scope, listing, t)
+        notices = [
+            *ExtractionNotices.for_calculation(reading.calculation, t),
+            *ExtractionNotices.for_table(scope, False, t),
+        ]
+        return WholeScopeRequest.extraction_of(reading, scope, listing, t, notices)

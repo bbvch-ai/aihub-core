@@ -18,6 +18,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_resp
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM, ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form_part import ExtractionFormPart
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.written_location import WrittenLocation
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 
@@ -28,12 +29,13 @@ REWRITTEN_KEY = "record_extraction:call_form:rewritten"
 
 
 class ExtractionCallForm(BaseModel):
-    """The request form of a model's extraction call: where (the call's criteria), which rows and which columns, asked
-    back before any document is read, and the call as the user answered it.
+    """The request form of a model's extraction call: where (the places its request names), which rows and which
+    columns, asked back before any document is read, and the call as the user answered it.
 
-    The form replaces the yes/no approval of `extract_records`. It asks three parts, not the keywords: the model
-    searched for the documents before it called, so keywords could no longer guide that search. A chosen option keeps or
-    drops a part; a free answer replaces it as written, a location by the folders, files or years in scope it names.
+    The form replaces the yes/no approval of `extract_records`. It asks three parts, not the keywords, which only order
+    the documents; the period, types and document condition the request was read with stay as read. A chosen option
+    keeps or drops a part; a free answer replaces it as written, a location by the folders, files or years in scope it
+    names.
     A location naming none of them, or a typed reply other than yes or no, goes back to the model, whose next call then
     runs unasked: only the model can tell what such words mean for the call.
     """
@@ -47,6 +49,10 @@ class ExtractionCallForm(BaseModel):
     ]
     restricting_glob: Annotated[
         str | None, Field(description="The profile's glob, which the paths a written location names lie within.")
+    ] = None
+    reading: Annotated[
+        ExtractionRequestAnswer | None,
+        Field(description="The request as read; its period, types and document condition apply to the answered call."),
     ] = None
 
     request: ClassVar[type[ExtractionCallFormRequestEvent]] = ExtractionCallFormRequestEvent

@@ -13,10 +13,10 @@ from swiss_ai_hub.core.events.agent import (
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.agents.agent import Agent
+from swiss_ai_hub.agent.agents.knowledge_extraction_agent.chat_request import ChatRequest
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.discovery_prompt import DiscoveryPrompt
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_answer import ExtractionAnswer
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_notices import ExtractionNotices
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answers import ExtractionRequestAnswers
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form import ExtractionRequestForm
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form_request_event import (
@@ -25,7 +25,6 @@ from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_for
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form_response_event import (
     ExtractionRequestFormResponseEvent,
 )
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_parts import ExtractionRequestParts
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_start import ExtractionStart
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.knowledge_extraction_agent_config import (
     KnowledgeExtractionAgentConfig,
@@ -33,16 +32,18 @@ from swiss_ai_hub.agent.agents.knowledge_extraction_agent.knowledge_extraction_a
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.selected_extraction import SelectedExtraction
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.selection_call import SelectionCall
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.selection_fallback import SelectionFallback
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.understood_request import UnderstoodRequest
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.whole_scope_request import WholeScopeRequest
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scope import KnowledgeDocumentScope
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tools import KnowledgeDocumentTools
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_confirmation import ExtractionConfirmation
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import ExtractionForm
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction import RecordExtraction
 from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools import RecordSelectionTools
 from swiss_ai_hub.agent.capabilities.record_extraction.sample_awaiting_confirmation import SampleAwaitingConfirmation
+from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import UnderstoodRequest
+from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
@@ -55,12 +56,13 @@ class KnowledgeExtractionAgent(Agent):
 
     One structured call reads where, which rows and which columns from the message. Where the profile asks
     (`ExtractionConfirmation`), the user confirms or corrects them in a form before any document is read; elsewhere,
-    and always when another agent asks, the request is extracted as read and stated above the table. By default every document in the profile's collections and glob is
-    then read, narrowed only by the folders or files the user named and the period the paths date, so the table cannot
-    miss a document for its wording. With `knowledge_documents.discovery`, the model instead finds the documents in a
-    bounded loop over the document tools and settles them with `select_knowledge_documents`. Either way the selection
-    is resolved within the profile's glob and ceiling, `RecordExtraction` extracts every document in parallel (a large
-    selection, where the profile asks, after the user confirmed its sample), and the table's preview is the answer, its whole as a file.
+    and always when another agent asks, the request is extracted as read and stated above the table. By default every
+    document in the profile's collections and glob is then read, narrowed only by the folders or files the user named
+    and the period the paths date, so the table cannot miss a document for its wording. With
+    `knowledge_documents.discovery`, the model instead finds the documents in a bounded loop over the document tools and
+    settles them with `select_knowledge_documents`. Either way the selection is resolved within the profile's glob and
+    ceiling, `RecordExtraction` extracts every document in parallel (a large selection, where the profile asks, after
+    the user confirmed its sample), and the table's preview is the answer, its whole as a file.
     """
 
     name: ClassVar[AgentLocaleString] = AgentLocaleString.from_i18n_path(
@@ -136,7 +138,7 @@ class KnowledgeExtractionAgent(Agent):
             return await ExtractionAnswer.notice("\n\n".join(notices), ctx.query, displayer)
         awaiting = await SampleAwaitingConfirmation.load(thread, agent_config.agent_id)
         listing = await WholeScopeRequest.listing(scope)
-        understood = await WholeScopeRequest.reading(
+        understood = await ChatRequest.reading(
             ctx.history, scope, listing, agent_config, awaiting, displayer, user, t, event.locale
         )
         if isinstance(understood, str):
@@ -199,7 +201,7 @@ class KnowledgeExtractionAgent(Agent):
         listing = await WholeScopeRequest.listing(scope)
         if answers.correction is not None:
             history = ExtractionRequestForm.answered(ctx.history, response.request_event.question, answers.correction)
-            reading = await WholeScopeRequest.read(
+            reading = await ChatRequest.read(
                 history,
                 scope,
                 listing,
