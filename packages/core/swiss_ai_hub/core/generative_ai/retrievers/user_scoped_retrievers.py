@@ -4,6 +4,7 @@ from collections.abc import Callable
 from mongoengine import DoesNotExist
 
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
+from swiss_ai_hub.core.events.agent.user.knowledge_reference import KnowledgeReference
 from swiss_ai_hub.core.generative_ai.retrievers.retrieval_runtime_config import RetrievalRuntimeConfig
 from swiss_ai_hub.core.persistence.rag.datalake.entities.bucket_entity import BucketEntity
 from swiss_ai_hub.core.persistence.rag.datalake.entities.namespace_entity import NamespaceEntity
@@ -54,6 +55,35 @@ class UserScopedRetrievers:
             narrowed_config = runtime_config.config.model_copy(update={"vector_store": narrowed_store})
             restricted.append(runtime_config.model_copy(update={"config": narrowed_config}))
         return restricted
+
+    @staticmethod
+    async def refused(
+        runtime_configs: list[RetrievalRuntimeConfig], access_checker: AccessChecker
+    ) -> list[KnowledgeReference]:
+        """The collections `narrow` leaves out, so a run can tell the user what it did not search."""
+        return await asyncio.to_thread(
+            UserScopedRetrievers.unreadable, runtime_configs, access_checker, UserScopedRetrievers.namespaces_of
+        )
+
+    @staticmethod
+    def unreadable(
+        runtime_configs: list[RetrievalRuntimeConfig],
+        access_checker: AccessChecker,
+        namespaces_of: Callable[[str], list[str]],
+    ) -> list[KnowledgeReference]:
+        """The same rule as `restrict`, from the other side: each collection a retriever names that the user may not
+        read, once. A retriever reading a whole database the user may read as a whole leaves nothing out."""
+        refused: dict[tuple[str, str], KnowledgeReference] = {}
+        for runtime_config in runtime_configs:
+            vector_store = runtime_config.config.vector_store
+            database = vector_store.collection_name
+            if vector_store.all_namespaces and access_checker.has_access_to_all_knowledge_namespaces(database):
+                continue
+            candidates = namespaces_of(database) if vector_store.all_namespaces else vector_store.index_namespaces
+            for namespace in candidates:
+                if not access_checker.has_access_to_knowledge_namespace(database, namespace):
+                    refused[(database, namespace)] = KnowledgeReference(database=database, namespace=namespace)
+        return list(refused.values())
 
     @staticmethod
     def readable_namespaces(
