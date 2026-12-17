@@ -197,12 +197,13 @@ class TestTools:
             summary=_typed("a/invoice.pdf", "invoice"), text="x", text_length=1, start=0, end=1
         )
         load = AsyncMock(return_value=document)
+        tools = _tools()
         with (
             patch(SCOPE, AsyncMock(return_value=_scope(CONTRACTS))),
             patch(f"{TOOLS}.KnowledgeDocumentReader.load_document", load),
         ):
             with pytest.raises(LookupError, match="No access"):
-                await _tools().read_knowledge_document(document_id="a-invoice.pdf")
+                await tools.read_knowledge_document(document_id="a-invoice.pdf")
 
 
 class TestPlanner:
