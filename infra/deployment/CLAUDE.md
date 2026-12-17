@@ -540,7 +540,8 @@ Rules when editing:
 - Since Keycloak 26.8.2 the Admin REST API refuses tokens without the built-in `kc-admin-api` client scope (401).
   Every client that calls it with its own token needs that scope as a default client scope; `aihub-api-service` has
   it in `managed/30-clients.json.j2`. The scope only exists once Keycloak has started, so `--import-realm` ignores the
-  reference on a fresh volume and the reconciler assigns it right after.
+  reference on a fresh volume. The entrypoint's post-startup step assigns it on every start, so the API does not
+  depend on `keycloak-config` (CI starts `keycloak` alone); the reconciler keeps it assigned too.
 
 **Realm mail** (`keycloak.smtp_server` in `compose-config.yml`): every stage sends from `KEYCLOAK_SMTP_MAILBOX` (default
 `noreply.ai-hub@bbv.ch`) through `smtp.office365.com` with an OAuth client-credentials token (`authType: token`); with
