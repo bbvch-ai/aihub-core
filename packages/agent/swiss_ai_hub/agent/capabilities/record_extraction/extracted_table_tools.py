@@ -6,6 +6,7 @@ from pydantic import TypeAdapter
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.generative_ai import ExtractionFileStore
 
+from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
@@ -42,7 +43,7 @@ class ExtractedTableTools(BaseToolSpec):
         """Wherever the profile can come by a table: its own document tools extract one, and an agent it may ask as a
         tool can hand one back."""
         extracts = isinstance(config, RecordExtractionFields) and config.knowledge_documents.enabled is True
-        return extracts or getattr(config, "agent_tools", None) is not None
+        return extracts or isinstance(config, AgentToolFields) and config.agent_tools is not None
 
     @ToolOptions.of(
         label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.aggregate.label"),

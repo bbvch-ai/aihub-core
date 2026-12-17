@@ -182,6 +182,25 @@ async def test_a_table_belongs_only_to_its_user_in_their_tenant(s3: _S3, metadat
     assert await ExtractionFileStore.owned_by(_table(), _user()) is owned
 
 
+@pytest.mark.parametrize(
+    "metadata", [{"aihub-user-id": "u1", "aihub-tenant-id": ""}, {"aihub-user-id": "u1"}], ids=["kept", "dropped"]
+)
+@pytest.mark.asyncio
+async def test_a_user_without_a_tenant_owns_a_table_whose_empty_tenant_the_store_kept_or_dropped(
+    s3: _S3, metadata: dict[str, str]
+):
+    s3.head_object.return_value = {"Metadata": metadata}
+
+    assert await ExtractionFileStore.owned_by(_table(), _user(tenant_id=None)) is True
+
+
+@pytest.mark.asyncio
+async def test_a_table_without_a_tenant_is_not_owned_within_a_tenant(s3: _S3):
+    s3.head_object.return_value = {"Metadata": {"aihub-user-id": "u1"}}
+
+    assert await ExtractionFileStore.owned_by(_table(), _user()) is False
+
+
 @pytest.mark.asyncio
 async def test_an_expired_table_has_no_owner_to_check(s3: _S3):
     s3.head_object.side_effect = ClientError({"Error": {"Code": "NoSuchKey"}}, "HeadObject")

@@ -201,7 +201,15 @@ class AgentTools(Capability):
             stop = outcome.stop_event
             if stop.handed_back_table is not None and (
                 taken := await HandedBackTables.result(
-                    stop.handed_back_table, call, user, agent, agent_config, run_context, thread, displayer, t
+                    stop.handed_back_table,
+                    call,
+                    user=user,
+                    agent=agent,
+                    agent_config=agent_config,
+                    run_context=run_context,
+                    thread=thread,
+                    displayer=displayer,
+                    t=t,
                 )
             ):
                 return taken

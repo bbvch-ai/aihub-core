@@ -31,6 +31,7 @@ class HandedBackTables:
     async def result(
         handed: HandedBackTable,
         call: PendingAgentCall,
+        *,
         user: UserIdentity | None,
         agent: Agent,
         agent_config: AgentConfig,
@@ -45,6 +46,11 @@ class HandedBackTables:
             return None
         owned = await ExtractionFileStore.owned_by(handed.file, user)
         if owned is None:
+            logger.warning(
+                "[agent-tools] %s handed back table %s, which is no longer stored; reporting it as expired",
+                call.tool_name,
+                handed.extraction_id,
+            )
             return ToolResultEvent(
                 tool_call_id=call.tool_call_id,
                 name=call.tool_name,

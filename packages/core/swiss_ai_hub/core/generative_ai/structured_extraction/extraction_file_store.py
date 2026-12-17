@@ -94,7 +94,8 @@ class ExtractionFileStore:
         table: ExtractedTableFile, user: Annotated[UserIdentity, "The user a run would take the table for"]
     ) -> bool | None:
         """Whether the table was stored for this user in their acting tenant; None once the bucket's expiry removed it.
-        A table stored without an owner, or outside the extraction tables, belongs to no one."""
+        A table stored without an owner, or outside the extraction tables, belongs to no one. An empty tenant reads as
+        a missing one, since an S3 store may drop metadata whose value is empty."""
         if not ExtractionFileStore.holds(table):
             return False
         try:
@@ -106,7 +107,8 @@ class ExtractionFileStore:
                 return None
             raise
         stored = {key.lower(): value for key, value in (response.get("Metadata") or {}).items()}
-        return _OWNER_USER in stored and stored == ExtractionFileStore._owner_metadata(user)
+        owner = ExtractionFileStore._owner_metadata(user)
+        return stored.get(_OWNER_USER) == owner[_OWNER_USER] and stored.get(_OWNER_TENANT, "") == owner[_OWNER_TENANT]
 
     @staticmethod
     async def read_table(table: ExtractedTableFile) -> tuple[list[str], list[list[str]]] | None:

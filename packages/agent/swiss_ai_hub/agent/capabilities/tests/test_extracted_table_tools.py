@@ -94,7 +94,7 @@ def test_a_table_is_found_by_id_or_file_name_and_the_newest_by_default():
     assert ExtractedTables.find(entries, "x1.csv").extraction_id == "x1"
     with pytest.raises(LookupError, match="x2 \\(x2.csv\\), x1 \\(x1.csv\\)"):
         ExtractedTables.find(entries, "x9")
-    with pytest.raises(LookupError, match="extract_records makes one"):
+    with pytest.raises(LookupError, match="No table was extracted"):
         ExtractedTables.find([], None)
 
 
