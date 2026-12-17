@@ -6,6 +6,7 @@ from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
 from swiss_ai_hub.core.jira.jira_error import JiraError
 from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
+from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
 from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
 from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
@@ -167,7 +168,9 @@ class TestScope:
         jira.leaked_issue = jira.add_issue("HR-1")
         connection = _connection(deployment)
 
-        with pytest.raises(JiraInvalidQueryError, match="Jira returned HR-1, which is outside the configured projects"):
+        with pytest.raises(
+            JiraMalformedAnswerError, match="Jira returned HR-1, which is outside the configured projects"
+        ):
             await JiraTicketSearch.find_tickets(connection, ["AAA"])
 
     @pytest.mark.asyncio
@@ -335,3 +338,174 @@ class TestVersions:
         )
 
         assert [ticket.key for ticket in tickets] == ["AAA-1", "BBB-1"]
+
+
+_INJECTION = "issuetype = Bug) OR (labels = internal"
+_FILTER = 'labels = "customer-visible"'
+
+
+class TestClausesValidatedAlone:
+    """Each clause is validated by Jira on its own: combined and parenthesised, the injection below would read as a
+    valid query that escapes the project restriction and the administrator's filter."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_the_injection_is_refused_locally_with_its_index(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        jira = _jira(monkeypatch, deployment)
+
+        with pytest.raises(JiraInvalidQueryError, match="closing parenthesis") as refused:
+            async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
+                await session.check([_FILTER, _INJECTION])
+
+        assert refused.value.clause_index == 1
+        assert jira.validated == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_jira_still_refuses_the_injection_alone_without_the_local_check(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        jira = _jira(monkeypatch, deployment)
+        monkeypatch.setattr(JiraJql, "structure_problems", classmethod(lambda cls, clause: []))
+
+        with pytest.raises(JiraInvalidQueryError, match="Error in the JQL Query") as refused:
+            async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
+                await session.check([_FILTER, _INJECTION])
+
+        assert refused.value.clause_index == 1
+        assert _INJECTION in jira.validated
+        assert jira.sent_jql() == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    @pytest.mark.parametrize(("clauses", "index"), [(["statuz = Done", "status = Done"], 0), (["", "statuz = x"], 1)])
+    async def test_the_failing_clause_is_named_by_its_index(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str, clauses: list[str], index: int
+    ):
+        _jira(monkeypatch, deployment).unknown_jql_fields = {"statuz"}
+
+        with pytest.raises(JiraInvalidQueryError) as refused:
+            await JiraTicketSearch.find_tickets(_connection(deployment), ["AAA"], clauses)
+
+        assert refused.value.clause_index == index
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_with_several_failing_clauses_the_first_is_named(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        _jira(monkeypatch, deployment).unknown_jql_fields = {"statuz", "colour"}
+
+        with pytest.raises(JiraInvalidQueryError) as refused:
+            await JiraTicketSearch.find_tickets(_connection(deployment), ["AAA"], ["colour = red", "statuz = x"])
+
+        assert refused.value.clause_index == 0
+        assert refused.value.problems == ["Field 'colour' does not exist or you do not have permission to view it."]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_a_combination_jira_refuses_has_no_index(self, monkeypatch: pytest.MonkeyPatch, deployment: str):
+        jira = _jira(monkeypatch, deployment)
+        jira.unknown_jql_fields = {'project in ("AAA") AND (status = Done)'}
+
+        with pytest.raises(JiraInvalidQueryError) as refused:
+            await JiraTicketSearch.find_tickets(_connection(deployment), ["AAA"], ["status = Done"])
+
+        assert refused.value.clause_index is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_the_filter_and_the_condition_are_scoped_exactly(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        jira = FakeJira(deployment=deployment)
+        jira.add_issue("ALPHA-101", labels=["customer-visible"])
+        jira.add_issue("ALPHA-106", labels=["internal"], issuetype={"name": "Bug"})
+        jira.install(monkeypatch)
+
+        tickets = await JiraTicketSearch.find_tickets(
+            _connection(deployment), ["ALPHA"], [_FILTER, "issuetype = Bug OR issuetype = Story"]
+        )
+
+        assert jira.sent_jql() == [
+            '(project in ("ALPHA") AND (labels = "customer-visible") AND (issuetype = Bug OR issuetype = Story)) '
+            "ORDER BY id ASC"
+        ]
+        assert [ticket.key for ticket in tickets] == ["ALPHA-101"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_a_valid_query_matching_nothing_is_an_empty_list(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        _jira(monkeypatch, deployment)
+
+        assert await JiraTicketSearch.find_tickets(_connection(deployment), ["AAA"], ['labels = "none"']) == []
+
+
+class TestSession:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_check_validates_but_never_searches(self, monkeypatch: pytest.MonkeyPatch, deployment: str):
+        jira = _jira(monkeypatch, deployment)
+
+        async with JiraTicketSearch.session(_connection(deployment), ["aaa"]) as session:
+            jql = await session.check([_FILTER, "status = Done"])
+
+        assert jql == 'project in ("AAA") AND (labels = "customer-visible") AND (status = Done)'
+        assert jira.sent_jql() == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_a_clause_is_stripped_once_and_its_trimmed_twin_is_remembered(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        jira = _jira(monkeypatch, deployment)
+
+        async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
+            first = await session.check([" a = b "])
+            second = await session.check(["a = b"])
+
+        assert first == second == 'project in ("AAA") AND (a = b)'
+        assert jira.validated.count("a = b") == 1
+        assert " a = b " not in jira.validated
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_only_a_changed_clause_is_validated_again(self, monkeypatch: pytest.MonkeyPatch, deployment: str):
+        jira = _jira(monkeypatch, deployment)
+        jira.unknown_jql_fields = {"statuz"}
+
+        async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
+            with pytest.raises(JiraInvalidQueryError):
+                await session.check([_FILTER, "statuz = Done"])
+            await session.check([_FILTER, "status = Done"])
+
+        assert jira.validated.count(_FILTER) == 1
+        assert jira.validated.count("statuz = Done") == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_versions_and_tickets_share_one_sign_in(self, monkeypatch: pytest.MonkeyPatch, deployment: str):
+        jira = _jira(monkeypatch, deployment, ("AAA-1",))
+        jira.add_version("AAA", "2.0")
+
+        async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
+            versions = await session.versions()
+            tickets = await session.tickets([])
+
+        assert [version.name for version in versions] == ["2.0"]
+        assert [ticket.key for ticket in tickets] == ["AAA-1"]
+        assert len([request for request in jira.requests if request.url.path.endswith("/myself")]) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_malformed_validation_answer_fails_the_check(self, monkeypatch: pytest.MonkeyPatch):
+        jira = _jira(monkeypatch, "cloud")
+        jira.parse_answer_override = lambda queries: {"queries": []}
+
+        with pytest.raises(JiraMalformedAnswerError):
+            await JiraTicketSearch.find_tickets(_connection(), ["AAA"], ["status = Done"])
+
+        assert jira.sent_jql() == []

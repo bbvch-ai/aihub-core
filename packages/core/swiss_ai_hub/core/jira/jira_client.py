@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import AsyncIterator
+import logging
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -10,10 +11,14 @@ import httpx
 
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig, JiraDeployment
 from swiss_ai_hub.core.jira.jira_error import JiraError
+from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
 from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
 
 _SEARCH_PATHS: dict[str, str] = {"cloud": "rest/api/2/search/jql", "data_center": "rest/api/2/search"}
+_URL_HINT = "check the URL (a sign-in page or a proxy may be in front of it)."
+
+logger = logging.getLogger(__name__)
 
 
 class JiraClient:
@@ -92,23 +97,58 @@ class JiraClient:
         """Every version of a project, archived ones included, as Cloud and Data Center both list them."""
         return await self._get_list(f"rest/api/2/project/{quote(key, safe='')}/versions")
 
-    async def jql_problems(self, jql: Annotated[str, "A JQL query without ORDER BY"]) -> list[str]:
-        """What is wrong with a query, checked before it is used.
+    async def jql_problems(
+        self, queries: Annotated[Sequence[str], "JQL queries without ORDER BY, none of them blank"]
+    ) -> list[list[str]]:
+        """What is wrong with each query, checked before it is used: one list per query, in the order given.
 
         Cloud search answers an invalid clause with no issues instead of an error, which would look like an empty
-        result; its parse endpoint still names the problem. Data Center search validates the query and answers 400.
+        result; its parse endpoint still names the problem, for every query of one request, matched to them by
+        position. Data Center search validates a query and answers 400. An answer in another shape raises
+        `JiraMalformedAnswerError`, since read leniently it would pass for a valid query.
         """
+        if any(not query.strip() for query in queries):
+            raise ValueError("A blank query cannot be validated; Jira's parse endpoint refuses it.")
+        if not queries:
+            return []
         if self.deployment == "cloud":
-            answer = await self._send(
-                "POST", "rest/api/3/jql/parse", params={"validation": "strict"}, json={"queries": [jql]}
+            return await self._cloud_jql_problems(list(queries))
+        return [await self._data_center_jql_problems(query) for query in queries]
+
+    async def _cloud_jql_problems(self, queries: list[str]) -> list[list[str]]:
+        """Only ``query`` is required in each parsed entry; ``errors`` is left out for a valid one."""
+        path = "rest/api/3/jql/parse"
+        answer = await self._send("POST", path, params={"validation": "strict"}, json={"queries": queries})
+        parsed = answer.get("queries") if isinstance(answer, dict) else None
+        if not isinstance(parsed, list) or len(parsed) != len(queries):
+            raise JiraMalformedAnswerError(
+                f"Jira answered POST /{path} for {len(queries)} queries without one parse result per query; {_URL_HINT}"
             )
-            return [error for query in answer.get("queries", []) for error in query.get("errors", [])]
+        return [self._parse_result(entry, query, path) for entry, query in zip(parsed, queries, strict=True)]
+
+    @staticmethod
+    def _parse_result(entry: Any, query: str, path: str) -> list[str]:
+        if not isinstance(entry, dict):
+            raise JiraMalformedAnswerError(f"Jira answered POST /{path} with a parse result that is not an object.")
+        errors = entry.get("errors", [])
+        if not isinstance(errors, list) or not all(isinstance(error, str) for error in errors):
+            raise JiraMalformedAnswerError(f"Jira answered POST /{path} with errors that are not a list of texts.")
+        if " ".join(str(entry.get("query", "")).split()) != " ".join(query.split()):
+            logger.warning("Jira's parse result does not repeat the query it was matched to by position.")
+        return errors
+
+    async def _data_center_jql_problems(self, query: str) -> list[str]:
         try:
-            await self._get(_SEARCH_PATHS["data_center"], {"jql": jql, "maxResults": 0, "startAt": 0})
+            answer = await self._get(_SEARCH_PATHS["data_center"], {"jql": query, "maxResults": 0, "startAt": 0})
         except JiraRequestError as refused:
             if refused.status_code != 400:
                 raise
             return [refused.jira_messages or str(refused)]
+        total = answer.get("total")
+        if not isinstance(total, int) or isinstance(total, bool):
+            raise JiraMalformedAnswerError(
+                f"Jira answered GET /{_SEARCH_PATHS['data_center']} without a count of the matches; {_URL_HINT}"
+            )
         return []
 
     async def _search_cloud(
@@ -178,14 +218,18 @@ class JiraClient:
     async def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         answer = await self._send("GET", path, params=params)
         if not isinstance(answer, dict):
-            raise JiraError(f"Jira answered GET /{path} with a {type(answer).__name__} instead of an object.")
+            raise JiraMalformedAnswerError(
+                f"Jira answered GET /{path} with a {type(answer).__name__} instead of an object."
+            )
         return answer
 
     async def _get_list(self, path: str) -> list[dict[str, Any]]:
         """Version lists are JSON arrays, the one kind of answer read here that is not an object."""
         answer = await self._send("GET", path, params={})
         if not isinstance(answer, list):
-            raise JiraError(f"Jira answered GET /{path} with a {type(answer).__name__} instead of a list.")
+            raise JiraMalformedAnswerError(
+                f"Jira answered GET /{path} with a {type(answer).__name__} instead of a list."
+            )
         return answer
 
     async def _send(self, method: str, path: str, **request: Any) -> Any:
@@ -250,9 +294,9 @@ class JiraClient:
         """A single sign-on page or a proxy in front of Jira answers 200 with HTML, which is no answer at all."""
         content_type = response.headers.get("Content-Type", "")
         if "json" not in content_type:
-            raise JiraError(
+            raise JiraMalformedAnswerError(
                 f"The Jira URL answered {response.request.method} {response.request.url.path} with "
                 f"{content_type.split(';')[0] or 'no content type'} instead of JSON, so it does not lead to Jira's "
-                "REST API; check the URL (a sign-in page or a proxy may be in front of it)."
+                f"REST API; {_URL_HINT}"
             )
         return response.json()

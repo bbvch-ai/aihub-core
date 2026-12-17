@@ -8,6 +8,7 @@ import pytest
 from swiss_ai_hub.core.jira.jira_client import JiraClient
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
 from swiss_ai_hub.core.jira.jira_error import JiraError
+from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
 from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
 from swiss_ai_hub.core.jira.tests.unit.fake_jira import FakeJira
@@ -38,9 +39,9 @@ async def _project(key: str) -> dict:
         return await client.project(key)
 
 
-async def _jql_problems(deployment: str, jql: str) -> list[str]:
+async def _jql_problems(deployment: str, queries: list[str]) -> list[list[str]]:
     async with JiraClient.connect(_connection(deployment)) as client:
-        return await client.jql_problems(jql)
+        return await client.jql_problems(queries)
 
 
 async def _myself(deployment: str = "cloud") -> dict:
@@ -233,7 +234,9 @@ class TestErrors:
         jira = _jira(monkeypatch, "cloud", issues=0)
         jira.fail_next(200, b"<html>Sign in</html>", headers={"Content-Type": "text/html; charset=utf-8"})
 
-        with pytest.raises(JiraError, match="answered GET /rest/api/2/myself with text/html instead of JSON"):
+        with pytest.raises(
+            JiraMalformedAnswerError, match="answered GET /rest/api/2/myself with text/html instead of JSON"
+        ):
             await _myself()
 
     @pytest.mark.asyncio
@@ -340,18 +343,55 @@ class TestJqlProblems:
         jira = _jira(monkeypatch, deployment, issues=1)
         jira.unknown_jql_fields = {"statuz"}
 
-        async with JiraClient.connect(_connection(deployment)) as client:
-            problems = await client.jql_problems(f'{_SCOPE} AND statuz = "Done"')
+        problems = await _jql_problems(deployment, [f'{_SCOPE} AND statuz = "Done"'])
 
-        assert problems == ["Field 'statuz' does not exist or you do not have permission to view it."]
+        assert problems == [["Field 'statuz' does not exist or you do not have permission to view it."]]
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("deployment", ["cloud", "data_center"])
     async def test_a_valid_query_has_none(self, monkeypatch: pytest.MonkeyPatch, deployment: str):
         _jira(monkeypatch, deployment, issues=1)
 
-        async with JiraClient.connect(_connection(deployment)) as client:
-            assert await client.jql_problems(_SCOPE) == []
+        assert await _jql_problems(deployment, [_SCOPE]) == [[]]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", ["cloud", "data_center"])
+    async def test_each_query_gets_its_own_problems_in_the_order_sent(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        jira = _jira(monkeypatch, deployment, issues=1)
+        jira.unknown_jql_fields = {"statuz"}
+
+        problems = await _jql_problems(deployment, ["status = Done", "statuz = Done", "labels = x"])
+
+        assert problems == [[], ["Field 'statuz' does not exist or you do not have permission to view it."], []]
+
+    @pytest.mark.asyncio
+    async def test_cloud_asks_about_every_query_in_one_request(self, monkeypatch: pytest.MonkeyPatch):
+        jira = _jira(monkeypatch, "cloud", issues=1)
+
+        await _jql_problems("cloud", ["status = Done", "labels = x"])
+
+        assert len(jira.requests) == 1
+        assert jira.validated == ["status = Done", "labels = x"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", ["cloud", "data_center"])
+    async def test_nothing_is_asked_for_no_query(self, monkeypatch: pytest.MonkeyPatch, deployment: str):
+        jira = _jira(monkeypatch, deployment, issues=1)
+
+        assert await _jql_problems(deployment, []) == []
+        assert jira.requests == []
+
+    @pytest.mark.asyncio
+    async def test_a_blank_query_is_never_sent(self, monkeypatch: pytest.MonkeyPatch):
+        """Cloud's parse endpoint requires each query to have at least one character."""
+        jira = _jira(monkeypatch, "cloud", issues=1)
+
+        with pytest.raises(ValueError, match="blank query"):
+            await _jql_problems("cloud", ["status = Done", "  "])
+
+        assert jira.requests == []
 
     @pytest.mark.asyncio
     async def test_data_center_failing_for_another_reason_is_not_taken_for_a_bad_query(
@@ -361,7 +401,100 @@ class TestJqlProblems:
         jira.fail_next(401)
 
         with pytest.raises(JiraRequestError, match="401"):
-            await _jql_problems("data_center", _SCOPE)
+            await _jql_problems("data_center", [_SCOPE])
+
+
+class TestStrictValidationAnswers:
+    """Cloud's parse answer, read leniently, would pass a query nobody validated as valid (Atlassian's OpenAPI spec:
+    each parsed query requires only ``query``; ``errors`` is optional)."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("errors", [None, []])
+    async def test_a_cloud_result_without_errors_is_valid(self, monkeypatch: pytest.MonkeyPatch, errors: list | None):
+        jira = _jira(monkeypatch, "cloud", issues=1)
+        jira.parse_answer_override = lambda queries: {
+            "queries": [{"query": query} | ({} if errors is None else {"errors": errors}) for query in queries]
+        }
+
+        assert await _jql_problems("cloud", ["status = Done"]) == [[]]
+
+    @pytest.mark.asyncio
+    async def test_a_cloud_result_repeating_another_query_only_warns(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ):
+        """Results are matched by position; Jira may normalise the text it repeats."""
+        jira = _jira(monkeypatch, "cloud", issues=1)
+        jira.parse_answer_override = lambda queries: {"queries": [{"query": "status = Closed"} for _ in queries]}
+
+        assert await _jql_problems("cloud", ["status   =\nDone"]) == [[]]
+        assert "does not repeat the query" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_a_cloud_result_repeating_the_query_with_other_whitespace_does_not_warn(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ):
+        jira = _jira(monkeypatch, "cloud", issues=1)
+        jira.parse_answer_override = lambda queries: {"queries": [{"query": "status = Done"} for _ in queries]}
+
+        await _jql_problems("cloud", ["status   =\n  Done"])
+
+        assert "does not repeat the query" not in caplog.text
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            pytest.param(["not", "an", "object"], id="not an object"),
+            pytest.param({}, id="queries missing"),
+            pytest.param({"queries": "x"}, id="queries not a list"),
+            pytest.param({"queries": []}, id="fewer results than queries"),
+            pytest.param({"queries": [{"query": "a"}, {"query": "b"}, {"query": "c"}]}, id="more results"),
+            pytest.param({"queries": ["a", "b"]}, id="a result not an object"),
+            pytest.param({"queries": [{"errors": "bad"}, {}]}, id="errors not a list"),
+            pytest.param({"queries": [{"errors": [{"text": "bad"}]}, {}]}, id="an error not a text"),
+        ],
+    )
+    async def test_a_malformed_cloud_answer_fails(self, monkeypatch: pytest.MonkeyPatch, answer: object):
+        jira = _jira(monkeypatch, "cloud", issues=1)
+        jira.parse_answer_override = lambda queries: answer
+
+        with pytest.raises(JiraMalformedAnswerError):
+            await _jql_problems("cloud", ["status = Done", "labels = x"])
+
+    @pytest.mark.asyncio
+    async def test_a_cloud_answer_of_the_wrong_count_keeps_the_url_hint(self, monkeypatch: pytest.MonkeyPatch):
+        jira = _jira(monkeypatch, "cloud", issues=1)
+        jira.parse_answer_override = lambda queries: {"queries": []}
+
+        with pytest.raises(JiraMalformedAnswerError, match="a sign-in page or a proxy may be in front of it"):
+            await _jql_problems("cloud", ["status = Done"])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "body",
+        [
+            pytest.param({"startAt": 0, "issues": []}, id="no total"),
+            pytest.param({"total": "0"}, id="total not a number"),
+            pytest.param({"total": True}, id="total a boolean"),
+        ],
+    )
+    async def test_a_data_center_validation_answer_without_a_count_fails(
+        self, monkeypatch: pytest.MonkeyPatch, body: dict
+    ):
+        jira = _jira(monkeypatch, "data_center", issues=1)
+        jira.dc_validation_body = body
+
+        with pytest.raises(JiraMalformedAnswerError, match="without a count of the matches"):
+            await _jql_problems("data_center", ["status = Done"])
+
+    @pytest.mark.asyncio
+    async def test_data_center_answers_400_with_the_problems(self, monkeypatch: pytest.MonkeyPatch):
+        jira = _jira(monkeypatch, "data_center", issues=1)
+        jira.fail_next(400, {"errorMessages": ["The value '9' does not exist for the field 'fixVersion'."]})
+
+        assert await _jql_problems("data_center", ["fixVersion = 9"]) == [
+            ["The value '9' does not exist for the field 'fixVersion'."]
+        ]
 
 
 class TestProjectVersions:
@@ -382,7 +515,7 @@ class TestProjectVersions:
         jira = _jira(monkeypatch, "cloud", issues=1)
         jira.fail_next(200, {"values": []})
 
-        with pytest.raises(JiraError, match="with a dict instead of a list"):
+        with pytest.raises(JiraMalformedAnswerError, match="with a dict instead of a list"):
             await _versions("AAA")
 
 

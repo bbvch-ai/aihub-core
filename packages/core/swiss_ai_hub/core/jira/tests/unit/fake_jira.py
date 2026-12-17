@@ -9,6 +9,7 @@ import itertools
 import json
 import re
 import socket
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -20,6 +21,7 @@ _FIX_VERSION = re.compile(r'fixVersion = "((?:[^"\\]|\\.)*)"')
 _PROJECT_PATH = re.compile(r"/rest/api/2/project/([^/]+)$")
 _VERSIONS_PATH = re.compile(r"/rest/api/2/project/([^/]+)/versions$")
 _FIX_VERSION_IDS = re.compile(r"fixVersion in \(([\d,\s]+)\)")
+_LABEL = re.compile(r'AND \(labels = "?([\w-]+)"?\)')
 
 Queued = tuple[int, dict[str, Any] | bytes, dict[str, str]] | type[httpx.TransportError]
 
@@ -43,6 +45,9 @@ class FakeJira:
         self.stuck_page_tokens = False
         self.overcount = 0
         self.leaked_issue: dict[str, Any] | None = None
+        self.parse_answer_override: Callable[[list[str]], Any] | None = None
+        self.dc_validation_body: dict[str, Any] | None = None
+        self.validated: list[str] = []
         self.account: dict[str, Any] = {"accountId": "bot-1", "name": "bot", "displayName": "Release Bot"}
         self._ids = itertools.count(10001)
         self._version_ids = itertools.count(20001)
@@ -161,6 +166,9 @@ class FakeJira:
         return self._response(404, {"errorMessages": [f"No project could be found with key '{key}'."], "errors": {}})
 
     def _problems(self, jql: str) -> list[str]:
+        syntax = self._syntax_problems(jql)
+        if syntax:
+            return syntax
         unknown_fields = [
             f"Field '{field}' does not exist or you do not have permission to view it."
             for field in sorted(self.unknown_jql_fields)
@@ -174,13 +182,48 @@ class FakeJira:
         ]
         return unknown_fields + unknown_versions
 
-    def _parsed(self, body: dict[str, Any]) -> dict[str, Any]:
-        return {"queries": [{"query": query, "errors": self._problems(query)} for query in body["queries"]]}
+    @staticmethod
+    def _syntax_problems(jql: str) -> list[str]:
+        """Parentheses read outside quoted strings, with ``\\`` escaping the next character, as Jira's parser does."""
+        depth, quote, escaped = 0, None, False
+        for position, character in enumerate(jql):
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif quote:
+                quote = None if character == quote else quote
+            elif character in "\"'":
+                quote = character
+            elif character in "()":
+                depth += 1 if character == "(" else -1
+                if depth < 0:
+                    return [
+                        "Error in the JQL Query: Expecting either 'OR' or 'AND' but got ')'. "
+                        f"(line 1, character {position + 1})"
+                    ]
+        if quote or depth:
+            return ["Error in the JQL Query: The query is not complete."]
+        return []
+
+    def _parsed(self, body: dict[str, Any]) -> Any:
+        """Jira leaves ``errors`` out of a valid query's result; only ``query`` is always there."""
+        self.validated.extend(body["queries"])
+        if self.parse_answer_override is not None:
+            return self.parse_answer_override(body["queries"])
+        parsed = []
+        for query in body["queries"]:
+            problems = self._problems(query)
+            parsed.append({"query": query, "errors": problems} if problems else {"query": query})
+        return {"queries": parsed}
 
     def _validated(self, jql: str) -> httpx.Response:
+        self.validated.append(jql)
         problems = self._problems(jql)
         if problems:
             return self._response(400, {"errorMessages": problems, "errors": {}})
+        if self.dc_validation_body is not None:
+            return self._response(200, self.dc_validation_body)
         return self._response(200, {"startAt": 0, "maxResults": 0, "total": 0, "issues": []})
 
     def _cloud_search(self, params: dict[str, str]) -> dict[str, Any]:
@@ -206,11 +249,13 @@ class FakeJira:
         }
 
     def _matching(self, jql: str) -> list[dict[str, Any]]:
-        """Projects and fix versions, as far as these tests query them, in id order."""
+        """Projects, fix versions and label equality, as far as these tests query them, in id order; labels are
+        matched for test data only, never as evidence of how Jira combines clauses."""
         assert jql.startswith("("), "the client parenthesises the query before appending to it"
         match = _PROJECTS.search(jql)
         listed = match.group(1) or f'"{match.group(2)}"'
         projects = {key.strip().strip('"') for key in listed.split(",")}
+        labels = set(_LABEL.findall(jql))
         versions = {self._unescaped(raw) for raw in _FIX_VERSION.findall(jql)}
         version_ids = {part.strip() for found in _FIX_VERSION_IDS.findall(jql) for part in found.split(",")}
         hits = [
@@ -219,6 +264,7 @@ class FakeJira:
             if hit["key"].rsplit("-", 1)[0] in projects
             and (not versions or versions & {version["name"] for version in hit["fields"]["fixVersions"]})
             and (not version_ids or version_ids & {version.get("id") for version in hit["fields"]["fixVersions"]})
+            and (not labels or labels <= set(hit["fields"]["labels"]))
         ]
         if self.leaked_issue:
             hits.append(self.leaked_issue)

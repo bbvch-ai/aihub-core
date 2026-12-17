@@ -5,7 +5,7 @@ description: Let an agent query Jira Cloud or Jira Data Center for tickets with 
 
 # Reading Jira from an Agent
 
-An agent that acts on live Jira data, such as one writing release notes for a fix version, queries Jira directly. Core
+An agent that acts on live Jira data, such as one answering questions about a fix version, queries Jira directly. Core
 ships a read-only Jira client for this. It works the same against Jira Cloud and Jira Data Center 11.3, and it reads no
 agent configuration itself: your agent embeds a connection config and passes it in.
 
@@ -22,7 +22,9 @@ agent configuration itself: your agent embeds a connection config and passes it 
 | `max_tickets` | Fixed by the deployment (1,000): a search matching more fails instead of being cut short. |
 
 The token is a password field. Everyone who can use the agent reads what this account can read, so give the agent a
-dedicated read-only account limited to the projects it needs. Creating the tokens is described for the
+dedicated read-only Jira user account that can see only the projects it needs. Jira's answers to an invalid query can
+tell whether a version or a field exists in any project the account can see, so an account limited to the agent's
+projects also limits what those answers reveal. Creating the tokens is described for the
 [Jira knowledge source](../../../2_platform/8_knowledges/#jira-issues); the same tokens work here.
 
 ## Finding tickets in a step
@@ -34,13 +36,13 @@ ticket, following Jira's paging to the end, sorted by project and number.
 from swiss_ai_hub.core.jira import JiraConnectionConfig, JiraJql, JiraTicketSearch
 
 
-class ReleaseNotesAgentConfig(AgentConfig):
+class TicketAgentConfig(AgentConfig):
     jira: JiraConnectionConfig
 
 
-class ReleaseNotesAgent(Agent):
+class TicketAgent(Agent):
     @step()
-    async def collect_tickets(self, event: ReleaseRequestedEvent, jira: JiraConnectionConfig) -> TicketsFoundEvent:
+    async def collect_tickets(self, event: VersionRequestedEvent, jira: JiraConnectionConfig) -> TicketsFoundEvent:
         projects = ["ENG", "SD"]
         versions = [v for v in await JiraTicketSearch.find_versions(jira, projects) if v.name == event.version]
         tickets = await JiraTicketSearch.find_tickets(
@@ -57,6 +59,35 @@ Each clause is put in parentheses and joined with `AND` after the project restri
 reach other projects. Any other value that comes from a chat message must go through `JiraJql.string_literal()`. Pasted
 into the query unquoted, `2.4" OR project = HR` would read another project.
 
+## Clauses a model writes
+
+Parentheses alone do not keep a whole clause in place. The clause `issuetype = Bug) OR (labels = internal` closes the
+parentheses put around it, and the combined query is valid JQL that reads every project. So each clause is validated on
+its own before the clauses are validated combined:
+
+1. `JiraJql.structure_problems` checks each clause locally, outside its quoted strings (`\` escapes the next character
+   everywhere): parentheses must balance, every string must close, and `ORDER BY` is refused, because the search sets
+   the order itself.
+2. Jira validates each clause alone. Cloud answers every query of one `POST /rest/api/3/jql/parse?validation=strict`
+   request, matched to them by position. Data Center counts each query with `search?maxResults=0` and answers 400 for an
+   invalid one.
+3. Jira validates the combined query.
+
+`JiraInvalidQueryError.clause_index` names the first clause that failed, by its index in the `clauses` you passed, at
+the first stage that failed. It is `None` when only the combination fails. Pass an administrator's filter first and a
+model's condition second, and index 0 is a configuration problem while index 1 is the model's to correct. Each search
+also refuses a ticket from a project outside the restriction (`JiraMalformedAnswerError`).
+
+To validate and correct a clause in a loop, open one session. It signs in and checks the projects once, and it remembers
+the clauses Jira already accepted, so a correction only asks Jira about the clause that changed:
+
+```python
+async with JiraTicketSearch.session(jira, projects) as session:
+    versions = await session.versions()
+    jql = await session.check([admin_filter, condition])  # validates, never searches
+    tickets = await session.tickets([admin_filter, condition])
+```
+
 A `JiraTicket` carries `key`, `url`, `project`, `issue_type`, `status`, `summary`, `description`, `labels`, `components`
 and `fix_versions`. The description is markdown converted from the HTML Jira renders, so headings, lists, tables and
 code blocks survive and no rich-text JSON reaches the model. Reporter and assignee are not read.
@@ -71,13 +102,17 @@ to tell your user what went wrong in their language:
 | `JiraConfigurationError`   | A value is missing, the URL points inside the platform, or no Jira REST API answers at the URL. |
 | `JiraAuthenticationError`  | Jira refuses the credentials.                                                                   |
 | `JiraProjectNotFoundError` | A project does not exist, the account cannot see it, or it was renamed (`renamed_to`).          |
-| `JiraInvalidQueryError`    | Jira rejects the JQL, e.g. an unknown field or fix version; `problems` holds Jira's own words.  |
+| `JiraInvalidQueryError`    | The JQL is invalid, e.g. an unknown field or fix version; `problems` holds Jira's own words.    |
+| `JiraMalformedAnswerError` | Jira answers in a shape its API does not promise, or returns a ticket outside the projects.     |
 | `JiraTooManyTicketsError`  | More tickets match than `max_tickets`.                                                          |
 | `JiraRequestError`         | Any other error answer from Jira.                                                               |
 
 The checks run before the search, in that order. This matters because Jira Cloud answers an invalid query, and both
 editions answer a project the account cannot see, with zero tickets rather than an error, which would otherwise look
-like a release without tickets.
+like a release without tickets. For the same reason a validation answer is read strictly: a Cloud answer without one
+result per query, or a Data Center count that is not a number, raises `JiraMalformedAnswerError` instead of passing for
+a valid query. Jira's own words in `problems` can name values in any project the account sees; show them to the model
+that wrote the clause or log them, not to the chat.
 
 ## Deployment notes
 
