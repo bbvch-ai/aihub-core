@@ -1,6 +1,6 @@
 ---
 title: Authentifizierung einrichten
-source_sha: d10c3147ebc540d92b7874802b56593f3928e4defe3fdde8a9f9fa11074a3725
+source_sha: ab4d87033f1fcd8a4f9bf6280c9219d8e0ec9da7a0e20c27403ffcfce51fc938
 ---
 
 # Authentifizierung einrichten
@@ -160,13 +160,17 @@ level = checker.access_level("aihub.user.agent.class-a.id-123")
 # Returns: AccessLevel.ACCESS_ADMIN | ACCESS_USER | ACCESS_DENIED
 ```
 
-### Zweistufige Zugriffsprüfung
+### Stufen der Zugriffsprüfung
 
-**KRITISCH**: Mandantenzugriffsregeln fungieren als OBERGRENZE/GRENZE für Benutzerberechtigungen.
+**KRITISCH**: Mandantenzugriffsregeln fungieren als OBERGRENZE/GRENZE für Benutzerberechtigungen. Der Geltungsbereich
+eines API-Tokens ist eine weitere Obergrenze.
 
 1. **STUFE 1**: Bestimmen der Zugriffsebene des Mandanten (Admin oder Benutzer)
 2. **STUFE 2**: Bestimmen der Zugriffsebene des Benutzers (Admin oder Benutzer)
-3. **STUFE 3**: Zurückgeben des MINIMUMS beider Ebenen
+3. **STUFE 3**: Bei einer Anfrage mit einem API-Token mit Geltungsbereich: Bestimmen der Zugriffsebene des
+   Geltungsbereichs (`UserIdentity.token_scope`; `None` für Anmeldungen und das statische Superuser-Token, die diese
+   Stufe überspringen)
+4. **STUFE 4**: Zurückgeben des MINIMUMS dieser Ebenen
 
 **Beispiel**:
 
