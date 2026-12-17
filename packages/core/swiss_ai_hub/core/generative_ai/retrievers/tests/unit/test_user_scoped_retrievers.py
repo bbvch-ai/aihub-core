@@ -95,7 +95,9 @@ def test_namespace_routing_is_offered_only_what_the_user_may_read():
 
 
 def _unreadable(rules: list[str], *runtime_configs: RetrievalRuntimeConfig) -> list[tuple[str, str]]:
-    refused = UserScopedRetrievers.unreadable(list(runtime_configs), AccessChecker(rules, TENANT), CATALOGUE.__getitem__)
+    refused = UserScopedRetrievers.unreadable(
+        list(runtime_configs), AccessChecker(rules, TENANT), CATALOGUE.__getitem__
+    )
     return [(reference.database, reference.namespace) for reference in refused]
 
 
