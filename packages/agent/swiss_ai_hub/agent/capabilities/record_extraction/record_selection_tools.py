@@ -79,7 +79,11 @@ class RecordSelectionTools(BaseToolSpec):
         RecordSelectionTools._check_collections(scope, arguments.any_of)
         settings = config.record_extraction
         selected = await KnowledgeDocumentSelector.resolve(
-            scope.pairs(), arguments.selection, settings.max_documents_total, scope.restricting_glob
+            scope.pairs(),
+            arguments.selection,
+            settings.max_documents_total,
+            scope.restricting_glob,
+            restricting_types=scope.restricting_types,
         )
         return self._report(selected.documents, selected.truncated, settings, arguments)
 

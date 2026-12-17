@@ -1,8 +1,9 @@
 from typing import Annotated, Self
 
 from pydantic import Field
-from swiss_ai_hub.core.form import Checkbox, InputText
+from swiss_ai_hub.core.form import Checkbox, InputText, MultiSelect
 from swiss_ai_hub.core.form.form import Form
+from swiss_ai_hub.core.generative_ai import DocumentType
 
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
@@ -11,7 +12,7 @@ class KnowledgeDocumentConfig(Form):
     """Whether the model may work on whole knowledge documents, and on which part of each collection.
 
     The documents come from the collections the knowledge tool lists, narrowed to what the asking user may read; the
-    glob limits them further, before anything reaches the model, so a model can only narrow it.
+    glob and the document types limit them further, before anything reaches the model, so a model can only narrow them.
     """
 
     enabled: Annotated[
@@ -26,6 +27,14 @@ class KnowledgeDocumentConfig(Form):
         bool,
         Field(description="Whether `#` references only pick among the configured collections instead of adding some."),
     ] = False
+    document_types: Annotated[
+        list[str] | MultiSelect,
+        Field(
+            description="Only documents of these types, of a type next to one, or of no recorded type; empty for every "
+            "type. A request can narrow them, never widen them. Stored as names, so a type the catalog no longer "
+            "holds is ignored instead of failing the profile."
+        ),
+    ] = []
     discovery: Annotated[
         bool | Checkbox,
         Field(
@@ -51,6 +60,25 @@ class KnowledgeDocumentConfig(Form):
         return Checkbox(
             label=AgentLocaleString.from_i18n_path("agent.knowledge_documents.config.discovery.label"),
             help=AgentLocaleString.from_i18n_path("agent.knowledge_documents.config.discovery.help"),
+        )
+
+    @staticmethod
+    def document_types_input() -> MultiSelect:
+        """Every type of the catalog but `OTHER`, which stands for none of them."""
+        return MultiSelect(
+            label=AgentLocaleString.from_i18n_path("agent.knowledge_documents.config.document_types.label"),
+            help=AgentLocaleString.from_i18n_path("agent.knowledge_documents.config.document_types.help"),
+            options=[
+                {
+                    "label": AgentLocaleString.from_i18n_path(f"agent.knowledge_documents.document_types.{kind.value}"),
+                    "value": kind.value,
+                }
+                for kind in DocumentType
+                if kind is not DocumentType.OTHER
+            ],
+            option_label="label",
+            option_value="value",
+            filter=True,
         )
 
     @staticmethod

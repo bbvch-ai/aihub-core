@@ -261,6 +261,8 @@ prompt:
     </message>
     {% endchat %}
 request:
+  outside_types: 'Questo agente legge solo documenti di tipo %{allowed}, quindi non legge %{requested}. Non è stato letto nulla. Chiedete %{allowed}, oppure usate un agente che legge %{requested}.'
+  understood_types: '**Tipi di documento:** %{types}, e i documenti di un tipo affine o senza tipo registrato'
   understood: '**Richiesta come capita:**'
   understood_collections: '**Raccolte:** %{collections}'
   searched: 'I documenti sono stati cercati con le parole chiave sopra, quindi alcuni potrebbero mancare. Indicate una cartella o un tipo di documento per leggere invece ogni documento lì presente.'

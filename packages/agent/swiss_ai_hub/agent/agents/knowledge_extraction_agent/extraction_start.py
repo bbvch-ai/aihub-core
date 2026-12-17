@@ -13,6 +13,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_set import ToolSet
 from swiss_ai_hub.agent.context.run.run_context import RunContext
@@ -39,8 +40,11 @@ class ExtractionStart:
         displayer: EventDisplayer,
         t: LocaleHandler,
     ) -> RunToolLoopEvent | ExtractRecordsEvent | str:
-        """The search, the extraction, or the notice that the request's places hold nothing. The search reads the
+        """The search, the extraction, or the notice that the request's places hold nothing or its types lie outside the
+        profile's. The search reads the
         request in its parts after the conversation, as the answer to the form or, unasked, to the request as read."""
+        if (refusal := TypeBoundary.refusal(reading, scope, t)) is not None:
+            return refusal
         await ExtractionRequestForm.confirm(run_context, reading)
         parts = "\n".join(ExtractionRequestParts.of(reading, t, searches).lines(t))
         await displayer.display_thought(parts)

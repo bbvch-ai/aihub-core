@@ -251,6 +251,8 @@ prompt:
     </message>
     {% endchat %}
 request:
+  outside_types: 'This agent reads only %{allowed} documents, so it does not read %{requested}. Nothing was read. Ask for %{allowed}, or use an agent that reads %{requested}.'
+  understood_types: '**Document types:** %{types}, and documents of a related or no recorded type'
   understood: '**Request as understood:**'
   understood_collections: '**Collections:** %{collections}'
   searched: 'The documents were searched for with the keywords above, so some may be missing. Name a folder or a document type to read every document there instead.'

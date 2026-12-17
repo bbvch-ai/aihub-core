@@ -90,6 +90,27 @@ Write the request so it names what matters: the place (a collection or folder), 
 condition on whole documents and on rows, and the columns, for example *"Collection Finance: invoices from Hooli dated
 2025, only hardware lines; columns: invoice number, date, item, amount"*.
 
+### Document types in the profile
+
+A profile can list **Document Types** under **Knowledge Documents**, such as *contract*. They are part of the
+profile's boundary, like its collections and path filter, and code enforces them: the listing, search, ranking and
+reading tools, the request and the extraction only ever see documents of those types. Two kinds of document stay,
+because classification mixes them up and dropping them would lose right documents without a word:
+
+- documents of a closely related type (a contract profile keeps policies and service level agreements, an invoice
+  profile keeps credit notes, offers and receipts), and
+- documents with no recorded type.
+
+Both are judged on reading, against the request's document condition. A request narrows the types further, never
+widens them: in a contract profile, *"only the contracts with Hooli"* reads contracts, while *"all invoices"* reads
+nothing, and the answer says that this agent reads only contracts. Types named in the profile's **Instructions** count
+like types the request names.
+
+Leave **Document Types** empty to let each request choose its types (*"all contracts with Hooli"*, *"invoices from
+Hooli in 2025"*). One profile then serves any research task. A tightly configured profile, with one collection, a path
+filter and one type, suits recurring runs nobody watches; a broadly configured one suits flexible use from the chat or
+from the Universal Agent.
+
 ### The request form
 
 With **Confirm the Request Before Reading** on, every new table request is first asked back, in four parts, so a misread
@@ -305,7 +326,8 @@ so; ask again to extract from what is available.
    checks that you may read them.
 4. **Set a path filter** (recommended). Under **Knowledge Documents**, a pattern such as `invoices/**` limits the agent
    to matching documents; it can never look outside it. Every request reads every document in this scope, so a narrow
-   scope keeps answers fast.
+   scope keeps answers fast. **Document Types** narrows it the same way (see
+   [Document types in the profile](#document-types-in-the-profile)).
 5. **Choose the models.** The main model reads the request and designs the columns. The **Extraction Model** reads each
    document; a smaller, cheaper model works well.
 6. **Review the limits** and save.
@@ -317,6 +339,7 @@ so; ask again to extract from what is available.
 | **Instructions**                                   | *(empty)*   | Added to the agent's instructions, e.g. how documents are named.                                             |
 | **Knowledge Tool > Collections**                   | —           | The databases and collections the agent works on.                                                            |
 | **Knowledge Documents > Document Path Filter**     | *(empty)*   | Only documents whose path matches this pattern, e.g. `invoices/2025/**`.                                     |
+| **Knowledge Documents > Document Types**          | *(empty)*   | Only documents of these types, of a related type or of no recorded type. Empty: every type. |
 | **Knowledge Documents > Discovery mode**           | off         | Let the model search for the documents and read only those it selects; the form then also asks for keywords. |
 | **Table Extraction > Confirm the Request Before Reading** | off | Ask the user to confirm the request in a form, and a sample above 100 documents, before reading. Never asked when another agent asks. |
 | **Table Extraction > Extraction Model**            | main model  | The model that reads each document and extracts its rows.                                                    |

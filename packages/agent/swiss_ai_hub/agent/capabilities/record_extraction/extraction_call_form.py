@@ -1,7 +1,12 @@
 from typing import Annotated, Any, ClassVar, Self
 
 from pydantic import BaseModel, Field
-from swiss_ai_hub.core.generative_ai import BucketNamespacePair, KnowledgeDocumentCriteria, KnowledgeDocumentListing
+from swiss_ai_hub.core.generative_ai import (
+    BucketNamespacePair,
+    DocumentType,
+    KnowledgeDocumentCriteria,
+    KnowledgeDocumentListing,
+)
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.topic_managers import AgentTopicManager
 from swiss_ai_hub.core.topics import PartialAgentTopic
@@ -50,6 +55,9 @@ class ExtractionCallForm(BaseModel):
     restricting_glob: Annotated[
         str | None, Field(description="The profile's glob, which the paths a written location names lie within.")
     ] = None
+    restricting_types: Annotated[
+        list[DocumentType], Field(description="The profile's document types, which a written location stays within.")
+    ] = []
     reading: Annotated[
         ExtractionRequestAnswer | None,
         Field(description="The request as read; its period, types and document condition apply to the answered call."),

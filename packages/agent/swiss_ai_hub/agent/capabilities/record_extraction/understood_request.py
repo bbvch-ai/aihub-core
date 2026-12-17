@@ -22,8 +22,17 @@ class UnderstoodRequest:
         lines = [
             t(f"{_MESSAGES}.understood"),
             t(f"{_MESSAGES}.understood_collections", collections=collections),
+            *UnderstoodRequest._types(scope, t),
             *ExtractionRequestParts.of(reading, t, searches).lines(t),
         ]
         if searches:
             lines.append(t(f"{_MESSAGES}.searched"))
         return "\n".join(f"- {line}" if index else line for index, line in enumerate(lines))
+
+    @staticmethod
+    def _types(scope: KnowledgeDocumentRunScope, t: LocaleHandler) -> list[str]:
+        """The profile's types, the boundary every reading stays within; none when the profile reads every type."""
+        if not scope.restricting_types:
+            return []
+        types = ", ".join(kind.value.replace("_", " ") for kind in scope.restricting_types)
+        return [t(f"{_MESSAGES}.understood_types", types=types)]

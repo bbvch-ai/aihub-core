@@ -13,6 +13,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_tool_argu
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
+from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import UnderstoodRequest
 from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
 
@@ -52,6 +53,8 @@ class ExtractionCallReading:
             return ExtractionCallReading.result(call, _UNREADABLE)
         if not reading.fields.strip():
             return ExtractionCallReading.result(call, _NO_COLUMNS)
+        if (refusal := TypeBoundary.refusal(reading, scope, t)) is not None:
+            return ExtractionCallReading.result(call, refusal)
         return reading
 
     @staticmethod

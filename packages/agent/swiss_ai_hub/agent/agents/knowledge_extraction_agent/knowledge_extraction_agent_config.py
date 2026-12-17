@@ -59,6 +59,7 @@ class KnowledgeExtractionAgentConfig(RecordExtractionFields, ToolLoopFields, Age
             knowledge_tool=KnowledgeToolConfig(sources=[KnowledgeToolSource.as_form()]),
             knowledge_documents=KnowledgeDocumentConfig(
                 path_glob=KnowledgeDocumentConfig.path_glob_input(),
+                document_types=KnowledgeDocumentConfig.document_types_input(),
                 discovery=KnowledgeDocumentConfig.discovery_input(),
             ),
             **cls.conversation_form_elements(),

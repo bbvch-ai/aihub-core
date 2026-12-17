@@ -22,6 +22,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
 from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
+from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
 
 _MESSAGES = "agent.record_extraction.request"
 _PLACE_FIELDS = ("collection", "path_glob", "path_regex")
@@ -37,9 +38,9 @@ class WholeScopeRequest:
 
     @staticmethod
     async def listing(scope: KnowledgeDocumentRunScope) -> KnowledgeDocumentListing:
-        """The documents in scope, listed once per step and handed to every method that reads them."""
-        listing = await KnowledgeDocumentReader.list_documents(scope.pairs())
-        return listing.matching_glob(scope.restricting_glob) if scope.restricting_glob else listing
+        """The documents in scope, within the profile's glob and types, listed once per step and handed to every
+        method that reads them."""
+        return scope.allowed(await KnowledgeDocumentReader.list_documents(scope.pairs()))
 
     @staticmethod
     async def read(
@@ -72,7 +73,11 @@ class WholeScopeRequest:
             displayer,
             user,
             t,
-            document_types=SelectionFacets.document_types(listing.documents),
+            document_types="\n".join(
+                lines
+                for lines in (SelectionFacets.document_types(listing.documents), TypeBoundary.outside_lines(scope))
+                if lines
+            ),
         )
         if reading is None:
             return None
@@ -80,7 +85,7 @@ class WholeScopeRequest:
         if named:
             reading = reading.model_copy(update={"locations": WholeScopeRequest._narrowed(reading, named, listing)})
         message = ExtractionRequestReading.user_turns(history)
-        reading = reading.with_metadata_the_user_named(message)
+        reading = reading.with_metadata_the_user_named("\n".join([message, instructions or ""]))
         if not widens_period_folders:
             return reading
         return reading.without_period_folders(message)

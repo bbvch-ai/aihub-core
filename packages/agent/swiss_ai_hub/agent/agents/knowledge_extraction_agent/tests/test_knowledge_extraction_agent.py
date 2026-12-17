@@ -26,7 +26,7 @@ from swiss_ai_hub.core.events.agent import (
     ToolResultEvent,
     UserMessageEvent,
 )
-from swiss_ai_hub.core.form import Checkbox, InputText, VectorStoreInput
+from swiss_ai_hub.core.form import Checkbox, InputText, MultiSelect, VectorStoreInput
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
     DocumentAttribute,
@@ -198,11 +198,14 @@ def test_the_blueprint_validates_and_offers_the_document_tools_and_the_selection
     assert "continue_extraction" not in KnowledgeExtractionAgent.tools.names()
 
 
-def test_the_profile_form_offers_only_discovery_and_the_path_glob_for_documents():
+def test_the_profile_form_offers_only_discovery_the_path_glob_and_the_types_for_documents():
     form = KnowledgeExtractionAgentConfig.as_form()
 
     assert isinstance(form.knowledge_documents.discovery, Checkbox)
     assert isinstance(form.knowledge_documents.path_glob, InputText)
+    assert isinstance(form.knowledge_documents.document_types, MultiSelect)
+    assert _config().knowledge_documents.document_types == []
+    assert KnowledgeDocumentConfig.as_form().document_types == []
     for fixed in (
         form.knowledge_documents.enabled,
         form.knowledge_documents.narrow_references,
@@ -340,6 +343,17 @@ class TestUnasked:
         answer, _, _ = await _discover(_reading(place), asks=False, answer=None)
 
         assert "`contracts/**`" in answer.stop.output_messages[-1].content
+
+    @pytest.mark.parametrize("asks", [False, True])
+    @pytest.mark.asyncio
+    async def test_a_request_only_for_types_outside_the_profile_reads_nothing_and_says_so(self, asks: bool):
+        scope = _scope().model_copy(update={"restricting_types": [DocumentType.CONTRACT]})
+        reading = _reading().model_copy(update={"document_types": [DocumentType.INVOICE]})
+
+        answer, _, _ = await _discover(reading, scope=scope, asks=asks, answer=None, message="all invoices from Hooli")
+
+        assert isinstance(answer.stop, LLMStopEvent)
+        assert "does not read invoice" in answer.stop.output_messages[-1].content
 
     @pytest.mark.parametrize("discovery", [False, True])
     @pytest.mark.asyncio

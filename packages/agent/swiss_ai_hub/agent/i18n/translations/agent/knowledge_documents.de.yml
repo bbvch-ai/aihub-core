@@ -12,6 +12,9 @@ config:
   discovery:
     label: "Discovery-Modus"
     help: "Aus: Jedes Dokument der Sammlungen und des Pfadfilters wird gelesen, so wird keines übersehen; der Benutzer grenzt ein, indem er Ordner, Dateien oder Jahre nennt. Ein: Das Modell findet zuerst die Dokumente, sucht nach Stichwörtern für das, was die Anfrage genau nennt (einen Lieferanten, eine Nummer, einen Ordner), und ordnet nach Bedeutung für das, was sie nur beschreibt; nur die ausgewählten Dokumente werden gelesen. Das ist bei grossen Sammlungen schneller, kann aber Dokumente übersehen. Das Anfrageformular fragt dann auch nach exakten und semantischen Stichwörtern. Wie lange das Modell suchen darf, legen Maximale Entscheidungen und Maximale Werkzeugaufrufe unter Tools fest."
+  document_types:
+    label: 'Dokumenttypen'
+    help: 'Gelesen werden nur Dokumente, die bei der Aufnahme als einer dieser Typen eingeordnet wurden, sowie Dokumente eines eng verwandten oder keines erfassten Typs, die beim Lesen beurteilt werden. Eine Anfrage kann sie eingrenzen, nie erweitern: Eine Anfrage nach anderen Typen liest nichts und sagt das. Leer lassen, damit jede Anfrage ihre Typen wählt.'
 tools:
   rank_knowledge_documents:
     label: Wissensdokumente ordnen
@@ -25,3 +28,19 @@ tools:
   read_knowledge_document:
     label: Wissensdokument lesen
     approval: Das Wissensdokument {document_id} lesen
+document_types:
+  invoice: 'Rechnung'
+  credit_note: 'Gutschrift'
+  offer: 'Offerte'
+  order: 'Bestellung'
+  delivery_note: 'Lieferschein'
+  receipt: 'Quittung'
+  account_statement: 'Kontoauszug'
+  payment_reminder: 'Zahlungserinnerung'
+  contract: 'Vertrag'
+  service_level_agreement: 'Service-Level-Vereinbarung'
+  letter: 'Brief'
+  report: 'Bericht'
+  documentation: 'Dokumentation'
+  policy: 'Richtlinie'
+  email_thread: 'E-Mail-Verlauf'

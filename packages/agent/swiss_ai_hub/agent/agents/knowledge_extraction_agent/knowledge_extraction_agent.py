@@ -42,6 +42,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts 
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction import RecordExtraction
 from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools import RecordSelectionTools
 from swiss_ai_hub.agent.capabilities.record_extraction.sample_awaiting_confirmation import SampleAwaitingConfirmation
+from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import UnderstoodRequest
 from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
@@ -161,6 +162,8 @@ class KnowledgeExtractionAgent(Agent):
                 t,
             )
             return await ExtractionAnswer.notice(started, ctx.query, displayer) if isinstance(started, str) else started
+        if (refusal := TypeBoundary.refusal(understood, scope, t)) is not None:
+            return await ExtractionAnswer.notice(refusal, ctx.query, displayer)
         places = ExtractionForm.places(listing.documents, t)
         unmatched = WholeScopeRequest.unmatched(understood, listing, t)
         return await ExtractionRequestForm.ask(understood, places, unmatched, searches, run_context, t)

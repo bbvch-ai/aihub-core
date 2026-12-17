@@ -20,6 +20,7 @@ from swiss_ai_hub.core.generative_ai import (
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 
+from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scope import KnowledgeDocumentScope
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_requested_event import (
     DocumentExtractionRequestedEvent,
@@ -74,6 +75,7 @@ class ExtractionPlanner:
                 ceiling if asks else sys.maxsize,
                 config.knowledge_documents.path_glob or None,
                 SELECTION_TIMEOUT_SECONDS,
+                restricting_types=KnowledgeDocumentScope.types_of(config.knowledge_documents.document_types),
             )
             if not selected.documents:
                 return ExtractionPlanner.answer(request, ExtractionPlanner._nothing_selected(selected, t))

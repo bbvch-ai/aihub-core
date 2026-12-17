@@ -462,6 +462,19 @@ the model:
   `KnowledgeDocumentSelector` within the profile's glob, up to `max_documents_total`; the columns come from
   `RecordSchemaBuilder` on `fields` with the main model. ADR
   `2026_10_26_whole_scope_extraction_and_tables_by_reference`.
+  - **Profile types are a boundary** (#573). `KnowledgeDocumentConfig.document_types` (names, offered only in the KEA
+    form by `document_types_input()`, every catalog type but `OTHER`; labels under `agent.knowledge_documents.
+    document_types`, localized by core's `MultiSelect.in_locale`) becomes `KnowledgeDocumentRunScope.restricting_types`
+    (`KnowledgeDocumentScope.types_of` drops names the catalog no longer holds). Code applies it like the glob, before
+    anything reaches a model: `scope.allowed(listing)` / `scope.allows(summary)` in `WholeScopeRequest.listing`, the
+    list and read tools, and the search and rank tools' matches; core's `KnowledgeDocumentSelector.resolve(...,
+    restricting_types=)` for the planner and `select_knowledge_documents`; `ExtractionCallForm.restricting_types` for the
+    form's places. Core's `KnowledgeDocumentListing.of_types` keeps related and unclassified documents and, unlike a
+    request's metadata filter, is never set aside. The reading is shown the types outside the boundary
+    (`TypeBoundary.outside_lines`) so it can name them, and `TypeBoundary.refusal` answers a reading that names only
+    such types before anything is read (KEA discover step, `ExtractionStart`, `ExtractionCallReading`).
+    `with_metadata_the_user_named` also reads the profile's instructions, so a type they name counts like one the user
+    names. `UnderstoodRequest` names the profile's types.
   - **Asking is a profile switch** (#573). `RecordExtractionConfig.confirm_request` (off by default) turns on the
     request forms and the sample below; `ExtractionConfirmation.asks(config, run_context)` is false without it and always
     in a run called as a tool (`ToolApprovals.nobody_to_ask`), since the dispatcher fails such a run when it asks. A run

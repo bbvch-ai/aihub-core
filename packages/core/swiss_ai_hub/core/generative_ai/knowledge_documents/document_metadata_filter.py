@@ -74,6 +74,12 @@ class DocumentMetadataFilter(BaseModel):
             verdicts.append(dated.verdict(document))
         return DocumentMetadataVerdict.combined(verdicts)
 
+    def allows_type(self, document_type: DocumentType) -> bool:
+        """Whether a document of this type is kept: of a wanted type, of one next to it, or with no type filter."""
+        if not self.types or document_type in self.types:
+            return True
+        return any(document_type in pair and pair & set(self.types) for pair in _RELATED_TYPES)
+
     def _type_verdict(self, document: KnowledgeDocumentSummary) -> DocumentMetadataVerdict:
         """A type next to a wanted one is unknown rather than excluded: classification mixes them up in practice (a
         self-billed invoice stored as a credit note, a pro-forma invoice as an offer, general terms as a policy), so
