@@ -1,4 +1,5 @@
-from unittest.mock import Mock
+from collections.abc import Iterator
+from unittest.mock import Mock, patch
 
 import pytest
 from swiss_ai_hub.core.form import (
@@ -16,6 +17,7 @@ from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
 from swiss_ai_hub.api.util.config_authorization_service import ConfigAuthorizationService
 
+LABEL = "swiss_ai_hub.api.util.config_authorization_service.KnowledgeCollectionLabel"
 ORG_MEMORY_RULE = "aihub.user.memory.organization.?>"
 ORG_MEMORY_MESSAGE_PATH = "lib.common.authorization.no_access_organization_memory"
 
@@ -70,6 +72,16 @@ def _to_dicts(elements: list) -> list[dict]:
 @pytest.fixture
 def t() -> LocaleHandler:
     return LocaleHandler(locale="en")
+
+
+@pytest.fixture(autouse=True)
+def knowledge_named_by_identifier() -> Iterator[None]:
+    """Display names come from the knowledge entities; these tests are about who may read what, not about naming."""
+    with (
+        patch(f"{LABEL}.database_name", side_effect=lambda database, _locale: database),
+        patch(f"{LABEL}.collection_name", side_effect=lambda _database, namespace, _locale: namespace),
+    ):
+        yield
 
 
 class TestKnowledgeDatabaseValidation:
@@ -456,6 +468,28 @@ class TestVectorStoreInputAuthorization:
         violations = exc_info.value.detail["violations"]
         assert violations[0]["resource_type"] == "knowledge_database"
         assert violations[0]["resource"] == "db_a"
+
+    def test_a_refused_collection_is_named_as_users_know_it(self, t: LocaleHandler):
+        checker = _make_access_checker()
+        with (
+            patch(f"{LABEL}.database_name", return_value="Sample Knowledge"),
+            patch(f"{LABEL}.collection_name", return_value="Restricted Docs"),
+            pytest.raises(Exception) as exc_info,
+        ):
+            _validate(self._form(), self._config(["restricted-docs"]), checker, t)
+        violation = exc_info.value.detail["violations"][0]
+        assert violation["resource"] == "db_a/restricted-docs"
+        assert violation["message"] == (
+            "You do not have access to collection 'Restricted Docs' of knowledge database 'Sample Knowledge'."
+        )
+
+    def test_a_refused_whole_database_is_named_as_users_know_it(self, t: LocaleHandler):
+        with (
+            patch(f"{LABEL}.database_name", return_value="Sample Knowledge"),
+            pytest.raises(Exception) as exc_info,
+        ):
+            _validate(self._form(), self._config(all_namespaces=True), _make_access_checker(), t)
+        assert "'Sample Knowledge'" in exc_info.value.detail["violations"][0]["message"]
 
     def test_all_namespaces_passes_with_whole_database_access(self, t: LocaleHandler):
         _validate(self._form(), self._config(all_namespaces=True), _make_access_checker(knowledge_dbs={"db_a"}), t)

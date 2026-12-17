@@ -165,13 +165,17 @@ class OpenaiService:
         return bool(name) and access_checker.has_access_to_model(capability, name)
 
     @staticmethod
-    def _assert_model_access(user: UserIdentity, model_name: str) -> None:
+    def _assert_model_access(user: UserIdentity, model_name: str, t: LocaleHandler) -> None:
         """Enforces per-model access for a direct model invocation. Lives on the service, not the
         controller, so internal (non-HTTP) callers cannot bypass it."""
         if not OpenaiService._has_model_access(AccessChecker.from_user(user), model_name):
-            raise HTTPException(
-                status_code=403, detail=f"User {user.id} does not have permission to access model {model_name}"
-            )
+            raise OpenaiService.model_refused(model_name, t)
+
+    @staticmethod
+    def model_refused(model_name: str, t: LocaleHandler) -> HTTPException:
+        """A refusal the chat shows as it is, so it names the model as the picker does and never the user's id."""
+        name = model_name.partition("/")[2] or model_name
+        return HTTPException(status_code=403, detail={"message": t("api.common.access_refused.model", name=name)})
 
     @staticmethod
     def _apply_model_identity(
@@ -214,6 +218,7 @@ class OpenaiService:
         model_name: str,
         input_text: str | list[str],
         user: UserIdentity,
+        t: LocaleHandler,
         dimensions: int | None = None,
         encoding_format: Literal["float", "base64"] | None = None,
     ) -> EmbeddingsResponse:
@@ -221,7 +226,7 @@ class OpenaiService:
         Generate text embeddings using the specified embedding model.
         Identifies the model, prepares parameters, and returns embeddings for the input text.
         """
-        OpenaiService._assert_model_access(user, model_name)
+        OpenaiService._assert_model_access(user, model_name, t)
 
         embedding_model_names = await OpenaiService._model_names_by_type("embedding", model_name)
 
@@ -257,7 +262,7 @@ class OpenaiService:
         Delegates to the underlying chat model; supports both synchronous and streaming responses.
         """
         await OpenaiService.get_model(model_name)  # Ensures model exists
-        OpenaiService._assert_model_access(user, model_name)
+        OpenaiService._assert_model_access(user, model_name, t)
         # Must stay after get_model: its 404 is what routes an assistant to chat_completion_with_assistants'
         # agent branch, and agents own their identity (ADR 2026_06_04). Injecting before it would hand every
         # agent a contradicting persona.
@@ -455,9 +460,10 @@ class OpenaiService:
 
         agent_class, agent_id = OpenaiService._agent_of(model_name)
         if not AccessChecker.from_user(user).has_access_to_agent(agent_class, agent_id):
+            refused = await AgentService.get_agent_instance(agent_class, agent_id, t)
             raise HTTPException(
                 status_code=403,
-                detail=f"User {user.id} does not have permission to access assistant {model_name}",
+                detail={"message": t("api.common.access_refused.assistant", name=refused.name)},
             )
 
         agent_dto = await AgentService.get_agent_instance(agent_class, agent_id, t)
@@ -751,12 +757,13 @@ class OpenaiService:
         model_name: str,
         image_generation_request: ImageGenerationRequest,
         user: UserIdentity,
+        t: LocaleHandler,
     ) -> ImagesResponse:
         """
         Generate an image using the specified image model.
         Routes the generation request to the corresponding Azure image model client.
         """
-        OpenaiService._assert_model_access(user, model_name)
+        OpenaiService._assert_model_access(user, model_name, t)
 
         image_model_names = await OpenaiService._model_names_by_type("image_generation", model_name)
         if len(image_model_names) == 0:
@@ -773,6 +780,7 @@ class OpenaiService:
         model_name: str,
         file: UploadFile,
         user: UserIdentity,
+        t: LocaleHandler,
         language: str | None,
         prompt: str | None,
         response_format: str | None,
@@ -784,7 +792,7 @@ class OpenaiService:
         Utilizes the specified speech-to-text model and parameters to convert audio into transcription.
         Handles chunking of large audio files to comply with API size limits.
         """
-        OpenaiService._assert_model_access(user, model_name)
+        OpenaiService._assert_model_access(user, model_name, t)
 
         stt_model_names = await OpenaiService._model_names_by_type("audio_transcription", model_name)
         if len(stt_model_names) == 0:
@@ -914,12 +922,13 @@ class OpenaiService:
         input_text: str,
         tts_request: TextToSpeechRequest,
         user: UserIdentity,
+        t: LocaleHandler,
     ) -> HttpxBinaryResponseContent:
         """
         Convert text to speech and return the audio content.
         Sends a TTS request to the designated model and streams the resulting audio bytes.
         """
-        OpenaiService._assert_model_access(user, model_name)
+        OpenaiService._assert_model_access(user, model_name, t)
 
         tts_model_names = await OpenaiService._model_names_by_type("audio_speech", model_name)
         if len(tts_model_names) == 0:
