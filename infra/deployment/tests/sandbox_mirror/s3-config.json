@@ -1,0 +1,37 @@
+{
+  "identities": [
+    {
+      "name": "admin",
+      "credentials": [
+        {
+          "accessKey": "e2e-admin",
+          "secretKey": "e2e-admin-secret"
+        }
+      ],
+      "actions": [
+        "Admin",
+        "Read",
+        "ReadAcp",
+        "Write",
+        "WriteAcp",
+        "List",
+        "Tagging"
+      ]
+    },
+    {
+      "name": "sandbox-mirror",
+      "credentials": [
+        {
+          "accessKey": "e2e-sandbox-mirror",
+          "secretKey": "e2e-sandbox-mirror-secret"
+        }
+      ],
+      "actions": [
+        "Read:sandbox-files",
+        "Write:sandbox-files",
+        "List:sandbox-files",
+        "Tagging:sandbox-files"
+      ]
+    }
+  ]
+}

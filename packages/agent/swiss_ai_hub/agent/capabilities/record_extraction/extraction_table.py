@@ -2,6 +2,7 @@ import asyncio
 import json
 from datetime import date
 
+from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.events.agent import RecordsExtractedEvent
 from swiss_ai_hub.core.generative_ai import (
     DocumentMetadataCounts,
@@ -54,7 +55,10 @@ class ExtractionTable:
 
     @staticmethod
     async def assemble(
-        run: ExtractionRun, results: list[DocumentExtractedEvent], t: LocaleHandler
+        run: ExtractionRun,
+        results: list[DocumentExtractedEvent],
+        t: LocaleHandler,
+        owner: UserIdentity | None = None,
     ) -> RecordsExtractedEvent:
         ordered = sorted(
             {result.request_event_id: result for result in results}.values(),
@@ -77,7 +81,9 @@ class ExtractionTable:
         failed = [result for result in ordered if result.failure_reason is not None]
         skipped = [result for result in ordered if result.skipped_reason is not None]
         stored = (
-            await ExtractionFileStore.put_table(run.extraction_id, ExtractionTable.filename(run), columns, found)
+            await ExtractionFileStore.put_table(
+                run.extraction_id, ExtractionTable.filename(run), columns, found, owner=owner
+            )
             if found
             else None
         )

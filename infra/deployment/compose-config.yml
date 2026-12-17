@@ -30,12 +30,12 @@ image_tags:
   langfuse_web: langfuse/langfuse:3.225.14
   langfuse_worker: langfuse/langfuse-worker:3.225.14
   nats: nats:2.14.10
-  valkey: valkey:8.0.5
+  valkey: valkey:8.0.13
   ferretdb: ferretdb:2.5.0
   litellm: litellm:v1.106.4
-  mineru_api: mineru-api:v2.7.5
-  mineru_vlm: mineru-vlm:v2.7.5
-  open_terminal: open-terminal-office:0.11.34-4
+  mineru_api: mineru-api:v3.4.5
+  mineru_vlm: mineru-vlm:v3.4.5
+  open_terminal: open-terminal-office:0.11.34-6
   otel_collector: otel/opentelemetry-collector-contrib:0.164.0
   traefik: traefik:v3.7.16
   docker_socket_proxy: tecnativa/docker-socket-proxy:0.3

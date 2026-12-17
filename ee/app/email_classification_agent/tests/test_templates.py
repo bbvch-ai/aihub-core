@@ -96,12 +96,3 @@ def test_a_template_that_names_no_drafting_category_is_still_usable_with_draftin
     leave `draft_reply` off would fail the moment the switch is turned on — a shipped dead end.
     """
     assert any(category.draft_reply for category in template.classification.categories)
-
-
-def test_templates_ship_unscheduled(template: EmailClassificationAgentConfig):
-    """Creating a profile from a template must not start unattended runs on its own.
-
-    A shipped cron would begin firing against whatever mailbox the admin later fills in — including a half-configured
-    one — the moment the profile is saved. Scheduling is opt-in per profile.
-    """
-    assert template.cron is None

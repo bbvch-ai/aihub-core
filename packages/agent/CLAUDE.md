@@ -315,11 +315,19 @@ question is not rejected for retrieval finding nothing. `UniversalAgent` offers 
 `max_results`, `read_top_results`, `engines`, `language`, `safe_search`, `time_range` and the page limits):
 `search(queries, web, cite_sources)` → `WebSearch.Searched` (`WebSearchedEvent`), the hits as `results` and one block
 with the best `read_top_results` read whole through `WebPageFetcher` (so `RequestGuard` and `browser-proxy` apply) and
-the snippets of the rest, marked as such. Hits come from core's `SearxngClient` (one request per query, at most three,
-taken in turns, each site once). It serves the Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that
-turned it on (`chat_feature_config_field = "web_search"`, published as `Agent.feature_config_fields()` and applied by
-the provisioner), and `web_search_step` searches nothing unless `RequestedFeatures.contains(WEB_SEARCH, ...)`. Its steps
-are named `web_search_*`, since `Knowledge` already has `search_*`. Hits without a host are dropped by the client, and
+the snippets of the rest, marked as such. Hits come from `WebSearchHits`: core's `StaanClient` when `STAAN_API_KEY` is
+set, else core's `SearxngClient` (one request per query, at most three, taken in turns, each site once). A Staan hit
+carries the page Staan read (`WebSearchHit.page`), which is used instead of the browser, cut to the search's per-page
+share (`FetchedWebPage.within`); only hits without one are opened through `WebPageFetcher`. Staan is sent the market of
+the profile's `language`, or of the user's locale when it is `auto` (`StaanMarket.for_language`), since Staan ranks for
+`fr-fr` when told none; Italian has no Staan market and uses `en-gb`. When Staan cannot answer (`StaanUnavailableError`:
+unreachable, key refused, credit spent) the same search runs on SearXNG, the reason joins `unresponsive_engines` as
+`staan: …`, and `WebSearchedEvent.notice` carries a general sentence in the user's language
+(`agent.web_search.notice.fallback`, no provider named) that the OpenWebUI pipe shows as the last status. It serves the
+Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that turned it on
+(`chat_feature_config_field = "web_search"`, published as `Agent.feature_config_fields()` and applied by the
+provisioner), and `web_search_step` searches nothing unless `RequestedFeatures.contains(WEB_SEARCH, ...)`. Its steps are
+named `web_search_*`, since `Knowledge` already has `search_*`. Hits without a host are dropped by the client, and
 `WebSearchedEvent.unresponsive_engines` names the engines that refused, so a blocked search does not pass for an empty
 one. The pages of one search share `PAGES_CHARACTER_BUDGET` (40,000 characters, `WebSearchConfig.page_characters`),
 because the result carries every page twice and events escape non-ASCII text, while NATS refuses an event over 1 MB.
@@ -392,7 +400,7 @@ the model:
   agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call is an `AgentInTheLoop`
   delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`; the answer text (a
   typed stop event's own fields as JSON when it has none), a fixed failure sentence (the callee's error is logged, never
-  shown to the model) or the timeout is the tool result. A start event's `Nats-TTL` is dropped once for a stream an
+  shown to the model) or the timeout is the tool result. A run that answered with an extracted table hands it back on its stop event (`StopEvent.handed_back_table`, the KEA's `ExtractionAnswer.table`), and `HandedBackTables` takes it as the caller's own extraction: only when core's `ExtractionFileStore.owned_by` finds it stored for the asking user and tenant (a table of another user leaves the answer text as the result, an expired one returns `result.table_expired`), kept for `aggregate_extracted_table` where the caller may call it (`AggregatableTables`), displayed as a `RecordsExtractedEvent` under the call's `tool_call_id` (preview and file in the caller's chat) and given to the model as `RecordsToolResult`: summary, sums and the first rows, never the whole table. A start event's `Nats-TTL` is dropped once for a stream an
   older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the caller as
   `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
   `2026_11_27_agents_called_as_tools_through_tool_families`.
@@ -529,7 +537,7 @@ the model:
     run runs unasked. `confirm_sample=true` skips the form. Then the same steps run; the user sees the preview from the
     result event itself (the pipe pins it as a block and attaches the CSV, the API's `ChatService` turns it into answer
     text with a download link) and the model reads the summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all rows (`ExtractionColumnSums`), and the model is told to answer counts and totals from the summary and those sums, never from the first rows: those are all it sees of the table. The sums are the model's alone, never part of the summary a person reads, since a sum of a year or an id column reads as a figure there. A sample has no sums.
-    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents) computes counts, sums,
+    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools, `ExtractedTableTools.offered_for`) computes counts, sums,
     minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
     (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables
     it reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest

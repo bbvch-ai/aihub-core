@@ -6,6 +6,7 @@ from typing import Annotated
 from botocore.exceptions import ClientError
 from mypy_boto3_s3 import S3Client
 
+from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.events.agent.user.user_uploaded_file import UserUploadedFile
 from swiss_ai_hub.core.generative_ai.document.accessor.s3_anonymous_file_access_service import (
     S3AnonymousFileAccessService,
@@ -19,6 +20,9 @@ from swiss_ai_hub.core.infrastructure.s3.use_s3 import create_s3_client, create_
 _PREFIX = "record-extraction"
 _NOT_FOUND = {"404", "NoSuchKey", "NotFound"}
 _SAFE_FILENAME = str.maketrans({"/": "_", "\\": "_", '"': "_"})
+# S3 user metadata, which object storage returns with lower-case keys.
+_OWNER_USER = "aihub-user-id"
+_OWNER_TENANT = "aihub-tenant-id"
 
 
 class ExtractionFileStore:
@@ -61,7 +65,10 @@ class ExtractionFileStore:
         filename: Annotated[str, "The name the file is downloaded under"],
         columns: Annotated[list[str], "The header"],
         rows: Annotated[list[list[RecordValue]], "Every row, cells in column order"],
+        owner: Annotated[UserIdentity | None, "Whom the table was extracted for; none for a run without a user"] = None,
     ) -> ExtractedTableFile:
+        """The owner is stored with the table: a reference names no one, so a table handed from one run to another is
+        taken only by a run of the same user and tenant (`owned_by`)."""
         name = filename.translate(_SAFE_FILENAME)
         body = ExtractedTableCsv.encode(columns, rows)
         table = ExtractedTableFile(
@@ -78,8 +85,30 @@ class ExtractionFileStore:
             Body=body,
             ContentType=table.content_type,
             ContentDisposition=f'attachment; filename="{name}"',
+            Metadata=ExtractionFileStore._owner_metadata(owner),
         )
         return table
+
+    @staticmethod
+    async def owned_by(
+        table: ExtractedTableFile, user: Annotated[UserIdentity, "The user a run would take the table for"]
+    ) -> bool | None:
+        """Whether the table was stored for this user in their acting tenant; None once the bucket's expiry removed it.
+        A table stored without an owner, or outside the extraction tables, belongs to no one. An empty tenant reads as
+        a missing one, since an S3 store may drop metadata whose value is empty."""
+        if not ExtractionFileStore.holds(table):
+            return False
+        try:
+            response = await asyncio.to_thread(
+                ExtractionFileStore._client().head_object, Bucket=table.bucket, Key=table.key
+            )
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") in _NOT_FOUND:
+                return None
+            raise
+        stored = {key.lower(): value for key, value in (response.get("Metadata") or {}).items()}
+        owner = ExtractionFileStore._owner_metadata(user)
+        return stored.get(_OWNER_USER) == owner[_OWNER_USER] and stored.get(_OWNER_TENANT, "") == owner[_OWNER_TENANT]
 
     @staticmethod
     async def read_table(table: ExtractedTableFile) -> tuple[list[str], list[list[str]]] | None:
@@ -124,6 +153,13 @@ class ExtractionFileStore:
             lifetime_hours=lifetime_hours,
             response_content_disposition=f'attachment; filename="{table.filename}"',
         )
+
+    @staticmethod
+    def _owner_metadata(owner: UserIdentity | None) -> dict[str, str]:
+        if owner is None:
+            return {}
+        tenant = owner.acting_within_tenant.id if owner.acting_within_tenant else ""
+        return {_OWNER_USER: owner.id, _OWNER_TENANT: tenant}
 
     @staticmethod
     @functools.cache

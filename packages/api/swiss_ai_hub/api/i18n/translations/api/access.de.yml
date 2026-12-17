@@ -14,6 +14,12 @@ presets:
   admin_all_agents:
     name: Alle Agenten verwalten
     description: Jede Agenten-Instanz erstellen, konfigurieren und löschen.
+  user_schedules:
+    name: Nachrichten an Agenten planen
+    description: Eigene Nachrichten an die Chat-Agenten planen, die Sie nutzen dürfen. Verwalter von Zeitplänen sehen sie und können sie pausieren.
+  admin_schedules:
+    name: Zeitpläne verwalten
+    description: Systemzeitpläne für die Agenteninstanzen erstellen, pausieren und löschen, die Sie auch verwalten, und die persönlichen Zeitpläne aller Benutzer sehen, pausieren und löschen.
   user_all_processes:
     name: Alle Prozesse nutzen
     description: Jeden Prozess starten und daran teilnehmen.

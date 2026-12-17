@@ -10,6 +10,7 @@ from swiss_ai_hub.core.persistence.agents.agent_config_entity_document import Ag
 from swiss_ai_hub.core.persistence.discovery.discovery_round_entity import DiscoveryRoundEntity
 from swiss_ai_hub.core.persistence.messaging.entities.thread_entity import ThreadEntity
 from swiss_ai_hub.core.persistence.notification.notification_entity import NotificationEntity
+from swiss_ai_hub.core.persistence.scheduling.schedule_entity import ScheduleEntity
 
 
 class BeanieInitializer:
@@ -25,6 +26,7 @@ class BeanieInitializer:
         AgentClassEntity,
         DiscoveryRoundEntity,
         ThreadEntity,
+        ScheduleEntity,
     ]
 
     @staticmethod

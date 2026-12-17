@@ -6,7 +6,7 @@ from swiss_ai_hub.core.auth import AccessChecker, AccessLevel
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.infrastructure import AIHubSettings, UserSignupSettings
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
-from swiss_ai_hub.core.persistence import DefaultTenantAgentGrant
+from swiss_ai_hub.core.persistence import DefaultTenantAgentGrant, ScheduleEntity
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.create_tenant_metadata_request import CreateTenantMetadataRequest
@@ -268,3 +268,5 @@ class TenantAdminService:
             )
 
         TenantMetadataEntity.cascade_delete_tenant_data(tenant_id)
+        # Otherwise the tenant's schedules would keep firing runs nobody can see or stop any more.
+        await ScheduleEntity.delete_for_tenant(tenant_id)

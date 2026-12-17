@@ -85,3 +85,7 @@ config:
     week: Dernière semaine
     month: Dernier mois
     year: Dernière année
+notice:
+  fallback: Notre recherche web premium est temporairement indisponible. Les résultats
+    proviennent pour l'instant de notre recherche web standard et peuvent être moins
+    complets.

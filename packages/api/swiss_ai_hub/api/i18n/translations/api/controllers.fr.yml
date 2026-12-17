@@ -84,3 +84,7 @@ organization_memory:
 webhook:
   name: Webhooks
   description: Récepteurs de webhooks pour services externes
+schedule:
+  name: Planifications
+  description: Exécuter automatiquement des profils d'agent selon des planifications
+    cron

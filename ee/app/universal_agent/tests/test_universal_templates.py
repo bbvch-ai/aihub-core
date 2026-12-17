@@ -23,9 +23,7 @@ _LOCALES = ("de", "en", "fr", "it")
 
 _TEMPLATES = get_all_templates()
 
-_PUBLISHED_CONFIG = ToolLoop.published_config(
-    UniversalAgentConfig.as_form().for_discovery(is_schedulable=False), UniversalAgent
-)
+_PUBLISHED_CONFIG = ToolLoop.published_config(UniversalAgentConfig.as_form().for_discovery(), UniversalAgent)
 
 
 @pytest.fixture(params=_TEMPLATES, ids=lambda template: template.agent_id)

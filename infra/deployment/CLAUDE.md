@@ -32,6 +32,7 @@ deployment/
 │       ├── s3-entrypoint.sh.j2        # SeaweedFS S3 gateway startup
 │       ├── s3-init-buckets.sh.j2      # S3 bucket creation + CORS
 │       ├── s3-ttl-init.sh.j2          # Bucket expiry as filer TTL rules (never S3 lifecycle, see ADR 2026_10_27)
+│       ├── sandbox-mirror.sh.j2       # Sandbox mirror loop: one sync per home, size cap, removed homes
 │       ├── pg-init-multiple-dbs.sh.j2 # PostgreSQL multi-database init
 │       ├── openwebui-init-openwebui.sh.j2  # OpenWebUI init (functions + service account + default language + Code Interpreter prompt)
 │       ├── openwebui-code-interpreter-prompt.txt  # Replaces OpenWebUI's Code Interpreter prompt (no /mnt/uploads links)
@@ -56,8 +57,8 @@ deployment/
 - `infra/docker-compose.{stage}{.gpu}.yml` — 10 compose files
 - `infra/configs/{service}/{config}.{stage}{.gpu}.{ext}` — ~80 stage-variant config files
 - `infra/configs/litellm/litellm-config.{variant}.{stage}{.gpu}.yml` — 20 files, see "LiteLLM provider variants"
-- `infra/configs/{service}/{static-scripts}` — ~7 stage-independent scripts (etcd, seaweedfs, postgres, openwebui,
-  ferretdb)
+- `infra/configs/{service}/{static-scripts}` — ~8 stage-independent scripts (etcd, seaweedfs, postgres, openwebui,
+  ferretdb, sandbox-mirror)
 
 ### LiteLLM provider variants
 
@@ -306,10 +307,17 @@ pypdf/matplotlib/Pillow/numpy/scipy/lxml/PyYAML plus the ffmpeg and pandoc binar
 The baked-in inventory decides which file formats the sandbox can produce for end users, so re-verify the format matrix
 in `docs/docs/2_platform/10_chat_ui/13_file_generation/index.en.md` whenever the base tag moves.
 
+The image also replaces upstream's entrypoint with `provision_existing_homes.sh`, which recreates the account of every
+home on the volume before the server starts and then runs upstream's `/app/entrypoint.sh`. Upstream keeps accounts only
+in the container and hands out uids in request order, so without it a recreated sandbox could give one user the uid
+owning another user's home. Re-check the script against upstream's entrypoint and `user_isolation.py` whenever the base
+tag moves, and keep the Dockerfile's `CMD` equal to upstream's (`docker inspect` the base image): setting `ENTRYPOINT`
+drops the inherited one. Tests: `test_provision_existing_homes.py` (needs Docker, see its docstring).
+
 After publishing, all stages pull the new image automatically via `docker compose pull`. See ADR:
 `docs/arc42/decisions/2026_06_22_openwebui_code_execution_open_terminal.md`.
 
-> **Deployment checklist:** Publish `open-terminal-office:0.11.34-4` to ghcr **before any non-dev stage pulls it**.
+> **Deployment checklist:** Publish `open-terminal-office:0.11.34-6` to ghcr **before any non-dev stage pulls it**.
 > Non-dev stages (`local`/`build` build locally, but `nightly`/`latest` pull from the registry) reference this exact
 > tag; if it is not yet published, `open-webui` fails its `depends_on: open-terminal (service_healthy)` gate and the
 > stack will not come up. Run `make -C infra/deployment build-and-push-open-terminal-image` first.
@@ -373,6 +381,30 @@ Alpine patched, so Trivy and Grype reported that image clean despite 11 publishe
 
 > **Deployment checklist:** publish `browser-proxy:7.6-1` to ghcr **before any non-dev stage pulls it**. Without it the
 > pull fails and with it the whole `docker compose up`.
+
+### Publishing the MinerU images
+
+Both MinerU images are project-managed and built from `docker/mineru/`: `mineru-api` (`Dockerfile.api`, MinerU without
+local models, CPU only, every stage) and `mineru-vlm` (`Dockerfile.vlm`, vLLM serving `MinerU2.5-Pro-2605-1.2B`, GPU
+variants only). Publish both with `make -C infra/deployment build-and-push-mineru-images` (requires
+`docker login ghcr.io`); it pushes the tags pinned in `image_tags.mineru_api` and `image_tags.mineru_vlm`, which follow
+the MinerU version (`v3.4.5`). Two settings in `Dockerfile.api` are not optional: `--allow-public-http-client` in the
+`ENTRYPOINT` (bound to `0.0.0.0`, MinerU 3.x refuses every `vlm-http-client` parse without it, and compose `command:`
+and Helm `args:` replace `CMD`), and `MINERU_API_TASK_RETENTION_SECONDS=600` (MinerU keeps every task's output on the
+container's disk for 24 hours by default; the parse cache already holds it). `Dockerfile.vlm` downloads the model as the
+non-root runtime user, because MinerU finds a baked-in model only through `~/mineru.json`; downloaded as root, the
+container stops at start with `'NoneType' object has no attribute 'get'` (the `v2.7.5` image predates the user and ran
+as root).
+
+The OCR model differs by hardware: GPU stacks serve the Pro model in `mineru-vlm`, CPU stacks call Swiss LLM Cloud,
+which hosts only `MinerU2.5-2509-1.2B`. Three names must agree for each variant: `ocr_model` in `docker-compose.yml.j2`,
+`ocr_model_id` in `configs/litellm-config.yml.j2`, and `--served-model-name` in `mineru-vlm`'s command. `mineru-api`
+checks its `MINERU_VL_MODEL_NAME` against LiteLLM's `/v1/models` before it parses, so a mismatch fails every document.
+Services run outside Docker find no `MINERU_VLM_NAME` in `.env` and fall back to the CPU model's name. Against a GPU dev
+stack, set it to `text-generation/MinerU2.5-Pro-2605-1.2B` yourself, or their parse-cache keys name the wrong model.
+
+> **Deployment checklist:** publish both images to ghcr **before any non-dev stage pulls the new tags**. aihub-k8s pins
+> `mineruApi` separately (CPU only, no `mineru-vlm`); bump it there after publishing.
 
 ### Images rebuilt for a current CA bundle
 

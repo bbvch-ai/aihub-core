@@ -3,8 +3,10 @@ from typing import Annotated
 
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from pydantic import TypeAdapter
+from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.generative_ai import ExtractionFileStore
 
+from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
@@ -25,17 +27,23 @@ _OWN_COLUMNS = ("collection", "path", "filename", "match")
 
 
 class ExtractedTableTools(BaseToolSpec):
-    """Lets the model count and add up the rows of a table `extract_records` made in this conversation, by condition
-    and per group, without extracting again. The model sees only a table's first rows; every figure comes from code
-    over the stored file, the same rows the user downloads."""
+    """Lets the model count and add up the rows of a table `extract_records` made in this conversation, or that an
+    agent it asked as a tool handed back, by condition and per group, without extracting again. The model sees only a
+    table's first rows; every figure comes from code over the stored file, the same rows the user downloads."""
 
     spec_functions = [AGGREGATE_EXTRACTED_TABLE_TOOL]
 
     def __init__(self, context: ToolContext) -> None:
         self.context = context
-        config = context.agent_config
-        if not isinstance(config, RecordExtractionFields) or not config.knowledge_documents.enabled:
+        if not ExtractedTableTools.offered_for(context.agent_config):
             self.spec_functions = []
+
+    @staticmethod
+    def offered_for(config: AgentConfig) -> bool:
+        """Wherever the profile can come by a table: its own document tools extract one, and an agent it may ask as a
+        tool can hand one back."""
+        extracts = isinstance(config, RecordExtractionFields) and config.knowledge_documents.enabled is True
+        return extracts or isinstance(config, AgentToolFields) and config.agent_tools is not None
 
     @ToolOptions.of(
         label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.aggregate.label"),
@@ -51,14 +59,18 @@ class ExtractedTableTools(BaseToolSpec):
         table: Annotated[str | None, "The table's id or file name; the newest table when left out."] = None,
     ) -> str:
         """Counts, sums, minimums, maximums and averages over every row of a table extract_records made in this
-        conversation, optionally per group and only for rows meeting conditions. Use it for any count or total over
+        conversation, or that an agent asked as a tool handed back, optionally per group and only for rows meeting
+        conditions. Use it for any count or total over
         part of a table (one product, a size, a period) or per group, instead of extracting again or adding up rows
         yourself. Add up amounts per unit or currency when the table has such a column. Conditions and groups ignore
         case, accents and repeated spaces."""
         entry = ExtractedTables.find(await ExtractedTables.load(self._thread(), self._agent_id()), table)
         stored = await ExtractionFileStore.read_table(entry.file)
         if stored is None:
-            raise LookupError("This table expired from storage; extract the rows again to compute over them.")
+            raise LookupError(
+                "This table expired from storage; extract the rows again, or ask the agent that handed it back again, "
+                "to compute over them."
+            )
         columns, rows = stored
         conditions = _CONDITIONS.validate_python(where or [])
         figures = _MEASURES.validate_python(measures)

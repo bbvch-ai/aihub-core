@@ -62,6 +62,8 @@ SPEND_LOG_ENV_SETTINGS = {
 SPEND_LOG_CLEANUP_CRON_KEY = "maximum_spend_logs_cleanup_cron"
 SPEND_LOG_CLEANUP_INTERVAL_KEY = "maximum_spend_logs_retention_interval"
 
+SANDBOX_MIRROR_TEMPLATE = "templates/configs/sandbox-mirror.sh.j2"
+
 # Configuration specs: (template_path, output_dir, output_name_pattern)
 CONFIG_SPECS = [
     # Docker Compose - always required
@@ -116,6 +118,7 @@ CONFIG_SPECS = [
     ("templates/configs/s3-entrypoint.sh.j2", "configs/seaweedfs", "s3-entrypoint.sh"),
     ("templates/configs/s3-init-buckets.sh.j2", "configs/seaweedfs", "init-buckets.sh"),
     ("templates/configs/s3-ttl-init.sh.j2", "configs/seaweedfs", "ttl-init.sh"),
+    (SANDBOX_MIRROR_TEMPLATE, "configs/sandbox-mirror", "sandbox-mirror.sh"),
     ("templates/configs/pg-init-multiple-dbs.sh.j2", "configs/postgres", "init-multiple-dbs.sh"),
     ("templates/configs/openwebui-init-openwebui.sh.j2", "configs/openwebui", "init-openwebui.sh"),
     ("templates/configs/ferretdb-init.sh.j2", "configs/ferretdb", "init-ferretdb.sh"),
@@ -242,6 +245,16 @@ def keycloak_theme_digest(env: Environment, config_data: dict) -> str:
     return digest.hexdigest()[:16]
 
 
+def sandbox_mirror_digest(env: Environment) -> str:
+    """Labels the sandbox-mirror service, so that `docker compose up` recreates it when its script changes.
+
+    The script is one bind-mounted file: a deploy that only replaces it changes nothing compose compares, and the running
+    container keeps the old file's inode, so the mirror would keep running the old script.
+    """
+    script = env.get_template(SANDBOX_MIRROR_TEMPLATE).render().encode("utf-8")
+    return hashlib.sha256(script).hexdigest()[:16]
+
+
 def load_config():
     """Load compose-config.yml"""
     config_path = DEPLOYMENT_DIR / "compose-config.yml"
@@ -288,9 +301,10 @@ OWN_IMAGE_LICENSES = {
     # Backup plane variants (dagster webserver/daemon are wired below; the
     # `backup-code` gRPC server runs our packages/backup code directly).
     "backup-code": "AGPL-3.0-or-later",
-    # MinerU upstream is Apache-2.0 with an additional commercial-use threshold
-    # clause (see LICENSES.md). We ship thin wrapper images that inherit the
-    # upstream terms — the SPDX-identifiable base is Apache-2.0.
+    # MinerU 3.x ships under the MinerU Open Source License: Apache-2.0 plus a
+    # commercial-use threshold and an attribution duty for online services. We
+    # ship thin wrapper images that inherit the upstream terms — the
+    # SPDX-identifiable base is Apache-2.0, as is the baked-in Pro-2605 model.
     "mineru-api": "Apache-2.0",
     "mineru-vlm": "Apache-2.0",
 }
@@ -762,6 +776,7 @@ def main():
     env.globals["litellm_variants"] = LITELLM_VARIANTS
     env.globals["env_guard_vars"] = env_guard_vars()
     env.globals["keycloak_theme_digest"] = keycloak_theme_digest(env, config_data)
+    env.globals["sandbox_mirror_digest"] = sandbox_mirror_digest(env)
 
     if args.check_env:
         from env_check import check_env_vs_compose

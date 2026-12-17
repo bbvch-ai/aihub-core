@@ -580,7 +580,6 @@ export type AgentClassDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -724,7 +723,6 @@ export type AgentConfigDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -5281,153 +5279,54 @@ export type CreatedIncidentDto = {
 };
 
 /**
- * CronInput
+ * CronSchedule
  *
- * A FormKit element for editing the cron schedule of a schedulable agent profile.
+ * The cron schedule of one schedule record: the five standard cron positions plus a timezone.
  *
- * The element renders the five cron positions plus a timezone selector, and the submitted value
- * matches the fields of `CronSchedule`:
- * {
- * "minute": str,
- * "hour": str,
- * "day_of_month": str,
- * "month": str,
- * "day_of_week": str,
- * "timezone": str,
- * }
+ * The positions are kept as separate fields rather than a single "0 12 * * *" string so the Schedules
+ * page can offer per-position editing and presets without parsing, and so a malformed position is
+ * rejected at the field that caused it.
  *
- * Presets and the plain-language summary of the current schedule are delivered by the Admin UI
- * (see the cron schedule configuration UI issue); this element only declares the contract.
- *
- * ### Form Duality
- * ```python
- * from swiss_ai_hub.core.form.elements.cron_input import CronInput
- * from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
- *
- * class MyAgentConfig(AgentConfig):
- * schedule: Annotated[
- * CronSchedule | CronInput | None,
- * Field(description="When this profile runs automatically"),
- * ] = None
- *
- * # Form mode - for rendering:
- * config = MyAgentConfig(schedule=CronInput(label=LocaleString(en="Schedule")))
- *
- * # Data mode - from submission (Pydantic validates into CronSchedule):
- * config = MyAgentConfig(schedule=CronSchedule(hour="12", timezone="Europe/Zurich"))
- * ```
+ * The timezone is what makes "every day at 12:00" mean the same wall-clock time year-round: cron
+ * occurrences are computed in this zone and converted to UTC, so a daily schedule survives DST shifts.
  */
-export type CronInput = {
+export type CronSchedule = {
   /**
-   * Is Formkit Element
+   * Minute
    *
-   * Indicates that this element is a FormKit element
+   * Cron minute position (0-59).
    */
-  is_formkit_element?: true;
+  minute: string;
   /**
-   * If
+   * Hour
    *
-   * Conditional expression to show this element
+   * Cron hour position (0-23).
    */
-  if?: string | null;
+  hour: string;
   /**
-   * Id
+   * Day Of Month
    *
-   * Unique identifier for this element
+   * Cron day-of-month position (1-31).
    */
-  id?: string | null;
+  day_of_month: string;
   /**
-   * Nullable
+   * Month
    *
-   * Render with a sibling toggle that sets this field to null when off
+   * Cron month position (1-12).
    */
-  nullable?: boolean;
+  month: string;
   /**
-   * Defaultenabled
+   * Day Of Week
    *
-   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   * Cron day-of-week position (0-6, Sunday is 0).
    */
-  defaultEnabled?: boolean | null;
+  day_of_week: string;
   /**
-   * Togglelabel
+   * Timezone
    *
-   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   * IANA timezone the cron positions are interpreted in, e.g. 'Europe/Zurich'.
    */
-  toggleLabel?: LocaleString | string | null;
-  /**
-   * Togglehelp
-   *
-   * For a nullable element, the help text shown under its toggle.
-   */
-  toggleHelp?: LocaleString | string | null;
-  /**
-   * Formkit
-   *
-   * Cron schedule input element.
-   */
-  formkit?: "cronInput";
-  /**
-   * Name
-   *
-   * Name of this field
-   */
-  name?: string | null;
-  /**
-   * Label
-   *
-   * Label of this field
-   */
-  label: LocaleString | string;
-  /**
-   * Help
-   *
-   * Help text of this field
-   */
-  help?: LocaleString | string | null;
-  /**
-   * Value
-   *
-   * Default value for this field
-   */
-  value?:
-    | string
-    | number
-    | number
-    | boolean
-    | Array<string>
-    | {
-        [key: string]: string;
-      }
-    | null;
-  /**
-   * Required
-   *
-   * Whether this field is required
-   */
-  required?: boolean;
-  /**
-   * Additional Validation Rules
-   *
-   * Validation expression
-   */
-  additional_validation_rules?: string | null;
-  /**
-   * Timezoneplaceholder
-   *
-   * Placeholder for the timezone select
-   */
-  timezonePlaceholder?: LocaleString | string | null;
-  /**
-   * Filter
-   *
-   * Whether to enable filtering/search on the timezone select
-   */
-  filter?: boolean;
-  /**
-   * Validation
-   */
-  readonly validation: string;
-  [key: string]: unknown;
+  timezone?: string;
 };
 
 /**
@@ -5482,6 +5381,12 @@ export type CronStartEvent = {
    * The cron occurrence this run fires for, in UTC. Distinct from `created_at`, which records when the scheduler published the event — the two differ by the scheduler's tick latency.
    */
   scheduled_for: Date;
+  /**
+   * Schedule Id
+   *
+   * The schedule that fired this run. None for a run started by hand through the agent's CronStartEvent endpoint, which no schedule stands behind.
+   */
+  schedule_id?: string | null;
   /**
    * Event Name
    *
@@ -7862,7 +7767,6 @@ export type FullProcessInstanceDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -8065,7 +7969,6 @@ export type Group = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -8273,6 +8176,76 @@ export type HttpValidationError = {
 };
 
 /**
+ * HandedBackTable
+ *
+ * The table a run extracted, handed to the run that asked it as a tool, next to its answer text.
+ *
+ * The asking run keeps it as if it had extracted the table itself: its model reads the summary and the first rows,
+ * its aggregation tool computes over the stored file, and its user sees the preview with the file to download. Every
+ * row stays in object storage; this carries the reference and the preview the extraction already made.
+ */
+export type HandedBackTable = {
+  /**
+   * Extraction Id
+   *
+   * The extraction that made the table.
+   */
+  extraction_id: string;
+  /**
+   * Columns
+   *
+   * The table's columns, the source columns first.
+   */
+  columns?: Array<string>;
+  /**
+   * Table
+   *
+   * The first rows as a markdown table, as the extraction previewed them.
+   */
+  table: string;
+  /**
+   * The whole table as a CSV file.
+   */
+  file: ExtractedTableFile;
+  /**
+   * Summary
+   *
+   * The extraction's summary: what was read, found, left out and why.
+   */
+  summary: string;
+  /**
+   * Sums
+   *
+   * The sum of every numeric column over all rows, for a model only.
+   */
+  sums?: string;
+  /**
+   * File Count
+   *
+   * Documents extracted from.
+   */
+  file_count?: number;
+  /**
+   * Row Count
+   *
+   * Rows in the preview.
+   */
+  row_count?: number;
+  /**
+   * Total Row Count
+   *
+   * Rows in the file.
+   */
+  total_row_count?: number;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection.
+   */
+  sample?: boolean;
+};
+
+/**
  * HealthResponse
  *
  * Standard health check response.
@@ -8461,7 +8434,6 @@ export type HumanInDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -8546,7 +8518,6 @@ export type HumanInSpecs = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -10014,7 +9985,6 @@ export type IncidentFormDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -10310,7 +10280,6 @@ export type IngestorDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -11991,6 +11960,10 @@ export type LlmStopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Input Messages
    *
@@ -16093,7 +16066,6 @@ export type ProcessClassDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -16571,6 +16543,10 @@ export type RagFailureStopEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Answer
    *
    * Final assistant answer text, populated for non-streaming consumers.
@@ -16713,6 +16689,10 @@ export type RagSuccessStopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Answer
    *
@@ -17376,6 +17356,10 @@ export type RefusalStopEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Input Messages
    *
    * List of messages sent to the LLM as input.
@@ -17635,7 +17619,6 @@ export type Repeater = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -18454,6 +18437,379 @@ export type SandboxFileDisplayedEvent = {
    */
   readonly _parent_event_names: Array<string>;
   [key: string]: unknown;
+};
+
+/**
+ * ScheduleActor
+ *
+ * The person who created or last changed a schedule, kept with a display name so the page needs no lookup.
+ */
+export type ScheduleActor = {
+  /**
+   * User Id
+   *
+   * The user's id.
+   */
+  user_id: string;
+  /**
+   * Display Name
+   *
+   * The user's name when they made the change.
+   */
+  display_name: string;
+};
+
+/**
+ * ScheduleBlockReason
+ *
+ * Why a personal schedule's run was not started: its owner no longer may do what the schedule does.
+ *
+ * Checked again at every due occurrence, so a schedule whose owner gets the access back runs again on its own.
+ */
+export const ScheduleBlockReason = {
+  OWNER_DELETED: "owner_deleted",
+  OWNER_LEFT_TENANT: "owner_left_tenant",
+  OWNER_DISABLED: "owner_disabled",
+  OWNER_LOST_SCHEDULE_ACCESS: "owner_lost_schedule_access",
+  OWNER_LOST_AGENT_ACCESS: "owner_lost_agent_access",
+} as const;
+
+/**
+ * ScheduleBlockReason
+ *
+ * Why a personal schedule's run was not started: its owner no longer may do what the schedule does.
+ *
+ * Checked again at every due occurrence, so a schedule whose owner gets the access back runs again on its own.
+ */
+export type ScheduleBlockReason =
+  (typeof ScheduleBlockReason)[keyof typeof ScheduleBlockReason];
+
+/**
+ * ScheduleCapabilitiesDTO
+ *
+ * What the caller may do on the Schedules page beyond their own personal schedules.
+ *
+ * Decided by the API, under the tenant ceiling and the sysadmin bypass, which the page cannot reproduce from the
+ * rules it sees.
+ */
+export type ScheduleCapabilitiesDto = {
+  /**
+   * Is Schedule Admin
+   *
+   * May create system schedules and see, pause and delete every user's personal schedules.
+   */
+  is_schedule_admin: boolean;
+};
+
+/**
+ * ScheduleCreateRequest
+ *
+ * A new schedule. Unknown fields are refused, so a client cannot set what only the server may set.
+ */
+export type ScheduleCreateRequest = {
+  /**
+   * A system schedule, or a personal one with a message.
+   */
+  kind?: ScheduleKind;
+  /**
+   * Name
+   *
+   * Shown on the Schedules page.
+   */
+  name: string;
+  /**
+   * Agent Class
+   *
+   * Class of the profile the schedule starts.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * Id of the profile the schedule starts.
+   */
+  agent_id: string;
+  /**
+   * When the schedule fires.
+   */
+  cron: CronSchedule;
+  /**
+   * Message
+   *
+   * What a personal schedule sends to its chat agent; required for one, refused otherwise.
+   */
+  message?: string | null;
+};
+
+/**
+ * ScheduleDTO
+ *
+ * A schedule as the Schedules page shows it. Carries no thread id: only the server may know or set it.
+ */
+export type ScheduleDto = {
+  /**
+   * Id
+   *
+   * The schedule's id.
+   */
+  id: string;
+  /**
+   * Who the schedule belongs to.
+   */
+  kind: ScheduleKind;
+  /**
+   * Name
+   *
+   * Shown on the Schedules page.
+   */
+  name: string;
+  /**
+   * Agent Class
+   *
+   * Class of the profile the schedule starts.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * Id of the profile the schedule starts.
+   */
+  agent_id: string;
+  /**
+   * Agent Name
+   *
+   * Name of that profile, in the request's locale.
+   */
+  agent_name?: string | null;
+  /**
+   * Cron
+   *
+   * The stored cron positions and timezone, as stored, so an invalid one can still be edited.
+   */
+  cron: {
+    [key: string]: unknown;
+  };
+  /**
+   * Active
+   *
+   * False while the schedule is paused.
+   */
+  active: boolean;
+  /**
+   * Whether the schedule can fire right now.
+   */
+  status: ScheduleStatus;
+  /**
+   * Next Runs
+   *
+   * The next occurrences, in UTC; empty for every status except ok and agent_offline.
+   */
+  next_runs: Array<Date>;
+  /**
+   * Last Run At
+   *
+   * The occurrence the scheduler last fired.
+   */
+  last_run_at?: Date | null;
+  /**
+   * Whether that occurrence's run was started.
+   */
+  last_run_outcome?: ScheduleRunOutcome | null;
+  /**
+   * Why the last due run of a personal schedule was not started, while that holds.
+   */
+  blocked_reason?: ScheduleBlockReason | null;
+  /**
+   * Whose name a personal schedule runs in; None for a system one.
+   */
+  owner?: ScheduleActor | null;
+  /**
+   * Message
+   *
+   * What a personal schedule sends; None for a system one.
+   */
+  message?: string | null;
+  /**
+   * Editable
+   *
+   * Whether the caller may change and resume it. An admin may see, pause and delete another user's personal schedule but not change it, since its runs act in that user's name.
+   */
+  editable: boolean;
+  /**
+   * None for a schedule migrated from a profile.
+   */
+  created_by?: ScheduleActor | null;
+  /**
+   * Who changed it last.
+   */
+  updated_by?: ScheduleActor | null;
+  /**
+   * Created At
+   */
+  created_at: Date;
+  /**
+   * Updated At
+   */
+  updated_at: Date;
+};
+
+/**
+ * ScheduleKind
+ *
+ * Who a schedule belongs to.
+ *
+ * A system schedule starts an agent built to run without a message and belongs to the tenant; a personal one sends
+ * its owner's message to a chat agent, in the owner's name (#2656).
+ */
+export const ScheduleKind = { SYSTEM: "system", PERSONAL: "personal" } as const;
+
+/**
+ * ScheduleKind
+ *
+ * Who a schedule belongs to.
+ *
+ * A system schedule starts an agent built to run without a message and belongs to the tenant; a personal one sends
+ * its owner's message to a chat agent, in the owner's name (#2656).
+ */
+export type ScheduleKind = (typeof ScheduleKind)[keyof typeof ScheduleKind];
+
+/**
+ * SchedulePreviewDTO
+ *
+ * What a cron would do if saved: its next runs, and why the deployment would refuse it, if it would.
+ */
+export type SchedulePreviewDto = {
+  /**
+   * Next Runs
+   *
+   * The next occurrences, in UTC.
+   */
+  next_runs: Array<Date>;
+  /**
+   * Rejection Reason
+   *
+   * Why saving this cron would be refused; None if it would be accepted.
+   */
+  rejection_reason?: string | null;
+};
+
+/**
+ * SchedulePreviewRequest
+ *
+ * A cron being edited, checked before it is saved.
+ */
+export type SchedulePreviewRequest = {
+  /**
+   * The cron to preview.
+   */
+  cron: CronSchedule;
+  /**
+   * Schedule Id
+   *
+   * The schedule being edited, so its runs are not counted against it; None for a new one.
+   */
+  schedule_id?: string | null;
+  /**
+   * The kind of a new schedule; a personal one is also checked against the caller's own ceiling. An edited schedule is checked as the kind it is.
+   */
+  kind?: ScheduleKind;
+};
+
+/**
+ * ScheduleRunOutcome
+ *
+ * Whether the scheduler managed to start a run, not whether the run finished (#2657 reports that).
+ */
+export const ScheduleRunOutcome = {
+  STARTED: "started",
+  FAILED_TO_START: "failed_to_start",
+  BLOCKED: "blocked",
+} as const;
+
+/**
+ * ScheduleRunOutcome
+ *
+ * Whether the scheduler managed to start a run, not whether the run finished (#2657 reports that).
+ */
+export type ScheduleRunOutcome =
+  (typeof ScheduleRunOutcome)[keyof typeof ScheduleRunOutcome];
+
+/**
+ * ScheduleStatus
+ *
+ * Whether a schedule can fire right now, judged from its target, its stored cron and, for a personal one,
+ * whether its last due run was blocked because its owner lost access.
+ */
+export const ScheduleStatus = {
+  OK: "ok",
+  PAUSED: "paused",
+  AGENT_OFFLINE: "agent_offline",
+  AGENT_NOT_SCHEDULABLE: "agent_not_schedulable",
+  PROFILE_MISSING: "profile_missing",
+  OVER_LIMIT: "over_limit",
+  INVALID_SCHEDULE: "invalid_schedule",
+  BLOCKED: "blocked",
+} as const;
+
+/**
+ * ScheduleStatus
+ *
+ * Whether a schedule can fire right now, judged from its target, its stored cron and, for a personal one,
+ * whether its last due run was blocked because its owner lost access.
+ */
+export type ScheduleStatus =
+  (typeof ScheduleStatus)[keyof typeof ScheduleStatus];
+
+/**
+ * ScheduleTargetDTO
+ *
+ * An agent profile the caller may aim a schedule at.
+ */
+export type ScheduleTargetDto = {
+  /**
+   * Agent Class
+   *
+   * Class of the profile.
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * Id of the profile.
+   */
+  agent_id: string;
+  /**
+   * Agent Name
+   *
+   * Name of the profile, in the request's locale.
+   */
+  agent_name: string;
+};
+
+/**
+ * ScheduleUpdateRequest
+ *
+ * A schedule's new name and cron, and a personal one's message.
+ *
+ * The target profile and the kind are fixed: the runs already live in the schedule's thread.
+ */
+export type ScheduleUpdateRequest = {
+  /**
+   * Name
+   *
+   * Shown on the Schedules page.
+   */
+  name: string;
+  /**
+   * When the schedule fires.
+   */
+  cron: CronSchedule;
+  /**
+   * Message
+   *
+   * A personal schedule's new message; required for one, refused for a system schedule.
+   */
+  message?: string | null;
 };
 
 /**
@@ -19503,7 +19859,6 @@ export type SourcePipelineDto = {
     | Checkbox
     | ChipsInput
     | ColorPicker
-    | CronInput
     | DatePicker
     | Group
     | IconSelector
@@ -19688,6 +20043,10 @@ export type StopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Event Name
    *
@@ -23298,6 +23657,12 @@ export type WebSearchedEvent = {
    */
   unresponsive_engines?: Array<string>;
   /**
+   * Notice
+   *
+   * A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.
+   */
+  notice?: string | null;
+  /**
    * Tool Call Id
    *
    * The tool call this answers when the model chose the search in a tool loop; none otherwise.
@@ -23646,7 +24011,6 @@ export type AgentClassDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -23790,7 +24154,6 @@ export type AgentConfigDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -25943,152 +26306,6 @@ export type ConversationTitleEventWritable = {
 };
 
 /**
- * CronInput
- *
- * A FormKit element for editing the cron schedule of a schedulable agent profile.
- *
- * The element renders the five cron positions plus a timezone selector, and the submitted value
- * matches the fields of `CronSchedule`:
- * {
- * "minute": str,
- * "hour": str,
- * "day_of_month": str,
- * "month": str,
- * "day_of_week": str,
- * "timezone": str,
- * }
- *
- * Presets and the plain-language summary of the current schedule are delivered by the Admin UI
- * (see the cron schedule configuration UI issue); this element only declares the contract.
- *
- * ### Form Duality
- * ```python
- * from swiss_ai_hub.core.form.elements.cron_input import CronInput
- * from swiss_ai_hub.core.scheduling.cron_schedule import CronSchedule
- *
- * class MyAgentConfig(AgentConfig):
- * schedule: Annotated[
- * CronSchedule | CronInput | None,
- * Field(description="When this profile runs automatically"),
- * ] = None
- *
- * # Form mode - for rendering:
- * config = MyAgentConfig(schedule=CronInput(label=LocaleString(en="Schedule")))
- *
- * # Data mode - from submission (Pydantic validates into CronSchedule):
- * config = MyAgentConfig(schedule=CronSchedule(hour="12", timezone="Europe/Zurich"))
- * ```
- */
-export type CronInputWritable = {
-  /**
-   * Is Formkit Element
-   *
-   * Indicates that this element is a FormKit element
-   */
-  is_formkit_element?: true;
-  /**
-   * If
-   *
-   * Conditional expression to show this element
-   */
-  if?: string | null;
-  /**
-   * Id
-   *
-   * Unique identifier for this element
-   */
-  id?: string | null;
-  /**
-   * Nullable
-   *
-   * Render with a sibling toggle that sets this field to null when off
-   */
-  nullable?: boolean;
-  /**
-   * Defaultenabled
-   *
-   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
-   */
-  defaultEnabled?: boolean | null;
-  /**
-   * Togglelabel
-   *
-   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
-   */
-  toggleLabel?: LocaleString | string | null;
-  /**
-   * Togglehelp
-   *
-   * For a nullable element, the help text shown under its toggle.
-   */
-  toggleHelp?: LocaleString | string | null;
-  /**
-   * Formkit
-   *
-   * Cron schedule input element.
-   */
-  formkit?: "cronInput";
-  /**
-   * Name
-   *
-   * Name of this field
-   */
-  name?: string | null;
-  /**
-   * Label
-   *
-   * Label of this field
-   */
-  label: LocaleString | string;
-  /**
-   * Help
-   *
-   * Help text of this field
-   */
-  help?: LocaleString | string | null;
-  /**
-   * Value
-   *
-   * Default value for this field
-   */
-  value?:
-    | string
-    | number
-    | number
-    | boolean
-    | Array<string>
-    | {
-        [key: string]: string;
-      }
-    | null;
-  /**
-   * Required
-   *
-   * Whether this field is required
-   */
-  required?: boolean;
-  /**
-   * Additional Validation Rules
-   *
-   * Validation expression
-   */
-  additional_validation_rules?: string | null;
-  /**
-   * Timezoneplaceholder
-   *
-   * Placeholder for the timezone select
-   */
-  timezonePlaceholder?: LocaleString | string | null;
-  /**
-   * Filter
-   *
-   * Whether to enable filtering/search on the timezone select
-   */
-  filter?: boolean;
-  [key: string]: unknown;
-};
-
-/**
  * CronStartEvent
  *
  * Start event fired by the cron scheduler — handling it is what makes an agent schedulable.
@@ -26140,6 +26357,12 @@ export type CronStartEventWritable = {
    * The cron occurrence this run fires for, in UTC. Distinct from `created_at`, which records when the scheduler published the event — the two differ by the scheduler's tick latency.
    */
   scheduled_for: Date;
+  /**
+   * Schedule Id
+   *
+   * The schedule that fired this run. None for a run started by hand through the agent's CronStartEvent endpoint, which no schedule stands behind.
+   */
+  schedule_id?: string | null;
   [key: string]: unknown;
 };
 
@@ -27003,7 +27226,6 @@ export type FullProcessInstanceDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -27145,7 +27367,6 @@ export type GroupWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -27353,7 +27574,6 @@ export type HumanInDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -27438,7 +27658,6 @@ export type HumanInSpecsWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -28235,7 +28454,6 @@ export type IncidentFormDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -28525,7 +28743,6 @@ export type IngestorDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -29948,6 +30165,10 @@ export type LlmStopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Input Messages
    *
@@ -32018,7 +32239,6 @@ export type ProcessClassDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -32189,6 +32409,10 @@ export type RagFailureStopEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Answer
    *
    * Final assistant answer text, populated for non-streaming consumers.
@@ -32305,6 +32529,10 @@ export type RagSuccessStopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Answer
    *
@@ -32888,6 +33116,10 @@ export type RefusalStopEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Input Messages
    *
    * List of messages sent to the LLM as input.
@@ -33134,7 +33366,6 @@ export type RepeaterWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -34551,7 +34782,6 @@ export type SourcePipelineDtoWritable = {
     | CheckboxWritable
     | ChipsInputWritable
     | ColorPickerWritable
-    | CronInputWritable
     | DatePickerWritable
     | GroupWritable
     | IconSelectorWritable
@@ -34710,6 +34940,10 @@ export type StopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   [key: string]: unknown;
 };
 
@@ -36757,6 +36991,12 @@ export type WebSearchedEventWritable = {
    * Search engines that did not answer, with SearXNG's reason (a CAPTCHA, a rate limit), so a search every engine refused does not read as one that matched nothing.
    */
   unresponsive_engines?: Array<string>;
+  /**
+   * Notice
+   *
+   * A general note for the user, in their language, when the premium search could not answer and the standard one did, so lower quality results are not a surprise; none otherwise.
+   */
+  notice?: string | null;
   /**
    * Tool Call Id
    *
@@ -39527,6 +39767,363 @@ export type CreateRoleResponses = {
 };
 
 export type CreateRoleResponse = CreateRoleResponses[keyof CreateRoleResponses];
+
+export type GetScheduleCapabilitiesData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/capabilities";
+};
+
+export type GetScheduleCapabilitiesResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleCapabilitiesDto;
+};
+
+export type GetScheduleCapabilitiesResponse =
+  GetScheduleCapabilitiesResponses[keyof GetScheduleCapabilitiesResponses];
+
+export type GetSchedulesData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules";
+};
+
+export type GetSchedulesResponses = {
+  /**
+   * Response Get Schedules
+   *
+   * Successful Response
+   */
+  200: Array<ScheduleDto>;
+};
+
+export type GetSchedulesResponse =
+  GetSchedulesResponses[keyof GetSchedulesResponses];
+
+export type CreateScheduleData = {
+  body: ScheduleCreateRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules";
+};
+
+export type CreateScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type CreateScheduleError =
+  CreateScheduleErrors[keyof CreateScheduleErrors];
+
+export type CreateScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  201: ScheduleDto;
+};
+
+export type CreateScheduleResponse =
+  CreateScheduleResponses[keyof CreateScheduleResponses];
+
+export type GetScheduleTargetsData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: {
+    /**
+     * The kind of schedule to be aimed.
+     */
+    kind?: ScheduleKind;
+  };
+  url: "/{tenant_id}/schedules/targets";
+};
+
+export type GetScheduleTargetsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetScheduleTargetsError =
+  GetScheduleTargetsErrors[keyof GetScheduleTargetsErrors];
+
+export type GetScheduleTargetsResponses = {
+  /**
+   * Response Get Schedule Targets
+   *
+   * Successful Response
+   */
+  200: Array<ScheduleTargetDto>;
+};
+
+export type GetScheduleTargetsResponse =
+  GetScheduleTargetsResponses[keyof GetScheduleTargetsResponses];
+
+export type PreviewScheduleData = {
+  body: SchedulePreviewRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/preview";
+};
+
+export type PreviewScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type PreviewScheduleError =
+  PreviewScheduleErrors[keyof PreviewScheduleErrors];
+
+export type PreviewScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  200: SchedulePreviewDto;
+};
+
+export type PreviewScheduleResponse =
+  PreviewScheduleResponses[keyof PreviewScheduleResponses];
+
+export type DeleteScheduleData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Schedule Id
+     *
+     * The schedule's id.
+     */
+    schedule_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/{schedule_id}";
+};
+
+export type DeleteScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type DeleteScheduleError =
+  DeleteScheduleErrors[keyof DeleteScheduleErrors];
+
+export type DeleteScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  204: void;
+};
+
+export type DeleteScheduleResponse =
+  DeleteScheduleResponses[keyof DeleteScheduleResponses];
+
+export type GetScheduleData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Schedule Id
+     *
+     * The schedule's id.
+     */
+    schedule_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/{schedule_id}";
+};
+
+export type GetScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetScheduleError = GetScheduleErrors[keyof GetScheduleErrors];
+
+export type GetScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleDto;
+};
+
+export type GetScheduleResponse =
+  GetScheduleResponses[keyof GetScheduleResponses];
+
+export type UpdateScheduleData = {
+  body: ScheduleUpdateRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Schedule Id
+     *
+     * The schedule's id.
+     */
+    schedule_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/{schedule_id}";
+};
+
+export type UpdateScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type UpdateScheduleError =
+  UpdateScheduleErrors[keyof UpdateScheduleErrors];
+
+export type UpdateScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleDto;
+};
+
+export type UpdateScheduleResponse =
+  UpdateScheduleResponses[keyof UpdateScheduleResponses];
+
+export type PauseScheduleData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Schedule Id
+     *
+     * The schedule's id.
+     */
+    schedule_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/{schedule_id}/pause";
+};
+
+export type PauseScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type PauseScheduleError = PauseScheduleErrors[keyof PauseScheduleErrors];
+
+export type PauseScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleDto;
+};
+
+export type PauseScheduleResponse =
+  PauseScheduleResponses[keyof PauseScheduleResponses];
+
+export type ResumeScheduleData = {
+  body?: never;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+    /**
+     * Schedule Id
+     *
+     * The schedule's id.
+     */
+    schedule_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/schedules/{schedule_id}/resume";
+};
+
+export type ResumeScheduleErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ResumeScheduleError =
+  ResumeScheduleErrors[keyof ResumeScheduleErrors];
+
+export type ResumeScheduleResponses = {
+  /**
+   * Successful Response
+   */
+  200: ScheduleDto;
+};
+
+export type ResumeScheduleResponse =
+  ResumeScheduleResponses[keyof ResumeScheduleResponses];
 
 export type GetAccessCapabilitiesData = {
   body: AccessCapabilitiesRequest;

@@ -124,10 +124,11 @@ logs a warning. The bucket caches parsed documents by content hash, and entries 
 parsed again, so nothing needs a backup.
 
 The `sandbox-files` bucket holds the one-way mirror of every user's code-sandbox home (the files behind **My Files**).
-It is created the same way, and needs `SANDBOX_MIRROR_S3_ACCESS_KEY`, `SANDBOX_MIRROR_S3_SECRET_KEY` and
-`SANDBOX_MIRROR_INTERVAL_SECONDS` in your `.env` (the review step above shows them). The mirror uses an S3 identity
-limited to this bucket, so recreate `seaweedfs-s3` for the identity to take effect. Files deleted or overwritten in the
-sandbox are kept under `.deleted/` for 7 days.
+It is created the same way, and needs `SANDBOX_MIRROR_S3_ACCESS_KEY`, `SANDBOX_MIRROR_S3_SECRET_KEY`,
+`SANDBOX_MIRROR_INTERVAL_SECONDS` and `SANDBOX_MIRROR_MAX_HOME_MB` in your `.env` (the review step above shows them). An
+`.env` from an earlier release lacks `SANDBOX_MIRROR_MAX_HOME_MB`; add it (empty copies every home in full, as before).
+The mirror uses an S3 identity limited to this bucket, so recreate `seaweedfs-s3` for the identity to take effect. Files
+deleted or overwritten in the sandbox are kept under `.deleted/` for 7 days.
 
 ### Bucket expiry
 

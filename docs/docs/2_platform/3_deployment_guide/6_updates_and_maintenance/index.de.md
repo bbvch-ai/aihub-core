@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: d67fc2c04176d6c488f46d8cdc516315d59496ee75679be3eb23df6cb93a69f2
+source_sha: 9c49e30a364de3d6bb96aafa9da6b8abe826917ebe79082a52204c198c3b7898
 ---
 
 # Updates und Wartung
@@ -132,10 +132,11 @@ nichts davon ein Backup.
 
 Der Bucket `sandbox-files` enthält den Einweg-Spiegel des Code-Sandbox-Home-Verzeichnisses jedes Benutzers (die Dateien
 hinter **Meine Dateien**). Er wird auf die gleiche Weise angelegt und benötigt `SANDBOX_MIRROR_S3_ACCESS_KEY`,
-`SANDBOX_MIRROR_S3_SECRET_KEY` und `SANDBOX_MIRROR_INTERVAL_SECONDS` in Ihrer `.env` (der Prüfschritt oben zeigt sie
-an). Der Spiegel verwendet eine auf diesen Bucket beschränkte S3-Identität, erstellen Sie `seaweedfs-s3` daher neu,
-damit die Identität wirksam wird. In der Sandbox gelöschte oder überschriebene Dateien werden 7 Tage lang unter
-`.deleted/` aufbewahrt.
+`SANDBOX_MIRROR_S3_SECRET_KEY`, `SANDBOX_MIRROR_INTERVAL_SECONDS` und `SANDBOX_MIRROR_MAX_HOME_MB` in Ihrer `.env` (der
+Prüfschritt oben zeigt sie an). Einer `.env` aus einem früheren Release fehlt `SANDBOX_MIRROR_MAX_HOME_MB`; ergänzen Sie
+den Schlüssel (leer kopiert jedes Home-Verzeichnis vollständig, wie bisher). Der Spiegel verwendet eine auf diesen
+Bucket beschränkte S3-Identität, erstellen Sie `seaweedfs-s3` daher neu, damit die Identität wirksam wird. In der
+Sandbox gelöschte oder überschriebene Dateien werden 7 Tage lang unter `.deleted/` aufbewahrt.
 
 ### Ablauf von Bucket-Inhalten
 
