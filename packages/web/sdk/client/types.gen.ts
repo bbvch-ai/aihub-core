@@ -15135,7 +15135,7 @@ export type MyAccessLevelsResponse = {
   /**
    * Levels
    *
-   * Access level per permission template, keyed by the template as sent. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.
+   * Access level per permission template, keyed by the template as sent, so a template sent twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.
    */
   levels: {
     [key: string]: AccessMatrixLevel;

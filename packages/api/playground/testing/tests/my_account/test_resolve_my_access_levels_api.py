@@ -8,6 +8,7 @@ makes. The role lookup is stubbed, so the rules each test names are the only one
 import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
+from httpx import Response
 from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.auth.dependencies.auth_handler import AuthHandler
 from swiss_ai_hub.core.auth.identity.tenant_identity import TenantIdentity
@@ -26,7 +27,11 @@ _UNBOUNDED_CEILING = ["aihub.admin.>"]
 
 
 def _identity(
-    *, tenant_access_rules: list[str], is_sys_admin: bool = False, token_scope: list[str] | None = None
+    *,
+    tenant_access_rules: list[str],
+    is_sys_admin: bool = False,
+    openwebui_sys_admin: bool = False,
+    token_scope: list[str] | None = None,
 ) -> UserIdentity:
     return UserIdentity(
         id="68b1df1f4fa54f9aeab2e6b7",
@@ -37,6 +42,7 @@ def _identity(
             id="customer-tenant", name="Customer Tenant", access_rules=list(tenant_access_rules)
         ),
         is_sys_admin=is_sys_admin,
+        openwebui_sys_admin=openwebui_sys_admin,
         token_scope=token_scope,
     )
 
@@ -60,10 +66,16 @@ def _client(
     role_rules: list[str],
     tenant_access_rules: list[str] = _UNBOUNDED_CEILING,
     is_sys_admin: bool = False,
+    openwebui_sys_admin: bool = False,
     token_scope: list[str] | None = None,
 ) -> TestClient:
     monkeypatch.setattr(RoleEntity, "get_access_rules_for_roles", lambda roles, tenant_id: set(role_rules))
-    identity = _identity(tenant_access_rules=tenant_access_rules, is_sys_admin=is_sys_admin, token_scope=token_scope)
+    identity = _identity(
+        tenant_access_rules=tenant_access_rules,
+        is_sys_admin=is_sys_admin,
+        openwebui_sys_admin=openwebui_sys_admin,
+        token_scope=token_scope,
+    )
     runner = ApiTestRunner()
     runner.mount(MyAccountController(auth=_AuthHandler(identity)).resolve_my_access_levels())
     return TestClient(runner.create_app())
@@ -74,6 +86,12 @@ def _levels(client: TestClient, permission_templates: list[str]) -> dict[str, st
 
     assert response.status_code == 200, response.text
     return response.json()["levels"]
+
+
+def _validation_messages(response: Response) -> str:
+    """Only the messages, because each 422 entry also echoes the whole request as its input."""
+    assert response.status_code == 422
+    return " ".join(error["msg"] for error in response.json()["detail"])
 
 
 def test_concrete_templates_resolve_to_the_callers_level(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -181,6 +199,28 @@ def test_a_sysadmin_holds_admin_beyond_the_ceiling(monkeypatch: pytest.MonkeyPat
     }
 
 
+def test_a_sysadmin_arriving_through_openwebui_is_answered_without_the_admin_bypass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OpenWebUI's signed headers carry a sysadmin only as far as user access under the ceiling, so the endpoint
+    must not report admin rights the guards would refuse."""
+    client = _client(
+        monkeypatch,
+        role_rules=[],
+        tenant_access_rules=[_MY_ACCOUNT_SERVICE, "aihub.admin.knowledge.handbook"],
+        openwebui_sys_admin=True,
+    )
+
+    assert _levels(
+        client,
+        ["aihub.user.knowledge.handbook", "aihub.admin.knowledge.handbook", "aihub.user.knowledge.finance"],
+    ) == {
+        "aihub.user.knowledge.handbook": "user",
+        "aihub.admin.knowledge.handbook": "none",
+        "aihub.user.knowledge.finance": "none",
+    }
+
+
 def test_every_answer_is_the_one_the_route_guards_compute(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pins the endpoint to the guards' own resolution, so a reimplementation that drifts from it fails here."""
     role_rules = ["aihub.admin.>"]
@@ -228,8 +268,18 @@ def test_an_invalid_template_is_refused_not_answered_none(
 
     response = client.post(ROUTE, json={"permission_templates": ["aihub.user.agent.?>", invalid_template]})
 
-    assert response.status_code == 422
-    assert invalid_template in response.text
+    assert invalid_template in _validation_messages(response)
+
+
+def test_every_invalid_template_is_named_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page with several broken templates fixes them in one round trip, not one per request."""
+    client = _client(monkeypatch, role_rules=[_MY_ACCOUNT_SERVICE, "aihub.admin.>"])
+    invalid_templates = ["aihub.user.knowledge.{bucket_id}.?*", "aihub.user.agent.>"]
+
+    response = client.post(ROUTE, json={"permission_templates": ["aihub.user.agent.?>", *invalid_templates]})
+
+    validation_messages = _validation_messages(response)
+    assert all(invalid_template in validation_messages for invalid_template in invalid_templates)
 
 
 @pytest.mark.parametrize(

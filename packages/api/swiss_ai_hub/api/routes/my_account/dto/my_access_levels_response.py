@@ -12,14 +12,16 @@ class MyAccessLevelsResponse(BaseModel):
     levels: Annotated[
         dict[str, AccessMatrixLevel],
         Field(
-            description="Access level per permission template, keyed by the template as sent. An `aihub.admin.` "
-            "template resolves to `admin` or `none`, never `user`.",
+            description="Access level per permission template, keyed by the template as sent, so a template sent "
+            "twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.",
             examples=[{"aihub.user.service.knowledge": "user", "aihub.user.knowledge.my-database.?>": "admin"}],
         ),
     ]
 
     @classmethod
     def from_access_checker(cls, access_checker: AccessChecker, permission_templates: list[str]) -> Self:
+        """Spells each level as `AccessMatrixLevel`, because `AccessLevel` is an int enum and would reach the SDK
+        as bare numbers."""
         return cls(
             levels={
                 permission_template: AccessMatrixLevel.from_access_level(

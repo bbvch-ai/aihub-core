@@ -22748,7 +22748,7 @@ export const MyAccessLevelsResponseSchema = {
       type: "object",
       title: "Levels",
       description:
-        "Access level per permission template, keyed by the template as sent. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.",
+        "Access level per permission template, keyed by the template as sent, so a template sent twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.",
       examples: [
         {
           "aihub.user.knowledge.my-database.?>": "admin",
