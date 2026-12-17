@@ -88,7 +88,9 @@ branding and images.
 ### Through the API
 
 Scripts and deployments can set the same values through the system administration API at
-`https://sysadmin.<domain>/api/v1`, with the bearer token of an account that holds the `AIHubSysAdmin` role.
+`https://sysadmin.<domain>/api/v1`, with the access token of a login that holds the `AIHubSysAdmin` role, or with the
+platform's `SUPERUSER_TOKEN`. An [API token](../../18_api/5_api_tokens/) a user generated is refused there, even a
+system administrator's, because it never carries that role.
 
 Set the title, colours and font. Fields you leave out keep their value, and a field sent as `null` returns to the
 default:

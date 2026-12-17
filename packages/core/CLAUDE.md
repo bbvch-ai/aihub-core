@@ -511,7 +511,9 @@ parsing and returns a fixed identity built from the constants in `test_identity.
 Sysadmin-only endpoints (those requiring the `AIHubSysAdmin` Keycloak realm role) are NOT protected by a separate auth
 handler. They use `Security(self.sys_admin_user())` from the `Controller` base class, which wraps `authenticated_user()`
 and gates on `UserIdentity.is_sys_admin`. The flag itself is populated by the regular auth handlers from the JWT roles
-claim (or, for static tokens, via `KeycloakAdminService.get_user_realm_roles`). `OpenWebuiAuthHandler` never sets it: it
+claim (or, for the static superuser token only, via `KeycloakAdminService.get_user_realm_roles`). `TokenAuthHandler`
+never sets it for a token a user issued, even a sysadmin's: such a token is held to its owner's tenant roles (ADR
+`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`). `OpenWebuiAuthHandler` never sets it either: it
 runs first on every route, and its signed headers prove only who the user is. A sysadmin arriving that way is marked
 `openwebui_sys_admin` instead, which `AccessChecker.from_user` turns into `SYS_ADMIN_OPENWEBUI_ACCESS_RULES`
 (`aihub.user.>`) under the tenant ceiling, the same rule the OpenWebUI sysadmin group carries.
@@ -543,7 +545,7 @@ and the `AIHubSysAdmin` realm role. Selected methods:
 
 **Key methods**:
 
-- `AccessChecker.from_user(user)` — create checker from UserIdentity (carries `is_sys_admin` through)
+- `AccessChecker.from_user(user)` — create checker from UserIdentity (carries `is_sys_admin` and `token_scope` through)
 - `.has_access_to_agent(agent_class, agent_id)` → bool
 - `.has_access_to_process(process_class, process_id)` → bool
 - `.has_access_to_service(service_name)` → bool
@@ -557,6 +559,17 @@ unconditionally, bypassing both the tenant-ceiling and user-rule stages. Sysadmi
 The auth pipeline (`AuthHandler._resolve_tenant_by_id` / `_resolve_active_tenant`) also skips the `UserTenantRoleEntity`
 membership check for sysadmins. See ADR `2026_04_15_sysadmin_implicit_admin_access.md`. `openwebui_sys_admin` identities
 get no short-circuit (see Auth Handlers above).
+
+**Token scope**: `UserIdentity.token_scope` (access rules in the same grammar, `None` when the credential is not
+limited) is a third tier: `access_level()` returns the lowest of tenant, roles and scope, so `aihub.admin.>` behaves as
+no scope. The scope covers the service gate too. Checks that consult no roles use the classmethods `scope_permits`,
+`scope_permits_agent`, `scope_permits_agents` (a thread lies within a scope only when all its agents do),
+`scope_permitted_agents` (one checker for many agents, as a listing needs) and `scope_permits_every_agent`.
+`ChatService.event_within_token_scope` filters a run's response per event. `ThreadEntity.within_token_scope` (async)
+applies the rule to a thread's stored agents and every agent with an event in it
+(`PersistedAgentEventEntity.agents_by_thread`, which leaves out the members' own messages, published as
+`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is excluded from serialization, so it does not ride into
+agent runs. See ADR `2026_12_14_api_token_scope_as_third_access_ceiling.md`.
 
 ## Internationalization (i18n)
 

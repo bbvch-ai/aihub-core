@@ -1,6 +1,9 @@
-from typing import ClassVar
+from typing import Annotated, ClassVar
+
+from pydantic import Field
 
 from swiss_ai_hub.core.events.agent.control_and_display_event import ControlAndDisplayEvent
+from swiss_ai_hub.core.events.agent.record_extraction.handed_back_table import HandedBackTable
 from swiss_ai_hub.core.i18n.locale_string import LocaleString
 
 
@@ -27,6 +30,15 @@ class StopEvent(ControlAndDisplayEvent):
 
     _display_name: ClassVar[LocaleString] = LocaleString.from_i18n_path("lib.events.stop_event.name")
     _display_description: ClassVar[LocaleString] = LocaleString.from_i18n_path("lib.events.stop_event.description")
+
+    handed_back_table: Annotated[
+        HandedBackTable | None,
+        Field(
+            description="The table the run extracted as its answer, for a run that asked it as a tool: that run keeps "
+            "it as its own extraction, so it computes over every row instead of reading the answer text. None when "
+            "the run extracted no table."
+        ),
+    ] = None
 
     def answer_text(self) -> str | None:
         """The run's answer as text, for a caller that reads it as a result; None for a run that answers nothing."""

@@ -70,7 +70,7 @@ class EventController(TenantScopedController):
                 )
 
             thread = await ThreadService.get_thread_by_id(thread_id=thread_id, t=t)
-            ThreadAccess.ensure_can_view(thread, user)
+            await ThreadAccess.ensure_can_view(thread, user)
 
             # Offloaded: reads and deserialises every display event in the thread, so its cost grows
             # with conversation length. On the event loop that stalls every concurrent request.
@@ -102,7 +102,7 @@ class EventController(TenantScopedController):
                 return ThreadReference(thread_id="")
 
             thread = await ThreadService.get_thread_by_id(thread_id=thread_id, t=t)
-            ThreadAccess.ensure_can_view(thread, user)
+            await ThreadAccess.ensure_can_view(thread, user)
 
             return ThreadReference(thread_id=thread_id)
 
@@ -156,7 +156,7 @@ class EventController(TenantScopedController):
 
             if thread_id:
                 thread = await ThreadService.get_thread_by_id(thread_id=thread_id, t=t)
-                ThreadAccess.ensure_can_view(thread, user)
+                await ThreadAccess.ensure_can_view(thread, user)
 
             # Offloaded: an unfiltered range aggregates the whole agent_events collection, which took
             # minutes in production and, on the event loop, pushed concurrent token validation past
@@ -181,7 +181,8 @@ class EventController(TenantScopedController):
         ):
             """
             Establishes a WebSocket connection. The first message must contain a token for authentication.
-            If the token is valid, the user can receive live event streams.
+            If the token is valid, the user can receive live event streams. A scoped API token needs the
+            event service in its scope and only receives the events of threads it could read.
             Note that this websocket connection does NOT accept events from the user due to security
             reasons. Please use the dedicated agent or process endpoints to publish events.
             """
@@ -206,6 +207,10 @@ class EventController(TenantScopedController):
             except Exception as e:
                 logger.exception(e)
                 await websocket.close(code=4002, reason="Token validation error")
+                return
+
+            if not AccessChecker.scope_permits(user.token_scope, AccessChecker.service_user_rule(self.service_name)):
+                await websocket.close(code=4003, reason=f"Token not scoped to the {self.service_name}-service")
                 return
 
             await EventService.event_websocket_connection(

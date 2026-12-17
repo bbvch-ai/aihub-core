@@ -270,7 +270,9 @@ class AgentService:
         )
 
         async def event_handler(event: DisplayEvent, topic: AgentInstanceTopic):
-            """Handles ALL events and puts them in the queue without conversion."""
+            """Handles every event the API token's scope reaches and puts it in the queue without conversion."""
+            if not ChatService.event_within_token_scope(topic, user.token_scope):
+                return
             logger.debug(f"Received event for streaming: {event.event_name}")
 
             await event_queue.put(event)
@@ -319,6 +321,7 @@ class AgentService:
         page: int = 1,
         page_size: int = 20,
         user_id: str,
+        token_scope: list[str] | None = None,
     ) -> tuple[int, list[ThreadDTO]]:
         """Retrieves a paginated list of the user's threads that a specific agent instance is part of."""
         return await ThreadService.get_paginated_threads_for_agent(
@@ -328,6 +331,7 @@ class AgentService:
             page=page,
             page_size=page_size,
             user_id=user_id,
+            token_scope=token_scope,
         )
 
     @staticmethod

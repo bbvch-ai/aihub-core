@@ -10,6 +10,12 @@ short-lived JWT from your browser session, you create a long-lived personal toke
 your own user, with your own permissions. A token works in every tenant you belong to, until it expires or you revoke
 it.
 
+::: info System administrators
+A token never carries the `AIHubSysAdmin` role. If you are a system administrator, your token has only the roles you
+hold in the tenant it acts in, and system administration functions, such as the system administration API at
+`https://sysadmin.<domain>/api/v1`, refuse it. Log in to use them.
+:::
+
 ## Manage tokens in the admin interface
 
 Open **API Tokens** from the service menu of the admin interface. The page lists your tokens, newest first, including

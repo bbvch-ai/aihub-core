@@ -34,8 +34,9 @@ refused signature ends the chain with a 401: the next bearer handler would accep
 belongs to the superuser. For tests and interactive playground servers, `TestAuthHandler` (in
 `swiss_ai_hub.core.testing.auth_utils` — not in `core.auth`) skips token validation and returns a fixed test identity;
 it is not reachable from the production auth public interface. The static superuser bearer token (`SUPERUSER_TOKEN`) is
-materialized into the `bearer_tokens` collection at API startup, bound to the seeded Keycloak superuser, and validated
-by `TokenAuthHandler` like any other bearer token — there is no dedicated superuser auth handler.
+materialized into the `bearer_tokens` collection at API startup, bound to the seeded Keycloak superuser and marked
+static (`BearerToken.is_static`). `TokenAuthHandler` validates it like any other bearer token — there is no dedicated
+superuser auth handler — and the static mark is what lets it carry the sysadmin bypass described below.
 
 The production handler, `TokenAndOauth2Handler`, composes these strategies dynamically based on environment settings. It
 tries OAuth2 handlers first (for browser-based SSO), then bearer token handlers (for API tokens and OpenWebUI pipeline
@@ -43,9 +44,11 @@ calls). The first handler that succeeds determines the user's identity.
 
 After token validation, user data (name, email) is read from JWT claims for OAuth2 flows or fetched via
 `KeycloakAdminService` for bearer tokens. No local user record is created — Keycloak is the sole store for user profile
-data. The `AIHubSysAdmin` realm role carried on the JWT (or resolved via `KeycloakAdminService` for bearer tokens)
-populates `UserIdentity.is_sys_admin`, which short-circuits `AccessChecker.access_level()` to `ACCESS_ADMIN` for
-platform administrators.
+data. The `AIHubSysAdmin` realm role populates `UserIdentity.is_sys_admin`, which short-circuits
+`AccessChecker.access_level()` to `ACCESS_ADMIN` for platform administrators. A login carries the role on its JWT. Of
+the bearer tokens, only the static superuser token resolves it via `KeycloakAdminService`. A token a user issues never
+sets the flag, so a sysadmin's script token is held to its owner's tenant roles (ADR
+`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`).
 
 ## Authorization
 

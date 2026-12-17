@@ -101,12 +101,14 @@ class BearerToken(Document):
         """Upserts a fixed-value bearer token (used to materialize the superuser token from env).
 
         Keyed by ``name`` + ``user_oid`` so repeated startup invocations reuse the same row. Marked static so its owner
-        can neither see nor revoke it through the token endpoints.
+        can neither see nor revoke it through the token endpoints. The oldest such row is the seeded one: its owner can
+        issue a token of the same name later, and that row must never turn static. Rows seeded before the static flag
+        existed lack it, which rules out keying on the flag.
         """
         if not token_value.startswith(TOKEN_PREFIX):
             raise ValueError(f"Static token must start with '{TOKEN_PREFIX}'")
 
-        token_obj = cls.objects(name=name, user_oid=user_oid).first()
+        token_obj = cls.objects(name=name, user_oid=user_oid).order_by("id").first()
         if token_obj:
             token_obj.token = token_value
             token_obj.expiry_date = expiry_date

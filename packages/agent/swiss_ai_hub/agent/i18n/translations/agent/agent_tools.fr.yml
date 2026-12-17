@@ -15,6 +15,8 @@ result:
   no_answer: L'agent n'a pas répondu en %{seconds} s. Répondez sans lui et dites-le.
   failed: L'agent a échoué sans répondre. Répondez sans lui et dites-le.
   empty: L'agent a terminé sans répondre. Répondez sans lui et dites-le.
+  table_expired: L'agent a créé un tableau, mais il n'est plus enregistré. Redemandez-en
+    un nouveau à l'agent.
 steps:
   ask_as_tool:
     name: Demander à un autre agent

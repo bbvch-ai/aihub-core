@@ -36,7 +36,7 @@ class ExtractedTables:
     ) -> ExtractedTableEntry:
         """The named table, or the newest when none is named."""
         if not entries:
-            raise LookupError("No table was extracted in this conversation yet; extract_records makes one.")
+            raise LookupError("No table was extracted in this conversation yet.")
         if not name:
             return entries[0]
         for entry in entries:

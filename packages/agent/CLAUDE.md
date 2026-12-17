@@ -400,7 +400,7 @@ the model:
   agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call is an `AgentInTheLoop`
   delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`; the answer text (a
   typed stop event's own fields as JSON when it has none), a fixed failure sentence (the callee's error is logged, never
-  shown to the model) or the timeout is the tool result. A start event's `Nats-TTL` is dropped once for a stream an
+  shown to the model) or the timeout is the tool result. A run that answered with an extracted table hands it back on its stop event (`StopEvent.handed_back_table`, the KEA's `ExtractionAnswer.table`), and `HandedBackTables` takes it as the caller's own extraction: only when core's `ExtractionFileStore.owned_by` finds it stored for the asking user and tenant (a table of another user leaves the answer text as the result, an expired one returns `result.table_expired`), kept for `aggregate_extracted_table` where the caller may call it (`AggregatableTables`), displayed as a `RecordsExtractedEvent` under the call's `tool_call_id` (preview and file in the caller's chat) and given to the model as `RecordsToolResult`: summary, sums and the first rows, never the whole table. A start event's `Nats-TTL` is dropped once for a stream an
   older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the caller as
   `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
   `2026_11_27_agents_called_as_tools_through_tool_families`.
@@ -546,7 +546,7 @@ the model:
     run runs unasked. `confirm_sample=true` skips the form. Then the same steps run; the user sees the preview from the
     result event itself (the pipe pins it as a block and attaches the CSV, the API's `ChatService` turns it into answer
     text with a download link) and the model reads the summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all rows (`ExtractionColumnSums`), and the model is told to answer counts and totals from the summary and those sums, never from the first rows: those are all it sees of the table. The sums are the model's alone, never part of the summary a person reads, since a sum of a year or an id column reads as a figure there. A sample has no sums.
-    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents) computes counts, sums,
+    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools, `ExtractedTableTools.offered_for`) computes counts, sums,
     minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
     (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables
     it reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest

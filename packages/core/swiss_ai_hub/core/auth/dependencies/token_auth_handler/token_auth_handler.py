@@ -19,9 +19,10 @@ class TokenAuthHandler(BearerAuthHandler):
     A FastAPI dependency for token-based authentication.
 
     Validates bearer tokens from the database and returns user identity using
-    Keycloak for profile data. Derives ``is_sys_admin`` from the token owner's
-    Keycloak realm roles so a token holder has the same sysadmin capability as
-    they would when logging in via OAuth2.
+    Keycloak for profile data. Only the static superuser token, which internal
+    services call the API with, derives ``is_sys_admin`` from its owner's realm
+    roles. A token a user issued for a script never carries the sysadmin bypass,
+    so a leaked one cannot reach the sysadmin plane even when its owner could.
     """
 
     async def __call__(
@@ -39,11 +40,10 @@ class TokenAuthHandler(BearerAuthHandler):
         authenticated someone counts as used.
         """
         access_token = self.verify_token(token_str)
-        keycloak_user, realm_roles = await asyncio.gather(
+        keycloak_user, is_sys_admin = await asyncio.gather(
             KeycloakAdminService.get_user_by_id(access_token.user_oid),
-            KeycloakAdminService.get_user_realm_roles(access_token.user_oid),
+            self._carries_sys_admin(access_token),
         )
-        is_sys_admin = SYS_ADMIN_ROLE in realm_roles
         identity = await self.build_identity(
             user_id=access_token.user_oid,
             name=keycloak_user.name,
@@ -53,6 +53,13 @@ class TokenAuthHandler(BearerAuthHandler):
         )
         access_token.record_use(datetime.now(UTC))
         return identity
+
+    @staticmethod
+    async def _carries_sys_admin(access_token: BearerToken) -> bool:
+        """User-issued tokens are held to their owner's tenant roles, so Keycloak is only asked for the static one."""
+        if not access_token.is_static:
+            return False
+        return SYS_ADMIN_ROLE in await KeycloakAdminService.get_user_realm_roles(access_token.user_oid)
 
     @staticmethod
     def verify_token(token_str: str) -> BearerToken:

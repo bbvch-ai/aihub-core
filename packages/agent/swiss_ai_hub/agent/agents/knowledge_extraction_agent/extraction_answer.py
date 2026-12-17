@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import LLMEvent, LLMStopEvent, Message, RecordsExtractedEvent
+from swiss_ai_hub.core.events.agent import HandedBackTable, LLMEvent, LLMStopEvent, Message, RecordsExtractedEvent
 
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import ExtractionTable
@@ -33,7 +33,7 @@ class ExtractionAnswer:
         for part in parts:
             await displayer.display_chunk(part, model_name=ANSWER_MODEL_NAME)
         summary = f"{understood}\n\n{extracted.summary}" if understood else extracted.summary
-        return ExtractionAnswer._complete("".join(parts), summary, query)
+        return ExtractionAnswer._complete("".join(parts), summary, query, HandedBackTable.of(extracted))
 
     @staticmethod
     async def notice(text: str, query: str, displayer: EventDisplayer) -> Conversation.CompleteRequest:
@@ -58,7 +58,11 @@ class ExtractionAnswer:
         return [*parts, f"\n{extracted.summary}"]
 
     @staticmethod
-    def _complete(full: str, summary: str, query: str) -> Conversation.CompleteRequest:
+    def _complete(
+        full: str, summary: str, query: str, table: HandedBackTable | None = None
+    ) -> Conversation.CompleteRequest:
+        """A run asked as a tool gets the table with the answer, so its caller computes over every row of the file
+        instead of the preview in the text."""
         asked = [Message.from_string(role="user", content=query)]
         answer = LLMEvent(
             input_messages=asked,
@@ -67,5 +71,6 @@ class ExtractionAnswer:
         stop = LLMStopEvent(
             input_messages=asked,
             output_messages=[Message.from_string(role="assistant", content=full, name=ANSWER_MODEL_NAME)],
+            handed_back_table=table,
         )
         return Conversation.complete(answer=answer, stop=stop)

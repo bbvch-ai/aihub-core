@@ -118,7 +118,7 @@ class _Store:
         return self.stored[key]
 
     async def put_table(
-        self, extraction_id: str, filename: str, columns: list[str], rows: list[list[Any]]
+        self, extraction_id: str, filename: str, columns: list[str], rows: list[list[Any]], owner: Any = None
     ) -> ExtractedTableFile:
         return ExtractedTableFile(
             bucket="agent-files",
@@ -194,6 +194,25 @@ async def test_the_table_and_the_blueprints_answer_stay_small_however_many_rows_
     assert len(chunks) >= 2
     assert all(ExtractionTable.serialized_bytes(chunk) < EVENT_LIMIT_BYTES // 2 for chunk in chunks)
     assert _size(completion) < EVENT_LIMIT_BYTES
+
+
+@pytest.mark.asyncio
+async def test_a_run_asked_as_a_tool_hands_its_table_back_within_the_size_limit():
+    _, table = await _table(ROWS_PER_DOCUMENT)
+    displayer = MagicMock(spec=EventDisplayer)
+    displayer.display_chunk = AsyncMock()
+
+    completion = await ExtractionAnswer.table(table, "Kündigungsfristen aller Verträge?", displayer)
+
+    handed = completion.stop.handed_back_table
+    assert (handed.extraction_id, handed.file, handed.total_row_count) == (
+        table.extraction_id,
+        table.file,
+        table.total_row_count,
+    )
+    assert 0 < handed.row_count <= table.row_count
+    assert ExtractionTable.serialized_bytes(handed.table) < ExtractionTable.serialized_bytes(table.table)
+    assert _size(completion.stop) < EVENT_LIMIT_BYTES
 
 
 async def _mixed(index: int) -> DocumentExtractedEvent:

@@ -83,7 +83,7 @@ return UserIdentity(
     email=user.email,
     roles=roles,
     acting_within_tenant=tenant,  # may be None for sysadmin-only requests
-    is_sys_admin=is_sys_admin,    # derived from the AIHubSysAdmin Keycloak realm role
+    is_sys_admin=is_sys_admin,    # AIHubSysAdmin realm role; logins and the static superuser token only
 )
 ```
 
@@ -312,7 +312,8 @@ UserTenantRoleEntity.create_or_update(
 ### "Access Denied" Despite User Having Admin Roles
 
 **Cause**: Tenant access rules are limiting user permissions. (Sysadmins — users with the `AIHubSysAdmin` Keycloak realm
-role — bypass this check entirely; if the issue persists for a sysadmin, the bypass itself is misconfigured.)
+role — bypass this check when they log in. An API token a sysadmin issued does not, by design: it is held to the
+tenant's rules like anyone else's. If a logged-in sysadmin is refused, the bypass itself is misconfigured.)
 
 **Solution**: Check tenant access rules:
 

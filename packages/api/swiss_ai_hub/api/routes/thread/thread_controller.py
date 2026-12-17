@@ -56,8 +56,8 @@ class ThreadController(TenantScopedController):
             raise ThreadController.thread_not_found_exception
 
     @staticmethod
-    def _check_view_access(thread: ThreadDTO, user: UserIdentity) -> None:
-        if not ThreadAccess.can_view(thread, user):
+    async def _check_view_access(thread: ThreadDTO, user: UserIdentity) -> None:
+        if not await ThreadAccess.can_view(thread, user):
             raise ThreadController.not_authorized_to_view_exception
 
     def __init__(
@@ -96,7 +96,8 @@ class ThreadController(TenantScopedController):
             ] = SortOrder.DESCENDING,
         ) -> PaginatedThreadsResponse:
             """
-            Returns all threads that the authenticated user is a member of.
+            Returns all threads that the authenticated user is a member of. A scoped API token sees only the
+            threads whose agents all lie within its scope.
             """
             total, threads = await ThreadService.get_paginated_threads_for_user(
                 user.id,
@@ -110,6 +111,7 @@ class ThreadController(TenantScopedController):
                 status=status,
                 from_date=from_date,
                 to_date=to_date,
+                token_scope=user.token_scope,
             )
 
             total_pages = (total + page_size - 1) // page_size
@@ -135,6 +137,7 @@ class ThreadController(TenantScopedController):
                 create_request_dto.user_ids.append(user.id)
 
             agents = [(agent.agent_class, agent.agent_id) for agent in create_request_dto.agents]
+            ThreadAccess.ensure_agents_in_token_scope(agents, user)
             await ThreadService.validate_users_have_agent_access(
                 user_ids=create_request_dto.user_ids,
                 agents=agents,
@@ -162,7 +165,7 @@ class ThreadController(TenantScopedController):
             Raises 403 if the user is not a member of that thread.
             """
             thread = await ThreadController._get_thread_or_404(thread_id, t)
-            ThreadController._check_view_access(thread, user)
+            await ThreadController._check_view_access(thread, user)
             return thread
 
         return self
@@ -185,6 +188,8 @@ class ThreadController(TenantScopedController):
 
             if user.id not in [u.id for u in thread.users]:
                 raise self.not_authorized_to_modify_exception
+            await ThreadAccess.ensure_thread_in_token_scope(thread, user)
+            ThreadAccess.ensure_agents_in_token_scope([(req.agent_class, req.agent_id)], user)
 
             user_ids = [u.id for u in thread.users]
             await ThreadService.validate_users_have_agent_access(
@@ -205,7 +210,7 @@ class ThreadController(TenantScopedController):
             t: Annotated[LocaleHandler, Depends(use_locale)],
         ) -> HistoryResponse:
             thread = await ThreadController._get_thread_or_404(thread_id, t)
-            ThreadController._check_view_access(thread, user)
+            await ThreadController._check_view_access(thread, user)
             return await ThreadService.thread_as_message_history(thread_id)
 
     def remove_agent_from_thread(self, route: str = "/{thread_id}/agents/{agent_class}/{agent_id}") -> Self:
@@ -227,6 +232,7 @@ class ThreadController(TenantScopedController):
 
             if user.id not in [u.id for u in thread.users]:
                 raise self.not_authorized_to_modify_exception
+            await ThreadAccess.ensure_thread_in_token_scope(thread, user)
 
             return await ThreadService.remove_agent_from_thread(thread_id, agent_class, agent_id, t=t)
 
@@ -251,6 +257,7 @@ class ThreadController(TenantScopedController):
             if user.id not in [u.id for u in thread.users]:
                 raise self.not_authorized_to_modify_exception
 
+            await ThreadAccess.ensure_thread_in_token_scope(thread, user)
             agents = [(agent.agent_class, agent.agent_id) for agent in thread.agents]
             await ThreadService.validate_users_have_agent_access(
                 user_ids=[add_user_dto.user_id],
@@ -280,6 +287,7 @@ class ThreadController(TenantScopedController):
 
             if user.id not in [u.id for u in thread.users]:
                 raise self.not_authorized_to_modify_exception
+            await ThreadAccess.ensure_thread_in_token_scope(thread, user)
 
             return await ThreadService.remove_user_from_thread(thread_id, remove_user_id, t=t)
 
@@ -304,7 +312,7 @@ class ThreadController(TenantScopedController):
                 thread = await ThreadService.get_thread_by_id(thread_id, t=t)
             except DocumentNotFound:
                 return OpenChatHitlResponse(has_open_chat_hitl=False, hitl_request=None)
-            ThreadController._check_view_access(thread, user)
+            await ThreadController._check_view_access(thread, user)
             return ThreadService.get_open_chat_hitl(thread_id)
 
         return self
@@ -332,7 +340,7 @@ class ThreadController(TenantScopedController):
             Events carry only a preview of the table; the link is signed for thread members only.
             """
             thread = await ThreadController._get_thread_or_404(thread_id, t)
-            ThreadController._check_view_access(thread, user)
+            await ThreadController._check_view_access(thread, user)
             return await ThreadService.extracted_table_download_url(thread_id, extraction_id)
 
         return self
