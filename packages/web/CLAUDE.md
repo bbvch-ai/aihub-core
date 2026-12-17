@@ -230,6 +230,8 @@ bypass or a token's scope.
 - Each template is its own query (`['tenant', id, 'access-level', template]`, 5 min). `AccessLevelBatcher` sends the
   templates asked for within one task as one request, so a check per component is cheap. Tenant switches and role
   mutations already invalidate the whole cache.
+- Gate background calls (pollers, intervals) on `useCanAccess` and call its `recheckAccess()` on a 403: Pinia Colada's
+  `refetch()` ignores `enabled`, so an interval must check the flag itself (`useNotificationPoller` is the example).
 - Use the template the backend route guards with, placeholders filled. A malformed one fails only its own check.
 - `v-can` hides like `v-show`, so what it hides still mounts and fetches. Use `<CanAccess>` (v-if semantics, `#fallback`
   slot) when hidden content would call an API the user cannot reach.
