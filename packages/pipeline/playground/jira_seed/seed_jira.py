@@ -4,8 +4,10 @@ Run it by path from ``packages/pipeline``, which keeps it from importing the pla
 
     uv run python playground/jira_seed/seed_jira.py cases
     uv run python playground/jira_seed/seed_jira.py --env-file ~/.jira-seed/cloud.env seed --projects ENG,SD
+    uv run python playground/jira_seed/seed_jira.py --env-file ~/.jira-seed/dc.env seed-agent-fixture --projects A,B
 
-The cases live in ``scenarios.yaml`` beside this file; README.md walks through a full test.
+The cases live in ``scenarios.yaml`` beside this file, the Jira Assistant's acceptance fixture in
+``agent_fixture.yaml``; README.md walks through a full test.
 """
 
 import argparse
@@ -23,6 +25,7 @@ SEED_LABEL = "aihub-seed"
 RELEASE_LABEL = "aihub-case-release"
 _SCENARIOS = Path(__file__).with_name("scenarios.yaml")
 _RELEASE_TICKETS = Path(__file__).with_name("release_tickets.yaml")
+_AGENT_FIXTURE = Path(__file__).with_name("agent_fixture.yaml")
 _BULK_BATCH = 50
 _STATUS_CATEGORIES = {"in_progress": "indeterminate", "done": "done"}
 _TYPE_PREFERENCES = {
@@ -51,7 +54,9 @@ class SeedIssue(BaseModel):
     """One test case: the issue to create and what the synced file should then show."""
 
     case: Annotated[str, Field(pattern=r"^[a-z0-9-]+$", description="Case id, also a label on the issue.")]
-    type: Annotated[Literal["task", "story", "bug", "subtask"], Field(description="Kind of issue type.")] = "task"
+    type: Annotated[
+        Literal["task", "story", "bug", "improvement", "subtask"], Field(description="Kind of issue type.")
+    ] = "task"
     summary: Annotated[str, Field(max_length=255)]
     description: Annotated[
         str | list[str],
@@ -104,17 +109,49 @@ class SeedScenario(BaseModel):
         return sorted(chosen, key=lambda issue: issue.parent_case is not None)
 
 
+class AgentFixture(BaseModel):
+    """The Jira Assistant's acceptance fixture (igs#28): tickets of the project a profile may read, and of one it may
+    not."""
+
+    permitted: list[SeedIssue]
+    other: list[SeedIssue]
+
+    @classmethod
+    def load(cls, path: Path = _AGENT_FIXTURE) -> Self:
+        return cls.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
 class ReleaseTicketText(BaseModel):
     summary: Annotated[str, Field(description="Summary template; {area} becomes a product area.")]
     description: Annotated[list[str], Field(description="Wiki-markup blocks, joined by blank lines.")]
 
 
+class ReleaseTicketLengths(BaseModel):
+    """Longer descriptions every tenth ticket, so a release has the spread of lengths a real one has. The long one ends
+    on a fact found nowhere else, which an answer can only state if the whole description reached the model."""
+
+    medium: Annotated[list[str], Field(description="Blocks appended to tickets 5, 15, 25, …")]
+    long: Annotated[list[str], Field(description="Blocks appended, `long_repeats` times, to tickets 10, 20, 30, …")]
+    long_repeats: Annotated[int, Field(ge=1)]
+    final_fact: Annotated[str, Field(description="The last sentence of every long description; {area} is filled in.")]
+
+    def blocks(self, number: int) -> list[str]:
+        match number % 10:
+            case 4:
+                return self.medium
+            case 9:
+                return [*self.long * self.long_repeats, self.final_fact]
+            case _:
+                return []
+
+
 class ReleaseTickets(BaseModel):
-    """What the tickets of a seeded release say, for the release-notes agent (#1889): each ticket takes the next of
+    """What the tickets of a seeded release say, for the Jira Assistant (#1889, igs#28): each ticket takes the next of
     the requested kinds, and one of that kind's templates with a product area filled in."""
 
     areas: list[str]
     kinds: dict[str, list[ReleaseTicketText]]
+    lengths: ReleaseTicketLengths
 
     @classmethod
     def load(cls, path: Path = _RELEASE_TICKETS) -> Self:
@@ -135,7 +172,8 @@ class ReleaseTickets(BaseModel):
         template = templates[(round_number // len(self.areas)) % len(templates)]
         area = self.areas[round_number % len(self.areas)]
         summary = template.summary.replace("{area}", area)
-        description = "\n\n".join(block.replace("{area}", area) for block in template.description)
+        blocks = [*template.description, *self.lengths.blocks(number)]
+        description = "\n\n".join(block.replace("{area}", area) for block in blocks)
         return kind, summary[:1].upper() + summary[1:], description
 
 
@@ -296,7 +334,15 @@ class JiraSeeder:
                 self._assign_to_me(created["key"])
             print(f"  created bulk issues {numbers.start}-{numbers.stop - 1}")
 
-    def release(self, project: str, version: str, count: int, kinds: list[str], tickets: ReleaseTickets) -> None:
+    def release(
+        self,
+        project: str,
+        version: str,
+        count: int,
+        kinds: list[str],
+        tickets: ReleaseTickets,
+        labels: list[str] | None = None,
+    ) -> None:
         """A fix version holding ``count`` tickets of mixed types, worded like real ones, so a release-notes agent
         has a release of a realistic size to write about. The version is created first, because Data Center refuses
         a search naming a version that does not exist."""
@@ -308,7 +354,10 @@ class JiraSeeder:
             return
         for start in range(0, count, _BULK_BATCH):
             numbers = range(start, min(start + _BULK_BATCH, count))
-            updates = [{"fields": self.release_fields(project, version, tickets.ticket(n, kinds))} for n in numbers]
+            updates = [
+                {"fields": self.release_fields(project, version, tickets.ticket(n, kinds), labels or [])}
+                for n in numbers
+            ]
             result = self.site.call("POST", "/rest/api/2/issue/bulk", json={"issueUpdates": updates})
             if result.get("errors"):
                 raise RuntimeError(f"Bulk create failed: {result['errors']}")
@@ -316,16 +365,26 @@ class JiraSeeder:
                 self._assign_to_me(created["key"])
             print(f"  created release {version} tickets {numbers.start + 1}-{numbers.stop}")
 
-    def release_fields(self, project: str, version: str, ticket: tuple[str, str, str]) -> dict[str, Any]:
+    def release_fields(
+        self, project: str, version: str, ticket: tuple[str, str, str], labels: list[str]
+    ) -> dict[str, Any]:
         kind, summary, description = ticket
         return {
             "project": {"key": project},
             "issuetype": {"id": self._issue_type(project, kind)["id"]},
             "summary": summary,
             "description": description,
-            "labels": [SEED_LABEL, RELEASE_LABEL],
+            "labels": [SEED_LABEL, RELEASE_LABEL, *labels],
             "fixVersions": [{"name": version}],
         }
+
+    def agent_fixture(self, permitted: str, other: str, fixture: AgentFixture) -> list[tuple[SeedIssue, str]]:
+        """Seeds both projects of the fixture; fix versions are created where missing, so running it again changes
+        nothing."""
+        print(f"{permitted} (the profile's project):")
+        seeded = self.seed(permitted, fixture.permitted)
+        print(f"{other} (a project the profile may not read):")
+        return [*seeded, *self.seed(other, fixture.other)]
 
     def edit(self, project: str) -> str:
         key = self._case_key(project, "edit-me")
@@ -572,6 +631,7 @@ class JiraSeedCli:
             ("edit", "Change the edit-me issue (summary and a new comment)"),
             ("delete", "Delete the delete-me issue"),
             ("clean", "Delete every seeded issue"),
+            ("seed-agent-fixture", "Create the Jira Assistant's acceptance fixture in two projects"),
         ]:
             command = commands.add_parser(name, help=help_text)
             command.add_argument("--projects", required=True, help="Comma-separated project keys, e.g. ENG,SD")
@@ -582,6 +642,11 @@ class JiraSeedCli:
                 command.add_argument("--release-count", type=int, default=120, help="Tickets in the release")
                 command.add_argument(
                     "--release-types", default="bug,story,improvement,task", help="Kinds of the release's tickets"
+                )
+                command.add_argument(
+                    "--release-labels",
+                    default="",
+                    help="Comma-separated labels on every release ticket, e.g. customer-visible",
                 )
         return parser
 
@@ -595,7 +660,11 @@ class JiraSeedCli:
         site = JiraSite.from_environment(arguments.env_file)
         print(f"Signed in to {site.base_url} ({site.deployment}) as {site.me.get('displayName')}")
         seeder = JiraSeeder(site)
-        for project in [key.strip().upper() for key in arguments.projects.split(",") if key.strip()]:
+        projects = cls.project_keys(arguments.projects)
+        if arguments.command == "seed-agent-fixture":
+            cls._seed_agent_fixture(seeder, projects)
+            return
+        for project in projects:
             print(f"{project} ({seeder.project_type(project)} space):")
             cls._run_in(seeder, project, arguments, scenario)
 
@@ -608,8 +677,10 @@ class JiraSeedCli:
                 if arguments.bulk:
                     seeder.bulk(project, arguments.bulk)
                 if arguments.release:
-                    kinds = [kind.strip() for kind in arguments.release_types.split(",") if kind.strip()]
-                    seeder.release(project, arguments.release, arguments.release_count, kinds, ReleaseTickets.load())
+                    kinds = cls.listed(arguments.release_types)
+                    labels = cls.listed(arguments.release_labels)
+                    tickets = ReleaseTickets.load()
+                    seeder.release(project, arguments.release, arguments.release_count, kinds, tickets, labels)
             case "list":
                 cls._print_seeded(seeder.site, project)
             case "check":
@@ -620,6 +691,23 @@ class JiraSeedCli:
                 print(f"  deleted {seeder.delete(project)}")
             case "clean":
                 print(f"  deleted {len(seeder.clean(project))} seeded issues")
+
+    @staticmethod
+    def listed(text: str) -> list[str]:
+        return [item.strip() for item in text.split(",") if item.strip()]
+
+    @classmethod
+    def project_keys(cls, text: str) -> list[str]:
+        return [key.upper() for key in cls.listed(text)]
+
+    @staticmethod
+    def _seed_agent_fixture(seeder: JiraSeeder, projects: list[str]) -> None:
+        if len(projects) != 2:
+            raise RuntimeError(
+                "seed-agent-fixture needs two projects: the profile's first, then another, e.g. ALPHA,BETA"
+            )
+        for issue, key in seeder.agent_fixture(projects[0], projects[1], AgentFixture.load()):
+            print(f"  {key:<10} {issue.summary}\n             expect: {issue.expect}")
 
     @staticmethod
     def _print_seeded(site: JiraSite, project: str) -> None:
