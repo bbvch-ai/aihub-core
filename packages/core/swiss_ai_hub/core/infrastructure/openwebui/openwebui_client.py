@@ -1,12 +1,13 @@
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
 import httpx
 from scim2_client.engines.httpx import AsyncSCIMClient
 from scim2_client.errors import SCIMResponseError
-from scim2_models import Email, Group, GroupMember, ListResponse, Resource, SearchRequest, User
+from pydantic import ValidationError
+from scim2_models import Context, Email, Group, GroupMember, ListResponse, Resource, SearchRequest, User
 
 from swiss_ai_hub.core.infrastructure.openwebui.access_grant import AccessGrant
 from swiss_ai_hub.core.infrastructure.openwebui.openwebui_token_service import OpenWebuiTokenService
@@ -69,7 +70,9 @@ class OpenWebuiClient:
         return {"Authorization": f"Bearer {token}"}
 
     @staticmethod
-    async def _query_all[R: Resource](client: AsyncSCIMClient, model: type[R]) -> list[R]:
+    async def _query_all[R: Resource](
+        client: AsyncSCIMClient, model: type[R], parse: Callable[[dict[str, Any]], R | None]
+    ) -> list[R]:
         """Returns every resource of ``model``, following SCIM pagination.
 
         ``client.query(model)`` returns a single page, and OpenWebUI's SCIM default
@@ -80,21 +83,28 @@ class OpenWebuiClient:
         Termination keys off the server's reported ``itemsPerPage``/``totalResults``,
         not our requested ``count``: the server may cap the page size below what we
         ask, so ``len(batch) < SCIM_PAGE_SIZE`` would stop early and drop the rest.
+
+        Pages are read unvalidated and ``parse`` validates each resource, because
+        validating the whole ``ListResponse`` lets one bad resource fail the page for all.
         """
         results: list[R] = []
         start = 1
         for _ in range(MAX_SCIM_PAGES):
-            response = cast(
-                ListResponse[R],
-                await client.query(model, search_request=SearchRequest(start_index=start, count=SCIM_PAGE_SIZE)),
+            page = cast(
+                dict[str, Any],
+                await client.query(
+                    model,
+                    search_request=SearchRequest(start_index=start, count=SCIM_PAGE_SIZE),
+                    check_response_payload=False,
+                ),
             )
-            batch = list(response.resources or [])
-            results.extend(batch)
-            total = response.total_results
-            if total is not None and len(results) >= total:
+            batch = page.get("Resources") or []
+            results.extend(resource for resource in map(parse, batch) if resource is not None)
+            total = page.get("totalResults")
+            if total is not None and start - 1 + len(batch) >= total:
                 break
             # Server-reported page size — fall back to the batch length if absent.
-            page_size = response.items_per_page or len(batch)
+            page_size = page.get("itemsPerPage") or len(batch)
             if not batch or len(batch) < page_size:
                 break
             start += len(batch)
@@ -102,15 +112,49 @@ class OpenWebuiClient:
             raise RuntimeError(f"SCIM pagination for {model.__name__} exceeded {MAX_SCIM_PAGES} pages")
         return results
 
+    @staticmethod
+    def _parse_group(payload: dict[str, Any]) -> Group:
+        return Group.model_validate(payload, scim_ctx=Context.RESOURCE_QUERY_RESPONSE)
+
+    @staticmethod
+    def _parse_user(payload: dict[str, Any]) -> User | None:
+        """Keeps a user whose email SCIM rejects, without its emails, and skips one that is invalid otherwise.
+
+        scim2-models rejects special-use domains such as ``.local``, which on-premises directories use, and one such
+        user used to abort the group sync for everyone. The sync matches users by ``userName`` and ``externalId``, so
+        the user keeps their groups without the emails.
+        """
+        try:
+            return User.model_validate(payload, scim_ctx=Context.RESOURCE_QUERY_RESPONSE)
+        except ValidationError as email_error:
+            without_emails = {key: value for key, value in payload.items() if key != "emails"}
+            try:
+                user = User.model_validate(without_emails, scim_ctx=Context.RESOURCE_QUERY_RESPONSE)
+            except ValidationError as error:
+                logger.warning(
+                    "OpenWebUI user %s (userName=%s) skipped, its SCIM resource is invalid: %s",
+                    payload.get("id"),
+                    payload.get("userName"),
+                    error,
+                )
+                return None
+            logger.warning(
+                "OpenWebUI user %s (userName=%s) kept without its emails, which SCIM rejects: %s",
+                user.id,
+                user.user_name,
+                email_error,
+            )
+            return user
+
     # ------------------------------------------------------------------
     # Group methods (SCIM 2.0 via scim2-client)
     # ------------------------------------------------------------------
 
     async def list_groups(self, scim: AsyncSCIMClient | None = None) -> list[Group]:
         if scim:
-            return await self._query_all(scim, Group)
+            return await self._query_all(scim, Group, self._parse_group)
         async with self.scim_session() as s:
-            return await self._query_all(s, Group)
+            return await self._query_all(s, Group, self._parse_group)
 
     async def create_group(self, name: str, scim: AsyncSCIMClient | None = None) -> Group:
         """Creates a group, or returns the existing one if a group with this display name already exists.
@@ -120,7 +164,7 @@ class OpenWebuiClient:
         """
 
         async def _create(client: AsyncSCIMClient) -> Group:
-            for group in await self._query_all(client, Group):
+            for group in await self._query_all(client, Group, self._parse_group):
                 if group.display_name == name:
                     logger.warning(
                         "OpenWebUI group '%s' already exists (id=%s); reusing it instead of creating a duplicate",
@@ -162,9 +206,9 @@ class OpenWebuiClient:
 
     async def list_users(self, scim: AsyncSCIMClient | None = None) -> list[User]:
         if scim:
-            return await self._query_all(scim, User)
+            return await self._query_all(scim, User, self._parse_user)
         async with self.scim_session() as s:
-            return await self._query_all(s, User)
+            return await self._query_all(s, User, self._parse_user)
 
     async def create_user(
         self, email: str, display_name: str, external_id: str, scim: AsyncSCIMClient | None = None
