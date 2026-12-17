@@ -192,8 +192,10 @@ async def test_the_notes_the_figures_pass_on_are_passed_on_when_reading():
 
 @pytest.mark.asyncio
 async def test_an_expired_table_asks_for_a_new_extraction():
+    thread = await _kept(_entry())
+
     with pytest.raises(LookupError, match="expired"):
-        await _read(await _kept(_entry()), None)
+        await _read(thread, None)
 
 
 @pytest.mark.asyncio
