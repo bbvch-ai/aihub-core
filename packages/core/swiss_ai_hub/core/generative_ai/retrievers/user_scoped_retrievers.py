@@ -28,42 +28,21 @@ class UserScopedRetrievers:
         )
 
     @staticmethod
+    async def split_by_access(
+        runtime_configs: list[RetrievalRuntimeConfig], access_checker: AccessChecker
+    ) -> tuple[list[RetrievalRuntimeConfig], list[KnowledgeReference]]:
+        """The narrowed retrievers and the collections they leave out, so a run can tell the user what it skipped."""
+        return await asyncio.to_thread(
+            UserScopedRetrievers.split, runtime_configs, access_checker, UserScopedRetrievers.namespaces_of
+        )
+
+    @staticmethod
     def restrict(
         runtime_configs: list[RetrievalRuntimeConfig],
         access_checker: AccessChecker,
         namespaces_of: Callable[[str], list[str]],
     ) -> list[RetrievalRuntimeConfig]:
-        restricted = []
-        for runtime_config in runtime_configs:
-            vector_store = runtime_config.config.vector_store
-            database = vector_store.collection_name
-            if vector_store.all_namespaces and access_checker.has_access_to_all_knowledge_namespaces(database):
-                restricted.append(runtime_config)
-                continue
-            candidates = namespaces_of(database) if vector_store.all_namespaces else vector_store.index_namespaces
-            readable = [
-                namespace
-                for namespace in candidates
-                if access_checker.has_access_to_knowledge_namespace(database, namespace)
-            ]
-            if not readable:
-                continue
-            if readable == vector_store.index_namespaces:
-                restricted.append(runtime_config)
-                continue
-            narrowed_store = vector_store.model_copy(update={"index_namespaces": readable, "all_namespaces": False})
-            narrowed_config = runtime_config.config.model_copy(update={"vector_store": narrowed_store})
-            restricted.append(runtime_config.model_copy(update={"config": narrowed_config}))
-        return restricted
-
-    @staticmethod
-    async def refused(
-        runtime_configs: list[RetrievalRuntimeConfig], access_checker: AccessChecker
-    ) -> list[KnowledgeReference]:
-        """The collections `narrow` leaves out, so a run can tell the user what it did not search."""
-        return await asyncio.to_thread(
-            UserScopedRetrievers.unreadable, runtime_configs, access_checker, UserScopedRetrievers.namespaces_of
-        )
+        return UserScopedRetrievers.split(runtime_configs, access_checker, namespaces_of)[0]
 
     @staticmethod
     def unreadable(
@@ -71,19 +50,46 @@ class UserScopedRetrievers:
         access_checker: AccessChecker,
         namespaces_of: Callable[[str], list[str]],
     ) -> list[KnowledgeReference]:
-        """The same rule as `restrict`, from the other side: each collection a retriever names that the user may not
-        read, once. A retriever reading a whole database the user may read as a whole leaves nothing out."""
+        return UserScopedRetrievers.split(runtime_configs, access_checker, namespaces_of)[1]
+
+    @staticmethod
+    def split(
+        runtime_configs: list[RetrievalRuntimeConfig],
+        access_checker: AccessChecker,
+        namespaces_of: Callable[[str], list[str]],
+    ) -> tuple[list[RetrievalRuntimeConfig], list[KnowledgeReference]]:
+        """One pass over the retrievers: each kept as far as the user may read it, and each collection it names that
+        they may not, once. A retriever reading a whole database the user may read as a whole leaves nothing out."""
+        restricted: list[RetrievalRuntimeConfig] = []
         refused: dict[tuple[str, str], KnowledgeReference] = {}
         for runtime_config in runtime_configs:
             vector_store = runtime_config.config.vector_store
             database = vector_store.collection_name
             if vector_store.all_namespaces and access_checker.has_access_to_all_knowledge_namespaces(database):
+                restricted.append(runtime_config)
                 continue
             candidates = namespaces_of(database) if vector_store.all_namespaces else vector_store.index_namespaces
+            readable = []
             for namespace in candidates:
-                if not access_checker.has_access_to_knowledge_namespace(database, namespace):
+                if access_checker.has_access_to_knowledge_namespace(database, namespace):
+                    readable.append(namespace)
+                else:
                     refused[(database, namespace)] = KnowledgeReference(database=database, namespace=namespace)
-        return list(refused.values())
+            kept = UserScopedRetrievers._narrowed_to(runtime_config, readable)
+            if kept is not None:
+                restricted.append(kept)
+        return restricted, list(refused.values())
+
+    @staticmethod
+    def _narrowed_to(runtime_config: RetrievalRuntimeConfig, readable: list[str]) -> RetrievalRuntimeConfig | None:
+        vector_store = runtime_config.config.vector_store
+        if not readable:
+            return None
+        if readable == vector_store.index_namespaces:
+            return runtime_config
+        narrowed_store = vector_store.model_copy(update={"index_namespaces": readable, "all_namespaces": False})
+        narrowed_config = runtime_config.config.model_copy(update={"vector_store": narrowed_store})
+        return runtime_config.model_copy(update={"config": narrowed_config})
 
     @staticmethod
     def readable_namespaces(

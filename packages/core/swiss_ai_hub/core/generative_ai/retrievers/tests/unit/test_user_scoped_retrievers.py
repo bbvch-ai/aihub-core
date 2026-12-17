@@ -126,3 +126,22 @@ class TestUnreadable:
         refused = _unreadable([], _runtime("hr", ["salaries"]), _runtime("hr", ["salaries", "policies"]))
 
         assert refused == [("hr", "salaries"), ("hr", "policies")]
+
+
+class TestSplit:
+    """The retrievers kept and the collections left out come from one pass, so they always agree."""
+
+    def test_reads_a_database_s_namespaces_once_for_both_halves(self):
+        looked_up: list[str] = []
+
+        def namespaces_of(database: str) -> list[str]:
+            looked_up.append(database)
+            return CATALOGUE[database]
+
+        kept, refused = UserScopedRetrievers.split(
+            [_runtime("hr")], AccessChecker(["aihub.user.knowledge.hr.policies"], TENANT), namespaces_of
+        )
+
+        assert looked_up == ["hr"]
+        assert _scope(kept) == [("hr", ["policies"], False)]
+        assert [(reference.database, reference.namespace) for reference in refused] == [("hr", "salaries")]

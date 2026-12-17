@@ -38,8 +38,10 @@ async def _retrieve(
 ) -> tuple:
     displayer = displayer or MagicMock(display_chunk=AsyncMock())
     with (
-        patch(f"{RAG_MODULE}.UserScopedRetrievers.narrow", new=AsyncMock(return_value=restricted)) as scope,
-        patch(f"{RAG_MODULE}.UserScopedRetrievers.refused", new=AsyncMock(return_value=refused or [])),
+        patch(
+            f"{RAG_MODULE}.UserScopedRetrievers.split_by_access",
+            new=AsyncMock(return_value=(restricted, refused or [])),
+        ) as scope,
         patch(
             f"{NOTICE_MODULE}.KnowledgeCollectionLabel.of_reference",
             side_effect=lambda reference, _locale: f"HR / {reference.namespace.title()}",
