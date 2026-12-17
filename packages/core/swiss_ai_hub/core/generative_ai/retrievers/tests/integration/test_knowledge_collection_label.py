@@ -29,7 +29,9 @@ def knowledge() -> Iterator[None]:
         _BUCKET, db_name=_DB_NAME, name=LocaleStringEntity(en="Sample Knowledge", de="Beispielwissen")
     )
     named = NamespaceEntity.create_namespace(
-        str(bucket.id), "restricted-docs", display_name=LocaleStringEntity(en="Restricted Docs", de="Gesperrte Dokumente")
+        str(bucket.id),
+        "restricted-docs",
+        display_name=LocaleStringEntity(en="Restricted Docs", de="Gesperrte Dokumente"),
     )
     unnamed = NamespaceEntity.create_namespace(str(bucket.id), "plain")
     yield

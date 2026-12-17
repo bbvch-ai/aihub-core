@@ -21,7 +21,11 @@ async def _embed(vector: list[float] | str, encoding_format: str):
         patch(f"{_SERVICE}.LiteLLMService.openai_aclient_for_user", new=AsyncMock(return_value=client)),
     ):
         return await OpenaiService.get_embeddings(
-            model_name="embedding/bge-m3", input_text="hello", user=fake_user(), t=Mock(), encoding_format=encoding_format
+            model_name="embedding/bge-m3",
+            input_text="hello",
+            user=fake_user(),
+            t=Mock(),
+            encoding_format=encoding_format,
         )
 
 
