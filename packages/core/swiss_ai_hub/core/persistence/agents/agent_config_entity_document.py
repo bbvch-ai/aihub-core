@@ -11,6 +11,7 @@ from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.i18n.locale_string import LocaleString
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
 from swiss_ai_hub.core.persistence.agents.agent_config_change_hook import AgentConfigChangeHook
+from swiss_ai_hub.core.persistence.agents.agent_instance_summary import AgentInstanceSummary
 
 
 class AgentConfigEntityDocument(Document):
@@ -146,9 +147,21 @@ class AgentConfigEntityDocument(Document):
     async def find_for_name(cls, agent_class: str, name: str | None = None) -> list[Self]:
         if name is None:
             return await cls.find_for_class(agent_class)
+        return await cls.find({"agent_class": agent_class, **cls._name_filter(name)}).to_list()
+
+    @classmethod
+    @trace_fn
+    async def find_summaries(cls, agent_classes: list[str], name: str | None = None) -> list[AgentInstanceSummary]:
+        """The profiles of the given classes without their configuration, optionally only those named like `name`."""
+        query = {"agent_class": {"$in": agent_classes}}
+        if name is not None:
+            query |= cls._name_filter(name)
+        return await cls.find(query, projection_model=AgentInstanceSummary).to_list()
+
+    @staticmethod
+    def _name_filter(name: str) -> dict[str, Any]:
         name_pattern = {"$regex": re.escape(name), "$options": "i"}
-        name_matches = [{f"name.{locale}": name_pattern} for locale in LocaleHandler.LOCALE_WHITE_LIST]
-        return await cls.find({"agent_class": agent_class, "$or": name_matches}).to_list()
+        return {"$or": [{f"name.{locale}": name_pattern} for locale in LocaleHandler.LOCALE_WHITE_LIST]}
 
     @classmethod
     @trace_fn

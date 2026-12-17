@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.persistence.agents.agent_class_entity import AgentClassEntity
     from swiss_ai_hub.core.persistence.agents.agent_config_change_hook import AgentConfigChangeHook
     from swiss_ai_hub.core.persistence.agents.agent_config_entity_document import AgentConfigEntityDocument
+    from swiss_ai_hub.core.persistence.agents.agent_instance_summary import AgentInstanceSummary
     from swiss_ai_hub.core.persistence.beanie_initializer import BeanieInitializer
     from swiss_ai_hub.core.persistence.branding.branding_image_entity import BrandingImageEntity
     from swiss_ai_hub.core.persistence.branding.branding_image_slot import BrandingImageSlot
@@ -124,6 +125,7 @@ __all__ = [
     "AgentConfigChangeHook",
     "KnowledgeChangeHook",
     "AgentConfigEntityDocument",
+    "AgentInstanceSummary",
     "BeanieInitializer",
     "BrandingImageEntity",
     "BrandingImageSlot",
@@ -225,6 +227,7 @@ _LAZY_IMPORTS = {
     "AgentConfigChangeHook": "swiss_ai_hub.core.persistence.agents.agent_config_change_hook",
     "KnowledgeChangeHook": "swiss_ai_hub.core.persistence.rag.datalake.knowledge_change_hook",
     "AgentConfigEntityDocument": "swiss_ai_hub.core.persistence.agents.agent_config_entity_document",
+    "AgentInstanceSummary": "swiss_ai_hub.core.persistence.agents.agent_instance_summary",
     "BeanieInitializer": "swiss_ai_hub.core.persistence.beanie_initializer",
     "BrandingImageEntity": "swiss_ai_hub.core.persistence.branding.branding_image_entity",
     "BrandingImageSlot": "swiss_ai_hub.core.persistence.branding.branding_image_slot",
