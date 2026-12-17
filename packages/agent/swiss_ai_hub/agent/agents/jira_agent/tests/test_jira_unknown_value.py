@@ -1,0 +1,189 @@
+import time
+
+import pytest
+from swiss_ai_hub.core.jira import JiraVersion
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_unknown_value import JiraUnknownValue
+
+
+@pytest.mark.parametrize(
+    ("problem", "kind", "value"),
+    [
+        ("The value '2.1' does not exist for the field 'fixVersion'.", "version", "2.1"),
+        ("The value '2.1' does not exist for the field 'fixversion'.", "version", "2.1"),
+        ("The value '9' does not exist for the field 'affectedVersion'.", "version", "9"),
+        ("The value 'GAMMA' does not exist for the field 'project'.", "project", "GAMMA"),
+    ],
+)
+def test_jiras_sentence_for_a_missing_version_or_project_is_recognised(problem: str, kind: str, value: str):
+    assert JiraUnknownValue.in_problems(["Something else.", problem]) == JiraUnknownValue(kind=kind, value=value)
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "The value 'x' does not exist for the field 'labels'.",
+        "Field 'statuz' does not exist or you do not have permission to view it.",
+        "Der Wert '2.1' existiert nicht für das Feld 'fixVersion'.",
+    ],
+)
+def test_other_problems_are_not_a_missing_value(problem: str):
+    assert JiraUnknownValue.in_problems([problem]) is None
+
+
+@pytest.mark.parametrize(
+    ("condition", "value"),
+    [
+        ("project = BETA", "BETA"),
+        ('project = "BETA" AND type = Bug', "BETA"),
+        ("project in (alpha, 'BETA')", "BETA"),
+        ("type = Bug AND PROJECT=beta", "beta"),
+    ],
+)
+def test_a_project_outside_the_permitted_ones_is_found(condition: str, value: str):
+    assert JiraUnknownValue.outside_projects(condition, ["ALPHA"]) == [JiraUnknownValue(kind="project", value=value)]
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "project = alpha",
+        "project in (ALPHA)",
+        "project != BETA",
+        "project not in (BETA)",
+        "project in projectsWhereUserHasPermission()",
+        'summary ~ "project = BETA"',
+        "type = Bug",
+        "",
+    ],
+)
+def test_permitted_negated_quoted_or_function_projects_are_not_outside(condition: str):
+    assert JiraUnknownValue.outside_projects(condition, ["ALPHA"]) == []
+
+
+def test_a_value_is_named_by_the_user_only_when_it_is_in_what_they_wrote():
+    unknown = JiraUnknownValue(kind="version", value="2.1")
+
+    assert unknown.named_in(["Release notes for 2.1, please"])
+    assert unknown.named_in(["nothing", "and in 2.1?"])
+    assert not unknown.named_in(["Release notes for the June release"])
+
+
+_VERSIONS = [
+    JiraVersion(id="10010", name="2.0", project="ALPHA"),
+    JiraVersion(id="10020", name="Release 3", project="ALPHA"),
+    JiraVersion(id="10030", name="2.0, hotfix", project="ALPHA"),
+    JiraVersion(id="10040", name='2.0 "LTS"', project="ALPHA"),
+    JiraVersion(id="10050", name="Release (beta)", project="ALPHA"),
+    JiraVersion(id="10060", name="Bob's", project="ALPHA"),
+]
+
+
+@pytest.mark.parametrize(
+    ("condition", "value"),
+    [
+        ('fixVersion = "2.1"', "2.1"),
+        ("fixVersion = 2.1 AND issuetype = Bug", "2.1"),
+        ('fixVersion in ("2.0", "2.1")', "2.1"),
+        ("FIXVERSION != 4.0", "4.0"),
+        ('fixVersion not in ("4.0")', "4.0"),
+        ("affectedVersion = '2.1'", "2.1"),
+        ('"Fix Version/s" = "2.1"', "2.1"),
+        ("fixVersions = 99999", "99999"),
+    ],
+)
+def test_a_version_the_permitted_projects_lack_is_found_in_the_condition(condition: str, value: str):
+    assert JiraUnknownValue.missing_versions(condition, _VERSIONS) == [JiraUnknownValue(kind="version", value=value)]
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        'fixVersion = "2.0"',
+        'fixVersion = "release 3"',
+        "fixVersion = 10010",
+        "fixVersion in releasedVersions()",
+        "fixVersion = latestReleasedVersion(ALPHA)",
+        "fixVersion is EMPTY",
+        "fixVersion = EMPTY",
+        'summary ~ "fixVersion = 2.1"',
+        "prefixVersion = 2.1",
+        "type = Bug",
+    ],
+)
+def test_existing_versions_ids_functions_and_text_are_not_missing(condition: str):
+    assert JiraUnknownValue.missing_versions(condition, _VERSIONS) == []
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        'fixVersion in ("2.0, hotfix", "Release 3")',
+        'fixVersion = "2.0, hotfix"',
+        "fixVersion = '2.0 \"LTS\"'",
+        'fixVersion = "2.0 \\"LTS\\""',
+        'fixVersion in ("Release (beta)", "2.0")',
+        "fixVersion = 'Bob\\'s'",
+        'fixVersion = "Bob\'s"',
+        "fixVersion in (2.0, 'Release 3', 10010)",
+    ],
+)
+def test_a_version_name_with_commas_quotes_or_parentheses_is_read_whole(condition: str):
+    assert JiraUnknownValue.missing_versions(condition, _VERSIONS) == []
+
+
+def test_a_value_after_a_name_with_parentheses_is_still_read():
+    missing = JiraUnknownValue.missing_versions('fixVersion in ("Release (beta)", "9.9")', _VERSIONS)
+
+    assert missing == [JiraUnknownValue(kind="version", value="9.9")]
+
+
+def test_every_missing_value_is_found_and_the_one_the_user_named_is_chosen():
+    missing = JiraUnknownValue.missing_versions('fixVersion in ("X1", "2.1")', _VERSIONS)
+
+    assert [value.value for value in missing] == ["X1", "2.1"]
+    assert JiraUnknownValue.first_named(missing, ["What is in 2.1?"]) == JiraUnknownValue(kind="version", value="2.1")
+    assert JiraUnknownValue.first_named(missing, ["What is new?"]) is None
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        'fixVersion in (2.0, releasedVersions("ALPHA"))',
+        'fixVersion in (releasedVersions("ALPHA"), "2.0")',
+        "fixVersion in (releasedVersions(), unreleasedVersions('ALPHA'), 10010)",
+    ],
+)
+def test_a_function_in_a_list_is_not_a_version(condition: str):
+    assert JiraUnknownValue.missing_versions(condition, _VERSIONS) == []
+
+
+def test_a_project_function_in_a_list_is_not_a_project():
+    assert JiraUnknownValue.outside_projects('project in (ALPHA, projectsWhereUserHasRole("Dev"))', ["ALPHA"]) == []
+
+
+def test_a_value_after_a_function_is_still_read():
+    missing = JiraUnknownValue.missing_versions('fixVersion in (releasedVersions("ALPHA"), "9.9")', _VERSIONS)
+
+    assert missing == [JiraUnknownValue(kind="version", value="9.9")]
+    assert JiraUnknownValue.first_named(missing, ["Released versions of ALPHA and 9.9"]) == missing[0]
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "fixVersion = 9 AND " * 5000 + "type = Bug",
+        "fixVersion in (" + '"a' * 50000,
+        "fixVersion in (" + "a, " * 50000,
+        'fixVersion = "' + "\\" * 100001,
+        "fixVersion in (" + "x(" * 50000,
+    ],
+    ids=["many clauses", "open quote list", "no closing parenthesis", "escapes", "open calls"],
+)
+def test_a_long_malformed_condition_is_read_in_linear_time(condition: str):
+    started = time.perf_counter()
+
+    JiraUnknownValue.missing_versions(condition, _VERSIONS)
+    JiraUnknownValue.outside_projects(condition, ["ALPHA"])
+
+    assert time.perf_counter() - started < 2

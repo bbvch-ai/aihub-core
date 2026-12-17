@@ -2503,7 +2503,7 @@ services:
     # both networks — and the egress address is NOT reachable container-to-container,
     # because egress sets enable_icc=false (an iptables DROP, so a client hangs on connect
     # rather than getting a refusal). Three OTLP clients sit on egress as well (imap_agent,
-    # email_classification_agent, release_notes_agent), so for them the bare name is ambiguous by construction.
+    # email_classification_agent, jira_agent), so for them the bare name is ambiguous by construction.
     # The alias below is registered on backend only and can therefore resolve to nothing
     # but the reachable address; every OTLP client targets it instead of the name.
     networks:
@@ -5099,17 +5099,17 @@ services:
       - egress  # Outbound access to external IMAP servers
   {%- endif %}
 
-  {%- if image_tags.release_notes_agent[stage] %}
-  {{ service_license('release_notes_agent') }}
-  release_notes_agent:
-    container_name: release-notes-agent
+  {%- if image_tags.jira_agent[stage] %}
+  {{ service_license('jira_agent') }}
+  jira_agent:
+    container_name: jira-agent
     restart: always
-    {%- if image_tags.release_notes_agent[stage] == 'localbuild' %}
+    {%- if image_tags.jira_agent[stage] == 'localbuild' %}
     build:
       context: ..
-      dockerfile: ./packages/agent/app/release_notes_agent/Dockerfile
+      dockerfile: ./packages/agent/app/jira_agent/Dockerfile
     {%- else %}
-    image: {{ global.registry_prefix }}{{ image_tags.release_notes_agent[stage] }}
+    image: {{ global.registry_prefix }}{{ image_tags.jira_agent[stage] }}
     {%- endif %}
     depends_on:
       otel-collector:
@@ -5123,7 +5123,7 @@ services:
       # Decrypts the profile's secret fields (Password inputs) when a run validates its config.
       AIHUB_CONFIG_ENCRYPTION_KEY: ${AIHUB_CONFIG_ENCRYPTION_KEY}
 
-      # LiteLLM Access (release notes, translations, titles and follow-ups)
+      # LiteLLM Access (JQL conditions, answers, translations, titles and follow-ups)
       LITE_LLM_PROXY_BASE_URL: {{ LITE_LLM_PROXY_BASE_URL }}
       LITE_LLM_PROXY_API_KEY: ${LITELLM_MASTER_KEY}
 
@@ -5163,8 +5163,8 @@ services:
       OTEL_ENABLED: ${OTEL_ENABLED}
       OTEL_EXPORTER_OTLP_ENDPOINT: {{ OTEL_EXPORTER_OTLP_ENDPOINT }}
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
-      OTEL_RESOURCE_SERVICE_NAME: release-notes-agent
-      OTEL_RESOURCE_SERVICE_VERSION: {{ get_service_version('release_notes_agent') }}
+      OTEL_RESOURCE_SERVICE_NAME: jira-agent
+      OTEL_RESOURCE_SERVICE_VERSION: {{ get_service_version('jira_agent') }}
       OTEL_RESOURCE_SERVICE_NAMESPACE: swiss-ai-hub
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8090/health"]

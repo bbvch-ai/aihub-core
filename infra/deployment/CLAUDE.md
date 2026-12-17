@@ -447,7 +447,7 @@ routes through Traefik.
 | `backend`       | Application/processing services   | Yes\*    | Yes | litellm, langfuse-\*, mineru-api, vLLM (GPU), otel                                    |
 | `data`          | Databases, caches, message broker | Yes\*    | Yes | postgres, ferretdb, milvus, valkey, nats, click                                       |
 | `storage`       | SeaweedFS cluster                 | Yes\*    | Yes | seaweedfs-\*, etcd                                                                    |
-| `egress`        | Outbound internet only            | No       | No  | browser-proxy, searxng, rclone, structured_pipeline, mail agents, release notes agent |
+| `egress`        | Outbound internet only            | No       | No  | browser-proxy, searxng, rclone, structured_pipeline, mail agents, Jira agent          |
 | `code-sandbox`  | Code-execution sandbox + callers  | Yes\*    | Yes | open-terminal (+ open-webui as caller; agents as a follow-up)                         |
 | `browser`       | Playwright browser + callers      | Yes\*    | Yes | playwright, browser-proxy (+ open-webui and the web-fetching agents)                  |
 | `pii-detection` | PII detection + callers           | Yes\*    | Yes | presidio-analyzer (+ litellm, universal_agent, anonymiser_agent)                      |

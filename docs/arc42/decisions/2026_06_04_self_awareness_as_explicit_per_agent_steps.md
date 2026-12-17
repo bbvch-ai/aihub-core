@@ -100,3 +100,10 @@ solved ad hoc for this feature.
 - Entry-step gating remains per-agent boilerplate (a required `NotAMetaQuestionEvent` dependency, or an optional one
   plus a precondition for agents with programmatic starts). This is irreducible without teaching the engine which steps
   are conversational entry points; the compliance test converts the risk of forgetting into a loud test failure.
+
+## Amendment 2026-12-17: blueprints that opt out
+
+Decision 3 assumed every conversational blueprint runs the gate. Under the capability model that superseded this ADR, a
+blueprint may opt out by calling `Conversation.contextualize` without the message; the Jira Assistant does, because
+every message to it is a request about tickets (ADR
+`2026_12_17_jira_agent_validates_model_written_jql_alone_and_refuses_oversized_selections`).

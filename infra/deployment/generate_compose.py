@@ -279,7 +279,7 @@ OWN_IMAGE_LICENSES = {
     "sysadmin-web": "AGPL-3.0-or-later",
     "imap_agent": "Apache-2.0",
     "email_classification_agent": ENTERPRISE_LICENSE,
-    "release_notes_agent": "Apache-2.0",
+    "jira_agent": "Apache-2.0",
     "llm_wrapping_agent": "Apache-2.0",
     "universal_agent": ENTERPRISE_LICENSE,
     "web_fetch_agent": "Apache-2.0",

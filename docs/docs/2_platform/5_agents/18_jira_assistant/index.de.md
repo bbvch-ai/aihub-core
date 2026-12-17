@@ -1,0 +1,198 @@
+---
+title: Jira-Assistent
+description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
+source_sha: b71fba218c325df7770d0ef1e5176180103d08091b80d8f685b422099b085743
+---
+
+# Jira-Assistent
+
+Der **Jira-Assistent** beantwortet eine Anfrage aus den Tickets in Jira, so wie sie gerade sind. Fragen Sie ihn
+*„Versionshinweise für 2.0"*, *„Prüfe die offenen Bugs des nächsten Release"* oder *„Was unterscheidet 2.0 von 3.0?"*:
+Er macht aus der Anfrage eine JQL-Abfrage, liest jedes Ticket, das diese Abfrage in seinen konfigurierten Projekten
+auswählt, und antwortet aus allen.
+
+Was er antwortet, bestimmt die Administration. Ein Blueprint deckt viele Verwendungen ab, jede ein Profil mit eigenen
+Anweisungen: Versionshinweise für Kunden, eine Qualitätsprüfung vor der Sprintplanung, Fragen zu einem Release. Drei
+Vorlagen werden mitgeliefert.
+
+Er funktioniert mit **Jira Cloud** und **Jira Data Center** gleichermassen und liest nur: In Jira wird nie etwas
+geschrieben.
+
+## Was er tut
+
+```mermaid
+flowchart TD
+    A[Nachricht] --> B[JQL-Bedingung<br/>für die Anfrage schreiben]
+    B --> C{Akzeptiert Jira sie,<br/>innerhalb der Projekte<br/>und des festen Filters?}
+    C -- Nein, Jira sagt warum --> B
+    C -- Weiterhin nein --> R[In einem Satz sagen, warum]
+    C -- Ja --> E[Jedes passende Ticket lesen]
+    E --> F{Passen alle in die<br/>Eingabe des Modells?}
+    F -- Nein --> R
+    F -- Ja --> H[Aus jedem Ticket antworten,<br/>wie die Anweisungen sagen]
+    H --> J[Folgefragen vorschlagen]
+```
+
+1. **Abfrage schreiben.** Das Modell schreibt eine JQL-Bedingung aus der Anfrage, den **Anweisungen für die Abfrage**,
+   den Projekten, ihren Versionen (neueste zuerst) und dem heutigen Datum. Frühere Anfragen im Gespräch zählen: Nach
+   *„Was ist in 2.0?"* wählt *„nur die Bugs"* die Bugs von 2.0. JQL in der Nachricht wird unverändert verwendet.
+2. **Von Jira prüfen lassen.** Jira prüft die Bedingung zuerst allein, dann zusammen mit der Projekteinschränkung und
+   dem **festen JQL-Filter** des Profils. Lehnt Jira sie ab, erfährt das Modell den Grund und schreibt sie neu,
+   höchstens in drei Versuchen. Jiras eigener Text erreicht nur das Modell und das Protokoll des Assistenten, nie den
+   Chat.
+3. **Tickets lesen.** Jedes Ticket, das die Abfrage auswählt, wird gelesen: Schlüssel, Link, Typ, Status,
+   Zusammenfassung, Lösungsversionen, Labels, Komponenten und die ganze Beschreibung.
+4. **Antworten.** Jedes Ticket geht vollständig an das Modell, mit den **Anweisungen für die Antwort**, der Anzahl
+   passender Tickets und der Abfrage, die sie ausgewählt hat. Unterwegs wird nichts zusammengefasst oder weggelassen:
+   Passen die Tickets nicht in die Eingabe des Modells, sagt der Assistent das, statt aus einem Teil davon zu antworten.
+5. **Folgefragen.** Wie bei jedem Chat-Assistenten erhält das Gespräch einen Titel, und es werden Folgefragen
+   vorgeschlagen.
+
+Die ausgeführte Abfrage und die Anzahl gelesener Tickets erscheinen als Gedanken des Laufs (*„Abfrage: fixVersion =
+"2.0""*, *„42 Tickets aus Jira gelesen."*), sodass Benutzer sehen, was ausgewählt wurde.
+
+### Wenn er nicht antwortet
+
+Jede Anfrage, die sich nicht beantworten lässt, erhält einen Satz in der Sprache des Benutzers, der sagt, was zu ändern
+ist oder wer es beheben kann. Eine Version oder ein Projekt, das der Benutzer genannt hat, wird nie durch ein anderes
+ersetzt oder weggelassen.
+
+| Situation                                                                  | Was der Benutzer liest                                                                |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Eine Version, die es nicht gibt                                            | Dass es sie nicht gibt, mit bis zu zehn bekannten Versionen                           |
+| Ein Projekt, das das Profil nicht lesen darf                               | Welche Projekte es liest                                                              |
+| JQL in der Nachricht, das Jira ablehnt oder das sortiert (`ORDER BY`)      | Das JQL, und es zu prüfen oder die Anfrage in Worten zu beschreiben                   |
+| Nach drei Versuchen keine Abfrage, die Jira akzeptiert                     | Den letzten Versuch, und Feld und Wert zu nennen („Bugs in Lösungsversion 2.0")       |
+| Kein Ticket passt                                                          | Dass keines in den Projekten passt, und mit dem festen Filter, wenn einer gesetzt ist |
+| Mehr Tickets passen, als das Profil lesen darf (300)                       | Die Anfrage einzugrenzen, z. B. nach Version, Vorgangstyp oder Status                 |
+| Die Tickets passen nicht in die Eingabe des Modells                        | Ihre Grösse gegenüber dem Platz, die drei grössten, und die Anfrage einzugrenzen      |
+| Ein einzelnes Ticket passt allein nicht                                    | Seinen Schlüssel, und es wegzulassen                                                  |
+| Zugangsdaten abgelehnt, Projekt weg oder umbenannt, fester Filter ungültig | Dass die Administration es beheben muss                                               |
+| Jira nicht erreichbar oder antwortet mit einer Anmeldeseite                | Es später erneut zu versuchen, oder dass die Administration die URL prüfen soll       |
+
+Eine Antwort, die länger ist, als das Modell auf einmal schreiben darf, wird dort abgeschnitten. Sie endet dann mit
+einem Hinweis, dass sie unvollständig ist und wie man nach einem Teil fragt, z. B. nach einem Vorgangstyp, Projekt oder
+einer Version auf einmal.
+
+## Was er *nicht* tut
+
+- **Er schreibt nie in Jira.** Er liest Versionen und Tickets, sonst nichts.
+- **Er liest keine Kommentare, Anhänge, Arbeitsprotokolle oder verlinkten Seiten.**
+- **Er teilt eine grosse Anfrage nicht in Portionen auf.** Eine Antwort pro Anfrage: Fragen Sie nach einem Teil eines
+  Release, wenn es nicht passt.
+- **Er beantwortet keine Fragen über sich selbst.** Jede Nachricht gilt als Anfrage zu Tickets; *„Was hat sich in 2.0
+  geändert?"* liest die Tickets von 2.0.
+- **Ein Jira pro Profil.** Ein Profil liest eine Jira-Site und die dort aufgeführten Projekte.
+
+## Einrichtung
+
+1. **Blueprint freigeben.** Der Jira-Assistent gehört nicht zum Standardumfang eines neuen Mandanten; eine
+   Sysadmin-Rolle gibt ihn frei (siehe [Zugriffskontrolle](../../16_multi_tenancy/4_access_control/)).
+2. **Profil erstellen.** Starten Sie auf der Seite **Agents** der Admin-UI mit einer Vorlage oder mit dem Blueprint
+   **Jira-Assistent**:
+   - **Versionshinweise:** Versionshinweise einer Lösungsversion für Kunden, auf Englisch und Deutsch. Verwandte Tickets
+     teilen sich einen Punkt, und jeder Punkt endet mit Links auf die Tickets, die er abdeckt. Unteraufgaben lässt der
+     feste Filter weg.
+   - **Ticket-Qualitätsprüfung:** Was in Tickets vor der Planung fehlt oder unklar ist, jeweils mit einem Vorschlag.
+   - **Fragen zu Tickets:** Antworten zu Tickets, etwa was sich in einem Release geändert hat oder worin sich zwei
+     Releases unterscheiden.
+3. **Jira verbinden.** Geben Sie unter **Jira** die URL, die Edition und das Token ein:
+   - **Jira Cloud:** die Site-URL (`https://acme.atlassian.net`), die E-Mail-Adresse des Kontos und ein klassisches
+     **API-Token ohne Scopes**, erstellt unter *id.atlassian.com → Security → API tokens*. Tokens mit Scopes werden
+     nicht unterstützt.
+   - **Jira Data Center:** die Basis-URL einschliesslich eines allfälligen Kontextpfads (`https://jira.acme.ch/jira`)
+     und ein **Personal Access Token**.
+   - Verwenden Sie ein Konto, das die Projekte des Profils sieht und sonst nichts. Der Assistent liest mit dessen
+     Berechtigungen, und Jiras Fehlermeldungen können Werte aus jedem Projekt nennen, das das Konto sieht.
+4. **Projekte aufführen** und bei Bedarf einen **festen JQL-Filter**, den jedes Ticket erfüllen muss, z. B.
+   `labels = customer-visible` oder `issuetype not in subTaskIssueTypes()`. Das Modell, das die Abfrage schreibt, sieht
+   den Filter nie und kann ihn nicht entfernen.
+5. **Anweisungen schreiben.** Die **Anweisungen für die Abfrage** sagen, wie aus einer Anfrage JQL wird: welche Felder
+   zu verwenden sind oder ein genaues JQL zum Ausfüllen. Die **Anweisungen für die Antwort** sagen, was zu antworten
+   ist: Format, Zielgruppe, Sprache.
+6. **Modell wählen** und speichern. Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen:
+   Jedes Verbindungsproblem wird im Chat beantwortet.
+
+::: warning Ein Jira im Firmennetz
+Die Plattform verweigert Verbindungen zu internen Adressen — Docker-Servicenamen, `localhost`, private IP-Bereiche —,
+damit ein Profil nicht auf die plattformeigenen Dienste zeigen kann. Um ein nur intern erreichbares Jira Data Center
+zuzulassen, trägt der Betrieb dessen Hostnamen in **`JIRA_ALLOWED_PRIVATE_HOSTS`** in der Umgebung des Deployments ein
+(kommagetrennt), und der Agent-Container braucht ausgehenden Netzwerkzugriff darauf.
+:::
+
+## Aufruf aus einem Agenten oder einem Ablauf
+
+Ein anderer Agent kann ein Profil des Jira-Assistenten fragen, z. B. der Universal Agent über seine Agenten-Werkzeuge,
+oder ein Prozessschritt.
+
+- **Senden Sie pro Aufruf eine vollständige Anfrage.** Jeder delegierte Aufruf beginnt ein neues Gespräch mit einer
+  einzigen Nachricht, daher bedeutet ihm *„nur die Bugs"* nichts. Schreiben Sie *„die Bugs der Lösungsversion 2.0"*.
+- **Auf den Grund reagieren.** Eine Runde ohne Antwort endet mit einem `RefusalStopEvent`, dessen `reason` sagt, warum,
+  neben dem Satz, den der Benutzer lesen würde:
+
+| `reason`                  | Bedeutung                                                                                     | Was ein Aufrufer tun kann                               |
+| ------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `no_matches`              | Kein Ticket passt                                                                             | Melden; die Anfrage erweitern                           |
+| `unknown_value`           | Eine genannte Version oder ein genanntes Projekt gibt es nicht oder darf nicht gelesen werden | Einen der Werte wählen, die die Antwort aufführt        |
+| `invalid_query`           | Keine Abfrage, die Jira akzeptiert, oder JQL in der Anfrage, das Jira ablehnt                 | Die Anfrage umformulieren                               |
+| `too_many_results`        | Mehr Tickets passen, als das Profil lesen darf                                                | Die Anfrage eingrenzen                                  |
+| `selection_too_large`     | Die Tickets passen nicht in die Eingabe des Modells                                           | Die Anfrage eingrenzen, z. B. ein Typ auf einmal        |
+| `item_too_large`          | Ein einzelnes Ticket passt allein nicht                                                       | Dieses Ticket weglassen                                 |
+| `invalid_configuration`   | Das Profil ist falsch eingerichtet (Verbindung, Projekte, fester Filter, Anweisungen)         | Die Administration informieren; Wiederholen hilft nicht |
+| `access_denied`           | Jira hat die Zugangsdaten abgelehnt                                                           | Die Administration informieren                          |
+| `source_answer_malformed` | Auf Jiras Antwort ist kein Verlass (z. B. eine Anmeldeseite)                                  | Die Administration informieren                          |
+| `source_unavailable`      | Jira war nicht erreichbar                                                                     | Später erneut versuchen                                 |
+
+Ob ein Aufrufer den Grund sieht und dass eine Antwort an der Ausgabegrenze abgeschnitten wurde
+(`finish_reason = "length"`), hängt davon ab, wie er aufruft:
+
+| Kanal                                                               | Ablehnungs-`reason`                                   | `finish_reason = "length"`                  |
+| ------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------- |
+| Agenten-Werkzeuge (das aufrufende Modell)                           | Ja, als `{"reason": …, "answer": …}`                  | Nein; nur der Hinweis auf Unvollständigkeit |
+| Stop-Event über NATS oder den WebSocket (`AgentInTheLoop`, Clients) | Ja, `RefusalStopEvent.reason`                         | Ja, auf dem `LLMStopEvent`                  |
+| Prozess-Engine (`agent_stop_event`)                                 | Ja                                                    | Ja                                          |
+| OpenAI-kompatible API, ohne Antwortschema                           | Nein; der Satz als `content`, `finish_reason: "stop"` | Nein; immer `"stop"`                        |
+| OpenAI-kompatible API, mit Antwortschema                            | Nein; der Satz in `message.refusal`                   | Nein                                        |
+
+Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält eine Ablehnung unverändert, nie in das Schema gezwungen. Eine
+an der Ausgabegrenze abgeschnittene Antwort erhält dann keinen Hinweis, da er das JSON zerstören würde.
+
+## Konfigurationsreferenz
+
+| Feld                            | Standard                    | Beschreibung                                                                                                                                                                   |
+| ------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Jira-URL**                    | —                           | Die Basis-URL von Jira. Weiterleitungen werden nicht verfolgt; geben Sie die Adresse ein, unter der Jira antwortet.                                                            |
+| **Jira-Edition**                | Jira Cloud                  | Jira Cloud oder Jira Data Center.                                                                                                                                              |
+| **E-Mail-Adresse des Kontos**   | —                           | Nur Jira Cloud: die E-Mail-Adresse des Kontos, zu dem das API-Token gehört.                                                                                                    |
+| **Token**                       | —                           | API-Token ohne Scopes (Cloud) oder Personal Access Token (Data Center). Wird verschlüsselt gespeichert und maskiert angezeigt; lassen Sie die Maske stehen, um es zu behalten. |
+| **Jira-Projekte**               | —                           | Schlüssel der Projekte, die der Assistent lesen darf. Jede Abfrage ist auf sie beschränkt.                                                                                     |
+| **Fester JQL-Filter**           | *(leer)*                    | JQL, das jedes Ticket zusätzlich erfüllen muss, unabhängig von der Anfrage. Das Modell sieht es nie.                                                                           |
+| **Anweisungen für die Abfrage** | Felder und Beispiele        | Wie aus einer Anfrage eine JQL-Bedingung wird. Höchstens 8000 Zeichen.                                                                                                         |
+| **Anweisungen für die Antwort** | Aus den Tickets antworten   | Wie die ausgewählten Tickets beantwortet werden. Höchstens 8000 Zeichen.                                                                                                       |
+| **Maximale Eingabe-Tokens**     | *(das Fenster des Modells)* | Die Modelleingabe, die sich Verlauf und Tickets teilen. Ohne Wert 85 % des Eingabefensters des Modells.                                                                        |
+
+Die Modelleinstellungen und das **Task LLM** (Titel und Folgefragen) sind dieselben wie bei den anderen
+Chat-Assistenten.
+
+Vom Deployment festgelegt, nicht vom Profil: höchstens **300 Tickets** pro Anfrage, **16 384 Tokens** pro Antwort (oder
+die eigene Grenze des Modells, wenn sie tiefer ist) und **3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert.
+Die Abfrage wird mit höchstens **1024** Ausgabe-Tokens geschrieben.
+
+## Getestete Grössen und Modelleinstellungen
+
+Versionshinweise auf Englisch und Deutsch aus der Vorlage **Versionshinweise**, mit `gemma-4-31B-it` (91 824 Eingabe-
+und 8192 Ausgabe-Tokens; Temperatur 0,2, Timeout 300 s, Eingabebudget 78 050). Jedes Ticket war in jeder Sprache einmal
+verlinkt, und eine Frage über die 120 Tickets fand die Angabe am Ende jeder der 12 längsten Beschreibungen. Eingabe- und
+Ausgabe-Tokens sind die der Antwort, wie LiteLLM sie gezählt hat; die Dauer reicht vom Senden der Anfrage bis zum
+letzten Wort. Die Zeilen für Jira Data Center folgen noch.
+
+| Tickets | Modell         | Edition    | Eingabe-Tokens | Antwort vollständig | Dauer |
+| ------- | -------------- | ---------- | -------------- | ------------------- | ----- |
+| 10      | gemma-4-31B-it | Jira Cloud | 2418           | ja (766 Tokens)     | 22 s  |
+| 30      | gemma-4-31B-it | Jira Cloud | 6534           | ja (1966 Tokens)    | 45 s  |
+| 60      | gemma-4-31B-it | Jira Cloud | 12 643         | ja (3892 Tokens)    | 71 s  |
+| 120     | gemma-4-31B-it | Jira Cloud | 24 948         | ja (7795 Tokens)    | 99 s  |
+
+Bei 120 Tickets brauchen die beiden Sprachen fast alle 8192 Ausgabe-Tokens des Modells; eine grössere Version oder eine
+dritte Sprache wird abgeschnitten und als unvollständig markiert. Fragen Sie nach einer Sprache oder nach einem
+Vorgangstyp nach dem anderen.

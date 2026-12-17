@@ -1,6 +1,7 @@
 """Agents as tools: the model is offered exactly the agents its user may use, calls one with a request, and gets its
 answer, failure or silence back as the tool result."""
 
+import json
 import re
 from typing import Any
 from unittest.mock import MagicMock
@@ -574,6 +575,24 @@ class TestAnswer:
             False,
             f'{{"structured_output": null, "reason": "{RefusalReason.INPUT_TOO_LARGE.value}"}}',
         )
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_with_text_hands_back_its_reason_and_its_answer(self):
+        run_context, request_event_id = await self._pending()
+        sentence = "Aucun ticket de ALPHA ne correspond à votre demande."
+        refusal = RefusalStopEvent(
+            reason=RefusalReason.NO_MATCHES,
+            input_messages=[Message.from_string(role="system", content="SECRET-SYSTEM-PROMPT")],
+            output_messages=[Message.from_string(role="assistant", content=sentence)],
+        )
+        answer = AgentInTheLoop.response(stop_event=refusal, request_event_id=request_event_id)
+
+        result = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+
+        assert result.is_error is False
+        assert json.loads(result.content) == {"reason": "no_matches", "answer": sentence}
+        assert "à votre demande" in result.content
+        assert "SECRET" not in result.content
 
 
 class TestStructured:

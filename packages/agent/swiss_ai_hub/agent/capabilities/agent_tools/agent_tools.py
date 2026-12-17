@@ -9,6 +9,7 @@ from swiss_ai_hub.core.events.agent import (
     AgentInTheLoopRequestEvent,
     ControlEvent,
     LLMEvent,
+    RefusalStopEvent,
     StopEvent,
     ToolCallApprovedEvent,
     ToolDefinition,
@@ -223,8 +224,13 @@ class AgentTools(Capability):
 
     @staticmethod
     def _answer_of(stop: StopEvent) -> str | None:
-        """The answer text, else the stop event's own fields as JSON; None when neither says anything."""
+        """The answer text, else the stop event's own fields as JSON; None when neither says anything.
+
+        A refusal with text keeps its reason next to it, so the calling model can tell "nothing matches" from "the
+        request was invalid" without reading a sentence written for a person, in whatever language."""
         if text := stop.answer_text():
+            if isinstance(stop, RefusalStopEvent):
+                return json.dumps({"reason": stop.reason, "answer": text}, ensure_ascii=False)
             return text
         own = AgentTools._typed_result(stop)
         return json.dumps(own) if any(value is not None for value in own.values()) else None
