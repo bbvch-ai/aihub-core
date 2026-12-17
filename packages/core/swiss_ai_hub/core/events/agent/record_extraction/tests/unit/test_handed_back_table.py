@@ -65,7 +65,8 @@ def test_a_long_preview_is_cut_to_its_first_rows_and_marked_with_how_many_it_kee
     assert 0 < handed.row_count < 100
     assert len(handed.table.encode()) <= PREVIEW_BYTES + 200
     assert f'"rows={handed.row_count}"' in handed.table
-    assert f"-{handed.row_count - 1} |" in handed.table and f"-{handed.row_count} |" not in handed.table
+    assert f"-{handed.row_count - 1} |" in handed.table
+    assert f"-{handed.row_count} |" not in handed.table
     assert (
         ExtractedTableMarkup.condensed(handed.table)
         == f"[A table of {handed.row_count} extracted rows was shown here.]"
