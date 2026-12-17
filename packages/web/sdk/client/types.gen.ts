@@ -8176,6 +8176,76 @@ export type HttpValidationError = {
 };
 
 /**
+ * HandedBackTable
+ *
+ * The table a run extracted, handed to the run that asked it as a tool, next to its answer text.
+ *
+ * The asking run keeps it as if it had extracted the table itself: its model reads the summary and the first rows,
+ * its aggregation tool computes over the stored file, and its user sees the preview with the file to download. Every
+ * row stays in object storage; this carries the reference and the preview the extraction already made.
+ */
+export type HandedBackTable = {
+  /**
+   * Extraction Id
+   *
+   * The extraction that made the table.
+   */
+  extraction_id: string;
+  /**
+   * Columns
+   *
+   * The table's columns, the source columns first.
+   */
+  columns?: Array<string>;
+  /**
+   * Table
+   *
+   * The first rows as a markdown table, as the extraction previewed them.
+   */
+  table: string;
+  /**
+   * The whole table as a CSV file.
+   */
+  file: ExtractedTableFile;
+  /**
+   * Summary
+   *
+   * The extraction's summary: what was read, found, left out and why.
+   */
+  summary: string;
+  /**
+   * Sums
+   *
+   * The sum of every numeric column over all rows, for a model only.
+   */
+  sums?: string;
+  /**
+   * File Count
+   *
+   * Documents extracted from.
+   */
+  file_count?: number;
+  /**
+   * Row Count
+   *
+   * Rows in the preview.
+   */
+  row_count?: number;
+  /**
+   * Total Row Count
+   *
+   * Rows in the file.
+   */
+  total_row_count?: number;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection.
+   */
+  sample?: boolean;
+};
+
+/**
  * HealthResponse
  *
  * Standard health check response.
@@ -11890,6 +11960,10 @@ export type LlmStopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Input Messages
    *
@@ -16469,6 +16543,10 @@ export type RagFailureStopEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Answer
    *
    * Final assistant answer text, populated for non-streaming consumers.
@@ -16611,6 +16689,10 @@ export type RagSuccessStopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Answer
    *
@@ -17273,6 +17355,10 @@ export type RefusalStopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Input Messages
    *
@@ -19957,6 +20043,10 @@ export type StopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Event Name
    *
@@ -30076,6 +30166,10 @@ export type LlmStopEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Input Messages
    *
    * List of messages sent to the LLM as input.
@@ -32315,6 +32409,10 @@ export type RagFailureStopEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Answer
    *
    * Final assistant answer text, populated for non-streaming consumers.
@@ -32431,6 +32529,10 @@ export type RagSuccessStopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Answer
    *
@@ -33013,6 +33115,10 @@ export type RefusalStopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Input Messages
    *
@@ -34834,6 +34940,10 @@ export type StopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   [key: string]: unknown;
 };
 
