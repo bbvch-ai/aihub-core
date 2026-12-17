@@ -136,7 +136,8 @@ access_rules = RoleEntity.get_access_rules_for_roles(roles, tenant_id=tenant_id)
 
 ### AccessChecker
 
-The `AccessChecker` class performs authorization checks with two-stage access control:
+The `AccessChecker` class checks a request against the tenant's rules, the user's roles and, for a scoped API token, the
+token's scope:
 
 ```python
 from aihub_lib.auth.access.AccessChecker import AccessChecker

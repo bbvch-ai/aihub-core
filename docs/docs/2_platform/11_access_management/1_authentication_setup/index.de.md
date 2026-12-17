@@ -1,6 +1,6 @@
 ---
 title: Authentifizierung einrichten
-source_sha: ab4d87033f1fcd8a4f9bf6280c9219d8e0ec9da7a0e20c27403ffcfce51fc938
+source_sha: 39a7be342ff1bf5b76a85dd46093b58cebb25839d5810f414ac2c2e3e7d51f0c
 ---
 
 # Authentifizierung einrichten
@@ -147,7 +147,8 @@ access_rules = RoleEntity.get_access_rules_for_roles(roles, tenant_id=tenant_id)
 
 ### AccessChecker
 
-Die Klasse `AccessChecker` führt Autorisierungsprüfungen mit zweistufiger Zugriffskontrolle durch:
+Die Klasse `AccessChecker` prüft eine Anfrage gegen die Regeln des Mandanten, die Rollen des Benutzers und bei einem
+API-Token mit Geltungsbereich auch gegen dessen Geltungsbereich:
 
 ```python
 from aihub_lib.auth.access.AccessChecker import AccessChecker
