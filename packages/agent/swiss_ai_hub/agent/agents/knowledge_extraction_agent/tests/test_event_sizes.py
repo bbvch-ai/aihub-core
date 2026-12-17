@@ -271,3 +271,17 @@ async def test_the_left_out_paths_are_bounded_on_every_documents_event():
         <= DocumentMetadataCounts.EXCLUDED_EXAMPLE_BYTES
     )
     assert max(_size(requested), _size(extracted)) < EVENT_LIMIT_BYTES
+
+
+@pytest.mark.asyncio
+async def test_the_table_handed_back_starts_with_the_request_as_understood():
+    _, table = await _table(ROWS_PER_DOCUMENT)
+    displayer = MagicMock(spec=EventDisplayer)
+    displayer.display_chunk = AsyncMock()
+    understood = "**Request as understood:**\n- **Document types:** contract"
+
+    completion = await ExtractionAnswer.table(table, "Kündigungsfristen aller Verträge?", displayer, understood)
+
+    handed = completion.stop.handed_back_table
+    assert handed.summary == f"{understood}\n\n{table.summary}"
+    assert _size(completion.stop) < EVENT_LIMIT_BYTES

@@ -77,8 +77,9 @@ class ExtractionRequestPlainAnswer(BaseModel):
     document_types: Annotated[
         list[DocumentType],
         Field(
-            description="The types of document the request names, among the types in scope, e.g. ['contract'] for "
-            "'contracts with Hooli'; empty when it names none. A document whose type was not recorded is still read."
+            description="The types of document the request names, as listed, also one this agent does not read, e.g. "
+            "['contract'] for 'contracts with Hooli'; empty when it names none. A document whose type was not recorded "
+            "is still read."
         ),
     ] = []
     attribute_conditions: Annotated[
