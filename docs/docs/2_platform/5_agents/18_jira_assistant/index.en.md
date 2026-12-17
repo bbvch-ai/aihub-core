@@ -169,17 +169,21 @@ model's own limit, if lower), and **3** attempts to write a query Jira accepts. 
 ## Tested sizes and model settings
 
 Release notes in English and German from the **Release Notes** template, with `gemma-4-31B-it` (91,824 input and 8,192
-output tokens; temperature 0.2, timeout 300 s, input budget 78,050). Every ticket was linked once in each language, and
-a question over the 120 tickets found the fact at the end of each of the 12 longest descriptions. Input and output
-tokens are those of the answer, as LiteLLM counted them; the duration runs from sending the request to the last word.
-The Jira Data Center rows are still to come.
+output tokens; temperature 0.2, timeout 300 s, which bounds each wait for the model's next part, not the whole answer;
+input budget 78,050). Every ticket was linked once in each language, and a question over the 120 tickets found the fact
+at the end of each of the 12 longest descriptions. Input and output tokens are those of the answer, as LiteLLM counted
+them; the duration runs from sending the request to the last word. The Jira Data Center rows are still to come.
 
 | Tickets | Model          | Edition    | Input tokens | Answer complete    | Duration |
 | ------- | -------------- | ---------- | ------------ | ------------------ | -------- |
-| 10      | gemma-4-31B-it | Jira Cloud | 2,418        | yes (766 tokens)   | 22 s     |
-| 30      | gemma-4-31B-it | Jira Cloud | 6,534        | yes (1,966 tokens) | 45 s     |
-| 60      | gemma-4-31B-it | Jira Cloud | 12,643       | yes (3,892 tokens) | 71 s     |
-| 120     | gemma-4-31B-it | Jira Cloud | 24,948       | yes (7,795 tokens) | 99 s     |
+| 10      | gemma-4-31B-it | Jira Cloud | 2,432        | yes (776 tokens)   | 29 s     |
+| 30      | gemma-4-31B-it | Jira Cloud | 6,548        | yes (1,968 tokens) | 45 s     |
+| 60      | gemma-4-31B-it | Jira Cloud | 12,657       | yes (3,939 tokens) | 67 s     |
+| 120     | gemma-4-31B-it | Jira Cloud | 24,962       | yes (7,845 tokens) | 302 s    |
+
+The duration most likely depends on the provider's load more than on the release: the same 120-ticket answer took 99 s
+in an earlier run and 302 s and 354 s in two later ones, which spent most of that time waiting between chunks. The 354 s
+run did not fail, because the 300 s timeout bounds each wait for the model's next part, not the whole answer.
 
 At 120 tickets the two languages take nearly all of the model's 8,192 output tokens; a larger release, or a third
 language, is cut off and marked incomplete. Ask for one language, or one issue type at a time.

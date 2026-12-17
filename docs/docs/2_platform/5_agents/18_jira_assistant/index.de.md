@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: b71fba218c325df7770d0ef1e5176180103d08091b80d8f685b422099b085743
+source_sha: 8afbd0f41d47b662970b9582ab09f288f0b2fbbad1c32e3ec933ccfccedc8372
 ---
 
 # Jira-Assistent
@@ -181,17 +181,23 @@ Die Abfrage wird mit höchstens **1024** Ausgabe-Tokens geschrieben.
 ## Getestete Grössen und Modelleinstellungen
 
 Versionshinweise auf Englisch und Deutsch aus der Vorlage **Versionshinweise**, mit `gemma-4-31B-it` (91 824 Eingabe-
-und 8192 Ausgabe-Tokens; Temperatur 0,2, Timeout 300 s, Eingabebudget 78 050). Jedes Ticket war in jeder Sprache einmal
-verlinkt, und eine Frage über die 120 Tickets fand die Angabe am Ende jeder der 12 längsten Beschreibungen. Eingabe- und
-Ausgabe-Tokens sind die der Antwort, wie LiteLLM sie gezählt hat; die Dauer reicht vom Senden der Anfrage bis zum
-letzten Wort. Die Zeilen für Jira Data Center folgen noch.
+und 8192 Ausgabe-Tokens; Temperatur 0,2, Timeout 300 s, das jedes Warten auf den nächsten Teil des Modells begrenzt,
+nicht die ganze Antwort; Eingabebudget 78 050). Jedes Ticket war in jeder Sprache einmal verlinkt, und eine Frage über
+die 120 Tickets fand die Angabe am Ende jeder der 12 längsten Beschreibungen. Eingabe- und Ausgabe-Tokens sind die der
+Antwort, wie LiteLLM sie gezählt hat; die Dauer reicht vom Senden der Anfrage bis zum letzten Wort. Die Zeilen für Jira
+Data Center folgen noch.
 
 | Tickets | Modell         | Edition    | Eingabe-Tokens | Antwort vollständig | Dauer |
 | ------- | -------------- | ---------- | -------------- | ------------------- | ----- |
-| 10      | gemma-4-31B-it | Jira Cloud | 2418           | ja (766 Tokens)     | 22 s  |
-| 30      | gemma-4-31B-it | Jira Cloud | 6534           | ja (1966 Tokens)    | 45 s  |
-| 60      | gemma-4-31B-it | Jira Cloud | 12 643         | ja (3892 Tokens)    | 71 s  |
-| 120     | gemma-4-31B-it | Jira Cloud | 24 948         | ja (7795 Tokens)    | 99 s  |
+| 10      | gemma-4-31B-it | Jira Cloud | 2432           | ja (776 Tokens)     | 29 s  |
+| 30      | gemma-4-31B-it | Jira Cloud | 6548           | ja (1968 Tokens)    | 45 s  |
+| 60      | gemma-4-31B-it | Jira Cloud | 12 657         | ja (3939 Tokens)    | 67 s  |
+| 120     | gemma-4-31B-it | Jira Cloud | 24 962         | ja (7845 Tokens)    | 302 s |
+
+Die Dauer hängt am ehesten von der Auslastung des Anbieters ab und weniger von der Version: Dieselbe Antwort über 120
+Tickets brauchte in einem früheren Lauf 99 s und in zwei späteren 302 s und 354 s, die den Grossteil dieser Zeit mit
+Warten zwischen den Teilstücken verbrachten. Der Lauf mit 354 s schlug nicht fehl, weil das Timeout von 300 s jedes
+Warten auf den nächsten Teil des Modells begrenzt, nicht die ganze Antwort.
 
 Bei 120 Tickets brauchen die beiden Sprachen fast alle 8192 Ausgabe-Tokens des Modells; eine grössere Version oder eine
 dritte Sprache wird abgeschnitten und als unvollständig markiert. Fragen Sie nach einer Sprache oder nach einem
