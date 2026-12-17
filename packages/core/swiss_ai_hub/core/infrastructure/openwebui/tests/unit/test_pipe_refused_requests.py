@@ -73,6 +73,32 @@ async def test_a_refused_request_keeps_the_apis_reason_as_the_answer(
 
 
 @pytest.mark.asyncio
+async def test_an_access_refusal_is_shown_as_the_apis_words_not_as_a_connection_error(
+    pipe: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    message = "You do not have access to the assistant 'Lorem Ipsum Assistant'. Ask an administrator for access."
+    _api_answering(monkeypatch, lambda request: httpx.Response(403, json={"detail": {"message": message}}))
+    state_manager, emitter = pipe.StreamingStateManager(), AsyncMock()
+
+    await _stream(pipe, emitter, state_manager)
+
+    assert _statuses(emitter)[-1]["description"] == message
+    assert message in state_manager.serialize_to_html()
+
+
+@pytest.mark.asyncio
+async def test_a_server_failure_is_still_reported_as_a_connection_error(
+    pipe: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _api_answering(monkeypatch, lambda request: httpx.Response(502, json={"detail": "Upstream failed."}))
+    emitter = AsyncMock()
+
+    await _stream(pipe, emitter, pipe.StreamingStateManager())
+
+    assert _statuses(emitter)[-1]["description"] == "Connection error: Upstream failed."
+
+
+@pytest.mark.asyncio
 async def test_a_stream_that_breaks_off_keeps_the_error_as_the_answer(
     pipe: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
