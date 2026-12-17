@@ -85,7 +85,7 @@ GPU memory management via `--gpu-memory-utilization`.
 | `vllm-bge-m3`       | `BAAI/bge-m3`                        | 3% (~3 GB)   | Embeddings (1024-dim)    |
 | `vllm-bge-reranker` | `BAAI/bge-reranker-v2-m3`            | 3% (~3 GB)   | Reranking                |
 | `speaches`          | `Systran/faster-whisper-large-v3`    | ~4% (~4 GB)  | Transcription            |
-| `mineru-vlm`        | `MinerU2.5-2509-1.2B`                | ~5% (~5 GB)  | OCR/document parsing     |
+| `mineru-vlm`        | `MinerU2.5-Pro-2605-1.2B`            | ~5% (~5 GB)  | OCR/document parsing     |
 | **Total**           |                                      | **~95%**     |                          |
 
 The GPU setup is completely air-gapped — no Swiss LLM Cloud endpoints or credentials are referenced in GPU configs.
@@ -96,7 +96,8 @@ Embedding, reranking, OCR, and transcription use the **same model family** in bo
 
 - **BGE-M3** (1024-dim) for embeddings — no re-embedding when switching deployment modes
 - **BGE-Reranker-v2-m3** for reranking — consistent ranking behavior
-- **MinerU VLM** for document parsing — consistent OCR quality
+- **MinerU 2.5 VLM** for document parsing — the Pro model locally, the 2509 model in the cloud (Swiss LLM Cloud hosts no
+  other); same output format either way
 - **Whisper Large v3** for transcription (faster-whisper locally, standard whisper in cloud)
 
 Text generation models intentionally differ between modes: the GPU runs one multimodal model sized for the 96 GB budget,

@@ -46,14 +46,14 @@ model_list:
   # ===================================================================
   # OCR Model
   # ===================================================================
-  - model_name: text-generation/MinerU2.5-2509-1.2B
+  - model_name: text-generation/MinerU2.5-Pro-2605-1.2B
     litellm_params:
-      model: openai/MinerU2.5-2509-1.2B
+      model: openai/MinerU2.5-Pro-2605-1.2B
       api_base: http://mineru-vlm:30000/v1
       api_key: os.environ/LOCAL_LLM_TOKEN
       drop_params: true
     model_info:
-      aihub_display_name: MinerU 2.5 (OCR)
+      aihub_display_name: MinerU 2.5 Pro (OCR)
       aihub_hosting_location: local
       # An OCR model served over /chat/completions: mode stays chat because LiteLLM calls and health-probes it by
       # mode, and this flag keeps it out of model pickers and the default /models/mode/chat listing.
@@ -65,7 +65,7 @@ model_list:
       supports_response_schema: false
       supports_vision: true
       supports_reasoning: false
-      # Sampling defaults from the model's generation_config.json: near-greedy, as OCR should be.
+      # Sampling defaults from the generation_config.json of both models: near-greedy, as OCR should be.
       default_temperature: 0.01
       default_top_p: 0.001
       # No max_images on purpose: probed 2026-10-16 and 2026-10-21 against the OCR endpoint dev uses (stoney), 128
