@@ -5,6 +5,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.routing import APIRoute
 from swiss_ai_hub.core.auth import AccessChecker
+from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.testing.auth_utils import TestAuthHandler
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
 
@@ -18,6 +19,21 @@ _SERVICE = "swiss_ai_hub.api.routes.openai.openai_service"
 # Tenant allows everything; the user's own rules are what each test varies.
 _TENANT_FULL = ["aihub.admin.>"]
 _T = ApiLocaleHandler(locale="en")
+
+
+@pytest.fixture(autouse=True)
+def gemma_in_catalog_and_research_profile_stored():
+    """Refusals name a model by its catalog display name and an assistant by its stored profile name."""
+    gemma = SimpleNamespace(model_name="text-generation/gemma-4-31B-it", display_name="Gemma 4 31B")
+    profile = SimpleNamespace(name=LocaleString(en="Research Assistant"))
+    with (
+        patch(f"{_SERVICE}.ModelService.get_catalog", new=AsyncMock(return_value=[gemma])),
+        patch(
+            f"{_SERVICE}.AgentConfigEntityDocument.find_for_class_and_id",
+            new=AsyncMock(side_effect=lambda agent_class, agent_id: profile if agent_id == "inst1" else None),
+        ),
+    ):
+        yield
 
 
 def _checker(user_rules: list[str]) -> AccessChecker:
@@ -36,24 +52,27 @@ def _route_endpoint(builder_method: str):
 class TestAssertModelAccessHelper:
     """Covers the shared guard, now on the service so internal callers (not just HTTP) enforce it."""
 
-    def test_allows_granted_capability(self):
+    @pytest.mark.asyncio
+    async def test_allows_granted_capability(self):
         with patch(
             f"{_SERVICE}.AccessChecker.from_user", return_value=_checker(["aihub.user.model.text-generation.*"])
         ):
-            OpenaiService._assert_model_access(fake_user(), "text-generation/gemma-4-31B-it", _T)  # no raise
+            await OpenaiService._assert_model_access(fake_user(), "text-generation/gemma-4-31B-it", _T)  # no raise
 
-    def test_denies_other_capability(self):
+    @pytest.mark.asyncio
+    async def test_denies_other_capability(self):
         with patch(
             f"{_SERVICE}.AccessChecker.from_user", return_value=_checker(["aihub.user.model.text-generation.*"])
         ):
             with pytest.raises(HTTPException) as exc:
-                OpenaiService._assert_model_access(fake_user(), "embedding/bge-m3", _T)
+                await OpenaiService._assert_model_access(fake_user(), "embedding/bge-m3", _T)
         assert exc.value.status_code == 403
 
-    def test_denies_bare_name_without_capability(self):
+    @pytest.mark.asyncio
+    async def test_denies_bare_name_without_capability(self):
         with patch(f"{_SERVICE}.AccessChecker.from_user", return_value=_checker(["aihub.user.model.>"])):
             with pytest.raises(HTTPException) as exc:
-                OpenaiService._assert_model_access(fake_user(), "transcription", _T)  # no slash -> empty name
+                await OpenaiService._assert_model_access(fake_user(), "transcription", _T)  # no slash -> empty name
         assert exc.value.status_code == 403
 
 
@@ -104,7 +123,7 @@ class TestChatCompletionModelAccess:
                 )
         assert exc.value.status_code == 403
         assert exc.value.detail == {
-            "message": "You do not have access to the model 'gemma-4-31B-it'. Ask an administrator for access."
+            "message": "You do not have access to the model 'Gemma 4 31B'. Ask an administrator for access."
         }
         assert fake_user().id not in exc.value.detail["message"]
 
@@ -132,16 +151,30 @@ class TestChatCompletionWithAssistantsBranching:
                 new=AsyncMock(side_effect=HTTPException(status_code=404, detail="not found")),
             ),
             patch(f"{_SERVICE}.AccessChecker.from_user", return_value=_checker([])),
-            patch(
-                f"{_SERVICE}.AgentService.get_agent_instance",
-                new=AsyncMock(return_value=SimpleNamespace(name="Research Assistant")),
-            ),
         ):
             with pytest.raises(HTTPException) as exc:
                 await self._call_with_assistants("ResearchAgent/inst1")
         assert exc.value.status_code == 403
         assert exc.value.detail == {
             "message": "You do not have access to the assistant 'Research Assistant'. Ask an administrator for access."
+        }
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_assistant_is_refused_like_a_known_one(self):
+        """Without access, a made-up assistant gets the same 403 as a real one, so refusals reveal nothing."""
+        with (
+            patch.object(
+                OpenaiService,
+                "chat_completion",
+                new=AsyncMock(side_effect=HTTPException(status_code=404, detail="not found")),
+            ),
+            patch(f"{_SERVICE}.AccessChecker.from_user", return_value=_checker([])),
+        ):
+            with pytest.raises(HTTPException) as exc:
+                await self._call_with_assistants("ResearchAgent/made-up")
+        assert exc.value.status_code == 403
+        assert exc.value.detail == {
+            "message": "You do not have access to the assistant 'made-up'. Ask an administrator for access."
         }
 
     @pytest.mark.asyncio
@@ -192,7 +225,7 @@ class TestGetModelWithAssistantsControllerAccess:
             patch.object(OpenaiService, "get_model_with_assistants", new=AsyncMock(return_value=model)),
             patch(f"{_CONTROLLER}.AccessChecker.from_user", return_value=_checker(user_rules)),
         ):
-            return await endpoint(full_path=model.id, user=fake_user(), t=Mock())
+            return await endpoint(full_path=model.id, user=fake_user(), t=_T)
 
     @pytest.mark.asyncio
     async def test_denies_unpermitted_model_with_403(self):
@@ -207,6 +240,7 @@ class TestGetModelWithAssistantsControllerAccess:
         with pytest.raises(HTTPException) as exc:
             await self._call(model, user_rules=[])
         assert exc.value.status_code == 403
+        assert "'Research Assistant'" in exc.value.detail["message"]
 
     @pytest.mark.asyncio
     async def test_allows_permitted_model(self):
