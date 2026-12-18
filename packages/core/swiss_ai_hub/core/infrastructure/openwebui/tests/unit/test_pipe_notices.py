@@ -135,8 +135,10 @@ async def test_every_card_event_carries_all_cards_of_the_message(pipe: Any) -> N
 
     cards = emitter.of_type("embeds")[-1]["embeds"]
     assert len(cards) == 2
-    assert "First notice." in cards[0] and 'class="card warning"' in cards[0]
-    assert "Second notice." in cards[1] and 'class="card info"' in cards[1]
+    assert "First notice." in cards[0]
+    assert 'class="card warning"' in cards[0]
+    assert "Second notice." in cards[1]
+    assert 'class="card info"' in cards[1]
 
 
 @pytest.mark.asyncio

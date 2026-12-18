@@ -329,11 +329,10 @@ class ChatService:
                 return
             is_primary_agent = topic.agent_class == agent_class and topic.agent_id == agent_id
             logger.debug(f"Received display event: {event.event_name}")
+            ChatService.collect_notice(resources.notices, event)
             if event.is_chunk_event:
                 logger.debug(f"Received chunk event: {event.event_name}")
                 await chunk_queue.put(event)
-            elif isinstance(event, NoticeEvent):
-                ChatService.collect_notice(resources.notices, event)
             elif table_chunk := ChatService.extracted_table_chunk(event, topic):
                 await chunk_queue.put(table_chunk)
             elif event.is_hitl_request_event:
@@ -455,10 +454,9 @@ class ChatService:
                 return
             logger.debug(f"Received display event: {event.event_name}")
             is_primary_agent = topic.agent_class == agent_class and topic.agent_id == agent_id
+            ChatService.collect_notice(resources.notices, event)
             if event.is_chunk_event:
                 resources.chunk_events.append(event)
-            elif isinstance(event, NoticeEvent):
-                ChatService.collect_notice(resources.notices, event)
             elif table_chunk := ChatService.extracted_table_chunk(event, topic):
                 resources.chunk_events.append(table_chunk)
             elif event.is_hitl_request_event:
@@ -497,9 +495,12 @@ class ChatService:
         return resources
 
     @staticmethod
-    def collect_notice(notices: list[NoticeEvent], notice: NoticeEvent) -> None:
+    def collect_notice(notices: list[NoticeEvent], event: DisplayEvent) -> None:
         """Notices travel next to the answer, never in it. A delegated run may repeat its caller's notice, which the
-        user needs to read once."""
+        user needs to read once. Any other event is left alone, so every aggregator can hand each event in."""
+        if not isinstance(event, NoticeEvent):
+            return
+        notice = event
         if not any(
             (known.kind, known.message, known.items) == (notice.kind, notice.message, notice.items) for known in notices
         ):
