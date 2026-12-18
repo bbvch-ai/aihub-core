@@ -22738,6 +22738,56 @@ export const MultiSelectSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/MultiSelect",
 } as const;
 
+export const MyAccessLevelsRequestSchema = {
+  properties: {
+    permission_templates: {
+      items: {
+        type: "string",
+        maxLength: 255,
+      },
+      type: "array",
+      maxItems: 100,
+      minItems: 1,
+      title: "Permission Templates",
+      description:
+        "Permission templates to resolve, each naming concrete resources or ending in the `?*`/`?>` existence wildcards. Fill in every placeholder such as `{bucket_id}` before sending.",
+      examples: [
+        ["aihub.user.service.knowledge", "aihub.user.knowledge.my-database.?>"],
+      ],
+    },
+  },
+  type: "object",
+  required: ["permission_templates"],
+  title: "MyAccessLevelsRequest",
+  description:
+    "The permission templates one page needs resolved against the caller's own access, sent in a single call.",
+} as const;
+
+export const MyAccessLevelsResponseSchema = {
+  properties: {
+    levels: {
+      additionalProperties: {
+        $ref: "#/components/schemas/AccessMatrixLevel",
+      },
+      type: "object",
+      title: "Levels",
+      description:
+        "Access level per permission template, keyed by the template as sent, so a template sent twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.",
+      examples: [
+        {
+          "aihub.user.knowledge.my-database.?>": "admin",
+          "aihub.user.service.knowledge": "user",
+        },
+      ],
+    },
+  },
+  type: "object",
+  required: ["levels"],
+  title: "MyAccessLevelsResponse",
+  description:
+    "The caller's access level for each requested permission template.",
+} as const;
+
 export const MyLocaleDTOSchema = {
   properties: {
     locale: {
