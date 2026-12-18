@@ -1558,7 +1558,8 @@ export const getLitellmModel = <
 /**
  * Get User Threads
  *
- * Returns all threads that the authenticated user is a member of.
+ * Returns all threads that the authenticated user is a member of. A scoped API token sees only the
+ * threads whose agents all lie within its scope.
  */
 export const getUserThreads = <
   TComposable extends Composable = "$fetch",
@@ -3044,7 +3045,7 @@ export const listTokensEndpoint = <
 /**
  * Create API Token
  *
- * Creates a new API token.
+ * Creates a new API token limited to the given scope, full access by default. Only a login or a full-access API token can create one.
  */
 export const createTokenEndpoint = <
   TComposable extends Composable = "$fetch",

@@ -50,6 +50,7 @@ from swiss_ai_hub.core.generative_ai import (
     RecordSchema,
 )
 from swiss_ai_hub.core.i18n import LocaleString
+from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
@@ -137,7 +138,7 @@ class _Store:
         return self.stored_rows[key]
 
     async def _put_table(
-        self, extraction_id: str, filename: str, columns: list[str], rows: list[list[Any]]
+        self, extraction_id: str, filename: str, columns: list[str], rows: list[list[Any]], owner: Any = None
     ) -> ExtractedTableFile:
         self.tables.append((extraction_id, filename, columns, rows))
         return ExtractedTableFile(
@@ -270,6 +271,15 @@ class TestJoin:
 
 
 class TestTable:
+    @pytest.mark.asyncio
+    async def test_the_assembled_table_is_stored_for_the_runs_user(self, store: _Store):
+        run, user = _run(), fake_user()
+        result = _result(run, "a.pdf", [{"item": "x", "amount": 1}], store)
+
+        await RecordExtraction.assemble_table_step(MagicMock(), result, [result], T, user=user)
+
+        assert store.put_table.await_args.kwargs["owner"] == user
+
     @pytest.mark.asyncio
     async def test_every_row_names_its_file_and_the_whole_table_is_stored_as_a_file(self, store: _Store):
         run = _run()

@@ -163,13 +163,15 @@ class AuthHandler(ABC):
         request: Request | None,
         is_sys_admin: bool = False,
         openwebui_sys_admin: bool = False,
+        token_scope: list[str] | None = None,
     ) -> UserIdentity:
         """Builds a UserIdentity with tenant context resolved from the request or active tenant fallback.
 
         ``is_sys_admin`` flows through to ``UserIdentity`` so the permission layer
         (``AccessChecker``) can grant admin-level access within tenants the user is
         actually a member of. It is NOT used to decide membership. ``openwebui_sys_admin``
-        marks a sysadmin whose identity rests on OpenWebUI's signed headers alone.
+        marks a sysadmin whose identity rests on OpenWebUI's signed headers alone. ``token_scope`` carries the access
+        rules a user-issued API token is limited to.
         """
         if request and self.has_tenant_in_request(request):
             tenant = await self.resolve_tenant_for_user(request, user_id)
@@ -184,4 +186,5 @@ class AuthHandler(ABC):
             acting_within_tenant=tenant,
             is_sys_admin=is_sys_admin,
             openwebui_sys_admin=openwebui_sys_admin,
+            token_scope=token_scope,
         )

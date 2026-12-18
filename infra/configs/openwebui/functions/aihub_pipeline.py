@@ -1554,7 +1554,9 @@ class FigureLinks:
     FIGURES_DIRECTORY = "__figures__"
     RASTER_EXTENSIONS = frozenset({"jpg", "jpeg", "png", "webp", "gif", "bmp"})
     # A figure node holds exactly one image; its folder path may contain spaces and brackets, which ingestion keeps.
-    _FIGURE = re.compile(r"\s*!\[([^\]]*)\]\((s3://([^/]+)/(.+))\)\s*", re.DOTALL)
+    # Its alt text is a vision model's description and may hold brackets too (a quoted "[ˈbæŋk]"), so the link is the
+    # last `](s3://`, which is where ingestion writes the path.
+    _FIGURE = re.compile(r"\s*!\[(.*)\]\((s3://([^/]+)/(.+))\)\s*", re.DOTALL)
     _FOLDER_UNSAFE = re.compile(r"[\s.%#?&=+/\\]")
 
     def __init__(

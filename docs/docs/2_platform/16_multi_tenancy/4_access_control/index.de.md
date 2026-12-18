@@ -1,6 +1,6 @@
 ---
 title: Technische Referenz - Zugriffssteuerung
-source_sha: f156e5cc410b5e65e0bc1ce9a04972486ff08c94c2bd16030788eebaf082f66f
+source_sha: 151bb0cf9dc40adc0fd2c179a369c6a87afd3c65c32002eb415d0ff0283a2feb
 ---
 
 # Technische Referenz: Zugriffssteuerung
@@ -59,7 +59,8 @@ Wenn eine Anfrage eingeht, führt die Plattform Folgendes aus:
 3. Fragt die Rollen des Benutzers innerhalb dieses spezifischen Mandanten ab
 4. Sammelt alle Zugriffsregeln aus diesen Rollen
 5. Ruft die Zugriffsregeln des Mandanten ab
-6. Überprüft, ob sowohl der Mandant als auch der Benutzer die angeforderte Aktion zulassen
+6. Überprüft, ob der Mandant, der Benutzer und bei einem API-Token auch dessen Geltungsbereich die angeforderte Aktion
+   zulassen
 
 ```mermaid
 sequenceDiagram
@@ -78,9 +79,9 @@ sequenceDiagram
     API-->>User: Success or 403 Forbidden
 ```
 
-### Zweischichtige Überprüfung
+### Dreischichtige Überprüfung
 
-Der Zugriff erfordert das Bestehen beider Schichten:
+Der Zugriff erfordert das Bestehen jeder Schicht, die zutrifft:
 
 **Schicht 1: Mandantengrenze** – Erlaubt der Mandant diese Ressource überhaupt?
 
@@ -92,7 +93,16 @@ ohne die Benutzerrollen zu überprüfen.
 Nachdem bestätigt wurde, dass der Mandant die Ressource zulässt, überprüft das System, ob die Rollen des Benutzers die
 erforderliche Berechtigung gewähren.
 
-Beide müssen bestanden werden, damit der Zugriff gewährt wird.
+**Schicht 3: Geltungsbereich des Tokens** – Erlaubt das API-Token, mit dem die Anfrage gestellt wird, diese Ressource?
+
+Eine Anfrage mit einem vom Benutzer ausgestellten API-Token wird zusätzlich gegen den Geltungsbereich des Tokens
+geprüft, eine Liste von Zugriffsregeln im selben Format. Der Geltungsbereich begrenzt auch die
+[Berechtigungen auf Service-Ebene](#berechtigungen-auf-service-ebene), er muss also die Services nennen, die das Token
+aufruft. Er kann den Zugriff nur einschränken, nie erweitern. Der Standard-Geltungsbereich `aihub.admin.>` lässt alles
+durch. Anmeldungen und das statische Superuser-Token der Plattform haben keinen Geltungsbereich, für sie entfällt diese
+Schicht. Siehe [API-Token](../../18_api/5_api_tokens/#beschranken-was-ein-token-erreicht).
+
+Jede Schicht, die zutrifft, muss bestanden werden, damit der Zugriff gewährt wird.
 
 ### Beispiel
 
@@ -110,6 +120,14 @@ Benutzeranfrage: `aihub.user.agent.finance.instance-1`
 
 - Mandantenprüfung: ✗ (Mandant erlaubt nur Forschungs-Agents)
 - Ergebnis: Zugriff verweigert (Benutzerprüfung nicht ausgewertet)
+
+Derselbe Benutzer stellt mit einem API-Token, dessen Geltungsbereich `aihub.user.service.agent` und
+`aihub.user.agent.research.instance-1` ist, die Anfrage: `aihub.user.agent.research.instance-2`
+
+- Mandantenprüfung: ✓ (Mandant erlaubt Forschungs-Agents)
+- Benutzerprüfung: ✓ (Benutzerrolle erlaubt alle Agents)
+- Prüfung des Geltungsbereichs: ✗ (das Token ist auf `instance-1` beschränkt)
+- Ergebnis: Zugriff verweigert
 
 ## Berechtigungen auf Service-Ebene
 
@@ -191,8 +209,14 @@ neuen Mandanten erhalten keinen Standardassistenten, solange sie `UniversalAgent
 ## Sysadmin-Zugriff
 
 Benutzer mit der Keycloak-Realm-Rolle `AIHubSysAdmin` erhalten impliziten Admin-Zugriff auf jeden Mandanten und jede
-Ressource. Die oben beschriebene zweistufige Mandanten-/Benutzerprüfung wird umgangen – ein Sysadmin wird überall als
+Ressource. Die oben beschriebenen Mandanten- und Rollenprüfungen werden umgangen, und ein Sysadmin wird überall als
 Admin behandelt.
+
+Die Umgehung gilt nur für eine Anmeldung und für das unten beschriebene statische `SUPERUSER_TOKEN`. Ein API-Token, das
+ein Sysadmin ausstellt, trägt sie nicht: Das Token handelt mit den Rollen, die sein Eigentümer im Mandanten hat,
+innerhalb der Zugriffsregeln des Mandanten, und die Sysadmin-Endpunkte weisen es ab. Siehe
+[API-Token](../../18_api/5_api_tokens/) und
+[ADR: Von Benutzern ausgestellte API-Token tragen keine Sysadmin-Umgehung](/arc42/decisions/2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass.md).
 
 Sysadmins können auch ohne Mandantenkontext agieren, was mandantenübergreifende Endpunkte wie die
 Mandantenverwaltungs-UI ermöglicht. Jeder Sysadmin ist ein echter Keycloak-Benutzer mit einer echten Benutzer-ID, sodass

@@ -121,6 +121,32 @@ def test_upsert_marks_a_static_row_seeded_before_the_flag(user_oid: str) -> None
     assert BearerToken.issued_to(user_oid) == []
 
 
+def _seeded_row_and_a_later_issued_one_of_the_same_name(user_oid: str) -> tuple[BearerToken, BearerToken]:
+    """The seeded row is used after the issued one is created, as internal services keep using it, so a lookup
+    without an order can come back with the issued row first."""
+    seeded = _upsert_static_token(user_oid)
+    issued = BearerToken.create_new_token(STATIC_TOKEN_NAME, _in_a_day(), user_oid)
+    seeded.record_use(datetime.now(UTC))
+    return seeded, issued
+
+
+@pytest.mark.parametrize("rotated", [True, False], ids=["rotated", "same value"])
+def test_upsert_updates_the_seeded_row_when_the_owner_issued_a_token_of_the_same_name(
+    user_oid: str, rotated: bool
+) -> None:
+    seeded, issued = _seeded_row_and_a_later_issued_one_of_the_same_name(user_oid)
+    token_value = _random_token_value() if rotated else seeded.token
+
+    BearerToken.upsert_static_token(
+        name=STATIC_TOKEN_NAME, token_value=token_value, expiry_date=_in_a_day(), user_oid=user_oid
+    )
+
+    assert BearerToken.objects.get(id=seeded.id).token == token_value
+    assert [token.id for token in BearerToken.objects(user_oid=user_oid, is_static=True)] == [seeded.id]
+    assert BearerToken.objects.get(id=issued.id).token == issued.token
+    assert [token.id for token in BearerToken.issued_to(user_oid)] == [issued.id]
+
+
 def test_static_token_survives_a_revoke_by_its_owner(user_oid: str) -> None:
     static = _upsert_static_token(user_oid)
 
@@ -145,3 +171,20 @@ def test_created_at_comes_from_the_document_id(user_oid: str) -> None:
     token = BearerToken.create_new_token("script", _in_a_day(), user_oid)
 
     assert before <= token.created_at <= datetime.now(UTC)
+
+
+def test_create_new_token_stores_full_access_unless_given_a_scope(user_oid: str) -> None:
+    scope = ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"]
+
+    unscoped = BearerToken.create_new_token("unscoped", _in_a_day(), user_oid)
+    scoped = BearerToken.create_new_token("scoped", _in_a_day(), user_oid, scope)
+
+    assert list(BearerToken.objects.get(id=unscoped.id).scope) == ["aihub.admin.>"]
+    assert list(BearerToken.objects.get(id=scoped.id).scope) == scope
+
+
+def test_a_row_from_before_scopes_loads_with_full_access(user_oid: str) -> None:
+    """Existing tokens keep working without a migration."""
+    row_id = _insert_row_from_before_the_static_flag("legacy", user_oid)
+
+    assert list(BearerToken.objects.get(id=row_id).scope) == ["aihub.admin.>"]

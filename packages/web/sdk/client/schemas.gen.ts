@@ -7761,13 +7761,28 @@ export const CreateTokenRequestSchema = {
       description: "Expiry date in ISO format (must be in the future)",
       example: "2025-12-31T23:59:59Z",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Scope",
+      description:
+        "Access rules the token is limited to, written like a role's rules. A request is allowed only where the owner's roles, the tenant and this scope all allow it. Include the service rule of every API the token calls, such as aihub.user.service.agent. Defaults to full access, aihub.admin.>.",
+      default: ["aihub.admin.>"],
+      examples: [
+        ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"],
+      ],
+    },
   },
   type: "object",
   required: ["name", "expiry_date"],
   title: "CreateTokenRequest",
   example: {
     expiry_date: "2027-12-31T23:59:59Z",
-    name: "My API Token",
+    name: "HR bot script",
+    scope: ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"],
   },
 } as const;
 
@@ -7791,6 +7806,15 @@ export const CreateTokenResponseSchema = {
       title: "Expiry Date",
       description: "Expiry date",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Scope",
+      description:
+        "Access rules the token is limited to; aihub.admin.> is full access",
+    },
     token: {
       type: "string",
       title: "Token",
@@ -7798,7 +7822,7 @@ export const CreateTokenResponseSchema = {
     },
   },
   type: "object",
-  required: ["id", "name", "expiry_date", "token"],
+  required: ["id", "name", "expiry_date", "scope", "token"],
   title: "CreateTokenResponse",
 } as const;
 
@@ -11825,6 +11849,80 @@ export const HTTPValidationErrorSchema = {
   },
   type: "object",
   title: "HTTPValidationError",
+} as const;
+
+export const HandedBackTableSchema = {
+  properties: {
+    extraction_id: {
+      type: "string",
+      title: "Extraction Id",
+      description: "The extraction that made the table.",
+    },
+    columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Columns",
+      description: "The table's columns, the source columns first.",
+      default: [],
+    },
+    table: {
+      type: "string",
+      title: "Table",
+      description:
+        "The first rows as a markdown table, as the extraction previewed them.",
+    },
+    file: {
+      $ref: "#/components/schemas/ExtractedTableFile",
+      description: "The whole table as a CSV file.",
+    },
+    summary: {
+      type: "string",
+      title: "Summary",
+      description:
+        "The extraction's summary: what was read, found, left out and why.",
+    },
+    sums: {
+      type: "string",
+      title: "Sums",
+      description:
+        "The sum of every numeric column over all rows, for a model only.",
+      default: "",
+    },
+    file_count: {
+      type: "integer",
+      minimum: 0,
+      title: "File Count",
+      description: "Documents extracted from.",
+      default: 0,
+    },
+    row_count: {
+      type: "integer",
+      minimum: 0,
+      title: "Row Count",
+      description: "Rows in the preview.",
+      default: 0,
+    },
+    total_row_count: {
+      type: "integer",
+      minimum: 0,
+      title: "Total Row Count",
+      description: "Rows in the file.",
+      default: 0,
+    },
+    sample: {
+      type: "boolean",
+      title: "Sample",
+      description: "Whether the table holds only a sample of the selection.",
+      default: false,
+    },
+  },
+  type: "object",
+  required: ["extraction_id", "table", "file", "summary"],
+  title: "HandedBackTable",
+  description:
+    "The table a run extracted, handed to the run that asked it as a tool, next to its answer text.\n\nThe asking run keeps it as if it had extracted the table itself: its model reads the summary and the first rows,\nits aggregation tool computes over the stored file, and its user sees the preview with the file to download. Every\nrow stays in object storage; this carries the reference and the preview the extraction already made.",
 } as const;
 
 export const HealthResponseSchema = {
@@ -17901,6 +17999,18 @@ export const LLMStopEventSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     input_messages: {
       anyOf: [
@@ -24585,6 +24695,18 @@ export const RAGFailureStopEventSchema = {
       ],
       description: "Display description for the event",
     },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
+    },
     answer: {
       anyOf: [
         {
@@ -24818,6 +24940,18 @@ export const RAGSuccessStopEventSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     answer: {
       anyOf: [
@@ -25839,6 +25973,18 @@ export const RefusalStopEventSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     input_messages: {
       anyOf: [
@@ -29882,6 +30028,18 @@ export const StopEventSchema = {
       ],
       description: "Display description for the event",
     },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -31992,9 +32150,25 @@ export const TokenResponseSchema = {
       description:
         "When the token last authenticated a request, to within five minutes; null if never",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Scope",
+      description:
+        "Access rules the token is limited to; aihub.admin.> is full access",
+    },
   },
   type: "object",
-  required: ["id", "name", "created_at", "expiry_date", "last_used_at"],
+  required: [
+    "id",
+    "name",
+    "created_at",
+    "expiry_date",
+    "last_used_at",
+    "scope",
+  ],
   title: "TokenResponse",
 } as const;
 
@@ -45474,6 +45648,18 @@ export const LLMStopEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
+    },
     input_messages: {
       anyOf: [
         {
@@ -49007,6 +49193,18 @@ export const RAGFailureStopEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
+    },
     answer: {
       anyOf: [
         {
@@ -49206,6 +49404,18 @@ export const RAGSuccessStopEventWritableSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     answer: {
       anyOf: [
@@ -50133,6 +50343,18 @@ export const RefusalStopEventWritableSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     input_messages: {
       anyOf: [
@@ -53111,6 +53333,18 @@ export const StopEventWritableSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
   },
   additionalProperties: true,

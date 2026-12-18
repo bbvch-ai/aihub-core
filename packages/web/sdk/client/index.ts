@@ -892,6 +892,7 @@ export {
   type GuardEventWritable,
   type GuardRejectionEvent,
   type GuardRejectionEventWritable,
+  type HandedBackTable,
   type HealthResponse,
   HostingLocation,
   type HtmlElement,

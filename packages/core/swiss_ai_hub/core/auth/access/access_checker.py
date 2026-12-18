@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable, Iterable
 
 from swiss_ai_hub.core.auth.access.access_level import AccessLevel
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
@@ -8,18 +9,20 @@ from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 _ADMIN_PREFIX = "aihub.admin."
 _USER_PREFIX = "aihub.user."
 _IDENTIFIER_SEGMENT = re.compile(r"[a-zA-Z0-9\-\_]+")
+_EVERY_AGENT_INSTANCE = f"{_USER_PREFIX}agent.*.*"
 
 
 class AccessChecker:
     """
     Performs authorization checks based on tenant and user hierarchical access rules.
 
-    CRITICAL: Access is checked in TWO stages:
+    CRITICAL: Access is checked in TWO stages, THREE when the credential has a scope:
     1. TENANT access check (first) - The tenant must have access to the resource
     2. USER access check (second) - The user must have access within that tenant
+    3. SCOPE access check (only for a scoped API token) - The token must have been limited to include it
 
-    If the tenant doesn't have access, the user is denied regardless of their personal permissions.
-    This ensures tenant-level access controls are always enforced.
+    The result is the lowest level of the stages. If the tenant doesn't have access, the user is denied regardless of
+    their personal permissions, so tenant-level access controls are always enforced; a scope can only narrow further.
 
     This class supports two types of checks:
     1.  Direct Check: Verifies if a user can access a specific, concrete resource.
@@ -52,8 +55,16 @@ class AccessChecker:
     # rules (e.g. the access-capability catalog) reuse the grammar instead of restating literals.
     USER_PREFIX = _USER_PREFIX
     ADMIN_PREFIX = _ADMIN_PREFIX
+    # The scope of an API token limited by nothing beyond its owner's roles and tenant.
+    FULL_ACCESS_RULE = f"{_ADMIN_PREFIX}>"
 
-    def __init__(self, user_access_rules: list[str], tenant_access_rules: list[str], is_sys_admin: bool = False):
+    def __init__(
+        self,
+        user_access_rules: list[str],
+        tenant_access_rules: list[str],
+        is_sys_admin: bool = False,
+        scope_access_rules: list[str] | None = None,
+    ):
         # Sysadmin short-circuit — the ``AIHubSysAdmin`` realm role grants implicit
         # admin access to every resource in every tenant. This sidesteps the normal
         # tenant/user rule evaluation entirely.
@@ -68,6 +79,11 @@ class AccessChecker:
         self.tenant_valid_access_rules = self._get_validated_access_rules(tenant_access_rules)
         self.tenant_admin_access_rules = {r for r in self.tenant_valid_access_rules if r.startswith(_ADMIN_PREFIX)}
         self.tenant_user_access_rules = {r for r in self.tenant_valid_access_rules if r.startswith(_USER_PREFIX)}
+
+        # Scope access rules (None - the credential is not limited beyond the tenant and the user)
+        self.scope_valid_access_rules = (
+            None if scope_access_rules is None else self._get_validated_access_rules(scope_access_rules)
+        )
 
     @property
     def access_rules(self):
@@ -89,9 +105,15 @@ class AccessChecker:
         admin access across every tenant and every resource. No ``UserTenantRoleEntity``
         rows are required and no tenant context is needed. A sysadmin arriving through
         OpenWebUI (``openwebui_sys_admin``) gets no bypass, only user access under the ceiling.
+        An API token's scope (``token_scope``) is the third ceiling.
         """
         if user.acting_within_tenant is None:
-            return cls(user_access_rules=[], tenant_access_rules=[], is_sys_admin=user.is_sys_admin)
+            return cls(
+                user_access_rules=[],
+                tenant_access_rules=[],
+                is_sys_admin=user.is_sys_admin,
+                scope_access_rules=user.token_scope,
+            )
 
         # User roles are already resolved for the acting tenant
         user_access_rules = RoleEntity.get_access_rules_for_roles(user.roles, tenant_id=user.acting_within_tenant.id)
@@ -105,7 +127,60 @@ class AccessChecker:
             user_access_rules=list(user_access_rules),
             tenant_access_rules=tenant_access_rules,
             is_sys_admin=user.is_sys_admin,
+            scope_access_rules=user.token_scope,
         )
+
+    @classmethod
+    def scope_permits(cls, scope_access_rules: list[str] | None, permission_template: str) -> bool:
+        """Whether a credential's scope alone lets a permission through, for checks that consult no tenant or role
+        rules, such as routes open to anyone signed in. No scope permits everything."""
+        if scope_access_rules is None:
+            return True
+        return cls(user_access_rules=scope_access_rules, tenant_access_rules=scope_access_rules).has_access(
+            permission_template
+        )
+
+    @classmethod
+    def scope_permits_agent(cls, scope_access_rules: list[str] | None, agent_class: str, agent_id: str) -> bool:
+        """``scope_permits`` for one agent instance. An id that forms no rule is refused under a scope rather than
+        raising, because callers check agents named by stored threads and NATS subjects, not by the route."""
+        return (agent_class, agent_id) in cls.scope_permitted_agents(scope_access_rules, [(agent_class, agent_id)])
+
+    @classmethod
+    def scope_permits_agents(cls, scope_access_rules: list[str] | None, agents: Iterable[tuple[str, str]]) -> bool:
+        """Whether a scope reaches every given ``(agent_class, agent_id)``. A thread lies within a token's scope only
+        when all its agents do, since reading it shows what each of them said."""
+        distinct = set(agents)
+        return cls.scope_permitted_agents(scope_access_rules, distinct) == distinct
+
+    @classmethod
+    def scope_permitted_agents(
+        cls, scope_access_rules: list[str] | None, agents: Iterable[tuple[str, str]]
+    ) -> set[tuple[str, str]]:
+        """The distinct ``(agent_class, agent_id)`` a scope reaches, each checked once by a single checker: a thread
+        listing meets the same few agents across all of an owner's threads."""
+        distinct = set(agents)
+        if scope_access_rules is None:
+            return distinct
+        checker = cls(user_access_rules=scope_access_rules, tenant_access_rules=scope_access_rules)
+        return {
+            (agent_class, agent_id)
+            for agent_class, agent_id in distinct
+            if cls.is_concrete_identifier(agent_class)
+            and cls.is_concrete_identifier(agent_id)
+            and checker.has_access(cls.agent_instance_user_rule(agent_class, agent_id))
+        }
+
+    @classmethod
+    def scope_grants_full_access(cls, scope_access_rules: list[str] | None) -> bool:
+        """Whether a credential is limited by nothing beyond its owner's roles and tenant: no scope, or one holding
+        ``aihub.admin.>``."""
+        return scope_access_rules is None or cls.FULL_ACCESS_RULE in scope_access_rules
+
+    @classmethod
+    def scope_permits_every_agent(cls, scope_access_rules: list[str] | None) -> bool:
+        """Whether a scope reaches all agent instances, so callers can skip checking a user's threads one by one."""
+        return cls.scope_permits(scope_access_rules, _EVERY_AGENT_INSTANCE)
 
     @staticmethod
     def validate_user_access_rule(access_rule: str) -> bool:
@@ -328,77 +403,58 @@ class AccessChecker:
         """
         Checks for the highest level of permission (Admin, User, or Denied).
 
-        CRITICAL: Tenant access rules act as a BOUNDARY/CEILING for user permissions.
+        CRITICAL: Tenant access rules act as a BOUNDARY/CEILING for user permissions, and so does an API token's scope.
         The access level returned is the MINIMUM of:
         1. Tenant's access level (what the tenant allows)
         2. User's access level (what the user has been granted)
+        3. Scope's access level (what the token was limited to), when the credential has a scope
 
         If tenant has only user-level access, user is capped at user-level even if they have admin permissions.
 
-        Sysadmins bypass both tiers and always receive ``ACCESS_ADMIN``.
+        Sysadmins bypass every tier and always receive ``ACCESS_ADMIN``.
         """
         self.validate_permission_template(permission_template)
 
         if self.is_sys_admin:
             return AccessLevel.ACCESS_ADMIN
-        is_implicit_check = "?" in permission_template
         match_func = (
             self._access_rule_fulfills_implicit_template
-            if is_implicit_check
+            if "?" in permission_template
             else self._access_rule_matches_concrete_permission
         )
-
         admin_perm_to_check = permission_template.replace(_USER_PREFIX, _ADMIN_PREFIX, 1)
 
-        # STAGE 1: Determine what level of access the TENANT has
-        tenant_has_admin_access = False
-        tenant_has_user_access = False
-
-        # Check tenant admin access
-        for access_rule in self.tenant_admin_access_rules:
-            if match_func(access_rule, admin_perm_to_check):
-                tenant_has_admin_access = True
+        lowest_level = AccessLevel.ACCESS_ADMIN
+        for tier_rules in self._tiers():
+            tier_level = self._tier_access_level(tier_rules, permission_template, admin_perm_to_check, match_func)
+            if tier_level.value < lowest_level.value:
+                lowest_level = tier_level
+            if lowest_level is AccessLevel.ACCESS_DENIED:
                 break
+        return lowest_level
 
-        # Check tenant user access (only if permission is user-level)
-        if permission_template.startswith(_USER_PREFIX):
-            for access_rule in self.tenant_user_access_rules:
-                if match_func(access_rule, permission_template):
-                    tenant_has_user_access = True
-                    break
+    def _tiers(self) -> list[set[str]]:
+        """The rule sets that each cap the result, tenant first so a tenant without access decides alone."""
+        tiers = [self.tenant_valid_access_rules, self.user_valid_access_rules]
+        if self.scope_valid_access_rules is not None:
+            tiers.append(self.scope_valid_access_rules)
+        return tiers
 
-        # If tenant has no access at any level, deny
-        if not tenant_has_admin_access and not tenant_has_user_access:
-            return AccessLevel.ACCESS_DENIED
-
-        # STAGE 2: Determine what level of access the USER has
-        user_has_admin_access = False
-        user_has_user_access = False
-
-        # Check user admin access
-        for access_rule in self.user_admin_access_rules:
-            if match_func(access_rule, admin_perm_to_check):
-                user_has_admin_access = True
-                break
-
-        # Check user user access (only if permission is user-level)
-        if permission_template.startswith(_USER_PREFIX):
-            for access_rule in self.user_user_access_rules:
-                if match_func(access_rule, permission_template):
-                    user_has_user_access = True
-                    break
-
-        # STAGE 3: Return the MINIMUM of tenant and user access levels
-        # Both must have admin access for user to get admin level
-        if tenant_has_admin_access and user_has_admin_access:
+    @staticmethod
+    def _tier_access_level(
+        tier_rules: set[str],
+        permission_template: str,
+        admin_perm_to_check: str,
+        match_func: Callable[[str, str], bool],
+    ) -> AccessLevel:
+        """One tier's level: admin when an admin rule matches, since admin implies user; user when the template is
+        user-level and a user rule matches."""
+        if any(match_func(rule, admin_perm_to_check) for rule in tier_rules if rule.startswith(_ADMIN_PREFIX)):
             return AccessLevel.ACCESS_ADMIN
-
-        # If either has only user access, and both have at least user access
-        # (Note: admin access implies user access)
-        if (tenant_has_admin_access or tenant_has_user_access) and (user_has_admin_access or user_has_user_access):
+        if permission_template.startswith(_USER_PREFIX) and any(
+            match_func(rule, permission_template) for rule in tier_rules if rule.startswith(_USER_PREFIX)
+        ):
             return AccessLevel.ACCESS_USER
-
-        # Otherwise, deny
         return AccessLevel.ACCESS_DENIED
 
     def has_access(self, permission_template: str) -> bool:
