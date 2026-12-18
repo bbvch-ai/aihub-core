@@ -1,6 +1,8 @@
 // Tells the AI Hub chat page how far Open WebUI has started, and carries text typed on its loading overlay into
 // the chat. Both hand-offs go through stores Open WebUI reads when a new chat opens, never through its markup:
 // `chat-input` in session storage is the draft it restores, and a `query` desktop event fills and sends a message.
+import { ChatAssistant } from './chat_assistant.mjs';
+
 export const chatMessageType = 'aihub:chat';
 export const maxDraftLength = 20000;
 // Open WebUI's new chat empties `desktopEvent` once it has restored the draft and taken a query. It empties an event of
@@ -14,16 +16,18 @@ export class ChatStartupBridge {
   #post;
   #storage;
   #timers;
+  #locale;
   #draft = { text: '', send: false };
   #handedOff = false;
   #unsubscribeModels = null;
   #stopWaiting = null;
 
-  constructor({ stores, post, storage, timers = globalThis }) {
+  constructor({ stores, post, storage, timers = globalThis, locale = () => null }) {
     this.#stores = stores;
     this.#post = post;
     this.#storage = storage;
     this.#timers = timers;
+    this.#locale = locale;
   }
 
   get capabilities() {
@@ -68,9 +72,24 @@ export class ChatStartupBridge {
     this.#unsubscribeModels = null;
     const count = Array.isArray(models) ? models.length : 0;
     const taken = this.#handOver(count);
-    const report = () => this.#post({ type: `${chatMessageType}:models`, version: 1, count, taken });
+    const report = () => this.#post({
+      type: `${chatMessageType}:models`, version: 1, count, taken, assistant: this.#shownAssistant()
+    });
     if (this.#desktopEvent) this.#reportOnceChatOpens(report, taken?.sent === true);
     else report();
+  }
+
+  // Read once the chat opened, when the user's settings and the configuration are loaded too.
+  #shownAssistant() {
+    const current = store => {
+      let value;
+      store?.subscribe?.(next => { value = next; })?.();
+      return value;
+    };
+    const { models, settings, config } = this.#stores;
+    return ChatAssistant.of(
+      { models: current(models), settings: current(settings), config: current(config) }, this.#locale()
+    );
   }
 
   // Runs before Open WebUI renders the chat: the layout sets the models, then mounts the page that reads both.

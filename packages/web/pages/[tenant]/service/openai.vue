@@ -11,8 +11,9 @@
         allow="clipboard-write 'src'; clipboard-read 'src'; microphone 'src'; camera 'src'; display-capture 'src'; fullscreen 'src'; geolocation 'src'; autoplay 'src'"
         @load="handleIframeLoad"
       />
+      <!-- Long enough to cover Open WebUI fading in its own heading and suggestions underneath. -->
       <Transition
-        leave-active-class="transition-opacity duration-150"
+        leave-active-class="transition-opacity duration-300 ease-out"
         leave-to-class="opacity-0"
       >
         <ChatStartupOverlay
@@ -25,6 +26,7 @@
           :can-open-anyway="startup.sessionChecked.value"
           :first-login="firstLogin"
           :first-name="firstName"
+          :assistant="rememberedAssistant.assistant.value"
           :queued="startup.queued.value"
           @queue="startup.queue"
           @cancel="startup.cancel"
@@ -93,6 +95,7 @@ const firstLogin = ref(false)
 const firstName = ref<string | null>(null)
 const userSub = ref<string | null>(null)
 const startup = useChatStartup(chatIframe, runtimeConfig.public.webui.url, firstLogin)
+const rememberedAssistant = useRememberedChatAssistant(userSub, tenantId)
 
 // Marks the first time the chat came up with assistants for this user in this browser; until then the user's
 // Open WebUI account and access may still be in the making, which the overlay says.
@@ -110,6 +113,7 @@ watch(startup.models, (models: ChatModelsMessage | null) => {
   // The overlay had the focus; the chat input inside the frame takes it back once the frame does.
   chatIframe.value?.focus()
   if (models.count > 0 && userSub.value) localStorage.setItem(chatSeenKey(userSub.value), '1')
+  rememberedAssistant.remember(models.assistant)
   if (models.count === 0 && firstLogin.value) {
     toast.add({ severity: 'info', summary: t('chat.startup.no_assistants'), life: 10_000 })
   }

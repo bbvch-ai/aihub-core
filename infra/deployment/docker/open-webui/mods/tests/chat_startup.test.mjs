@@ -25,15 +25,17 @@ function fakeTimers() {
   };
 }
 
-function harness({ models = [], withDesktopEvent = true, withChatId = true } = {}) {
+function harness({ models = [], withDesktopEvent = true, withChatId = true, settings, config, locale = null } = {}) {
   const posted = [];
   const saved = new Map();
   const timers = fakeTimers();
   const stores = { models: store(models) };
   if (withDesktopEvent) stores.desktopEvent = store(null);
   if (withChatId) stores.chatId = store('');
+  if (settings) stores.settings = store(settings);
+  if (config) stores.config = store(config);
   const bridge = new ChatStartupBridge({
-    stores, timers, post: message => posted.push(message), storage: { setItem: (key, value) => saved.set(key, value) }
+    stores, timers, locale: () => locale, post: message => posted.push(message), storage: { setItem: (key, value) => saved.set(key, value) }
   });
   const sentEvents = () => (stores.desktopEvent?.values ?? []).filter(event => event !== null);
   return { bridge, stores, timers, posted, saved, sentEvents };
@@ -65,7 +67,9 @@ test('waits for the loaded model list instead of the empty list it starts with',
   assert.equal(h.posted.length, 1);
   h.stores.models.set(twoModels);
   openChat(h);
-  assert.deepEqual(h.posted[1], { type: 'aihub:chat:models', version: 1, count: 2, taken: null });
+  assert.deepEqual(h.posted[1], {
+    type: 'aihub:chat:models', version: 1, count: 2, taken: null, assistant: { name: 'a', description: null }
+  });
 });
 
 test('reports the models only once the new chat has opened', () => {
@@ -257,4 +261,29 @@ test('ignores malformed drafts', () => {
   h.stores.models.set(twoModels);
   openChat(h);
   assert.equal(h.posted[1].taken, null);
+});
+
+test('names the assistant the new chat opens with, read when the chat has opened', () => {
+  const models = [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta', info: { meta: { description: 'Knows B' } } }];
+  const h = harness({ models, settings: {}, config: { default_models: 'b' } });
+  h.bridge.start();
+  h.stores.settings.set({ models: ['b'] });
+  openChat(h);
+  assert.deepEqual(h.posted[1].assistant, { name: 'Beta', description: 'Knows B' });
+});
+
+test('names the assistant in Open WebUI\'s language', () => {
+  const models = [{ id: 'a', name: 'Alpha', info: { meta: { i18n: { de: { name: 'Alfa' } } } } }];
+  const h = harness({ models, locale: 'de-CH' });
+  h.bridge.start();
+  openChat(h);
+  assert.equal(h.posted[1].assistant.name, 'Alfa');
+});
+
+test('names no assistant when there is none', () => {
+  const h = harness();
+  h.bridge.start();
+  h.stores.models.set([]);
+  openChat(h);
+  assert.equal(h.posted[1].assistant, null);
 });

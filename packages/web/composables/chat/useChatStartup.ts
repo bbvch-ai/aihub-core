@@ -18,7 +18,28 @@ const DRAFT_DEBOUNCE_MS = 100
 // Open WebUI's host script refuses longer drafts.
 export const CHAT_DRAFT_MAX_LENGTH = 20_000
 
-export interface ChatModelsMessage { count: number, taken: { text: string, sent: boolean } | null }
+// Open WebUI's host script cuts the assistant's texts to these lengths.
+const ASSISTANT_NAME_MAX_LENGTH = 200
+const ASSISTANT_DESCRIPTION_MAX_LENGTH = 500
+
+/** The assistant a new chat opens with, as Open WebUI's empty chat names and describes it. */
+export interface ChatAssistant { name: string, description: string | null }
+
+export interface ChatModelsMessage {
+  count: number
+  taken: { text: string, sent: boolean } | null
+  assistant: ChatAssistant | null
+}
+
+/** The assistant named in a message from Open WebUI or in storage, or null for anything else. */
+export const parseChatAssistant = (value: unknown): ChatAssistant | null => {
+  if (typeof value !== 'object' || value === null) return null
+  const { name, description } = value as Record<string, unknown>
+  if (typeof name !== 'string' || !name.trim() || name.length > ASSISTANT_NAME_MAX_LENGTH) return null
+  const validDescription = typeof description === 'string' && description.trim() !== ''
+    && description.length <= ASSISTANT_DESCRIPTION_MAX_LENGTH
+  return { name, description: validDescription ? description : null }
+}
 
 /**
  * Follows the Open WebUI iframe from the page's render to a usable chat, through
@@ -89,7 +110,7 @@ export const useChatStartup = (iframe: Ref<HTMLIFrameElement | null>, webuiOrigi
       sendDraft()
     }
     else if (data.type === `${CHAT_MESSAGE_TYPE}:models` && typeof data.count === 'number') {
-      models.value = { count: data.count, taken: data.taken ?? null }
+      models.value = { count: data.count, taken: data.taken ?? null, assistant: parseChatAssistant(data.assistant) }
     }
   })
 

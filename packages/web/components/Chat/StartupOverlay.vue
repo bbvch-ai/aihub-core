@@ -56,22 +56,22 @@
                 />
                 <h1 class="m-0 flex items-center text-[24px] font-normal leading-[32px]">
                   <span
-                    v-if="!showText"
+                    v-if="!showText && !shownAssistant"
                     :class="['h-[24px] w-[224px] rounded-[8px]', SKELETON]"
                   />
                   <span
                     v-else
                     class="line-clamp-1"
-                  >{{ greeting }}</span>
+                  >{{ shownAssistant?.name ?? greeting }}</span>
                 </h1>
               </div>
 
               <div class="mb-[8px] mt-[4px] flex min-h-[22px]">
                 <p
-                  v-if="showText && firstLogin"
-                  class="m-0 mt-[2px] max-w-[576px] px-[8px] text-[14px] leading-[20px] text-[#676767] dark:text-[#9b9b9b]"
+                  v-if="subtitle"
+                  class="m-0 mt-[2px] line-clamp-2 max-w-[576px] px-[8px] text-[14px] leading-[20px] text-[#676767] dark:text-[#9b9b9b]"
                 >
-                  {{ t('chat.startup.first_login_note') }}
+                  {{ subtitle }}
                 </p>
               </div>
 
@@ -233,7 +233,7 @@
 <script setup lang="ts">
 import { CHAT_DRAFT_MAX_LENGTH, CHAT_STARTUP_STEPS } from '@core/composables/chat/useChatStartup'
 
-import type { ChatStartupStep } from '@core/composables/chat/useChatStartup'
+import type { ChatAssistant, ChatStartupStep } from '@core/composables/chat/useChatStartup'
 
 const SKELETON = 'bg-black/[0.07] dark:bg-white/[0.08]'
 const RAIL_ICONS = 4
@@ -247,6 +247,8 @@ const props = defineProps<{
   canOpenAnyway: boolean
   firstLogin: boolean
   firstName: string | null
+  /** The assistant the user's last chat opened with, which the chat will most likely show again. */
+  assistant: ChatAssistant | null
   queued: boolean
 }>()
 
@@ -270,6 +272,13 @@ const greeting = computed(() => {
     return props.firstName ? t('chat.startup.welcome_named', { name: props.firstName }) : t('chat.startup.welcome')
   }
   return props.firstName ? t('chat.startup.greeting_named', { name: props.firstName }) : t('chat.startup.greeting')
+})
+
+// Open WebUI names the assistant where the greeting is; showing it here leaves nothing to change at the hand-over.
+const shownAssistant = computed(() => props.firstLogin ? null : props.assistant)
+const subtitle = computed(() => {
+  if (props.firstLogin) return props.showText ? t('chat.startup.first_login_note') : null
+  return shownAssistant.value?.description ?? null
 })
 
 const sendButtonClasses = computed(() => {

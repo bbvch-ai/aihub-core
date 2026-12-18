@@ -46,7 +46,7 @@ protocol is `aihub:chat`, version 1, posted only to the bridge's parent origin a
 | --- | --- | --- |
 | `aihub:chat:started` `{capabilities: {prefill, send}}` | Open WebUI to parent | The host script runs, so the user is signed in to Open WebUI |
 | `aihub:chat:draft` `{text, send}` | parent to Open WebUI | The text typed on the overlay so far; `send` once the user pressed Enter |
-| `aihub:chat:models` `{count, taken}` | Open WebUI to parent | The model list loaded and the new chat opened; `taken` is the draft handed over, `sent` when it was sent |
+| `aihub:chat:models` `{count, taken, assistant}` | Open WebUI to parent | The model list loaded and the new chat opened; `taken` is the draft handed over, `sent` when it was sent; `assistant` is the `{name, description}` the new chat opens with |
 
 The hand-over happens at the first loaded value of the `models` store, which the `(app)` layout sets before it mounts
 the chat page. A draft goes to `sessionStorage['chat-input']`, which the new chat restores; a draft to send becomes a
@@ -58,6 +58,10 @@ the user before it fills the input. So for one, the bridge also waits until the 
 message made. If that has not happened within 10 s, as on another page or when sending fails, it posts anyway. On every
 Open WebUI upgrade check that `initNewChat` still reads both and empties `desktopEvent` whatever its type, that a sent
 message still sets `chatId`, and that the layout still sets the models before the chat mounts.
+
+`assistant` lets the chat page show the same heading on its next overlay ([chat_assistant.mjs](chat_assistant.mjs)). It
+repeats Open WebUI's `resolveDefaultModelIds` and `resolveLocalizedModel{Name,Description}` (`$lib/utils`), so compare
+it with them on every upgrade too.
 
 `context.onRequest(handler)` registers middleware on the existing native API bridge. Each handler receives a
 standard `Request` and `next`, and returns a `Response`. Registration order follows the tenant's mod list; disposal

@@ -53,7 +53,7 @@ async function start(signal) {
   };
   window.addEventListener('message', receive, { signal });
   const chat = new ChatStartupBridge({
-    stores: await import('$lib/stores'), storage: sessionStorage,
+    stores: await import('$lib/stores'), storage: sessionStorage, locale: () => localStorage.getItem('locale'),
     post: message => window.parent.postMessage(message, parentOrigin)
   });
   signal.throwIfAborted();
