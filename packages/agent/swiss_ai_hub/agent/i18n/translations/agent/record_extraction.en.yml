@@ -55,6 +55,9 @@ tools:
   aggregate:
     label: Compute over a Table
     approval: Compute figures over the extracted table
+  read_rows:
+    label: Read the Rows of a Table
+    approval: Read the rows of the extracted table
   select:
     label: Select Documents
     approval: 'Select knowledge documents for a table with these columns: {fields}'

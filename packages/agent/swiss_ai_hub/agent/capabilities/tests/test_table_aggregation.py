@@ -38,7 +38,7 @@ def test_conditions_ignore_case_accents_and_repeated_spaces():
 
     report = TableAggregation.report(COLUMNS, ROWS, [QUANTITY], [], where)
 
-    assert report.splitlines()[0] == "5 rows in the table, 3 meet the conditions."
+    assert report.splitlines()[0] == '5 rows in the table, 3 meet the conditions (Item name contains "lancome toner").'
     assert "| 33 |" in report
 
 
@@ -214,3 +214,22 @@ def test_a_budget_spent_on_earlier_rows_stops_the_later_ones(monkeypatch: pytest
 
     with pytest.raises(ValueError, match="took longer than"):
         TableAggregation.matching(COLUMNS, rows, [condition])
+
+
+def test_each_count_names_its_conditions_with_long_values_cut():
+    where = [_when("Item name", "matches", "toner|" + "x" * 300), _when("Item name", "not_contains", "tonique")]
+
+    first_line = TableAggregation.report(COLUMNS, ROWS, [COUNT], [], where).splitlines()[0]
+
+    assert first_line.startswith('5 rows in the table, 3 meet the conditions (Item name matches "toner|x')
+    assert '…" and Item name not_contains "tonique").' in first_line
+    assert len(first_line) < 300
+
+
+def test_many_conditions_are_named_within_a_bound():
+    where = [_when("Item name", "not_contains", f"brand {number}") for number in range(50)]
+
+    first_line = TableAggregation.report(COLUMNS, ROWS, [COUNT], [], where).splitlines()[0]
+
+    assert len(first_line) <= len("5 rows in the table, 5 meet the conditions ().") + 400
+    assert first_line.endswith("…).")

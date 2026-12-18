@@ -58,6 +58,9 @@ tools:
   aggregate:
     label: Calculer sur un tableau
     approval: Calculer des chiffres sur le tableau extrait
+  read_rows:
+    label: Lire les lignes d'un tableau
+    approval: Lire les lignes du tableau extrait
   select:
     label: Sélectionner des documents
     approval: 'Sélectionner des documents de connaissances pour un tableau avec ces
