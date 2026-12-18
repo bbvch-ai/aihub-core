@@ -11,7 +11,7 @@ const CHAT_MESSAGE_TYPE = 'aihub:chat'
 const TEXT_DELAY_MS = 300
 // The first sign-in also creates the user's account and access in Open WebUI, which takes longer.
 const SLOW_AFTER_MS = { usual: 10_000, firstLogin: 20_000 }
-const FAILED_AFTER_MS = { usual: 45_000, firstLogin: 90_000 }
+const FAILED_AFTER_MS = { usual: 60_000, firstLogin: 90_000 }
 // A page that loaded but never reports the chat starting is a login form or an error page, not a slow chat.
 const STUCK_AFTER_LOAD_MS = 8_000
 const DRAFT_DEBOUNCE_MS = 100
