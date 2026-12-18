@@ -21,13 +21,14 @@ class RecordExtractionConfig(Form):
     offers it; a blueprint whose tables serve many purposes leaves it empty.
     """
 
+    # A blank default rather than None: an optional field hides behind an "Enable" switch in the form.
     columns: Annotated[
-        str | InputText | None,
+        str | InputText,
         Field(
             description="Columns every table of this profile holds first, comma-separated; a request adds its own "
             "after them. Empty: the request names every column."
         ),
-    ] = None
+    ] = ""
 
     confirm_request: Annotated[
         bool | Checkbox,
@@ -43,7 +44,9 @@ class RecordExtractionConfig(Form):
     ] = None
     max_documents_total: Annotated[
         int | InputNumber,
-        Field(description="Above this many matching documents the user is only asked to narrow the request."),
+        Field(
+            description="Above this many matching documents nothing is read; the answer says how to narrow the request."
+        ),
         Ge(1),
         Le(10_000),
     ] = 1000

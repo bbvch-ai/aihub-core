@@ -30,7 +30,7 @@ COLUMNS = "invoice number, date, supplier, total"
 SCOPE_OF = "swiss_ai_hub.agent.agents.knowledge_extraction_agent.knowledge_extraction_agent.KnowledgeDocumentScope.of"
 
 
-def _with_columns(columns: str | None) -> KnowledgeExtractionAgentConfig:
+def _with_columns(columns: str) -> KnowledgeExtractionAgentConfig:
     config = _config()
     return config.model_copy(
         update={"record_extraction": RecordExtractionConfig(confirm_request=False, columns=columns)}
@@ -42,7 +42,8 @@ def test_the_profile_form_offers_the_columns_ahead_of_the_other_extraction_setti
 
     assert isinstance(extraction.columns, InputText)
     assert next(iter(RecordExtractionConfig.model_fields)) == "columns"
-    assert _config().record_extraction.columns is None
+    assert _config().record_extraction.columns == ""
+    assert extraction.columns.required is False
 
 
 @pytest.mark.asyncio
@@ -67,7 +68,7 @@ async def test_a_chat_request_naming_no_column_gets_the_profiles():
 async def test_without_profile_columns_the_request_names_them_all():
     reading = _reading().model_copy(update={"fields": "amount, date"})
 
-    request, _, _ = await _Run(_with_columns(None), DOCUMENTS).ask("amount and date of every invoice", reading)
+    request, _, _ = await _Run(_with_columns(""), DOCUMENTS).ask("amount and date of every invoice", reading)
 
     assert request.fields == "amount, date"
 

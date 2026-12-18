@@ -60,10 +60,10 @@ class TestMerge:
 
 class TestForm:
     def test_the_shared_form_leaves_the_columns_out(self):
-        assert RecordExtractionConfig.as_form().columns is None
+        assert RecordExtractionConfig.as_form().columns == ""
 
-    @pytest.mark.parametrize(("stored", "expected"), [(None, None), ("  ", None), (" a, b ", "a, b")])
-    def test_the_stored_columns_are_read_trimmed(self, stored: str | None, expected: str | None):
+    @pytest.mark.parametrize(("stored", "expected"), [("", None), ("  ", None), (" a, b ", "a, b")])
+    def test_the_stored_columns_are_read_trimmed(self, stored: str, expected: str | None):
         assert RecordExtractionConfig(columns=stored).profile_columns == expected
 
 
