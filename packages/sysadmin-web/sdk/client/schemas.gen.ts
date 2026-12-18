@@ -1535,7 +1535,7 @@ export const PaginatedUsersResponseSchema = {
     page_size: {
       type: "integer",
       title: "Page Size",
-      description: "Number of threads per page",
+      description: "Number of items per page",
     },
     total_pages: {
       type: "integer",

@@ -37,7 +37,7 @@ class AccessResourceEnumerator:
             for agent_class in await AgentService.get_agent_classes(t)
         ]
         instances_by_class: dict[str, list[AccessResourceNode]] = {}
-        for instance in await AgentService.get_all_agent_instances(t):
+        for instance in await AgentService.get_agent_instance_summaries(t):
             instances_by_class.setdefault(instance.agent_class, []).append(
                 AccessResourceNode(
                     value=instance.agent_id,

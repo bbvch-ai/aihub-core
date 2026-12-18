@@ -10,7 +10,13 @@ from swiss_ai_hub.api.services.agent_endpoints_discovery_service import AgentEnd
 
 
 def _make_instance(agent_class: str, agent_id: str, name: str, *, is_conversational: bool) -> SimpleNamespace:
-    return SimpleNamespace(agent_class=agent_class, agent_id=agent_id, name=name, is_conversational=is_conversational)
+    return SimpleNamespace(
+        agent_class=agent_class,
+        agent_id=agent_id,
+        name=name,
+        is_conversational=is_conversational,
+        supported_features=[],
+    )
 
 
 def _make_service() -> AgentEndpointsDiscoveryService:

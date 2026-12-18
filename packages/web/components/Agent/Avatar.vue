@@ -29,11 +29,11 @@
 <script setup lang="ts">
 import Avatar from 'primevue/avatar'
 
-import type { FullAgentInstanceDto, MinimalAgentInstanceDto } from '@core/sdk/client'
+import type { AgentInstanceListItemDto, FullAgentInstanceDto, MinimalAgentInstanceDto } from '@core/sdk/client'
 
 withDefaults(defineProps<{
   size?: 'normal' | 'large'
-  agent: FullAgentInstanceDto | MinimalAgentInstanceDto
+  agent: AgentInstanceListItemDto | FullAgentInstanceDto | MinimalAgentInstanceDto
 }>(), {
   size: 'large',
 })
