@@ -43,17 +43,21 @@ model has to read the rows. Two limits stand in the way:
    it received, to say which rows are not read and to offer going on in the next message, where a new run has a budget
    of its own. It names no count of rows read, since the budget may have gone to another table or to pages read side by
    side.
-4. **Each tool is offered on its own.** `AggregatableTables.keep` keeps a table where the run may call either tool
-   and returns the ones it may call; `RecordsToolResult` points the model at exactly those, so a profile that disables
-   the aggregation can still read rows, and the other way round.
+4. **Each tool is offered on its own.** `AggregatableTables.keep` keeps a table where the run may call either tool and
+   returns the ones it may call; `RecordsToolResult` points the model at exactly those, so a profile that disables the
+   aggregation can still read rows, and the other way round.
 5. **The whole table in the code sandbox.** While Code Interpreter is on, the sandbox's `run_command` counts as a tool
    for the table, so a table is kept even where both table tools are disabled, and the result names the CSV file.
    `SandboxWorkspace.prepare`, which every sandbox call runs, places each kept table of the conversation in the
    conversation's folder beside the attached files: the stored CSV, unchanged, once per table, recorded under
-   `extracted-table:{id}` so a file the code deleted or changed is never put back. The file is named after the download with the end of the extraction id appended (`SandboxWorkspace.table_filename`), the name the tool result gives: tables of one day share a download name, and a taken name would be placed as `name (2)`. Only tables not placed yet are looked up in storage, so a sandbox call with nothing new to place does not depend on it. A table extracted on a turn with
-   Code Interpreter off is placed once a later turn switches it on. A table that expired from storage is left out
-   instead of failing the call. Code covers what neither tool computes: a chart, a computed column, a join with an
-   attached file.
+   `extracted-table:{id}` so a file the code deleted or changed is never put back. The file is named after the download
+   with the end of the extraction id appended (`SandboxWorkspace.table_filename`), the name the tool result gives:
+   tables of one day share a download name, and a taken name would be placed as `name (2)`. Only tables not placed yet
+   are looked up in storage, so a sandbox call with nothing new to place does not depend on it. A table extracted on a
+   turn with Code Interpreter off is placed once a later turn switches it on, but only if it was kept: a table extracted
+   while both table tools were disabled and Code Interpreter was off is kept nowhere, so a later turn cannot reach it. A
+   table that expired from storage is left out instead of failing the call. Code covers what neither tool computes: a
+   chart, a computed column, a join with an attached file.
 
 ## Consequences
 

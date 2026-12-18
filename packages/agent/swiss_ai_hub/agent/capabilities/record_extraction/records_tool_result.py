@@ -43,8 +43,8 @@ class RecordsToolResult:
     @staticmethod
     def _figures(extracted: RecordsExtractedEvent, table_tools: list[str]) -> str:
         """Where a count or a total comes from, and what the rows say: the summary and the sums cover every row, the
-        aggregation tool every part of them and the row reader every row's content; without them, what the summary
-        does not give is left to the file."""
+        aggregation tool every part of them and the row reader every row's content; without the aggregation, a figure
+        the summary does not give is computed in the code sandbox, or left to the file when there is none."""
         whole = (
             "A count of all its rows is the number the summary gives, and a total over all its rows a sum given after "
             "it, which the user does not see. A sum of a column that is no amount or quantity, such as a year or a "
@@ -56,6 +56,11 @@ class RecordsToolResult:
                 "For a count or a total over only some rows (a product, a size, a period) or per group (a unit, a "
                 f"currency, a month), call aggregate_extracted_table with table {extracted.extraction_id}; never "
                 "extract again for it."
+            )
+        elif RUN_COMMAND_TOOL in table_tools:
+            told.append(
+                "For a count or a total the summary does not give, compute it in code with run_command over the "
+                "table's file named below."
             )
         else:
             told.append("When the summary gives no figure for what was asked, say so and point to the file.")

@@ -68,7 +68,10 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_reque
     DocumentExtractionRequestedEvent,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extraction import DocumentRecordExtraction
-from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
+    AGGREGATE_EXTRACTED_TABLE_TOOL,
+    ExtractedTableTools,
+)
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
     ExtractionCallFormRequestEvent,
@@ -96,7 +99,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields 
 from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools import RecordSelectionTools
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
 from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
-from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import SandboxTools
+from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import RUN_COMMAND_TOOL, SandboxTools
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
@@ -1762,6 +1765,30 @@ class TestAsATool:
         )
 
         assert RecordsToolResult.content(extracted).startswith("s\n\n**Sums over all 2 rows:** Amount 3\n\n")
+
+    @pytest.mark.parametrize(
+        ("table_tools", "told", "not_told"),
+        [
+            ([RUN_COMMAND_TOOL], "compute it in code with run_command", "point to the file"),
+            ([], "point to the file", "run_command"),
+            ([AGGREGATE_EXTRACTED_TABLE_TOOL, RUN_COMMAND_TOOL], "call aggregate_extracted_table", "point to the file"),
+        ],
+    )
+    def test_a_figure_the_summary_lacks_goes_to_the_first_tool_that_can_compute_it(
+        self, table_tools: list[str], told: str, not_told: str
+    ):
+        extracted = RecordsExtractedEvent(
+            extraction_id="x",
+            summary="s",
+            table="| a |",
+            file=ExtractedTableFile(bucket="b", key="k", filename="t.csv", size=1, row_count=1),
+            tool_call_id="c",
+        )
+
+        content = RecordsToolResult.content(extracted, table_tools)
+
+        assert told in content
+        assert not_told not in content
 
     def test_a_long_table_reaches_the_model_only_in_part(self):
         rows = "\n".join(f"| row {index} | {'x' * 80} |" for index in range(500))
