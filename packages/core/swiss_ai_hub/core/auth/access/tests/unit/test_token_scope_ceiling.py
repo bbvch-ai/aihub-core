@@ -164,6 +164,27 @@ class TestScopePermits:
         assert AccessChecker.scope_permits_every_agent(scope) is expected
 
 
+class TestScopeGrantsFullAccess:
+    """Only a credential limited by nothing beyond its owner may mint, so a narrow token cannot widen itself."""
+
+    @pytest.mark.parametrize(
+        ("scope", "expected"),
+        [
+            (None, True),
+            (FULL_ACCESS, True),
+            ([*HR_BOT_SCOPE, "aihub.admin.>"], True),
+            (["aihub.user.>"], False),
+            (["aihub.admin.agent.>"], False),
+            (HR_BOT_SCOPE, False),
+            ([], False),
+        ],
+    )
+    def test_only_no_scope_or_one_holding_the_full_access_rule_grants_full_access(
+        self, scope: list[str] | None, expected: bool
+    ) -> None:
+        assert AccessChecker.scope_grants_full_access(scope) is expected
+
+
 class TestScopeOnTheIdentity:
     @pytest.fixture(autouse=True)
     def owner_roles(self, monkeypatch: pytest.MonkeyPatch) -> None:
