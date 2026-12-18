@@ -282,7 +282,7 @@ class TestRestored:
 
 class TestRead:
     @pytest.mark.asyncio
-    async def test_get_list_and_list_by_class_are_masked(self, encryption: SecretEncryptionService):
+    async def test_get_and_full_list_are_masked(self, encryption: SecretEncryptionService):
         stored = _stored(encryption)
         class_entity = _class_entity()
         t = LocaleHandler(locale="en")
@@ -296,10 +296,9 @@ class TestRead:
             responses = [
                 await AgentService.get_agent_instance(_AGENT_CLASS, "mailbox", t),
                 *await AgentService.get_all_agent_instances(t),
-                *await AgentService.get_agent_class_instances(_AGENT_CLASS, t),
             ]
 
-        assert len(responses) == 3
+        assert len(responses) == 2
         for response in responses:
             assert response.configuration["imap"]["password"] == _mask_of(stored)
             assert stored.config_data["imap"]["password"] not in str(response.model_dump())

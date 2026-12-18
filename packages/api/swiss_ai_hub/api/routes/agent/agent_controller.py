@@ -25,6 +25,7 @@ from swiss_ai_hub.api.routes.agent.dto.agent_file_batch_validation_request impor
 from swiss_ai_hub.api.routes.agent.dto.agent_file_batch_validation_response import AgentFileBatchValidationResponse
 from swiss_ai_hub.api.routes.agent.dto.agent_file_upload_request import AgentFileUploadRequest
 from swiss_ai_hub.api.routes.agent.dto.agent_file_upload_response import AgentFileUploadResponse
+from swiss_ai_hub.api.routes.agent.dto.agent_instance_list_item_dto import AgentInstanceListItemDTO
 from swiss_ai_hub.api.routes.agent.dto.create_agent_instance_request import CreateAgentInstanceRequest
 from swiss_ai_hub.api.routes.agent.dto.full_agent_instance_dto import FullAgentInstanceDTO
 from swiss_ai_hub.api.routes.agent.dto.paginated_agent_instances_response import PaginatedAgentInstancesResponse
@@ -108,16 +109,12 @@ class AgentController(TenantScopedController):
             agent_class: str,
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.agent.{agent_class}.?>"))],
             t: Annotated[LocaleHandler, Depends(use_locale)],
-        ) -> list[FullAgentInstanceDTO]:
+        ) -> list[AgentInstanceListItemDTO]:
             """
-            Retrieve all instances of a specific agent class.
+            Retrieve the instances of a specific agent class the caller may see, ordered by name and ID.
+            Items carry what a list shows; the single-instance endpoint returns the full instance.
             """
-            instances = await AgentService.get_agent_class_instances(agent_class, t)
-            return [
-                instance
-                for instance in instances
-                if AccessChecker.from_user(user).has_access_to_agent(instance.agent_class, instance.agent_id)
-            ]
+            return await AgentService.get_agent_class_instances(agent_class, t, AccessChecker.from_user(user))
 
         return self
 

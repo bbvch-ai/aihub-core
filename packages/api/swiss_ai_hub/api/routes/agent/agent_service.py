@@ -505,20 +505,34 @@ class AgentService:
 
     @staticmethod
     @trace_fn
-    async def get_agent_class_instances(agent_class: str, t: LocaleHandler) -> list[FullAgentInstanceDTO]:
-        """Returns all instances of a specific agent class from the database."""
+    async def get_agent_class_instances(
+        agent_class: str, t: LocaleHandler, access_checker: AccessChecker
+    ) -> list[AgentInstanceListItemDTO]:
+        """The instances of one class the caller may see, ordered by name and ID, as a list shows them.
+
+        Filters on the lightweight summaries before building anything; a record that fails to build is skipped
+        and logged.
+        """
         class_entity = await AgentClassEntity.get_by_agent_class(agent_class)
         if class_entity is None:
             raise HTTPException(status_code=404, detail=f"Agent class {agent_class} not found.")
 
         is_online = class_entity.is_online_since(await AgentClassEntity.online_threshold())
-        instances = []
-        configs = await AgentConfigEntityDocument.find_for_class(agent_class)
-        for config_entity in configs:
-            instances.append(
-                FullAgentInstanceDTO.from_class_and_config(class_entity, config_entity, t, is_online=is_online)
+        visible = [
+            summary
+            for summary in await AgentConfigEntityDocument.find_summaries([agent_class])
+            if access_checker.has_access_to_agent(summary.agent_class, summary.agent_id)
+        ]
+        visible.sort(key=lambda summary: AgentService._list_order(summary, t))
+        items = (
+            InstanceDtoBuilder.build_or_skip(
+                partial(AgentInstanceListItemDTO.from_class_and_summary, class_entity, summary, t, is_online=is_online),
+                kind="agent instance",
+                key=f"{agent_class}/{summary.agent_id}",
             )
-        return instances
+            for summary in visible
+        )
+        return [item for item in items if item is not None]
 
     @staticmethod
     @trace_fn

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import PropertyMock, patch
 
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from httpx import ASGITransport, AsyncClient
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
@@ -193,3 +193,71 @@ async def test_the_list_endpoint_refuses_a_page_size_over_100(list_client: Async
         response = await list_client.get(list_client.instances_path, params={"page_size": 101})
 
     assert response.status_code == 422
+
+
+async def _class_instances(agent_class: str, access_checker: AccessChecker = SEES_ALL) -> list[str]:
+    items = await AgentService.get_agent_class_instances(agent_class, T, access_checker)
+    return [f"{item.agent_class}/{item.agent_id}" for item in items]
+
+
+async def test_class_list_holds_only_that_class_ordered_by_name_then_id() -> None:
+    await _store_class("Alpha")
+    await _store_class("Zeta")
+    await _store_instance("Alpha", "a2", "banana")
+    await _store_instance("Alpha", "a1", "Banana")
+    await _store_instance("Alpha", "a3", "Apple")
+    await _store_instance("Zeta", "z1", "apple")
+
+    assert await _class_instances("Alpha") == ["Alpha/a3", "Alpha/a1", "Alpha/a2"]
+
+
+async def test_class_list_leaves_out_instances_without_access_and_builds_no_form() -> None:
+    await _store_class("Chat")
+    for agent_id in ("mine", "theirs"):
+        await _store_instance("Chat", agent_id)
+    only_mine = AccessChecker(user_access_rules=["aihub.user.agent.Chat.mine"], tenant_access_rules=["aihub.user.>"])
+
+    with patch.object(AgentClassEntity, "form_elements", new_callable=PropertyMock) as form_elements:
+        assert await _class_instances("Chat", only_mine) == ["Chat/mine"]
+
+    form_elements.assert_not_called()
+
+
+async def test_class_list_of_an_unknown_class_is_a_404() -> None:
+    with pytest.raises(HTTPException) as refused:
+        await _class_instances("Missing")
+
+    assert refused.value.status_code == 404
+
+
+@pytest.fixture
+def class_list_client() -> AsyncClient:
+    controller = AgentController(auth=None)
+    controller.user_with_permission = lambda _template: lambda: SIGNED_IN_USER
+    controller.get_agent_class_instances()
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def locale(request: Request, call_next):
+        request.state.locale = "en"
+        return await call_next(request)
+
+    controller.mount(app, runner=None)
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+async def test_class_list_endpoint_answers_slim_items_and_checks_roles_once(class_list_client: AsyncClient) -> None:
+    await _store_class("Chat")
+    for index in range(3):
+        await _store_instance("Chat", f"agent-{index}")
+
+    with patch.object(RoleEntity, "get_access_rules_for_roles", return_value={"aihub.user.>"}) as role_query:
+        async with class_list_client:
+            response = await class_list_client.get("/active/agents/classes/Chat/instances")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [item["agent_id"] for item in body] == ["agent-0", "agent-1", "agent-2"]
+    assert "configuration" not in body[0]
+    assert body[0]["agent_config"]["form"] is None
+    assert role_query.call_count == 1
