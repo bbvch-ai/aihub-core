@@ -1120,6 +1120,13 @@ lib:
       placeholder: Seleziona un fuso orario
       help: Le posizioni cron sono interpretate in questo fuso orario, così una pianificazione
         giornaliera mantiene la stessa ora durante i cambi di orario.
+  documentTypes:
+    placeholder: "Scegli il tipo che questo profilo legge"
+    help: "Si leggono solo i documenti classificati come questo tipo."
+    noCollections: "Aggiungi prima le collezioni del profilo: i tipi sono elencati in base a ciò che l'ingestione vi ha classificato."
+    empty: "L'ingestione non ha ancora classificato alcun documento in queste collezioni, quindi non c'è alcun tipo da scegliere."
+    untyped: "{count} documenti in queste collezioni non hanno un tipo e non vengono letti."
+    notFound: "{type} (non trovato in queste collezioni)"
   knowledgeCollections:
     placeholder: Seleziona raccolte
     help: Vengono cercate solo le raccolte selezionate.

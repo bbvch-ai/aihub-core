@@ -47,7 +47,6 @@ from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.testing.auth_utils import fake_user
 
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_answer import ROWS_PER_CHUNK
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form import ExtractionRequestForm
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form_request_event import (
     ExtractionRequestFormRequestEvent,
@@ -55,16 +54,10 @@ from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_for
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form_response_event import (
     ExtractionRequestFormResponseEvent,
 )
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_parts import ExtractionRequestParts
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_plain_answer import (
-    ExtractionRequestPlainAnswer,
-)
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_reading import ExtractionRequestReading
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.knowledge_extraction_agent import KnowledgeExtractionAgent
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.knowledge_extraction_agent_config import (
     KnowledgeExtractionAgentConfig,
 )
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.requested_location import RequestedLocation
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.selection_call import SelectionCall
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.selection_fallback_criteria import SelectionFallbackCriteria
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_collection import (
@@ -76,6 +69,14 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_arguments import ExtractRecordsArguments
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM, ExtractionForm
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_plain_answer import (
+    ExtractionRequestPlainAnswer,
+)
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
+from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_config import RecordExtractionConfig
+from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.sample_awaiting_confirmation import SampleAwaitingConfirmation
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
@@ -87,7 +88,7 @@ SCOPE_OF = "swiss_ai_hub.agent.agents.knowledge_extraction_agent.knowledge_extra
 FINANCE = BucketNamespacePair(bucket_name="finance-db", namespace_name="invoices")
 CONTRACTS = KnowledgeReference(database="legal", namespace="contracts")
 SELECT = "select_knowledge_documents"
-WHOLE = "swiss_ai_hub.agent.agents.knowledge_extraction_agent.whole_scope_request"
+WHOLE = "swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request"
 
 
 def _discovering(discovery: bool) -> KnowledgeDocumentConfig:
@@ -95,12 +96,13 @@ def _discovering(discovery: bool) -> KnowledgeDocumentConfig:
 
 
 def _config(**fields: Any) -> KnowledgeExtractionAgentConfig:
+    """A profile that asks the user to confirm, as every profile did before the form became a switch."""
     return KnowledgeExtractionAgentConfig(
         agent_id="extraction-test",
         name=LocaleString(en="Extraction"),
         description=LocaleString(en="Extraction fixture"),
         llm=LLMConfig(model_name="text-generation/dummy"),
-        **fields,
+        **{"record_extraction": RecordExtractionConfig(confirm_request=True), **fields},
     )
 
 
@@ -197,10 +199,14 @@ def test_the_blueprint_validates_and_offers_the_document_tools_and_the_selection
 
 
 def test_the_profile_form_offers_only_discovery_and_the_path_glob_for_documents():
+    """The document types moved into the Instruction section, as one type (#573, step 7)."""
     form = KnowledgeExtractionAgentConfig.as_form()
 
     assert isinstance(form.knowledge_documents.discovery, Checkbox)
     assert isinstance(form.knowledge_documents.path_glob, InputText)
+    assert form.knowledge_documents.document_types == []
+    assert _config().knowledge_documents.document_types == []
+    assert KnowledgeDocumentConfig.as_form().document_types == []
     for fixed in (
         form.knowledge_documents.enabled,
         form.knowledge_documents.narrow_references,
@@ -297,6 +303,91 @@ async def test_with_discovery_the_confirmed_request_gathers_with_the_messages_re
     ask.assert_awaited_once()
 
 
+class TestUnasked:
+    """Without the switch, or when another agent asks, the request is extracted as read and stated above the table."""
+
+    @pytest.mark.asyncio
+    async def test_without_the_switch_the_request_is_extracted_as_read_without_a_form(self):
+        run_context = _Thread()
+        request, ask, _ = await _discover(_reading(), asks=False, answer=None, run_context=run_context)
+
+        assert isinstance(request, ExtractRecordsEvent)
+        assert (request.fields, request.instructions) == ("item, amount", "only Hooli hardware")
+        assert await ExtractionRequestForm.confirmed(run_context) == _reading()
+        ask.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_a_run_another_agent_asked_is_not_asked_back_even_with_the_switch_on(self):
+        run_context = _Thread()
+        await run_context.set("delegated_by", {"tool_call_id": "caller-call"})
+
+        request, _, _ = await _discover(_reading(), answer=None, run_context=run_context)
+
+        assert isinstance(request, ExtractRecordsEvent)
+
+    @pytest.mark.asyncio
+    async def test_with_discovery_the_search_reads_the_request_as_understood(self):
+        loop, _, _ = await _discover(_reading(), discovery=True, asks=False, answer=None)
+
+        assert (loop.mode, loop.knowledge_references, loop.hands_back_results) == (
+            ToolLoopMode.GATHER,
+            [CONTRACTS],
+            False,
+        )
+        assert [message.content for message in loop.history[-2:]][0] == "**Request as understood:**"
+        assert "**Filter Condition:** only Hooli hardware" in loop.history[-1].content
+
+    @pytest.mark.asyncio
+    async def test_a_place_holding_nothing_is_answered_without_a_form(self):
+        place = RequestedLocation(collection=None, path_glob="contracts/**", path_regex=None)
+
+        answer, _, _ = await _discover(_reading(place), asks=False, answer=None)
+
+        assert "`contracts/**`" in answer.stop.output_messages[-1].content
+
+    @pytest.mark.parametrize("asks", [False, True])
+    @pytest.mark.asyncio
+    async def test_a_request_only_for_types_outside_the_profile_reads_nothing_and_says_so(self, asks: bool):
+        scope = _scope().model_copy(update={"restricting_types": [DocumentType.CONTRACT]})
+        reading = _reading().model_copy(update={"document_types": [DocumentType.INVOICE]})
+
+        answer, _, _ = await _discover(reading, scope=scope, asks=asks, answer=None, message="all invoices from Hooli")
+
+        assert isinstance(answer.stop, LLMStopEvent)
+        assert "does not read invoice" in answer.stop.output_messages[-1].content
+
+    @pytest.mark.parametrize("discovery", [False, True])
+    @pytest.mark.asyncio
+    async def test_the_table_is_answered_below_the_request_as_understood(self, discovery: bool):
+        run_context = _Thread()
+        await ExtractionRequestForm.confirm(run_context, _reading())
+        extracted = RecordsExtractedEvent(extraction_id="x", table="| a |", summary="**Files:** 1", row_count=1)
+        displayer = _displayer()
+
+        with patch(SCOPE_OF, return_value=_scope()):
+            request = await KnowledgeExtractionAgent().complete_step(
+                extracted,
+                _ctx(),
+                _event(),
+                agent_config=_config(knowledge_documents=_discovering(discovery)),
+                displayer=displayer,
+                t=T,
+                run_context=run_context,
+            )
+
+        streamed = request.stop.output_messages[-1].content
+        understood = streamed.split("\n\n")[0].splitlines()
+        assert understood[:3] == [
+            "**Request as understood:**",
+            "- **Collections:** Finance",
+            "- **Location:** all documents in scope",
+        ]
+        assert "- **Filter Condition:** only Hooli hardware" in understood
+        assert ("searched for with the keywords" in streamed) is discovery
+        assert streamed.index("**Request as understood:**") < streamed.index("| a |") < streamed.index("**Files:** 1")
+        assert request.answer.output_messages[-1].content.startswith("**Request as understood:**")
+
+
 def test_the_last_successful_selection_wins_by_the_loops_own_order():
     calls = [_select("c1", "first/**"), _select("c2", "second/**"), _select("c3", "third/**")]
     decided = [_decided(0, "c1"), _decided(1, "c3", "c2")]
@@ -389,7 +480,9 @@ async def test_the_table_is_streamed_in_parts_and_follow_ups_see_only_the_summar
     extracted = RecordsExtractedEvent(extraction_id="x", table=table, summary="**Files:** 1", row_count=120)
     displayer = _displayer()
 
-    request = await KnowledgeExtractionAgent().complete_step(extracted, _ctx(), displayer)
+    request = await KnowledgeExtractionAgent().complete_step(
+        extracted, _ctx(), _event(), agent_config=_config(), displayer=displayer, t=T, run_context=_Thread()
+    )
 
     streamed = "".join(call.args[0] for call in displayer.display_chunk.await_args_list)
     assert displayer.display_chunk.await_count == 4
@@ -670,13 +763,19 @@ async def _discover(
     answer: str | None = AS_UNDERSTOOD,
     reread: ExtractionRequestAnswer | None = None,
     earlier: tuple[ChatMessage, ...] = (),
+    asks: bool = True,
+    run_context: _Thread | None = None,
 ) -> tuple[Any, AsyncMock, AsyncMock]:
-    """The discover step, and, when it asks the request form, the confirm step with the given answer."""
+    """The discover step, and, when it asks the request form, the confirm step with the given answer; `asks` is the
+    profile's switch."""
     ask = AsyncMock(side_effect=[reading, reread])
     list_documents = AsyncMock(return_value=listing or _listing())
     history = [*earlier, ChatMessage(role=MessageRole.USER, content=message)]
     ctx = ConversationContextualizedEvent(history=history, query=message)
-    run_context = _Thread()
+    run_context = run_context or _Thread()
+    agent_config = _config(
+        knowledge_documents=_discovering(discovery), record_extraction=RecordExtractionConfig(confirm_request=asks)
+    )
     with (
         patch(SCOPE_OF, return_value=scope or _scope()),
         patch(f"{WHOLE}.ExtractionRequestReading.ask", ask),
@@ -685,7 +784,7 @@ async def _discover(
         step = await KnowledgeExtractionAgent().discover_step(
             ctx,
             _event(),
-            agent_config=_config(knowledge_documents=_discovering(discovery)),
+            agent_config=agent_config,
             displayer=_displayer(),
             t=T,
             thread=thread or _Thread(),
@@ -697,7 +796,7 @@ async def _discover(
                 response,
                 ctx,
                 _event(),
-                agent_config=_config(knowledge_documents=_discovering(discovery)),
+                agent_config=agent_config,
                 displayer=_displayer(),
                 t=T,
                 run_context=run_context,
@@ -1776,14 +1875,14 @@ class TestRequestReading:
     ):
         """Real invoices: "Sum all the items in the invoice" under Which rows became the row condition, and the
         extraction model summed item lines itself on 2 of 106 invoices instead of reading their printed totals."""
-        prompt = AgentLocaleHandler(locale)("agent.knowledge_extraction_agent.prompt.read_request")
+        prompt = AgentLocaleHandler(locale)("agent.record_extraction.prompt.read_request")
 
         assert example in prompt
 
     @pytest.mark.parametrize("locale", LOCALES)
     def test_a_period_is_read_into_period_start_and_period_end(self, locale: str):
         """The model writes the period as dates and code puts it into words, never the model into the condition."""
-        prompt = AgentLocaleHandler(locale)("agent.knowledge_extraction_agent.prompt.read_request")
+        prompt = AgentLocaleHandler(locale)("agent.record_extraction.prompt.read_request")
         fields = ExtractionRequestPlainAnswer.model_fields
 
         assert all(text in prompt for text in ("2018-10-01", "2018-12-31", "{{ today }}", "period_start", "period_end"))
@@ -1824,7 +1923,7 @@ class TestRequestReading:
         """A statement's path names its issue date, not its bookings', so a period on its rows matched against the
         paths would leave out a statement holding the wanted rows (round-3 review S2, user decision: row filter only).
         Both bullets name the same rows."""
-        prompt = AgentLocaleHandler(locale)("agent.knowledge_extraction_agent.prompt.read_request")
+        prompt = AgentLocaleHandler(locale)("agent.record_extraction.prompt.read_request")
         lines = prompt.splitlines()
         period_bullet = next(line for line in lines if line.startswith("- period_start"))
         instructions_bullet = next(line for line in lines if line.startswith("- instructions"))
@@ -1879,7 +1978,7 @@ class TestRequestReading:
     ):
         """e2e F3: "Document Condition: dated 2024" was kept as the condition next to the period, while a folder path
         stays the location; F2: a typed "every document" kept the period read from the first message."""
-        prompt = AgentLocaleHandler(locale)("agent.knowledge_extraction_agent.prompt.read_request")
+        prompt = AgentLocaleHandler(locale)("agent.record_extraction.prompt.read_request")
 
         assert all(example in prompt for example in examples)
 
@@ -1946,7 +2045,7 @@ class TestRequestReading:
     @pytest.mark.parametrize("locale", LOCALES)
     def test_a_year_is_never_offered_as_a_location(self, locale: str):
         handler = AgentLocaleHandler(locale)
-        read_request = handler("agent.knowledge_extraction_agent.prompt.read_request")
+        read_request = handler("agent.record_extraction.prompt.read_request")
         select_now = handler("agent.knowledge_extraction_agent.prompt.select_now")
         locations_bullet = next(line for line in read_request.splitlines() if line.startswith("- locations"))
 
@@ -1988,7 +2087,7 @@ class TestRequestReading:
 
     @pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
     def test_the_prompt_names_every_field_of_the_answer(self, locale: str):
-        prompt = AgentLocaleHandler(locale)("agent.knowledge_extraction_agent.prompt.read_request")
+        prompt = AgentLocaleHandler(locale)("agent.record_extraction.prompt.read_request")
 
         assert "calculation" in ExtractionRequestAnswer.model_fields
         for field in ExtractionRequestAnswer.model_fields:

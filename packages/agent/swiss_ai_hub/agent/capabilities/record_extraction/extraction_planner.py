@@ -1,4 +1,6 @@
 import asyncio
+import sys
+from typing import Annotated
 
 from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
@@ -18,6 +20,7 @@ from swiss_ai_hub.core.generative_ai import (
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 
+from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scope import KnowledgeDocumentScope
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_requested_event import (
     DocumentExtractionRequestedEvent,
@@ -42,8 +45,10 @@ class ExtractionPlanner:
 
     The selection is resolved here rather than taken from the model: the profile's glob and ceiling apply whatever the
     model asked for. One answer extracts the whole selection, however long that takes; nothing is cut and nothing is
-    left for later. A selection larger than `SAMPLE_ABOVE_DOCUMENTS` is first sampled, documents likely to hold wanted
-    rows first, and extracted whole once the user confirms; above the profile's ceiling only narrowing is offered.
+    left for later. A run that asks (`ExtractionConfirmation`) first samples a selection larger than
+    `SAMPLE_ABOVE_DOCUMENTS`, documents likely to hold wanted rows first, and extracts it whole once the user confirms.
+    A run that does not ask extracts every document up to the profile's ceiling; above it, nothing is read and the
+    answer names how many documents match and how to narrow the request.
     Problems the user can act on, such as a bad pattern, a slow search or a schema the model could not design, answer
     the request instead of failing the run.
     """
@@ -56,27 +61,57 @@ class ExtractionPlanner:
         t: LocaleHandler,
         thread: ThreadContext,
         user: UserIdentity | None,
+        asks: Annotated[bool, "Whether the user is asked to confirm a large selection's sample"] = True,
     ) -> list[DocumentExtractionRequestedEvent] | RecordsExtractedEvent:
         prepared = await ExtractionPlanner._with_waiting_sample(request, config.agent_id, thread, t)
         if isinstance(prepared, RecordsExtractedEvent):
             return prepared
         request, schema = prepared
+        ceiling = config.record_extraction.max_documents_total
         try:
             selected = await KnowledgeDocumentSelector.resolve(
                 request.collections,
                 request.selection,
-                config.record_extraction.max_documents_total,
+                ceiling if asks else sys.maxsize,
                 config.knowledge_documents.path_glob or None,
                 SELECTION_TIMEOUT_SECONDS,
+                restricting_types=KnowledgeDocumentScope.types_of(config.knowledge_documents.document_types),
+                strict_types=config.knowledge_documents.strict_types,
             )
             if not selected.documents:
                 return ExtractionPlanner.answer(request, ExtractionPlanner._nothing_selected(selected, t))
+            if not asks and len(selected.documents) > ceiling:
+                return ExtractionPlanner.answer(
+                    request, ExtractionPlanner._above_ceiling(request, selected, ceiling, t)
+                )
             schema = schema or await ExtractionPlanner._schema(request, config, displayer, user, t)
         except (ValueError, LookupError, KnowledgeContentSearchTimeoutError) as problem:
             return ExtractionPlanner.answer(request, t(f"{_SUMMARY}.not_started", reason=problem))
-        if selected.truncated or (len(selected.documents) > SAMPLE_ABOVE_DOCUMENTS and not request.confirmed):
+        if asks and (
+            selected.truncated or (len(selected.documents) > SAMPLE_ABOVE_DOCUMENTS and not request.confirmed)
+        ):
             return await ExtractionPlanner._sample(request, selected, schema, config, displayer, t, thread, user)
         return await ExtractionPlanner._whole(request, selected, schema, config, displayer, t, user)
+
+    @staticmethod
+    def _above_ceiling(
+        request: ExtractRecordsEvent, selected: KnowledgeDocumentSelectionResult, ceiling: int, t: LocaleHandler
+    ) -> str:
+        """That nothing was read because more documents match than the profile reads in one table, what the request
+        was read as, and how the matching documents break down, counted over all of them, so the user can narrow it."""
+        kept = request.instructions or t(f"{_SUMMARY}.every_row")
+        condition = ExtractionPlanner._condition(request, t)
+        lines = [
+            t(f"{_SUMMARY}.above_ceiling", total=len(selected.documents), ceiling=ceiling),
+            t(f"{_SUMMARY}.interpretation_documents", columns=request.fields, documents=condition, kept=kept)
+            if condition
+            else t(f"{_SUMMARY}.interpretation", columns=request.fields, kept=kept),
+        ]
+        if selected.path_dates is not None and selected.path_dates.total > 0:
+            lines.extend(ExtractionTable.path_date_lines(selected.path_dates, t))
+        if selected.metadata is not None and selected.metadata.total > 0:
+            lines.extend(ExtractionTable.metadata_lines(selected.metadata, t))
+        return "\n\n".join([*lines, *SelectionFacets.lines(selected.documents, t), t(f"{_SUMMARY}.options_narrow")])
 
     @staticmethod
     def _nothing_selected(selected: KnowledgeDocumentSelectionResult, t: LocaleHandler) -> str:

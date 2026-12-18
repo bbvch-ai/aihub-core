@@ -12,6 +12,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from llama_index.core.base.llms.types import MessageRole
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
@@ -67,6 +68,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_reque
     DocumentExtractionRequestedEvent,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extraction import DocumentRecordExtraction
+from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_request import ExtractRecordsRequest
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
@@ -76,6 +78,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_resp
     ExtractionCallFormResponseEvent,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import ExtractionRun
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import (
     CELL_CHARACTERS,
@@ -94,6 +97,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_config 
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools import RecordSelectionTools
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
+from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
@@ -1289,14 +1293,48 @@ AS_UNDERSTOOD = json.dumps({key: {"type": "option", "option_index": 0} for key i
 RECORDS = "swiss_ai_hub.agent.capabilities.record_extraction.record_extraction"
 
 
+def _read(
+    *locations: RequestedLocation,
+    fields: str = "item, amount",
+    instructions: str | None = None,
+    row_terms: str | None = None,
+    document_terms: str | None = None,
+    **parts: Any,
+) -> ExtractionRequestAnswer:
+    """A request as the shared reading step reads it."""
+    return ExtractionRequestAnswer(
+        is_table_request=True,
+        confirms_sample=False,
+        locations=list(locations),
+        fields=fields,
+        instructions=instructions,
+        calculation=None,
+        document_kind=None,
+        row_terms=row_terms,
+        document_terms=document_terms,
+        **parts,
+    )
+
+
+INVOICES = RequestedLocation(collection=None, path_glob="invoices/**", path_regex=None)
+WHOLE = "swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request"
+REQUEST = "Collection Finance: invoices, only hardware; columns: item, amount"
+
+
 async def _tool_call(
-    arguments: dict[str, Any],
+    reading: ExtractionRequestAnswer | dict[str, Any] | None,
     run_context: _Thread,
     call_id: str = "c1",
     answer: str | None = AS_UNDERSTOOD,
     listing: KnowledgeDocumentListing | None = None,
+    asks: bool = True,
+    ask: AsyncMock | None = None,
 ) -> Any:
-    """The tool step, and, when it asks the request form, the form's answer step with the given answer."""
+    """The tool step with a request the reading step reads as `reading` (a dict is passed as the call's own
+    arguments), and, when it asks the request form, the form's answer step with the given answer; `asks` is the
+    profile's switch, on by default as most of these tests are about the form."""
+    arguments = reading if isinstance(reading, dict) else {"request": REQUEST}
+    ask = ask or AsyncMock(return_value=None if isinstance(reading, dict) else reading)
     call = ToolCallApprovedEvent(tool_call_id=call_id, name="extract_records", arguments=arguments, kind="capability")
     listing = listing or KnowledgeDocumentListing.from_summaries(
         [_summary("invoices/2025/a.pdf"), _summary("invoices/2025/b.pdf"), _summary("invoices/2024/c.pdf")]
@@ -1304,9 +1342,17 @@ async def _tool_call(
     with (
         patch(SCOPE_OF, return_value=_scope()),
         patch(f"{RECORDS}.KnowledgeDocumentReader.list_documents", AsyncMock(return_value=listing)),
+        patch(f"{WHOLE}.KnowledgeDocumentReader.list_documents", AsyncMock(return_value=listing)),
+        patch(f"{WHOLE}.ExtractionRequestReading.ask", ask),
     ):
         result = await RecordExtraction.extract_tool_call_step(
-            MagicMock(), call=call, request=RunToolLoopEvent(), tool=_config(), t=T, run_context=run_context
+            MagicMock(),
+            call=call,
+            request=RunToolLoopEvent(),
+            tool=_config(confirm_request=asks),
+            displayer=MagicMock(),
+            t=T,
+            run_context=run_context,
         )
         if isinstance(result, ExtractionCallFormRequestEvent) and answer is not None:
             response = ExtractionCallFormResponseEvent(response=answer, request_event=result)
@@ -1325,34 +1371,111 @@ def _two_collections() -> KnowledgeDocumentListing:
 class TestAsATool:
     @pytest.mark.asyncio
     async def test_a_chosen_extraction_runs_over_the_collections_of_the_run(self):
-        request = await _tool_call(
-            {
-                "any_of": [{"path_glob": "invoices/**"}],
-                "fields": "item, amount",
-                "instructions": "hardware",
-                "row_terms": "Laptop|Rack",
-                "document_terms": "Hooli",
-            },
-            _Thread(),
-        )
+        reading = _read(INVOICES, instructions="hardware", row_terms="Laptop|Rack", document_terms="Hooli")
+
+        request = await _tool_call(reading, _Thread())
 
         assert isinstance(request, ExtractRecordsEvent)
         assert (request.tool_call_id, request.collections, request.instructions) == ("c1", [FINANCE], "hardware")
         assert (request.row_terms, request.document_terms, request.confirmed) == ("Laptop|Rack", "Hooli", False)
 
     @pytest.mark.asyncio
+    async def test_the_request_is_read_alone_by_the_shared_reading_step(self):
+        ask = AsyncMock(return_value=_read(INVOICES))
+
+        await _tool_call(None, _Thread(), answer=None, asks=False, ask=ask)
+
+        history, _scope_read, _facets, instructions, awaiting = ask.await_args.args[:5]
+        assert [(message.role, message.content) for message in history] == [(MessageRole.USER, REQUEST)]
+        assert (instructions, awaiting) == (None, False)
+
+    @pytest.mark.asyncio
+    async def test_without_the_switch_a_new_extraction_runs_as_read_without_a_form(self):
+        request = await _tool_call(_read(INVOICES), _Thread(), answer=None, asks=False)
+
+        assert isinstance(request, ExtractRecordsEvent)
+        assert (request.tool_call_id, request.fields, request.collections) == ("c1", "item, amount", [FINANCE])
+        assert request.selection.any_of == [KnowledgeDocumentCriteria(path_glob="invoices/**")]
+        assert request.notices[0].startswith("**Request as understood:**\n- **Collections:** F")
+
+    @pytest.mark.asyncio
+    async def test_the_period_types_and_document_condition_are_read_from_the_words(self):
+        reading = _read(
+            document_condition="from Hooli",
+            period_start="2025-01-01",
+            period_end="2025-12-31",
+            document_types=[DocumentType.INVOICE],
+        )
+
+        request = await _tool_call(reading, _Thread(), answer=None, asks=False)
+
+        assert request.selection.path_date_range == PathDateRange(start=date(2025, 1, 1), end=date(2025, 12, 31))
+        assert request.selection.metadata_filter.types == [DocumentType.INVOICE]
+        assert request.document_condition == "from Hooli"
+
+    @pytest.mark.asyncio
+    async def test_the_form_keeps_the_period_and_document_condition_it_does_not_ask(self):
+        reading = _read(INVOICES, document_condition="from Hooli", period_start="2025-01-01", period_end="2025-12-31")
+
+        request = await _tool_call(reading, _Thread(), answer="yes")
+
+        assert request.selection.any_of == [KnowledgeDocumentCriteria(path_glob="invoices/**")]
+        assert request.selection.path_date_range == PathDateRange(start=date(2025, 1, 1), end=date(2025, 12, 31))
+        assert request.document_condition == "from Hooli"
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_request_goes_back_to_the_model(self):
+        result = await _tool_call(None, _Thread(), asks=False, ask=AsyncMock(return_value=None))
+
+        assert isinstance(result, ToolResultEvent)
+        assert "could not be read as a table request" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_request_that_is_no_table_request_goes_back_to_the_model(self):
+        reading = _read().model_copy(update={"is_table_request": False})
+
+        result = await _tool_call(reading, _Thread(), asks=False)
+
+        assert "could not be read as a table request" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_request_without_columns_goes_back_to_the_model(self):
+        result = await _tool_call(_read(fields=" "), _Thread(), asks=False)
+
+        assert isinstance(result, ToolResultEvent)
+        assert "names no columns" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_place_that_holds_nothing_goes_back_to_the_model(self):
+        place = RequestedLocation(collection=None, path_glob="contracts/**", path_regex=None)
+
+        result = await _tool_call(_read(place), _Thread(), asks=False)
+
+        assert isinstance(result, ToolResultEvent)
+        assert "`contracts/**`" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_run_another_agent_asked_never_shows_the_form_even_with_the_switch_on(self):
+        run_context = _Thread()
+        await run_context.set("delegated_by", {"tool_call_id": "caller-call"})
+
+        request = await _tool_call(_read(INVOICES), run_context, answer=None)
+
+        assert isinstance(request, ExtractRecordsEvent)
+
+    @pytest.mark.asyncio
     async def test_invalid_arguments_go_back_to_the_model(self):
-        result = await _tool_call({"fields": ""}, _Thread())
+        result = await _tool_call({"request": "x", "confirm_sample": "maybe"}, _Thread())
 
         assert result.is_error
         assert "Invalid arguments" in result.content
 
     @pytest.mark.asyncio
-    async def test_a_new_extraction_without_documents_goes_back_to_the_model(self):
-        result = await _tool_call({"fields": "item, amount"}, _Thread())
+    async def test_a_new_extraction_without_a_request_goes_back_to_the_model(self):
+        result = await _tool_call({"request": " "}, _Thread())
 
         assert result.is_error
-        assert "needs any_of and fields" in result.content
+        assert "needs the request in words" in result.content
 
     @pytest.mark.parametrize("flag", [True, "true"])
     @pytest.mark.asyncio
@@ -1365,11 +1488,9 @@ class TestAsATool:
 
     @pytest.mark.asyncio
     async def test_a_new_extraction_is_asked_back_in_the_request_form_before_it_runs(self):
-        form = await _tool_call(
-            {"any_of": [{"content_query": "Lieferant GmbH"}], "fields": "number, date", "instructions": "2018"},
-            _Thread(),
-            answer=None,
-        )
+        place = RequestedLocation(collection=None, path_glob="invoices/2025/**", path_regex=None)
+
+        form = await _tool_call(_read(place, fields="number, date", instructions="2018"), _Thread(), answer=None)
 
         assert isinstance(form, ExtractionCallFormRequestEvent)
         assert form.hitl_type == "chat"
@@ -1377,7 +1498,7 @@ class TestAsATool:
         where, rows, columns = form.questions
         assert [(option.label, option.description) for option in where.options][0] == (
             "As understood",
-            "text contains `Lieferant GmbH`",
+            "path matches `invoices/2025/**`",
         )
         assert where.question.endswith("Folders: invoices/2025 (2), invoices/2024 (1)")
         assert [option.label for option in rows.options] == ["As understood", "Every row"]
@@ -1413,11 +1534,7 @@ class TestAsATool:
             }
         )
 
-        request = await _tool_call(
-            {"any_of": [{"path_glob": "invoices/**"}], "fields": "number", "instructions": "hardware"},
-            _Thread(),
-            answer=answer,
-        )
+        request = await _tool_call(_read(INVOICES, fields="number", instructions="hardware"), _Thread(), answer=answer)
 
         assert isinstance(request, ExtractRecordsEvent)
         assert request.selection.any_of == criteria
@@ -1433,7 +1550,7 @@ class TestAsATool:
         self, place: str
     ):
         run_context = _Thread()
-        arguments = {"any_of": [{"path_glob": "invoices/**"}], "fields": "number", "instructions": "hardware"}
+        arguments = _read(INVOICES, fields="number", instructions="hardware")
         answer = json.dumps({"where": {"type": "other", "text": place}, "rows": {"type": "option", "option_index": 1}})
 
         result = await _tool_call(arguments, run_context, answer=answer)
@@ -1451,20 +1568,14 @@ class TestAsATool:
             {"where": {"type": "option", "option_index": 1}, "rows": {"type": "option", "option_index": 1}}
         )
 
-        request = await _tool_call(
-            {"any_of": [{"path_glob": "invoices/**"}], "fields": "number", "instructions": "hardware"},
-            _Thread(),
-            answer=answer,
-        )
+        request = await _tool_call(_read(INVOICES, fields="number", instructions="hardware"), _Thread(), answer=answer)
 
         assert request.selection.any_of == [KnowledgeDocumentCriteria()]
         assert request.instructions is None
 
     @pytest.mark.asyncio
     async def test_a_typed_no_declines_and_the_model_is_told(self):
-        result = await _tool_call(
-            {"any_of": [{"path_glob": "invoices/**"}], "fields": "number"}, _Thread(), answer="No"
-        )
+        result = await _tool_call(_read(INVOICES, fields="number"), _Thread(), answer="No")
 
         assert isinstance(result, ToolResultEvent)
         assert result.tool_call_id == "c1"
@@ -1473,7 +1584,7 @@ class TestAsATool:
     @pytest.mark.asyncio
     async def test_a_typed_correction_goes_to_the_model_and_its_next_call_runs_without_a_second_form(self):
         run_context = _Thread()
-        arguments = {"any_of": [{"path_glob": "invoices/**"}], "fields": "number"}
+        arguments = _read(INVOICES, fields="number")
 
         result = await _tool_call(arguments, run_context, answer="only the 2018 invoices")
         corrected = await _tool_call(arguments, run_context, "c2", answer=None)
@@ -1507,10 +1618,7 @@ class TestAsATool:
         answer = json.dumps({"where": {"type": "other", "text": place}})
 
         request = await _tool_call(
-            {"any_of": [{"path_glob": "invoices/**"}], "fields": "number"},
-            _Thread(),
-            answer=answer,
-            listing=_two_collections(),
+            _read(INVOICES, fields="number"), _Thread(), answer=answer, listing=_two_collections()
         )
 
         assert isinstance(request, ExtractRecordsEvent)
@@ -1518,12 +1626,8 @@ class TestAsATool:
 
     @pytest.mark.asyncio
     async def test_with_several_collections_the_form_names_them_and_shows_a_chosen_one(self):
-        form = await _tool_call(
-            {"any_of": [{"collection": "legal-db/contracts"}], "fields": "number"},
-            _Thread(),
-            answer=None,
-            listing=_two_collections(),
-        )
+        contracts = RequestedLocation(collection="legal-db/contracts", path_glob=None, path_regex=None)
+        form = await _tool_call(_read(contracts, fields="number"), _Thread(), answer=None, listing=_two_collections())
 
         where = form.questions[0]
         assert where.options[0].description == "in collection `legal-db/contracts`"
@@ -1532,25 +1636,11 @@ class TestAsATool:
     def test_the_form_replaces_the_yes_no_approval(self):
         assert RecordExtraction.tool_options.default_approval == ToolApprovalPolicy.NEVER
 
-    def test_continuing_is_no_longer_an_argument(self):
-        from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_tool_arguments import (
-            ExtractRecordsToolArguments,
-        )
+    def test_the_tool_takes_the_request_in_words_and_nothing_that_could_disagree_with_it(self):
+        """Criteria next to the words could contradict them; the words go through the agent's reading step (#573)."""
+        properties = ExtractRecordsRequest.model_json_schema()["properties"]
 
-        properties = ExtractRecordsToolArguments.model_json_schema()["properties"]
-        assert "confirm_sample" in properties
-        assert "document_terms" in properties
-        assert "continue_pending" not in properties
-
-    def test_the_tool_arguments_have_no_document_condition(self):
-        """The Universal Agent keeps conditions on whole documents in the row condition (#2347 follow-up)."""
-        from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_arguments import ExtractRecordsArguments
-        from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_tool_arguments import (
-            ExtractRecordsToolArguments,
-        )
-
-        assert "document_condition" not in ExtractRecordsToolArguments.model_json_schema()["properties"]
-        assert "document_condition" not in ExtractRecordsArguments.model_fields
+        assert set(properties) == {"request", "confirm_sample"}
 
     @pytest.mark.asyncio
     async def test_one_answer_confirms_once_and_a_redelivered_call_still_runs(self):
@@ -1590,7 +1680,7 @@ class TestAsATool:
             MagicMock(), extracted=sample, decided=_decided("c1"), run_context=run_context, **_kept_in()
         )
 
-        request = await _tool_call({"any_of": [{"path_glob": "invoices/2025/**"}], "fields": "item"}, run_context, "c2")
+        request = await _tool_call(_read(INVOICES, fields="item"), run_context, "c2")
 
         assert isinstance(request, ExtractRecordsEvent)
 

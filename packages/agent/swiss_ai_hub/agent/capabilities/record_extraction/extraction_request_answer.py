@@ -2,7 +2,7 @@ from typing import Annotated, Self
 
 from pydantic import Field
 
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_plain_answer import (
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_plain_answer import (
     ExtractionRequestPlainAnswer,
 )
 

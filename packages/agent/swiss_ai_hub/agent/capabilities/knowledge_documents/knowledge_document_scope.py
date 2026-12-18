@@ -1,8 +1,9 @@
 import asyncio
+from typing import Annotated
 
 from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events.agent import KnowledgeReference
-from swiss_ai_hub.core.generative_ai import KnowledgeCollectionLabel, KnowledgeCollectionResolver
+from swiss_ai_hub.core.generative_ai import DocumentType, KnowledgeCollectionLabel, KnowledgeCollectionResolver
 
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_scope import KnowledgeToolScope
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_collection import (
@@ -38,8 +39,17 @@ class KnowledgeDocumentScope:
         return KnowledgeDocumentRunScope(
             collections=[KnowledgeDocumentScope._collection(reference, locale) for reference in chosen],
             restricting_glob=settings.path_glob or None,
+            restricting_types=KnowledgeDocumentScope.types_of(settings.document_types),
+            strict_types=settings.strict_types,
             ignored=ignored,
         )
+
+    @staticmethod
+    def types_of(names: Annotated[object, "The profile's stored `document_types`"]) -> list[DocumentType]:
+        """The profile's types the catalog holds; `OTHER` stands for none of them, so it restricts nothing."""
+        if not isinstance(names, list):
+            return []
+        return [DocumentType(name) for name in names if name in DocumentType and name != DocumentType.OTHER]
 
     @staticmethod
     async def for_tool(context: ToolContext) -> KnowledgeDocumentRunScope:

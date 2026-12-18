@@ -9,6 +9,7 @@ from swiss_ai_hub.core.form.elements.checkbox import Checkbox
 from swiss_ai_hub.core.form.elements.chips_input import ChipsInput
 from swiss_ai_hub.core.form.elements.color_picker import ColorPicker
 from swiss_ai_hub.core.form.elements.date_picker import DatePicker
+from swiss_ai_hub.core.form.elements.document_type_select import DocumentTypeSelect
 from swiss_ai_hub.core.form.elements.group import Group
 from swiss_ai_hub.core.form.elements.icon_selector import IconSelector
 from swiss_ai_hub.core.form.elements.input_mask import InputMask
@@ -41,6 +42,7 @@ from swiss_ai_hub.core.form.elements.vector_store_input import VectorStoreInput
 _FORMKIT_TYPE_MAP: dict[str, str] = {
     "agentSelector": "AgentSelector",
     "chipsInput": "ChipsInput",
+    "documentTypeSelect": "DocumentTypeSelect",
     "group": "Group",
     "iconSelector": "IconSelector",
     "knowledgeCollectionSelector": "KnowledgeCollectionSelector",
@@ -98,6 +100,7 @@ _FormElementUnion = (
     | Annotated[ChipsInput, Tag("ChipsInput")]
     | Annotated[ColorPicker, Tag("ColorPicker")]
     | Annotated[DatePicker, Tag("DatePicker")]
+    | Annotated[DocumentTypeSelect, Tag("DocumentTypeSelect")]
     | Annotated[Group, Tag("Group")]
     | Annotated[IconSelector, Tag("IconSelector")]
     | Annotated[InputMask, Tag("InputMask")]
