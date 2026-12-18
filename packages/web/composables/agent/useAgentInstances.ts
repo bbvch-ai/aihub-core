@@ -49,7 +49,13 @@ export const useAgentInstances = defineQuery(() => {
     pageSize.value = size
   }
 
-  watch([status, agentClass, activeSearch], () => currentPage.value = 1)
+  watch([tenantId, status, agentClass, activeSearch], () => currentPage.value = 1)
+  // Deleting the only agent of the last page leaves that page empty; show the new last page instead.
+  watch(() => agentInstancesQuery.data.value?.total_pages, (totalPages) => {
+    if (totalPages !== undefined && currentPage.value > Math.max(totalPages, 1)) {
+      currentPage.value = Math.max(totalPages, 1)
+    }
+  })
 
   return {
     agentInstances,

@@ -7,9 +7,9 @@ const LARGEST_PAGE = 100
 export const useAllAgentInstances = defineQuery(() => {
   const { tenantId } = useTenant()
 
-  const fetchPage = (page: number) => getAllAgentInstances({
+  const fetchPage = (tenant: string, page: number) => getAllAgentInstances({
     composable: '$fetch',
-    path: { tenant_id: tenantId.value! },
+    path: { tenant_id: tenant },
     query: { page, page_size: LARGEST_PAGE },
   })
 
@@ -18,9 +18,11 @@ export const useAllAgentInstances = defineQuery(() => {
     staleTime: minutesToMilliseconds(5),
     enabled: useTenantReady(),
     query: async () => {
-      const firstPage = await fetchPage(1)
+      // Read once: a tenant switch while the first page loads must not fetch the other pages from the new tenant.
+      const tenant = tenantId.value!
+      const firstPage = await fetchPage(tenant, 1)
       const otherPages = await Promise.all(
-        Array.from({ length: firstPage.total_pages - 1 }, (_, index) => fetchPage(index + 2)),
+        Array.from({ length: firstPage.total_pages - 1 }, (_, index) => fetchPage(tenant, index + 2)),
       )
       return [firstPage, ...otherPages].flatMap(page => page.instances)
     },
