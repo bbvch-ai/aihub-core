@@ -5217,6 +5217,12 @@ export type CreateTokenRequest = {
    * Expiry date in ISO format (must be in the future)
    */
   expiry_date: Date;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to, written like a role's rules. A request is allowed only where the owner's roles, the tenant and this scope all allow it. Include the service rule of every API the token calls, such as aihub.user.service.agent. Defaults to full access, aihub.admin.>.
+   */
+  scope?: Array<string>;
 };
 
 /**
@@ -5241,6 +5247,12 @@ export type CreateTokenResponse = {
    * Expiry date
    */
   expiry_date: Date;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to; aihub.admin.> is full access
+   */
+  scope: Array<string>;
   /**
    * Token
    *
@@ -21564,6 +21576,12 @@ export type TokenResponse = {
    * When the token last authenticated a request, to within five minutes; null if never
    */
   last_used_at: Date | null;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to; aihub.admin.> is full access
+   */
+  scope: Array<string>;
 };
 
 /**
