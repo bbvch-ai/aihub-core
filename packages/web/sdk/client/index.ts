@@ -1081,6 +1081,7 @@ export {
   type NotAMetaQuestionEvent,
   type NotAMetaQuestionEventWritable,
   type NoticeEvent,
+  type NoticeEventWritable,
   NoticeKind,
   NoticeSeverity,
   type NotificationDto,

@@ -15460,10 +15460,7 @@ export type NoticeKind = (typeof NoticeKind)[keyof typeof NoticeKind];
  *
  * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
  */
-export const NoticeSeverity = {
-  INFO: "info",
-  WARNING: "warning",
-} as const;
+export const NoticeSeverity = { INFO: "info", WARNING: "warning" } as const;
 
 /**
  * NoticeSeverity
@@ -26275,6 +26272,7 @@ export type ContextualizedAgentEventWritable = {
     | SandboxFileDisplayedEventWritable
     | ConversationTitleEventWritable
     | FollowUpQuestionsEventWritable
+    | NoticeEventWritable
     | GuardEventWritable
     | RouterEventWritable
     | GuardRejectionEventWritable
@@ -32064,6 +32062,62 @@ export type NotAMetaQuestionEventWritable = {
    * Why the message was classified as a normal (non-meta) request.
    */
   reasoning: string;
+  [key: string]: unknown;
+};
+
+/**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
   [key: string]: unknown;
 };
 
