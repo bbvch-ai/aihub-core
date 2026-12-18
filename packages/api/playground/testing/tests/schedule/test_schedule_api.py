@@ -581,8 +581,8 @@ class TestPersonalCreate:
         assert created["editable"] is True
 
     async def test_a_scope_is_refused_until_runs_can_apply_one(self, api_client: AsyncClient):
-        """Removed until #2653 limits a run to it: a stored scope the runs ignore would promise a limit that is not
-        there. The request refuses unknown fields, so a client still sending one learns it at once."""
+        """Removed until #2779 brings it back and applies it in the run: a stored scope the runs ignore would promise a
+        limit that is not there. The request refuses unknown fields, so a client still sending one learns it at once."""
         with _as(_SCHEDULER, _USE_CHAT):
             response = await api_client.post(SCHEDULES, json=_personal_body(scope={"knowledge_databases": ["tickets"]}))
 
