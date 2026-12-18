@@ -193,6 +193,29 @@ chat:
   assistant: Assistente
   document: Documento
   image: Immagine
+  startup:
+    greeting: 'Ciao'
+    greeting_named: 'Ciao, {name}'
+    welcome: 'Benvenuto in AI Hub'
+    welcome_named: 'Benvenuto in AI Hub, {name}'
+    first_login_note: 'Il primo accesso può richiedere fino a un minuto, mentre configuriamo il tuo accesso.'
+    message_label: 'Messaggio'
+    placeholder: 'Chiedi qualsiasi cosa. Puoi già iniziare a scrivere.'
+    tip: 'Suggerimento: inizia a scrivere subito. Premi Invio e il messaggio verrà inviato non appena la chat sarà pronta.'
+    queued: 'Verrà inviato non appena la chat sarà pronta'
+    cancel: 'Annulla'
+    send_when_ready: 'Invia quando la chat è pronta'
+    progress_label: 'Avanzamento dell''avvio della chat'
+    step_session: 'Accesso effettuato'
+    step_chat: 'Avvio della chat'
+    step_assistants: 'Caricamento dei tuoi assistenti'
+    slow: 'Ci vuole più tempo del solito. Ci stiamo ancora lavorando.'
+    failed_title: 'La chat non si è avviata'
+    failed_description: 'Non è ancora pronta. Il tuo testo è conservato.'
+    retry: 'Riprova'
+    open_anyway: 'Apri comunque la chat'
+    no_assistants: 'Non hai ancora accesso ad alcun assistente. Chiedi l''accesso al tuo amministratore.'
+    queued_not_sent: 'Il tuo messaggio è nel campo di inserimento. Premi Invio per inviarlo.'
 event:
   delegatedProgress:
     summary: "{agent} ha iniziato: {step}"

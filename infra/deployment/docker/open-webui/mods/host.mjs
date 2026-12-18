@@ -2,6 +2,7 @@ import { ModLifecycle } from './lifecycle.mjs';
 import { ModExecutions } from './executions.mjs';
 import { setRequestHandler } from './request_bridge.mjs';
 import { assertCompatible } from './compatibility.mjs';
+import { ChatStartupBridge } from './chat_startup.mjs';
 
 const messageType = 'aihub:mods';
 let initialization;
@@ -51,11 +52,21 @@ async function start(signal) {
     }
   };
   window.addEventListener('message', receive, { signal });
+  const chat = new ChatStartupBridge({
+    stores: await import('$lib/stores'), storage: sessionStorage,
+    post: message => window.parent.postMessage(message, parentOrigin)
+  });
+  signal.throwIfAborted();
+  window.addEventListener('message', event => {
+    if (event.source === window.parent && event.origin === parentOrigin) chat.receive(event.data);
+  }, { signal });
   signal.addEventListener('abort', () => {
+    chat.dispose();
     lifecycle.dispose();
     executions?.dispose();
     setRequestHandler(null);
   }, { once: true });
+  chat.start();
   ready();
   try {
     const tenantId = await waitForTenant(tenantReady, signal);
