@@ -86,7 +86,7 @@
 
               <div class="w-full max-w-screen-md py-[12px]">
                 <div class="px-[8px]">
-                  <div class="flex flex-col rounded-[24px] border border-[#ececec]/50 bg-white shadow-lg dark:border-[#262626]/50 dark:bg-[#9b9b9b]/5">
+                  <div class="flex flex-col rounded-[24px] border border-[#ececec]/50 bg-white shadow-lg dark:border-[#262626]/50 dark:bg-[#9b9b9b]/5 dark:shadow-none">
                     <label
                       for="chat-startup-draft"
                       class="sr-only"
@@ -105,7 +105,7 @@
                     <div class="my-[8px] flex h-[30px] items-center justify-between gap-[12px] px-[8px]">
                       <div class="flex min-w-0 items-center gap-[8px]">
                         <span
-                          class="flex size-[30px] shrink-0 items-center justify-center text-[#4e4e4e] dark:text-[#cdcdcd]"
+                          class="flex size-[30px] shrink-0 items-center justify-center text-[#4e4e4e] dark:text-white"
                           aria-hidden="true"
                         >
                           <i class="pi pi-plus text-[16px]" />
@@ -114,7 +114,7 @@
                       <div class="flex shrink-0 items-center gap-[6px]">
                         <span
                           v-if="shownAssistant"
-                          class="flex h-[28px] min-w-0 items-center gap-[10px] px-[8px] text-[13px] leading-[19.5px] text-[#676767] dark:text-[#b4b4b4]"
+                          class="flex h-[28px] min-w-0 items-center gap-[10px] px-[8px] text-[13px] leading-[19.5px] text-[#676767] dark:text-[#cdcdcd]"
                           aria-hidden="true"
                         >
                           <span class="max-w-[174px] truncate">{{ shownAssistant.name }}</span>
@@ -126,7 +126,7 @@
                           aria-hidden="true"
                         />
                         <span
-                          class="flex size-[30px] items-center justify-center text-[#676767] dark:text-[#b4b4b4]"
+                          class="flex size-[30px] items-center justify-center text-[#676767] dark:text-[#cdcdcd]"
                           aria-hidden="true"
                         >
                           <i class="pi pi-microphone text-[14px]" />
