@@ -70,8 +70,16 @@ Three-layer design:
    replies (extends `ActivityHandler` directly, not `BaseChatBot`).
 
 3. **Completions**: `CompletionHandler` strategy pattern. `AgentCompletionHandler` delegates to `ChatService` (NATS
-   pub/sub) while `OpenaiCompletionHandler` calls LiteLLM directly. Both implement `get_completion(**kwargs)` and
-   `get_stream_completion(**kwargs)`.
+   pub/sub) while `OpenaiCompletionHandler` calls LiteLLM directly. Both implement `get_completion(**kwargs)` (returns
+   a `BotReply`) and `get_stream_completion(**kwargs)` (returns a `BotReplyStream`).
+
+**Notices**: an agent run's `NoticeEvent`s (e.g. knowledge skipped for lack of access) never reach the answer text.
+`ChatService` collects them on the run's resources (`notices`), next to the chunks, and `AgentCompletionHandler`
+passes them on once the run has stopped and drained.
+`BotReply.activity_for(channel_id)` keeps a reply without notices plain text; with notices, Teams gets the answer as the
+message text plus an Adaptive Card attachment (`TeamsNoticeCard`, one `warning`/`emphasis` container per notice), Slack
+gets blocks (`SlackNoticeBlocks`: the answer in mrkdwn sections, one `context` block per notice, the answer as `text`
+fallback). A streamed answer is followed by a separate notices-only message.
 
 ## PathEntity (Per-Endpoint Configuration)
 
