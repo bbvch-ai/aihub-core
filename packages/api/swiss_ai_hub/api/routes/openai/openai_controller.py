@@ -2,7 +2,7 @@ import logging
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal, Self
 
-from fastapi import Body, Depends, File, Form, HTTPException, Query, Request, Security, UploadFile
+from fastapi import Body, Depends, File, Form, Query, Request, Security, UploadFile
 from mypy_boto3_s3 import S3Client
 from nats.aio.client import Client as NATS
 from openai.types import ImagesResponse
@@ -145,11 +145,10 @@ class OpenaiController(TenantScopedController):
             else:
                 permitted = OpenaiService._has_model_access(access_checker, model.id)
 
+            if not permitted and model.agent_class:
+                raise OpenaiService.assistant_refused(model.agent_id, t)
             if not permitted:
-                raise HTTPException(
-                    status_code=403,
-                    detail=f"User {user.id} does not have permission to access model {model.id}",
-                )
+                raise await OpenaiService.model_refused(model.id, t)
 
             return model
 
@@ -165,11 +164,13 @@ class OpenaiController(TenantScopedController):
         async def get_embeddings(
             req: Annotated[EmbeddingsRequest, Body],
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.?>"))],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
         ) -> EmbeddingsResponse:
             return await OpenaiService.get_embeddings(
                 model_name=req.model,
                 input_text=req.input,
                 user=user,
+                t=t,
                 dimensions=req.dimensions,
                 encoding_format=req.encoding_format,
             )
@@ -252,11 +253,13 @@ class OpenaiController(TenantScopedController):
         async def generate_image(
             generation_request: Annotated[ImageGenerationRequest, Body],
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.?>"))],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
         ) -> ImagesResponse:
             return await OpenaiService.generate_image(
                 model_name=str(generation_request.model),
                 image_generation_request=generation_request,
                 user=user,
+                t=t,
             )
 
         return self
@@ -270,6 +273,7 @@ class OpenaiController(TenantScopedController):
         )
         async def create_transcription(
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.?>"))],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
             file: UploadFile = File(..., description="The audio file to transcribe"),
             model: str = Form(..., description="ID of the model to use"),
             language: str | None = Form(None, description="ISO-639-1 language code"),
@@ -286,6 +290,7 @@ class OpenaiController(TenantScopedController):
                 model_name=model,
                 file=file,
                 user=user,
+                t=t,
                 language=language,
                 prompt=prompt,
                 response_format=response_format,
@@ -302,12 +307,14 @@ class OpenaiController(TenantScopedController):
         async def create_speech(
             speech_request: Annotated[TextToSpeechRequest, Body],
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.?>"))],
+            t: Annotated[LocaleHandler, Depends(use_locale)],
         ) -> StreamingResponse:
             tts_response = await OpenaiService.tts(
                 model_name=speech_request.model,
                 input_text=speech_request.input,
                 tts_request=speech_request,
                 user=user,
+                t=t,
             )
 
             async def stream_generator() -> AsyncIterator[bytes]:

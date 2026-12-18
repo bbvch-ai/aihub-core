@@ -27,7 +27,7 @@ def _runtime(database: str, namespaces: list[str] | None = None) -> RetrievalRun
 
 
 def _restrict(rules: list[str], *runtime_configs: RetrievalRuntimeConfig) -> list[RetrievalRuntimeConfig]:
-    return UserScopedRetrievers.restrict(list(runtime_configs), AccessChecker(rules, TENANT), CATALOGUE.__getitem__)
+    return UserScopedRetrievers.split(list(runtime_configs), AccessChecker(rules, TENANT), CATALOGUE.__getitem__)[0]
 
 
 def _scope(runtime_configs: list[RetrievalRuntimeConfig]) -> list[tuple[str, list[str], bool]]:
@@ -92,3 +92,54 @@ def test_namespace_routing_is_offered_only_what_the_user_may_read():
     readable = UserScopedRetrievers.readable_namespaces(checker, CATALOGUE)
 
     assert readable == {"hr": ["policies"]}
+
+
+def _unreadable(rules: list[str], *runtime_configs: RetrievalRuntimeConfig) -> list[tuple[str, str]]:
+    _, refused = UserScopedRetrievers.split(list(runtime_configs), AccessChecker(rules, TENANT), CATALOGUE.__getitem__)
+    return [(reference.database, reference.namespace) for reference in refused]
+
+
+class TestUnreadable:
+    """What narrowing leaves out, so the answer can say which collections were not searched."""
+
+    def test_names_each_named_namespace_the_user_may_not_read(self):
+        refused = _unreadable(["aihub.user.knowledge.hr.policies"], _runtime("hr", ["policies", "salaries"]))
+
+        assert refused == [("hr", "salaries")]
+
+    def test_names_every_namespace_of_a_dropped_retriever(self):
+        refused = _unreadable(["aihub.user.knowledge.engineering.>"], _runtime("hr", ["policies", "salaries"]))
+
+        assert refused == [("hr", "policies"), ("hr", "salaries")]
+
+    def test_a_whole_database_names_its_unreadable_namespaces(self):
+        refused = _unreadable(["aihub.user.knowledge.hr.policies"], _runtime("hr"))
+
+        assert refused == [("hr", "salaries")]
+
+    def test_nothing_is_left_out_for_a_user_who_may_read_everything(self):
+        assert _unreadable(["aihub.user.knowledge.>"], _runtime("hr"), _runtime("engineering", ["runbooks"])) == []
+
+    def test_a_namespace_two_retrievers_name_is_listed_once(self):
+        refused = _unreadable([], _runtime("hr", ["salaries"]), _runtime("hr", ["salaries", "policies"]))
+
+        assert refused == [("hr", "salaries"), ("hr", "policies")]
+
+
+class TestSplit:
+    """The retrievers kept and the collections left out come from one pass, so they always agree."""
+
+    def test_reads_a_database_s_namespaces_once_for_both_halves(self):
+        looked_up: list[str] = []
+
+        def namespaces_of(database: str) -> list[str]:
+            looked_up.append(database)
+            return CATALOGUE[database]
+
+        kept, refused = UserScopedRetrievers.split(
+            [_runtime("hr")], AccessChecker(["aihub.user.knowledge.hr.policies"], TENANT), namespaces_of
+        )
+
+        assert looked_up == ["hr"]
+        assert _scope(kept) == [("hr", ["policies"], False)]
+        assert [(reference.database, reference.namespace) for reference in refused] == [("hr", "salaries")]

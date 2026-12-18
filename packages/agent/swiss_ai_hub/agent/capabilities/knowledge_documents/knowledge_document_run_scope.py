@@ -19,6 +19,10 @@ class KnowledgeDocumentRunScope(BaseModel):
     ignored: Annotated[
         list[KnowledgeReference], Field(description="Referenced collections left out, for the answer to name.")
     ] = []
+    refused: Annotated[
+        list[str],
+        Field(description="Labels of the profile's collections the asking user may not read, for the answer to name."),
+    ] = []
 
     def pairs(self) -> list[BucketNamespacePair]:
         return [entry.collection for entry in self.collections]
@@ -41,4 +45,9 @@ class KnowledgeDocumentRunScope(BaseModel):
         """The scope as the model reads it at the top of a tool result, so it never has to guess where it looks."""
         listed = ", ".join(f"{entry.identifier} ({entry.label})" for entry in self.collections)
         restricted = f"; only paths matching '{self.restricting_glob}'" if self.restricting_glob else ""
-        return f"Collections: {listed}{restricted}."
+        refused = (
+            f" Not searched because the user has no access: {', '.join(self.refused)}; tell the user so."
+            if self.refused
+            else ""
+        )
+        return f"Collections: {listed}{restricted}.{refused}"

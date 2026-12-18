@@ -199,9 +199,11 @@ class RAGAgent(Agent):
         else:
             runtime_configs = [RetrievalRuntimeConfig.from_config(r) for r in agent_config.retrievers]
         if agent_config.restrict_to_user_access and access is not None and runtime_configs:
-            runtime_configs = await UserScopedRetrievers.narrow(runtime_configs, access)
+            runtime_configs, refused = await UserScopedRetrievers.split_by_access(runtime_configs, access)
             if not runtime_configs:
                 return await InaccessibleKnowledge.answer(agent_config.llm.model_name, displayer, t)
+            if refused:
+                await InaccessibleKnowledge.note_skipped(refused, agent_config.llm.model_name, displayer, t)
         return await do_retrieve(event, runtime_configs, t, user)
 
     @step(

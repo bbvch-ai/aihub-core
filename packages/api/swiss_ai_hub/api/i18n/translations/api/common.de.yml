@@ -26,3 +26,6 @@ model_limits:
     structured_output: strukturierte Ausgabe
     reasoning: Reasoning
     hosting_location: Hosting-Standort
+access_refused:
+  assistant: "Sie haben keinen Zugriff auf den Assistenten '%{name}'. Bitten Sie eine Administratorin oder einen Administrator um Zugriff."
+  model: "Sie haben keinen Zugriff auf das Modell '%{name}'. Bitten Sie eine Administratorin oder einen Administrator um Zugriff."

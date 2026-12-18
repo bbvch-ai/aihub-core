@@ -1,9 +1,11 @@
+import asyncio
 from typing import Any
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
 from swiss_ai_hub.core.auth import AccessChecker, KeycloakAdminService, UserIdentity
 from swiss_ai_hub.core.form import ALL_FORM_OPTIONS, ConfigAuthorizationViolation, FormkitElement, Group, Repeater
+from swiss_ai_hub.core.generative_ai import KnowledgeCollectionLabel
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 
@@ -21,7 +23,9 @@ class ConfigAuthorizationService:
     ) -> None:
         accessible_tenant_ids = await KeycloakAdminService.get_user_tenant_ids(user.id)
 
-        ConfigAuthorizationService.validate_config_authorization_or_raise(
+        # A refusal names knowledge through synchronous entity lookups, so the check runs off the event loop.
+        await asyncio.to_thread(
+            ConfigAuthorizationService.validate_config_authorization_or_raise,
             form_elements=form_elements,
             config=config,
             access_checker=AccessChecker.from_user(user),
@@ -48,9 +52,32 @@ class ConfigAuthorizationService:
                 status_code=403,
                 detail={
                     "message": t("lib.common.authorization.config_unauthorized"),
-                    "violations": [v.model_dump() for v in violations],
+                    "violations": [ConfigAuthorizationService._named_for_users(v, t).model_dump() for v in violations],
                 },
             )
+
+    @staticmethod
+    def _named_for_users(violation: ConfigAuthorizationViolation, t: LocaleHandler) -> ConfigAuthorizationViolation:
+        """Form elements name knowledge by its identifiers; the admin reading the refusal knows it by display name.
+
+        Done here rather than in the elements, which cannot reach the knowledge entities without an import cycle.
+        """
+        match violation.resource_type:
+            case "knowledge_namespace":
+                database, _, namespace = violation.resource.partition("/")
+                message = t(
+                    "lib.common.authorization.no_access_knowledge_namespace",
+                    database=KnowledgeCollectionLabel.database_name(database, t.locale),
+                    namespace=KnowledgeCollectionLabel.collection_name(database, namespace, t.locale),
+                )
+            case "knowledge_database":
+                message = t(
+                    "lib.common.authorization.no_access_whole_knowledge_database",
+                    name=KnowledgeCollectionLabel.database_name(violation.resource, t.locale),
+                )
+            case _:
+                return violation
+        return violation.model_copy(update={"message": message})
 
     @staticmethod
     def _validate_elements(

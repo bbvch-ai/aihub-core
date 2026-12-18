@@ -132,6 +132,9 @@ messages:
   no_accessible_knowledge: 'Das Wissen dieses Agenten steht Ihnen nicht zur Verfügung:
     Sie haben auf keine der Sammlungen Zugriff, aus denen er antwortet. Bitten Sie
     bei Bedarf eine Administratorin oder einen Administrator um Zugriff.'
+  skipped_inaccessible_knowledge: 'Nicht durchsucht, weil Sie keinen Zugriff haben:
+    %{collections}. Bitten Sie bei Bedarf eine Administratorin oder einen Administrator
+    um Zugriff.'
   condensation_empty: Ich konnte aus dieser Nachricht nicht ableiten, wonach ich suchen
     soll. Bitte formulieren Sie Ihre Frage neu und versuchen Sie es erneut.
   input_too_large: Diese Datei ist zu gross, als dass ich sie auf einmal lesen könnte.

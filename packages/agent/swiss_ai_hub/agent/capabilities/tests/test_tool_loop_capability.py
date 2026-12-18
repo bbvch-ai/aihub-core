@@ -1066,6 +1066,51 @@ class TestKnowledgeAsATool:
         assert request.references == [KnowledgeReference(database="hr", namespace="policies")]
 
     @pytest.mark.asyncio
+    async def test_the_profiles_unreadable_collections_ride_along_to_be_named_as_refused(self):
+        config = KnowledgeToolFields(knowledge_tool=_sources("policies", "reports"))
+        access = MagicMock()
+        access.has_access_to_knowledge_namespace.side_effect = lambda _database, namespace: namespace == "policies"
+        call = ToolCallApprovedEvent(
+            tool_call_id="c1", name="search_knowledge", arguments={"query": "vacation days"}, kind="capability"
+        )
+
+        request = await Knowledge.search_tool_call_step(
+            LoopAgent(), call=call, request=RunToolLoopEvent(), tool=config, access=access
+        )
+
+        assert request.references == [
+            KnowledgeReference(database="hr", namespace="policies"),
+            KnowledgeReference(database="hr", namespace="reports"),
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("collections", "expected"),
+        [
+            (["hr/policies"], ["policies"]),
+            (["hr/policies", "hr/reports"], ["policies", "reports"]),
+        ],
+    )
+    async def test_a_narrowed_search_names_only_the_unreadable_collections_it_asked_for(
+        self, collections: list[str], expected: list[str]
+    ):
+        config = KnowledgeToolFields(knowledge_tool=_sources("policies", "reports"))
+        access = MagicMock()
+        access.has_access_to_knowledge_namespace.side_effect = lambda _database, namespace: namespace == "policies"
+        call = ToolCallApprovedEvent(
+            tool_call_id="c1",
+            name="search_knowledge",
+            arguments={"query": "vacation days", "collections": collections},
+            kind="capability",
+        )
+
+        request = await Knowledge.search_tool_call_step(
+            LoopAgent(), call=call, request=RunToolLoopEvent(), tool=config, access=access
+        )
+
+        assert [reference.namespace for reference in request.references] == expected
+
+    @pytest.mark.asyncio
     async def test_what_the_search_found_goes_back_to_the_loop(self):
         block = [
             ChatMessage(role=MessageRole.SYSTEM, content="<REFERENCE_DOCUMENT id='s1'>25 days</REFERENCE_DOCUMENT>")

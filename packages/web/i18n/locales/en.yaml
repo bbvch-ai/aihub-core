@@ -90,6 +90,8 @@ http_error:
     502: A server error occurred. Please try again.
     503: Our service is temporarily unavailable.
     504: A server is not responding. Please try again.
+  access_refused_hint: Choose resources you have access to, or ask an administrator for access.
+  unknown: Something went wrong. Please try again.
   back_to_start: Back to the start page
 user:
   title: Users

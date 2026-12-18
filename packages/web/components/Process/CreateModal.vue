@@ -152,6 +152,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const { showApiError } = useApiErrorToast()
 const toast = useToast()
 const { processClasses, processClassesAreLoading } = useProcessClasses()
 const { createProcessInstance, isCreating } = useCreateProcessInstance()
@@ -234,12 +235,7 @@ async function handleFormSubmit() {
   }
   catch (error) {
     console.error('Failed to create process:', error)
-    toast.add({
-      severity: 'error',
-      summary: t('process.create.error'),
-      detail: error instanceof Error ? error.message : String(error),
-      life: 5000,
-    })
+    showApiError(t('process.create.error'), error)
   }
 }
 </script>

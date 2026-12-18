@@ -26,3 +26,6 @@ model_limits:
     structured_output: output strutturato
     reasoning: ragionamento
     hosting_location: luogo di hosting
+access_refused:
+  assistant: "Non hai accesso all'assistente '%{name}'. Chiedi l'accesso a un amministratore."
+  model: "Non hai accesso al modello '%{name}'. Chiedi l'accesso a un amministratore."

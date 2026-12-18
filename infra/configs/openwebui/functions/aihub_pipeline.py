@@ -2485,12 +2485,14 @@ class StreamingService:
 
         logger.error(f"HTTP error: {error_msg}")
 
+        # A refusal is no connection fault: the API words it for the user, naming what they may not use and whom to ask.
+        refused = status_code in (401, 403)
         await emitter(
             {
                 "type": "status",
                 "data": {
                     "action": None,
-                    "description": f"Connection error: {error_msg}",
+                    "description": error_msg if refused else f"Connection error: {error_msg}",
                     "done": True,
                     "error": True,
                 },
