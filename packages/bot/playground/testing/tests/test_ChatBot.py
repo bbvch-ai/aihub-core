@@ -193,7 +193,11 @@ async def test_runner(captured_responses):
         HealthController(auth=auth).get_health(), AgentChatController(auth=auth).completions_json().completions_stream()
     )
     await runner.start_simulation()
-    return runner
+    yield runner
+    # Every runner joins the same durable queue group, so one left running takes and answers a later test's message.
+    await runner.agent_control_event_subscriber.stop()
+    await runner.discovery_subscriber.stop()
+    await runner.nc.close()
 
 
 @pytest_asyncio.fixture(scope="function")
