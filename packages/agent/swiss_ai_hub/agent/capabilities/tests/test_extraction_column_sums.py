@@ -25,3 +25,17 @@ def test_float_noise_never_shows_in_a_sum():
 
 def test_a_table_without_rows_has_no_sums():
     assert ExtractionColumnSums.of(["Amount"], []) == []
+
+
+def test_amounts_in_several_currencies_are_summed_per_currency():
+    rows = [["Alpenlink AG", 100.0, "CHF"], ["Zephyr AG", 50.5, "EUR"], ["Nordlicht", 200.0, "chf"]]
+
+    assert ExtractionColumnSums.of(["Vendor", "Amount", "Currency"], rows) == [("Amount", "300 CHF, 50.5 EUR")]
+    assert ExtractionColumnSums.mixed_units(["Vendor", "Amount", "Currency"], rows) == ["Currency"]
+
+
+def test_amounts_in_one_currency_keep_one_sum():
+    rows = [["Alpenlink AG", 100.0, "CHF"], ["Zephyr AG", 50.5, None]]
+
+    assert ExtractionColumnSums.of(["Vendor", "Amount", "Currency"], rows) == [("Amount", "150.5")]
+    assert ExtractionColumnSums.mixed_units(["Vendor", "Amount", "Currency"], rows) == []

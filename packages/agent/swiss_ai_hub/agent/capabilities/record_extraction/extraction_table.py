@@ -102,7 +102,7 @@ class ExtractionTable:
                 [columns[index] for index in sorted(empty)],
                 t,
             ),
-            sums=ExtractionTable._sums_line(run, ExtractionColumnSums.of(columns, found), len(found), unsure, t),
+            sums=ExtractionTable._sums_line(run, columns, found, unsure, t),
             file_count=len(ordered),
             failed_count=len(failed),
             skipped_count=len(skipped),
@@ -289,14 +289,22 @@ class ExtractionTable:
         return ExtractionTable.capped("\n\n".join(lines))
 
     @staticmethod
-    def _sums_line(run: ExtractionRun, sums: list[tuple[str, str]], rows: int, unsure: int, t: LocaleHandler) -> str:
+    def _sums_line(
+        run: ExtractionRun, columns: list[str], found: list[list[RecordValue]], unsure: int, t: LocaleHandler
+    ) -> str:
         """For the model only: a sample's sums cover five documents, and none answers for the selection."""
+        sums = ExtractionColumnSums.of(columns, found)
         if run.sample or not sums:
             return ""
         written = " · ".join(f"{column} {total}" for column, total in sums)
-        if unsure:
-            return t(f"{SUMMARY_KEY}.sums_with_unsure", sums=written, rows=rows, unsure=unsure)
-        return t(f"{SUMMARY_KEY}.sums", sums=written, rows=rows)
+        rows = len(found)
+        line = (
+            t(f"{SUMMARY_KEY}.sums_with_unsure", sums=written, rows=rows, unsure=unsure)
+            if unsure
+            else t(f"{SUMMARY_KEY}.sums", sums=written, rows=rows)
+        )
+        units = ExtractionColumnSums.mixed_units(columns, found)
+        return f"{line} {t(f'{SUMMARY_KEY}.sums_per_unit', units=', '.join(units))}" if units else line
 
     @staticmethod
     def _document_lines(run: ExtractionRun, results: list[DocumentExtractedEvent], t: LocaleHandler) -> list[str]:

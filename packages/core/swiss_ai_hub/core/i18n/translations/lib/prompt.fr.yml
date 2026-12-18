@@ -869,7 +869,7 @@ structured_extraction:
     Concevez les champs d'un tableau qui sera rempli à partir de documents, avec une ligne par enregistrement trouvé.
     </task>
     <rules>
-    1. Créez un champ pour chaque information demandée par la requête, et aucun autre. Conservez l'ordre de la requête.
+    1. Créez un champ pour chaque information demandée par la requête, et aucun autre, à une exception près : un montant d'argent reçoit juste après lui un champ string pour son code de devise, sauf si la requête nomme une seule devise ou demande elle-même la devise, car des montants en devises différentes ne doivent jamais être additionnés. Conservez l'ordre de la requête.
     2. name : un court identifiant anglais en snake_case, p. ex. invoice_number.
     3. type : l'un de string, number, integer, boolean. Utilisez number pour les montants d'argent tels que prix, totaux, taxes et remises ; leur description indique que le montant s'écrit sans symbole monétaire ni séparateur de milliers, et un champ qui ne contient qu'une remise ou une déduction est son montant positif, tandis que les montants de ligne, sous-totaux et totaux gardent le signe imprimé dans le document. Utilisez string pour les dates, codes de devise, codes et identifiants.
     4. description : une phrase indiquant ce que contient le champ et dans quel format, p. ex. "Date de facture au format AAAA-MM-JJ".

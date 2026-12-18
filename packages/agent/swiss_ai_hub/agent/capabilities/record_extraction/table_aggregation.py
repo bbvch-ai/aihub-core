@@ -8,6 +8,7 @@ import regex
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
+from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import TableUnitColumns
 
 # The model reads the result whole: more groups than this still count in the last line, but are not listed.
 MAX_GROUPS = 50
@@ -55,9 +56,29 @@ class TableAggregation:
         lines = [f"{len(rows)} rows in the table{met}"]
         if not matching:
             return "\n".join([*lines, *TableAggregation._spellings(columns, rows, where)])
-        lines.extend(TableAggregation._table(columns, matching, keys, figures))
+        units = TableAggregation._mixed_units(columns, matching, figures)
+        lines.extend(TableAggregation._table(columns, matching, keys, figures, units))
         lines.extend(TableAggregation._left_out(columns, matching, figures))
+        lines.extend(TableAggregation._per_unit(columns, units))
         return "\n".join(lines)
+
+    @staticmethod
+    def _mixed_units(columns: list[str], rows: list[Row], figures: list[Figure]) -> list[int]:
+        """The currency or unit columns these rows hold several values of, when a figure is computed over amounts;
+        a count adds rows, never amounts, and stays one figure over them all."""
+        if all(index is None for _, index in figures):
+            return []
+        return TableUnitColumns.mixed(columns, rows)
+
+    @staticmethod
+    def _per_unit(columns: list[str], units: list[int]) -> list[str]:
+        if not units:
+            return []
+        named = ", ".join(columns[index] for index in units)
+        return [
+            f"These rows hold amounts in several currencies or units ({named}), so every figure is given per {named} "
+            "and none adds them together: answer with one total per currency or unit, never with one added up."
+        ]
 
     @staticmethod
     def _named(where: list[TableCondition]) -> str:
@@ -203,7 +224,14 @@ class TableAggregation:
                 return number <= bound
 
     @staticmethod
-    def _table(columns: list[str], rows: list[Row], keys: list[int], figures: list[Figure]) -> list[str]:
+    def _table(
+        columns: list[str],
+        rows: list[Row],
+        asked: list[int],
+        figures: list[Figure],
+        units: Annotated[list[int], "Currency or unit columns the rows hold several values of: grouped by too"],
+    ) -> list[str]:
+        keys = [*asked, *(index for index in units if index not in asked)]
         header = [*(columns[index] for index in keys), *(TableAggregation._label(columns, f) for f in figures)]
         lines = [TableAggregation._line(header), TableAggregation._line(["---"] * len(header))]
         if not keys:
@@ -212,10 +240,26 @@ class TableAggregation:
         groups.sort(key=lambda group: TableAggregation._first_value(group[1], figures), reverse=True)
         for names, members in groups[:MAX_GROUPS]:
             lines.append(TableAggregation._line([*names, *TableAggregation._written(members, figures)]))
-        total = [f"All {len(rows)} rows", *([""] * (len(keys) - 1))]
-        lines.append(TableAggregation._line([*total, *TableAggregation._written(rows, figures)]))
+        totals = TableAggregation._totals(rows, keys, figures, units) if len(keys) > len(units) else []
+        lines.extend(totals)
         if len(groups) > MAX_GROUPS:
-            lines.append(f"{len(groups) - MAX_GROUPS} more groups are not listed; the last line counts them too.")
+            counted = "the lines for all rows count" if len(totals) > 1 else "the last line counts"
+            lines.append(f"{len(groups) - MAX_GROUPS} more groups are not listed; {counted} them too.")
+        return lines
+
+    @staticmethod
+    def _totals(rows: list[Row], keys: list[int], figures: list[Figure], units: list[int]) -> list[str]:
+        """The figures over all rows: one line, or one per currency or unit, since a total adding CHF to EUR is no
+        figure at all."""
+        padding = [""] * (len(keys) - 1)
+        if not units:
+            return [
+                TableAggregation._line([f"All {len(rows)} rows", *padding, *TableAggregation._written(rows, figures)])
+            ]
+        lines = []
+        for names, members in TableAggregation._groups(rows, units):
+            label = f"All {len(members)} {' · '.join(names)} rows"
+            lines.append(TableAggregation._line([label, *padding, *TableAggregation._written(members, figures)]))
         return lines
 
     @staticmethod

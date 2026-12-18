@@ -77,6 +77,13 @@ filter and one sum.
   question costs one tool call instead of a new extraction.
 - Figures are reproducible and unit-tested. An answer can be checked against the downloaded CSV with the same filter.
 - No rows travel through events, the thread or the model.
+- Amounts in different currencies or units are never added up (amendment 2026-12-18). `TableUnitColumns` recognises
+  a column holding currencies or units by its name or its values (ISO codes, currency signs, common units), so a
+  table handed back by another agent is covered too. Where the rows hold more than one, the aggregation groups by
+  that column as well, its lines over all rows become one per currency or unit, and the column sums are split the
+  same way; a count stays one figure. The schema prompt adds a currency field next to a money amount unless the
+  request names one currency, since without that column no code can tell CHF from EUR. A table of 240 invoices in
+  CHF and EUR was answered with one grand total adding both.
 
 **Negative**
 
