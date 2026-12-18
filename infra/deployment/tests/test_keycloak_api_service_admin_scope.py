@@ -55,9 +55,13 @@ def test_entrypoint_grants_the_scope_to_the_same_client_as_the_realm(tmp_path: P
     so the entrypoint assigns the scope after every start."""
     context = {"stage": "default", "gpu_enabled": False, **generate_compose.load_config()}
     entrypoint = ENV.get_template("templates/configs/keycloak-entrypoint.sh.j2").render(context)
-    api_service_ids = {client["clientId"] for client in _render_realm("latest", tmp_path)["clients"]}
+    clients_with_the_scope = {
+        client["clientId"]
+        for client in _render_realm("latest", tmp_path)["clients"]
+        if ADMIN_API_SCOPE in client.get("defaultClientScopes", [])
+    }
 
     client_id = re.search(r"^API_SERVICE_CLIENT_ID=(\S+)$", entrypoint, re.MULTILINE).group(1)
-    assert client_id in api_service_ids
+    assert client_id in clients_with_the_scope
     assert re.search(rf"^ADMIN_API_SCOPE={ADMIN_API_SCOPE}$", entrypoint, re.MULTILINE)
     assert re.search(r"^  grant_api_service_admin_api_scope$", entrypoint, re.MULTILINE)
