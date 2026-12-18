@@ -27,7 +27,7 @@ def _runtime(database: str, namespaces: list[str] | None = None) -> RetrievalRun
 
 
 def _restrict(rules: list[str], *runtime_configs: RetrievalRuntimeConfig) -> list[RetrievalRuntimeConfig]:
-    return UserScopedRetrievers.restrict(list(runtime_configs), AccessChecker(rules, TENANT), CATALOGUE.__getitem__)
+    return UserScopedRetrievers.split(list(runtime_configs), AccessChecker(rules, TENANT), CATALOGUE.__getitem__)[0]
 
 
 def _scope(runtime_configs: list[RetrievalRuntimeConfig]) -> list[tuple[str, list[str], bool]]:
@@ -95,14 +95,12 @@ def test_namespace_routing_is_offered_only_what_the_user_may_read():
 
 
 def _unreadable(rules: list[str], *runtime_configs: RetrievalRuntimeConfig) -> list[tuple[str, str]]:
-    refused = UserScopedRetrievers.unreadable(
-        list(runtime_configs), AccessChecker(rules, TENANT), CATALOGUE.__getitem__
-    )
+    _, refused = UserScopedRetrievers.split(list(runtime_configs), AccessChecker(rules, TENANT), CATALOGUE.__getitem__)
     return [(reference.database, reference.namespace) for reference in refused]
 
 
 class TestUnreadable:
-    """What `restrict` leaves out, so the answer can say which collections were not searched."""
+    """What narrowing leaves out, so the answer can say which collections were not searched."""
 
     def test_names_each_named_namespace_the_user_may_not_read(self):
         refused = _unreadable(["aihub.user.knowledge.hr.policies"], _runtime("hr", ["policies", "salaries"]))
