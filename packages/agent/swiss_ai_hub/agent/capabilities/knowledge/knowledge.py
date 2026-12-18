@@ -5,6 +5,7 @@ from typing import ClassVar
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from pydantic import ValidationError
 from swiss_ai_hub.core.auth import AccessChecker, UserIdentity
+from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     KnowledgeReference,
     KnowledgeSearchedEvent,
@@ -35,7 +36,9 @@ from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_fields import Know
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_scope import KnowledgeToolScope
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
+from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
+from swiss_ai_hub.agent.rag.inaccessible_knowledge import InaccessibleKnowledge
 from swiss_ai_hub.agent.workflow.decorators.precondition import precondition
 from swiss_ai_hub.agent.workflow.decorators.step import step
 
@@ -119,10 +122,14 @@ class Knowledge(Capability):
         request: SearchKnowledgeEvent,
         knowledge: KnowledgeFields,
         t: LocaleHandler,
+        displayer: EventDisplayer,
+        run_context: RunContext,
         user: UserIdentity | None = None,
         access: AccessChecker | None = None,
     ) -> KnowledgeSearchedEvent:
-        """Search the referenced collections the user may read, and answer with the best of it as one block."""
+        """Search the referenced collections the user may read, and answer with the best of it as one block. The
+        user is shown the collections left out for lack of access as a notice, once per run however often a model
+        searches; the block tells the model."""
         if not request.references:
             return KnowledgeSearchedEvent(tool_call_id=request.tool_call_id)
         searchable, missing, refused = await asyncio.to_thread(
@@ -135,6 +142,7 @@ class Knowledge(Capability):
                 [KnowledgeCollectionLabel.of_reference(reference, t.locale) for reference in refused],
             )
         )
+        await InaccessibleKnowledge.note_labels(refused_labels, displayer, t, run_context)
         return KnowledgeSearchedEvent(
             block=Knowledge._block(found, missing_labels, refused_labels, t, request.cite_sources),
             grounding_nodes=found,

@@ -2,8 +2,11 @@ from typing import ClassVar
 
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from pydantic import ValidationError
+from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     FetchWebPagesEvent,
+    NoticeKind,
+    NoticeSeverity,
     RunToolLoopEvent,
     ToolCallApprovedEvent,
     ToolCallsDecidedEvent,
@@ -27,6 +30,8 @@ from swiss_ai_hub.agent.capabilities.web_fetch.web_fetch_arguments import WebFet
 from swiss_ai_hub.agent.capabilities.web_fetch.web_fetch_config import WebFetchConfig
 from swiss_ai_hub.agent.capabilities.web_fetch.web_fetch_fields import WebFetchFields
 from swiss_ai_hub.agent.capabilities.web_fetch.web_page_fetcher import WebPageFetcher
+from swiss_ai_hub.agent.context.run.run_context import RunContext
+from swiss_ai_hub.agent.context.run.run_notice import RunNotice
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 from swiss_ai_hub.agent.workflow.decorators.precondition import precondition
 from swiss_ai_hub.agent.workflow.decorators.step import step
@@ -122,10 +127,16 @@ class WebFetch(Capability):
         icon="mdi:web",
     )
     async def fetch_step(
-        agent: Agent, request: FetchWebPagesEvent, web: WebFetchFields, t: LocaleHandler
+        agent: Agent,
+        request: FetchWebPagesEvent,
+        web: WebFetchFields,
+        t: LocaleHandler,
+        displayer: EventDisplayer,
+        run_context: RunContext,
     ) -> WebPagesFetchedEvent:
         """Read the linked pages within the profile's limits, and answer with them and the unreadable links as one
-        block. Failing to reach the browser itself raises: that is a platform fault, not an unreadable page."""
+        block; the user is shown the unreadable links as a notice. Failing to reach the browser itself raises: that
+        is a platform fault, not an unreadable page."""
         config = web.web_fetch
         if not request.urls:
             return WebPagesFetchedEvent(tool_call_id=request.tool_call_id)
@@ -141,6 +152,16 @@ class WebFetch(Capability):
             *(result for result in results if isinstance(result, WebFetchFailure)),
             *(WebFetchFailure(url=url, reason=WebFetchFailureReason.URL_LIMIT_REACHED) for url in beyond_limit),
         ]
+        if failures:
+            await RunNotice.show_once(
+                run_context,
+                displayer,
+                NoticeKind.UNREADABLE_WEB_PAGES,
+                t("agent.base_agent.notice.unreadable_web_pages"),
+                [f"{failure.url}: {WebFetch._reason(failure, config, t)}" for failure in failures],
+                severity=NoticeSeverity.WARNING,
+                hint=t("agent.base_agent.notice.unreadable_web_pages_hint"),
+            )
         return WebPagesFetchedEvent(
             block=WebFetch._block(nodes, failures, config, t, request.cite_sources),
             grounding_nodes=nodes,
