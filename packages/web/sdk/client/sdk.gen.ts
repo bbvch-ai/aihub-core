@@ -2008,7 +2008,8 @@ export const getAgentClass = <
 /**
  * Get Agent Class Instances
  *
- * Retrieve all instances of a specific agent class.
+ * Retrieve the instances of a specific agent class the caller may see, ordered by name and ID.
+ * Items carry what a list shows; the single-instance endpoint returns the full instance.
  */
 export const getAgentClassInstances = <
   TComposable extends Composable = "$fetch",
@@ -2266,7 +2267,8 @@ export const getAgentInstanceThreads = <
 /**
  * Get All Agent Instances
  *
- * Retrieve a list of all agent instances across all classes.
+ * Retrieve one page of the agent instances the caller may see, across all classes, ordered by class,
+ * name and ID. Items carry what a list shows; the single-instance endpoint returns the full instance.
  * Use `?online=true` for online instances only, `?online=false` for offline only.
  * Use `?search={agentName}` to search an agent with its name.
  */
