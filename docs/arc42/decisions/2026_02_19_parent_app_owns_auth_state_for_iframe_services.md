@@ -161,3 +161,21 @@ renewal succeeds, while the cookie the iframe needs is gone.
 **Effect on this decision.** After an OpenWebUI logout, the parent now logs out the next time the user enters the chat
 rather than at its next token renewal. That is the moment the preserved session would otherwise put Keycloak's login
 form inside the iframe.
+
+## Addendum (2026-12-18): check the session while the iframe loads
+
+**Context.** The session probe and the renewal on entering the chat ran before the page rendered, so the OpenWebUI
+iframe started loading only after up to two round trips to Keycloak, on top of its own sign-in. The chat page showed
+nothing meanwhile.
+
+**Change.** On entering a page with `embedsSsoIframe`, `middleware/auth.global.ts` lets the page render at once and runs
+the same probe and renewal in the background (`utils/backgroundSessionCheck.ts`). The iframe loads in parallel, behind a
+loading overlay (`components/Chat/StartupOverlay.vue`) that stays until OpenWebUI's host script reports that the chat
+has started. A Keycloak login form in the frame never reports that, so the user never sees it. When the probe or
+renewal shows that Keycloak has ended the session, the parent removes its stored user and re-runs the route guard on
+the current page, which sends the user to a top-level login, as `useAuth().renewSession()` already does for a rejected
+renewal. Other pages keep the blocking checks.
+
+**Effect on this decision.** The login form still never appears inside the iframe; what changes is that the overlay,
+not the order of navigation, keeps it out of sight. A frame that loads but never reports a started chat is shown as an
+error with a retry instead of staying blank.

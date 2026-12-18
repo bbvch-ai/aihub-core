@@ -104,6 +104,39 @@ const entersSsoIframePage = (to: RouteLocationNormalized): boolean => {
   return entering
 }
 
+/**
+ * The same checks as on any other page, without holding up its render: the
+ * iframe then loads while the session is checked, and the page's loading
+ * overlay hides it until the chat inside has started, so Keycloak's login form
+ * is never shown there. An ended session removes the stored user and re-runs
+ * the guard on the current page, which sends the user to a top-level login,
+ * the same way useAuth().renewSession() handles a rejected renewal.
+ */
+const checkSessionInBackground = (nuxtApp: ReturnType<typeof useNuxtApp>, user: User, probe: boolean) => {
+  const { $auth, $router } = nuxtApp
+  const leaveForLogin = async () => {
+    await $auth.removeUser()
+    const { path, query, hash } = $router.currentRoute.value
+    await $router.replace({ path, query, hash, force: true })
+  }
+  const check = async () => {
+    if (probe) {
+      if (await ssoSessionIsGone($auth, user)) {
+        await leaveForLogin()
+        return
+      }
+      markSsoSessionChecked(user.profile.sub)
+    }
+    await nuxtApp.runWithContext(() => useAuth().renewSession())
+      .catch((error: unknown) => {
+        if (!(error instanceof ErrorResponse)) {
+          console.warn('Session renewal got no answer, keeping the stored session:', error)
+        }
+      })
+  }
+  trackBackgroundSessionCheck(check())
+}
+
 const firstSegment = (path: string, localeCodes: string[]): string | undefined =>
   stripLocale(normalize(path), localeCodes).split('/')[1] || undefined
 
@@ -154,6 +187,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
       return await sendToLogin()
     }
 
+    // entersSsoIframePage() goes first: it must see every protected navigation.
+    if (entersSsoIframePage(to)) {
+      checkSessionInBackground(nuxtApp, user, !isSsoSessionChecked(user.profile.sub))
+      return
+    }
+
     // The stored user lives in localStorage and survives a browser restart, but
     // Keycloak's SSO cookie does not. The OpenWebUI iframe signs in through that
     // cookie, so without it the chat shows a login screen inside an app that
@@ -169,8 +208,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
     // A renewal that gets no answer (e.g. Wi-Fi not back after waking) keeps the
     // session; useAuth().getToken() retries it on the page's first API call.
-    // entersSsoIframePage() goes first: it must see every protected navigation.
-    if (entersSsoIframePage(to) || user.expired) {
+    if (user.expired) {
       try {
         await $auth.signinSilent()
       }

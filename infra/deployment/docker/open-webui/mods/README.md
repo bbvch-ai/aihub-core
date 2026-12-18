@@ -12,6 +12,7 @@ operators use the [deployment guide](../../../openwebui.md).
 | Installation and tenant configuration | [SysAdmin routes](../../../../../packages/sysadmin-api/swiss_ai_hub/sysadmin_api/routes/openwebui_mods/) |
 | Compilation and supported imports | [compiler.mjs](compiler.mjs) |
 | Native component replacements and shared state | [host_plugin.mjs](host_plugin.mjs), [component_plugin.mjs](component_plugin.mjs), [component_boundary.mjs](component_boundary.mjs) |
+| Chat startup progress and the draft typed meanwhile | [chat_startup.mjs](chat_startup.mjs) |
 | Browser startup, activation and execution events | [host.mjs](host.mjs), [script_entries.mjs](script_entries.mjs), [lifecycle.mjs](lifecycle.mjs), [executions.mjs](executions.mjs) |
 | Tenant backend loading and chat hooks | [mod_runtime.py](backend/mod_runtime.py), [mod_run.py](backend/mod_run.py), [backend_package.py](backend/backend_package.py) |
 | Native callable overrides and lazy imports | [callable_registry.py](backend/callable_registry.py), [callable_imports.py](backend/callable_imports.py), [callable_transform.py](backend/callable_transform.py) |
@@ -36,6 +37,35 @@ tenant selection with the native cookie, runs `runScripts('bootstrap')`, then lo
 activation runs `runScripts('frontend')` after the native user store is populated. `script_entries.mjs` defines each
 entry's compiler capabilities, prerequisites and deadline. Adding an entry requires a manifest field, publication
 validation and an actual host invocation; choosing a new name alone does not establish an injection point.
+
+`chat_startup.mjs` tells the AI Hub page that embeds Open WebUI how far the chat has started, so the page can show a
+loading overlay and take text while it waits. It runs in the client hook before the tenant wait and needs no mod. The
+protocol is `aihub:chat`, version 1, posted only to the bridge's parent origin and accepted only from it:
+
+| Message | Direction | Meaning |
+| --- | --- | --- |
+| `aihub:chat:started` `{capabilities: {prefill, send}}` | Open WebUI to parent | The host script runs, so the user is signed in to Open WebUI |
+| `aihub:chat:draft` `{text, send}` | parent to Open WebUI | The text typed on the overlay so far; `send` once the user pressed Enter |
+| `aihub:chat:models` `{count, taken}` | Open WebUI to parent | The model list loaded and the new chat opened; `taken` is the draft handed over, `sent` when it was sent |
+| `aihub:chat:shown` `{assistant, footer}` | Open WebUI to parent | After `models`: the `{name, description, icon}` the new chat opens with, or `null`, and the line under its input |
+
+The hand-over happens at the first loaded value of the `models` store, which the `(app)` layout sets before it mounts
+the chat page. A draft goes to `sessionStorage['chat-input']`, which the new chat restores; a draft to send becomes a
+`query` desktop event, which the new chat fills and submits. Without one, the bridge sets a desktop event of its own
+type, `aihub:chat:opened`, which the new chat ignores. `initNewChat` empties `desktopEvent` once it has restored the
+draft and taken the query, and only then does the bridge post `models`, so the overlay never uncovers a chat that is
+still setting up (seconds on a slow start). A sent message is still not on screen then: Open WebUI asks the server for
+the user before it fills the input. So for one, the bridge also waits until the `chatId` store holds the chat the
+message made. If that has not happened within 10 s, as on another page or when sending fails, it posts anyway. On every
+Open WebUI upgrade check that `initNewChat` still reads both and empties `desktopEvent` whatever its type, that a sent
+message still sets `chatId`, and that the layout still sets the models before the chat mounts.
+
+`shown` lets the chat page show the same heading, icon and footer line on its next overlay ([chat_assistant.mjs](chat_assistant.mjs)).
+It repeats Open WebUI's `resolveDefaultModelIds` and `resolveLocalizedModel{Name,Description}` (`$lib/utils`), so
+compare it with them on every upgrade too. The icon is the image the empty chat shows, from
+`/api/v1/models/model/profile/image` or else `/favicon.png`, redrawn as an 80 px PNG data URL
+([chat_assistant_icon.mjs](chat_assistant_icon.mjs)): the chat page cannot load it itself, because Open WebUI serves it
+only to a signed-in session. It goes out in its own message so that loading it never holds up `models`.
 
 `context.onRequest(handler)` registers middleware on the existing native API bridge. Each handler receives a
 standard `Request` and `next`, and returns a `Response`. Registration order follows the tenant's mod list; disposal
