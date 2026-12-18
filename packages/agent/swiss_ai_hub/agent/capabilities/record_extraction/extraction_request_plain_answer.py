@@ -1,4 +1,5 @@
 import logging
+import re
 from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, field_validator
@@ -182,6 +183,23 @@ class ExtractionRequestPlainAnswer(BaseModel):
             [condition.attribute for condition in self.attribute_conditions if condition not in conditions],
         )
         return self.model_copy(update={"document_types": types, "attribute_conditions": conditions})
+
+    def with_profile_columns(
+        self, columns: Annotated[str | None, "The profile's columns; None when it sets none"]
+    ) -> Self:
+        """The profile's columns first, then the ones the request adds: a profile made for one purpose keeps its
+        table's shape whatever a request asks, and a request still gets the extra values it names. A column the
+        request repeats is listed once."""
+        fixed = self._columns(columns or "")
+        if not fixed:
+            return self
+        known = {column.casefold() for column in fixed}
+        added = [column for column in self._columns(self.fields) if column.casefold() not in known]
+        return self.model_copy(update={"fields": ", ".join([*fixed, *added])})
+
+    @staticmethod
+    def _columns(text: str) -> list[str]:
+        return [column.strip() for column in re.split(r"[,;\n]", text) if column.strip()]
 
     def _only_for_rows(self, condition: DocumentAttributeCondition) -> bool:
         readable = condition.readable()

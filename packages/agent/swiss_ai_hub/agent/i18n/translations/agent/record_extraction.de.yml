@@ -22,6 +22,9 @@ steps:
     description: Gibt die Zusammenfassung der Tabelle an die Werkzeugschleife des
       Modells zurück
 config:
+  columns:
+    label: Spalten
+    help: 'Spalten, die jede Tabelle dieses Profils enthält, durch Kommas getrennt, z. B. Rechnungsnummer, Datum, Lieferant, Total. Sie stehen in jeder Tabelle zuerst; eine Anfrage kann danach Spalten hinzufügen, aber keine weglassen. Leer lassen, damit jede Anfrage ihre Spalten selbst nennt.'
   confirm_request:
     label: Anfrage vor dem Lesen bestätigen
     help: 'Der Benutzer bestätigt oder korrigiert die Anfrage in einem Formular, bei einer grossen Auswahl auch eine Stichprobe, bevor ein Dokument gelesen wird. Aus: Die Anfrage wird so extrahiert, wie sie gelesen wurde, innerhalb der Sammlungen, des Pfadfilters und der Obergrenze dieses Profils, und die Antwort nennt, wie sie gelesen wurde. Eine Anfrage eines anderen Agenten wird nie zurückgefragt.'
@@ -248,6 +251,7 @@ prompt:
     Dokumenttypen im Umfang, mit den Attributen, die jeder erfasst:
     {% if document_types %}{{ document_types }}{% else %}keine erfasst: Lass document_types und attribute_conditions leer.{% endif %}
     {% if profile_instructions %}Hinweise zu diesen Dokumenten: {{ profile_instructions }}{% endif %}
+    {% if profile_columns %}Die Tabellen dieses Agenten enthalten immer diese Spalten, festgelegt im Profil: {{ profile_columns }}. Schreib in fields nur die Spalten, die der Benutzer zusätzlich verlangt, und lass fields leer, wenn er keine weitere Spalte nennt.{% endif %}
     {% endchat %}
     {% chat role="user" %}
     Bisheriges Gespräch:
@@ -264,6 +268,7 @@ request:
   understood_types: '**Dokumenttypen:** %{types}, sowie Dokumente eines verwandten oder keines erfassten Typs'
   understood: '**Anfrage, wie verstanden:**'
   understood_collections: '**Sammlungen:** %{collections}'
+  understood_profile_columns: '**Spalten aus dem Profil:** %{columns}'
   searched: 'Die Dokumente wurden mit den Stichwörtern oben gesucht, daher können einige fehlen. Nennen Sie einen Ordner oder einen Dokumenttyp, um stattdessen jedes Dokument dort zu lesen.'
   nothing_at_location: 'Im Umfang dieses Agenten liegt kein Dokument unter %{locations},
     daher wurde nichts extrahiert. Diese Ordner und Jahre enthält er:'

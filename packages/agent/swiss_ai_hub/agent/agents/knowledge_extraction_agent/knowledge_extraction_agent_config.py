@@ -1,4 +1,4 @@
-from typing import Annotated, Self
+from typing import Annotated, Any, Self, override
 
 from pydantic import Field, model_validator
 from swiss_ai_hub.core.agents import AgentConfig
@@ -8,6 +8,7 @@ from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_config import KnowledgeToolConfig
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_source import KnowledgeToolSource
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_config import KnowledgeDocumentConfig
+from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_config import RecordExtractionConfig
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
@@ -65,3 +66,10 @@ class KnowledgeExtractionAgentConfig(RecordExtractionFields, ToolLoopFields, Age
             **cls.conversation_form_elements(),
             **cls.record_extraction_form_elements(),
         )
+
+    @classmethod
+    @override
+    def record_extraction_form_elements(cls) -> dict[str, Any]:
+        """The shared extraction settings and the profile's columns, which only a profile made for one purpose sets."""
+        extraction = RecordExtractionConfig.as_form()
+        return {"record_extraction": extraction.model_copy(update={"columns": RecordExtractionConfig.columns_input()})}

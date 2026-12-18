@@ -20,6 +20,9 @@ steps:
     name: Return the Table to the Model
     description: Hands the table's summary back to the model's tool loop
 config:
+  columns:
+    label: Columns
+    help: 'Columns every table of this profile holds, comma-separated, e.g. invoice number, date, supplier, total. They come first in every table; a request can add columns after them, never drop one. Leave empty to let each request name its columns.'
   confirm_request:
     label: Confirm the Request Before Reading
     help: 'Asks the user to confirm or correct the request in a form, and a sample of a large selection, before any document is read. Off: the request is extracted as read, within this profile''s collections, path filter and ceiling, and the answer states how it was read. A request from another agent is never asked back.'
@@ -239,6 +242,7 @@ prompt:
     Document types in scope, with the attributes each records:
     {% if document_types %}{{ document_types }}{% else %}none recorded: leave document_types and attribute_conditions empty.{% endif %}
     {% if profile_instructions %}Notes on these documents: {{ profile_instructions }}{% endif %}
+    {% if profile_columns %}This agent's tables always hold these columns, set by its profile: {{ profile_columns }}. Write into fields only the columns the user asks for besides them, and leave fields empty when the user names no other column.{% endif %}
     {% endchat %}
     {% chat role="user" %}
     Conversation so far:
@@ -255,6 +259,7 @@ request:
   understood_types: '**Document types:** %{types}, and documents of a related or no recorded type'
   understood: '**Request as understood:**'
   understood_collections: '**Collections:** %{collections}'
+  understood_profile_columns: '**Columns from the profile:** %{columns}'
   searched: 'The documents were searched for with the keywords above, so some may be missing. Name a folder or a document type to read every document there instead.'
   nothing_at_location: "No document in this agent's scope is at %{locations}, so nothing\
     \ was extracted. These are the folders and years it holds:"

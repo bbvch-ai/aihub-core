@@ -48,6 +48,7 @@ class ExtractionRequestReading:
         user: UserIdentity | None,
         t: LocaleHandler,
         document_types: Annotated[str, "The types in scope with their attributes, one per line; empty for none"] = "",
+        profile_columns: Annotated[str | None, "The columns the profile's table always holds; None for none"] = None,
     ) -> ExtractionRequestAnswer | None:
         """The request as the model reads it; None when the model gave no usable answer. A model that loops in a term
         list until its output is cut is asked once more for the request without the terms."""
@@ -57,6 +58,7 @@ class ExtractionRequestReading:
             "facets": "\n".join(facets),
             "document_types": document_types,
             "profile_instructions": profile_instructions or "",
+            "profile_columns": profile_columns or "",
             "awaiting_sample": awaiting_sample,
             "conversation": ExtractionRequestReading._conversation(history),
             "request": ExtractionRequestReading.last_request(history),

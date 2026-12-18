@@ -26,8 +26,7 @@ steps:
 config:
   instructions:
     label: Instructions
-    help: Added after the agent's own instructions, e.g. how documents are named or
-      which folders hold what.
+    help: 'Added after the agent''s own instructions: how documents are named, which folders hold what, or how to read a value. Where to read, which document types and which columns belong in their own fields; the period and the conditions come from each request.'
 prompt:
   instructions: |-
     You find the knowledge documents a table is extracted from. The user asks for records collected across documents; you do not answer the request yourself, the table is extracted from the documents you select after you are done.

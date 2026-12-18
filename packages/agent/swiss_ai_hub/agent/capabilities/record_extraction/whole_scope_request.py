@@ -56,12 +56,14 @@ class WholeScopeRequest:
         widens_period_folders: Annotated[
             bool, "Whether date folders that only repeat the period leave the locations; false for a typed Location"
         ] = False,
+        profile_columns: Annotated[str | None, "The columns the profile's table always holds; None for none"] = None,
     ) -> ExtractionRequestAnswer | None:
         """The conversation's last message read as a table request, with the collections, folders and years in scope
         to name, and the files that message names in place of the places the model made of them. With
         `widens_period_folders` (the request itself, or a form answer that kept the Location as shown) the reading then
         loses the date folders the model made of the period (ADR 2026_11_21), last, so a named file never makes a
-        widened place drop out; a Location the user typed into the form is read as written."""
+        widened place drop out; a Location the user typed into the form is read as written. The profile's columns lead
+        the columns read, so the reading only adds the ones the request names besides them."""
         facets = SelectionFacets.lines(listing.documents, t)
         reading = await ExtractionRequestReading.ask(
             history,
@@ -78,9 +80,11 @@ class WholeScopeRequest:
                 for lines in (SelectionFacets.document_types(listing.documents), TypeBoundary.outside_lines(scope))
                 if lines
             ),
+            profile_columns=profile_columns,
         )
         if reading is None:
             return None
+        reading = reading.with_profile_columns(profile_columns)
         named = WholeScopeRequest._named_files(ExtractionRequestReading.last_request(history), listing)
         if named:
             reading = reading.model_copy(update={"locations": WholeScopeRequest._narrowed(reading, named, listing)})

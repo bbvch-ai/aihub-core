@@ -1,7 +1,7 @@
 from typing import Annotated, Self
 
 from pydantic import Field
-from swiss_ai_hub.core.form import Checkbox, InputNumber, ModelSelect
+from swiss_ai_hub.core.form import Checkbox, InputNumber, InputText, ModelSelect
 from swiss_ai_hub.core.form.constraints import Ge, Le
 from swiss_ai_hub.core.form.form import Form
 
@@ -15,7 +15,19 @@ class RecordExtractionConfig(Form):
     more model calls. Nothing is cut: a selection above the ceiling is not extracted, the answer asks to narrow it,
     and every row goes into the table's file. Without `confirm_request` nothing is asked back, so a run nobody watches
     (another agent asking, later a schedule) ends with a table or a text answer instead of a question.
+
+    `columns` fixes what a profile's table always holds, so a profile made for one purpose keeps its shape whatever a
+    request asks: a request can add columns after them, never drop one. Only the Knowledge Extraction Agent's form
+    offers it; a blueprint whose tables serve many purposes leaves it empty.
     """
+
+    columns: Annotated[
+        str | InputText | None,
+        Field(
+            description="Columns every table of this profile holds first, comma-separated; a request adds its own "
+            "after them. Empty: the request names every column."
+        ),
+    ] = None
 
     confirm_request: Annotated[
         bool | Checkbox,
@@ -81,6 +93,15 @@ class RecordExtractionConfig(Form):
                 max=32,
             ),
         )
+
+    @classmethod
+    def columns_input(cls) -> InputText:
+        return InputText(label=cls._text("columns.label"), help=cls._text("columns.help"))
+
+    @property
+    def profile_columns(self) -> str | None:
+        """The profile's columns as stored, or None when it sets none."""
+        return (self.columns.strip() or None) if isinstance(self.columns, str) else None
 
     @staticmethod
     def _text(key: str) -> AgentLocaleString:

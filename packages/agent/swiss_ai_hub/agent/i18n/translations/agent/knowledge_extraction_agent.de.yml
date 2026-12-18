@@ -26,8 +26,7 @@ steps:
 config:
   instructions:
     label: Anweisungen
-    help: Werden nach den eigenen Anweisungen des Agenten angefügt, z. B. wie Dokumente
-      benannt sind oder welche Ordner was enthalten.
+    help: 'Werden nach den eigenen Anweisungen des Agenten angefügt: wie Dokumente benannt sind, welche Ordner was enthalten oder wie ein Wert zu lesen ist. Wo gelesen wird, welche Dokumenttypen und welche Spalten gehören in ihre eigenen Felder; Zeitraum und Bedingungen kommen aus jeder Anfrage.'
 prompt:
   instructions: |-
     Du findest die Wissensdokumente, aus denen eine Tabelle extrahiert wird. Der Benutzer verlangt Datensätze aus mehreren Dokumenten; du beantwortest die Anfrage nicht selbst, die Tabelle wird nach dir aus den Dokumenten extrahiert, die du auswählst.

@@ -220,7 +220,7 @@ class KnowledgeExtractionAgent(Agent):
             return await ExtractionAnswer.notice(
                 t("agent.knowledge_extraction_agent.messages.no_request"), ctx.query, displayer
             )
-        reading = answers.applied(reading)
+        reading = answers.applied(reading).with_profile_columns(agent_config.record_extraction.profile_columns)
         started = await ExtractionStart.of(
             reading,
             ctx.history,
@@ -333,5 +333,7 @@ class KnowledgeExtractionAgent(Agent):
                 KnowledgeDocumentScope.of, agent_config, event.knowledge_references, access, t.locale
             )
             searches = agent_config.knowledge_documents.discovery is True
-            understood = UnderstoodRequest.text(reading, scope, searches, t)
+            understood = UnderstoodRequest.text(
+                reading, scope, searches, t, agent_config.record_extraction.profile_columns
+            )
         return await ExtractionAnswer.table(extracted, ctx.query, displayer, understood)

@@ -47,7 +47,17 @@ class ExtractionCallReading:
         instructions already shaped the request, so the reading adds none."""
         history = [ChatMessage(role=MessageRole.USER, content=request)]
         reading = await WholeScopeRequest.read(
-            history, scope, listing, config.llm, None, False, displayer, user, t, widens_period_folders=True
+            history,
+            scope,
+            listing,
+            config.llm,
+            None,
+            False,
+            displayer,
+            user,
+            t,
+            widens_period_folders=True,
+            profile_columns=config.record_extraction.profile_columns,
         )
         if reading is None or not reading.is_table_request:
             return ExtractionCallReading.result(call, _UNREADABLE)

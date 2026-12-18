@@ -111,6 +111,23 @@ in 2025"*). One profile then serves any research task. A tightly configured prof
 and one type, suits recurring runs nobody watches; a broadly configured one suits flexible use from the chat or from the
 Universal Agent.
 
+### Columns in the profile
+
+A profile made for one purpose can fix its table's shape with **Columns** under **Table Extraction**, for example
+*invoice number, date, supplier, total*. Every table of the profile then starts with these columns, whatever the request
+asks: a request can add columns after them (*"invoices from Hooli in 2025, with the due date"* adds *due date*), never
+drop one, and a request that names no column gets the profile's. The answer names them apart under **Request as
+understood**, as *Columns from the profile*. With **Confirm the Request Before Reading** on, the form shows them with
+the request's columns, and a column the user takes out in the form is added back.
+
+Leave **Columns** empty to let each request name every column. What belongs where:
+
+| In the profile's fields                                  | In each request               | In the profile's **Instructions**                             |
+| -------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------- |
+| Where to read (collections, path filter), document types | The period                    | How documents are named, which folders hold what              |
+| The columns every table holds                            | Conditions on documents, rows | How to read a value, e.g. "the total is the amount incl. VAT" |
+|                                                          | Further columns               |                                                               |
+
 ### Asked by the Universal Agent
 
 A [Universal Agent](../13_universal_agent/) whose profile lets it ask other agents can ask a Knowledge Extraction
@@ -345,19 +362,22 @@ so; ask again to extract from what is available.
    to matching documents; it can never look outside it. Every request reads every document in this scope, so a narrow
    scope keeps answers fast. **Document Types** narrows it the same way (see
    [Document types in the profile](#document-types-in-the-profile)).
-5. **Choose the models.** The main model reads the request and designs the columns. The **Extraction Model** reads each
+5. **Fix the columns** (optional). Under **Table Extraction**, **Columns** lists what every table of this profile holds,
+   such as *invoice number, date, supplier, total* (see [Columns in the profile](#columns-in-the-profile)).
+6. **Choose the models.** The main model reads the request and designs the columns. The **Extraction Model** reads each
    document; a smaller, cheaper model works well.
-6. **Review the limits** and save.
+7. **Review the limits** and save.
 
 ## Configuration reference
 
 | Field                                                     | Default     | Description                                                                                                                           |
 | --------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Instructions**                                          | *(empty)*   | Added to the agent's instructions, e.g. how documents are named.                                                                      |
+| **Instructions**                                          | *(empty)*   | Added to the agent's instructions, e.g. how documents are named or how to read a value; not the period or conditions.                 |
 | **Knowledge Tool > Collections**                          | —           | The databases and collections the agent works on.                                                                                     |
 | **Knowledge Documents > Document Path Filter**            | *(empty)*   | Only documents whose path matches this pattern, e.g. `invoices/2025/**`.                                                              |
 | **Knowledge Documents > Document Types**                  | *(empty)*   | Only documents of these types, of a related type or of no recorded type. Empty: every type.                                           |
 | **Knowledge Documents > Discovery mode**                  | off         | Let the model search for the documents and read only those it selects; the form then also asks for keywords.                          |
+| **Table Extraction > Columns**                            | *(empty)*   | Columns every table holds first; a request adds columns after them, never drops one. Empty: the request names them.                   |
 | **Table Extraction > Confirm the Request Before Reading** | off         | Ask the user to confirm the request in a form, and a sample above 100 documents, before reading. Never asked when another agent asks. |
 | **Table Extraction > Extraction Model**                   | main model  | The model that reads each document and extracts its rows.                                                                             |
 | **Table Extraction > Most Documents per Table**           | `1000`      | Above it nothing is read, and the answer says how to narrow the request.                                                              |

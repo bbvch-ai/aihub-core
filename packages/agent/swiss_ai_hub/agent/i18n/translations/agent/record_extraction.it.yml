@@ -21,6 +21,9 @@ steps:
     description: Restituisce il riepilogo della tabella al ciclo di strumenti del
       modello
 config:
+  columns:
+    label: Colonne
+    help: 'Colonne che ogni tabella di questo profilo contiene, separate da virgole, ad es. numero fattura, data, fornitore, totale. Vengono per prime in ogni tabella; una richiesta può aggiungere colonne dopo di esse, mai toglierne. Lasciare vuoto perché ogni richiesta indichi le sue colonne.'
   confirm_request:
     label: Confermare la richiesta prima della lettura
     help: 'L''utente conferma o corregge la richiesta in un modulo, e un campione di una selezione ampia, prima che un documento venga letto. Disattivato: la richiesta viene estratta come letta, entro le raccolte, il filtro dei percorsi e il limite di questo profilo, e la risposta indica come è stata letta. Una richiesta di un altro agente non viene mai rimandata indietro.'
@@ -249,6 +252,7 @@ prompt:
     Tipi di documento nell'ambito, con gli attributi che ciascuno registra:
     {% if document_types %}{{ document_types }}{% else %}nessuno registrato: lascia vuoti document_types e attribute_conditions.{% endif %}
     {% if profile_instructions %}Note su questi documenti: {{ profile_instructions }}{% endif %}
+    {% if profile_columns %}Le tabelle di questo agente contengono sempre queste colonne, fissate dal suo profilo: {{ profile_columns }}. Scrivi in fields solo le colonne che l'utente chiede in più, e lascia fields vuoto quando non ne nomina altre.{% endif %}
     {% endchat %}
     {% chat role="user" %}
     Conversazione finora:
@@ -265,6 +269,7 @@ request:
   understood_types: '**Tipi di documento:** %{types}, e i documenti di un tipo affine o senza tipo registrato'
   understood: '**Richiesta come capita:**'
   understood_collections: '**Raccolte:** %{collections}'
+  understood_profile_columns: '**Colonne dal profilo:** %{columns}'
   searched: 'I documenti sono stati cercati con le parole chiave sopra, quindi alcuni potrebbero mancare. Indicate una cartella o un tipo di documento per leggere invece ogni documento lì presente.'
   nothing_at_location: "Nell'ambito di questo agente non c'è alcun documento in %{locations},\
     \ quindi non è stato estratto nulla. Queste sono le cartelle e gli anni che contiene:"

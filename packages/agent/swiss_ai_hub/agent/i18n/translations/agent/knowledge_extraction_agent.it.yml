@@ -25,8 +25,7 @@ steps:
 config:
   instructions:
     label: Istruzioni
-    help: Aggiunte dopo le istruzioni proprie dell'agente, ad es. come sono nominati
-      i documenti o quali cartelle contengono cosa.
+    help: 'Aggiunte dopo le istruzioni proprie dell''agente: come sono nominati i documenti, quali cartelle contengono cosa o come leggere un valore. Dove leggere, quali tipi di documento e quali colonne hanno i propri campi; il periodo e le condizioni vengono da ogni richiesta.'
 prompt:
   instructions: |-
     Trovi i documenti di conoscenza da cui si estrae una tabella. L'utente chiede record raccolti da più documenti; non rispondi tu stesso alla richiesta, la tabella viene estratta dopo di te dai documenti che selezioni.

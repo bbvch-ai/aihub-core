@@ -20,6 +20,9 @@ steps:
     name: Renvoyer le tableau au modèle
     description: Renvoie le résumé du tableau à la boucle d'outils du modèle
 config:
+  columns:
+    label: Colonnes
+    help: 'Colonnes que contient chaque tableau de ce profil, séparées par des virgules, p. ex. numéro de facture, date, fournisseur, total. Elles viennent en premier dans chaque tableau ; une demande peut ajouter des colonnes après elles, jamais en retirer. Laisser vide pour que chaque demande nomme ses colonnes.'
   confirm_request:
     label: Confirmer la demande avant la lecture
     help: 'L''utilisateur confirme ou corrige la demande dans un formulaire, ainsi qu''un échantillon d''une grande sélection, avant qu''un document ne soit lu. Désactivé : la demande est extraite telle que lue, dans les collections, le filtre de chemin et le plafond de ce profil, et la réponse indique comment elle a été lue. Une demande d''un autre agent n''est jamais renvoyée.'
@@ -251,6 +254,7 @@ prompt:
     Types de document du périmètre, avec les attributs que chacun enregistre :
     {% if document_types %}{{ document_types }}{% else %}aucun enregistré : laisse document_types et attribute_conditions vides.{% endif %}
     {% if profile_instructions %}Remarques sur ces documents : {{ profile_instructions }}{% endif %}
+    {% if profile_columns %}Les tableaux de cet agent contiennent toujours ces colonnes, fixées par son profil : {{ profile_columns }}. N'écris dans fields que les colonnes que l'utilisateur demande en plus, et laisse fields vide quand il n'en nomme aucune autre.{% endif %}
     {% endchat %}
     {% chat role="user" %}
     Conversation jusqu'ici :
@@ -267,6 +271,7 @@ request:
   understood_types: '**Types de document :** %{types}, et les documents d''un type apparenté ou sans type enregistré'
   understood: '**Demande telle que comprise :**'
   understood_collections: '**Collections :** %{collections}'
+  understood_profile_columns: '**Colonnes du profil :** %{columns}'
   searched: 'Les documents ont été recherchés avec les mots-clés ci-dessus, certains peuvent donc manquer. Indiquez un dossier ou un type de document pour lire plutôt chaque document qui s''y trouve.'
   nothing_at_location: "Aucun document du périmètre de cet agent ne se trouve à %{locations},\
     \ rien n'a donc été extrait. Voici les dossiers et années qu'il contient :"

@@ -475,6 +475,12 @@ the model:
     such types before anything is read (KEA discover step, `ExtractionStart`, `ExtractionCallReading`).
     `with_metadata_the_user_named` also reads the profile's instructions, so a type they name counts like one the user
     names. `UnderstoodRequest` names the profile's types.
+  - **Profile columns lead every table** (#573 follow-up). `RecordExtractionConfig.columns` (offered only on the KEA
+    form, through `KnowledgeExtractionAgentConfig.record_extraction_form_elements`; `profile_columns` trims it) is
+    passed to the reading (`profile_columns` in `read_request`, so the model lists only further columns) and merged in
+    code by `ExtractionRequestPlainAnswer.with_profile_columns`: in `WholeScopeRequest.read` (agent and
+    `extract_records`) and again after a form answer in `confirm_request_step`. Profile columns come first, a request
+    only adds; `UnderstoodRequest.text(..., profile_columns)` names them on their own line.
   - **Asking is a profile switch** (#573). `RecordExtractionConfig.confirm_request` (off by default) turns on the
     request forms and the sample below; `ExtractionConfirmation.asks(config, run_context)` is false without it and always
     in a run called as a tool (`ToolApprovals.nobody_to_ask`), since the dispatcher fails such a run when it asks. A run
