@@ -92,9 +92,10 @@ class TestTtsAccessControl:
                     input_text="hello",
                     tts_request=_tts_request(),
                     user=fake_user(),
-                    t=Mock(),
+                    t=Mock(side_effect=lambda path, **_: path),
                 )
         assert exc.value.status_code == 403
+        assert exc.value.detail["message"] == "api.common.access_refused.model"
 
 
 class TestTextToSpeechRequestModelField:

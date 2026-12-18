@@ -34,8 +34,7 @@ thoughts:
   forwarding_to_rag: Ricerca di informazioni pertinenti
   rag_error: 'Si è verificato un errore durante la ricerca: %{error_message}'
 messages:
-  no_accessible_knowledge: Nessuna delle conoscenze tra cui questo agente instrada
-    è disponibile per te. Chiedi l'accesso a un amministratore se ti serve.
+  no_accessible_knowledge: "Nessuna delle conoscenze tra cui questo agente instrada è disponibile per te."
   determination_failed: Non sono riuscito a determinare quali fonti di conoscenza
     consultare per questa richiesta. Puoi riformularla o indicarmi l'argomento che
     ti interessa?

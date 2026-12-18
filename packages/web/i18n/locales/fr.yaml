@@ -83,6 +83,7 @@ http_error:
     408: La requête a expiré. Veuillez réessayer.
     413: Le fichier est trop volumineux.
     415: Ce type de fichier n'est pas pris en charge.
+    422: Certaines des valeurs saisies ne sont pas valides.
     429: Trop de requêtes.
 
     # 5xx Server Errors

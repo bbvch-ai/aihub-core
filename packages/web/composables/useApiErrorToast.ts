@@ -6,23 +6,12 @@ export const useApiErrorToast = () => {
   const { t, te } = useI18n()
   const localePath = useLocalePath()
 
-  const reasonOf = (error: unknown): string[] => {
-    const detail = apiErrorDetailOf(error)
-    const messages = apiErrorMessages(detail)
-    if (messages.length) {
-      return isConfigAccessRefusal(detail) ? [...messages, t('http_error.access_refused_hint')] : messages
-    }
-    const status = apiErrorStatusOf(error)
-    const statusKey = `http_error.code.${status}`
-    return [status && te(statusKey) ? t(statusKey) : t('http_error.unknown')]
-  }
-
   const showApiError = async (summary: string, error: unknown): Promise<void> => {
     if (isTenantAccessLost(apiErrorStatusOf(error), apiErrorDetailOf(error))) {
       await navigateTo(localePath('/select-tenant'), { replace: true })
       return
     }
-    toast.add({ severity: 'error', summary, detail: reasonOf(error).join('\n'), life: 10_000 })
+    toast.add({ severity: 'error', summary, detail: apiErrorToastDetailOf(error, { t, te }), life: 10_000 })
   }
 
   return { showApiError }

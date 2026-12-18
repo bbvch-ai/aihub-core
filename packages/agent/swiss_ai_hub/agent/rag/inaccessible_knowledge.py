@@ -1,33 +1,65 @@
 import asyncio
 
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import KnowledgeReference, LLMEvent, Message, RAGFailureReason, RAGFailureStopEvent
+from swiss_ai_hub.core.events.agent import (
+    KnowledgeReference,
+    LLMEvent,
+    Message,
+    NoticeKind,
+    NoticeSeverity,
+    RAGFailureReason,
+    RAGFailureStopEvent,
+)
 from swiss_ai_hub.core.generative_ai import KnowledgeCollectionLabel
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
+from swiss_ai_hub.agent.context.run.run_context import RunContext
+from swiss_ai_hub.agent.context.run.run_notice import RunNotice
 
 
 class InaccessibleKnowledge:
     """What a RAG run tells its asking user about collections it may not read: all of them ends the run, some of them
-    is named ahead of the answer."""
+    is named ahead of the answer. Both as a notice, which chat clients show apart from the answer."""
 
     @staticmethod
     async def answer(model_name: str, displayer: EventDisplayer, t: LocaleHandler) -> Conversation.CompleteRequest:
-        """Say why nothing was searched, since an empty retrieval would read as "the documents do not cover this"."""
-        notice = t("agent.rag_agent.messages.no_accessible_knowledge")
-        await displayer.display_chunk(notice, model_name=model_name)
-        answer = LLMEvent(output_messages=[Message.from_string(role="assistant", content=notice, name=model_name)])
-        stop = RAGFailureStopEvent(reason=RAGFailureReason.NO_ACCESSIBLE_KNOWLEDGE, answer=notice)
+        """Say why nothing was searched, since an empty retrieval would read as "the documents do not cover this".
+
+        The answer stays empty for the user, who reads the notice; the conversation keeps the reason, so the model
+        knows on a later turn why nothing was answered.
+        """
+        reason = t("agent.rag_agent.messages.no_accessible_knowledge")
+        hint = t("agent.base_agent.notice.access_hint")
+        await displayer.display_notice(
+            NoticeKind.NO_ACCESSIBLE_KNOWLEDGE, reason, severity=NoticeSeverity.WARNING, hint=hint
+        )
+        said = f"{reason} {hint}"
+        answer = LLMEvent(output_messages=[Message.from_string(role="assistant", content=said, name=model_name)])
+        stop = RAGFailureStopEvent(reason=RAGFailureReason.NO_ACCESSIBLE_KNOWLEDGE, answer=said)
         return Conversation.complete(answer=answer, stop=stop)
 
     @staticmethod
-    async def note_skipped(
-        refused: list[KnowledgeReference], model_name: str, displayer: EventDisplayer, t: LocaleHandler
-    ) -> None:
-        """Names the collections left out before the answer, which would otherwise read as complete."""
+    async def note_skipped(refused: list[KnowledgeReference], displayer: EventDisplayer, t: LocaleHandler) -> None:
+        """Names the collections left out, since the answer would otherwise read as complete."""
         labels = await asyncio.to_thread(
             lambda: [KnowledgeCollectionLabel.of_reference(reference, t.locale) for reference in refused]
         )
-        notice = t("agent.rag_agent.messages.skipped_inaccessible_knowledge", collections=", ".join(labels))
-        await displayer.display_chunk(f"*{notice}*\n\n", model_name=model_name)
+        await InaccessibleKnowledge.note_labels(labels, displayer, t)
+
+    @staticmethod
+    async def note_labels(
+        labels: list[str], displayer: EventDisplayer, t: LocaleHandler, run_context: RunContext | None = None
+    ) -> None:
+        """Once per run for the same collections, since a model may search or read many times in one answer."""
+        if not labels:
+            return
+        await RunNotice.show_once(
+            run_context,
+            displayer,
+            NoticeKind.SKIPPED_KNOWLEDGE,
+            t("agent.base_agent.notice.skipped_knowledge"),
+            labels,
+            severity=NoticeSeverity.WARNING,
+            hint=t("agent.base_agent.notice.access_hint"),
+        )

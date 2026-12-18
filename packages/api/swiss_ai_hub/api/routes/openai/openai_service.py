@@ -28,7 +28,7 @@ from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.auth.usage import ResourceType, UsageLimits
 from swiss_ai_hub.core.distributor import ExternalAgentEventDistributor
 from swiss_ai_hub.core.events import ApiPayloadContext
-from swiss_ai_hub.core.events.agent import InlineFile, StoredImage
+from swiss_ai_hub.core.events.agent import InlineFile, NoticeEvent, StoredImage
 from swiss_ai_hub.core.events.agent.control.exception.exception_event import ExceptionEvent
 from swiss_ai_hub.core.events.agent.control.stop.stop_event import StopEvent
 from swiss_ai_hub.core.events.agent.hitl.request.human_in_the_loop_request_event import HumanInTheLoopRequestEvent
@@ -43,6 +43,7 @@ from swiss_ai_hub.core.routes import ChatService, JsonResources, StreamingResour
 from swiss_ai_hub.api.audio.audio_chunking_service import AudioChunkingService, TranscriptionChunk
 from swiss_ai_hub.api.routes.agent.agent_service import AgentService
 from swiss_ai_hub.api.routes.model.model_service import ModelService
+from swiss_ai_hub.api.routes.openai.dto.aihub_notice import AihubNotice
 from swiss_ai_hub.api.routes.openai.dto.chat_completion_request import (
     ChatCompletionRequest,
     UserUploadedFile,
@@ -57,8 +58,11 @@ from swiss_ai_hub.api.routes.openai.dto.text_to_speech_request import TextToSpee
 from swiss_ai_hub.api.routes.openai.openai_error_handler import OpenaiErrorHandler
 from swiss_ai_hub.api.routes.openai.openai_structured_request import OpenaiStructuredRequest
 from swiss_ai_hub.api.routes.thread.thread_service import ThreadService
+from swiss_ai_hub.api.util.access_refusal import AccessRefusal
 
 logger = logging.getLogger(__name__)
+
+AIHUB_NOTICES_FIELD = "aihub_notices"
 
 
 class OpenaiService:
@@ -177,7 +181,9 @@ class OpenaiService:
     async def model_refused(model_name: str, t: LocaleHandler) -> HTTPException:
         """A refusal the chat shows as it is, so it names the model as the picker does and never the user's id."""
         name = await OpenaiService._model_display_name(model_name)
-        return HTTPException(status_code=403, detail={"message": t("api.common.access_refused.model", name=name)})
+        return AccessRefusal(
+            message=t("api.common.access_refused.model"), items=[name], hint=t("api.common.access_refused.hint")
+        ).as_http_exception()
 
     @staticmethod
     async def _model_display_name(model_name: str) -> str:
@@ -195,9 +201,9 @@ class OpenaiService:
     def assistant_refused(agent_id: str, t: LocaleHandler) -> HTTPException:
         """Names the assistant by the id the caller sent, never by its profile: profiles are shared across tenants, so
         a looked-up name would show another tenant's assistant and tell real assistants from made-up ones."""
-        return HTTPException(
-            status_code=403, detail={"message": t("api.common.access_refused.assistant", name=agent_id)}
-        )
+        return AccessRefusal(
+            message=t("api.common.access_refused.assistant"), items=[agent_id], hint=t("api.common.access_refused.hint")
+        ).as_http_exception()
 
     @staticmethod
     def _apply_model_identity(
@@ -587,6 +593,7 @@ class OpenaiService:
             model=f"{agent_class}/{agent_id}",
             choices=[JsonChoice(index=0, message=message, finish_reason=finish_reason)],
             usage=OpenaiService._usage(resources.costs),
+            **OpenaiService._notices_of(resources.notices),
         )
 
     @staticmethod
@@ -695,7 +702,12 @@ class OpenaiService:
         final = OpenaiService._resolve_final_content(
             resources.stop_event, streamed=ChatService.answer_text(streamed_parts)
         )
-        yield chunk(content=final + "".join(downloads), role=role, finish_reason="stop")
+        yield chunk(
+            content=final + "".join(downloads),
+            role=role,
+            finish_reason="stop",
+            extra=OpenaiService._notices_of(resources.notices),
+        )
         if include_usage:
             yield chunk(content=None, role=None, usage=OpenaiService._usage(resources.costs))
         yield OpenaiService.STREAM_END
@@ -715,10 +727,18 @@ class OpenaiService:
             return
         delta, finish_reason = structured.delta(resources.stop_event)
         yield chunk(content=None, role=None, delta=delta)
-        yield chunk(content=None, role=None, finish_reason=finish_reason)
+        yield chunk(
+            content=None, role=None, finish_reason=finish_reason, extra=OpenaiService._notices_of(resources.notices)
+        )
         if include_usage:
             yield chunk(content=None, role=None, usage=OpenaiService._usage(resources.costs))
         yield OpenaiService.STREAM_END
+
+    @staticmethod
+    def _notices_of(notices: list[NoticeEvent]) -> dict[str, list[dict]]:
+        """The run's notices as the `aihub_notices` extension field, absent when there are none so a response
+        without notices is exactly OpenAI's."""
+        return {AIHUB_NOTICES_FIELD: AihubNotice.all_of(notices)} if notices else {}
 
     @staticmethod
     def _error_sse(exception_event: ExceptionEvent) -> str:
@@ -754,8 +774,10 @@ class OpenaiService:
         finish_reason: Literal["stop", "tool_calls"] | None = None,
         usage: CompletionUsage | None = None,
         delta: ChoiceDelta | None = None,
+        extra: dict[str, Any] | None = None,
     ) -> str:
-        """A chunk carrying usage has no choices, the final chunk OpenAI sends when `include_usage` is set."""
+        """A chunk carrying usage has no choices, the final chunk OpenAI sends when `include_usage` is set. `extra`
+        holds the platform's own fields, such as `aihub_notices`, which OpenAI clients ignore."""
         delta = delta or ChoiceDelta(content=content, role=role)
         choices = [] if usage is not None else [Choice(index=0, delta=delta, finish_reason=finish_reason)]
         chunk = ChatCompletionChunk(
@@ -765,6 +787,7 @@ class OpenaiService:
             model=model,
             choices=choices,
             usage=usage,
+            **(extra or {}),
         )
         return f"data: {chunk.model_dump_json()}\n\n"
 

@@ -47,7 +47,7 @@ const props = defineProps<{
   thread: ThreadDto
 }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const toast = useToast()
 const { tenantId } = useTenant()
 
@@ -85,8 +85,12 @@ const download = async () => {
     window.location.assign(url)
   }
   catch (error) {
-    const detail = (error as { data?: { detail?: string } })?.data?.detail
-    toast.add({ severity: 'error', summary: t('event.extraction.downloadFailed'), detail, life: 5000 })
+    toast.add({
+      severity: 'error',
+      summary: t('event.extraction.downloadFailed'),
+      detail: apiErrorToastDetailOf(error, { t, te }),
+      life: 5000,
+    })
   }
   finally {
     downloading.value = false

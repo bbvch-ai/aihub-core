@@ -203,7 +203,7 @@ class RAGAgent(Agent):
             if not runtime_configs:
                 return await InaccessibleKnowledge.answer(agent_config.llm.model_name, displayer, t)
             if refused:
-                await InaccessibleKnowledge.note_skipped(refused, agent_config.llm.model_name, displayer, t)
+                await InaccessibleKnowledge.note_skipped(refused, displayer, t)
         return await do_retrieve(event, runtime_configs, t, user)
 
     @step(

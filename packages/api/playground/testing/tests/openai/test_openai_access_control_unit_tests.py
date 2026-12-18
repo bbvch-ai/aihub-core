@@ -116,9 +116,11 @@ class TestChatCompletionModelAccess:
                 )
         assert exc.value.status_code == 403
         assert exc.value.detail == {
-            "message": "You do not have access to the model 'Gemma 4 31B'. Ask an administrator for access."
+            "message": "You do not have access to this model.",
+            "items": ["Gemma 4 31B"],
+            "hint": "Ask an administrator for access.",
         }
-        assert fake_user().id not in exc.value.detail["message"]
+        assert fake_user().id not in str(exc.value.detail)
 
     @pytest.mark.asyncio
     async def test_a_refusal_stays_a_403_when_the_catalog_is_unreachable(self):
@@ -127,9 +129,7 @@ class TestChatCompletionModelAccess:
         ):
             refusal = await OpenaiService.model_refused("text-generation/gemma-4-31B-it", _T)
         assert refusal.status_code == 403
-        assert refusal.detail == {
-            "message": "You do not have access to the model 'gemma-4-31B-it'. Ask an administrator for access."
-        }
+        assert refusal.detail["items"] == ["gemma-4-31B-it"]
 
 
 class TestChatCompletionWithAssistantsBranching:
@@ -160,7 +160,9 @@ class TestChatCompletionWithAssistantsBranching:
                 await self._call_with_assistants("ResearchAgent/inst1")
         assert exc.value.status_code == 403
         assert exc.value.detail == {
-            "message": "You do not have access to the assistant 'inst1'. Ask an administrator for access."
+            "message": "You do not have access to this assistant.",
+            "items": ["inst1"],
+            "hint": "Ask an administrator for access.",
         }
 
     @pytest.mark.asyncio
@@ -177,9 +179,7 @@ class TestChatCompletionWithAssistantsBranching:
             with pytest.raises(HTTPException) as exc:
                 await self._call_with_assistants("ResearchAgent/made-up")
         assert exc.value.status_code == 403
-        assert exc.value.detail == {
-            "message": "You do not have access to the assistant 'made-up'. Ask an administrator for access."
-        }
+        assert exc.value.detail["items"] == ["made-up"]
 
     @pytest.mark.asyncio
     async def test_a_refusal_reads_the_same_for_a_stored_and_a_made_up_assistant(self):
@@ -196,7 +196,9 @@ class TestChatCompletionWithAssistantsBranching:
             ):
                 with pytest.raises(HTTPException) as exc:
                     await self._call_with_assistants(f"ResearchAgent/{agent_id}")
-            details.append(exc.value.detail["message"].replace(agent_id, "<id>"))
+            details.append(
+                {**exc.value.detail, "items": [item.replace(agent_id, "<id>") for item in exc.value.detail["items"]]}
+            )
         assert details[0] == details[1]
 
     @pytest.mark.asyncio
@@ -262,7 +264,7 @@ class TestGetModelWithAssistantsControllerAccess:
         with pytest.raises(HTTPException) as exc:
             await self._call(model, user_rules=[])
         assert exc.value.status_code == 403
-        assert "'inst1'" in exc.value.detail["message"]
+        assert exc.value.detail["items"] == ["inst1"]
 
     @pytest.mark.asyncio
     async def test_allows_permitted_model(self):

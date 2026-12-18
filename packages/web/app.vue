@@ -1,7 +1,11 @@
 <template>
   <NuxtLayout>
     <NuxtPage />
-    <Toast :pt="{ detail: { class: 'whitespace-pre-line' } }" />
+    <Toast>
+      <template #message="{ message }">
+        <AppToastMessage :message="message" />
+      </template>
+    </Toast>
     <ConfirmDialog />
     <div
       v-if="homeResolving"
@@ -18,7 +22,7 @@ import 'gridstack/dist/gridstack.min.css'
 import { client } from './sdk/client/client.gen'
 
 const { getToken } = useAuth()
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const localePath = useLocalePath()
 const route = useRoute()
 const toast = useToast()
@@ -47,10 +51,11 @@ client.setConfig({
     // Suppress error toasts on pages without tenant context (login, select-tenant, callback)
     if (!route.params.tenant) return
 
+    const statusKey = `http_error.code.${response.status}`
     toast.add({
       severity: 'error',
-      summary: t(`http_error.code.${response.status}`),
-      detail: apiErrorMessages(response._data?.detail).join('\n'),
+      summary: te(statusKey) ? t(statusKey) : t('http_error.unknown'),
+      detail: apiErrorToastDetail(response._data?.detail, response.status, { t, te }),
       life: 10_000,
     })
   },

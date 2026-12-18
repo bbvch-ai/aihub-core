@@ -83,6 +83,7 @@ http_error:
     408: La richiesta è scaduta. Riprova.
     413: Il file è troppo grande.
     415: Questo tipo di file non è supportato.
+    422: Alcuni dei valori inseriti non sono validi.
     429: Troppe richieste.
 
     # 5xx Server Errors

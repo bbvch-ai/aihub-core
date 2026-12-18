@@ -84,6 +84,7 @@ http_error:
     408: Die Anfrage hat das Zeitlimit überschritten. Bitte versuchen Sie es erneut.
     413: Die Datei ist zu gross.
     415: Dieser Dateityp wird nicht unterstützt.
+    422: Einige der eingegebenen Werte sind ungültig.
     429: Zu viele Anfragen.
 
     # 5xx Server Errors

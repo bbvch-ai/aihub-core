@@ -1,6 +1,6 @@
 from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import StopEvent
+from swiss_ai_hub.core.events.agent import NoticeKind, NoticeSeverity, StopEvent
 from swiss_ai_hub.core.generative_ai import UserScopedRetrievers
 from swiss_ai_hub.core.i18n import LocaleHandler
 
@@ -28,9 +28,12 @@ class ReadableSelection:
         return {bucket: namespaces[0] for bucket, namespaces in readable.items()}
 
     @staticmethod
-    async def refuse(model_name: str, displayer: EventDisplayer, t: LocaleHandler) -> StopEvent:
+    async def refuse(displayer: EventDisplayer, t: LocaleHandler) -> StopEvent:
         """Say why nothing is searched, since an empty hand-over would read as "the documents do not cover this"."""
-        await displayer.display_chunk(
-            t("agent.namespace_selection_agent.messages.no_accessible_knowledge"), model_name=model_name
+        await displayer.display_notice(
+            NoticeKind.NO_ACCESSIBLE_KNOWLEDGE,
+            t("agent.namespace_selection_agent.messages.no_accessible_knowledge"),
+            severity=NoticeSeverity.WARNING,
+            hint=t("agent.base_agent.notice.access_hint"),
         )
         return StopEvent()

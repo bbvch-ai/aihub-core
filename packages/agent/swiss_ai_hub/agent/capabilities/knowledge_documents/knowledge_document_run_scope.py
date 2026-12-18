@@ -46,7 +46,8 @@ class KnowledgeDocumentRunScope(BaseModel):
         listed = ", ".join(f"{entry.identifier} ({entry.label})" for entry in self.collections)
         restricted = f"; only paths matching '{self.restricting_glob}'" if self.restricting_glob else ""
         refused = (
-            f" Not searched because the user has no access: {', '.join(self.refused)}; tell the user so."
+            f" Not searched because the user has no access: {', '.join(self.refused)}. The user is already shown which;"
+            " do not list them again."
             if self.refused
             else ""
         )

@@ -7194,6 +7194,9 @@ export const ContextualizedAgentEventSchema = {
           $ref: "#/components/schemas/FollowUpQuestionsEvent",
         },
         {
+          $ref: "#/components/schemas/NoticeEvent",
+        },
+        {
           $ref: "#/components/schemas/GuardEvent",
         },
         {
@@ -23042,6 +23045,125 @@ export const NotAMetaQuestionEventSchema = {
   title: "NotAMetaQuestionEvent",
   description:
     "Internal \"all-clear\" gate signal: the user's message is a normal task, not a meta\nquestion about the agent. It releases the agent's normal entry steps, which depend\non it so they cannot start until meta-question detection has cleared the message.",
+} as const;
+
+export const NoticeEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    kind: {
+      $ref: "#/components/schemas/NoticeKind",
+      description: "What the notice is about.",
+    },
+    severity: {
+      $ref: "#/components/schemas/NoticeSeverity",
+      description: "How a client styles the notice.",
+      default: "info",
+    },
+    message: {
+      type: "string",
+      title: "Message",
+      description: "One line in the run's locale saying what happened.",
+    },
+    items: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Items",
+      description:
+        "The resources concerned, by the names the user knows them by.",
+      default: [],
+    },
+    hint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Hint",
+      description: "What the user can do about it, in the run's locale.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["kind", "message", "_event_name", "_parent_event_names"],
+  title: "NoticeEvent",
+  description:
+    "Something the user must know about how an answer came about, such as knowledge left out for lack of access.\n\nChat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the\nmodel said, and the answer then repeated it in other words.",
+} as const;
+
+export const NoticeKindSchema = {
+  type: "string",
+  enum: [
+    "anonymised",
+    "no_accessible_knowledge",
+    "skipped_knowledge",
+    "stopped_early",
+    "unreadable_files",
+    "unreadable_web_pages",
+  ],
+  title: "NoticeKind",
+  description:
+    "What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.",
+} as const;
+
+export const NoticeSeveritySchema = {
+  type: "string",
+  enum: ["info", "warning"],
+  title: "NoticeSeverity",
+  description:
+    "How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.",
 } as const;
 
 export const NotificationDTOSchema = {
@@ -39031,6 +39153,9 @@ export const ContextualizedAgentEventWritableSchema = {
           $ref: "#/components/schemas/FollowUpQuestionsEventWritable",
         },
         {
+          $ref: "#/components/schemas/NoticeEventWritable",
+        },
+        {
           $ref: "#/components/schemas/GuardEventWritable",
         },
         {
@@ -48440,6 +48565,85 @@ export const NotAMetaQuestionEventWritableSchema = {
   title: "NotAMetaQuestionEvent",
   description:
     "Internal \"all-clear\" gate signal: the user's message is a normal task, not a meta\nquestion about the agent. It releases the agent's normal entry steps, which depend\non it so they cannot start until meta-question detection has cleared the message.",
+} as const;
+
+export const NoticeEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    kind: {
+      $ref: "#/components/schemas/NoticeKind",
+      description: "What the notice is about.",
+    },
+    severity: {
+      $ref: "#/components/schemas/NoticeSeverity",
+      description: "How a client styles the notice.",
+      default: "info",
+    },
+    message: {
+      type: "string",
+      title: "Message",
+      description: "One line in the run's locale saying what happened.",
+    },
+    items: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Items",
+      description:
+        "The resources concerned, by the names the user knows them by.",
+      default: [],
+    },
+    hint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Hint",
+      description: "What the user can do about it, in the run's locale.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["kind", "message"],
+  title: "NoticeEvent",
+  description:
+    "Something the user must know about how an answer came about, such as knowledge left out for lack of access.\n\nChat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the\nmodel said, and the answer then repeated it in other words.",
 } as const;
 
 export const OpenChatHitlResponseWritableSchema = {

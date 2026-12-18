@@ -8,6 +8,8 @@ import pytest
 from swiss_ai_hub.core.events.agent import (
     CompleteConversationEvent,
     KnowledgeReference,
+    NoticeKind,
+    NoticeSeverity,
     RAGFailureReason,
     RAGFailureStopEvent,
 )
@@ -36,7 +38,7 @@ def _config(**overrides) -> RAGAgentConfig:
 async def _retrieve(
     config: RAGAgentConfig, access, restricted: list, refused: list | None = None, displayer: MagicMock | None = None
 ) -> tuple:
-    displayer = displayer or MagicMock(display_chunk=AsyncMock())
+    displayer = displayer or MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
     with (
         patch(
             f"{RAG_MODULE}.UserScopedRetrievers.split_by_access",
@@ -100,8 +102,22 @@ async def test_a_user_who_may_read_none_of_it_is_told_so():
 
 
 @pytest.mark.asyncio
+async def test_why_nothing_was_searched_is_a_notice_not_answer_text():
+    displayer = MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
+
+    await _retrieve(_config(restrict_to_user_access=True), MagicMock(), [], displayer=displayer)
+
+    displayer.display_chunk.assert_not_awaited()
+    kind, message = displayer.display_notice.await_args.args
+    assert kind == NoticeKind.NO_ACCESSIBLE_KNOWLEDGE
+    assert "not available to you" in message
+    assert displayer.display_notice.await_args.kwargs["severity"] == NoticeSeverity.WARNING
+    assert "administrator" in displayer.display_notice.await_args.kwargs["hint"]
+
+
+@pytest.mark.asyncio
 async def test_collections_left_out_are_named_ahead_of_the_answer():
-    displayer = MagicMock(display_chunk=AsyncMock())
+    displayer = MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
     refused = [KnowledgeReference(database="hr", namespace="salaries")]
 
     result, _, retrieve = await _retrieve(
@@ -110,18 +126,20 @@ async def test_collections_left_out_are_named_ahead_of_the_answer():
 
     assert result == "retrieved"
     retrieve.assert_awaited_once()
-    notice = displayer.display_chunk.await_args.args[0]
-    assert "HR / Salaries" in notice
-    assert "do not have access" in notice
+    displayer.display_chunk.assert_not_awaited()
+    kind, message = displayer.display_notice.await_args.args
+    assert kind == NoticeKind.SKIPPED_KNOWLEDGE
+    assert "do not have access" in message
+    assert displayer.display_notice.await_args.kwargs["items"] == ["HR / Salaries"]
 
 
 @pytest.mark.asyncio
 async def test_nothing_is_noted_when_every_collection_is_readable():
-    displayer = MagicMock(display_chunk=AsyncMock())
+    displayer = MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
 
     await _retrieve(_config(restrict_to_user_access=True), MagicMock(), [MagicMock()], displayer=displayer)
 
-    displayer.display_chunk.assert_not_awaited()
+    displayer.display_notice.assert_not_awaited()
 
 
 def test_existing_profiles_keep_it_off_and_new_ones_start_with_it_on():

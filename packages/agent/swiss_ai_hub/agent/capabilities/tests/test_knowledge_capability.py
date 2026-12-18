@@ -8,7 +8,7 @@ A turn without references answers with an empty block so a waiting step never ha
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from swiss_ai_hub.core.events.agent import KnowledgeReference, KnowledgeSearchedEvent
+from swiss_ai_hub.core.events.agent import KnowledgeReference, KnowledgeSearchedEvent, NoticeKind
 from swiss_ai_hub.core.generative_ai import IngestedNode
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
@@ -51,7 +51,9 @@ async def _search(
     nodes: list[IngestedNode],
     reranked: list[IngestedNode] | Exception | None = None,
     cite_sources: bool = True,
+    displayer: MagicMock | None = None,
 ) -> tuple[KnowledgeSearchedEvent, AsyncMock]:
+    displayer = displayer or MagicMock(display_notice=AsyncMock())
     rerank = AsyncMock(side_effect=reranked) if isinstance(reranked, Exception) else AsyncMock(return_value=reranked)
     with (
         patch(f"{MODULE}.UserScopedRetrievers.namespaces_of", return_value=["policies", "reports"]),
@@ -68,6 +70,8 @@ async def _search(
             request=Knowledge.search(references, "How many vacation days?", cite_sources),
             knowledge=KnowledgeFields(),
             t=LocaleHandler("en"),
+            displayer=displayer,
+            run_context=None,
             user=None,
             access=access,
         )
@@ -114,6 +118,27 @@ async def test_a_collection_the_user_may_not_read_is_named_and_not_searched():
     assert event.grounding_nodes == []
     assert '"SFTP Live / Reports"' in event.block[0].content
     assert "has no access" in event.block[0].content
+
+
+@pytest.mark.asyncio
+async def test_the_user_sees_the_collections_left_out_as_a_notice_beside_the_answer():
+    displayer = MagicMock(display_notice=AsyncMock())
+
+    await _search([POLICIES, REPORTS], _access({"policies"}), [], displayer=displayer)
+
+    kind, message = displayer.display_notice.await_args.args
+    assert kind == NoticeKind.SKIPPED_KNOWLEDGE
+    assert message == "Not searched, because you do not have access:"
+    assert displayer.display_notice.await_args.kwargs["items"] == ["SFTP Live / Reports"]
+
+
+@pytest.mark.asyncio
+async def test_no_notice_when_every_referenced_collection_is_readable():
+    displayer = MagicMock(display_notice=AsyncMock())
+
+    await _search([POLICIES], _access({"policies"}), [], displayer=displayer)
+
+    displayer.display_notice.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -201,6 +226,8 @@ async def test_references_the_tool_passes_on_as_refused_are_never_searched():
             request=Knowledge.search([POLICIES, REPORTS], "How many vacation days?", True),
             knowledge=KnowledgeFields(),
             t=LocaleHandler("en"),
+            displayer=MagicMock(display_notice=AsyncMock()),
+            run_context=None,
             user=None,
             access=_access({"policies"}),
         )

@@ -1,5 +1,5 @@
 """What a user sees when the API refuses an agent request, such as one from a user Keycloak deleted or disabled while
-their OpenWebUI session goes on: the API's reason, kept as the answer, never an empty answer marked completed."""
+their OpenWebUI session goes on: the API's reason as the message's error banner, never an answer marked completed."""
 
 import importlib.util
 import sys
@@ -58,17 +58,21 @@ def _statuses(emitter: AsyncMock) -> list[dict[str, Any]]:
     return [call.args[0]["data"] for call in emitter.await_args_list if call.args[0]["type"] == "status"]
 
 
+def _errors(emitter: AsyncMock) -> list[str]:
+    events = [call.args[0] for call in emitter.await_args_list]
+    return [event["data"]["error"]["content"] for event in events if event["type"] == "chat:message:error"]
+
+
 @pytest.mark.asyncio
-async def test_a_refused_request_keeps_the_apis_reason_as_the_answer(
-    pipe: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_refused_request_shows_the_apis_reason_as_the_error(pipe: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     _api_answering(monkeypatch, lambda request: httpx.Response(403, json={"detail": "This account is disabled."}))
     state_manager, emitter = pipe.StreamingStateManager(), AsyncMock()
 
     completed = await _stream(pipe, emitter, state_manager)
 
     assert not completed
-    assert "This account is disabled." in state_manager.serialize_to_html()
+    assert _errors(emitter) == ["This account is disabled."]
+    assert state_manager.serialize_to_html() == ""
     assert _statuses(emitter)[-1]["error"]
 
 
@@ -83,7 +87,7 @@ async def test_an_access_refusal_is_shown_as_the_apis_words_not_as_a_connection_
     await _stream(pipe, emitter, state_manager)
 
     assert _statuses(emitter)[-1]["description"] == message
-    assert message in state_manager.serialize_to_html()
+    assert _errors(emitter) == [message]
 
 
 @pytest.mark.asyncio
@@ -99,9 +103,7 @@ async def test_a_server_failure_is_still_reported_as_a_connection_error(
 
 
 @pytest.mark.asyncio
-async def test_a_stream_that_breaks_off_keeps_the_error_as_the_answer(
-    pipe: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_stream_that_breaks_off_shows_the_error(pipe: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     def unreachable(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("API unreachable", request=request)
 
@@ -111,7 +113,8 @@ async def test_a_stream_that_breaks_off_keeps_the_error_as_the_answer(
     completed = await _stream(pipe, emitter, state_manager)
 
     assert not completed
-    assert "API unreachable" in state_manager.serialize_to_html()
+    assert any("API unreachable" in error for error in _errors(emitter))
+    assert "API unreachable" not in state_manager.serialize_to_html()
     assert _statuses(emitter)[-1]["error"]
 
 

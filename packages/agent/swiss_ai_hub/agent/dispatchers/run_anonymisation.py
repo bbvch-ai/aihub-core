@@ -2,7 +2,7 @@ from typing import ClassVar
 
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import StartEvent
+from swiss_ai_hub.core.events.agent import NoticeKind, StartEvent
 from swiss_ai_hub.core.generative_ai import GatewayGuardrails
 from swiss_ai_hub.core.i18n import LocaleHandler
 
@@ -41,5 +41,5 @@ class RunAnonymisation:
 
     @staticmethod
     async def show_notice(displayer: EventDisplayer, t: LocaleHandler) -> None:
-        """Say so at the top of the answer. A chunk, like the tool loop's notice, so every chat client shows it."""
-        await displayer.display_chunk(f"_{t('agent.base_agent.notice.anonymised')}_\n\n", "")
+        """Say so beside the answer, as a notice every chat client shows."""
+        await displayer.display_notice(NoticeKind.ANONYMISED, t("agent.base_agent.notice.anonymised"))
