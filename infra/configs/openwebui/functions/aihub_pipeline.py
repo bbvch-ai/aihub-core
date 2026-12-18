@@ -698,6 +698,21 @@ class StreamingStateManager:
         self._answer_chunks: Annotated[list[str], "Answer text streamed since the last tool call"] = []
         self._run_answer: Annotated[Optional[str], "The answer the run's stop event carries"] = None
         self._block_factory = ContentBlockFactory()
+        self.notice_cards: Annotated[list[str], "Notice cards shown under this answer, in arrival order"] = []
+        self._notice_keys: Annotated[set[tuple[Any, ...]], "Kind, message and items of each notice shown"] = set()
+
+    def add_notice(
+        self,
+        notice: Annotated[dict[str, Any], "The notice event"],
+        card: Annotated[str, "The notice as an HTML card"],
+    ) -> Annotated[bool, "False when the same notice is already shown"]:
+        """Show a notice once, since a delegated run may repeat its caller's notice, as the API and the bots do"""
+        key = (notice.get("kind"), (notice.get("message") or "").strip(), tuple(notice.get("items") or []))
+        if key in self._notice_keys:
+            return False
+        self._notice_keys.add(key)
+        self.notice_cards.append(card)
+        return True
 
     def add_answer_chunk(self, content: Annotated[str, "Streamed answer text"]) -> None:
         """Append streamed answer text, keeping the chunks to check them against the answer the run ends with"""
@@ -1454,9 +1469,6 @@ class ExceptionEventHandler(EventHandler):
         context.state_manager.close_current_block()
 
         message = event.get("message", "An error occurred")
-        error_content = f"\n\n> [!CAUTION]\n> {message}\n"
-
-        context.state_manager.start_text_block(error_content)
 
         await context.emitter(
             {
@@ -1469,7 +1481,7 @@ class ExceptionEventHandler(EventHandler):
                 },
             }
         )
-
+        await context.emitter({"type": "chat:message:error", "data": {"error": {"content": message}}})
         await context.emitter(
             {
                 "type": "replace",
@@ -1478,6 +1490,92 @@ class ExceptionEventHandler(EventHandler):
         )
 
         return False
+
+
+class NoticeCard:
+    """A notice as a self-contained HTML document.
+
+    Open WebUI renders each embed in a sandboxed frame without the page's styles or theme class, so the card brings
+    its own styles, follows the system colour scheme, and reports its height for the frame to fit it.
+    """
+
+    LOCK_KINDS: ClassVar[frozenset[str]] = frozenset({"no_accessible_knowledge", "skipped_knowledge"})
+    SVG_OPEN: ClassVar[str] = (
+        '<svg viewBox="0 0 24 24" width="{size}" height="{size}" fill="none" stroke="currentColor" stroke-width="2" '
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    )
+    LOCK_PATHS: ClassVar[str] = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
+    INFO_PATHS: ClassVar[str] = '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
+    STYLE: ClassVar[str] = (
+        "html,body{margin:0;padding:0;background:transparent}"
+        'body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}'
+        ".card{box-sizing:border-box;padding:10px 12px;border-left:3px solid var(--accent);border-radius:6px;"
+        "background:var(--bg);color:var(--fg)}"
+        ".info{--accent:#3b82f6;--bg:#eff6ff;--fg:#1e293b;--muted:#475569;--rule:#bfdbfe}"
+        ".warning{--accent:#d97706;--bg:#fffbeb;--fg:#1f2937;--muted:#57534e;--rule:#fde68a}"
+        "@media (prefers-color-scheme:dark){"
+        ".info{--accent:#60a5fa;--bg:#1c2636;--fg:#e2e8f0;--muted:#94a3b8;--rule:#2e4a6e}"
+        ".warning{--accent:#f59e0b;--bg:#362a15;--fg:#f5f5f4;--muted:#a8a29e;--rule:#5c4419}"
+        "}"
+        ".title{display:flex;gap:8px;align-items:flex-start;font-weight:600}"
+        ".title svg,.hint svg{flex:none;margin-top:2px;color:var(--accent)}"
+        "ul{margin:6px 0 0;padding-left:42px}li{margin:2px 0}"
+        ".hint{display:flex;gap:6px;align-items:flex-start;margin-top:8px;padding-top:8px;"
+        "border-top:1px solid var(--rule);color:var(--muted);font-size:13px}"
+    )
+    SCRIPT: ClassVar[str] = (
+        "(function(){function report(){parent.postMessage({type:'iframe:height',"
+        "height:document.documentElement.scrollHeight},'*')}"
+        "window.addEventListener('load',report);"
+        "if(window.ResizeObserver){new ResizeObserver(report).observe(document.documentElement)}})();"
+    )
+
+    @classmethod
+    def render(cls, notice: Annotated[dict[str, Any], "Notice event"]) -> Annotated[str, "The card's HTML document"]:
+        severity = "warning" if notice.get("severity") == "warning" else "info"
+        icon_paths = cls.LOCK_PATHS if notice.get("kind") in cls.LOCK_KINDS else cls.INFO_PATHS
+        message = html.escape(notice.get("message", ""))
+        title = f'<div class="title">{cls._icon(icon_paths, 16)}<span>{message}</span></div>'
+        items = "".join(f"<li>{html.escape(item)}</li>" for item in notice.get("items") or [])
+        listing = f"<ul>{items}</ul>" if items else ""
+        hint = notice.get("hint")
+        hint_html = (
+            f'<div class="hint">{cls._icon(cls.INFO_PATHS, 14)}<span>{html.escape(hint)}</span></div>' if hint else ""
+        )
+        return (
+            f'<!DOCTYPE html><html><head><meta charset="utf-8"><style>{cls.STYLE}</style></head>'
+            f'<body><div class="card {severity}">{title}{listing}{hint_html}</div>'
+            f"<script>{cls.SCRIPT}</script></body></html>"
+        )
+
+    @classmethod
+    def _icon(cls, paths: Annotated[str, "SVG shapes"], size: Annotated[int, "Pixels"]) -> Annotated[str, "Inline SVG"]:
+        return f"{cls.SVG_OPEN.format(size=size)}{paths}</svg>"
+
+
+class NoticeEventHandler(EventHandler):
+    """Shows a notice as a card under the answer instead of in it, where people took it for what the model said.
+
+    Open WebUI's browser replaces the message's embeds with each event while its server merges them unless told to
+    replace, so every event carries all cards of the message so far.
+    """
+
+    async def can_handle(
+        self, event: Annotated[dict[str, Any], "Event to check"]
+    ) -> Annotated[bool, "True if notice event"]:
+        return "NoticeEvent" in event.get("_parent_event_names", [])
+
+    async def handle(
+        self,
+        event: Annotated[dict[str, Any], "Notice event"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "Always returns True"]:
+        if not context.state_manager.add_notice(event, NoticeCard.render(event)):
+            return True
+        await context.emitter(
+            {"type": "embeds", "data": {"embeds": list(context.state_manager.notice_cards), "replace": True}}
+        )
+        return True
 
 
 class EmbeddingEventHandler(EventHandler):
@@ -1554,7 +1652,9 @@ class FigureLinks:
     FIGURES_DIRECTORY = "__figures__"
     RASTER_EXTENSIONS = frozenset({"jpg", "jpeg", "png", "webp", "gif", "bmp"})
     # A figure node holds exactly one image; its folder path may contain spaces and brackets, which ingestion keeps.
-    _FIGURE = re.compile(r"\s*!\[([^\]]*)\]\((s3://([^/]+)/(.+))\)\s*", re.DOTALL)
+    # Its alt text is a vision model's description and may hold brackets too (a quoted "[ˈbæŋk]"), so the link is the
+    # last `](s3://`, which is where ingestion writes the path.
+    _FIGURE = re.compile(r"\s*!\[(.*)\]\((s3://([^/]+)/(.+))\)\s*", re.DOTALL)
     _FOLDER_UNSAFE = re.compile(r"[\s.%#?&=+/\\]")
 
     def __init__(
@@ -2157,8 +2257,11 @@ class StopEventHandler(EventHandler):
     """Keeps the whole answer the run ended with, to put back chunks of it that never arrived.
 
     The stream also carries the stop events of agents the run called, so every stop event replaces the answer kept
-    before it: the run's own stop comes last, and one that carries no answer leaves none to restore.
+    before it: the run's own stop comes last, and one that carries no answer leaves none to restore. A run refused for
+    lack of access streams no answer on purpose, since a notice card says why, so its answer is never put back.
     """
+
+    ANSWERED_BY_NOTICE: ClassVar[frozenset[str]] = frozenset({"no_accessible_knowledge"})
 
     async def can_handle(
         self, event: Annotated[dict[str, Any], "Event to check"]
@@ -2170,7 +2273,8 @@ class StopEventHandler(EventHandler):
         event: Annotated[dict[str, Any], "Stop event"],
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
-        context.state_manager.record_run_answer(self._answer_of(event))
+        answered_by_notice = event.get("reason") in self.ANSWERED_BY_NOTICE
+        context.state_manager.record_run_answer(None if answered_by_notice else self._answer_of(event))
         return True
 
     @staticmethod
@@ -2233,6 +2337,7 @@ class EventProcessorFactory:
             ToolLoopStatusEventHandler(),
             HumanInTheLoopHandler(),
             ExceptionEventHandler(),
+            NoticeEventHandler(),
             EmbeddingEventHandler(),
             RetrieverEventHandler(),
             GroundingNodesEventHandler(),
@@ -2466,6 +2571,9 @@ class StreamingService:
         status_code = error_info["status_code"]
         error_body = error_info["body"]
         error_msg = f"HTTP {status_code}"
+        # A refusal is no connection fault: the API words it for the user, naming what they may not use and whom to ask.
+        refused = status_code in (401, 403)
+        error_text: Optional[str] = None
 
         logger.debug(f"HTTP {status_code} error body: {error_body}")
 
@@ -2474,6 +2582,7 @@ class StreamingService:
             detail = error_data.get("detail", {})
             if isinstance(detail, dict) and detail.get("message"):
                 error_msg = detail["message"]
+                error_text = self._refusal_text(detail) if refused else None
             elif isinstance(detail, str):
                 error_msg = detail
             else:
@@ -2488,24 +2597,35 @@ class StreamingService:
                 "type": "status",
                 "data": {
                     "action": None,
-                    "description": f"Connection error: {error_msg}",
+                    "description": error_msg if refused else f"Connection error: {error_msg}",
                     "done": True,
                     "error": True,
                 },
             }
         )
 
-        await self._show_error_in_answer(error_msg, emitter, state_manager)
+        await self._show_error(error_text or error_msg, emitter, state_manager)
 
     @staticmethod
-    async def _show_error_in_answer(
+    def _refusal_text(
+        detail: Annotated[dict[str, Any], "Structured refusal: message, items, optional hint"],
+    ) -> Annotated[str, "The refusal as the banner's plain text"]:
+        lines = [detail["message"], *(f"- {item}" for item in detail.get("items") or [])]
+        if detail.get("hint"):
+            lines += ["", detail["hint"]]
+        return "\n".join(lines)
+
+    @staticmethod
+    async def _show_error(
         message: Annotated[str, "Error to show"],
         emitter: Annotated[EventEmitter, "Event emitter"],
         state_manager: Annotated[StreamingStateManager, "State manager"],
     ) -> None:
-        """The pipe returns the state as the final answer, so an error emitted only as a delta was replaced by an
-        empty answer: a refused user saw nothing at all."""
-        state_manager.start_text_block(f"\n\n> [!CAUTION]\n> {message}\n")
+        """Show the error as the message's error banner, never as answer text, which people read as the model's words.
+
+        The content is replaced with the answer as it stands, since the pipe returns that state as the final answer.
+        """
+        await emitter({"type": "chat:message:error", "data": {"error": {"content": message}}})
         await emitter({"type": "replace", "data": {"content": state_manager.serialize_to_html()}})
 
     async def _handle_general_error(
@@ -2529,7 +2649,7 @@ class StreamingService:
             }
         )
 
-        await self._show_error_in_answer(str(error), emitter, state_manager)
+        await self._show_error(str(error), emitter, state_manager)
 
     async def send_hitl_response(
         self,
@@ -3828,9 +3948,7 @@ class Pipe:
                 )
                 span.record_exception(e)
                 span.set_status(trace.Status(trace.StatusCode.ERROR, str(e)))
-                error_text = f"\n\n> Error: {e}" if state_manager.serialize_to_html() else f"Error: {e}"
-                state_manager.close_current_block()
-                state_manager.start_text_block(error_text)
+                await __event_emitter__({"type": "chat:message:error", "data": {"error": {"content": str(e)}}})
                 state_manager.finalize_all_blocks()
                 return self._finished_answer(state_manager, body.get("stream", False))
 

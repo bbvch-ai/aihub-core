@@ -39,9 +39,7 @@ prompt:
     en les recopiant dans du code. Calcule-le maintenant avec du code sur le fichier
     entier dans run_command, sans demander d'abord à l'utilisateur ; le fichier se
     trouve tel quel dans le dossier de la conversation du bac à sable de code.
-  unreadable: L'utilisateur a joint « %{filename} », mais ce fichier n'a pas pu être
-    lu (%{error}). Indique-lui que ce fichier n'a pas pu être lu et propose de le
-    joindre dans un autre format ou d'en coller le texte.
+  unreadable: "L'utilisateur a joint « %{filename} », mais ce fichier n'a pas pu être lu (%{error}). L'utilisateur voit déjà que ce fichier n'a pas pu être lu, ne le répète donc pas ; et ne réponds pas comme si tu l'avais lu."
   pages: Voici les pages %{first} à %{last} de « %{filename} », qui compte %{total}
     pages.
   pages_cut: Seules les pages %{first} à %{shown} des pages demandées %{first} à %{last}

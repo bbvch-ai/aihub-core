@@ -158,6 +158,15 @@ async def test_should_grant_a_figure_whose_folder_path_holds_spaces(events: Magi
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("thread", "agent_access")
+async def test_should_grant_a_figure_whose_description_holds_brackets(events: MagicMock) -> None:
+    description = "„Commercial Bank“, ausgesprochen „[ ˈkə-ˈmər-ʃəl ˈbæŋk ]“, darunter [Investopedia]"
+    events.side_effect = _shown({**_figure_node(), "content": f"![{description}]({REFERENCE})"})
+
+    await _view(_user())
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("thread", "agent_access")
 async def test_should_not_match_a_longer_key_that_starts_with_the_requested_one(events: MagicMock) -> None:
     events.side_effect = _shown(_figure_node(f"{REFERENCE}.png"))
 

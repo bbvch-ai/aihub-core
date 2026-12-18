@@ -83,6 +83,7 @@ http_error:
     408: La richiesta è scaduta. Riprova.
     413: Il file è troppo grande.
     415: Questo tipo di file non è supportato.
+    422: Alcuni dei valori inseriti non sono validi.
     429: Troppe richieste.
 
     # 5xx Server Errors
@@ -90,6 +91,8 @@ http_error:
     502: Si è verificato un errore del server. Riprova.
     503: Il nostro servizio è temporaneamente non disponibile.
     504: Un server non risponde. Riprova.
+  access_refused_hint: Scegli risorse a cui hai accesso oppure chiedi l'accesso a un amministratore.
+  unknown: Qualcosa è andato storto. Riprova.
   back_to_start: Torna alla pagina iniziale
 user:
   title: Utenti

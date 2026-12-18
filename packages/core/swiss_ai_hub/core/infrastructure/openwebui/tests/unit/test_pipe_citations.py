@@ -388,6 +388,18 @@ class TestFigures:
         ]
 
     @pytest.mark.asyncio
+    async def test_a_figure_whose_description_holds_brackets_is_linked(self, pipe: Any) -> None:
+        description = "„Commercial Bank“, ausgesprochen „[ ˈkə-ˈmər-ʃəl ˈbæŋk ]“, darunter [Investopedia]"
+        node = {**_figure(), "content": f"![{description}]({FIGURE})"}
+
+        documents, _ = await _documents(pipe, node)
+
+        assert documents == [
+            f"![{description}](/hub-figures/{TENANT}/{THREAD}/manuals/devices/__figures__/Nr_196_1_pdf/"
+            "figure_0a1b2c3d4e5f6a7b.jpg)"
+        ]
+
+    @pytest.mark.asyncio
     async def test_each_path_segment_is_percent_encoded(self, pipe: Any) -> None:
         source = "s3://manuals/Geräte X/a b.pdf"
         reference = "s3://manuals/Geräte X/__figures__/a_b_pdf/figure_1.png"

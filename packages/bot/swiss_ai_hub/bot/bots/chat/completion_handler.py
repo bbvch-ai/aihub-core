@@ -17,6 +17,8 @@ from swiss_ai_hub.core.infrastructure import AIHubSettings
 from swiss_ai_hub.core.persistence.access.entities.user_tenant_role_entity import UserTenantRoleEntity
 
 from swiss_ai_hub.bot.bots.chat.bot_access_denied_error import BotAccessDeniedError
+from swiss_ai_hub.bot.bots.chat.bot_reply import BotReply
+from swiss_ai_hub.bot.bots.chat.bot_reply_stream import BotReplyStream
 from swiss_ai_hub.bot.bots.chat.content_extractor import ContentExtractor
 from swiss_ai_hub.bot.bots.chat.unverified_bot_user_error import UnverifiedBotUserError
 from swiss_ai_hub.bot.persistence.entities.conversation_entity import Content, ConversationEntity, Message
@@ -37,12 +39,12 @@ class CompletionHandler:
     """
 
     @staticmethod
-    async def get_completion(**kwargs) -> str:
+    async def get_completion(**kwargs) -> BotReply:
         """Get a chat completion as a single response."""
         raise NotImplementedError("Subclasses must implement this method")
 
     @staticmethod
-    async def get_stream_completion(**kwargs) -> AsyncGenerator[str]:
+    async def get_stream_completion(**kwargs) -> BotReplyStream:
         """Get a chat completion as a stream of chunks."""
         raise NotImplementedError("Subclasses must implement this method")
 

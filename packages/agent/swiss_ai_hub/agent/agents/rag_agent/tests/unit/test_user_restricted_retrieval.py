@@ -5,7 +5,14 @@ user's rules arrive as the injected `AccessChecker`, absent on a run without a u
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from swiss_ai_hub.core.events.agent import CompleteConversationEvent, RAGFailureReason, RAGFailureStopEvent
+from swiss_ai_hub.core.events.agent import (
+    CompleteConversationEvent,
+    KnowledgeReference,
+    NoticeKind,
+    NoticeSeverity,
+    RAGFailureReason,
+    RAGFailureStopEvent,
+)
 from swiss_ai_hub.core.generative_ai import EmbeddingModelConfig, KnowledgeRetrieverConfig
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.persistence.rag.vectors.stores.milvus_vector_store_config import MilvusVectorStoreConfig
@@ -16,6 +23,7 @@ from swiss_ai_hub.agent.agents.rag_agent.rag_agent import RAGAgent
 from swiss_ai_hub.agent.agents.tests.test_task_llm_resolution import _rag_config
 
 RAG_MODULE = "swiss_ai_hub.agent.agents.rag_agent.rag_agent"
+NOTICE_MODULE = "swiss_ai_hub.agent.rag.inaccessible_knowledge"
 HR = KnowledgeRetrieverConfig(
     embed_model=EmbeddingModelConfig(model_name="embedding/test"),
     vector_store=MilvusVectorStoreConfig(collection_name="hr", dimensions=1024, index_namespaces=["policies"]),
@@ -27,10 +35,19 @@ def _config(**overrides) -> RAGAgentConfig:
     return _rag_config(**overrides).model_copy(update={"retrievers": [HR]})
 
 
-async def _retrieve(config: RAGAgentConfig, access, restricted: list) -> tuple:
-    displayer = MagicMock(display_chunk=AsyncMock())
+async def _retrieve(
+    config: RAGAgentConfig, access, restricted: list, refused: list | None = None, displayer: MagicMock | None = None
+) -> tuple:
+    displayer = displayer or MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
     with (
-        patch(f"{RAG_MODULE}.UserScopedRetrievers.narrow", new=AsyncMock(return_value=restricted)) as scope,
+        patch(
+            f"{RAG_MODULE}.UserScopedRetrievers.split_by_access",
+            new=AsyncMock(return_value=(restricted, refused or [])),
+        ) as scope,
+        patch(
+            f"{NOTICE_MODULE}.KnowledgeCollectionLabel.of_reference",
+            side_effect=lambda reference, _locale: f"HR / {reference.namespace.title()}",
+        ),
         patch(f"{RAG_MODULE}.do_retrieve", new=AsyncMock(return_value="retrieved")) as retrieve,
     ):
         result = await RAGAgent().retrieve_step(
@@ -82,6 +99,47 @@ async def test_a_user_who_may_read_none_of_it_is_told_so():
     assert isinstance(result.stop, RAGFailureStopEvent)
     assert result.stop.reason == RAGFailureReason.NO_ACCESSIBLE_KNOWLEDGE
     assert "not available to you" in result.stop.answer
+
+
+@pytest.mark.asyncio
+async def test_why_nothing_was_searched_is_a_notice_not_answer_text():
+    displayer = MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
+
+    await _retrieve(_config(restrict_to_user_access=True), MagicMock(), [], displayer=displayer)
+
+    displayer.display_chunk.assert_not_awaited()
+    kind, message = displayer.display_notice.await_args.args
+    assert kind == NoticeKind.NO_ACCESSIBLE_KNOWLEDGE
+    assert "not available to you" in message
+    assert displayer.display_notice.await_args.kwargs["severity"] == NoticeSeverity.WARNING
+    assert "administrator" in displayer.display_notice.await_args.kwargs["hint"]
+
+
+@pytest.mark.asyncio
+async def test_collections_left_out_are_named_ahead_of_the_answer():
+    displayer = MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
+    refused = [KnowledgeReference(database="hr", namespace="salaries")]
+
+    result, _, retrieve = await _retrieve(
+        _config(restrict_to_user_access=True), MagicMock(), [MagicMock()], refused=refused, displayer=displayer
+    )
+
+    assert result == "retrieved"
+    retrieve.assert_awaited_once()
+    displayer.display_chunk.assert_not_awaited()
+    kind, message = displayer.display_notice.await_args.args
+    assert kind == NoticeKind.SKIPPED_KNOWLEDGE
+    assert "do not have access" in message
+    assert displayer.display_notice.await_args.kwargs["items"] == ["HR / Salaries"]
+
+
+@pytest.mark.asyncio
+async def test_nothing_is_noted_when_every_collection_is_readable():
+    displayer = MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
+
+    await _retrieve(_config(restrict_to_user_access=True), MagicMock(), [MagicMock()], displayer=displayer)
+
+    displayer.display_notice.assert_not_awaited()
 
 
 def test_existing_profiles_keep_it_off_and_new_ones_start_with_it_on():

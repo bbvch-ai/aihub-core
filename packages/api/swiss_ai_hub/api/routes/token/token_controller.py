@@ -27,7 +27,8 @@ class TokenController(TenantScopedController):
         @self.router.post(
             route,
             summary="Create API Token",
-            description="Creates a new API token.",
+            description="Creates a new API token limited to the given scope, full access by default. "
+            "Only a login or a full-access API token can create one.",
             status_code=status.HTTP_201_CREATED,
             tags=self.tags,
         )
@@ -35,7 +36,9 @@ class TokenController(TenantScopedController):
             token_data: CreateTokenRequest,
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.?>"))],
         ) -> CreateTokenResponse:
-            return TokenService.create_token(name=token_data.name, expiry_date=token_data.expiry_date, user=user)
+            return TokenService.create_token(
+                name=token_data.name, expiry_date=token_data.expiry_date, scope=token_data.scope, user=user
+            )
 
         return self
 

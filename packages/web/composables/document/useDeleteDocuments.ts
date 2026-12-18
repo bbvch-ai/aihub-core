@@ -13,6 +13,7 @@ export const useDeleteDocuments = defineMutation(() => {
     mutation: async ({ tenantId, database, namespace, documentIds }: { tenantId: string, database: string, namespace: string, documentIds: string[] }): Promise<BatchDeleteDocumentsResponse> => {
       const response = await batchDeleteDocuments({
         composable: '$fetch',
+        ...CALLER_SHOWS_ERRORS,
         path: {
           tenant_id: tenantId,
           database,

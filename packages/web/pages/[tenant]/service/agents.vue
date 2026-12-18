@@ -280,7 +280,7 @@ const handleFileSelected = async () => {
       toast.add({
         severity: 'error',
         summary: t('agent.import.error.title'),
-        detail: t('agent.import.error.blueprintNotFound', { agentClass: exported.agentClass }),
+        detail: { reason: t('agent.import.error.blueprintNotFound', { agentClass: exported.agentClass }) },
         life: 5000,
       })
       return
@@ -302,7 +302,7 @@ const handleFileSelected = async () => {
     toast.add({
       severity: 'error',
       summary: t('agent.import.error.title'),
-      detail: t(`agent.import.error.${reason}`),
+      detail: { reason: t(`agent.import.error.${reason}`) },
       life: 5000,
     })
   }

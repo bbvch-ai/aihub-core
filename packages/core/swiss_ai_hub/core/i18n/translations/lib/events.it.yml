@@ -32,6 +32,9 @@ tool_loop_condensed_event:
 conversation_title_event:
   name: Titolo della Conversazione
   description: L'agente ha generato un titolo che riassume l'argomento della conversazione.
+notice_event:
+  name: Avviso
+  description: "All'utente è stato mostrato un avviso su come è nata la risposta."
 follow_up_questions_event:
   name: Domande di Approfondimento
   description: L'agente ha suggerito domande di approfondimento che l'utente potrebbe

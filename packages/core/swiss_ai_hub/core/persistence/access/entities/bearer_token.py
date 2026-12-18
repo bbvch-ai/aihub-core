@@ -3,8 +3,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Self
 
 from bson import ObjectId
-from mongoengine import BooleanField, DateTimeField, Document, IntField, StringField
+from mongoengine import BooleanField, DateTimeField, Document, IntField, ListField, StringField
 
+from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
 
 TOKEN_PREFIX = "sk-"
@@ -15,6 +16,9 @@ class BearerToken(Document):
     """A bearer API token. All tokens — user-issued and the static superuser token —
     share a single format: ``sk-<url-safe-random>``. Lookup is a direct, indexed
     match on the ``token`` field; no embedded ObjectId or parsing magic.
+
+    ``scope`` lists the access rules a user-issued token is limited to. A row from before scopes existed has none
+    stored and loads with full access (``aihub.admin.>``), so existing tokens keep working. Static tokens ignore it.
     """
 
     meta = {"collection": "tokens", "strict": False, "indexes": [{"fields": ["token"], "unique": True}]}
@@ -25,6 +29,7 @@ class BearerToken(Document):
     expiry_date = DateTimeField(required=True)
     last_used_at = DateTimeField()
     is_static = BooleanField(default=False)
+    scope = ListField(StringField(), default=lambda: [AccessChecker.FULL_ACCESS_RULE])
 
     @property
     def created_at(self) -> datetime:
@@ -83,15 +88,13 @@ class BearerToken(Document):
 
     @classmethod
     @trace_fn
-    def create_new_token(cls, name: str, expiry_date: datetime, user_oid: str) -> Self:
-        """Creates a new API token with a freshly generated ``sk-<random>`` value."""
+    def create_new_token(cls, name: str, expiry_date: datetime, user_oid: str, scope: list[str] | None = None) -> Self:
+        """Creates a new API token with a freshly generated ``sk-<random>`` value, with full access when no scope is
+        given."""
         token_value = f"{TOKEN_PREFIX}{secrets.token_urlsafe(48)}"
-        token_obj = cls(
-            name=name,
-            expiry_date=expiry_date,
-            user_oid=user_oid,
-            token=token_value,
-        )
+        token_obj = cls(name=name, expiry_date=expiry_date, user_oid=user_oid, token=token_value)
+        if scope is not None:
+            token_obj.scope = scope
         token_obj.save()
         return token_obj
 

@@ -99,6 +99,7 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const { t } = useI18n()
+const { showApiError } = useApiErrorToast()
 const toast = useToast()
 const confirm = useConfirm()
 const tenantPath = useTenantPath()
@@ -147,12 +148,7 @@ async function handleDelete() {
   }
   catch (error) {
     console.error('Failed to delete agent:', error)
-    toast.add({
-      severity: 'error',
-      summary: t('agent.delete.error'),
-      detail: error instanceof Error ? error.message : String(error),
-      life: 5000,
-    })
+    showApiError(t('agent.delete.error'), error)
   }
 }
 </script>
