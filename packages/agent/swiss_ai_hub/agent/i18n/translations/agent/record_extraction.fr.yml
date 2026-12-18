@@ -266,6 +266,7 @@ prompt:
 request:
   outside_types: 'Cet agent ne lit que des documents de type %{allowed}, il ne lit donc pas %{requested}. Rien n''a été lu. Demandez %{allowed}, ou utilisez un agent qui lit %{requested}.'
   understood_types: '**Types de document :** %{types}, et les documents d''un type apparenté ou sans type enregistré'
+  understood_types_strict: '**Type de document :** %{types} uniquement'
   understood: '**Demande telle que comprise :**'
   understood_collections: '**Collections :** %{collections}'
   understood_profile_columns: '**Colonnes du profil :** %{columns}'

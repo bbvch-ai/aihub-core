@@ -131,6 +131,22 @@ class TestRefusal:
 
         assert "- **Document types:** contract, and documents of a related or no recorded type" in text
 
+    def test_a_strict_profile_is_understood_as_reading_only_its_type(self):
+        strict = _scope(CONTRACTS).model_copy(update={"strict_types": True})
+
+        text = UnderstoodRequest.text(_reading(), strict, False, T)
+
+        assert "- **Document type:** contract only" in text
+        assert "related" not in text
+
+    def test_a_strict_profile_shows_related_types_as_outside_the_boundary(self):
+        strict = _scope(CONTRACTS).model_copy(update={"strict_types": True})
+
+        lines = TypeBoundary.outside_lines(strict)
+
+        assert "- service_level_agreement (none in scope: this agent does not read it)" in lines
+        assert "- contract " not in lines
+
 
 class TestReading:
     @pytest.mark.asyncio

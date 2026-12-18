@@ -39,8 +39,10 @@ class UnderstoodRequest:
 
     @staticmethod
     def _types(scope: KnowledgeDocumentRunScope, t: LocaleHandler) -> list[str]:
-        """The profile's types, the boundary every reading stays within; none when the profile reads every type."""
+        """The profile's types, the boundary every reading stays within; none when the profile reads every type. A
+        strict profile reads no related or unclassified document, so the line does not offer them."""
         if not scope.restricting_types:
             return []
         types = ", ".join(kind.value.replace("_", " ") for kind in scope.restricting_types)
-        return [t(f"{_MESSAGES}.understood_types", types=types)]
+        key = "understood_types_strict" if scope.strict_types else "understood_types"
+        return [t(f"{_MESSAGES}.{key}", types=types)]

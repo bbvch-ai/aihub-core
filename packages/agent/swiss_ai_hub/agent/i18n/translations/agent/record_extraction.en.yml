@@ -254,6 +254,7 @@ prompt:
 request:
   outside_types: 'This agent reads only %{allowed} documents, so it does not read %{requested}. Nothing was read. Ask for %{allowed}, or use an agent that reads %{requested}.'
   understood_types: '**Document types:** %{types}, and documents of a related or no recorded type'
+  understood_types_strict: '**Document type:** %{types} only'
   understood: '**Request as understood:**'
   understood_collections: '**Collections:** %{collections}'
   understood_profile_columns: '**Columns from the profile:** %{columns}'

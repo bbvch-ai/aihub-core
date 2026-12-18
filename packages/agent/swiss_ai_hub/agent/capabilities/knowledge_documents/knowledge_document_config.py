@@ -29,8 +29,8 @@ class KnowledgeDocumentConfig(Form):
     document_types: Annotated[
         list[str] | MultiSelect,
         Field(
-            description="Only documents of these types, of a type next to one, or of no recorded type; empty for every "
-            "type. A request can narrow them, never widen them. Stored as names, so a type the catalog no longer "
+            description="Only documents of these types, of a type next to one, or of no recorded type (only of these "
+            "types with `strict_types`); empty for every type. A request can narrow them, never widen them. Stored as names, so a type the catalog no longer "
             "holds is ignored instead of failing the profile."
         ),
     ] = []

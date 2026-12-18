@@ -175,7 +175,13 @@ def _stub(
     store = _Store()
 
     async def resolve(
-        collections, selection, limit, restricting_glob=None, timeout_seconds=20.0, restricting_types=None
+        collections,
+        selection,
+        limit,
+        restricting_glob=None,
+        timeout_seconds=20.0,
+        restricting_types=None,
+        strict_types=False,
     ):
         documents = selections[selection.any_of[0].content_query]
         return KnowledgeDocumentSelectionResult(documents=documents[:limit], truncated=len(documents) > limit)
