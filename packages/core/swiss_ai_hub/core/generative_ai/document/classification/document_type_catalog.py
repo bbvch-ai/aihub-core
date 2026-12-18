@@ -90,6 +90,7 @@ class DocumentTypeCatalog:
         DocumentAttributeDefinition(
             attribute=_A.NOTICE_PERIOD,
             value_type=_V.TEXT,
+            freely_worded=True,
             meaning=(
                 "The notice period for terminating the agreement, as written; null when ordinary termination is "
                 "excluded"
@@ -98,6 +99,7 @@ class DocumentTypeCatalog:
         DocumentAttributeDefinition(
             attribute=_A.SERVICE_LEVELS,
             value_type=_V.TEXT_LIST,
+            freely_worded=True,
             meaning=(
                 "Each service level the provider commits to, such as an availability, a response or a resolution time, "
                 "copied as written"
@@ -107,6 +109,7 @@ class DocumentTypeCatalog:
         DocumentAttributeDefinition(
             attribute=_A.JURISDICTION,
             value_type=_V.TEXT,
+            freely_worded=True,
             meaning=(
                 "The place of jurisdiction a clause names for disputes (Gerichtsstand, for, foro, courts of), as "
                 'written, such as "Zürich"; null when no clause names one, even when it names the governing law; '
@@ -116,6 +119,7 @@ class DocumentTypeCatalog:
         DocumentAttributeDefinition(
             attribute=_A.PRODUCT,
             value_type=_V.TEXT,
+            freely_worded=True,
             meaning=(
                 "The product, system or service the document documents, by its name as written; null when it names "
                 "none, and never a work process it describes or the document's own title such as a handbook's"

@@ -127,6 +127,29 @@ def test_text_that_only_resembles_the_wanted_one_is_unknown() -> None:
     assert hooli.verdict(_document("invoice", parties=["Initech SA"])) is EXCLUDED
 
 
+@pytest.mark.parametrize("stored", ["Switzerland", "Zürich", "Schweiz", "State of Nevada"])
+def test_a_freely_worded_value_is_never_excluded_by_its_wording(stored: str) -> None:
+    """A jurisdiction is written as the document words it, so "Swiss" against "Switzerland" says nothing either way;
+    the judge reads the document condition in words."""
+    swiss = DocumentMetadataFilter(conditions=[_condition(DocumentAttribute.JURISDICTION, contains="Swiss")])
+
+    assert swiss.verdict(_document("contract", jurisdiction=stored)) is UNKNOWN
+    assert swiss.verdict(_document("contract", jurisdiction="Swiss courts")) is MATCH
+
+
+def test_only_descriptions_are_freely_worded_while_names_and_numbers_still_exclude() -> None:
+    worded = {a for a in DocumentAttribute if DocumentTypeCatalog.attribute_definition(a).freely_worded}
+
+    assert worded == {
+        DocumentAttribute.JURISDICTION,
+        DocumentAttribute.NOTICE_PERIOD,
+        DocumentAttribute.SERVICE_LEVELS,
+        DocumentAttribute.PRODUCT,
+    }
+    number = DocumentMetadataFilter(conditions=[_condition(DocumentAttribute.REFERENCE_NUMBER, contains="ACME-7")])
+    assert number.verdict(_document("invoice", reference_number="INIT-2")) is EXCLUDED
+
+
 def test_a_filter_that_leaves_out_every_document_is_set_aside() -> None:
     listing = KnowledgeDocumentListing.from_summaries(
         [_document("invoice", path="a.pdf", parties=["Initech SA"]), _document("letter", path="b.pdf")]

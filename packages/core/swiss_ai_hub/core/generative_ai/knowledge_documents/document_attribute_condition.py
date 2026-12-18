@@ -192,7 +192,9 @@ class DocumentAttributeCondition(BaseModel):
     def _text_verdict(self, stored: object) -> DocumentMetadataVerdict:
         """Punctuation is ignored and `|` separates alternatives, as a model writes "ACME-2025-001|ACME-2025-003". A
         value that only resembles the text is unknown, not excluded: ingestion reads names off scans and headings, so
-        "Hooli" may be stored as "Hooi AG", and the judge reads the document itself."""
+        "Hooli" may be stored as "Hooi AG", and the judge reads the document itself. A freely worded value (a
+        jurisdiction, a notice period) is never excluded by its wording: "Swiss" names a jurisdiction stored as
+        "Switzerland", "Zürich" or "Schweiz" alike, so only the judge can tell."""
         items = [stored] if isinstance(stored, str) else stored if isinstance(stored, list) else []
         texts = [DocumentAttributeCondition._words(item) for item in items if isinstance(item, str)]
         texts = [text for text in texts if text]
@@ -202,6 +204,8 @@ class DocumentAttributeCondition(BaseModel):
         alternatives = [wanted for wanted in alternatives if wanted]
         if any(wanted in text for wanted in alternatives for text in texts):
             return DocumentMetadataVerdict.MATCH
+        if self.definition.freely_worded:
+            return DocumentMetadataVerdict.UNKNOWN
         if any(DocumentAttributeCondition._resembles(wanted, text) for wanted in alternatives for text in texts):
             return DocumentMetadataVerdict.UNKNOWN
         return DocumentMetadataVerdict.EXCLUDED
