@@ -9,6 +9,7 @@ from opentelemetry import trace
 
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.displayers.stream.stream_processor import StreamProcessor
+from swiss_ai_hub.core.displayers.stream.streamed_tool_calls import StreamedToolCalls
 from swiss_ai_hub.core.events.agent.cost.llm_cost_event import LLMCostEvent
 from swiss_ai_hub.core.events.agent.display.chunk_event import ChunkEvent
 from swiss_ai_hub.core.events.agent.display.display_event import DisplayEvent
@@ -168,15 +169,16 @@ class EventDisplayer:
         then produce a final LLMEvent with the aggregate content.
         """
         processor = StreamProcessor(self, llm_config.model_name)
-        tool_calls = None
+        streamed_calls = StreamedToolCalls()
 
         stream = await llm.astream_chat(messages, **EventDisplayer._answer_kwargs(llm, tools, response_schema))
         async for chunk in stream:
             await processor.process_chunk(chunk.delta)
             if tools:
-                tool_calls = chunk.message.additional_kwargs.get("tool_calls") or tool_calls
+                streamed_calls.add(chunk)
 
         aggregate_content = await processor.finalize()
+        tool_calls = streamed_calls.calls()
         prompt_tokens, completion_tokens = self._extract_token_counts(llm)
 
         llm_event = self._create_llm_event(
