@@ -146,7 +146,7 @@ class OpenaiController(TenantScopedController):
                 permitted = OpenaiService._has_model_access(access_checker, model.id)
 
             if not permitted and model.agent_class:
-                raise await OpenaiService.assistant_refused(model.agent_class, model.agent_id, t)
+                raise OpenaiService.assistant_refused(model.agent_id, t)
             if not permitted:
                 raise await OpenaiService.model_refused(model.id, t)
 
