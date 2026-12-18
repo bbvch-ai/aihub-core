@@ -36,7 +36,7 @@ from swiss_ai_hub.core.exceptions import ModelGatewayErrorHandler
 from swiss_ai_hub.core.generative_ai import LLMCosts
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.infrastructure import LiteLLMProxySettings, LiteLLMService, trace_fn
-from swiss_ai_hub.core.persistence import AgentConfigEntityDocument, PersistedAgentEventEntity
+from swiss_ai_hub.core.persistence import PersistedAgentEventEntity
 from swiss_ai_hub.core.persistence.utils import str_to_object_id
 from swiss_ai_hub.core.routes import ChatService, JsonResources, StreamingResources
 
@@ -192,11 +192,12 @@ class OpenaiService:
         return listed.display_name if listed else bare_name
 
     @staticmethod
-    async def assistant_refused(agent_class: str, agent_id: str, t: LocaleHandler) -> HTTPException:
-        """A 403 whether or not the assistant exists, so a refusal never tells real assistants from made-up ones."""
-        profile = await AgentConfigEntityDocument.find_for_class_and_id(agent_class, agent_id)
-        name = (profile.name.in_locale(t.locale) if profile else None) or agent_id
-        return HTTPException(status_code=403, detail={"message": t("api.common.access_refused.assistant", name=name)})
+    def assistant_refused(agent_id: str, t: LocaleHandler) -> HTTPException:
+        """Names the assistant by the id the caller sent, never by its profile: profiles are shared across tenants, so
+        a looked-up name would show another tenant's assistant and tell real assistants from made-up ones."""
+        return HTTPException(
+            status_code=403, detail={"message": t("api.common.access_refused.assistant", name=agent_id)}
+        )
 
     @staticmethod
     def _apply_model_identity(
@@ -481,7 +482,7 @@ class OpenaiService:
 
         agent_class, agent_id = OpenaiService._agent_of(model_name)
         if not AccessChecker.from_user(user).has_access_to_agent(agent_class, agent_id):
-            raise await OpenaiService.assistant_refused(agent_class, agent_id, t)
+            raise OpenaiService.assistant_refused(agent_id, t)
 
         agent_dto = await AgentService.get_agent_instance(agent_class, agent_id, t)
 

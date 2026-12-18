@@ -6,7 +6,6 @@ import pytest
 from fastapi import HTTPException
 from fastapi.routing import APIRoute
 from swiss_ai_hub.core.auth import AccessChecker
-from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.testing.auth_utils import TestAuthHandler
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
 
@@ -23,17 +22,10 @@ _T = ApiLocaleHandler(locale="en")
 
 
 @pytest.fixture(autouse=True)
-def gemma_in_catalog_and_research_profile_stored():
-    """Refusals name a model by its catalog display name and an assistant by its stored profile name."""
+def gemma_in_catalog():
+    """Refusals name a model by its catalog display name."""
     gemma = SimpleNamespace(model_name="text-generation/gemma-4-31B-it", display_name="Gemma 4 31B")
-    profile = SimpleNamespace(name=LocaleString(en="Research Assistant"))
-    with (
-        patch(f"{_SERVICE}.ModelService.get_catalog", new=AsyncMock(return_value=[gemma])),
-        patch(
-            f"{_SERVICE}.AgentConfigEntityDocument.find_for_class_and_id",
-            new=AsyncMock(side_effect=lambda agent_class, agent_id: profile if agent_id == "inst1" else None),
-        ),
-    ):
+    with patch(f"{_SERVICE}.ModelService.get_catalog", new=AsyncMock(return_value=[gemma])):
         yield
 
 
@@ -168,7 +160,7 @@ class TestChatCompletionWithAssistantsBranching:
                 await self._call_with_assistants("ResearchAgent/inst1")
         assert exc.value.status_code == 403
         assert exc.value.detail == {
-            "message": "You do not have access to the assistant 'Research Assistant'. Ask an administrator for access."
+            "message": "You do not have access to the assistant 'inst1'. Ask an administrator for access."
         }
 
     @pytest.mark.asyncio
@@ -188,6 +180,24 @@ class TestChatCompletionWithAssistantsBranching:
         assert exc.value.detail == {
             "message": "You do not have access to the assistant 'made-up'. Ask an administrator for access."
         }
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_reads_the_same_for_a_stored_and_a_made_up_assistant(self):
+        """Profiles are shared across tenants, so a refusal must not name or confirm one the user cannot use."""
+        details = []
+        for agent_id in ("inst1", "made-up"):
+            with (
+                patch.object(
+                    OpenaiService,
+                    "chat_completion",
+                    new=AsyncMock(side_effect=HTTPException(status_code=404, detail="not found")),
+                ),
+                patch(f"{_SERVICE}.AccessChecker.from_user", return_value=_checker([])),
+            ):
+                with pytest.raises(HTTPException) as exc:
+                    await self._call_with_assistants(f"ResearchAgent/{agent_id}")
+            details.append(exc.value.detail["message"].replace(agent_id, "<id>"))
+        assert details[0] == details[1]
 
     @pytest.mark.asyncio
     async def test_model_denial_propagates_and_is_not_masked_as_assistant(self):
@@ -252,7 +262,7 @@ class TestGetModelWithAssistantsControllerAccess:
         with pytest.raises(HTTPException) as exc:
             await self._call(model, user_rules=[])
         assert exc.value.status_code == 403
-        assert "'Research Assistant'" in exc.value.detail["message"]
+        assert "'inst1'" in exc.value.detail["message"]
 
     @pytest.mark.asyncio
     async def test_allows_permitted_model(self):
