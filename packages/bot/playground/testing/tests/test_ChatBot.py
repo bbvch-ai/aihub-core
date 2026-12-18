@@ -386,7 +386,7 @@ async def test_teams_reply_shows_run_notice_in_its_own_card_container(
     signed_headers,
     resolve_sender_as,
 ):
-    test_runner.simulated_events.insert(0, ACCESS_NOTICE)
+    test_runner.simulated_events.insert(0, ACCESS_NOTICE.model_copy(update={"event_id": str(ObjectId())}))
     resolve_sender_as(USER_EMAIL)
 
     response = await client.post(
@@ -417,7 +417,7 @@ async def test_slack_reply_shows_run_notice_in_its_own_context_block(
     signed_headers,
     resolve_sender_as,
 ):
-    test_runner.simulated_events.insert(0, ACCESS_NOTICE)
+    test_runner.simulated_events.insert(0, ACCESS_NOTICE.model_copy(update={"event_id": str(ObjectId())}))
     resolve_sender_as(USER_EMAIL)
 
     response = await client.post(
