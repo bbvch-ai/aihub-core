@@ -50,7 +50,7 @@ model has to read the rows. Two limits stand in the way:
    for the table, so a table is kept even where both table tools are disabled, and the result names the CSV file.
    `SandboxWorkspace.prepare`, which every sandbox call runs, places each kept table of the conversation in the
    conversation's folder beside the attached files: the stored CSV, unchanged, once per table, recorded under
-   `extracted-table:{id}` so a file the code deleted or changed is never put back. A table extracted on a turn with
+   `extracted-table:{id}` so a file the code deleted or changed is never put back. The file is named after the download with the end of the extraction id appended (`SandboxWorkspace.table_filename`), the name the tool result gives: tables of one day share a download name, and a taken name would be placed as `name (2)`. Only tables not placed yet are looked up in storage, so a sandbox call with nothing new to place does not depend on it. A table extracted on a turn with
    Code Interpreter off is placed once a later turn switches it on. A table that expired from storage is left out
    instead of failing the call. Code covers what neither tool computes: a chart, a computed column, a join with an
    attached file.

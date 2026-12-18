@@ -97,6 +97,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools im
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
 from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import SandboxTools
+from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
@@ -1712,7 +1713,8 @@ class TestAsATool:
         )
 
         assert [entry.extraction_id for entry in await ExtractedTables.load(thread, "tables")] == ["x1"]
-        assert f"also the file {table.file.filename} in this conversation's folder of the code" in result.content
+        filename = SandboxWorkspace.table_filename(table.extraction_id, table.file.filename)
+        assert f"also the file {filename} in this conversation's folder of the code" in result.content
         assert "read_extracted_table_rows" not in result.content
 
     @pytest.mark.asyncio

@@ -7,6 +7,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
     READ_EXTRACTED_TABLE_ROWS_TOOL,
 )
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import RUN_COMMAND_TOOL
+from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
 
 # The model reads the summary and only enough rows to describe the table: given most of a table, models retype it
 # below the one the user is already shown, despite being told not to.
@@ -72,8 +73,9 @@ class RecordsToolResult:
         """The whole table as a file the code can open, for what the table tools cannot compute."""
         if RUN_COMMAND_TOOL not in table_tools or extracted.file is None:
             return ""
+        filename = SandboxWorkspace.table_filename(extracted.extraction_id, extracted.file.filename)
         return (
-            f" Every row and column of it is also the file {extracted.file.filename} in this conversation's folder of "
+            f" Every row and column of it is also the file {filename} in this conversation's folder of "
             "the code sandbox: for work the table tools cannot do, such as a chart, a computed column or a join with "
             "an attached file, open that file in code with run_command, and never type its rows into a script."
         )

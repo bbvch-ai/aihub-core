@@ -21,6 +21,7 @@ from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 
 # Kept apart from upload ids in the folder's record of placed files, so a table never stands in for an upload.
 TABLE_ID_PREFIX = "extracted-table:"
+TABLE_NAME_ID_CHARACTERS = 6
 
 
 class SandboxWorkspace:
@@ -69,17 +70,32 @@ class SandboxWorkspace:
         `~/…` relative to the home; anything outside the home is refused."""
         return SandboxHomePath.of(path, self.folder)
 
+    @staticmethod
+    def table_filename(extraction_id: str, filename: str) -> str:
+        """The name a table gets in the folder, which the tool result names: tables of one day or one period share a
+        filename, and a taken name would otherwise be placed as `name (2)`, where the model would never look."""
+        stem, extension = posixpath.splitext(filename)
+        return f"{stem}_{extraction_id[-TABLE_NAME_ID_CHARACTERS:]}{extension}"
+
     async def prepare(self) -> None:
         """Place the conversation's attached files and extracted tables in its folder, each once, before the code
-        works on them. A table that expired from storage is left out rather than failing the call."""
+        works on them. Only tables not placed yet are looked up in storage, so a call with nothing new to place does
+        not depend on it; one that expired is left out rather than failing the call."""
+        attachments = ConversationAttachments(self.client, self._topic.thread_id)
         files = {file.file_id: file.filename for file in self._files}
-        stored = await asyncio.gather(*(ExtractionFileStore.exists(table.file) for table in self._tables))
-        files |= {
-            f"{TABLE_ID_PREFIX}{table.extraction_id}": table.file.filename
-            for table, present in zip(self._tables, stored, strict=True)
+        await attachments.place(files | await self._stored_tables(attachments), self._read)
+
+    async def _stored_tables(self, attachments: ConversationAttachments) -> dict[str, str]:
+        if not self._tables:
+            return {}
+        placed = await attachments.placed()
+        unplaced = [table for table in self._tables if f"{TABLE_ID_PREFIX}{table.extraction_id}" not in placed]
+        stored = await asyncio.gather(*(ExtractionFileStore.exists(table.file) for table in unplaced))
+        return {
+            f"{TABLE_ID_PREFIX}{table.extraction_id}": self.table_filename(table.extraction_id, table.file.filename)
+            for table, present in zip(unplaced, stored, strict=True)
             if present
         }
-        await ConversationAttachments(self.client, self._topic.thread_id).place(files, self._read)
 
     async def keep(self, path: str) -> SandboxFileDisplayedEvent:
         """Copy a sandbox file into our storage, so what the user was shown outlives the sandbox."""

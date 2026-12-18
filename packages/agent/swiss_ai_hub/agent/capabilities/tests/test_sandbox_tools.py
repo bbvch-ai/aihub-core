@@ -201,19 +201,33 @@ class TestExtractedTables:
         with patch.object(sandbox_workspace.ExtractionFileStore, "exists", AsyncMock(return_value=True)):
             await SandboxWorkspace(client, _topic(), [REPORT], [TABLE]).prepare()
 
-        assert [call.args[1] for call in client.upload.await_args_list] == ["sales.csv", "invoice_2026.csv"]
+        assert [call.args[1] for call in client.upload.await_args_list] == ["sales.csv", "invoice_2026_x1.csv"]
         s3.get_object.assert_any_call(Bucket="agent-files", Key="record-extraction/x1/t.csv")
         record = json.loads(client.write_file.await_args.args[1])
-        assert record == {REPORT.file_id: "sales.csv", "extracted-table:x1": "invoice_2026.csv"}
+        assert record == {REPORT.file_id: "sales.csv", "extracted-table:x1": "invoice_2026_x1.csv"}
 
     @pytest.mark.asyncio
-    async def test_a_table_placed_once_is_not_placed_again(self, s3: Any) -> None:
-        client = _client(present=[], staged={"extracted-table:x1": "invoice_2026.csv"})
+    async def test_a_table_placed_once_is_neither_placed_again_nor_looked_up_in_storage(self, s3: Any) -> None:
+        client = _client(present=[], staged={"extracted-table:x1": "invoice_2026_x1.csv"})
+        exists = AsyncMock(side_effect=ConnectionError("storage unreachable"))
 
-        with patch.object(sandbox_workspace.ExtractionFileStore, "exists", AsyncMock(return_value=True)):
+        with patch.object(sandbox_workspace.ExtractionFileStore, "exists", exists):
             await SandboxWorkspace(client, _topic(), [], [TABLE]).prepare()
 
         client.upload.assert_not_awaited()
+        exists.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_tables_sharing_a_filename_are_placed_under_the_names_the_results_give(self, s3: Any) -> None:
+        later = TABLE.model_copy(update={"extraction_id": "65f1c0ffee0000000000abcd"})
+        client = _client()
+
+        with patch.object(sandbox_workspace.ExtractionFileStore, "exists", AsyncMock(return_value=True)):
+            await SandboxWorkspace(client, _topic(), [], [TABLE, later]).prepare()
+
+        names = [call.args[1] for call in client.upload.await_args_list]
+        assert names == ["invoice_2026_x1.csv", "invoice_2026_00abcd.csv"]
+        assert names == [SandboxWorkspace.table_filename(t.extraction_id, t.file.filename) for t in (TABLE, later)]
 
     @pytest.mark.asyncio
     async def test_an_expired_table_is_left_out_without_failing_the_call(self, s3: Any) -> None:
@@ -236,7 +250,7 @@ class TestExtractedTables:
             await SandboxTools(context).run_command("ls")
 
         assert load.await_args.args[1] == "sandbox-test"
-        sandbox.upload.assert_awaited_once_with(f"conversations/{THREAD}", "invoice_2026.csv", b"a,b\n1,2")
+        sandbox.upload.assert_awaited_once_with(f"conversations/{THREAD}", "invoice_2026_x1.csv", b"a,b\n1,2")
 
     @pytest.mark.asyncio
     async def test_a_run_outside_a_conversation_places_no_table(self) -> None:
