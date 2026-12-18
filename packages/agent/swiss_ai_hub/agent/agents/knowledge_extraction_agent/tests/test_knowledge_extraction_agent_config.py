@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from swiss_ai_hub.core.events.agent import KnowledgeReference
-from swiss_ai_hub.core.form import Form, transform_formkit_arrays
+from swiss_ai_hub.core.form import Form, FormkitElement, transform_formkit_arrays
 from swiss_ai_hub.core.generative_ai import BucketNamespacePair, LLMConfig
 from swiss_ai_hub.core.i18n import LocaleString
 
@@ -143,3 +143,31 @@ def test_other_blueprints_keep_the_document_tools_off_by_default():
     assert KnowledgeDocumentConfig().enabled is False
     assert KnowledgeDocumentConfig().narrow_references is False
     assert KnowledgeDocumentConfig.model_validate({"path_glob": None}).enabled is False
+
+
+def _element(name: str, elements: list[FormkitElement] | None = None) -> FormkitElement | None:
+    for element in _FORM.to_formkit_form() if elements is None else elements:
+        if element.name == name:
+            return element
+        if found := _element(name, getattr(element, "children", None) or []):
+            return found
+    return None
+
+
+def test_a_new_profile_shows_its_instructions_switched_on_yet_may_leave_them_empty():
+    instructions = _element("instructions")
+
+    assert instructions.nullable is True
+    assert instructions.default_enabled is True
+    assert instructions.required is False
+
+
+def test_empty_instructions_add_nothing_to_the_prompt():
+    assert KnowledgeExtractionAgentConfig.model_fields["instructions"].default.in_locale("en") is None
+
+
+def test_the_columns_show_without_an_enable_switch_and_may_stay_empty():
+    columns = _element("columns")
+
+    assert columns.nullable is not True
+    assert columns.required is False

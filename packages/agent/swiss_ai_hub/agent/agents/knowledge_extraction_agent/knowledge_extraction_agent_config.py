@@ -27,10 +27,11 @@ class KnowledgeExtractionAgentConfig(RecordExtractionFields, ToolLoopFields, Age
     wording.
     """
 
+    # An empty value rather than None, so a new profile's form shows the field switched on.
     instructions: Annotated[
         LocaleString | LocaleInput | None,
         Field(description="Instructions for this profile, added after the agent's own on how to find documents."),
-    ] = None
+    ] = LocaleString()
 
     @model_validator(mode="after")
     def force_the_profile_boundary(self) -> Self:
