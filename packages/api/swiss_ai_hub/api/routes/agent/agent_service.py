@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 from collections.abc import Callable
+from functools import partial
 from typing import Annotated, Any
 
 from bson import ObjectId
@@ -22,7 +23,7 @@ from swiss_ai_hub.core.events.agent import (
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.infrastructure import trace_fn
-from swiss_ai_hub.core.persistence import ScheduleEntity
+from swiss_ai_hub.core.persistence import AgentInstanceSummary, ScheduleEntity
 from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 from swiss_ai_hub.core.persistence.access.entities.user_tenant_role_entity import UserTenantRoleEntity
@@ -35,6 +36,7 @@ from swiss_ai_hub.core.topic_managers import AgentThreadTopicManager
 from swiss_ai_hub.core.topics.agents import AgentInstanceTopic
 
 from swiss_ai_hub.api.routes.agent.dto.agent_class_dto import AgentClassDTO
+from swiss_ai_hub.api.routes.agent.dto.agent_instance_list_item_dto import AgentInstanceListItemDTO
 from swiss_ai_hub.api.routes.agent.dto.agent_instance_summary_dto import AgentInstanceSummaryDTO
 from swiss_ai_hub.api.routes.agent.dto.create_agent_instance_request import CreateAgentInstanceRequest
 from swiss_ai_hub.api.routes.agent.dto.full_agent_instance_dto import FullAgentInstanceDTO
@@ -158,6 +160,58 @@ class AgentService:
                 AgentInstanceSummaryDTO.from_class_and_summary(classes[summary.agent_class], summary, t)
             )
         return [summary for summaries in summaries_by_class.values() for summary in summaries]
+
+    @staticmethod
+    @trace_fn
+    async def get_agent_instance_page(
+        t: LocaleHandler,
+        access_checker: AccessChecker,
+        *,
+        page: int,
+        page_size: int,
+        online: bool | None = None,
+        agent_class: str | None = None,
+        search: str | None = None,
+    ) -> tuple[dict[str, int], list[AgentInstanceListItemDTO]]:
+        """One page of the instances the caller may see, ordered by class, name and ID, with the count per class.
+
+        Filters on the lightweight summaries, so the instances the caller cannot see and those on other pages
+        cost only their summary. A record that fails to build is skipped and logged: its page comes back one
+        short, and the counts still include it.
+        """
+        online_threshold = await AgentClassEntity.online_threshold()
+        classes: dict[str, tuple[AgentClassEntity, bool]] = {}
+        for class_entity in await AgentClassEntity.get_all():
+            is_online = class_entity.is_online_since(online_threshold)
+            if agent_class in (None, class_entity.agent_class) and online in (None, is_online):
+                classes[class_entity.agent_class] = (class_entity, is_online)
+        visible = [
+            summary
+            for summary in await AgentConfigEntityDocument.find_summaries(list(classes), search)
+            if access_checker.has_access_to_agent(summary.agent_class, summary.agent_id)
+        ]
+        visible.sort(key=lambda summary: AgentService._list_order(summary, t))
+        counts: dict[str, int] = {}
+        for summary in visible:
+            counts[summary.agent_class] = counts.get(summary.agent_class, 0) + 1
+
+        start = (page - 1) * page_size
+        items = []
+        for summary in visible[start : start + page_size]:
+            class_entity, is_online = classes[summary.agent_class]
+            item = InstanceDtoBuilder.build_or_skip(
+                partial(AgentInstanceListItemDTO.from_class_and_summary, class_entity, summary, t, is_online=is_online),
+                kind="agent instance",
+                key=f"{summary.agent_class}/{summary.agent_id}",
+            )
+            if item is not None:
+                items.append(item)
+        return counts, items
+
+    @staticmethod
+    def _list_order(summary: AgentInstanceSummary, t: LocaleHandler) -> tuple[str, str, str]:
+        name = t.extract(summary.name) or ""
+        return summary.agent_class, name.casefold(), summary.agent_id
 
     @staticmethod
     async def _send_event(

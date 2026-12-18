@@ -21,13 +21,13 @@ async def _found_ids(agent_classes: list[str], name: str | None = None) -> set[s
     return {summary.agent_id for summary in await AgentConfigEntityDocument.find_summaries(agent_classes, name)}
 
 
-async def test_summary_carries_the_identity_and_every_locale_of_the_name() -> None:
+async def test_summary_carries_the_card_fields_in_every_locale() -> None:
     await _store("RAGAgent", "hr", LocaleString(en="HR", de="Personal"))
 
     [summary] = await AgentConfigEntityDocument.find_summaries(["RAGAgent"])
 
-    assert (summary.agent_class, summary.agent_id) == ("RAGAgent", "hr")
-    assert (summary.name.en, summary.name.de) == ("HR", "Personal")
+    assert (summary.agent_class, summary.agent_id, summary.icon) == ("RAGAgent", "hr", "meteor-icons:robot")
+    assert (summary.name.en, summary.name.de, summary.description.en) == ("HR", "Personal", "A profile")
 
 
 async def test_only_the_requested_classes_are_returned() -> None:

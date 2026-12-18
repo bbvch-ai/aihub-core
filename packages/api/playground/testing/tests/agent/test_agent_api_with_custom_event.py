@@ -58,12 +58,11 @@ def cleanup_db_and_cache():
 
 @pytest.mark.asyncio(loop_scope="module")
 async def test_get_all_agent_instances(agent_api_client):
-    """Test GET /agents/instances returns a list containing the simulated agent."""
+    """Test GET /agents/instances returns a page containing the simulated agent."""
     response = await agent_api_client.get("/agents/instances")
     assert response.status_code == 200, f"Response: {response.text}"
 
-    data = response.json()
-    assert isinstance(data, list), "Response data should be a list"
+    data = response.json()["instances"]
     found = any(agent.get("agent_class") == AGENT_CLASS and agent.get("agent_id") == AGENT_ID for agent in data)
     assert found, "Simulated agent not found in agent instances"
 
