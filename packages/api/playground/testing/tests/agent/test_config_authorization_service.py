@@ -477,7 +477,11 @@ class TestVectorStoreInputAuthorization:
             pytest.raises(Exception) as exc_info,
         ):
             _validate(self._form(), self._config(["restricted-docs"]), checker, t)
-        violation = exc_info.value.detail["violations"][0]
+        detail = exc_info.value.detail
+        assert detail["message"] == "Configuration references resources you are not authorized to access."
+        assert detail["items"] == ["Sample Knowledge › Restricted Docs"]
+        assert detail["hint"] == "Choose resources you have access to, or ask an administrator for access."
+        violation = detail["violations"][0]
         assert violation["resource"] == "db_a/restricted-docs"
         assert violation["message"] == (
             "You do not have access to collection 'Restricted Docs' of knowledge database 'Sample Knowledge'."
@@ -490,6 +494,7 @@ class TestVectorStoreInputAuthorization:
         ):
             _validate(self._form(), self._config(all_namespaces=True), _make_access_checker(), t)
         assert "'Sample Knowledge'" in exc_info.value.detail["violations"][0]["message"]
+        assert exc_info.value.detail["items"] == ["Sample Knowledge (every collection)"]
 
     def test_all_namespaces_passes_with_whole_database_access(self, t: LocaleHandler):
         _validate(self._form(), self._config(all_namespaces=True), _make_access_checker(knowledge_dbs={"db_a"}), t)

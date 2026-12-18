@@ -1,12 +1,13 @@
 import asyncio
 from typing import Any
 
-from fastapi import HTTPException
 from pydantic import TypeAdapter
 from swiss_ai_hub.core.auth import AccessChecker, KeycloakAdminService, UserIdentity
 from swiss_ai_hub.core.form import ALL_FORM_OPTIONS, ConfigAuthorizationViolation, FormkitElement, Group, Repeater
 from swiss_ai_hub.core.generative_ai import KnowledgeCollectionLabel
 from swiss_ai_hub.core.i18n import LocaleHandler
+
+from swiss_ai_hub.api.util.access_refusal import AccessRefusal
 
 
 class ConfigAuthorizationService:
@@ -41,43 +42,46 @@ class ConfigAuthorizationService:
         accessible_tenant_ids: set[str],
         t: LocaleHandler,
     ) -> None:
-        """Validate config authorization and raise HTTP 403 if any violations are found."""
+        """Raise a 403 naming every refused resource, if the config references any."""
 
         typed_elements = ConfigAuthorizationService._form_elements_adapter.validate_python(form_elements)
         violations = ConfigAuthorizationService._validate_elements(
             typed_elements, config, access_checker, accessible_tenant_ids, t, prefix=""
         )
         if violations:
-            raise HTTPException(
-                status_code=403,
-                detail={
-                    "message": t("lib.common.authorization.config_unauthorized"),
-                    "violations": [ConfigAuthorizationService._named_for_users(v, t).model_dump() for v in violations],
-                },
-            )
+            named = [ConfigAuthorizationService._named_for_users(violation, t) for violation in violations]
+            raise AccessRefusal(
+                message=t("lib.common.authorization.config_unauthorized"),
+                items=list(dict.fromkeys(item for item, _ in named)),
+                hint=t("api.common.access_refused.config_hint"),
+                violations=[violation for _, violation in named],
+            ).as_http_exception()
 
     @staticmethod
-    def _named_for_users(violation: ConfigAuthorizationViolation, t: LocaleHandler) -> ConfigAuthorizationViolation:
+    def _named_for_users(
+        violation: ConfigAuthorizationViolation, t: LocaleHandler
+    ) -> tuple[str, ConfigAuthorizationViolation]:
         """Form elements name knowledge by its identifiers; the admin reading the refusal knows it by display name.
 
-        Done here rather than in the elements, which cannot reach the knowledge entities without an import cycle.
+        Returns the refused resource as the refusal lists it, and the violation with its message in those names. Done
+        here rather than in the elements, which cannot reach the knowledge entities without an import cycle.
         """
         match violation.resource_type:
             case "knowledge_namespace":
-                database, _, namespace = violation.resource.partition("/")
+                database_id, _, namespace_id = violation.resource.partition("/")
+                database = KnowledgeCollectionLabel.database_name(database_id, t.locale)
+                namespace = KnowledgeCollectionLabel.collection_name(database_id, namespace_id, t.locale)
+                item = t("api.common.access_refused.knowledge_collection", database=database, collection=namespace)
                 message = t(
-                    "lib.common.authorization.no_access_knowledge_namespace",
-                    database=KnowledgeCollectionLabel.database_name(database, t.locale),
-                    namespace=KnowledgeCollectionLabel.collection_name(database, namespace, t.locale),
+                    "lib.common.authorization.no_access_knowledge_namespace", database=database, namespace=namespace
                 )
             case "knowledge_database":
-                message = t(
-                    "lib.common.authorization.no_access_whole_knowledge_database",
-                    name=KnowledgeCollectionLabel.database_name(violation.resource, t.locale),
-                )
+                name = KnowledgeCollectionLabel.database_name(violation.resource, t.locale)
+                item = t("api.common.access_refused.whole_knowledge_database", name=name)
+                message = t("lib.common.authorization.no_access_whole_knowledge_database", name=name)
             case _:
-                return violation
-        return violation.model_copy(update={"message": message})
+                return violation.resource, violation
+        return item, violation.model_copy(update={"message": message})
 
     @staticmethod
     def _validate_elements(

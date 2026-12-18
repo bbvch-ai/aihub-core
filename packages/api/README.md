@@ -36,7 +36,10 @@ What you get out of the box:
   output) live.
 - **OpenAI-compatible endpoints** — `/openai/chat/completions`, `/embeddings`, `/audio/*`, `/images/generations` — point
   any OpenAI client at the platform. Agents are models named `<Class>/<id>` and accept documents as `file` content
-  parts.
+  parts. What an agent tells the user about how its answer came about (knowledge left out for lack of access, an
+  unreadable attachment) arrives in `aihub_notices` (`kind`, `severity`, `message`, `items`, `hint`) on the JSON
+  response and the stream's final chunk, never in the answer's `content`. A refused model or assistant answers 403 with
+  `detail` = `{message, items, hint}`.
 - **MCP server** — `runner.create_app()` also mounts a [Model Context Protocol](https://modelcontextprotocol.io/) server
   at `/mcp`.
 - **Management endpoints** — agents, threads, knowledge bases, models, roles, tokens, memory, dashboards — via the

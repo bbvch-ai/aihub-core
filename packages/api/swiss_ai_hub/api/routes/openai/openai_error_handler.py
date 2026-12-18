@@ -54,10 +54,13 @@ class OpenaiErrorHandler:
 
     @staticmethod
     def message_of(detail: object) -> str:
-        """A detail may be structured, as the usage limit's is; its own message is what the caller should read."""
-        if isinstance(detail, dict) and isinstance(detail.get("message"), str):
-            return detail["message"]
-        return str(detail)
+        """A detail may be structured, as the usage limit's and a refusal's are. OpenAI clients read only this text, so
+        a refusal's resources and hint follow its reason, one per line."""
+        if not (isinstance(detail, dict) and isinstance(detail.get("message"), str)):
+            return str(detail)
+        items = [f"- {item}" for item in detail.get("items", []) if isinstance(item, str)]
+        hint = [detail["hint"]] if isinstance(detail.get("hint"), str) else []
+        return "\n".join([detail["message"], *items, *hint])
 
     @staticmethod
     def param_of(detail: object) -> str | None:

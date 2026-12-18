@@ -27,5 +27,9 @@ model_limits:
     reasoning: ragionamento
     hosting_location: luogo di hosting
 access_refused:
-  assistant: "Non hai accesso all'assistente '%{name}'. Chiedi l'accesso a un amministratore."
-  model: "Non hai accesso al modello '%{name}'. Chiedi l'accesso a un amministratore."
+  assistant: "Non hai accesso a questo assistente."
+  model: "Non hai accesso a questo modello."
+  hint: "Chiedi l'accesso a un amministratore."
+  config_hint: "Scegli risorse a cui hai accesso, oppure chiedi l'accesso a un amministratore."
+  knowledge_collection: "%{database} › %{collection}"
+  whole_knowledge_database: "%{name} (tutte le raccolte)"
