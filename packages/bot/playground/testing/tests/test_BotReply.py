@@ -101,9 +101,7 @@ def test_slack_escapes_markup_characters_in_the_answer_and_the_notices() -> None
     activity = BotReply(text="Use a < b & c > d, see [the guide](https://example.com/?a=1&b=2).", notices=[notice])
     section, context = activity.activity_for(Channels.slack).channel_data["blocks"]
 
-    assert section["text"]["text"] == (
-        "Use a &lt; b &amp; c &gt; d, see <https://example.com/?a=1&amp;b=2|the guide>."
-    )
+    assert section["text"]["text"] == ("Use a &lt; b &amp; c &gt; d, see <https://example.com/?a=1&amp;b=2|the guide>.")
     assert [element["text"] for element in context["elements"]] == [
         ":warning: *Not searched: &lt;!channel&gt;*",
         "• R&amp;D &lt;archive&gt;",
@@ -131,3 +129,17 @@ def test_slack_answer_too_long_for_the_block_limit_still_fits_with_its_notices()
     assert blocks[-2] == {"type": "divider"}
     assert SKIPPED_NOTICE.message in blocks[-1]["text"]["text"]
     assert ANONYMISED_NOTICE.message in blocks[-1]["text"]["text"]
+
+
+def test_slack_answer_keeps_code_as_written_apart_from_escaping() -> None:
+    answer = (
+        "Run **this**:\n```python\n# load the config\nf(**a, **b)\nif x < 1: [x](y)\n```\n"
+        "and call `g(**kw)` with *care*."
+    )
+
+    activity = BotReply(text=answer, notices=[ANONYMISED_NOTICE]).activity_for(Channels.slack)
+
+    assert activity.channel_data["blocks"][0]["text"]["text"] == (
+        "Run *this*:\n```python\n# load the config\nf(**a, **b)\nif x &lt; 1: [x](y)\n```\n"
+        "and call `g(**kw)` with _care_."
+    )

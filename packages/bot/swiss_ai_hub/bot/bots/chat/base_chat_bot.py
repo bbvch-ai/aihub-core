@@ -1,5 +1,6 @@
 import asyncio
 from asyncio import Event, Task
+from collections.abc import AsyncGenerator
 from typing import Any, override
 
 from microsoft_agents.activity import Activity, ActivityTypes, Channels
@@ -139,6 +140,14 @@ class BaseChatBot(ActivityHandler):
             message=response,
         )
 
+    @staticmethod
+    async def _resumed(first_chunk: str | None, chunks: AsyncGenerator[str]) -> AsyncGenerator[str]:
+        """The stream with its first chunk put back, which was read to tell an answer from a notice-only reply."""
+        if first_chunk is not None:
+            yield first_chunk
+        async for chunk in chunks:
+            yield chunk
+
     async def _respond(
         self,
         turn_context: TurnContext,
@@ -159,9 +168,15 @@ class BaseChatBot(ActivityHandler):
             typing_stop_signal.set()
             await typing_task
 
+            first_chunk = await anext(reply_stream.chunks, None)
+            if first_chunk is None and reply_stream.notices:
+                await turn_context.send_activity(
+                    BotReply(text="", notices=reply_stream.notices).activity_for(channel_id)
+                )
+                return ""
             response = await self.completion_handler.send_response_stream(
                 turn_context=turn_context,
-                response_generator=reply_stream.chunks,
+                response_generator=BaseChatBot._resumed(first_chunk, reply_stream.chunks),
             )
             if reply_stream.notices:
                 await turn_context.send_activity(

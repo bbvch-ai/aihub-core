@@ -15,6 +15,7 @@ from swiss_ai_hub.core.form import (
 )
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
+from swiss_ai_hub.api.i18n.api_locale_handler import ApiLocaleHandler
 from swiss_ai_hub.api.util.config_authorization_service import ConfigAuthorizationService
 
 LABEL = "swiss_ai_hub.api.util.config_authorization_service.KnowledgeCollectionLabel"
@@ -71,7 +72,7 @@ def _to_dicts(elements: list) -> list[dict]:
 
 @pytest.fixture
 def t() -> LocaleHandler:
-    return LocaleHandler(locale="en")
+    return ApiLocaleHandler(locale="en")
 
 
 @pytest.fixture(autouse=True)
@@ -219,6 +220,7 @@ class TestTenantSelectValidation:
         assert violations[0]["resource_type"] == "tenant"
         assert violations[0]["resource"] == "tenant_secret"
         assert violations[0]["field"] == "tenant_id"
+        assert exc_info.value.detail["items"] == [violations[0]["message"]]
 
     def test_sysadmin_bypasses_membership(self, t: LocaleHandler):
         form = _to_dicts([TenantSelect(label="Tenant", name="tenant_id")])
@@ -366,6 +368,23 @@ class TestGatedSectionValidation:
 
         section_violation = next(v for v in exc_info.value.detail["violations"] if v["resource_type"] == "section")
         assert "organization memory" in section_violation["message"]
+
+    def test_a_refused_section_is_listed_by_its_sentence_not_its_field_name(self, t: LocaleHandler):
+        gated_section = _to_dicts(
+            [
+                Group(
+                    name="web_fetch",
+                    label="Read Linked Web Pages",
+                    access_rule=ORG_MEMORY_RULE,
+                    children=[TenantSelect(label="Tenant", name="tenant_id")],
+                )
+            ]
+        )
+
+        with pytest.raises(Exception) as exc_info:
+            _validate(gated_section, {"web_fetch": {}}, _make_access_checker(), t)
+
+        assert exc_info.value.detail["items"] == ["You do not have access to the 'Read Linked Web Pages' section."]
 
     def test_section_null_skipped(self, t: LocaleHandler):
         config = {"org_memory": None}

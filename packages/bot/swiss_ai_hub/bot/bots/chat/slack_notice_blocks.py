@@ -9,6 +9,7 @@ MARKDOWN_HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$", re.MULTILINE)
 MARKDOWN_ITALIC = re.compile(r"(?<![*\w])\*(?![*\s])([^*\n]+?)(?<![*\s])\*(?![*\w])")
 MARKDOWN_BOLD = re.compile(r"\*\*(.+?)\*\*")
 MARKDOWN_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+MARKDOWN_CODE = re.compile(r"(```.*?(?:```|\Z)|`[^`\n]+`)", re.DOTALL)
 
 
 class SlackNoticeBlocks:
@@ -35,7 +36,16 @@ class SlackNoticeBlocks:
 
     @staticmethod
     def mrkdwn(markdown: str) -> str:
-        """Slack reads `&`, `<` and `>` as markup, so they are escaped before links become Slack's `<url|text>`."""
+        """Slack reads `&`, `<` and `>` as markup, so they are escaped everywhere; code spans are otherwise kept as
+        written, since a `# comment` or `**kwargs` in code is not Markdown."""
+        parts = MARKDOWN_CODE.split(markdown)
+        return "".join(
+            SlackNoticeBlocks.escaped(part) if index % 2 else SlackNoticeBlocks._converted(part)
+            for index, part in enumerate(parts)
+        )
+
+    @staticmethod
+    def _converted(markdown: str) -> str:
         text = SlackNoticeBlocks.escaped(markdown)
         text = MARKDOWN_ITALIC.sub(r"_\1_", text)
         text = MARKDOWN_BOLD.sub(r"*\1*", text)

@@ -80,7 +80,7 @@ class ConfigAuthorizationService:
                 item = t("api.common.access_refused.whole_knowledge_database", name=name)
                 message = t("lib.common.authorization.no_access_whole_knowledge_database", name=name)
             case _:
-                return violation.resource, violation
+                return violation.message, violation
         return item, violation.model_copy(update={"message": message})
 
     @staticmethod
