@@ -20,14 +20,6 @@ class UserScopedRetrievers:
     """
 
     @staticmethod
-    async def narrow(
-        runtime_configs: list[RetrievalRuntimeConfig], access_checker: AccessChecker
-    ) -> list[RetrievalRuntimeConfig]:
-        return await asyncio.to_thread(
-            UserScopedRetrievers.restrict, runtime_configs, access_checker, UserScopedRetrievers.namespaces_of
-        )
-
-    @staticmethod
     async def split_by_access(
         runtime_configs: list[RetrievalRuntimeConfig], access_checker: AccessChecker
     ) -> tuple[list[RetrievalRuntimeConfig], list[KnowledgeReference]]:
@@ -35,22 +27,6 @@ class UserScopedRetrievers:
         return await asyncio.to_thread(
             UserScopedRetrievers.split, runtime_configs, access_checker, UserScopedRetrievers.namespaces_of
         )
-
-    @staticmethod
-    def restrict(
-        runtime_configs: list[RetrievalRuntimeConfig],
-        access_checker: AccessChecker,
-        namespaces_of: Callable[[str], list[str]],
-    ) -> list[RetrievalRuntimeConfig]:
-        return UserScopedRetrievers.split(runtime_configs, access_checker, namespaces_of)[0]
-
-    @staticmethod
-    def unreadable(
-        runtime_configs: list[RetrievalRuntimeConfig],
-        access_checker: AccessChecker,
-        namespaces_of: Callable[[str], list[str]],
-    ) -> list[KnowledgeReference]:
-        return UserScopedRetrievers.split(runtime_configs, access_checker, namespaces_of)[1]
 
     @staticmethod
     def split(

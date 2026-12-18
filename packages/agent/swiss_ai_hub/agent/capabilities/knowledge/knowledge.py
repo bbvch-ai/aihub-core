@@ -170,15 +170,14 @@ class Knowledge(Capability):
                 KnowledgeToolScope.refused(tool.knowledge_tool, access),
             )
         )
-        chosen = [
-            reference
-            for reference in offered
-            if not arguments.collections or f"{reference.database}/{reference.namespace}" in arguments.collections
-        ]
+        named = set(arguments.collections or [])
+        chosen = [reference for reference in offered if Knowledge._key(reference) in named]
+        named_refused = [reference for reference in refused if Knowledge._key(reference) in named]
         return SearchKnowledgeEvent(
-            # The profile's unreadable collections ride along so the search names them as refused, and the answer
-            # says what it could not look at instead of reading as complete.
-            references=[*(chosen or offered), *refused],
+            # The unreadable collections the search would have covered ride along so the search names them as
+            # refused, and the answer says what it could not look at instead of reading as complete. A search the
+            # model narrowed covers only what it named, so only those are named as refused.
+            references=[*(chosen or offered), *(named_refused if chosen else refused)],
             query=arguments.query,
             cite_sources=call.cite_sources,
             tool_call_id=call.tool_call_id,
@@ -229,6 +228,11 @@ class Knowledge(Capability):
         except Exception:
             logger.exception("[knowledge] Could not rerank the referenced collections, keeping retrieval order")
             return sorted(nodes, key=lambda node: node.score or 0.0, reverse=True)[: config.reranking_model.top_n]
+
+    @staticmethod
+    def _key(reference: KnowledgeReference) -> str:
+        """How the search tool's `collections` argument names a collection."""
+        return f"{reference.database}/{reference.namespace}"
 
     @staticmethod
     def _block(

@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.routing import APIRoute
@@ -126,6 +127,17 @@ class TestChatCompletionModelAccess:
             "message": "You do not have access to the model 'Gemma 4 31B'. Ask an administrator for access."
         }
         assert fake_user().id not in exc.value.detail["message"]
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_stays_a_403_when_the_catalog_is_unreachable(self):
+        with patch(
+            f"{_SERVICE}.ModelService.get_catalog", new=AsyncMock(side_effect=httpx.ConnectError("gateway down"))
+        ):
+            refusal = await OpenaiService.model_refused("text-generation/gemma-4-31B-it", _T)
+        assert refusal.status_code == 403
+        assert refusal.detail == {
+            "message": "You do not have access to the model 'gemma-4-31B-it'. Ask an administrator for access."
+        }
 
 
 class TestChatCompletionWithAssistantsBranching:

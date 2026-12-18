@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import Annotated, Any, ClassVar, Literal
 
+import httpx
 from fastapi import HTTPException, UploadFile
 from llama_index.core.base.llms.types import ChatMessage, ImageBlock
 from mypy_boto3_s3 import S3Client
@@ -175,9 +176,20 @@ class OpenaiService:
     @staticmethod
     async def model_refused(model_name: str, t: LocaleHandler) -> HTTPException:
         """A refusal the chat shows as it is, so it names the model as the picker does and never the user's id."""
-        listed = next((model for model in await ModelService.get_catalog() if model.model_name == model_name), None)
-        name = listed.display_name if listed else model_name.partition("/")[2] or model_name
+        name = await OpenaiService._model_display_name(model_name)
         return HTTPException(status_code=403, detail={"message": t("api.common.access_refused.model", name=name)})
+
+    @staticmethod
+    async def _model_display_name(model_name: str) -> str:
+        """The catalog only lends the refusal a nicer name: an unreachable gateway must not turn the 403 into a 502."""
+        bare_name = model_name.partition("/")[2] or model_name
+        try:
+            catalog = await ModelService.get_catalog()
+        except (httpx.HTTPError, APIStatusError) as error:
+            logger.warning("Model catalog unavailable, refusal names '%s' by its identifier: %s", model_name, error)
+            return bare_name
+        listed = next((model for model in catalog if model.model_name == model_name), None)
+        return listed.display_name if listed else bare_name
 
     @staticmethod
     async def assistant_refused(agent_class: str, agent_id: str, t: LocaleHandler) -> HTTPException:
