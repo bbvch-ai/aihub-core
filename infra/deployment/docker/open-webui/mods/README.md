@@ -46,12 +46,18 @@ protocol is `aihub:chat`, version 1, posted only to the bridge's parent origin a
 | --- | --- | --- |
 | `aihub:chat:started` `{capabilities: {prefill, send}}` | Open WebUI to parent | The host script runs, so the user is signed in to Open WebUI |
 | `aihub:chat:draft` `{text, send}` | parent to Open WebUI | The text typed on the overlay so far; `send` once the user pressed Enter |
-| `aihub:chat:models` `{count, taken}` | Open WebUI to parent | The model list loaded; `taken` is the draft handed over, `sent` when it was sent |
+| `aihub:chat:models` `{count, taken}` | Open WebUI to parent | The model list loaded and the new chat opened; `taken` is the draft handed over, `sent` when it was sent |
 
 The hand-over happens at the first loaded value of the `models` store, which the `(app)` layout sets before it mounts
 the chat page. A draft goes to `sessionStorage['chat-input']`, which the new chat restores; a draft to send becomes a
-`query` desktop event, which the new chat fills and submits. Both are read only by `initNewChat`, so check them, and
-that the layout still sets the models before the chat mounts, on every Open WebUI upgrade.
+`query` desktop event, which the new chat fills and submits. Without one, the bridge sets a desktop event of its own
+type, `aihub:chat:opened`, which the new chat ignores. `initNewChat` empties `desktopEvent` once it has restored the
+draft and taken the query, and only then does the bridge post `models`, so the overlay never uncovers a chat that is
+still setting up (seconds on a slow start). A sent message is still not on screen then: Open WebUI asks the server for
+the user before it fills the input. So for one, the bridge also waits until the `chatId` store holds the chat the
+message made. If that has not happened within 10 s, as on another page or when sending fails, it posts anyway. On every
+Open WebUI upgrade check that `initNewChat` still reads both and empties `desktopEvent` whatever its type, that a sent
+message still sets `chatId`, and that the layout still sets the models before the chat mounts.
 
 `context.onRequest(handler)` registers middleware on the existing native API bridge. Each handler receives a
 standard `Request` and `next`, and returns a `Response`. Registration order follows the tenant's mod list; disposal

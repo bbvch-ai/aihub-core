@@ -1,31 +1,51 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ChatStartupBridge, maxDraftLength } from '../chat_startup.mjs';
+import { ChatStartupBridge, chatOpenedEventType, chatOpenedTimeoutMs, maxDraftLength } from '../chat_startup.mjs';
 
 // A store with Svelte's contract: subscribe calls back at once with the current value, set notifies every listener.
 function store(value) {
   const listeners = new Set();
+  const values = [];
   return {
-    set(next) { value = next; listeners.forEach(listener => listener(value)); },
+    set(next) { value = next; values.push(next); listeners.forEach(listener => listener(value)); },
     subscribe(listener) { listeners.add(listener); listener(value); return () => listeners.delete(listener); },
-    get listenerCount() { return listeners.size; }
+    get listenerCount() { return listeners.size; },
+    get values() { return values; }
   };
 }
 
-function harness({ models = [], withDesktopEvent = true } = {}) {
-  const posted = [];
-  const saved = new Map();
-  const desktopEvents = [];
-  const stores = { models: store(models) };
-  if (withDesktopEvent) stores.desktopEvent = { set: event => desktopEvents.push(event) };
-  const bridge = new ChatStartupBridge({
-    stores, post: message => posted.push(message), storage: { setItem: (key, value) => saved.set(key, value) }
-  });
-  return { bridge, stores, posted, saved, desktopEvents };
+function fakeTimers() {
+  const pending = new Map();
+  let nextId = 1;
+  return {
+    setTimeout(callback, delay) { pending.set(nextId, { callback, delay }); return nextId++; },
+    clearTimeout(id) { pending.delete(id); },
+    fire() { const entries = [...pending.values()]; pending.clear(); entries.forEach(({ callback }) => callback()); },
+    get delays() { return [...pending.values()].map(({ delay }) => delay); }
+  };
 }
 
+function harness({ models = [], withDesktopEvent = true, withChatId = true } = {}) {
+  const posted = [];
+  const saved = new Map();
+  const timers = fakeTimers();
+  const stores = { models: store(models) };
+  if (withDesktopEvent) stores.desktopEvent = store(null);
+  if (withChatId) stores.chatId = store('');
+  const bridge = new ChatStartupBridge({
+    stores, timers, post: message => posted.push(message), storage: { setItem: (key, value) => saved.set(key, value) }
+  });
+  const sentEvents = () => (stores.desktopEvent?.values ?? []).filter(event => event !== null);
+  return { bridge, stores, timers, posted, saved, sentEvents };
+}
+
+// What Open WebUI's new chat does once it has restored the draft and taken any query.
+const openChat = h => h.stores.desktopEvent.set(null);
+// What Open WebUI does once a sent message has made a chat.
+const createChat = h => h.stores.chatId.set('chat-1');
 const draft = (text, send = false) => ({ type: 'aihub:chat:draft', version: 1, text, send });
 const twoModels = [{ id: 'a' }, { id: 'b' }];
+const opened = { type: chatOpenedEventType };
 
 test('reports the start with what the hand-over can do', () => {
   const h = harness();
@@ -44,19 +64,65 @@ test('waits for the loaded model list instead of the empty list it starts with',
   h.bridge.start();
   assert.equal(h.posted.length, 1);
   h.stores.models.set(twoModels);
+  openChat(h);
   assert.deepEqual(h.posted[1], { type: 'aihub:chat:models', version: 1, count: 2, taken: null });
+});
+
+test('reports the models only once the new chat has opened', () => {
+  const h = harness();
+  h.bridge.start();
+  h.stores.models.set(twoModels);
+  assert.equal(h.posted.length, 1);
+  assert.deepEqual(h.sentEvents(), [opened]);
+  openChat(h);
+  assert.equal(h.posted[1].type, 'aihub:chat:models');
+  assert.equal(h.stores.desktopEvent.listenerCount, 0);
+  assert.deepEqual(h.timers.delays, []);
+});
+
+test('reports the models after a while when no new chat opens', () => {
+  const h = harness();
+  h.bridge.start();
+  h.stores.models.set(twoModels);
+  assert.deepEqual(h.timers.delays, [chatOpenedTimeoutMs]);
+  h.timers.fire();
+  assert.equal(h.posted[1].type, 'aihub:chat:models');
+  assert.equal(h.stores.desktopEvent.listenerCount, 0);
+  openChat(h);
+  assert.equal(h.posted.length, 2);
+});
+
+test('reports at once when Open WebUI has no desktop event store', () => {
+  const h = harness({ withDesktopEvent: false });
+  h.bridge.start();
+  h.stores.models.set(twoModels);
+  assert.equal(h.posted[1].type, 'aihub:chat:models');
+  assert.deepEqual(h.timers.delays, []);
+});
+
+test('reports nothing once disposed while waiting for the chat', () => {
+  const h = harness();
+  h.bridge.start();
+  h.stores.models.set(twoModels);
+  h.bridge.dispose();
+  openChat(h);
+  h.timers.fire();
+  assert.equal(h.posted.length, 1);
+  assert.equal(h.stores.desktopEvent.listenerCount, 0);
 });
 
 test('reports a loaded empty list, which a user without assistants gets', () => {
   const h = harness();
   h.bridge.start();
   h.stores.models.set([]);
+  openChat(h);
   assert.equal(h.posted[1].count, 0);
 });
 
-test('reports at once when the models were already loaded', () => {
+test('reports once the chat opens when the models were already loaded', () => {
   const h = harness({ models: twoModels });
   h.bridge.start();
+  openChat(h);
   assert.equal(h.posted[1].type, 'aihub:chat:models');
 });
 
@@ -65,8 +131,10 @@ test('reports the models once and stops listening', () => {
   h.bridge.start();
   h.stores.models.set(twoModels);
   h.stores.models.set([{ id: 'c' }]);
+  openChat(h);
   assert.equal(h.posted.length, 2);
   assert.equal(h.stores.models.listenerCount, 0);
+  assert.deepEqual(h.sentEvents(), [opened]);
 });
 
 test('leaves typed text as the draft Open WebUI restores', () => {
@@ -74,9 +142,10 @@ test('leaves typed text as the draft Open WebUI restores', () => {
   h.bridge.start();
   h.bridge.receive(draft('Summarise the offer'));
   h.stores.models.set(twoModels);
+  openChat(h);
   assert.deepEqual(JSON.parse(h.saved.get('chat-input')), { prompt: 'Summarise the offer' });
   assert.deepEqual(h.posted[1].taken, { text: 'Summarise the offer', sent: false });
-  assert.deepEqual(h.desktopEvents, []);
+  assert.deepEqual(h.sentEvents(), [opened]);
 });
 
 test('sends a queued message through Open WebUI\'s own query event', () => {
@@ -84,9 +153,58 @@ test('sends a queued message through Open WebUI\'s own query event', () => {
   h.bridge.start();
   h.bridge.receive(draft('Summarise the offer', true));
   h.stores.models.set(twoModels);
-  assert.deepEqual(h.desktopEvents, [{ type: 'query', data: { query: 'Summarise the offer' } }]);
+  assert.deepEqual(h.sentEvents(), [{ type: 'query', data: { query: 'Summarise the offer' } }]);
   assert.equal(h.saved.size, 0);
+  assert.equal(h.posted.length, 1);
+  openChat(h);
+  createChat(h);
   assert.deepEqual(h.posted[1].taken, { text: 'Summarise the offer', sent: true });
+});
+
+test('keeps the overlay over a sent message until it has made a chat', () => {
+  const h = harness();
+  h.bridge.start();
+  h.bridge.receive(draft('Summarise the offer', true));
+  h.stores.models.set(twoModels);
+  openChat(h);
+  assert.equal(h.posted.length, 1);
+  createChat(h);
+  assert.equal(h.posted[1].type, 'aihub:chat:models');
+  assert.equal(h.stores.chatId.listenerCount, 0);
+  assert.equal(h.stores.desktopEvent.listenerCount, 0);
+  assert.deepEqual(h.timers.delays, []);
+});
+
+test('does not wait for a chat when only a draft was handed over', () => {
+  const h = harness();
+  h.bridge.start();
+  h.bridge.receive(draft('Summarise the offer'));
+  h.stores.models.set(twoModels);
+  openChat(h);
+  assert.equal(h.posted[1].type, 'aihub:chat:models');
+  assert.equal(h.stores.chatId.listenerCount, 0);
+});
+
+test('reports a sent message once the chat opens when Open WebUI has no chat id store', () => {
+  const h = harness({ withChatId: false });
+  h.bridge.start();
+  h.bridge.receive(draft('Summarise the offer', true));
+  h.stores.models.set(twoModels);
+  openChat(h);
+  assert.equal(h.posted[1].type, 'aihub:chat:models');
+});
+
+test('reports a sent message after a while when no chat is made', () => {
+  const h = harness();
+  h.bridge.start();
+  h.bridge.receive(draft('Summarise the offer', true));
+  h.stores.models.set(twoModels);
+  openChat(h);
+  h.timers.fire();
+  assert.equal(h.posted[1].type, 'aihub:chat:models');
+  assert.equal(h.stores.chatId.listenerCount, 0);
+  createChat(h);
+  assert.equal(h.posted.length, 2);
 });
 
 test('keeps a queued message as a draft when there is no assistant to send it to', () => {
@@ -94,7 +212,8 @@ test('keeps a queued message as a draft when there is no assistant to send it to
   h.bridge.start();
   h.bridge.receive(draft('Hello', true));
   h.stores.models.set([]);
-  assert.deepEqual(h.desktopEvents, []);
+  openChat(h);
+  assert.deepEqual(h.sentEvents(), [opened]);
   assert.deepEqual(h.posted[1].taken, { text: 'Hello', sent: false });
 });
 
@@ -113,6 +232,7 @@ test('takes the latest draft and nothing after the hand-over', () => {
   h.bridge.receive(draft('second'));
   h.stores.models.set(twoModels);
   h.bridge.receive(draft('too late'));
+  openChat(h);
   assert.equal(JSON.parse(h.saved.get('chat-input')).prompt, 'second');
 });
 
@@ -121,6 +241,7 @@ test('hands over nothing for blank text', () => {
   h.bridge.start();
   h.bridge.receive(draft('   ', true));
   h.stores.models.set(twoModels);
+  openChat(h);
   assert.equal(h.posted[1].taken, null);
   assert.equal(h.saved.size, 0);
 });
@@ -134,5 +255,6 @@ test('ignores malformed drafts', () => {
   h.bridge.receive(draft('x'.repeat(maxDraftLength + 1)));
   h.bridge.receive({ type: 'aihub:mods', version: 1, text: 'other protocol', send: false });
   h.stores.models.set(twoModels);
+  openChat(h);
   assert.equal(h.posted[1].taken, null);
 });
