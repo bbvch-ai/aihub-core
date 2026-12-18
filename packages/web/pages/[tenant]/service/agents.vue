@@ -116,6 +116,17 @@
           <span class="text-xl">{{ t('agent.list.no_results') }}</span>
         </div>
       </div>
+      <Paginator
+        v-if="totalAgentInstances > 0"
+        class="mt-4"
+        :rows="pageSize"
+        :total-records="totalAgentInstances"
+        :rows-per-page-options="[20, 50, 100]"
+        :first="(currentPage - 1) * pageSize"
+        template="FirstPageLink PrevPageLink CurrentPageReport NextPageLink LastPageLink RowsPerPageDropdown"
+        current-page-report-template="Showing {first} to {last} of {totalRecords}"
+        @page="onPageChange"
+      />
       <AgentCreateModal
         v-model="createModalOpen"
         :initial-class="selectedClassForCreate"
@@ -135,8 +146,7 @@
 
 <script setup lang="ts">
 import { AgentConfigImportError } from '@core/composables/agent/useImportAgentInstance'
-
-import type { FullAgentInstanceDto, WorkflowGraph } from '@core/sdk/client'
+import { type AgentInstanceListItemDto, getAgentInstance, type WorkflowGraph } from '@core/sdk/client'
 
 // Nuxt collects middleware from every matched record, so this guards the whole /service/agents subtree.
 definePageMeta({ middleware: 'suite-app', suiteAppPath: '/service/agents' })
@@ -146,7 +156,7 @@ type AgentGroup = {
   name: string
   description: string
   icon: string
-  instances: FullAgentInstanceDto[]
+  instances: AgentInstanceListItemDto[]
   isAvailable: boolean
   networkGraph: WorkflowGraph | null
 }
@@ -159,7 +169,18 @@ const { t, locale } = useI18n()
 
 const toast = useToast()
 
-const { agentInstances, agentInstancesAreLoading, searchQuery, agentClass, status } = useAgentInstances()
+const {
+  agentInstances,
+  agentInstancesAreLoading,
+  instanceCounts,
+  totalAgentInstances,
+  currentPage,
+  pageSize,
+  setPage,
+  searchQuery,
+  agentClass,
+  status,
+} = useAgentInstances()
 const { agentClasses, agentClassesAreLoading } = useAgentClasses()
 const { navItems, activeNavItem, toNavItem } = useAgentNavigation()
 const { readAgentConfigFile } = useImportAgentInstance()
@@ -229,11 +250,19 @@ const withStoredSecretsCleared = (configuration: Record<string, unknown>): Recor
   return cleared
 }
 
-const handleClone = (agent: FullAgentInstanceDto) => {
+// List items carry no configuration, so cloning loads the full instance first.
+const handleClone = async (listed: AgentInstanceListItemDto) => {
+  const agent = await getAgentInstance({
+    composable: '$fetch',
+    path: { tenant_id: tenantId.value!, agent_class: listed.agent_class, agent_id: listed.agent_id },
+  })
   selectedClassForCreate.value = agent.agent_class
   initialDataForCreate.value = agent.configuration ? withStoredSecretsCleared(agent.configuration) : null
   createModalOpen.value = true
 }
+
+const onPageChange = (event: { first: number, rows: number }) =>
+  setPage(Math.floor(event.first / event.rows) + 1, event.rows)
 
 const triggerImport = () => fileInput.value?.click()
 
@@ -314,17 +343,19 @@ const groupedAgents = computed<AgentGroup[]>(() => {
           icon: 'meteor-icons:robot',
           instances: [agent],
           isAvailable: false,
-          networkGraph: agent.network_graph ?? null,
+          networkGraph: null,
         })
       }
     }
   }
 
+  // A class shows on the pages that hold its instances; one without any shows its create card on the first page.
   return Array.from(groups.values())
+    .filter(group => group.instances.length > 0 || (currentPage.value === 1 && !instanceCounts.value[group.agentClass]))
     .sort((a, b) => a.agentClass.localeCompare(b.agentClass))
 })
 
-const toAgent = (agent: FullAgentInstanceDto) => {
+const toAgent = (agent: AgentInstanceListItemDto) => {
   router.push(tenantPath(`/service/agents/${agent.agent_class}-${agent.agent_id}/overview`))
 }
 

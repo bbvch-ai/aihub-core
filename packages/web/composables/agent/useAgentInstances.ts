@@ -1,4 +1,4 @@
-import { type FullAgentInstanceDto, getAllAgentInstances } from '@core/sdk/client'
+import { type AgentInstanceListItemDto, getAllAgentInstances } from '@core/sdk/client'
 import { minutesToMilliseconds } from 'date-fns'
 
 export const useAgentInstances = defineQuery(() => {
@@ -7,6 +7,8 @@ export const useAgentInstances = defineQuery(() => {
   const searchQuery = useRouteQuery<string>('agent_search', '')
   const agentClass = useRouteQuery<string | null>('agent_type', null)
   const status = useRouteQuery<string | null>('agent_status', null)
+  const currentPage = ref(1)
+  const pageSize = ref(20)
 
   const debouncedSearch = refDebounced(searchQuery, 300)
   // Leaving the page empties the search at once; waiting out the debounce would serve the next page the filtered list.
@@ -18,8 +20,8 @@ export const useAgentInstances = defineQuery(() => {
     return undefined
   }
 
-  const { data: agentInstances, isPending: agentInstancesAreLoading } = useQuery<FullAgentInstanceDto[]>({
-    key: () => ['tenant', tenantId.value, 'agent-instances', status.value, agentClass.value, activeSearch.value],
+  const agentInstancesQuery = useQuery({
+    key: () => ['tenant', tenantId.value, 'agent-instances', status.value, agentClass.value, activeSearch.value, currentPage.value, pageSize.value],
     staleTime: minutesToMilliseconds(5),
     enabled: useTenantReady(),
     placeholderData: previousData => previousData,
@@ -31,14 +33,32 @@ export const useAgentInstances = defineQuery(() => {
           online: getOnlineStatus(),
           agent_class: agentClass.value || undefined,
           search: activeSearch.value || undefined,
+          page: currentPage.value,
+          page_size: pageSize.value,
         },
       })
     },
   })
 
+  const agentInstances = computed(() => agentInstancesQuery.data.value?.instances ?? [] as AgentInstanceListItemDto[])
+  const instanceCounts = computed(() => agentInstancesQuery.data.value?.instance_counts ?? {})
+  const totalAgentInstances = computed(() => agentInstancesQuery.data.value?.total ?? 0)
+
+  const setPage = (page: number, size: number) => {
+    currentPage.value = size === pageSize.value ? page : 1
+    pageSize.value = size
+  }
+
+  watch([status, agentClass, activeSearch], () => currentPage.value = 1)
+
   return {
     agentInstances,
-    agentInstancesAreLoading,
+    agentInstancesAreLoading: agentInstancesQuery.isPending,
+    instanceCounts,
+    totalAgentInstances,
+    currentPage,
+    pageSize,
+    setPage,
     searchQuery,
     agentClass,
     status,

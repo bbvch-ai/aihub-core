@@ -72,15 +72,15 @@
 </template>
 
 <script setup lang="ts">
-import type { FullAgentInstanceDto } from '@core/sdk/client'
+import type { AgentInstanceListItemDto } from '@core/sdk/client'
 
 defineProps<{
-  agents: FullAgentInstanceDto[]
+  agents: AgentInstanceListItemDto[]
 }>()
 
 const { t } = useI18n()
 
 const emit = defineEmits<{
-  selected: [AGENT: FullAgentInstanceDto]
+  selected: [AGENT: AgentInstanceListItemDto]
 }>()
 </script>
