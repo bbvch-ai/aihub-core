@@ -71,6 +71,25 @@ openwebui_mods:
   installed: '{name} installé'
   replace_help: 'Ceci remplace la version {version} partout où ce mod est activé. Les paramètres enregistrés sont conservés. Les utilisateurs actifs devront peut-être recharger la page.'
 tenant_admin:
+  access_rules_transfer:
+    title: Fichier des règles d'accès
+    export: Exporter les règles d'accès
+    import: Importer des règles d'accès
+    export_error: Les règles d'accès n'ont pas pu être exportées.
+    preview_title: 'Importer {file}'
+    preview_error: Le fichier n'a pas pu être lu.
+    mode_question: Certains de ces rôles ou règles du locataire existent déjà. Ajouter les règles du fichier, ou remplacer les règles existantes par celles du fichier ?
+    mode_add: Ajouter aux existantes
+    mode_replace: Remplacer les existantes
+    no_changes: L'import de ce fichier ne change rien.
+    tenant_rules: Règles du locataire
+    new_role: 'Nouveau rôle {name}'
+    changed_role: 'Rôle {name}'
+    untouched_roles: 'Rôles inchangés : {roles}'
+    description: 'Description : {description}'
+    cancel: Annuler
+    apply: Appliquer les modifications
+    imported: Règles d'accès importées.
   title: Administration système
   exit: Quitter
   tenants_title: Tenants

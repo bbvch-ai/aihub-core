@@ -394,6 +394,111 @@ export const AccessPresetDTOSchema = {
   title: "AccessPresetDTO",
 } as const;
 
+export const AccessRulesExportResponseSchema = {
+  properties: {
+    file_name: {
+      type: "string",
+      title: "File Name",
+      description: "The suggested file name.",
+    },
+    content: {
+      type: "string",
+      title: "Content",
+      description: "The YAML text of the file.",
+    },
+  },
+  type: "object",
+  required: ["file_name", "content"],
+  title: "AccessRulesExportResponse",
+  description:
+    "A tenant's access rules file, returned as data so the browser saves it under the suggested name.",
+} as const;
+
+export const AccessRulesImportModeSchema = {
+  type: "string",
+  enum: ["add", "replace"],
+  title: "AccessRulesImportMode",
+  description:
+    "How an import treats rules a tenant or one of its roles already holds. Neither mode deletes a role.",
+} as const;
+
+export const AccessRulesImportPreviewSchema = {
+  properties: {
+    mode: {
+      $ref: "#/components/schemas/AccessRulesImportMode",
+      description: "The mode the changes were computed for.",
+    },
+    overlaps_existing: {
+      type: "boolean",
+      title: "Overlaps Existing",
+      description:
+        "Whether the file names rules the tenant or its roles already hold, so the mode matters.",
+    },
+    tenant_rules_added: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Tenant Rules Added",
+      description: "Tenant-level rules the tenant gains.",
+      default: [],
+    },
+    tenant_rules_removed: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Tenant Rules Removed",
+      description: "Tenant-level rules the tenant loses.",
+      default: [],
+    },
+    role_changes: {
+      items: {
+        $ref: "#/components/schemas/RoleRulesChange",
+      },
+      type: "array",
+      title: "Role Changes",
+      description: "Roles the import creates or changes.",
+      default: [],
+    },
+    untouched_roles: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Untouched Roles",
+      description: "Existing roles the import leaves as they are.",
+      default: [],
+    },
+  },
+  type: "object",
+  required: ["mode", "overlaps_existing"],
+  title: "AccessRulesImportPreview",
+  description:
+    "Every change an import makes to a tenant, computed without writing anything.",
+} as const;
+
+export const AccessRulesImportRequestSchema = {
+  properties: {
+    content: {
+      type: "string",
+      maxLength: 1000000,
+      title: "Content",
+      description: "The text of an exported access rules file.",
+    },
+    mode: {
+      $ref: "#/components/schemas/AccessRulesImportMode",
+      description:
+        "Whether existing rules are kept and added to, or replaced by the file's.",
+      default: "add",
+    },
+  },
+  type: "object",
+  required: ["content"],
+  title: "AccessRulesImportRequest",
+  description: "An access rules file to preview or import into a tenant.",
+} as const;
+
 export const AgentHealthChecksSchema = {
   properties: {
     running: {
@@ -1625,6 +1730,56 @@ export const RoleResponseSchema = {
   required: ["id", "name", "description", "access_rules", "tenant_id"],
   title: "RoleResponse",
   description: "Response model representing a role.",
+} as const;
+
+export const RoleRulesChangeSchema = {
+  properties: {
+    name: {
+      type: "string",
+      title: "Name",
+      description: "The role name.",
+    },
+    is_new: {
+      type: "boolean",
+      title: "Is New",
+      description: "Whether the import creates the role.",
+    },
+    rules_added: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Rules Added",
+      description: "Rules the role gains.",
+      default: [],
+    },
+    rules_removed: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Rules Removed",
+      description: "Rules the role loses.",
+      default: [],
+    },
+    description: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Description",
+      description:
+        "The role's description after the import, when the import sets or changes it.",
+    },
+  },
+  type: "object",
+  required: ["name", "is_new"],
+  title: "RoleRulesChange",
+  description: "What an import does to one role named in the file.",
 } as const;
 
 export const TenantMembershipDTOSchema = {
