@@ -1,10 +1,12 @@
 """With "Restrict to the user's access" on, a RAG run retrieves only from the collections the asking user may read,
 and says so when that leaves nothing to search instead of answering as if the documents had no answer. The asking
-user's rules arrive as the injected `AccessChecker`, absent on a run without a user."""
+user's rules arrive as the injected `AccessChecker`, absent on a run without a user. A run started with a scoped API
+token is narrowed to the scope whatever the setting (#2653)."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events.agent import CompleteConversationEvent, RAGFailureReason, RAGFailureStopEvent
 from swiss_ai_hub.core.generative_ai import EmbeddingModelConfig, KnowledgeRetrieverConfig
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
@@ -21,6 +23,11 @@ HR = KnowledgeRetrieverConfig(
     vector_store=MilvusVectorStoreConfig(collection_name="hr", dimensions=1024, index_namespaces=["policies"]),
     retrieve_k=5,
 )
+
+
+OWNER = AccessChecker(["aihub.user.>"], tenant_access_rules=["aihub.user.>"])
+SCOPE = ["aihub.user.service.agent", "aihub.user.knowledge.hr.policies"]
+SCOPED = AccessChecker(["aihub.user.>"], tenant_access_rules=["aihub.user.>"], scope_access_rules=SCOPE)
 
 
 def _config(**overrides) -> RAGAgentConfig:
@@ -59,10 +66,37 @@ async def test_the_setting_narrows_retrieval_to_what_the_user_may_read():
 
 @pytest.mark.asyncio
 async def test_without_the_setting_retrieval_is_unchanged():
-    _, scope, retrieve = await _retrieve(_config(), MagicMock(), [])
+    _, scope, retrieve = await _retrieve(_config(), OWNER, [])
 
     scope.assert_not_awaited()
     assert [c.config for c in retrieve.await_args.args[1]] == [HR]
+
+
+@pytest.mark.asyncio
+async def test_without_the_setting_a_token_scope_still_narrows_retrieval():
+    narrowed = [MagicMock()]
+
+    _, scope, retrieve = await _retrieve(_config(), SCOPED, narrowed)
+
+    narrowing = scope.await_args.args[1]
+    assert narrowing.user_valid_access_rules == set(SCOPE)
+    assert narrowing.tenant_valid_access_rules == set(SCOPE)
+    assert retrieve.await_args.args[1] is narrowed
+
+
+@pytest.mark.asyncio
+async def test_with_the_setting_the_user_and_the_token_scope_narrow_together():
+    _, scope, _ = await _retrieve(_config(restrict_to_user_access=True), SCOPED, [MagicMock()])
+
+    assert scope.await_args.args[1] is SCOPED
+
+
+@pytest.mark.asyncio
+async def test_a_token_scope_reaching_none_of_it_is_told_so():
+    result, _, retrieve = await _retrieve(_config(), SCOPED, [])
+
+    retrieve.assert_not_awaited()
+    assert result.stop.reason == RAGFailureReason.NO_ACCESSIBLE_KNOWLEDGE
 
 
 @pytest.mark.asyncio

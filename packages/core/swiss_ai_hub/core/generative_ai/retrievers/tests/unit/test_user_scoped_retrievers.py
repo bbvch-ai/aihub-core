@@ -1,5 +1,7 @@
 """A run's retrievers narrowed to what the asking user may read, by the knowledge UI's own rules."""
 
+import pytest
+
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.generative_ai.resources.models.llm.embedding_model_config import EmbeddingModelConfig
 from swiss_ai_hub.core.generative_ai.retrievers.knowledge_retriever_config import KnowledgeRetrieverConfig
@@ -92,3 +94,73 @@ def test_namespace_routing_is_offered_only_what_the_user_may_read():
     readable = UserScopedRetrievers.readable_namespaces(checker, CATALOGUE)
 
     assert readable == {"hr": ["policies"]}
+
+
+class TestNarrowingChecker:
+    """A profile restricted to the user narrows by all three tiers; any other profile only by an API token's scope,
+    which caps every run the token starts (#2653)."""
+
+    OWNER = ["aihub.user.knowledge.engineering.>"]
+    SCOPE = ["aihub.user.knowledge.hr.policies"]
+
+    def test_a_run_without_a_user_is_not_narrowed(self):
+        assert UserScopedRetrievers.narrowing_checker(None, restrict_to_user_access=True) is None
+
+    def test_an_unscoped_run_of_an_unrestricted_profile_is_not_narrowed(self):
+        access = AccessChecker(self.OWNER, TENANT)
+
+        assert UserScopedRetrievers.narrowing_checker(access, restrict_to_user_access=False) is None
+
+    def test_a_restricted_profile_narrows_by_the_user_and_the_scope_together(self):
+        access = AccessChecker(["aihub.user.knowledge.hr.>"], TENANT, scope_access_rules=self.SCOPE)
+        profile = [_runtime("hr", ["policies", "salaries"]), _runtime("engineering", ["runbooks"])]
+
+        narrowing = UserScopedRetrievers.narrowing_checker(access, restrict_to_user_access=True)
+
+        assert _scope(UserScopedRetrievers.restrict(profile, narrowing, CATALOGUE.__getitem__)) == [
+            ("hr", ["policies"], False)
+        ]
+
+    def test_an_unrestricted_profile_narrows_by_the_scope_even_beyond_the_user(self):
+        """The profile was checked against whoever saved it, so the user's own access does not narrow it; the
+        scope still does."""
+        access = AccessChecker(self.OWNER, TENANT, scope_access_rules=self.SCOPE)
+        profile = [_runtime("hr", ["policies", "salaries"]), _runtime("engineering", ["runbooks"])]
+
+        narrowing = UserScopedRetrievers.narrowing_checker(access, restrict_to_user_access=False)
+
+        assert _scope(UserScopedRetrievers.restrict(profile, narrowing, CATALOGUE.__getitem__)) == [
+            ("hr", ["policies"], False)
+        ]
+
+
+class TestNarrowToTokenScope:
+    """A single profile retriever, as the RetrievalAgent holds, narrowed only by the API token's scope (#2653)."""
+
+    HR = _runtime("hr", ["policies", "salaries"]).config
+
+    @staticmethod
+    def _access(scope: list[str] | None, owner: list[str] | None = None) -> AccessChecker:
+        return AccessChecker(TENANT if owner is None else owner, TENANT, scope_access_rules=scope)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("owner", [None, []], ids=["no-user", "unscoped-user-without-access"])
+    async def test_a_run_without_a_scope_keeps_the_retriever(self, owner: list[str] | None):
+        access = None if owner is None else self._access(None, owner=owner)
+
+        assert await UserScopedRetrievers.narrow_to_token_scope(self.HR, access) is self.HR
+
+    @pytest.mark.asyncio
+    async def test_a_scoped_run_keeps_only_the_namespaces_its_scope_names(self):
+        retriever = await UserScopedRetrievers.narrow_to_token_scope(
+            self.HR, self._access(["aihub.user.knowledge.hr.policies"])
+        )
+
+        assert retriever.vector_store.index_namespaces == ["policies"]
+
+    @pytest.mark.asyncio
+    async def test_a_scope_reaching_none_of_the_retriever_leaves_nothing(self):
+        assert (
+            await UserScopedRetrievers.narrow_to_token_scope(self.HR, self._access(["aihub.user.knowledge.finance.>"]))
+            is None
+        )

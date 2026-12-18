@@ -11,6 +11,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from llama_index.core.base.llms.types import MessageRole
+from swiss_ai_hub.core.auth import UserIdentity
+from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     LLMEvent,
     MemoryRecalledEvent,
@@ -32,6 +34,7 @@ from swiss_ai_hub.agent.agents.llm_wrapping_agent.llm_wrapping_agent import LLMW
 from swiss_ai_hub.agent.agents.llm_wrapping_agent.llm_wrapping_agent_config import LLMWrappingAgentConfig
 from swiss_ai_hub.agent.capabilities.memory.memory import Memory
 from swiss_ai_hub.agent.capabilities.memory.user_memory_config import UserMemoryConfig
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 
 MEMORY_MODULE = "swiss_ai_hub.agent.capabilities.memory.memory"
 ANSWER = LLMEvent(output_messages=[Message.from_string(role="assistant", content="25 days")])
@@ -170,3 +173,70 @@ def test_remember_delegates_the_query_and_the_answer():
     payload = delegation.start_event.messages
     assert [message.role for message in payload] == [MessageRole.USER, MessageRole.ASSISTANT]
     assert [message.content for message in payload] == ["What is the vacation policy?", "25 days"]
+
+
+def _scoped_user(*rules: str) -> UserIdentity:
+    """A run started with an API token limited to these rules (#2653)."""
+    return fake_user().model_copy(update={"token_scope": ["aihub.user.service.agent", *rules]})
+
+
+async def _searched_scopes(user: UserIdentity) -> tuple[bool, bool]:
+    user_search = AsyncMock(return_value=RetrieveUserMemoryEvent(memories=[], relations=[]))
+    org_search = AsyncMock(return_value=RetrieveOrganizationMemoryEvent(memories=[], relations=[]))
+    with (
+        patch(f"{MEMORY_MODULE}.build_agent_memory", return_value=MagicMock()),
+        patch(f"{MEMORY_MODULE}.do_retrieve_user_memory", new=user_search),
+        patch(f"{MEMORY_MODULE}.do_retrieve_organization_memory", new=org_search),
+    ):
+        await _recall(_config(), user)
+    return user_search.await_count == 1, org_search.await_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("user", "expected"),
+    [
+        (fake_user(), (True, True)),
+        (_scoped_user(), (False, False)),
+        (_scoped_user("aihub.user.memory.user"), (True, False)),
+        (_scoped_user("aihub.user.memory.organization"), (False, True)),
+        (_scoped_user("aihub.user.memory.>"), (True, True)),
+    ],
+    ids=["no-scope", "scope-without-memory", "scope-with-user-memory", "scope-with-org-memory", "scope-with-both"],
+)
+async def test_recall_reads_only_the_memory_the_token_scope_names(user: UserIdentity, expected: tuple[bool, bool]):
+    """The memory routes refuse a token whose scope lacks these rules, so a run it starts must not read past them."""
+    assert await _searched_scopes(user) == expected
+
+
+@pytest.mark.parametrize(
+    ("user", "delegates"),
+    [(_scoped_user(), False), (_scoped_user("aihub.user.memory.organization"), False)]
+    + [(_scoped_user("aihub.user.memory.user"), True), (fake_user(), True)],
+    ids=["scope-without-memory", "scope-with-org-memory", "scope-with-user-memory", "no-scope"],
+)
+def test_remember_writes_only_where_the_token_scope_names_the_users_memory(user: UserIdentity, delegates: bool):
+    delegation = Memory.remember(
+        query="What is the vacation policy?",
+        answer=ANSWER,
+        user=user,
+        topic=_topic(),
+        agent_config=_config(),
+        memory=_config(),
+        locale="en",
+    )
+
+    assert (delegation is not None) is delegates
+
+
+@pytest.mark.parametrize(
+    ("user", "offered"),
+    [(_scoped_user(), False), (_scoped_user("aihub.user.memory.organization"), True), (fake_user(), True)],
+    ids=["scope-without-memory", "scope-with-org-memory", "no-scope"],
+)
+def test_the_recall_tool_is_offered_only_for_memory_the_token_scope_names(user: UserIdentity, offered: bool):
+    context = ToolContext(
+        agent_config=_config(), displayer=MagicMock(spec=EventDisplayer), t=LocaleHandler(), user=user
+    )
+
+    assert (Memory.tool_definition(context) is not None) is offered

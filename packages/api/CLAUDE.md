@@ -432,9 +432,10 @@ grants personal schedules) and `ScheduleAccess` decides per schedule: a system s
 `2026_12_14_personal_schedules_run_in_the_owners_name`) is changed and resumed only by its owner, while a schedule admin
 may see, pause and delete it. Another tenant's schedule, and another user's personal one for a non-admin, is a 404.
 Personal schedules are saved only if the caller, without the sysadmin bypass, passes
-`ScheduleOwnerResolver.block_reason`. They have no scope until #2653 can apply one inside the run: a request sending
-`scope` is a 422, and the ADR's §5 lists what bringing it back takes. Create, resume and every cron change move
-`effective_since` to now, so missed runs never fire. The thread id is set by the server only
+`ScheduleOwnerResolver.block_reason`. They have no scope of their own until #2779 brings one back: a request sending
+`scope` is a 422, and the ADR's §5 lists what that takes. A schedule a scoped API token saves keeps the token's scope
+(`ScheduleEntity.token_scope`, ADR `2026_12_15_token_scope_travels_into_agent_runs`). Create, resume and every cron
+change move `effective_since` to now, so missed runs never fire. The thread id is set by the server only
 (`ThreadEntity.schedule_thread_id`), never returned, and the request DTOs forbid unknown fields: retention prunes
 exactly these threads. Deleting a profile deletes its schedules in every tenant; deleting a tenant (sysadmin-api)
 deletes the tenant's schedules.
