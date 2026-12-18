@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from swiss_ai_hub.core.persistence.agents.agent_class_entity import AgentClassEntity
 
 from swiss_ai_hub.api.services.agent_endpoints_discovery_service import (
     AgentEndpointsDiscoveryService,
@@ -13,22 +12,14 @@ from swiss_ai_hub.api.services.agent_endpoints_discovery_service import (
 
 
 def _make_instance(
-    agent_class: str, agent_id: str, *, is_conversational: bool = True, configuration: dict | None = None
+    agent_class: str, agent_id: str, *, is_conversational: bool = True, supported_features: list[str] | None = None
 ) -> SimpleNamespace:
     return SimpleNamespace(
         agent_class=agent_class,
         agent_id=agent_id,
         name=f"{agent_class}/{agent_id}",
         is_conversational=is_conversational,
-        configuration=configuration or {},
-    )
-
-
-def _agent_class(
-    agent_class: str, features: list[str], config_fields: dict[str, str] | None = None
-) -> AgentClassEntity:
-    return AgentClassEntity.model_construct(
-        agent_class=agent_class, supported_features=features, feature_config_fields=config_fields or {}
+        supported_features=supported_features or [],
     )
 
 
@@ -77,38 +68,18 @@ class TestSupportedFeaturesInHash:
         assert with_feature != _INSTANCES_HASH
 
     @pytest.mark.asyncio
-    async def test_openwebui_agents_carry_their_class_features(self, no_supported_features) -> None:
-        no_supported_features.return_value = [_agent_class("rag", ["web_search"])]
-        service = _make_service(redis=_make_redis())
-        service._openwebui_provisioner = SimpleNamespace(model_name_locale="en", sync_agents=AsyncMock())
-
-        await service._sync_agent_instances_to_openwebui(_INSTANCES)
-
-        synced = {
-            agent.agent_class: agent.supported_features
-            for agent in service._openwebui_provisioner.sync_agents.await_args.args[0]
-        }
-        assert synced == {"rag": ["web_search"], "chat": []}
-
-    @pytest.mark.asyncio
-    async def test_a_profile_that_switched_a_feature_off_shows_no_toggle_for_it(self, no_supported_features) -> None:
-        no_supported_features.return_value = [
-            _agent_class("universal", ["code_interpreter", "web_search"], {"web_search": "web_search"})
-        ]
-        instances = [
-            _make_instance("universal", "searching", configuration={"web_search": {"max_results": 5}}),
-            _make_instance("universal", "offline", configuration={"web_search": None}),
-        ]
+    async def test_openwebui_agents_carry_their_offered_features(self) -> None:
+        instances = [_make_instance("rag", "default", supported_features=["web_search"]), _make_instance("chat", "main")]
         service = _make_service(redis=_make_redis())
         service._openwebui_provisioner = SimpleNamespace(model_name_locale="en", sync_agents=AsyncMock())
 
         await service._sync_agent_instances_to_openwebui(instances)
 
         synced = {
-            agent.agent_id: agent.supported_features
+            agent.agent_class: agent.supported_features
             for agent in service._openwebui_provisioner.sync_agents.await_args.args[0]
         }
-        assert synced == {"searching": ["code_interpreter", "web_search"], "offline": ["code_interpreter"]}
+        assert synced == {"rag": ["web_search"], "chat": []}
 
 
 class TestSyncAgentInstancesToProvisioners:
@@ -126,7 +97,7 @@ class TestSyncAgentInstancesToProvisioners:
             ) as mock_openwebui,
             patch("swiss_ai_hub.api.services.agent_endpoints_discovery_service.AgentService") as mock_agent_svc,
         ):
-            mock_agent_svc.get_all_agent_instances = AsyncMock(return_value=_INSTANCES)
+            mock_agent_svc.get_online_agent_instance_features = AsyncMock(return_value=_INSTANCES)
             await service._sync_agent_instances_to_provisioners()
             mock_langfuse.reset_mock()
             mock_openwebui.reset_mock()
@@ -151,7 +122,7 @@ class TestSyncAgentInstancesToProvisioners:
             ) as mock_openwebui,
             patch("swiss_ai_hub.api.services.agent_endpoints_discovery_service.AgentService") as mock_agent_svc,
         ):
-            mock_agent_svc.get_all_agent_instances = AsyncMock(return_value=_INSTANCES)
+            mock_agent_svc.get_online_agent_instance_features = AsyncMock(return_value=_INSTANCES)
             await service._sync_agent_instances_to_provisioners()
 
             mock_langfuse.assert_awaited_once()
@@ -175,7 +146,7 @@ class TestSyncAgentInstancesToProvisioners:
             ) as mock_openwebui,
             patch("swiss_ai_hub.api.services.agent_endpoints_discovery_service.AgentService") as mock_agent_svc,
         ):
-            mock_agent_svc.get_all_agent_instances = AsyncMock(return_value=renamed)
+            mock_agent_svc.get_online_agent_instance_features = AsyncMock(return_value=renamed)
             await service._sync_agent_instances_to_provisioners()
 
             mock_langfuse.assert_awaited_once()
@@ -196,7 +167,7 @@ class TestSyncAgentInstancesToProvisioners:
             ) as mock_openwebui,
             patch("swiss_ai_hub.api.services.agent_endpoints_discovery_service.AgentService") as mock_agent_svc,
         ):
-            mock_agent_svc.get_all_agent_instances = AsyncMock(return_value=_INSTANCES)
+            mock_agent_svc.get_online_agent_instance_features = AsyncMock(return_value=_INSTANCES)
             await service._sync_agent_instances_to_provisioners()
 
             mock_langfuse.assert_awaited_once()
@@ -214,7 +185,7 @@ class TestSyncAgentInstancesToProvisioners:
             patch.object(AgentEndpointsDiscoveryService, "_sync_agent_instances_to_openwebui", return_value=True),
             patch("swiss_ai_hub.api.services.agent_endpoints_discovery_service.AgentService") as mock_agent_svc,
         ):
-            mock_agent_svc.get_all_agent_instances = AsyncMock(return_value=_INSTANCES)
+            mock_agent_svc.get_online_agent_instance_features = AsyncMock(return_value=_INSTANCES)
             await service._sync_agent_instances_to_provisioners()
 
             assert _stored_keys(redis) == {_key(SyncTarget.OPENWEBUI)}
@@ -229,7 +200,7 @@ class TestSyncAgentInstancesToProvisioners:
             patch.object(AgentEndpointsDiscoveryService, "_sync_agent_instances_to_openwebui", return_value=False),
             patch("swiss_ai_hub.api.services.agent_endpoints_discovery_service.AgentService") as mock_agent_svc,
         ):
-            mock_agent_svc.get_all_agent_instances = AsyncMock(return_value=_INSTANCES)
+            mock_agent_svc.get_online_agent_instance_features = AsyncMock(return_value=_INSTANCES)
             await service._sync_agent_instances_to_provisioners()
 
             assert _stored_keys(redis) == {_key(SyncTarget.LANGFUSE)}
@@ -247,7 +218,7 @@ class TestSyncAgentInstancesToProvisioners:
             patch.object(AgentEndpointsDiscoveryService, "_sync_agent_instances_to_openwebui") as mock_openwebui,
             patch("swiss_ai_hub.api.services.agent_endpoints_discovery_service.AgentService") as mock_agent_svc,
         ):
-            mock_agent_svc.get_all_agent_instances = AsyncMock(return_value=_INSTANCES)
+            mock_agent_svc.get_online_agent_instance_features = AsyncMock(return_value=_INSTANCES)
             await service._sync_agent_instances_to_provisioners()
             mock_langfuse.reset_mock()
             mock_openwebui.reset_mock()
@@ -267,7 +238,7 @@ class TestSyncAgentInstancesToProvisioners:
             patch.object(AgentEndpointsDiscoveryService, "_sync_agent_instances_to_openwebui") as mock_openwebui,
             patch("swiss_ai_hub.api.services.agent_endpoints_discovery_service.AgentService") as mock_agent_svc,
         ):
-            mock_agent_svc.get_all_agent_instances = AsyncMock(return_value=_INSTANCES)
+            mock_agent_svc.get_online_agent_instance_features = AsyncMock(return_value=_INSTANCES)
             await service._sync_agent_instances_to_provisioners()
             mock_openwebui.reset_mock()
             redis.set.reset_mock()

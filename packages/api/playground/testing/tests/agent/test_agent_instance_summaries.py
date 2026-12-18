@@ -23,11 +23,20 @@ pytestmark = pytest.mark.beanie
 T = LocaleHandler("en")
 
 
-async def _store_class(agent_class: str, *, online: bool = True, conversational: bool = True) -> None:
+async def _store_class(
+    agent_class: str,
+    *,
+    online: bool = True,
+    conversational: bool = True,
+    features: list[str] | None = None,
+    feature_config_fields: dict[str, str] | None = None,
+) -> None:
     await AgentClassEntity(
         agent_class=agent_class,
         name=LocaleString(en=agent_class),
         is_conversational=conversational,
+        supported_features=features or [],
+        feature_config_fields=feature_config_fields or {},
         start_events=[],
         stop_events=[],
         network_graph={},
@@ -35,14 +44,14 @@ async def _store_class(agent_class: str, *, online: bool = True, conversational:
     ).insert()
 
 
-async def _store_instance(agent_class: str, agent_id: str) -> None:
+async def _store_instance(agent_class: str, agent_id: str, config_data: dict | None = None) -> None:
     await AgentConfigEntityDocument(
         agent_class=agent_class,
         agent_id=agent_id,
         name=LocaleString(en=f"{agent_id} name"),
         description=LocaleString(en="A profile"),
         icon="meteor-icons:robot",
-        config_data={},
+        config_data=config_data or {},
     ).insert()
 
 
@@ -106,3 +115,28 @@ async def test_access_catalogue_lists_every_instance(form_must_not_be_read: None
 
     [node] = tree.instances_by_class["Chat"]
     assert (node.value, node.label, node.is_conversational) == ("a", "a name", True)
+
+
+async def test_discovery_sync_reads_online_instances_with_the_features_their_profiles_offer(
+    form_must_not_be_read: None,
+) -> None:
+    await _store_class(
+        "Universal", features=["code_interpreter", "web_search"], feature_config_fields={"web_search": "web_search"}
+    )
+    await _store_class("Batch", conversational=False)
+    await _store_class("Retired", online=False)
+    await _store_instance("Universal", "searching", {"web_search": {"max_results": 5}})
+    await _store_instance("Universal", "offline", {"web_search": None})
+    await _store_instance("Batch", "nightly")
+    await _store_instance("Retired", "old")
+
+    instances = await AgentService.get_online_agent_instance_features(T)
+
+    assert sorted(
+        (inst.agent_class, inst.agent_id, inst.name, inst.is_conversational, inst.supported_features)
+        for inst in instances
+    ) == [
+        ("Batch", "nightly", "nightly name", False, []),
+        ("Universal", "offline", "offline name", True, ["code_interpreter"]),
+        ("Universal", "searching", "searching name", True, ["code_interpreter", "web_search"]),
+    ]

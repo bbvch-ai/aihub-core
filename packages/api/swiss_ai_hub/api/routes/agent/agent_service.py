@@ -36,6 +36,7 @@ from swiss_ai_hub.core.topic_managers import AgentThreadTopicManager
 from swiss_ai_hub.core.topics.agents import AgentInstanceTopic
 
 from swiss_ai_hub.api.routes.agent.dto.agent_class_dto import AgentClassDTO
+from swiss_ai_hub.api.routes.agent.dto.agent_instance_features_dto import AgentInstanceFeaturesDTO
 from swiss_ai_hub.api.routes.agent.dto.agent_instance_list_item_dto import AgentInstanceListItemDTO
 from swiss_ai_hub.api.routes.agent.dto.agent_instance_summary_dto import AgentInstanceSummaryDTO
 from swiss_ai_hub.api.routes.agent.dto.create_agent_instance_request import CreateAgentInstanceRequest
@@ -160,6 +161,25 @@ class AgentService:
                 AgentInstanceSummaryDTO.from_class_and_summary(classes[summary.agent_class], summary, t)
             )
         return [summary for summaries in summaries_by_class.values() for summary in summaries]
+
+    @staticmethod
+    @trace_fn
+    async def get_online_agent_instance_features(t: LocaleHandler) -> list[AgentInstanceFeaturesDTO]:
+        """Every online agent instance with the chat features it offers, for the sync after each discovery round.
+
+        Reads names and raw configurations only: building every full profile there blocked the event loop for
+        seconds each round on a hub with hundreds of instances.
+        """
+        online_threshold = await AgentClassEntity.online_threshold()
+        classes = {
+            class_entity.agent_class: class_entity
+            for class_entity in await AgentClassEntity.get_all()
+            if class_entity.is_online_since(online_threshold)
+        }
+        return [
+            AgentInstanceFeaturesDTO.from_class_and_summary(classes[summary.agent_class], summary, t)
+            for summary in await AgentConfigEntityDocument.find_config_summaries(list(classes))
+        ]
 
     @staticmethod
     @trace_fn

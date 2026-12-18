@@ -11,6 +11,7 @@ from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.i18n.locale_string import LocaleString
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
 from swiss_ai_hub.core.persistence.agents.agent_config_change_hook import AgentConfigChangeHook
+from swiss_ai_hub.core.persistence.agents.agent_instance_config_summary import AgentInstanceConfigSummary
 from swiss_ai_hub.core.persistence.agents.agent_instance_summary import AgentInstanceSummary
 
 
@@ -157,6 +158,14 @@ class AgentConfigEntityDocument(Document):
         if name is not None:
             query |= cls._name_filter(name)
         return await cls.find(query, projection_model=AgentInstanceSummary).to_list()
+
+    @classmethod
+    @trace_fn
+    async def find_config_summaries(cls, agent_classes: list[str]) -> list[AgentInstanceConfigSummary]:
+        """The profiles of the given classes with their name and raw configuration only."""
+        return await cls.find(
+            {"agent_class": {"$in": agent_classes}}, projection_model=AgentInstanceConfigSummary
+        ).to_list()
 
     @staticmethod
     def _name_filter(name: str) -> dict[str, Any]:
