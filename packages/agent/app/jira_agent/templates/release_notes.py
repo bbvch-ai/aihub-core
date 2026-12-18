@@ -41,15 +41,18 @@ def build() -> JiraAgentConfig:
         ),
         description=LocaleString(
             en="Writes the release notes of a Jira fix version for customers, in English and German. Send one "
-            "complete request per call, naming the version: each call starts a new conversation.",
+            "complete request per call, naming the version: each call starts a new conversation. It does not read "
+            "comments, attachments, the history, the reporter or the assignee.",
             de="Schreibt die Versionshinweise einer Jira-Lösungsversion für Kunden, auf Englisch und Deutsch. Senden "
-            "Sie pro Aufruf eine vollständige Anfrage mit der Version: Jeder Aufruf beginnt ein neues Gespräch.",
+            "Sie pro Aufruf eine vollständige Anfrage mit der Version: Jeder Aufruf beginnt ein neues Gespräch. "
+            "Kommentare, Anhänge, Änderungsverlauf, Autor und Bearbeiter werden nicht gelesen.",
             fr="Rédige les notes de version d'une version corrigée Jira pour les clients, en anglais et en allemand. "
             "Envoyez une demande complète par appel, en nommant la version : chaque appel ouvre une nouvelle "
-            "conversation.",
+            "conversation. Il ne lit ni les commentaires, ni les pièces jointes, ni l'historique, ni le rapporteur, "
+            "ni le responsable.",
             it="Scrive le note di rilascio di una versione di correzione Jira per i clienti, in inglese e tedesco. "
             "Inviate una richiesta completa per chiamata, indicando la versione: ogni chiamata apre una nuova "
-            "conversazione.",
+            "conversazione. Non legge commenti, allegati, cronologia, autore né assegnatario.",
         ),
         icon="mdi:text-box-check-outline",
         llm=LLMConfig(

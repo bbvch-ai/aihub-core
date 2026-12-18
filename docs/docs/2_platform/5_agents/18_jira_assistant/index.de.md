@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 8afbd0f41d47b662970b9582ab09f288f0b2fbbad1c32e3ec933ccfccedc8372
+source_sha: deaa52b75b78b9b734ed29570b53c79f51c7bee3b7d123cd4bb48bcd6f40d7d9
 ---
 
 # Jira-Assistent
@@ -41,7 +41,9 @@ flowchart TD
    höchstens in drei Versuchen. Jiras eigener Text erreicht nur das Modell und das Protokoll des Assistenten, nie den
    Chat.
 3. **Tickets lesen.** Jedes Ticket, das die Abfrage auswählt, wird gelesen: Schlüssel, Link, Typ, Status,
-   Zusammenfassung, Lösungsversionen, Labels, Komponenten und die ganze Beschreibung.
+   Zusammenfassung, Lösungsversionen, Labels, Komponenten und die ganze Beschreibung. Kommentare, Anhänge, der
+   Änderungsverlauf, der Autor und der Bearbeiter werden nicht gelesen; danach gefragt, sagt der Assistent, dass sie ihm
+   nicht zur Verfügung stehen, nie, dass es keine gibt.
 4. **Antworten.** Jedes Ticket geht vollständig an das Modell, mit den **Anweisungen für die Antwort**, der Anzahl
    passender Tickets und der Abfrage, die sie ausgewählt hat. Unterwegs wird nichts zusammengefasst oder weggelassen:
    Passen die Tickets nicht in die Eingabe des Modells, sagt der Assistent das, statt aus einem Teil davon zu antworten.
@@ -55,12 +57,14 @@ Die ausgeführte Abfrage und die Anzahl gelesener Tickets erscheinen als Gedanke
 
 Jede Anfrage, die sich nicht beantworten lässt, erhält einen Satz in der Sprache des Benutzers, der sagt, was zu ändern
 ist oder wer es beheben kann. Eine Version oder ein Projekt, das der Benutzer genannt hat, wird nie durch ein anderes
-ersetzt oder weggelassen.
+ersetzt oder weggelassen, ebenso wenig ein Ticketschlüssel, den der Benutzer mit Projektpräfix nennt (GHC-12), wenn die
+Abfrage nach ihm als Schlüssel fragt: Er wird nachgeschlagen und nie ersetzt.
 
 | Situation                                                                  | Was der Benutzer liest                                                                |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Eine Version, die es nicht gibt                                            | Dass es sie nicht gibt, mit bis zu zehn bekannten Versionen                           |
 | Ein Projekt, das das Profil nicht lesen darf                               | Welche Projekte es liest                                                              |
+| Ein Ticketschlüssel, den es nicht gibt oder der nicht gelesen werden darf  | Dass es ihn in den Projekten, die das Profil liest, nicht gibt                        |
 | JQL in der Nachricht, das Jira ablehnt oder das sortiert (`ORDER BY`)      | Das JQL, und es zu prüfen oder die Anfrage in Worten zu beschreiben                   |
 | Nach drei Versuchen keine Abfrage, die Jira akzeptiert                     | Den letzten Versuch, und Feld und Wert zu nennen („Bugs in Lösungsversion 2.0")       |
 | Kein Ticket passt                                                          | Dass keines in den Projekten passt, und mit dem festen Filter, wenn einer gesetzt ist |
@@ -77,7 +81,8 @@ einer Version auf einmal.
 ## Was er *nicht* tut
 
 - **Er schreibt nie in Jira.** Er liest Versionen und Tickets, sonst nichts.
-- **Er liest keine Kommentare, Anhänge, Arbeitsprotokolle oder verlinkten Seiten.**
+- **Er liest keine Kommentare, Anhänge, Arbeitsprotokolle, keinen Änderungsverlauf, weder Autor noch Bearbeiter und
+  keine verlinkten Seiten.**
 - **Er teilt eine grosse Anfrage nicht in Portionen auf.** Eine Antwort pro Anfrage: Fragen Sie nach einem Teil eines
   Release, wenn es nicht passt.
 - **Er beantwortet keine Fragen über sich selbst.** Jede Nachricht gilt als Anfrage zu Tickets; *„Was hat sich in 2.0
@@ -125,6 +130,9 @@ zuzulassen, trägt der Betrieb dessen Hostnamen in **`JIRA_ALLOWED_PRIVATE_HOSTS
 Ein anderer Agent kann ein Profil des Jira-Assistenten fragen, z. B. der Universal Agent über seine Agenten-Werkzeuge,
 oder ein Prozessschritt.
 
+- **Nennen Sie das Produkt und die Projekte in der Beschreibung des Profils.** Ein aufrufender Agent wählt ein Profil
+  allein nach seiner Beschreibung, daher sehen zwei Profile mit dem Text der Vorlage gleich aus: Schreiben Sie z. B.
+  *„Beantwortet Fragen zu Tickets von aihub-core (Jira-Projekt GHC) …"*.
 - **Senden Sie pro Aufruf eine vollständige Anfrage.** Jeder delegierte Aufruf beginnt ein neues Gespräch mit einer
   einzigen Nachricht, daher bedeutet ihm *„nur die Bugs"* nichts. Schreiben Sie *„die Bugs der Lösungsversion 2.0"*.
 - **Auf den Grund reagieren.** Eine Runde ohne Antwort endet mit einem `RefusalStopEvent`, dessen `reason` sagt, warum,
@@ -133,7 +141,7 @@ oder ein Prozessschritt.
 | `reason`                  | Bedeutung                                                                                     | Was ein Aufrufer tun kann                               |
 | ------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `no_matches`              | Kein Ticket passt                                                                             | Melden; die Anfrage erweitern                           |
-| `unknown_value`           | Eine genannte Version oder ein genanntes Projekt gibt es nicht oder darf nicht gelesen werden | Einen der Werte wählen, die die Antwort aufführt        |
+| `unknown_value`           | Die genannte Version, das Projekt oder Ticket gibt es nicht oder es darf nicht gelesen werden | Einen der Werte wählen, die die Antwort aufführt        |
 | `invalid_query`           | Keine Abfrage, die Jira akzeptiert, oder JQL in der Anfrage, das Jira ablehnt                 | Die Anfrage umformulieren                               |
 | `too_many_results`        | Mehr Tickets passen, als das Profil lesen darf                                                | Die Anfrage eingrenzen                                  |
 | `selection_too_large`     | Die Tickets passen nicht in die Eingabe des Modells                                           | Die Anfrage eingrenzen, z. B. ein Typ auf einmal        |

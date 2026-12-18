@@ -65,6 +65,18 @@ def test_a_calling_agent_is_told_to_send_one_complete_request(template: JiraAgen
     assert "each call starts a new conversation" in template.description.en
 
 
+def test_a_calling_agent_learns_what_the_assistant_does_not_read(template: JiraAgentConfig):
+    """A calling model that does not know comments are left out asks for them and passes on "there are none"."""
+    assert "It does not read comments" in template.description.en
+
+
+def test_the_quality_review_selects_tickets_without_judging_them_in_the_query():
+    """A condition such as `description !~ "acceptance criteria"` left every other ticket of the version unreviewed."""
+    [review] = [template for template in _TEMPLATES if template.agent_id == "ticket-quality-review"]
+
+    assert "never filter on what the review judges" in review.query_instructions
+
+
 def test_release_notes_link_every_ticket_a_bullet_covers():
     """The acceptance run checks that merged changes keep the source links of each of their tickets."""
     [release_notes] = [template for template in _TEMPLATES if template.agent_id == "release-notes"]

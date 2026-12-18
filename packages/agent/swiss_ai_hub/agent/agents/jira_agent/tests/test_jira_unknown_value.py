@@ -61,6 +61,43 @@ def test_permitted_negated_quoted_or_function_projects_are_not_outside(condition
     assert JiraUnknownValue.outside_projects(condition, ["ALPHA"]) == []
 
 
+@pytest.mark.parametrize(
+    ("condition", "value"),
+    [("key = BETA-2", "BETA"), ('issue in (ALPHA-1, "beta-7")', "beta"), ("issueKey = GAMMA-3", "GAMMA")],
+)
+def test_a_ticket_key_of_a_project_outside_the_permitted_ones_names_that_project(condition: str, value: str):
+    assert JiraUnknownValue.outside_projects(condition, ["ALPHA"]) == [JiraUnknownValue(kind="project", value=value)]
+
+
+@pytest.mark.parametrize(
+    ("condition", "named"),
+    [
+        ('key = "GHC-2646"', ["GHC-2646"]),
+        ("issue in (ghc-1, GHC-2646) AND type = Bug", ["GHC-1", "GHC-2646"]),
+        ("issueKey != GHC-2646", ["GHC-2646"]),
+        ("id = GHC-2646", ["GHC-2646"]),
+        ("key = GHC-9", []),
+        ('key = "2646"', []),
+        ("id = 10010", []),
+        ('summary ~ "key = GHC-2646"', []),
+        ("parent = GHC-2646", []),
+        ("issuetype = Bug", []),
+    ],
+)
+def test_only_ticket_keys_the_user_wrote_are_looked_up(condition: str, named: list[str]):
+    asked = ["Is GHC-1 done, and who reported GHC-2646?"]
+
+    assert JiraUnknownValue.named_tickets(condition, asked) == named
+
+
+def test_a_ticket_key_is_named_only_whole():
+    ticket = JiraUnknownValue(kind="ticket", value="GHC-26")
+
+    assert ticket.named_in(["what about ghc-26?"])
+    assert not ticket.named_in(["what about GHC-264?"])
+    assert not ticket.named_in(["what about XGHC-26?"])
+
+
 def test_a_value_is_named_by_the_user_only_when_it_is_in_what_they_wrote():
     unknown = JiraUnknownValue(kind="version", value="2.1")
 

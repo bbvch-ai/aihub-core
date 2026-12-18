@@ -23,16 +23,21 @@ _VERSION_CLAUSE = re.compile(
 )
 _NO_VALUE = {"empty", "null"}
 _PROJECT_CLAUSE = re.compile(r"\bproject\s*(?:=|\bin\b)\s*" + _VALUES, re.IGNORECASE)
+_KEY_CLAUSE = re.compile(
+    r"(?<![\w.])(?:issueKey|issue|key|id)\s*(?:!=|=|\bnot\s+in\b|\bin\b)\s*" + _VALUES, re.IGNORECASE
+)
+_TICKET_KEY = re.compile(r"(?P<project>[A-Z][A-Z0-9_]*)-[1-9][0-9]*", re.IGNORECASE)
 
 
 class JiraUnknownValue(BaseModel):
-    """A version or project a condition names that the permitted projects do not have.
+    """A version, project or ticket a condition names that the permitted projects do not have.
 
     When the user named it, correcting the condition could only swap it for another value or drop it, and the answer
-    would then be about something the user did not ask for. The turn ends with the values that do exist instead.
+    would then be about something the user did not ask for: a ticket key "corrected" from GHC-2646 to 2646 could land
+    on an existing ticket. The turn ends with what does exist instead.
     """
 
-    kind: Annotated[Literal["version", "project"], Field(description="What the condition names.")]
+    kind: Annotated[Literal["version", "project", "ticket"], Field(description="What the condition names.")]
     value: Annotated[str, Field(description="The value as the condition or Jira wrote it.")]
 
     @classmethod
@@ -75,14 +80,26 @@ class JiraUnknownValue(BaseModel):
         condition: Annotated[str, "A JQL condition"],
         projects: Annotated[Sequence[str], "Keys of the permitted projects"],
     ) -> list[Self]:
-        """Every project the condition asks for by key that is not permitted. Jira accepts one the account sees, and
-        the scope would then answer with no tickets, as if the project had none."""
+        """Every project the condition asks for by key, or through the key of one of its tickets, that is not
+        permitted. Jira accepts one the account sees, and the scope would then answer with no tickets, as if the
+        project had none."""
         permitted = {project.casefold() for project in projects}
-        return [
-            cls(kind="project", value=value)
-            for value in cls._clause_values(_PROJECT_CLAUSE, condition)
-            if value.casefold() not in permitted
+        named = [
+            *cls._clause_values(_PROJECT_CLAUSE, condition),
+            *(found["project"] for found in cls._ticket_keys(condition)),
         ]
+        return [cls(kind="project", value=value) for value in dict.fromkeys(named) if value.casefold() not in permitted]
+
+    @classmethod
+    def named_tickets(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        asked: Annotated[Sequence[str], "What the user wrote"],
+    ) -> list[str]:
+        """Every ticket key a `key`, `issue`, `issueKey` or `id` clause names that the user wrote too, upper-cased
+        for Jira. Whether it exists is Jira's to tell, but by its status only, never by its words."""
+        named = [found[0].upper() for found in cls._ticket_keys(condition)]
+        return [key for key in dict.fromkeys(named) if cls(kind="ticket", value=key).named_in(asked)]
 
     @classmethod
     def first_named(
@@ -95,8 +112,23 @@ class JiraUnknownValue(BaseModel):
         return next((value for value in unknown if value.named_in(asked)), None)
 
     def named_in(self, texts: Annotated[Sequence[str], "What the user wrote"]) -> bool:
+        """A ticket key counts only whole: GHC-26 is not named by a message about GHC-264."""
         wanted = self.value.casefold()
-        return bool(wanted) and any(wanted in text.casefold() for text in texts)
+        if not wanted:
+            return False
+        if self.kind == "ticket":
+            whole = re.compile(rf"(?<![\w-]){re.escape(wanted)}(?!\d)", re.IGNORECASE)
+            return any(whole.search(text) for text in texts)
+        return any(wanted in text.casefold() for text in texts)
+
+    @classmethod
+    def _ticket_keys(cls, condition: str) -> list[re.Match[str]]:
+        """Values that are not keys, such as a numeric id or a function, are left to Jira."""
+        return [
+            found
+            for value in cls._clause_values(_KEY_CLAUSE, condition)
+            if (found := _TICKET_KEY.fullmatch(value)) is not None
+        ]
 
     @staticmethod
     def _inside_strings(text: str) -> list[bool]:

@@ -420,6 +420,84 @@ async def test_a_project_the_model_added_outside_the_permitted_ones_is_corrected
     assert "Only these projects may be read: ALPHA" in (run.model.prompts[1][-1].content or "")
 
 
+GHC = JiraConnectionConfig(base_url="https://jira.example.com", deployment="cloud", email="a@example.com")
+NO_SUCH_ISSUE = "An issue with key 'GHC-2646' does not exist for field 'key'."
+
+
+def _ghc_session(**overrides: Any) -> FakeJiraSession:
+    fields: dict[str, Any] = {"projects": ["GHC"], "existing_keys": ["GHC-264", "GHC-2645"]}
+    return FakeJiraSession(**{**fields, **overrides})
+
+
+@pytest.mark.asyncio
+async def test_a_ticket_the_user_named_that_does_not_exist_ends_the_turn_and_is_never_corrected():
+    """U4-3: Jira refused `key = "GHC-2646"`, and three corrections rewrote it to `key = "2646"` and `issueKey =
+    "2646"`; one that happened to exist would have answered about another ticket."""
+    session = _ghc_session(rejected={'key = "GHC-2646"': [NO_SUCH_ISSUE]})
+    model = ScriptedQueryModel(_generated('key = "GHC-2646"'), _generated('key = "GHC-264"'))
+    run = _Run(session, model, project_keys=["GHC"], jira=GHC)
+
+    reply = await run.write(
+        "Search for Jira ticket GHC-2646 and tell me who the reporter is. The ticket is about reading every sheet "
+        "of an attached workbook including hidden ones."
+    )
+
+    assert isinstance(reply, JiraErrorReply)
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert reply.message == "Ticket GHC-2646 does not exist in GHC, or this assistant may not read it."
+    assert "GHC-264" not in reply.message.replace("GHC-2646", ""), "no other key is offered in its place"
+    assert len(run.model.prompts) == 1, "no correction could keep the key the user named"
+    assert session.looked_up == ["GHC-2646"]
+    assert session.checked == [[FILTER]], "found before Jira sees the condition"
+
+
+@pytest.mark.asyncio
+async def test_a_pasted_key_condition_naming_a_missing_ticket_ends_the_turn():
+    run = _Run(_ghc_session(), ScriptedQueryModel(_pasted("key = GHC-2646")), project_keys=["GHC"], jira=GHC)
+
+    reply = await run.write("Show me key = GHC-2646")
+
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert reply.message == "Ticket GHC-2646 does not exist in GHC, or this assistant may not read it."
+    assert run.session.checked == [[FILTER]]
+
+
+@pytest.mark.asyncio
+async def test_a_ticket_the_user_named_that_exists_is_searched():
+    run = _Run(_ghc_session(), ScriptedQueryModel(_generated("key in (GHC-264, GHC-2645)")), project_keys=["GHC"])
+
+    written = await run.write("Compare GHC-264 with GHC-2645")
+
+    assert written.condition == "key in (GHC-264, GHC-2645)"
+    assert run.session.looked_up == ["GHC-264", "GHC-2645"]
+
+
+@pytest.mark.asyncio
+async def test_a_ticket_the_model_added_is_left_to_jira_and_corrected():
+    session = _ghc_session(rejected={"key = GHC-9999": [NO_SUCH_ISSUE]})
+    run = _Run(
+        session, ScriptedQueryModel(_generated("key = GHC-9999"), _generated("type = Bug")), project_keys=["GHC"]
+    )
+
+    written = await run.write("the reading bug")
+
+    assert written.condition == "type = Bug"
+    assert session.looked_up == [], "only keys the user wrote are looked up"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reading", [_generated("key = BETA-2"), _pasted("key = BETA-2")], ids=["generated", "pasted"])
+async def test_a_ticket_of_a_project_outside_the_permitted_ones_gets_the_project_refusal(reading: JqlReading):
+    run = _Run(FakeJiraSession(existing_keys=["BETA-2"]), ScriptedQueryModel(reading))
+
+    reply = await run.write("What does key = BETA-2 say?")
+
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert reply.message == "This assistant reads only ALPHA; BETA is not one of them."
+    assert run.session.looked_up == [], "never asked about a ticket outside the permitted projects"
+    assert run.session.checked == [[FILTER]]
+
+
 @pytest.mark.asyncio
 async def test_an_invalid_filter_is_the_admins_and_ends_the_loop():
     run = _Run(FakeJiraSession(rejected={FILTER: ["bad filter"]}), ScriptedQueryModel(_generated("type = Bug")))

@@ -76,6 +76,8 @@ messages:
     elencano ancora alcuna versione.
   unknown_project: Questo assistente legge solo %{projects}; %{requested} non ne fa
     parte.
+  unknown_ticket: Il ticket %{requested} non esiste in %{projects}, oppure questo
+    assistente non può leggerlo.
   malformed_answer: Jira ha risposto in un modo su cui non posso fare affidamento,
     quindi non posso rispondere dai suoi ticket. Chiedete a un amministratore di verificare
     l'URL di Jira; davanti potrebbe esserci una pagina di accesso o un proxy.
@@ -90,8 +92,8 @@ messages:
   over_budget: I %{count} ticket corrispondenti occupano circa %{tokens} token, più
     dei %{room} che posso leggere in una volta; i più grandi sono %{largest}. Restringete
     la vostra richiesta, ad es. per versione, tipo di ticket o stato.
-  oversized_ticket: Il ticket %{ticket} da solo occupa circa %{tokens} token, più dei
-    %{room} che restano per i ticket, quindi non posso leggerlo. Escludetelo dalla
+  oversized_ticket: Il ticket %{ticket} da solo occupa circa %{tokens} token, più
+    dei %{room} che restano per i ticket, quindi non posso leggerlo. Escludetelo dalla
     vostra richiesta, oppure chiedete a un amministratore un modello con un input
     più grande.
   budget_misconfigured: Le istruzioni di questo assistente non lasciano spazio ai

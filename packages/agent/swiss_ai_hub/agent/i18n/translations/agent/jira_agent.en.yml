@@ -73,6 +73,8 @@ messages:
     list no versions yet.
   unknown_project: This assistant reads only %{projects}; %{requested} is not one
     of them.
+  unknown_ticket: Ticket %{requested} does not exist in %{projects}, or this assistant
+    may not read it.
   malformed_answer: Jira answered in a way I cannot rely on, so I cannot answer from
     its tickets. Please ask an administrator to check the Jira URL; a sign-in page
     or a proxy may be in front of it.
@@ -86,9 +88,9 @@ messages:
   over_budget: The %{count} matching tickets take about %{tokens} tokens, more than
     the %{room} I can read at once; the largest are %{largest}. Please narrow your
     request, e.g. by version, issue type or status.
-  oversized_ticket: Ticket %{ticket} alone takes about %{tokens} tokens, more than the
-    %{room} left for tickets, so I cannot read it. Please leave it out of your request,
-    or ask an administrator for a model with a larger input.
+  oversized_ticket: Ticket %{ticket} alone takes about %{tokens} tokens, more than
+    the %{room} left for tickets, so I cannot read it. Please leave it out of your
+    request, or ask an administrator for a model with a larger input.
   budget_misconfigured: This assistant's instructions leave no room for tickets in
     the model's input (%{room} tokens). Please ask an administrator to shorten them
     or raise the input limit.

@@ -37,7 +37,8 @@ flowchart TD
    the profile's **fixed JQL filter**. When Jira rejects it, the model is told Jira's reason and writes it again, up to
    three attempts. Jira's own text reaches only the model and the assistant's log, never the chat.
 3. **Read the tickets.** Every ticket the query selects is read: key, link, type, status, summary, fix versions, labels,
-   components and the whole description.
+   components and the whole description. Comments, attachments, the change history, the reporter and the assignee are
+   not read; asked about them, the assistant says they are not available to it, never that there are none.
 4. **Answer.** Every ticket goes to the model in full, with the **response instructions**, how many tickets matched and
    the query that selected them. Nothing is summarised or left out on the way: when the tickets do not fit the model's
    input, the assistant says so instead of answering from part of them.
@@ -50,12 +51,14 @@ The query that ran and the number of tickets read are shown as thoughts of the r
 ### When it does not answer
 
 Every request that cannot be answered gets one sentence in the user's language that says what to change, or who can fix
-it. A version or project the user named is never swapped for another or dropped.
+it. A version or project the user named is never swapped for another or dropped, nor is a ticket key the user named with
+its project prefix (GHC-12) when the query asks for it by key: it is looked up and never replaced.
 
 | Situation                                                           | What the user reads                                                           |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | A version that does not exist                                       | That it does not exist, with up to ten known versions                         |
 | A project the profile may not read                                  | Which projects it reads                                                       |
+| A ticket key that does not exist or may not be read                 | That it does not exist in the projects the profile reads                      |
 | JQL in the message that Jira rejects, or that sorts (`ORDER BY`)    | The JQL, and to check it or describe the request in words                     |
 | No query Jira accepts after three attempts                          | The last attempt, and to name the field and value ("bugs in fix version 2.0") |
 | No ticket matches                                                   | That none matches in the projects, and with the fixed filter when one is set  |
@@ -71,7 +74,7 @@ and how to ask for part of it, e.g. one issue type, project or version at a time
 ## What it does *not* do
 
 - **It never writes to Jira.** It reads versions and tickets, nothing else.
-- **It does not read comments, attachments, worklogs or linked pages.**
+- **It does not read comments, attachments, worklogs, the change history, the reporter, the assignee or linked pages.**
 - **It does not split a large request into batches.** One answer per request: ask for part of a release when it does not
   fit.
 - **It does not answer questions about itself.** Every message is taken as a request about tickets; *"What changed in
@@ -114,6 +117,9 @@ the agent container needs outbound network access to it.
 
 Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through its agent tools, or a process step.
 
+- **Name the product and the projects in the profile's description.** A calling agent chooses a profile by its
+  description alone, so two profiles that keep the template's text look alike: write e.g. *"Answers questions about
+  aihub-core tickets (Jira project GHC) …"*.
 - **Send one complete request per call.** Every delegated call starts a new conversation with a single message, so
   *"only the bugs"* means nothing to it. Write *"the bugs of fix version 2.0"*.
 - **Act on the reason.** A turn that is not answered ends with a `RefusalStopEvent` whose `reason` says why, next to the
@@ -122,7 +128,7 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
 | `reason`                  | Meaning                                                                          | What a caller can do                          |
 | ------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------- |
 | `no_matches`              | No ticket matches                                                                | Report it; widen the request                  |
-| `unknown_value`           | A version or project the request named does not exist or may not be read         | Pick one of the values the answer lists       |
+| `unknown_value`           | A version, project or ticket the request named does not exist or may not be read | Pick one of the values the answer lists       |
 | `invalid_query`           | No query Jira accepts, or JQL in the request that Jira rejects                   | Rephrase the request                          |
 | `too_many_results`        | More tickets match than the profile may read                                     | Narrow the request                            |
 | `selection_too_large`     | The tickets do not fit the model's input                                         | Narrow the request, e.g. one type at a time   |

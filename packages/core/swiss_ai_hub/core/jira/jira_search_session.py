@@ -39,6 +39,11 @@ class JiraSearchSession:
             for answer in await self._client.project_versions(project)
         ]
 
+    async def missing_tickets(self, keys: Annotated[Sequence[str], "Ticket keys, e.g. ALPHA-12"]) -> list[str]:
+        """The keys, in their order, that name no ticket the account may read, one request each. Jira's validation
+        would say so too, but only in words of the account's language."""
+        return [key for key in dict.fromkeys(keys) if not await self._client.issue_exists(key)]
+
     async def check(
         self, clauses: Annotated[Sequence[str], "JQL conditions every ticket must match; empty ones are skipped"]
     ) -> str:

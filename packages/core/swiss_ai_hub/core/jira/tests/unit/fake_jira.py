@@ -20,6 +20,7 @@ _PROJECTS = re.compile(r'project (?:in \(([^)]*)\)|= "([A-Z][A-Z0-9_]*)")')
 _FIX_VERSION = re.compile(r'fixVersion = "((?:[^"\\]|\\.)*)"')
 _PROJECT_PATH = re.compile(r"/rest/api/2/project/([^/]+)$")
 _VERSIONS_PATH = re.compile(r"/rest/api/2/project/([^/]+)/versions$")
+_ISSUE_PATH = re.compile(r"/rest/api/2/issue/([^/]+)$")
 _FIX_VERSION_IDS = re.compile(r"fixVersion in \(([\d,\s]+)\)")
 _LABEL = re.compile(r'AND \(labels = "?([\w-]+)"?\)')
 
@@ -144,6 +145,8 @@ class FakeJira:
             return self._versions(versions.group(1))
         if project := _PROJECT_PATH.search(path):
             return self._project(project.group(1))
+        if issue := _ISSUE_PATH.search(path):
+            return self._issue(issue.group(1))
         if path.endswith("/rest/api/3/jql/parse") and self.deployment == "cloud":
             return self._response(200, self._parsed(json.loads(request.content)))
         if path.endswith("/rest/api/2/search") and params.get("maxResults") == "0":
@@ -159,6 +162,14 @@ class FakeJira:
         if key in self.projects:
             return self._response(200, {"key": self.renamed_projects.get(key, key), "name": f"Project {key}"})
         return self._response(404, {"errorMessages": [f"No project could be found with key '{key}'."], "errors": {}})
+
+    def _issue(self, key: str) -> httpx.Response:
+        """Jira answers the same 404 for a missing issue and for one the account may not browse."""
+        for hit in self.issues:
+            if hit["key"] == key:
+                return self._response(200, {"id": hit["id"], "key": key, "self": hit["self"], "fields": {}})
+        message = "Issue does not exist or you do not have permission to see it."
+        return self._response(404, {"errorMessages": [message], "errors": {}})
 
     def _versions(self, key: str) -> httpx.Response:
         if key in self.projects:

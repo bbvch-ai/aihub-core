@@ -115,6 +115,16 @@ def test_the_model_answers_in_the_language_of_the_message_whatever_the_run_local
     )
 
 
+def test_the_model_is_told_what_a_ticket_leaves_out_so_it_never_answers_that_there_are_none():
+    """Comments are not read: asked about them, the model answered that a ticket with comments had none."""
+    with _window(91824):
+        prompt = _writer(_Stream()).prompt("", TICKETS, QUESTION)
+
+    leading = prompt[0].content or ""
+    assert "comments, attachments, change history, reporter and assignee are not included" in leading
+    assert "say that they are not available to you, never that there are none" in leading
+
+
 def test_the_clients_system_messages_lead_the_prompt():
     history = _history((MessageRole.SYSTEM, "You speak like a pirate."), *[(m.role, m.content) for m in QUESTION])
 

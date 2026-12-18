@@ -16,6 +16,7 @@ from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
 from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
 
 _SEARCH_PATHS: dict[str, str] = {"cloud": "rest/api/2/search/jql", "data_center": "rest/api/2/search"}
+_NOT_VISIBLE = (403, 404)
 _URL_HINT = "check the URL (a sign-in page or a proxy may be in front of it)."
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,17 @@ class JiraClient:
     async def project(self, key: Annotated[str, "Project key"]) -> dict[str, Any]:
         """Answers 404 for a project that does not exist and for one the account cannot browse alike."""
         return await self._get(f"rest/api/2/project/{quote(key, safe='')}", {})
+
+    async def issue_exists(self, key: Annotated[str, "Issue key"]) -> bool:
+        """False for an issue that does not exist and for one the account cannot browse alike, told by the status
+        alone: Jira words the problem in the account's language. A moved issue is still found under its old key."""
+        try:
+            await self._get(f"rest/api/2/issue/{quote(key, safe='')}", {"fields": "none"})
+        except JiraRequestError as refused:
+            if refused.status_code not in _NOT_VISIBLE:
+                raise
+            return False
+        return True
 
     async def project_versions(self, key: Annotated[str, "Project key"]) -> list[dict[str, Any]]:
         """Every version of a project, archived ones included, as Cloud and Data Center both list them."""

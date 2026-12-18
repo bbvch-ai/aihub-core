@@ -7,7 +7,9 @@ from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig
 QUERY_INSTRUCTIONS = """Select the tickets the user wants reviewed: by key (key in (ENG-1, ENG-2)), by fix version, \
 status, label or component.
 - "Open" means statusCategory != Done.
-- When the request names no restriction, select the open tickets."""
+- When the request names no restriction, select the open tickets.
+- The query only selects the tickets to review: never filter on what the review judges, such as a missing description \
+or acceptance criteria."""
 
 RESPONSE_INSTRUCTIONS = """Review the quality of each ticket, in the language of the user's message, as a team lead \
 preparing a sprint would.
@@ -32,15 +34,18 @@ def build() -> JiraAgentConfig:
         ),
         description=LocaleString(
             en="Reviews Jira tickets for what is missing or unclear before they are planned, and suggests how to fix "
-            "it. Send one complete request per call, naming the tickets: each call starts a new conversation.",
+            "it. Send one complete request per call, naming the tickets: each call starts a new conversation. It does "
+            "not read comments, attachments, the history, the reporter or the assignee.",
             de="Prüft Jira-Tickets vor der Planung darauf, was fehlt oder unklar ist, und schlägt Verbesserungen vor. "
-            "Senden Sie pro Aufruf eine vollständige Anfrage mit den Tickets: Jeder Aufruf beginnt ein neues Gespräch.",
+            "Senden Sie pro Aufruf eine vollständige Anfrage mit den Tickets: Jeder Aufruf beginnt ein neues "
+            "Gespräch. Kommentare, Anhänge, Änderungsverlauf, Autor und Bearbeiter werden nicht gelesen.",
             fr="Vérifie avant leur planification ce qui manque ou n'est pas clair dans des tickets Jira, et propose "
             "comment y remédier. Envoyez une demande complète par appel, en nommant les tickets : chaque appel ouvre "
-            "une nouvelle conversation.",
+            "une nouvelle conversation. Il ne lit ni les commentaires, ni les pièces jointes, ni l'historique, ni le "
+            "rapporteur, ni le responsable.",
             it="Verifica prima della pianificazione che cosa manca o non è chiaro nei ticket Jira e propone come "
             "rimediare. Inviate una richiesta completa per chiamata, indicando i ticket: ogni chiamata apre una nuova "
-            "conversazione.",
+            "conversazione. Non legge commenti, allegati, cronologia, autore né assegnatario.",
         ),
         icon="mdi:clipboard-check-outline",
         llm=LLMConfig(

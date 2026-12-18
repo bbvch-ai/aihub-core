@@ -30,8 +30,8 @@ class JiraQueryWriter:
     The filter is checked first and alone, so a broken filter is the admin's to fix and never sent to the model. A
     condition the model wrote and Jira rejects goes back to the model with Jira's text, a bounded number of times;
     Jira's text never reaches the chat, as it can reveal values from any project the account sees. A condition the
-    user wrote is run as written or refused. A version or project the user named that does not exist ends the turn
-    with the values that do, since a correction could only swap or drop it.
+    user wrote is run as written or refused. A version, project or ticket key the user named that does not exist ends
+    the turn, with the versions or projects that do, since a correction could only swap or drop it.
     """
 
     KNOWN_VERSIONS_NAMED: ClassVar[int] = 10
@@ -141,6 +141,10 @@ class JiraQueryWriter:
             return self._unknown(named, versions, f"The condition names {named.kind} {named.value}.")
         if outside:
             return self._t(f"{_KEY}.prompt.project_outside", projects=", ".join(self._session.projects))
+        missing_tickets = await self._session.missing_tickets(JiraUnknownValue.named_tickets(condition, asked))
+        if missing_tickets:
+            ticket = JiraUnknownValue(kind="ticket", value=missing_tickets[0])
+            return self._unknown(ticket, versions, f"Jira knows no ticket {ticket.value} the account may read.")
         try:
             await self._session.check([self._config.mandatory_filter, condition])
         except JiraInvalidQueryError as invalid:
@@ -174,6 +178,15 @@ class JiraQueryWriter:
 
     def _unknown(self, unknown: JiraUnknownValue, versions: list[JiraVersion], detail: str) -> JiraErrorReply:
         projects = ", ".join(self._session.projects)
+        if unknown.kind == "ticket":
+            return JiraErrorReply.of(
+                "unknown_ticket",
+                RefusalReason.UNKNOWN_VALUE,
+                self._t,
+                detail,
+                requested=unknown.value,
+                projects=projects,
+            )
         if unknown.kind == "project":
             return JiraErrorReply.of(
                 "unknown_project",

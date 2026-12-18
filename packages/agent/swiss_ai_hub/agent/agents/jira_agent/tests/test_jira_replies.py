@@ -83,7 +83,13 @@ def test_each_jira_error_has_its_own_sentence_and_reason(
 def test_every_message_and_prompt_is_translated(locale: str):
     t = LocaleHandler(locale)
     english = LocaleHandler("en")
-    for key in ("messages.incomplete", "messages.no_matches", "messages.unknown_version", "prompt.project_outside"):
+    for key in (
+        "messages.incomplete",
+        "messages.no_matches",
+        "messages.unknown_version",
+        "messages.unknown_ticket",
+        "prompt.project_outside",
+    ):
         translated = t(f"agent.jira_agent.{key}")
         assert not translated.startswith("agent.jira_agent"), f"{locale} lacks {key}"
         if locale != "en":

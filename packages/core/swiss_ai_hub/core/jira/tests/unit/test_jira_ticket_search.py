@@ -501,6 +501,39 @@ class TestSession:
         assert len([request for request in jira.requests if request.url.path.endswith("/myself")]) == 1
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_missing_tickets_are_told_by_the_status_alone(self, monkeypatch: pytest.MonkeyPatch, deployment: str):
+        jira = _jira(monkeypatch, deployment, ("AAA-1", "AAA-2"))
+
+        async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
+            missing = await session.missing_tickets(["AAA-2", "AAA-404", "AAA-2"])
+
+        assert missing == ["AAA-404"]
+        asked = [request for request in jira.requests if "/issue/" in request.url.path]
+        assert [request.url.path.rsplit("/", 1)[1] for request in asked] == ["AAA-2", "AAA-404"]
+        assert all(request.url.params["fields"] == "none" for request in asked)
+
+    @pytest.mark.asyncio
+    async def test_a_ticket_the_account_may_not_read_is_missing(self, monkeypatch: pytest.MonkeyPatch):
+        """A per-issue denial reads like a missing ticket, never like Jira being unavailable."""
+        jira = _jira(monkeypatch, "cloud")
+
+        async with JiraTicketSearch.session(_connection(), ["AAA"]) as session:
+            jira.fail_next(403, {"errorMessages": ["You do not have the permission to see the specified issue."]})
+            missing = await session.missing_tickets(["AAA-1"])
+
+        assert missing == ["AAA-1"]
+
+    @pytest.mark.asyncio
+    async def test_another_failure_asking_for_a_ticket_is_raised(self, monkeypatch: pytest.MonkeyPatch):
+        jira = _jira(monkeypatch, "cloud")
+
+        async with JiraTicketSearch.session(_connection(), ["AAA"]) as session:
+            jira.fail_next(500)
+            with pytest.raises(JiraError):
+                await session.missing_tickets(["AAA-1"])
+
+    @pytest.mark.asyncio
     async def test_a_malformed_validation_answer_fails_the_check(self, monkeypatch: pytest.MonkeyPatch):
         jira = _jira(monkeypatch, "cloud")
         jira.parse_answer_override = lambda queries: {"queries": []}

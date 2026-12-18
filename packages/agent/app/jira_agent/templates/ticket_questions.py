@@ -31,16 +31,18 @@ def build() -> JiraAgentConfig:
         ),
         description=LocaleString(
             en="Answers questions about Jira tickets, such as what changed in a release or how two releases differ. "
-            "Send one complete question per call: each call starts a new conversation.",
+            "Send one complete question per call: each call starts a new conversation. It does not read comments, "
+            "attachments, the history, the reporter or the assignee.",
             de="Beantwortet Fragen zu Jira-Tickets, etwa was sich in einer Version geändert hat oder worin sich zwei "
             "Versionen unterscheiden. Senden Sie pro Aufruf eine vollständige Frage: Jeder Aufruf beginnt ein neues "
-            "Gespräch.",
+            "Gespräch. Kommentare, Anhänge, Änderungsverlauf, Autor und Bearbeiter werden nicht gelesen.",
             fr="Répond aux questions sur des tickets Jira, par exemple ce qui a changé dans une version ou en quoi "
             "deux versions diffèrent. Envoyez une question complète par appel : chaque appel ouvre une nouvelle "
-            "conversation.",
+            "conversation. Il ne lit ni les commentaires, ni les pièces jointes, ni l'historique, ni le rapporteur, "
+            "ni le responsable.",
             it="Risponde a domande sui ticket Jira, ad esempio che cosa è cambiato in una versione o in che cosa "
             "differiscono due versioni. Inviate una domanda completa per chiamata: ogni chiamata apre una nuova "
-            "conversazione.",
+            "conversazione. Non legge commenti, allegati, cronologia, autore né assegnatario.",
         ),
         icon="mdi:jira",
         llm=LLMConfig(

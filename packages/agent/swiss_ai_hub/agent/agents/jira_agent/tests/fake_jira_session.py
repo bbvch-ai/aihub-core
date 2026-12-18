@@ -13,17 +13,24 @@ class FakeJiraSession:
         rejected: dict[str, list[str]] | None = None,
         rejected_combined: Sequence[str] = (),
         tickets: Sequence[JiraTicket] = (),
+        existing_keys: Sequence[str] | None = None,
     ):
         self.projects = list(projects)
         self._versions = list(versions)
         self._rejected = rejected or {}
         self._rejected_combined = set(rejected_combined)
         self._tickets = list(tickets)
+        self._existing_keys = {ticket.key for ticket in tickets} if existing_keys is None else set(existing_keys)
+        self.looked_up: list[str] = []
         self.checked: list[list[str]] = []
         self.searched: list[list[str]] = []
 
     async def versions(self) -> list[JiraVersion]:
         return list(self._versions)
+
+    async def missing_tickets(self, keys: Sequence[str]) -> list[str]:
+        self.looked_up.extend(keys)
+        return [key for key in dict.fromkeys(keys) if key not in self._existing_keys]
 
     async def check(self, clauses: Sequence[str]) -> str:
         stripped = [clause.strip() for clause in clauses]
