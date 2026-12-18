@@ -5,8 +5,9 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from pydantic import TypeAdapter
 from swiss_ai_hub.core.events.agent import KnowledgeReference
-from swiss_ai_hub.core.form import Form, FormkitElement, transform_formkit_arrays
+from swiss_ai_hub.core.form import ALL_FORM_OPTIONS, Form, FormkitElement, transform_formkit_arrays
 from swiss_ai_hub.core.generative_ai import BucketNamespacePair, LLMConfig
 from swiss_ai_hub.core.i18n import LocaleString
 
@@ -171,3 +172,11 @@ def test_the_columns_show_without_an_enable_switch_and_may_stay_empty():
 
     assert columns.nullable is not True
     assert columns.required is False
+
+
+def test_the_published_form_passes_the_apis_validation():
+    """The API validates every discovered element and drops the whole answer on one bad value, so the form it shows
+    would silently stay the one from before."""
+    published = [element.model_dump(mode="json") for element in _FORM.for_discovery().to_formkit_form()]
+
+    assert len(TypeAdapter(list[ALL_FORM_OPTIONS]).validate_python(published)) == len(published)
