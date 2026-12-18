@@ -18,27 +18,41 @@ const DRAFT_DEBOUNCE_MS = 100
 // Open WebUI's host script refuses longer drafts.
 export const CHAT_DRAFT_MAX_LENGTH = 20_000
 
-// Open WebUI's host script cuts the assistant's texts to these lengths.
+// Open WebUI's host script cuts the assistant's texts to these lengths and sends no larger icon.
 const ASSISTANT_NAME_MAX_LENGTH = 200
 const ASSISTANT_DESCRIPTION_MAX_LENGTH = 500
+const ASSISTANT_ICON_MAX_LENGTH = 64_000
+const FOOTER_MAX_LENGTH = 300
+// Only a PNG the host script drew, so the icon can never be a page or a script.
+const ASSISTANT_ICON_PATTERN = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/
 
-/** The assistant a new chat opens with, as Open WebUI's empty chat names and describes it. */
-export interface ChatAssistant { name: string, description: string | null }
+/** The assistant a new chat opens with, as Open WebUI's empty chat names, describes and shows it. */
+export interface ChatAssistant { name: string, description: string | null, icon: string | null }
 
 export interface ChatModelsMessage {
   count: number
   taken: { text: string, sent: boolean } | null
-  assistant: ChatAssistant | null
 }
 
+/** What a new chat shows besides the conversation: its assistant and the line under its input once that holds text. */
+export interface ChatShown { assistant: ChatAssistant | null, footer: string | null }
+
 /** The assistant named in a message from Open WebUI or in storage, or null for anything else. */
-export const parseChatAssistant = (value: unknown): ChatAssistant | null => {
+const parseChatAssistant = (value: unknown): ChatAssistant | null => {
   if (typeof value !== 'object' || value === null) return null
-  const { name, description } = value as Record<string, unknown>
+  const { name, description, icon } = value as Record<string, unknown>
   if (typeof name !== 'string' || !name.trim() || name.length > ASSISTANT_NAME_MAX_LENGTH) return null
   const validDescription = typeof description === 'string' && description.trim() !== ''
     && description.length <= ASSISTANT_DESCRIPTION_MAX_LENGTH
-  return { name, description: validDescription ? description : null }
+  const validIcon = typeof icon === 'string' && icon.length <= ASSISTANT_ICON_MAX_LENGTH && ASSISTANT_ICON_PATTERN.test(icon)
+  return { name, description: validDescription ? description : null, icon: validIcon ? icon : null }
+}
+
+/** What a message from Open WebUI or storage says a new chat shows, keeping only the parts that are valid. */
+export const parseChatShown = (value: unknown): ChatShown => {
+  const { assistant, footer } = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}
+  const validFooter = typeof footer === 'string' && footer.trim() !== '' && footer.length <= FOOTER_MAX_LENGTH
+  return { assistant: parseChatAssistant(assistant), footer: validFooter ? footer : null }
 }
 
 /**
@@ -52,6 +66,7 @@ export const useChatStartup = (iframe: Ref<HTMLIFrameElement | null>, webuiOrigi
   const started = ref(false)
   const sendSupported = ref(false)
   const models = ref<ChatModelsMessage | null>(null)
+  const shown = ref<ChatShown | null>(null)
   const iframeLoaded = ref(false)
   const showText = ref(false)
   const slow = ref(false)
@@ -110,7 +125,10 @@ export const useChatStartup = (iframe: Ref<HTMLIFrameElement | null>, webuiOrigi
       sendDraft()
     }
     else if (data.type === `${CHAT_MESSAGE_TYPE}:models` && typeof data.count === 'number') {
-      models.value = { count: data.count, taken: data.taken ?? null, assistant: parseChatAssistant(data.assistant) }
+      models.value = { count: data.count, taken: data.taken ?? null }
+    }
+    else if (data.type === `${CHAT_MESSAGE_TYPE}:shown`) {
+      shown.value = parseChatShown(data)
     }
   })
 
@@ -154,6 +172,7 @@ export const useChatStartup = (iframe: Ref<HTMLIFrameElement | null>, webuiOrigi
     sessionChecked,
     sendSupported,
     models,
+    shown,
     draft,
     queued,
     queue,

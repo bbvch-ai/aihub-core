@@ -50,7 +50,16 @@
           <div class="m-auto w-full max-w-[928px] translate-y-[21px] px-[4px] py-[96px] text-center [@container(min-width:672px)]:px-[80px]">
             <div class="flex w-full flex-col items-center">
               <div class="flex w-fit max-w-[576px] flex-row justify-center gap-[12px] px-[20px]">
+                <img
+                  v-if="shownAssistant?.icon"
+                  :src="shownAssistant.icon"
+                  class="mb-[2px] size-[40px] shrink-0 rounded-[16px]"
+                  alt=""
+                  aria-hidden="true"
+                  draggable="false"
+                >
                 <span
+                  v-else
                   :class="['mb-[2px] size-[40px] shrink-0 rounded-[16px]', SKELETON]"
                   aria-hidden="true"
                 />
@@ -69,7 +78,7 @@
               <div class="mb-[8px] mt-[4px] flex min-h-[22px]">
                 <p
                   v-if="subtitle"
-                  class="m-0 mt-[2px] line-clamp-2 max-w-[576px] px-[8px] text-[14px] leading-[20px] text-[#676767] dark:text-[#9b9b9b]"
+                  class="m-0 mt-[2px] line-clamp-2 max-w-[576px] px-[8px] text-[14px] leading-[20px] text-[#9b9b9b] dark:text-[#b4b4b4]"
                 >
                   {{ subtitle }}
                 </p>
@@ -90,41 +99,34 @@
                       :maxlength="CHAT_DRAFT_MAX_LENGTH"
                       :readonly="queued"
                       :placeholder="t('chat.startup.placeholder')"
-                      class="mx-[14px] mt-[12px] block max-h-[210px] min-h-[26px] resize-none border-0 bg-transparent p-0 text-left text-[15px] leading-[26px] text-inherit outline-none [field-sizing:content] placeholder:text-[#9b9b9b] dark:placeholder:text-[#676767]"
+                      class="mx-[14px] mt-[12px] block max-h-[210px] min-h-[26px] resize-none border-0 bg-transparent p-0 text-left text-[15px] leading-[26px] text-[#364153] outline-none [field-sizing:content] placeholder:text-[#676767] dark:text-[#d1d5dc] dark:placeholder:text-[#757575]"
                       @keydown.enter.exact="onEnter"
                     />
                     <div class="my-[8px] flex h-[30px] items-center justify-between gap-[12px] px-[8px]">
                       <div class="flex min-w-0 items-center gap-[8px]">
                         <span
-                          class="flex size-[30px] shrink-0 items-center justify-center text-[#b4b4b4] dark:text-[#676767]"
+                          class="flex size-[30px] shrink-0 items-center justify-center text-[#4e4e4e] dark:text-[#cdcdcd]"
                           aria-hidden="true"
                         >
                           <i class="pi pi-plus text-[16px]" />
                         </span>
-                        <template v-if="queued">
-                          <span class="flex items-center gap-[6px] truncate text-[13px] text-[#4d4d4d] dark:text-[#cdcdcd]">
-                            <i
-                              class="pi pi-clock text-[14px]"
-                              aria-hidden="true"
-                            />
-                            {{ t('chat.startup.queued') }}
-                          </span>
-                          <button
-                            type="button"
-                            class="h-[30px] shrink-0 cursor-pointer rounded-full px-[8px] text-[13px] font-medium underline"
-                            @click="emit('cancel')"
-                          >
-                            {{ t('chat.startup.cancel') }}
-                          </button>
-                        </template>
                       </div>
                       <div class="flex shrink-0 items-center gap-[6px]">
                         <span
+                          v-if="shownAssistant"
+                          class="flex h-[28px] min-w-0 items-center gap-[10px] px-[8px] text-[13px] leading-[19.5px] text-[#676767] dark:text-[#b4b4b4]"
+                          aria-hidden="true"
+                        >
+                          <span class="max-w-[174px] truncate">{{ shownAssistant.name }}</span>
+                          <i class="pi pi-chevron-down shrink-0 !text-[9px]" />
+                        </span>
+                        <span
+                          v-else
                           :class="['mr-[4px] h-[12px] w-[112px] rounded-[4px]', SKELETON]"
                           aria-hidden="true"
                         />
                         <span
-                          class="flex size-[30px] items-center justify-center text-[#b4b4b4] dark:text-[#676767]"
+                          class="flex size-[30px] items-center justify-center text-[#676767] dark:text-[#b4b4b4]"
                           aria-hidden="true"
                         >
                           <i class="pi pi-microphone text-[14px]" />
@@ -133,13 +135,13 @@
                           type="button"
                           class="flex size-[30px] cursor-pointer items-center justify-center rounded-full disabled:cursor-default"
                           :class="sendButtonClasses"
-                          :aria-label="t('chat.startup.send_when_ready')"
+                          :aria-label="queued ? t('chat.startup.cancel') : t('chat.startup.send_when_ready')"
                           :disabled="!queued && !draft.trim()"
-                          @click="emit('queue')"
+                          @click="queued ? emit('cancel') : emit('queue')"
                         >
                           <i
                             class="pi text-[14px] font-bold"
-                            :class="queued ? 'pi-clock' : 'pi-arrow-up'"
+                            :class="sendIcon"
                             aria-hidden="true"
                           />
                         </button>
@@ -147,80 +149,106 @@
                     </div>
                   </div>
                 </div>
+                <!-- Where Open WebUI writes its disclaimer, and as tall. -->
+                <div class="mt-[14px] h-[16px]">
+                  <ol
+                    v-if="showText && !failed"
+                    class="m-0 flex list-none justify-center gap-x-[20px] p-0"
+                    :aria-label="t('chat.startup.progress_label')"
+                  >
+                    <li
+                      v-for="(label, index) in stepLabels"
+                      :key="label"
+                      class="flex items-center gap-[6px] whitespace-nowrap text-[12px] leading-[16px]"
+                      :aria-current="index === stepIndex ? 'step' : undefined"
+                    >
+                      <i
+                        class="pi text-[12px]"
+                        :class="stepIconClasses(index)"
+                        aria-hidden="true"
+                      />
+                      <span :class="index === stepIndex ? 'font-medium' : 'text-[#676767] dark:text-[#9b9b9b]'">{{ label }}</span>
+                    </li>
+                  </ol>
+                  <span
+                    role="status"
+                    class="sr-only"
+                  >{{ slow ? t('chat.startup.slow') : '' }}</span>
+                </div>
               </div>
             </div>
 
-            <!-- As tall as Open WebUI's suggestions, which take this place, so the box sits where Open WebUI's will. -->
-            <div class="mx-auto mt-[8px] min-h-[172px] max-w-[672px] px-[20px]">
-              <template v-if="showText && !failed">
-                <ol
-                  class="m-0 flex list-none flex-wrap justify-center gap-x-[28px] gap-y-[8px] p-0"
-                  :aria-label="t('chat.startup.progress_label')"
+            <!-- Open WebUI's suggestions, or its footer line once the input holds text: a header and a 144px list. -->
+            <div class="mx-auto mt-[8px] w-full max-w-[672px] text-left">
+              <div class="mx-[20px]">
+                <div
+                  v-if="failed"
+                  role="alert"
+                  class="flex h-[164px] flex-col items-center justify-center gap-[6px] text-center"
                 >
-                  <li
-                    v-for="(label, index) in stepLabels"
-                    :key="label"
-                    class="flex items-center gap-[8px] text-[13px] leading-[20px]"
-                    :aria-current="index === stepIndex ? 'step' : undefined"
-                  >
+                  <div class="flex items-center gap-[8px] text-[15px] font-semibold leading-[22px]">
                     <i
-                      class="pi text-[14px]"
-                      :class="stepIconClasses(index)"
+                      class="pi pi-exclamation-circle text-red-700 dark:text-red-400"
                       aria-hidden="true"
                     />
-                    <span :class="index === stepIndex ? 'font-medium' : 'text-[#676767] dark:text-[#9b9b9b]'">{{ label }}</span>
-                  </li>
-                </ol>
-                <p
-                  v-if="slow"
-                  role="status"
-                  class="m-0 mt-[12px] flex items-center justify-center gap-[8px] text-[13px] leading-[20px] text-[#4d4d4d] dark:text-[#cdcdcd]"
-                >
-                  <i
-                    class="pi pi-info-circle text-[14px]"
-                    aria-hidden="true"
-                  />
-                  {{ t('chat.startup.slow') }}
-                </p>
-                <p
-                  v-else-if="!queued"
-                  class="m-0 mt-[12px] text-[13px] leading-[20px] text-[#9b9b9b] dark:text-[#676767]"
-                >
-                  {{ t('chat.startup.tip') }}
-                </p>
-              </template>
-
-              <div
-                v-if="failed"
-                role="alert"
-                class="flex flex-col items-center gap-[6px]"
-              >
-                <div class="flex items-center gap-[8px] text-[15px] font-semibold leading-[22px]">
-                  <i
-                    class="pi pi-exclamation-circle text-red-700 dark:text-red-400"
-                    aria-hidden="true"
-                  />
-                  {{ t('chat.startup.failed_title') }}
+                    {{ t('chat.startup.failed_title') }}
+                  </div>
+                  <p class="m-0 text-[13px] leading-[20px] text-[#676767] dark:text-[#9b9b9b]">
+                    {{ t('chat.startup.failed_description') }}
+                  </p>
+                  <div class="mt-[10px] flex gap-[8px]">
+                    <Button
+                      :label="t('chat.startup.retry')"
+                      icon="pi pi-refresh"
+                      rounded
+                      @click="emit('retry')"
+                    />
+                    <Button
+                      v-if="canOpenAnyway"
+                      :label="t('chat.startup.open_anyway')"
+                      severity="secondary"
+                      variant="outlined"
+                      rounded
+                      @click="emit('openAnyway')"
+                    />
+                  </div>
                 </div>
-                <p class="m-0 text-[13px] leading-[20px] text-[#676767] dark:text-[#9b9b9b]">
-                  {{ t('chat.startup.failed_description') }}
-                </p>
-                <div class="mt-[10px] flex gap-[8px]">
-                  <Button
-                    :label="t('chat.startup.retry')"
-                    icon="pi pi-refresh"
-                    rounded
-                    @click="emit('retry')"
-                  />
-                  <Button
-                    v-if="canOpenAnyway"
-                    :label="t('chat.startup.open_anyway')"
-                    severity="secondary"
-                    variant="outlined"
-                    rounded
-                    @click="emit('openAnyway')"
-                  />
-                </div>
+                <template v-else>
+                  <div
+                    class="mb-[4px] flex h-[16px] items-center gap-[4px] text-[12px] leading-[16px] text-[#676767] dark:text-[#b4b4b4]"
+                    aria-hidden="true"
+                  >
+                    <template v-if="hasDraft">
+                      <span
+                        v-if="footer"
+                        class="w-full text-center"
+                      >{{ footer }}</span>
+                      <span
+                        v-else
+                        :class="['mx-auto h-[10px] w-[160px] rounded-[4px]', SKELETON]"
+                      />
+                    </template>
+                    <template v-else>
+                      <span :class="['size-[12px] rounded-[3px]', SKELETON]" />
+                      <span :class="['h-[10px] w-[61px] rounded-[4px]', SKELETON]" />
+                    </template>
+                  </div>
+                  <div
+                    class="h-[144px]"
+                    aria-hidden="true"
+                  >
+                    <template v-if="!hasDraft">
+                      <div
+                        v-for="(widths, index) in SUGGESTION_WIDTHS"
+                        :key="index"
+                        class="flex h-[48px] flex-col gap-[10px] px-[10px] pt-[10px]"
+                      >
+                        <span :class="['h-[12px] rounded-[4px]', widths[0], SKELETON]" />
+                        <span :class="['h-[10px] rounded-[4px]', widths[1], SKELETON]" />
+                      </div>
+                    </template>
+                  </div>
+                </template>
               </div>
             </div>
           </div>
@@ -233,11 +261,13 @@
 <script setup lang="ts">
 import { CHAT_DRAFT_MAX_LENGTH, CHAT_STARTUP_STEPS } from '@core/composables/chat/useChatStartup'
 
-import type { ChatAssistant, ChatStartupStep } from '@core/composables/chat/useChatStartup'
+import type { ChatShown, ChatStartupStep } from '@core/composables/chat/useChatStartup'
 
 const SKELETON = 'bg-black/[0.07] dark:bg-white/[0.08]'
 const RAIL_ICONS = 4
 const NAVBAR_ICONS = 2
+// Three of Open WebUI's suggestions fill its 144px list: a title and a line under it each.
+const SUGGESTION_WIDTHS = [['w-[132px]', 'w-[176px]'], ['w-[104px]', 'w-[212px]'], ['w-[164px]', 'w-[148px]']]
 
 const props = defineProps<{
   step: ChatStartupStep
@@ -247,8 +277,8 @@ const props = defineProps<{
   canOpenAnyway: boolean
   firstLogin: boolean
   firstName: string | null
-  /** The assistant the user's last chat opened with, which the chat will most likely show again. */
-  assistant: ChatAssistant | null
+  /** What the user's last new chat showed, which the chat will most likely show again. */
+  shown: ChatShown | null
   queued: boolean
 }>()
 
@@ -275,17 +305,20 @@ const greeting = computed(() => {
 })
 
 // Open WebUI names the assistant where the greeting is; showing it here leaves nothing to change at the hand-over.
-const shownAssistant = computed(() => props.firstLogin ? null : props.assistant)
+const shownAssistant = computed(() => props.firstLogin ? null : props.shown?.assistant ?? null)
+const footer = computed(() => props.shown?.footer ?? null)
+// Open WebUI swaps its suggestions for its footer line once the input holds text.
+const hasDraft = computed(() => draft.value.trim() !== '')
 const subtitle = computed(() => {
   if (props.firstLogin) return props.showText ? t('chat.startup.first_login_note') : null
   return shownAssistant.value?.description ?? null
 })
 
-const sendButtonClasses = computed(() => {
-  if (props.queued) return 'bg-[#676767] text-white'
-  return draft.value.trim()
-    ? 'bg-black text-white dark:bg-white dark:text-black'
-    : 'bg-[#ececec] text-[#b4b4b4] dark:bg-[#333333] dark:text-[#676767]'
+// Black like Open WebUI's send and voice mode buttons, which take this place.
+const sendButtonClasses = 'bg-black text-white dark:bg-white dark:text-black'
+const sendIcon = computed(() => {
+  if (props.queued) return 'pi-spinner pi-spin'
+  return hasDraft.value ? 'pi-arrow-up' : 'pi-wave-pulse'
 })
 
 const stepIconClasses = (index: number) => {

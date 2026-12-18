@@ -18,7 +18,7 @@ test('takes the configured default when the user set none', () => {
 
 test('falls back to the first visible model', () => {
   const assistant = ChatAssistant.of({ models: [hidden, alpha], settings: { models: ['h'] }, config: {} });
-  assert.deepEqual(assistant, { name: 'Alpha', description: null });
+  assert.deepEqual(assistant, { id: 'a', name: 'Alpha', description: null });
 });
 
 test('prefers the localized name and description, by region then language', () => {
@@ -26,7 +26,7 @@ test('prefers the localized name and description, by region then language', () =
     id: 'a', name: 'Alpha',
     info: { meta: { description: 'English', i18n: { de: { name: 'Alfa', description: 'Deutsch' }, 'de-CH': { name: 'Älfa' } } } }
   };
-  assert.deepEqual(ChatAssistant.of({ models: [model] }, 'de-CH'), { name: 'Älfa', description: 'Deutsch' });
+  assert.deepEqual(ChatAssistant.of({ models: [model] }, 'de-CH'), { id: 'a', name: 'Älfa', description: 'Deutsch' });
 });
 
 test('shows the deployment\'s placeholder description over the model\'s', () => {

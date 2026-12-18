@@ -26,7 +26,7 @@
           :can-open-anyway="startup.sessionChecked.value"
           :first-login="firstLogin"
           :first-name="firstName"
-          :assistant="rememberedAssistant.assistant.value"
+          :shown="rememberedChat.shown.value"
           :queued="startup.queued.value"
           @queue="startup.queue"
           @cancel="startup.cancel"
@@ -65,7 +65,7 @@
 import { resolveThreadForDisplay } from '@core/sdk/client'
 import { onBeforeUnmount, onMounted } from 'vue'
 
-import type { ChatModelsMessage } from '@core/composables/chat/useChatStartup'
+import type { ChatModelsMessage, ChatShown } from '@core/composables/chat/useChatStartup'
 import type { TenantMembershipDto } from '@core/sdk/client'
 
 // The OpenWebUI iframe signs in through Keycloak's SSO cookie, see middleware/auth.global.ts.
@@ -95,7 +95,7 @@ const firstLogin = ref(false)
 const firstName = ref<string | null>(null)
 const userSub = ref<string | null>(null)
 const startup = useChatStartup(chatIframe, runtimeConfig.public.webui.url, firstLogin)
-const rememberedAssistant = useRememberedChatAssistant(userSub, tenantId)
+const rememberedChat = useRememberedNewChat(userSub, tenantId)
 
 // Marks the first time the chat came up with assistants for this user in this browser; until then the user's
 // Open WebUI account and access may still be in the making, which the overlay says.
@@ -113,13 +113,16 @@ watch(startup.models, (models: ChatModelsMessage | null) => {
   // The overlay had the focus; the chat input inside the frame takes it back once the frame does.
   chatIframe.value?.focus()
   if (models.count > 0 && userSub.value) localStorage.setItem(chatSeenKey(userSub.value), '1')
-  rememberedAssistant.remember(models.assistant)
   if (models.count === 0 && firstLogin.value) {
     toast.add({ severity: 'info', summary: t('chat.startup.no_assistants'), life: 10_000 })
   }
   if (startup.queued.value && models.taken && !models.taken.sent) {
     toast.add({ severity: 'info', summary: t('chat.startup.queued_not_sent'), life: 8_000 })
   }
+})
+
+watch(startup.shown, (shown: ChatShown | null) => {
+  if (shown) rememberedChat.remember(shown)
 })
 
 // Open WebUI's iframe goes to OpenWebUI first and to Keycloak next, so both connections are opened early.

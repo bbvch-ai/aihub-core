@@ -14,6 +14,7 @@ export class ChatAssistant {
       || ChatAssistant.#localized(meta?.description, meta?.i18n, locale, 'description');
     if (!ChatAssistant.#present(name)) return null;
     return {
+      id: model.id,
       name: name.slice(0, maxAssistantNameLength),
       description: ChatAssistant.#present(description) ? description.slice(0, maxAssistantDescriptionLength) : null
     };

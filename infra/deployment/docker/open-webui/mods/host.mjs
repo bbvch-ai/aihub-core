@@ -3,6 +3,7 @@ import { ModExecutions } from './executions.mjs';
 import { setRequestHandler } from './request_bridge.mjs';
 import { assertCompatible } from './compatibility.mjs';
 import { ChatStartupBridge } from './chat_startup.mjs';
+import { ChatAssistantIcon } from './chat_assistant_icon.mjs';
 
 const messageType = 'aihub:mods';
 let initialization;
@@ -52,8 +53,10 @@ async function start(signal) {
     }
   };
   window.addEventListener('message', receive, { signal });
+  const { WEBUI_VERSION } = await import('$lib/constants');
   const chat = new ChatStartupBridge({
-    stores: await import('$lib/stores'), storage: sessionStorage, locale: () => localStorage.getItem('locale'),
+    stores: await import('$lib/stores'), version: WEBUI_VERSION ?? '', storage: sessionStorage, locale: () => localStorage.getItem('locale'),
+    loadIcon: (modelId, locale) => ChatAssistantIcon.load(modelId, locale),
     post: message => window.parent.postMessage(message, parentOrigin)
   });
   signal.throwIfAborted();

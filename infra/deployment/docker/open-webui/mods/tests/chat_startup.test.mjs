@@ -25,7 +25,7 @@ function fakeTimers() {
   };
 }
 
-function harness({ models = [], withDesktopEvent = true, withChatId = true, settings, config, locale = null } = {}) {
+function harness({ models = [], withDesktopEvent = true, withChatId = true, settings, config, locale = null, loadIcon, webuiName } = {}) {
   const posted = [];
   const saved = new Map();
   const timers = fakeTimers();
@@ -34,8 +34,9 @@ function harness({ models = [], withDesktopEvent = true, withChatId = true, sett
   if (withChatId) stores.chatId = store('');
   if (settings) stores.settings = store(settings);
   if (config) stores.config = store(config);
+  if (webuiName) stores.WEBUI_NAME = store(webuiName);
   const bridge = new ChatStartupBridge({
-    stores, timers, locale: () => locale, post: message => posted.push(message), storage: { setItem: (key, value) => saved.set(key, value) }
+    stores, timers, locale: () => locale, loadIcon, version: '0.12.5', post: message => posted.push(message), storage: { setItem: (key, value) => saved.set(key, value) }
   });
   const sentEvents = () => (stores.desktopEvent?.values ?? []).filter(event => event !== null);
   return { bridge, stores, timers, posted, saved, sentEvents };
@@ -48,6 +49,11 @@ const createChat = h => h.stores.chatId.set('chat-1');
 const draft = (text, send = false) => ({ type: 'aihub:chat:draft', version: 1, text, send });
 const twoModels = [{ id: 'a' }, { id: 'b' }];
 const opened = { type: chatOpenedEventType };
+// What the chat shows goes out after the icon has loaded, which takes the bridge at least one more turn.
+const shownMessage = async h => {
+  await new Promise(resolve => setImmediate(resolve));
+  return h.posted.find(message => message.type === 'aihub:chat:shown');
+};
 
 test('reports the start with what the hand-over can do', () => {
   const h = harness();
@@ -68,7 +74,7 @@ test('waits for the loaded model list instead of the empty list it starts with',
   h.stores.models.set(twoModels);
   openChat(h);
   assert.deepEqual(h.posted[1], {
-    type: 'aihub:chat:models', version: 1, count: 2, taken: null, assistant: { name: 'a', description: null }
+    type: 'aihub:chat:models', version: 1, count: 2, taken: null
   });
 });
 
@@ -263,27 +269,63 @@ test('ignores malformed drafts', () => {
   assert.equal(h.posted[1].taken, null);
 });
 
-test('names the assistant the new chat opens with, read when the chat has opened', () => {
+test('names the assistant the new chat opens with, read when the chat has opened', async () => {
   const models = [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta', info: { meta: { description: 'Knows B' } } }];
   const h = harness({ models, settings: {}, config: { default_models: 'b' } });
   h.bridge.start();
   h.stores.settings.set({ models: ['b'] });
   openChat(h);
-  assert.deepEqual(h.posted[1].assistant, { name: 'Beta', description: 'Knows B' });
+  assert.deepEqual(await shownMessage(h), {
+    type: 'aihub:chat:shown', version: 1, assistant: { name: 'Beta', description: 'Knows B', icon: null }, footer: null
+  });
 });
 
-test('names the assistant in Open WebUI\'s language', () => {
+test('names the assistant in Open WebUI\'s language', async () => {
   const models = [{ id: 'a', name: 'Alpha', info: { meta: { i18n: { de: { name: 'Alfa' } } } } }];
   const h = harness({ models, locale: 'de-CH' });
   h.bridge.start();
   openChat(h);
-  assert.equal(h.posted[1].assistant.name, 'Alfa');
+  assert.equal((await shownMessage(h)).assistant.name, 'Alfa');
 });
 
-test('names no assistant when there is none', () => {
+test('names no assistant when there is none', async () => {
   const h = harness();
   h.bridge.start();
   h.stores.models.set([]);
   openChat(h);
-  assert.equal(h.posted[1].assistant, null);
+  assert.equal((await shownMessage(h)).assistant, null);
+});
+
+test('sends the icon Open WebUI shows for the assistant, in its language', async () => {
+  const loaded = [];
+  const loadIcon = async (modelId, locale) => { loaded.push([modelId, locale]); return 'data:image/png;base64,AAAA'; };
+  const h = harness({ models: twoModels, locale: 'de', loadIcon });
+  h.bridge.start();
+  openChat(h);
+  assert.equal((await shownMessage(h)).assistant.icon, 'data:image/png;base64,AAAA');
+  assert.deepEqual(loaded, [['a', 'de']]);
+});
+
+test('names the line under the input the way Open WebUI writes it', async () => {
+  const h = harness({ models: twoModels, webuiName: 'Swiss AI-Hub (Open WebUI)' });
+  h.bridge.start();
+  openChat(h);
+  assert.equal((await shownMessage(h)).footer, 'Swiss AI-Hub (Open WebUI) ‧ v0.12.5');
+});
+
+test('reports the models without waiting for the icon', () => {
+  const h = harness({ models: twoModels, loadIcon: () => new Promise(() => {}) });
+  h.bridge.start();
+  openChat(h);
+  assert.deepEqual(h.posted.map(message => message.type), ['aihub:chat:started', 'aihub:chat:models']);
+});
+
+test('sends nothing more once disposed while the icon loads', async () => {
+  let finishIcon;
+  const h = harness({ models: twoModels, loadIcon: () => new Promise(resolve => { finishIcon = resolve; }) });
+  h.bridge.start();
+  openChat(h);
+  h.bridge.dispose();
+  finishIcon('data:image/png;base64,AAAA');
+  assert.equal(await shownMessage(h), undefined);
 });

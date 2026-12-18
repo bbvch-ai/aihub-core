@@ -17,17 +17,24 @@ export class ChatStartupBridge {
   #storage;
   #timers;
   #locale;
+  #loadIcon;
+  #version;
+  #disposed = false;
   #draft = { text: '', send: false };
   #handedOff = false;
   #unsubscribeModels = null;
   #stopWaiting = null;
 
-  constructor({ stores, post, storage, timers = globalThis, locale = () => null }) {
+  constructor({
+    stores, post, storage, timers = globalThis, locale = () => null, loadIcon = async () => null, version = ''
+  }) {
     this.#stores = stores;
     this.#post = post;
     this.#storage = storage;
     this.#timers = timers;
     this.#locale = locale;
+    this.#loadIcon = loadIcon;
+    this.#version = version;
   }
 
   get capabilities() {
@@ -61,6 +68,7 @@ export class ChatStartupBridge {
   }
 
   dispose() {
+    this.#disposed = true;
     this.#unsubscribeModels?.();
     this.#unsubscribeModels = null;
     this.#stopWaiting?.();
@@ -72,24 +80,35 @@ export class ChatStartupBridge {
     this.#unsubscribeModels = null;
     const count = Array.isArray(models) ? models.length : 0;
     const taken = this.#handOver(count);
-    const report = () => this.#post({
-      type: `${chatMessageType}:models`, version: 1, count, taken, assistant: this.#shownAssistant()
-    });
+    const report = () => {
+      this.#post({ type: `${chatMessageType}:models`, version: 1, count, taken });
+      void this.#reportShown();
+    };
     if (this.#desktopEvent) this.#reportOnceChatOpens(report, taken?.sent === true);
     else report();
   }
 
-  // Read once the chat opened, when the user's settings and the configuration are loaded too.
-  #shownAssistant() {
-    const current = store => {
-      let value;
-      store?.subscribe?.(next => { value = next; })?.();
-      return value;
-    };
-    const { models, settings, config } = this.#stores;
-    return ChatAssistant.of(
+  // What the new chat shows, for the chat page's next overlay only, so the icon may take its time without holding up
+  // this one. Read once the chat opened, when the user's settings and the configuration are loaded too.
+  async #reportShown() {
+    const { models, settings, config, WEBUI_NAME } = this.#stores;
+    const current = ChatStartupBridge.#current;
+    const shown = ChatAssistant.of(
       { models: current(models), settings: current(settings), config: current(config) }, this.#locale()
     );
+    const name = current(WEBUI_NAME);
+    // The line Open WebUI's empty chat shows under the input once it holds text.
+    const footer = typeof name === 'string' && name.trim() !== '' ? `${name} ‧ v${this.#version}` : null;
+    const icon = shown ? await this.#loadIcon(shown.id, this.#locale()) : null;
+    if (this.#disposed) return;
+    const assistant = shown && { name: shown.name, description: shown.description, icon };
+    this.#post({ type: `${chatMessageType}:shown`, version: 1, assistant, footer });
+  }
+
+  static #current(store) {
+    let value;
+    store?.subscribe?.(next => { value = next; })?.();
+    return value;
   }
 
   // Runs before Open WebUI renders the chat: the layout sets the models, then mounts the page that reads both.
