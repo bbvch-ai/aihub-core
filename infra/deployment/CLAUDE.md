@@ -536,7 +536,12 @@ Rules when editing:
 - The `keycloak-config-cli` image tag in `compose-config.yml` must be bumped together with the Keycloak image (tag
   scheme `{cli-version}-{keycloak-version}`, mirrored via `make mirror-image`). When upstream has no build for the new
   Keycloak version yet, keep the newest release and check on the dev stack that `keycloak-config` still exits 0 against
-  an upgraded realm and a fresh `--import-realm` (Keycloak 26.8.1 currently runs with `6.5.1-26.5.5`).
+  an upgraded realm and a fresh `--import-realm` (Keycloak 26.8.3 currently runs with `6.5.1-26.5.5`).
+- Since Keycloak 26.8.2 the Admin REST API refuses tokens without the built-in `kc-admin-api` client scope (401).
+  Every client that calls it with its own token needs that scope as a default client scope; `aihub-api-service` has
+  it in `managed/30-clients.json.j2`. The scope only exists once Keycloak has started, so `--import-realm` ignores the
+  reference on a fresh volume. The entrypoint's post-startup step assigns it on every start, so the API does not
+  depend on `keycloak-config` (CI starts `keycloak` alone); the reconciler keeps it assigned too.
 
 **Realm mail** (`keycloak.smtp_server` in `compose-config.yml`): every stage sends from `KEYCLOAK_SMTP_MAILBOX` (default
 `noreply.ai-hub@bbv.ch`) through `smtp.office365.com` with an OAuth client-credentials token (`authType: token`); with
