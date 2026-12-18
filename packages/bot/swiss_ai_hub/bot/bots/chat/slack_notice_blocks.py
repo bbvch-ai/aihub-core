@@ -5,11 +5,11 @@ from swiss_ai_hub.core.events.agent import NoticeEvent, NoticeSeverity
 
 SLACK_SECTION_TEXT_LIMIT = 3000
 SLACK_MESSAGE_BLOCK_LIMIT = 50
-MARKDOWN_HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$", re.MULTILINE)
+MARKDOWN_HEADING = re.compile(r"^#{1,6}[ \t]+([^\n]*)$", re.MULTILINE)
 MARKDOWN_ITALIC = re.compile(r"(?<![*\w])\*(?![*\s])([^*\n]+?)(?<![*\s])\*(?![*\w])")
 MARKDOWN_BOLD = re.compile(r"\*\*(.+?)\*\*")
 MARKDOWN_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
-MARKDOWN_CODE = re.compile(r"(```.*?(?:```|\Z)|`[^`\n]+`)", re.DOTALL)
+MARKDOWN_CODE = re.compile(r"(```(?:[^`]|`(?!``))*(?:```|\Z)|`[^`\n]+`)")
 
 
 class SlackNoticeBlocks:
@@ -49,7 +49,7 @@ class SlackNoticeBlocks:
         text = SlackNoticeBlocks.escaped(markdown)
         text = MARKDOWN_ITALIC.sub(r"_\1_", text)
         text = MARKDOWN_BOLD.sub(r"*\1*", text)
-        text = MARKDOWN_HEADING.sub(r"*\1*", text)
+        text = MARKDOWN_HEADING.sub(lambda heading: f"*{heading.group(1).rstrip(' \t#')}*", text)
         return MARKDOWN_LINK.sub(r"<\2|\1>", text)
 
     @staticmethod
