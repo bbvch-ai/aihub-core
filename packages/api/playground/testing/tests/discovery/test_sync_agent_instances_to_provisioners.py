@@ -69,7 +69,10 @@ class TestSupportedFeaturesInHash:
 
     @pytest.mark.asyncio
     async def test_openwebui_agents_carry_their_offered_features(self) -> None:
-        instances = [_make_instance("rag", "default", supported_features=["web_search"]), _make_instance("chat", "main")]
+        instances = [
+            _make_instance("rag", "default", supported_features=["web_search"]),
+            _make_instance("chat", "main"),
+        ]
         service = _make_service(redis=_make_redis())
         service._openwebui_provisioner = SimpleNamespace(model_name_locale="en", sync_agents=AsyncMock())
 

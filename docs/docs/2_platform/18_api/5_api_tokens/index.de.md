@@ -62,9 +62,9 @@ curl https://<your-deployment>/api/v1/active/agents/instances \
 setzen Sie stattdessen dessen ID ein.
 
 Dieser Aufruf liefert die Agenten, die Sie verwenden dürfen, seitenweise: 20 pro Seite, solange Sie nicht `page_size`
-angeben (höchstens 100), und `page` wählt die Seite, beginnend bei 1. Die Antwort enthält die Agenten unter
-`instances`, dazu `total`, `total_pages` und in `instance_counts` die Anzahl Agenten pro Agentenklasse. Jeder Eintrag
-enthält, was eine Liste anzeigt; die vollständige Konfiguration eines Agenten liefert
+angeben (höchstens 100), und `page` wählt die Seite, beginnend bei 1. Die Antwort enthält die Agenten unter `instances`,
+dazu `total`, `total_pages` und in `instance_counts` die Anzahl Agenten pro Agentenklasse. Jeder Eintrag enthält, was
+eine Liste anzeigt; die vollständige Konfiguration eines Agenten liefert
 `GET /api/v1/active/agents/classes/{agent_class}/instances/{agent_id}`. `online`, `agent_class` und `search` (ein Teil
 des Namens) schränken die Liste ein.
 
