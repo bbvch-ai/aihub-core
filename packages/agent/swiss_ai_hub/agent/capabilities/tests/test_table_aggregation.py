@@ -294,3 +294,40 @@ def test_rows_left_in_one_currency_keep_one_total_over_all_of_them():
 
     assert "| All 2 rows | 300 |" in report.splitlines()
     assert "several currencies" not in report
+
+
+def test_a_row_without_a_currency_is_its_own_group_once_the_currencies_are_mixed():
+    rows = [*INVOICES, ["5.pdf", "Zephyr AG", "7", ""]]
+
+    report = TableAggregation.report(INVOICE_COLUMNS, rows, [AMOUNT], ["Vendor"], [])
+
+    assert "| All 1 (empty) rows |  | 7 |" in report.splitlines()
+    assert "| All 2 CHF rows |  | 300 |" in report.splitlines()
+
+
+def test_a_sum_of_amounts_is_not_split_by_the_unit_of_a_quantity():
+    columns = ["Amount", "Currency", "Quantity", "Unit"]
+    rows = [["100", "CHF", "2", "kg"], ["50", "CHF", "1", "t"], ["30", "EUR", "4", "kg"]]
+
+    report = TableAggregation.report(columns, rows, [AMOUNT], [], [])
+
+    assert report.splitlines()[1:5] == [
+        "| Currency | Sum of Amount |",
+        "| --- | --- |",
+        "| CHF | 150 |",
+        "| EUR | 30 |",
+    ]
+    assert "(Currency)" in report.splitlines()[-1]
+
+
+def test_unlisted_groups_of_currencies_and_units_are_said_to_be_counted_in_no_line():
+    currencies = ["CHF", "EUR", "USD", "GBP", "JPY", "SEK", "NOK", "DKK"]
+    units = ["kg", "t", "pcs", "box", "l", "m", "set"]
+    columns = ["Amount", "Currency", "Quantity", "Unit"]
+    rows = [["10", currency, "1", unit] for currency in currencies for unit in units]
+    quantity = TableMeasure(function="sum", column="Quantity")
+
+    report = TableAggregation.report(columns, rows, [AMOUNT, quantity], [], [])
+
+    assert "6 more groups are not listed; no line above counts them" in report
+    assert "| All" not in report

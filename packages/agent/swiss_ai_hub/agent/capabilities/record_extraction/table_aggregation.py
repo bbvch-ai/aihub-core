@@ -1,4 +1,3 @@
-import re
 import time
 import unicodedata
 from typing import Annotated
@@ -24,7 +23,6 @@ MAX_PATTERN_LENGTH = 500
 # topic. Values are cut, so a long pattern cannot push the figures out of a result the loop caps.
 CONDITION_VALUE_SHOWN = 100
 CONDITIONS_SHOWN = 400
-_SPACES = re.compile(r"\s+")
 _EMPTY = "(empty)"
 
 type Row = list[str]
@@ -66,9 +64,11 @@ class TableAggregation:
     def _mixed_units(columns: list[str], rows: list[Row], figures: list[Figure]) -> list[int]:
         """The currency or unit columns these rows hold several values of, when a figure is computed over amounts;
         a count adds rows, never amounts, and stays one figure over them all."""
-        if all(index is None for _, index in figures):
+        amounts = list(dict.fromkeys(index for _, index in figures if index is not None))
+        if not amounts:
             return []
-        return TableUnitColumns.mixed(columns, rows)
+        split = TableUnitColumns.per_amount(columns, rows, amounts)
+        return list(dict.fromkeys(unit for index in amounts for unit in split[index]))
 
     @staticmethod
     def _per_unit(columns: list[str], units: list[int]) -> list[str]:
@@ -132,7 +132,7 @@ class TableAggregation:
     @staticmethod
     def folded(text: str) -> str:
         """Text as conditions and groups compare it: "Lancôme  Toner" and "lancome toner" are the same product."""
-        return _SPACES.sub(" ", TableAggregation._unaccented(text)).strip().casefold()
+        return TableUnitColumns.folded(text)
 
     @staticmethod
     def _unaccented(text: str) -> str:
@@ -243,9 +243,14 @@ class TableAggregation:
         totals = TableAggregation._totals(rows, keys, figures, units) if len(keys) > len(units) else []
         lines.extend(totals)
         if len(groups) > MAX_GROUPS:
-            counted = "the lines for all rows count" if len(totals) > 1 else "the last line counts"
-            lines.append(f"{len(groups) - MAX_GROUPS} more groups are not listed; {counted} them too.")
+            lines.append(f"{len(groups) - MAX_GROUPS} more groups are not listed; {TableAggregation._counted(totals)}")
         return lines
+
+    @staticmethod
+    def _counted(totals: list[str]) -> str:
+        if not totals:
+            return "no line above counts them, since the groups are the currencies or units themselves."
+        return "the lines for all rows count them too." if len(totals) > 1 else "the last line counts them too."
 
     @staticmethod
     def _totals(rows: list[Row], keys: list[int], figures: list[Figure], units: list[int]) -> list[str]:

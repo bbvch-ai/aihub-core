@@ -81,9 +81,12 @@ filter and one sum.
   a column holding currencies or units by its name or its values (ISO codes, currency signs, common units), so a
   table handed back by another agent is covered too. Where the rows hold more than one, the aggregation groups by
   that column as well, its lines over all rows become one per currency or unit, and the column sums are split the
-  same way; a count stays one figure. The schema prompt adds a currency field next to a money amount unless the
+  same way; a count stays one figure. Each amount is split by its own unit column only (the one named after it, else
+  the one right after it, else all of them), so net, VAT and gross with a currency each, or an amount beside a
+  quantity in kg, do not split each other. The schema prompt adds a currency field next to a money amount unless the
   request names one currency, since without that column no code can tell CHF from EUR. A table of 240 invoices in
-  CHF and EUR was answered with one grand total adding both.
+  CHF and EUR was answered with one grand total adding both. The cost: a request for "amount in CHF" over documents
+  partly in EUR gets no currency column, and that mix stays invisible to code.
 
 **Negative**
 

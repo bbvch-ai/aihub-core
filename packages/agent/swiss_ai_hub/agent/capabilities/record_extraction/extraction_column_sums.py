@@ -18,19 +18,30 @@ class ExtractionColumnSums:
         currencies or units, each sum is given per currency or unit: one figure adding CHF to EUR was quoted to the
         user as the grand total."""
         texts = ExtractionColumnSums._texts(rows)
-        units = TableUnitColumns.mixed(columns, texts)
-        sums: list[tuple[str, str]] = []
-        for index, column in enumerate(columns):
-            present = [row[index] for row in rows if row[index] is not None and str(row[index]).strip() != ""]
-            numbers = [value for value in present if isinstance(value, int | float) and not isinstance(value, bool)]
-            if numbers and len(numbers) == len(present):
-                sums.append((column, ExtractionColumnSums._written(rows, texts, index, units)))
-        return sums
+        split = ExtractionColumnSums._split(columns, rows, texts)
+        return [
+            (columns[index], ExtractionColumnSums._written(rows, texts, index, units)) for index, units in split.items()
+        ]
 
     @staticmethod
     def mixed_units(columns: list[str], rows: list[list[RecordValue]]) -> list[str]:
         """The columns whose currencies or units the sums are split by, for the model to be told."""
-        return [columns[index] for index in TableUnitColumns.mixed(columns, ExtractionColumnSums._texts(rows))]
+        split = ExtractionColumnSums._split(columns, rows, ExtractionColumnSums._texts(rows))
+        return [columns[index] for index in dict.fromkeys(unit for units in split.values() for unit in units)]
+
+    @staticmethod
+    def _split(columns: list[str], rows: list[list[RecordValue]], texts: list[list[str]]) -> dict[int, list[int]]:
+        return TableUnitColumns.per_amount(columns, texts, ExtractionColumnSums._number_columns(rows, len(columns)))
+
+    @staticmethod
+    def _number_columns(rows: list[list[RecordValue]], width: int) -> list[int]:
+        numbered = []
+        for index in range(width):
+            present = [row[index] for row in rows if row[index] is not None and str(row[index]).strip() != ""]
+            numbers = [value for value in present if isinstance(value, int | float) and not isinstance(value, bool)]
+            if numbers and len(numbers) == len(present):
+                numbered.append(index)
+        return numbered
 
     @staticmethod
     def _written(rows: list[list[RecordValue]], texts: list[list[str]], index: int, units: list[int]) -> str:

@@ -7,13 +7,27 @@ def _column(values: list[str]) -> list[list[str]]:
     return [[value] for value in values]
 
 
-@pytest.mark.parametrize("name", ["Currency", "Invoice currency", "Währung", "Devise", "Valuta", "Unit", "Einheit"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Currency",
+        "Invoice currency",
+        "Währung",
+        "Rechnungswährung",
+        "Währungscode",
+        "Devise",
+        "Valuta",
+        "Unit",
+        "Einheit",
+    ],
+)
 def test_a_column_named_for_a_currency_or_unit_holds_units_whatever_it_writes(name: str):
     assert TableUnitColumns.of([name], _column(["Fr", "Gebinde"])) == [0]
 
 
 @pytest.mark.parametrize(
-    "values", [["CHF", "EUR", "chf"], ["€", "$", "EUR"], ["kg", "t", "Stk"], ["pcs", "boxes", "m²"]]
+    "values",
+    [["CHF", "EUR", "chf"], ["€", "$", "EUR"], ["kg", "t", "Stk"], ["pcs", "boxes", "m²"], ["m2", "m3", "kg"]],
 )
 def test_a_column_of_currency_codes_signs_or_units_holds_units_whatever_its_name(values: list[str]):
     assert TableUnitColumns.of(["Code"], _column(values)) == [0]
@@ -34,8 +48,32 @@ def test_names_words_numbers_and_long_text_are_no_units(name: str, values: list[
     assert TableUnitColumns.of([name], _column(values)) == []
 
 
-def test_a_column_of_mostly_other_words_is_no_unit_column():
-    assert TableUnitColumns.of(["Size"], _column(["S", "M", "L", "XL"])) == []
+@pytest.mark.parametrize("values", [["S", "M", "L", "XL"], ["M", "L"], ["try", "pen", "mad"]])
+def test_sizes_and_words_that_only_look_like_units_or_codes_are_no_unit_column(values: list[str]):
+    assert TableUnitColumns.of(["Code"], _column(values)) == []
+
+
+def test_square_and_cubic_metres_are_units_in_a_unit_column():
+    assert TableUnitColumns.mixed(["Quantity", "Einheit"], [["4", "m2"], ["2", "m3"]]) == [1]
+
+
+@pytest.mark.parametrize(
+    ("columns", "amount", "expected"),
+    [
+        (["Net amount", "VAT", "Net amount currency", "VAT currency"], 0, [2]),
+        (["Net amount", "VAT", "Net amount currency", "VAT currency"], 1, [3]),
+        (["Amount", "Currency", "Quantity", "Unit"], 0, [1]),
+        (["Amount", "Currency", "Quantity", "Unit"], 2, [3]),
+        (["Amount", "Vendor", "Currency"], 0, [2]),
+        (["Amount", "Vendor", "Currency", "Unit"], 0, [2, 3]),
+    ],
+)
+def test_an_amount_is_given_per_its_own_unit_column_and_per_all_when_none_is_its_own(
+    columns: list[str], amount: int, expected: list[int]
+):
+    units = [index for index, name in enumerate(columns) if "currency" in name.casefold() or name == "Unit"]
+
+    assert TableUnitColumns.of_amount(columns, units, amount) == expected
 
 
 def test_only_a_unit_column_with_two_units_in_the_rows_is_mixed():

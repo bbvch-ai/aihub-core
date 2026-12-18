@@ -10,7 +10,9 @@ MAX_UNIT_VALUES = 20
 KNOWN_SHARE = 0.9
 _WORDS = re.compile(r"[^\W\d_]+")
 _DIGIT = re.compile(r"\d")
-# Words that make a column a currency column wherever they stand in its name ("Invoice currency", "Währung").
+# Words that make a column a currency column wherever they stand in its name ("Invoice currency", "Währung"); the
+# longer ones also inside a compound ("Rechnungswährung", "Währungscode").
+_COMPOUND_WORD_LENGTH = 6
 _CURRENCY_WORDS = frozenset(
     {
         "currency",
@@ -63,9 +65,37 @@ class TableUnitColumns:
 
     @staticmethod
     def mixed(columns: list[str], rows: list[list[str]]) -> list[int]:
-        """The unit columns that hold more than one currency or unit in these rows. A row without one is not a
-        second unit: it is most likely the same currency, left unwritten."""
+        """The unit columns that hold more than one currency or unit in these rows. A row without one does not make
+        a column mixed, since it is most likely the same currency left unwritten; once a column is mixed, though, such
+        rows are kept apart as their own group, as nothing tells which currency they are in."""
         return [index for index in TableUnitColumns.of(columns, rows) if len(TableUnitColumns._units(rows, index)) > 1]
+
+    @staticmethod
+    def per_amount(columns: list[str], rows: list[list[str]], amounts: list[int]) -> dict[int, list[int]]:
+        """For each amount column, the mixed unit columns its figures are split by: its own unit column only, so an
+        amount in CHF throughout is not split by the kg and t of a quantity beside it."""
+        units = TableUnitColumns.of(columns, rows)
+        mixed = set(TableUnitColumns.mixed(columns, rows))
+        return {
+            amount: [unit for unit in TableUnitColumns.of_amount(columns, units, amount) if unit in mixed]
+            for amount in amounts
+        }
+
+    @staticmethod
+    def of_amount(columns: list[str], units: list[int], amount: int) -> list[int]:
+        """The unit columns an amount belongs to: the one named after it ("Net amount currency" for "Net amount",
+        as the schema prompt names it), else the one right after it, else every one, so that a table of net, VAT and
+        gross with a currency each, or of an amount and a quantity in kg, splits each figure by its own unit only and
+        nothing is ever added across units."""
+        name = TableUnitColumns.folded(columns[amount].replace("_", " "))
+        named = [
+            index for index in units if TableUnitColumns.folded(columns[index].replace("_", " ")).startswith(f"{name} ")
+        ]
+        if named:
+            return named[:1]
+        if amount + 1 in units:
+            return [amount + 1]
+        return units
 
     @staticmethod
     def of(columns: list[str], rows: list[list[str]]) -> list[int]:
@@ -80,8 +110,23 @@ class TableUnitColumns:
             return False
         if TableUnitColumns._named(name):
             return True
-        known = sum(1 for value in values if TableUnitColumns._known(value))
-        return known >= KNOWN_SHARE * len(values)
+        known = TableUnitColumns._known_values(values)
+        return sum(1 for value in values if value in known) >= KNOWN_SHARE * len(values)
+
+    @staticmethod
+    def _known_values(values: list[str]) -> set[str]:
+        """The values that read as a currency or unit in a column whose name does not say it holds one. A code
+        counts only where the column writes it in capitals somewhere ("try" or "pen" are words), and a single letter
+        only beside a longer unit: sizes M and L are no metres and litres."""
+        capitals = {value for value in values if value.isupper() and value in _CURRENCY_CODES}
+        known = {
+            value
+            for value in values
+            if value.upper() in capitals or TableUnitColumns.folded(value) in _CURRENCY_SIGNS | _UNITS
+        }
+        if any(len(value) > 1 for value in known):
+            return known
+        return set()
 
     @staticmethod
     def _units(rows: list[list[str]], index: int) -> set[str]:
@@ -89,22 +134,26 @@ class TableUnitColumns:
 
     @staticmethod
     def _unit_shaped(value: str) -> bool:
-        return len(value) <= MAX_UNIT_CHARACTERS and TableNumber.parse(value) is None and not _DIGIT.search(value)
+        if len(value) > MAX_UNIT_CHARACTERS or TableNumber.parse(value) is not None:
+            return False
+        return not _DIGIT.search(value) or TableUnitColumns.folded(value) in _UNITS
 
     @staticmethod
     def _named(name: str) -> bool:
         folded = TableUnitColumns.folded(name)
-        return folded in _UNIT_NAMES or any(word in _CURRENCY_WORDS for word in _WORDS.findall(folded))
+        return folded in _UNIT_NAMES or any(TableUnitColumns._currency_word(word) for word in _WORDS.findall(folded))
 
     @staticmethod
-    def _known(value: str) -> bool:
-        folded = TableUnitColumns.folded(value)
-        return value.strip().upper() in _CURRENCY_CODES or folded in _CURRENCY_SIGNS or folded in _UNITS
+    def _currency_word(word: str) -> bool:
+        return word in _CURRENCY_WORDS or any(
+            currency in word for currency in _CURRENCY_WORDS if len(currency) >= _COMPOUND_WORD_LENGTH
+        )
 
     @staticmethod
     def folded(text: str) -> str:
         """Compared without accents, case or extra spaces: "Währung" and "WAHRUNG" are one name, "chf" and "CHF" one
-        currency."""
+        currency. The aggregation groups rows by the same folding, so a column it calls mixed splits into the same
+        groups."""
         decomposed = unicodedata.normalize("NFKD", text)
         bare = "".join(character for character in decomposed if not unicodedata.combining(character))
         return " ".join(bare.split()).casefold()

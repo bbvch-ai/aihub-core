@@ -351,6 +351,21 @@ class TestTable:
         assert table.sums == "**Sums over all 2 rows, the 1 rows marked unsure included:** Amount 3"
 
     @pytest.mark.asyncio
+    async def test_sums_in_several_currencies_are_split_and_say_so(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=["item", "amount", "currency"])
+        rows = [
+            {"item": "Rack", "amount": 100, "currency": "CHF"},
+            {"item": "Cable", "amount": 50, "currency": "EUR"},
+            {"item": "Laptop", "amount": 20, "currency": "chf"},
+        ]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.sums.startswith("**Sums over all 3 rows:** Amount 120 CHF, 50 EUR The rows hold several")
+        assert "(Currency)" in table.sums
+        assert "170" not in table.sums
+
+    @pytest.mark.asyncio
     async def test_the_preview_shows_at_most_its_rows_and_the_file_holds_every_row(self, store: _Store):
         run = _run(file_count=1)
         rows = [{"item": f"item {index}", "amount": index} for index in range(PREVIEW_ROWS + 50)]
