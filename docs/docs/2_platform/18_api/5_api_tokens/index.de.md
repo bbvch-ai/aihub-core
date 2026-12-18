@@ -1,7 +1,7 @@
 ---
 title: API-Token
 description: Generieren, beschränken, prüfen und widerrufen Sie persönliche API-Token, um REST API-Anfragen zu authentifizieren.
-source_sha: c96182d7d55b9c32bbc5f789ff5598206964e17b3ac887822c827771831e59ac
+source_sha: 02e9791c4f0d62ec832743d5136f0b1ece7bed169d579606ece68a3cbbe08364
 ---
 
 # API-Token
@@ -203,6 +203,11 @@ Der Geltungsbereich beschränkt nicht das Modell, mit dem der Agent konfiguriert
 Webseiten, die Code-Sandbox oder Tools, die sich mit eigenen Zugangsdaten bei einem anderen Service anmelden. Eine
 Folgefrage in einem Thread, der unter einem anderen Geltungsbereich beantwortet wurde, verwendet die für die vorherige
 Antwort gefundenen Quellen nicht wieder.
+
+Ein persönlicher [Zeitplan](../../5_agents/17_schedules/), den ein beschränktes Token speichert, behält den
+Geltungsbereich: Jeder seiner Läufe bleibt darin, auch nachdem das Token widerrufen wurde oder abgelaufen ist. Wird der
+Zeitplan erneut gespeichert, über die API oder auf der Seite **Zeitpläne**, erhält er stattdessen den Geltungsbereich
+dieser Speicherung, und eine Anmeldung hat keinen.
 
 Der Trace des Laufs in Langfuse trägt das Tag `token-scoped` und den Geltungsbereich als Metadaten `token_scope`. Ein
 Token mit vollem Zugriff (`aihub.admin.>`) startet Läufe genau wie eine Anmeldung.

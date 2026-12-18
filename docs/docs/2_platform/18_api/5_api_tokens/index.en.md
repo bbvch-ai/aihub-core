@@ -185,6 +185,10 @@ The scope does not limit the model the agent is configured with, web search and 
 that sign in to another service with credentials of their own. A follow-up in a thread that was answered under a
 different scope does not reuse the sources found for the previous answer.
 
+A personal [schedule](../../5_agents/17_schedules/) that a scoped token saves keeps the scope: every one of its runs
+stays within it, also after the token is revoked or expires. Saving the schedule again, through the API or on the
+Schedules page, gives it the scope of that save instead, and a login has none.
+
 The run's trace in Langfuse carries the tag `token-scoped` and the scope as `token_scope` metadata. A token with full
 access (`aihub.admin.>`) starts runs exactly as a login does.
 

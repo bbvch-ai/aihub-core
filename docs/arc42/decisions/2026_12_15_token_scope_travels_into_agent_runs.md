@@ -15,6 +15,9 @@ it. Not every step consults that checker:
   `restrict_to_user_access`, which existing profiles leave off. `RetrievalAgent` never narrows.
 - A step that delegates to another agent builds the delegated start event itself, with whatever user it chooses.
 - Memory recall and storage check no rule.
+- A personal schedule (#2656) checks its target agent against the scope when a token saves it, but stores no scope. At
+  each due occurrence its owner is rebuilt from Keycloak and the tenant's roles, which know nothing of the token, so the
+  run would act with everything the owner may use.
 - RAG carries the previous turn's top grounding nodes into the next turn through the thread context. A node records its
   namespace, but not its database.
 
@@ -53,10 +56,15 @@ it. Not every step consults that checker:
   with that scope, and carried only into a turn with the same scope.
 - **The trace shows the scope.** A run that owns its trace adds the tag `token-scoped` and the scope as `token_scope`
   metadata. Delegated runs appear inside their caller's trace.
+- **A personal schedule keeps the scope of the token that last set its message.** `ScheduleEntity.token_scope` is set on
+  create and on every edit, since an edit always sends the message again; a login and a full-access token set `None`.
+  `ScheduleOwnerResolver` puts it on the owner it rebuilds for each due occurrence, so the occurrence's agent check and
+  the whole run apply it. Resuming leaves it as it is: it does not change what the runs send.
 
 Left out: the model a profile is configured with, web search and web fetch, the code sandbox, tools that use credentials
-of their own, and a run identity for downstream services (#2121). Scheduled runs carry no user, so no scope; personal
-schedules (#2656) set `token_scope` on their run's user when they land.
+of their own, and a run identity for downstream services (#2121). System schedules start runs without a user, so without
+a scope. A scope chosen per personal schedule in its editor, which ADR
+`2026_12_14_personal_schedules_run_in_the_owners_name` (§5) leaves to this issue, is not part of this decision.
 
 ## Considered Alternatives
 
@@ -69,6 +77,11 @@ way into every `AccessChecker` and through every delegation, while the user alre
 
 Every step that delegates would have to check the target: the agent tools, expert RAG, namespace selection and email
 grounding. One forgotten check would open the scope. The delegate's dispatcher sees every delegated start.
+
+### Rejected: refusing personal schedules to scoped tokens
+
+Simpler, but a token made to manage a user's schedules from a script would then need full access, which is what a scope
+is there to avoid. Storing the scope costs one field, set on save and read by the resolver.
 
 ### Rejected: checking carried nodes against the scope by their bucket
 
@@ -89,6 +102,7 @@ not restrict retrieval would change more than the scope does.
   no other agent, at any depth of delegation.
 - Every step that scopes to the asking user applies the token's scope with no change of its own.
 - Runs without a scope, including those of full-access tokens, behave and trace as before.
+- A personal schedule a scoped token saved runs within that scope at every occurrence, however long after.
 
 ### Trade-offs
 
@@ -104,10 +118,15 @@ not restrict retrieval would change more than the scope does.
 - Only the sources are held back. The conversation of an earlier turn with a wider scope still reaches a narrower turn,
   and its answers may quote knowledge the narrower scope leaves out. A token's thread access is limited by the thread's
   agents, not by its knowledge, so the token can read those answers through the thread API anyway.
+- A personal schedule keeps its scope after the token that saved it is revoked or expires. The schedule is its owner's,
+  who sees, changes and deletes it on the Schedules page. Saving it with a login lifts the scope, and nothing on the
+  page shows that a schedule has one.
 
 ### Related Decisions
 
 - `2026_12_14_api_token_scope_as_third_access_ceiling`: the scope and its tier; this ADR replaces its decision to keep
   the scope out of runs.
+- `2026_12_14_personal_schedules_run_in_the_owners_name`: personal schedules and the owner rebuilt at each due
+  occurrence, onto which this ADR puts the stored scope.
 - `2026_09_11_async_user_memory_storage_as_the_only_mode`: the memory writer, which this ADR does not check as a
   delegation.

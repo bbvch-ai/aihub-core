@@ -1,6 +1,6 @@
 ---
 title: Zeitpläne
-source_sha: 3d5b5c32fb0c789fe7ecaf2f34ce4251781c24931c3dfb47ab3bf4e08c49f239
+source_sha: 51d02bb70c4e47d6b4c93e1b80a8a930ef54f9d0e22233b6d8360c6e53df228c
 description: Agentenprofile automatisch zu festgelegten Zeiten ausführen oder eine eigene Nachricht an einen Chat-Agenten planen. Ein Profil kann mehrere Zeitpläne haben, die einzeln pausiert, fortgesetzt und bearbeitet werden.
 ---
 
@@ -83,8 +83,10 @@ erfolgreich war, sehen Sie im Verlauf des Agenten.
   gestartet und der Zeitplan zeigt **Gestoppt** mit dem Grund; sobald der Zugriff wieder besteht, läuft er von selbst
   weiter. Er zeigt **Gestoppt** bis zu seinem nächsten Zeitpunkt, es sei denn, der Besitzer speichert ihn vorher oder
   setzt ihn fort; dabei wird der Zugriff sofort geprüft.
-- Ein persönlicher Lauf handelt mit allem, was Sie selbst nutzen dürfen. Die Läufe eines Zeitplans auf bestimmte Agenten
-  und Wissen zu beschränken, folgt mit [#2653](https://github.com/bbvch-ai/aihub-core/issues/2653).
+- Ein persönlicher Lauf handelt mit allem, was Sie selbst nutzen dürfen, ausser ein
+  [beschränktes API-Token](../../18_api/5_api_tokens/#agenten-laufe) hat den Zeitplan gespeichert: Seine Läufe bleiben
+  dann im Geltungsbereich dieses Tokens. Die Agenten und das Wissen zu wählen, die die Läufe eines Zeitplans nutzen
+  dürfen, folgt mit [#2653](https://github.com/bbvch-ai/aihub-core/issues/2653).
 - Die Läufe eines Zeitplans landen in einem eigenen Gesprächsverlauf.
 - War die Plattform nicht erreichbar, werden Läufe der höchstens letzten 15 Minuten nachgeholt; ältere werden
   übersprungen.
