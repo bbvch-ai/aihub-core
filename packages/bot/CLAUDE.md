@@ -79,7 +79,8 @@ passes them on once the run has stopped and drained.
 `BotReply.activity_for(channel_id)` keeps a reply without notices plain text; with notices, Teams gets the answer as the
 message text plus an Adaptive Card attachment (`TeamsNoticeCard`, one `warning`/`emphasis` container per notice), Slack
 gets blocks (`SlackNoticeBlocks`: the answer in mrkdwn sections, one `context` block per notice, the answer as `text`
-fallback). A streamed answer is followed by a separate notices-only message.
+fallback). Block text escapes `&`, `<` and `>` and converts bold, italics, headings and links; past Slack's 50 blocks the
+notices become one last section. A streamed answer is followed by a separate notices-only message.
 
 ## PathEntity (Per-Endpoint Configuration)
 

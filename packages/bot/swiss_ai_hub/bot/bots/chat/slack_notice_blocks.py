@@ -4,6 +4,9 @@ from typing import Any
 from swiss_ai_hub.core.events.agent import NoticeEvent, NoticeSeverity
 
 SLACK_SECTION_TEXT_LIMIT = 3000
+SLACK_MESSAGE_BLOCK_LIMIT = 50
+MARKDOWN_HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$", re.MULTILINE)
+MARKDOWN_ITALIC = re.compile(r"(?<![*\w])\*(?![*\s])([^*\n]+?)(?<![*\s])\*(?![*\w])")
 MARKDOWN_BOLD = re.compile(r"\*\*(.+?)\*\*")
 MARKDOWN_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 
@@ -18,15 +21,30 @@ class SlackNoticeBlocks:
 
     @staticmethod
     def blocks(answer: str, notices: list[NoticeEvent]) -> list[dict[str, Any]]:
+        """An answer too long for Slack's block limit keeps its sections and gets its notices as one last section."""
         sections = [
             {"type": "section", "text": {"type": "mrkdwn", "text": part}}
             for part in SlackNoticeBlocks._parts(SlackNoticeBlocks.mrkdwn(answer))
         ]
-        return sections + [SlackNoticeBlocks._context(notice) for notice in notices]
+        contexts = [SlackNoticeBlocks._context(notice) for notice in notices]
+        if len(sections) + len(contexts) <= SLACK_MESSAGE_BLOCK_LIMIT:
+            return sections + contexts
+        notice_text = "\n\n".join(SlackNoticeBlocks._as_text(notice) for notice in notices)
+        last = {"type": "section", "text": {"type": "mrkdwn", "text": notice_text[:SLACK_SECTION_TEXT_LIMIT]}}
+        return [*sections[: SLACK_MESSAGE_BLOCK_LIMIT - 2], {"type": "divider"}, last]
 
     @staticmethod
     def mrkdwn(markdown: str) -> str:
-        return MARKDOWN_LINK.sub(r"<\2|\1>", MARKDOWN_BOLD.sub(r"*\1*", markdown))
+        """Slack reads `&`, `<` and `>` as markup, so they are escaped before links become Slack's `<url|text>`."""
+        text = SlackNoticeBlocks.escaped(markdown)
+        text = MARKDOWN_ITALIC.sub(r"_\1_", text)
+        text = MARKDOWN_BOLD.sub(r"*\1*", text)
+        text = MARKDOWN_HEADING.sub(r"*\1*", text)
+        return MARKDOWN_LINK.sub(r"<\2|\1>", text)
+
+    @staticmethod
+    def escaped(text: str) -> str:
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     @staticmethod
     def _parts(text: str) -> list[str]:
@@ -46,9 +64,14 @@ class SlackNoticeBlocks:
     @staticmethod
     def _context(notice: NoticeEvent) -> dict[str, Any]:
         icon = ":warning:" if notice.severity == NoticeSeverity.WARNING else ":information_source:"
-        elements = [{"type": "mrkdwn", "text": f"{icon} *{notice.message}*"}]
+        elements = [{"type": "mrkdwn", "text": f"{icon} *{SlackNoticeBlocks.escaped(notice.message)}*"}]
         if notice.items:
-            elements.append({"type": "mrkdwn", "text": "\n".join(f"• {item}" for item in notice.items)})
+            items = "\n".join(f"• {SlackNoticeBlocks.escaped(item)}" for item in notice.items)
+            elements.append({"type": "mrkdwn", "text": items})
         if notice.hint:
-            elements.append({"type": "mrkdwn", "text": f"_{notice.hint}_"})
+            elements.append({"type": "mrkdwn", "text": f"_{SlackNoticeBlocks.escaped(notice.hint)}_"})
         return {"type": "context", "elements": elements}
+
+    @staticmethod
+    def _as_text(notice: NoticeEvent) -> str:
+        return "\n".join(element["text"] for element in SlackNoticeBlocks._context(notice)["elements"])

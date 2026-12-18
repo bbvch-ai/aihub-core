@@ -2,7 +2,7 @@ from microsoft_agents.activity import Activity, Channels
 from swiss_ai_hub.core.events.agent import NoticeEvent, NoticeKind, NoticeSeverity
 
 from swiss_ai_hub.bot.bots.chat.bot_reply import BotReply
-from swiss_ai_hub.bot.bots.chat.slack_notice_blocks import SLACK_SECTION_TEXT_LIMIT
+from swiss_ai_hub.bot.bots.chat.slack_notice_blocks import SLACK_MESSAGE_BLOCK_LIMIT, SLACK_SECTION_TEXT_LIMIT
 from swiss_ai_hub.bot.bots.chat.teams_notice_card import ADAPTIVE_CARD_CONTENT_TYPE
 
 ANSWER = "The **holiday policy** grants 25 days."
@@ -87,3 +87,47 @@ def test_notices_after_a_streamed_answer_come_without_answer_text() -> None:
     assert len(teams.attachments) == 1
     assert slack.text == SKIPPED_NOTICE.message
     assert [block["type"] for block in slack.channel_data["blocks"]] == ["context"]
+
+
+def test_slack_escapes_markup_characters_in_the_answer_and_the_notices() -> None:
+    notice = NoticeEvent(
+        kind=NoticeKind.SKIPPED_KNOWLEDGE,
+        severity=NoticeSeverity.WARNING,
+        message="Not searched: <!channel>",
+        items=["R&D <archive>"],
+        hint="Ask <@U123> & co.",
+    )
+
+    activity = BotReply(text="Use a < b & c > d, see [the guide](https://example.com/?a=1&b=2).", notices=[notice])
+    section, context = activity.activity_for(Channels.slack).channel_data["blocks"]
+
+    assert section["text"]["text"] == (
+        "Use a &lt; b &amp; c &gt; d, see <https://example.com/?a=1&amp;b=2|the guide>."
+    )
+    assert [element["text"] for element in context["elements"]] == [
+        ":warning: *Not searched: &lt;!channel&gt;*",
+        "• R&amp;D &lt;archive&gt;",
+        "_Ask &lt;@U123&gt; &amp; co._",
+    ]
+
+
+def test_slack_answer_keeps_italics_headings_and_list_items_apart() -> None:
+    answer = "## Leave\nThe *standard* plan, **not** the other.\n* first item\n* second item"
+
+    activity = BotReply(text=answer, notices=[ANONYMISED_NOTICE]).activity_for(Channels.slack)
+
+    assert activity.channel_data["blocks"][0]["text"]["text"] == (
+        "*Leave*\nThe _standard_ plan, *not* the other.\n* first item\n* second item"
+    )
+
+
+def test_slack_answer_too_long_for_the_block_limit_still_fits_with_its_notices() -> None:
+    answer = "\n".join("x" * (SLACK_SECTION_TEXT_LIMIT - 1) for _ in range(SLACK_MESSAGE_BLOCK_LIMIT))
+
+    blocks = BotReply(text=answer, notices=[SKIPPED_NOTICE, ANONYMISED_NOTICE]).activity_for(Channels.slack)
+    blocks = blocks.channel_data["blocks"]
+
+    assert len(blocks) == SLACK_MESSAGE_BLOCK_LIMIT
+    assert blocks[-2] == {"type": "divider"}
+    assert SKIPPED_NOTICE.message in blocks[-1]["text"]["text"]
+    assert ANONYMISED_NOTICE.message in blocks[-1]["text"]["text"]

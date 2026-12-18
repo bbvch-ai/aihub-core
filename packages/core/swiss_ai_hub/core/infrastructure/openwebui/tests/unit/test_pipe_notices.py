@@ -158,6 +158,7 @@ async def test_a_run_answering_only_with_a_notices_words_leaves_the_answer_empty
     failure = {
         "_event_name": "RAGFailureStopEvent",
         "_parent_event_names": ["RAGFailureStopEvent", "RAGStopEvent", "StopEvent", "DisplayEvent"],
+        "reason": "no_accessible_knowledge",
         "answer": f"{MESSAGE} {HINT}",
     }
     _api_streaming(monkeypatch, _notice(kind="no_accessible_knowledge", severity="info"), failure)
@@ -167,6 +168,34 @@ async def test_a_run_answering_only_with_a_notices_words_leaves_the_answer_empty
 
     assert state_manager.serialize_to_html() == ""
     assert len(emitter.of_type("embeds")[-1]["embeds"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_notice_a_delegated_run_repeats_is_shown_once(pipe: Any) -> None:
+    emitter = _Recorder()
+    context = _context(pipe, emitter)
+
+    await _process(pipe, context, _notice(items=["Handbook"]), _notice(items=["Handbook"]), _notice(items=["Policies"]))
+
+    assert [len(event["embeds"]) for event in emitter.of_type("embeds")] == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_an_answer_starting_with_a_notices_words_is_still_restored(
+    pipe: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = f"{MESSAGE} The handbook covers onboarding and leave."
+    stop = {
+        "_event_name": "RAGSuccessStopEvent",
+        "_parent_event_names": ["RAGSuccessStopEvent", "RAGStopEvent", "StopEvent", "DisplayEvent"],
+        "answer": answer,
+    }
+    _api_streaming(monkeypatch, _notice(), _chunk(MESSAGE), stop)
+    state_manager, emitter = pipe.StreamingStateManager(), _Recorder()
+
+    assert await _stream(pipe, emitter, state_manager)
+
+    assert "The handbook covers onboarding and leave." in state_manager.serialize_to_html()
 
 
 @pytest.mark.asyncio

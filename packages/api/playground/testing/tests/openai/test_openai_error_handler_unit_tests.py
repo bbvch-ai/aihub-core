@@ -94,7 +94,7 @@ async def test_a_refusal_names_its_resources_and_hint_in_the_openai_message():
         response = await client.post("/api/v1/active/openai/chat/completions")
 
     assert response.json()["detail"] == refusal
-    assert response.json()["error"]["message"] == "You do not have access to this model.\n- Gemma 4 31B\nAsk an admin."
+    assert response.json()["error"]["message"] == "You do not have access to this model.\n- Gemma 4 31B\n\nAsk an admin."
     assert response.json()["error"]["type"] == "permission_error"
 
 

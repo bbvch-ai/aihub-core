@@ -63,7 +63,10 @@ export const apiErrorToastDetail = (
 }
 
 export const isErrorToastDetail = (detail: unknown): detail is ErrorToastDetail =>
-  !!detail && typeof detail === 'object' && !Array.isArray(detail)
+  !!detail
+  && typeof detail === 'object'
+  && !Array.isArray(detail)
+  && ['reason', 'items', 'hint'].some(key => key in detail)
 
 // The API answers this when the acting tenant is no longer the user's; the user must pick another one.
 export const isTenantAccessLost = (status: number | undefined, detail: unknown): boolean =>

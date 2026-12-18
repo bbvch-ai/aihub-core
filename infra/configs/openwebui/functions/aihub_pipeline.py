@@ -699,15 +699,20 @@ class StreamingStateManager:
         self._run_answer: Annotated[Optional[str], "The answer the run's stop event carries"] = None
         self._block_factory = ContentBlockFactory()
         self.notice_cards: Annotated[list[str], "Notice cards shown under this answer, in arrival order"] = []
-        self._notice_messages: Annotated[list[str], "The message line of each notice shown"] = []
+        self._notice_keys: Annotated[set[tuple[Any, ...]], "Kind, message and items of each notice shown"] = set()
 
     def add_notice(
         self,
-        message: Annotated[str, "The notice's message line"],
+        notice: Annotated[dict[str, Any], "The notice event"],
         card: Annotated[str, "The notice as an HTML card"],
-    ) -> None:
-        self._notice_messages.append(message.strip())
+    ) -> Annotated[bool, "False when the same notice is already shown"]:
+        """Show a notice once, since a delegated run may repeat its caller's notice, as the API and the bots do"""
+        key = (notice.get("kind"), (notice.get("message") or "").strip(), tuple(notice.get("items") or []))
+        if key in self._notice_keys:
+            return False
+        self._notice_keys.add(key)
         self.notice_cards.append(card)
+        return True
 
     def add_answer_chunk(self, content: Annotated[str, "Streamed answer text"]) -> None:
         """Append streamed answer text, keeping the chunks to check them against the answer the run ends with"""
@@ -724,12 +729,9 @@ class StreamingStateManager:
         """Put back an answer whose chunks never reached the pipe, from the whole answer the run's stop event carries.
 
         Without it, missing chunks left Open WebUI an answer with gaps, or only the thinking. Streamed text the run's
-        answer does not contain was rewritten on purpose and stays. A run that answered with a notice's words streamed
-        none on purpose (the card shows them), so that answer is not put back.
+        answer does not contain was rewritten on purpose and stays.
         """
         if not (self._run_answer or "").strip() or not self._is_missing_chunks_of(self._run_answer):
-            return
-        if self._is_shown_as_notice(self._run_answer):
             return
         self._close_open_blocks()
         self._finalize_current_block()
@@ -743,10 +745,6 @@ class StreamingStateManager:
         ]
         self._content_blocks.append(self._block_factory.create_text_block(self._run_answer))
         self._answer_chunks = [self._run_answer]
-
-    def _is_shown_as_notice(self, answer: Annotated[str, "The run's answer"]) -> Annotated[bool, "A notice says it"]:
-        stripped = answer.strip()
-        return any(message and stripped.startswith(message) for message in self._notice_messages)
 
     def _is_missing_chunks_of(self, answer: Annotated[str, "The run's answer"]) -> Annotated[bool, "Chunks lost"]:
         """Whether the streamed chunks are the answer's text in order, with some of it missing"""
@@ -1572,7 +1570,8 @@ class NoticeEventHandler(EventHandler):
         event: Annotated[dict[str, Any], "Notice event"],
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
-        context.state_manager.add_notice(event.get("message", ""), NoticeCard.render(event))
+        if not context.state_manager.add_notice(event, NoticeCard.render(event)):
+            return True
         await context.emitter(
             {"type": "embeds", "data": {"embeds": list(context.state_manager.notice_cards), "replace": True}}
         )
@@ -2258,8 +2257,11 @@ class StopEventHandler(EventHandler):
     """Keeps the whole answer the run ended with, to put back chunks of it that never arrived.
 
     The stream also carries the stop events of agents the run called, so every stop event replaces the answer kept
-    before it: the run's own stop comes last, and one that carries no answer leaves none to restore.
+    before it: the run's own stop comes last, and one that carries no answer leaves none to restore. A run refused for
+    lack of access streams no answer on purpose, since a notice card says why, so its answer is never put back.
     """
+
+    ANSWERED_BY_NOTICE: ClassVar[frozenset[str]] = frozenset({"no_accessible_knowledge"})
 
     async def can_handle(
         self, event: Annotated[dict[str, Any], "Event to check"]
@@ -2271,7 +2273,8 @@ class StopEventHandler(EventHandler):
         event: Annotated[dict[str, Any], "Stop event"],
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
-        context.state_manager.record_run_answer(self._answer_of(event))
+        answered_by_notice = event.get("reason") in self.ANSWERED_BY_NOTICE
+        context.state_manager.record_run_answer(None if answered_by_notice else self._answer_of(event))
         return True
 
     @staticmethod

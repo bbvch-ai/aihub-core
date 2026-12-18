@@ -35,7 +35,7 @@
     </div>
     <div
       v-else-if="message.detail"
-      class="p-toast-detail"
+      class="p-toast-detail whitespace-pre-line"
     >
       {{ message.detail }}
     </div>
