@@ -7761,13 +7761,28 @@ export const CreateTokenRequestSchema = {
       description: "Expiry date in ISO format (must be in the future)",
       example: "2025-12-31T23:59:59Z",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Scope",
+      description:
+        "Access rules the token is limited to, written like a role's rules. A request is allowed only where the owner's roles, the tenant and this scope all allow it. Include the service rule of every API the token calls, such as aihub.user.service.agent. Defaults to full access, aihub.admin.>.",
+      default: ["aihub.admin.>"],
+      examples: [
+        ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"],
+      ],
+    },
   },
   type: "object",
   required: ["name", "expiry_date"],
   title: "CreateTokenRequest",
   example: {
     expiry_date: "2027-12-31T23:59:59Z",
-    name: "My API Token",
+    name: "HR bot script",
+    scope: ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"],
   },
 } as const;
 
@@ -7791,6 +7806,15 @@ export const CreateTokenResponseSchema = {
       title: "Expiry Date",
       description: "Expiry date",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Scope",
+      description:
+        "Access rules the token is limited to; aihub.admin.> is full access",
+    },
     token: {
       type: "string",
       title: "Token",
@@ -7798,7 +7822,7 @@ export const CreateTokenResponseSchema = {
     },
   },
   type: "object",
-  required: ["id", "name", "expiry_date", "token"],
+  required: ["id", "name", "expiry_date", "scope", "token"],
   title: "CreateTokenResponse",
 } as const;
 
@@ -32126,9 +32150,25 @@ export const TokenResponseSchema = {
       description:
         "When the token last authenticated a request, to within five minutes; null if never",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Scope",
+      description:
+        "Access rules the token is limited to; aihub.admin.> is full access",
+    },
   },
   type: "object",
-  required: ["id", "name", "created_at", "expiry_date", "last_used_at"],
+  required: [
+    "id",
+    "name",
+    "created_at",
+    "expiry_date",
+    "last_used_at",
+    "scope",
+  ],
   title: "TokenResponse",
 } as const;
 

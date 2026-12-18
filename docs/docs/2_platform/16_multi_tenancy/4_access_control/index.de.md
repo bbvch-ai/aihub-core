@@ -1,6 +1,6 @@
 ---
 title: Technische Referenz - Zugriffssteuerung
-source_sha: ef350dece0b8071d55c7303a53019c60b2abc49b9bda8e512b15990d6ae34bc6
+source_sha: 151bb0cf9dc40adc0fd2c179a369c6a87afd3c65c32002eb415d0ff0283a2feb
 ---
 
 # Technische Referenz: Zugriffssteuerung
@@ -59,7 +59,8 @@ Wenn eine Anfrage eingeht, führt die Plattform Folgendes aus:
 3. Fragt die Rollen des Benutzers innerhalb dieses spezifischen Mandanten ab
 4. Sammelt alle Zugriffsregeln aus diesen Rollen
 5. Ruft die Zugriffsregeln des Mandanten ab
-6. Überprüft, ob sowohl der Mandant als auch der Benutzer die angeforderte Aktion zulassen
+6. Überprüft, ob der Mandant, der Benutzer und bei einem API-Token auch dessen Geltungsbereich die angeforderte Aktion
+   zulassen
 
 ```mermaid
 sequenceDiagram
@@ -78,9 +79,9 @@ sequenceDiagram
     API-->>User: Success or 403 Forbidden
 ```
 
-### Zweischichtige Überprüfung
+### Dreischichtige Überprüfung
 
-Der Zugriff erfordert das Bestehen beider Schichten:
+Der Zugriff erfordert das Bestehen jeder Schicht, die zutrifft:
 
 **Schicht 1: Mandantengrenze** – Erlaubt der Mandant diese Ressource überhaupt?
 
@@ -92,7 +93,16 @@ ohne die Benutzerrollen zu überprüfen.
 Nachdem bestätigt wurde, dass der Mandant die Ressource zulässt, überprüft das System, ob die Rollen des Benutzers die
 erforderliche Berechtigung gewähren.
 
-Beide müssen bestanden werden, damit der Zugriff gewährt wird.
+**Schicht 3: Geltungsbereich des Tokens** – Erlaubt das API-Token, mit dem die Anfrage gestellt wird, diese Ressource?
+
+Eine Anfrage mit einem vom Benutzer ausgestellten API-Token wird zusätzlich gegen den Geltungsbereich des Tokens
+geprüft, eine Liste von Zugriffsregeln im selben Format. Der Geltungsbereich begrenzt auch die
+[Berechtigungen auf Service-Ebene](#berechtigungen-auf-service-ebene), er muss also die Services nennen, die das Token
+aufruft. Er kann den Zugriff nur einschränken, nie erweitern. Der Standard-Geltungsbereich `aihub.admin.>` lässt alles
+durch. Anmeldungen und das statische Superuser-Token der Plattform haben keinen Geltungsbereich, für sie entfällt diese
+Schicht. Siehe [API-Token](../../18_api/5_api_tokens/#beschranken-was-ein-token-erreicht).
+
+Jede Schicht, die zutrifft, muss bestanden werden, damit der Zugriff gewährt wird.
 
 ### Beispiel
 
@@ -110,6 +120,14 @@ Benutzeranfrage: `aihub.user.agent.finance.instance-1`
 
 - Mandantenprüfung: ✗ (Mandant erlaubt nur Forschungs-Agents)
 - Ergebnis: Zugriff verweigert (Benutzerprüfung nicht ausgewertet)
+
+Derselbe Benutzer stellt mit einem API-Token, dessen Geltungsbereich `aihub.user.service.agent` und
+`aihub.user.agent.research.instance-1` ist, die Anfrage: `aihub.user.agent.research.instance-2`
+
+- Mandantenprüfung: ✓ (Mandant erlaubt Forschungs-Agents)
+- Benutzerprüfung: ✓ (Benutzerrolle erlaubt alle Agents)
+- Prüfung des Geltungsbereichs: ✗ (das Token ist auf `instance-1` beschränkt)
+- Ergebnis: Zugriff verweigert
 
 ## Berechtigungen auf Service-Ebene
 
