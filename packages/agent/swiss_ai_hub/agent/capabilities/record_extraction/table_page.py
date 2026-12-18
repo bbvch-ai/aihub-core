@@ -46,6 +46,28 @@ class TablePage(BaseModel):
             last += 1
         return cls(text="".join(lines), first=first, last=last, cut=cut)
 
+    @classmethod
+    def starts(
+        cls,
+        header: Annotated[list[str], "The columns shown"],
+        rows: Annotated[list[tuple[int, Row]], "Each row with its number in the stored table, cells as in header"],
+        first: Annotated[int, "The position, from 1, of the first page's first row"],
+        characters: Annotated[int, "How long a page may be"],
+        room: Annotated[int, "How many characters the pages may take together"],
+        most: Annotated[int, "How many pages to name at most"],
+    ) -> list[int]:
+        """Where the pages from `first` on start, as long as they fit `room` whole: a page is cut the same way
+        whichever call reads it, so these are the `first_row`s that read them."""
+        found: list[int] = []
+        while first <= len(rows) and len(found) < most:
+            page = cls.of(header, rows, first, characters)
+            if page.size > room:
+                break
+            found.append(first)
+            room -= page.size
+            first = page.last + 1
+        return found
+
     @property
     def size(self) -> int:
         return len(self.text)

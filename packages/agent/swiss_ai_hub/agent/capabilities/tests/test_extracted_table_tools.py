@@ -111,7 +111,9 @@ async def test_the_tool_computes_over_the_stored_rows_and_says_what_it_cannot_vo
         where=[{"column": "Item", "operator": "matches", "value": "^toner"}],
     )
 
-    assert result.startswith("Table x1.csv (id x1): 3 rows in the table, 2 meet the conditions.")
+    assert result.startswith(
+        'Table x1.csv (id x1): 3 rows in the table, 2 meet the conditions (Item matches "^toner").'
+    )
     assert "| 33 |" in result
     assert "1 of the counted rows are marked unsure" in result
     assert "1 of the counted rows come from documents read only in part" in result

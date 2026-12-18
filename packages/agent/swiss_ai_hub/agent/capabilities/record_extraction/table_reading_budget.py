@@ -31,6 +31,10 @@ class TableReadingBudget:
         return int(config.input_budget * CHARACTERS_PER_TOKEN * TURN_SHARE_OF_INPUT)
 
     @staticmethod
+    async def left(run_context: RunContext, turn_characters: int) -> int:
+        return max(turn_characters - await run_context.get(READ_CHARACTERS_KEY, 0), 0)
+
+    @staticmethod
     async def grant(run_context: RunContext, wanted: int, turn_characters: int) -> int:
         """Up to `wanted` characters of what this answer has left, taken in one step: several pages of one round are
         read side by side, and each must count the others."""

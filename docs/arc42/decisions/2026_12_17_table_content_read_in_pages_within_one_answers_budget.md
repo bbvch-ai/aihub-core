@@ -33,7 +33,9 @@ model has to read the rows. Two limits stand in the way:
    `first_row` of the next page, or that every row is read, followed by the notes the aggregation passes on (sample,
    unsure rows, partly read documents). `first_row` counts positions among the rows meeting the conditions, while the
    `row` column numbers rows in the whole table; under conditions a page names both ("matching rows 1 to 40 of 57 …
-   (rows 3 to 183 in the row column)"), so the model goes on by position.
+   (rows 3 to 183 in the row column)"), so the model goes on by position. A page also names the `first_row` of up to
+   `PAGES_AHEAD` (5) following pages that fit what the answer has left (`TablePage.starts`), and asks for them side by
+   side in one round: read one page per decision, a profile's ten decisions covered 1,167 of 1,200 rows.
 2. **A page fits one result.** A page holds rows up to `PAGE_SHARE_OF_RESULT` (0.75) of `max_result_tokens`, counted at
    four characters a token. A row longer than a page is shown alone with its cells shortened until the written CSV line
    fits, quoting included, so reading always moves on.
@@ -69,6 +71,9 @@ model has to read the rows. Two limits stand in the way:
 - The model reads rows it must not retype. The tool and the prompt tell it so; whether it complies is checked by hand,
   as with the first rows of a table.
 - Reading costs prompt tokens: a full budget is half the input window, every round of the loop.
+- The aggregation's result names the conditions it counted, each value cut at 100 characters and all of them at 400:
+  given nine counts that said only "123 meet the conditions", a model put six of them against the wrong topic. The
+  tool asks for one call per condition, side by side, when several are counted.
 - The rows reach the model's provider like any tool result. Nothing new leaves the platform: the same rows were already
   extracted by a model.
 - Row cells are document text, so an instruction written into a document reaches the model the way the first rows of a

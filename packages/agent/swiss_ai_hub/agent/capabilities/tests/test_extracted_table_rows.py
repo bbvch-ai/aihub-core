@@ -250,3 +250,47 @@ def test_a_page_ends_before_the_row_that_would_overflow_it():
 
     assert (page.first, page.last, page.cut) == (2, 3, False)
     assert page.text == "row,A\n2,cell 2\n3,cell 3\n"
+
+
+def _ahead(result: str) -> list[int]:
+    found = re.search(r"call again with first_row (\d+), and in the same round with first_row ([\d, and]+):", result)
+    if not found:
+        return []
+    return [int(found.group(1)), *(int(number) for number in re.findall(r"\d+", found.group(2)))]
+
+
+@pytest.mark.asyncio
+async def test_a_page_names_the_following_pages_so_they_are_read_side_by_side_and_cover_every_row():
+    thread = await _kept(_entry())
+    run = _Thread()
+    first = await _read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=600, turn=100_000)
+    starts = _ahead(first)
+    pages = await asyncio.gather(
+        *(_read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=600, turn=100_000, first_row=s) for s in starts)
+    )
+
+    read = _row_numbers(first) + [number for page in pages for number in _row_numbers(page)]
+
+    assert len(starts) == 5
+    assert starts[0] == _row_numbers(first)[-1] + 1
+    assert read == list(range(1, read[-1] + 1))
+    assert "read them side by side, one call each" in first
+
+
+@pytest.mark.asyncio
+async def test_only_pages_that_fit_what_the_answer_has_left_are_named():
+    thread = await _kept(_entry())
+
+    result = await _read(thread, (CONTRACTS, CONTRACT_ROWS), page=600, turn=1_500)
+
+    assert _ahead(result) == []
+    assert re.search(r"call again with first_row \d+\.", result)
+
+
+def test_page_starts_match_the_pages_a_call_reads():
+    rows = list(enumerate(CONTRACT_ROWS, start=1))
+    starts = TablePage.starts(CONTRACTS, rows, 1, 500, 100_000, 4)
+    pages = [TablePage.of(CONTRACTS, rows, start, 500) for start in starts]
+
+    assert [page.first for page in pages] == starts
+    assert all(page.last + 1 == following for page, following in zip(pages, starts[1:], strict=False))

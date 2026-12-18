@@ -29,6 +29,9 @@ _CONDITIONS = TypeAdapter(list[TableCondition])
 # The columns the table adds itself, by their translation key; a field named like one is numbered apart from it.
 _OWN_COLUMNS = ("collection", "path", "filename", "match")
 _BY_POSITION = " (first_row counts the rows meeting the conditions, not the row column)"
+# The pages after this one that a page names, so the model reads them in one round instead of one per decision: a
+# profile's ten decisions read a 1,200-row table only to row 1,167 one page at a time.
+PAGES_AHEAD = 5
 _NO_CONVERSATION = "Extracted tables belong to a conversation, and this run has none."
 _EXPIRED = (
     "This table expired from storage; extract the rows again, or ask the agent that handed it back again, to work on "
@@ -73,8 +76,9 @@ class ExtractedTableTools(BaseToolSpec):
         conversation, or that an agent asked as a tool handed back, optionally per group and only for rows meeting
         conditions. Use it for any count or total over
         part of a table (one product, a size, a period) or per group, instead of extracting again or adding up rows
-        yourself. Add up amounts per unit or currency when the table has such a column. Conditions and groups ignore
-        case, accents and repeated spaces."""
+        yourself. Add up amounts per unit or currency when the table has such a column. To count several conditions
+        (topics, kinds, periods), call it once per condition, all calls side by side in one round, and give each count
+        with the condition its result names. Conditions and groups ignore case, accents and repeated spaces."""
         entry, columns, rows = await self._stored(table)
         conditions = _CONDITIONS.validate_python(where or [])
         figures = _MEASURES.validate_python(measures)
@@ -109,6 +113,10 @@ class ExtractedTableTools(BaseToolSpec):
         handed back, page by page, for a question about what the rows say: a summary, a comparison, the rows that
         differ from the others, a grouping by meaning. Read only the columns the question needs, from row 1 on, until
         the last row or until the tool says this answer can read no more, and say how many rows the answer covers.
+        When a page names the first_row of several following pages, read them side by side in one round. Matching
+        the rows of two tables against each other (invoices against contracts) is code's work: use run_command on
+        their CSV files when it is offered; otherwise read only the columns the match needs and say that an exact
+        match of every row needs Code Interpreter.
         For counts and totals use aggregate_extracted_table. Never copy the rows into the answer: the user already
         has the table."""
         if first_row < 1:
@@ -129,11 +137,12 @@ class ExtractedTableTools(BaseToolSpec):
         if page is None:
             return ExtractedTableTools._out_of_room(first_row, len(numbered), filtered)
         notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, [row for _, row in numbered])
+        ahead = await self._ahead([all_columns[index] for index in indices], projected, page)
         return "\n".join(
             [
                 ExtractedTableTools._covered(entry, page, projected, len(rows)),
                 page.text.rstrip("\n"),
-                *ExtractedTableTools._next(page, len(numbered), filtered),
+                *ExtractedTableTools._next(page, len(numbered), filtered, ahead),
                 *notes,
             ]
         )
@@ -150,6 +159,18 @@ class ExtractedTableTools(BaseToolSpec):
         shorter = TablePage.of(header, rows, first_row, granted)
         return None if shorter.cut or shorter.size > granted else shorter
 
+    async def _ahead(self, header: list[str], rows: list[tuple[int, Row]], page: TablePage) -> list[int]:
+        """The starts of the pages after `page` that this answer can still read whole. Each call takes its own share
+        of the budget when it is read, so naming them grants nothing."""
+        if page.last >= len(rows):
+            return []
+        config = self.context.agent_config
+        room = await TableReadingBudget.left(self._run_context(), TableReadingBudget.turn_characters(config))
+        page_characters = TableReadingBudget.page_characters(config)
+        return await asyncio.to_thread(
+            TablePage.starts, header, rows, page.last + 1, page_characters, room, PAGES_AHEAD
+        )
+
     @staticmethod
     def _covered(entry: ExtractedTableEntry, page: TablePage, readable: list[tuple[int, Row]], total: int) -> str:
         """Under conditions, positions among the matching rows and the row column's numbers in the table differ: both
@@ -164,14 +185,24 @@ class ExtractedTableTools(BaseToolSpec):
         )
 
     @staticmethod
-    def _next(page: TablePage, readable: int, filtered: bool) -> list[str]:
+    def _next(page: TablePage, readable: int, filtered: bool, ahead: list[int]) -> list[str]:
         cut = [f"Row {page.first} is longer than a page: its cells are cut where they end in …."] if page.cut else []
         if page.last >= readable:
             return [*cut, "These are the last rows: every row is read."]
         following = page.last + 1
         rows = ExtractedTableTools._rows(following, readable, filtered)
         by_position = _BY_POSITION if filtered else ""
-        return [*cut, f"{rows} are not read yet: call again with first_row {following}{by_position}."]
+        call = f"{rows} are not read yet: call again with first_row {following}{by_position}"
+        others = [start for start in ahead if start != following]
+        if not others:
+            return [*cut, f"{call}."]
+        listed = ", ".join(str(start) for start in others[:-1])
+        also = f"{listed} and {others[-1]}" if listed else str(others[-1])
+        return [
+            *cut,
+            f"{call}, and in the same round with first_row {also}: those pages fit this answer too, so read them side "
+            "by side, one call each.",
+        ]
 
     @staticmethod
     def _out_of_room(first_row: int, readable: int, filtered: bool) -> str:
