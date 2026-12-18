@@ -3,7 +3,6 @@ from typing import Annotated, Self
 from pydantic import Field
 from swiss_ai_hub.core.form import Checkbox, InputText, MultiSelect
 from swiss_ai_hub.core.form.form import Form
-from swiss_ai_hub.core.generative_ai import DocumentType
 
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
@@ -35,6 +34,13 @@ class KnowledgeDocumentConfig(Form):
             "holds is ignored instead of failing the profile."
         ),
     ] = []
+    strict_types: Annotated[
+        bool,
+        Field(
+            description="Only documents classified as one of `document_types`: no related type, no unclassified "
+            "document. Set by a profile that reads exactly one type."
+        ),
+    ] = False
     discovery: Annotated[
         bool | Checkbox,
         Field(
@@ -60,25 +66,6 @@ class KnowledgeDocumentConfig(Form):
         return Checkbox(
             label=AgentLocaleString.from_i18n_path("agent.knowledge_documents.config.discovery.label"),
             help=AgentLocaleString.from_i18n_path("agent.knowledge_documents.config.discovery.help"),
-        )
-
-    @staticmethod
-    def document_types_input() -> MultiSelect:
-        """Every type of the catalog but `OTHER`, which stands for none of them."""
-        return MultiSelect(
-            label=AgentLocaleString.from_i18n_path("agent.knowledge_documents.config.document_types.label"),
-            help=AgentLocaleString.from_i18n_path("agent.knowledge_documents.config.document_types.help"),
-            options=[
-                {
-                    "label": AgentLocaleString.from_i18n_path(f"agent.knowledge_documents.document_types.{kind.value}"),
-                    "value": kind.value,
-                }
-                for kind in DocumentType
-                if kind is not DocumentType.OTHER
-            ],
-            option_label="label",
-            option_value="value",
-            filter=True,
         )
 
     @staticmethod

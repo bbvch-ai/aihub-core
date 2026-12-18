@@ -97,10 +97,6 @@ class RecordExtractionConfig(Form):
             ),
         )
 
-    @classmethod
-    def columns_input(cls) -> InputText:
-        return InputText(label=cls._text("columns.label"), help=cls._text("columns.help"))
-
     @property
     def profile_columns(self) -> str | None:
         """The profile's columns as stored, or None when it sets none."""

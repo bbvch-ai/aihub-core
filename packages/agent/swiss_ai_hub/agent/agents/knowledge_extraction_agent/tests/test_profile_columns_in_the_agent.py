@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from swiss_ai_hub.core.events.agent import RecordsExtractedEvent
-from swiss_ai_hub.core.form import InputText
 
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form import ExtractionRequestForm
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.knowledge_extraction_agent import KnowledgeExtractionAgent
@@ -35,15 +34,6 @@ def _with_columns(columns: str) -> KnowledgeExtractionAgentConfig:
     return config.model_copy(
         update={"record_extraction": RecordExtractionConfig(confirm_request=False, columns=columns)}
     )
-
-
-def test_the_profile_form_offers_the_columns_ahead_of_the_other_extraction_settings():
-    extraction = KnowledgeExtractionAgentConfig.as_form().record_extraction
-
-    assert isinstance(extraction.columns, InputText)
-    assert next(iter(RecordExtractionConfig.model_fields)) == "columns"
-    assert _config().record_extraction.columns == ""
-    assert extraction.columns.required is False
 
 
 @pytest.mark.asyncio

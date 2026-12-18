@@ -400,9 +400,15 @@ the model:
   agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call is an `AgentInTheLoop`
   delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`; the answer text (a
   typed stop event's own fields as JSON when it has none), a fixed failure sentence (the callee's error is logged, never
-  shown to the model) or the timeout is the tool result. A run that answered with an extracted table hands it back on its stop event (`StopEvent.handed_back_table`, the KEA's `ExtractionAnswer.table`), and `HandedBackTables` takes it as the caller's own extraction: only when core's `ExtractionFileStore.owned_by` finds it stored for the asking user and tenant (a table of another user leaves the answer text as the result, an expired one returns `result.table_expired`), kept for `aggregate_extracted_table` where the caller may call it (`AggregatableTables`), displayed as a `RecordsExtractedEvent` under the call's `tool_call_id` (preview and file in the caller's chat) and given to the model as `RecordsToolResult`: summary, sums and the first rows, never the whole table. A start event's `Nats-TTL` is dropped once for a stream an
-  older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the caller as
-  `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
+  shown to the model) or the timeout is the tool result. A run that answered with an extracted table hands it back on
+  its stop event (`StopEvent.handed_back_table`, the KEA's `ExtractionAnswer.table`), and `HandedBackTables` takes it as
+  the caller's own extraction: only when core's `ExtractionFileStore.owned_by` finds it stored for the asking user and
+  tenant (a table of another user leaves the answer text as the result, an expired one returns `result.table_expired`),
+  kept for `aggregate_extracted_table` where the caller may call it (`AggregatableTables`), displayed as a
+  `RecordsExtractedEvent` under the call's `tool_call_id` (preview and file in the caller's chat) and given to the model
+  as `RecordsToolResult`: summary, sums and the first rows, never the whole table. A start event's `Nats-TTL` is dropped
+  once for a stream an older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the
+  caller as `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
   `2026_11_27_agents_called_as_tools_through_tool_families`.
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
@@ -462,37 +468,44 @@ the model:
   `KnowledgeDocumentSelector` within the profile's glob, up to `max_documents_total`; the columns come from
   `RecordSchemaBuilder` on `fields` with the main model. ADR
   `2026_10_26_whole_scope_extraction_and_tables_by_reference`.
-  - **Profile types are a boundary** (#573). `KnowledgeDocumentConfig.document_types` (names, offered only in the KEA
-    form by `document_types_input()`, every catalog type but `OTHER`; labels under `agent.knowledge_documents.
-    document_types`, localized by core's `MultiSelect.in_locale`) becomes `KnowledgeDocumentRunScope.restricting_types`
-    (`KnowledgeDocumentScope.types_of` drops names the catalog no longer holds). Code applies it like the glob, before
-    anything reaches a model: `scope.allowed(listing)` / `scope.allows(summary)` in `WholeScopeRequest.listing`, the
-    list and read tools, and the search and rank tools' matches; core's `KnowledgeDocumentSelector.resolve(...,
-    restricting_types=)` for the planner and `select_knowledge_documents`; `ExtractionCallForm.restricting_types` for the
-    form's places. Core's `KnowledgeDocumentListing.of_types` keeps related and unclassified documents and, unlike a
-    request's metadata filter, is never set aside. The reading is shown the types outside the boundary
-    (`TypeBoundary.outside_lines`) so it can name them, and `TypeBoundary.refusal` answers a reading that names only
-    such types before anything is read (KEA discover step, `ExtractionStart`, `ExtractionCallReading`).
-    `with_metadata_the_user_named` also reads the profile's instructions, so a type they name counts like one the user
-    names. `UnderstoodRequest` names the profile's types.
-  - **Profile columns lead every table** (#573 follow-up). `RecordExtractionConfig.columns` (offered only on the KEA
-    form, through `KnowledgeExtractionAgentConfig.record_extraction_form_elements`; `profile_columns` trims it) is
-    passed to the reading (`profile_columns` in `read_request`, so the model lists only further columns) and merged in
-    code by `ExtractionRequestPlainAnswer.with_profile_columns`: in `WholeScopeRequest.read` (agent and
-    `extract_records`) and again after a form answer in `confirm_request_step`. Profile columns come first, a request
-    only adds; `UnderstoodRequest.text(..., profile_columns)` names them on their own line.
+  - **Profile types are a boundary** (#573). `KnowledgeDocumentConfig.document_types` (names; set by the Instruction
+    section below) becomes `KnowledgeDocumentRunScope.restricting_types` (`KnowledgeDocumentScope.types_of` drops names
+    the catalog no longer holds). Code applies it like the glob, before anything reaches a model:
+    `scope.allowed(listing)` / `scope.allows(summary)` in `WholeScopeRequest.listing`, the list and read tools, and the
+    search and rank tools' matches; core's `KnowledgeDocumentSelector.resolve(..., restricting_types=)` for the planner
+    and `select_knowledge_documents`; `ExtractionCallForm.restricting_types` for the form's places. Core's
+    `KnowledgeDocumentListing.of_types` keeps related and unclassified documents and, unlike a request's metadata
+    filter, is never set aside. The reading is shown the types outside the boundary (`TypeBoundary.outside_lines`) so it
+    can name them, and `TypeBoundary.refusal` answers a reading that names only such types before anything is read (KEA
+    discover step, `ExtractionStart`, `ExtractionCallReading`). `with_metadata_the_user_named` also reads the profile's
+    instructions, so a type they name counts like one the user names. `UnderstoodRequest` names the profile's types.
+  - **Profile columns lead every table** (#573 follow-up). `RecordExtractionConfig.columns` (set by the Instruction
+    section below; `profile_columns` trims it) is passed to the reading (`profile_columns` in `read_request`, so the
+    model lists only further columns) and merged in code by `ExtractionRequestPlainAnswer.with_profile_columns`: in
+    `WholeScopeRequest.read` (agent and `extract_records`) and again after a form answer in `confirm_request_step`.
+    Profile columns come first, a request only adds; `UnderstoodRequest.text(..., profile_columns)` names them on their
+    own line.
+  - **Instruction section reads one type** (#573 step 7). `ProfileInstructionConfig` (KEA folder; field `instruction`,
+    on by default) holds the prompt, one `document_type` (core `DocumentTypeSelect`, required; the Admin UI lists only
+    the types `POST /knowledge/document-types` counts in the form's collections) and `columns`. The KEA validator
+    `apply_the_instruction_section` maps a picked type onto `instructions`, `knowledge_documents.document_types` +
+    `strict_types=True` and `record_extraction.columns` (empty: the type's default set); without a picked type the
+    stored legacy fields stay. `strict_types` flows through `KnowledgeDocumentRunScope`,
+    `KnowledgeDocumentSelector.resolve(strict_types=)`, `ExtractionCallForm` and `TypeBoundary` into core's
+    `DocumentMetadataFilter.strict` (no related or untyped document). `WholeScopeRequest._profile_kind` sets
+    `document_kind` from the type's description. ADR `2026_12_18_profile_instruction_section_reads_one_type`.
   - **Asking is a profile switch** (#573). `RecordExtractionConfig.confirm_request` (off by default) turns on the
-    request forms and the sample below; `ExtractionConfirmation.asks(config, run_context)` is false without it and always
-    in a run called as a tool (`ToolApprovals.nobody_to_ask`), since the dispatcher fails such a run when it asks. A run
-    that does not ask resolves the selection uncapped (`sys.maxsize`) and reads every document up to
+    request forms and the sample below; `ExtractionConfirmation.asks(config, run_context)` is false without it and
+    always in a run called as a tool (`ToolApprovals.nobody_to_ask`), since the dispatcher fails such a run when it
+    asks. A run that does not ask resolves the selection uncapped (`sys.maxsize`) and reads every document up to
     `max_documents_total`; above it `ExtractionPlanner._above_ceiling` answers with the exact count, the reading, the
     path-date and metadata counts and the facets over all matches, and builds no schema. The KEA then starts the
     extraction (or its discovery loop, after the request as read) through `ExtractionStart` without a form, and
     `complete_step` puts `UnderstoodRequest.text` (the reading kept in the run, the run's collections, and with
     discovery that documents may be missing) above the table and into the follow-ups' summary.
-  - **One answer extracts the whole selection.** There are no parts and no *continue*. Where the run asks, a selection of
-    more than `SAMPLE_ABOVE_DOCUMENTS` (100, fixed) first extracts a sample of five documents picked by `ExtractionSample` (ranked
-    by meaning on `document_terms` + `document_condition` + `instructions` + `fields` unless
+  - **One answer extracts the whole selection.** There are no parts and no *continue*. Where the run asks, a selection
+    of more than `SAMPLE_ABOVE_DOCUMENTS` (100, fixed) first extracts a sample of five documents picked by
+    `ExtractionSample` (ranked by meaning on `document_terms` + `document_condition` + `instructions` + `fields` unless
     `knowledge_documents.discovery` is on, whose model already ranked; a ranking that fails, times out or places none
     falls back to documents matching `document_terms` and `row_terms` in one id-only scan each; then
     `SelectionFacets.sample`), with the columns, the row condition, the estimate (`ExtractionEstimate`) and facets; the
@@ -514,10 +527,10 @@ the model:
     line, at most 200 characters, `progress.skipped_unknown` when empty), no rows stored, a `progress.skipped` thought,
     and `RecordsExtractedEvent.skipped_count`; a skip is never a failure. An "unsure" document is read whole, every row
     is marked `record_match="unsure"` (`document_unsure`), so the Match column shows. The summary reads counts → sums →
-    preview → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped block →
-    no rows → unsure documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the end, and
-    the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst
-    case without notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through
+    preview → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped
+    block → no rows → unsure documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the
+    end, and the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep
+    the worst case without notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through
     `DocumentRecordExtraction._one_line`, so model output cannot break the summary's list. The Universal Agent's
     `extract_records` gets its document condition from the request's words, through the same reading step.
   - **Period by path** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`). The selection's
@@ -547,9 +560,11 @@ the model:
     them, writes the CSV (`ExtractedTableCsv`) and puts a preview of at most 100 rows (cells cut there only) and the
     `ExtractedTableFile` on the event. The preview cuts cells at `CELL_CHARACTERS` (100) and leaves out columns empty in
     every row, which the summary names: chat clients squeeze a wide table into the answer's width, so a long cell or a
-    row of empty columns stretched every row many lines deep. A field named like a column the table adds itself (File, Match) or like another field gets a number (`File 2`), so figures and notes over the table never read the wrong column; the aggregation then refuses the field's own name (`file`), which could mean either. The CSV keeps every column and value whole, and is named
-    `ExtractionTable.filename` (the one filtered type and the period, e.g. `invoice_2026-10-10_to_2026-10-20.csv`). No
-    event grows with the rows, pinned by `test_event_sizes.py`.
+    row of empty columns stretched every row many lines deep. A field named like a column the table adds itself (File,
+    Match) or like another field gets a number (`File 2`), so figures and notes over the table never read the wrong
+    column; the aggregation then refuses the field's own name (`file`), which could mean either. The CSV keeps every
+    column and value whole, and is named `ExtractionTable.filename` (the one filtered type and the period, e.g.
+    `invoice_2026-10-10_to_2026-10-20.csv`). No event grows with the rows, pinned by `test_event_sizes.py`.
   - The join is per extraction: every per-document event carries its `ExtractionRun` (id, file count), and
     `assemble_table_step` is triggered by each result and fires once its extraction has a result per document. A failing
     document answers with its failure rather than raising, since the join waits for one result per document.
@@ -559,27 +574,37 @@ the model:
     step (moved into this capability with `ExtractionRequestReading`, its answers, `RequestedLocation`,
     `ExtractionRequestParts` and `UnderstoodRequest`; the KEA keeps only `ChatRequest`, its sample confirmation and
     profile instructions), as a one-message conversation without profile instructions, so the call gets the period,
-    types, attributes and document condition from its words and reads every document in scope at the places it names.
-    An unreadable request, one without columns, or places that hold nothing go back to the model as the result. Unless
-    the run asks, `ExtractionCallReading.extraction` extracts it as read with `UnderstoodRequest.text` as the first
-    notice of the summary. Where it asks, `ExtractionCallForm` (carrying the `reading`, whose period, types and
-    document condition `_called` applies to the answered call) returns an `ExtractionCallFormRequestEvent` (a core
+    types, attributes and document condition from its words and reads every document in scope at the places it names. An
+    unreadable request, one without columns, or places that hold nothing go back to the model as the result. Unless the
+    run asks, `ExtractionCallReading.extraction` extracts it as read with `UnderstoodRequest.text` as the first notice
+    of the summary. Where it asks, `ExtractionCallForm` (carrying the `reading`, whose period, types and document
+    condition `_called` applies to the answered call) returns an `ExtractionCallFormRequestEvent` (a core
     `HumanInTheLoopQuestionsRequestEvent`) with Location (the reading's places, the scope's collections, when several,
     and largest folders as the hint, `ExtractionForm.places`), Filter Condition and Values to extract, pre-filled from
-    the reading (`ExtractionCallReading.as_arguments`); no keywords, which only order the documents. `answer_extraction_form_step` applies a dialog answer (an
-    option keeps or drops a part, free text replaces it; a written location goes through `WrittenLocation`, matched
-    against the collections, folders, files and years in scope, a collection optionally followed by a place inside it)
-    and runs the call. A typed yes runs it; a no returns `form.declined` as the tool result; any other reply, or a
-    location naming nothing in scope, returns `form.rewritten` and sets `REWRITTEN_KEY`, so the model's next call in the
-    run runs unasked. `confirm_sample=true` skips the form. Then the same steps run; the user sees the preview from the
-    result event itself (the pipe pins it as a block and attaches the CSV, the API's `ChatService` turns it into answer
-    text with a download link) and the model reads the summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all rows (`ExtractionColumnSums`), and the model is told to answer counts and totals from the summary and those sums, never from the first rows: those are all it sees of the table. The sums are the model's alone, never part of the summary a person reads, since a sum of a year or an id column reads as a figure there. A sample has no sums.
-    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools, `ExtractedTableTools.offered_for`) computes counts, sums,
-    minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
-    (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables
-    it reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest
-    five, added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by side), and only where the run may call the tool (`ToolAvailability`: declared, not disabled, toggle on), whose id the result then names. A kept table is marked a sample whenever it is one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where no one can confirm it. Each kept table records the locale it was written in, so its Match and File columns are found on a later turn in another language. A model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step`
-    passes the run context to spec tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `RecordSelectionTools`
+    the reading (`ExtractionCallReading.as_arguments`); no keywords, which only order the documents.
+    `answer_extraction_form_step` applies a dialog answer (an option keeps or drops a part, free text replaces it; a
+    written location goes through `WrittenLocation`, matched against the collections, folders, files and years in scope,
+    a collection optionally followed by a place inside it) and runs the call. A typed yes runs it; a no returns
+    `form.declined` as the tool result; any other reply, or a location naming nothing in scope, returns `form.rewritten`
+    and sets `REWRITTEN_KEY`, so the model's next call in the run runs unasked. `confirm_sample=true` skips the form.
+    Then the same steps run; the user sees the preview from the result event itself (the pipe pins it as a block and
+    attaches the CSV, the API's `ChatService` turns it into answer text with a download link) and the model reads the
+    summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all rows
+    (`ExtractionColumnSums`), and the model is told to answer counts and totals from the summary and those sums, never
+    from the first rows: those are all it sees of the table. The sums are the model's alone, never part of the summary a
+    person reads, since a sum of a year or an id column reads as a figure there. A sample has no sums.
+    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools,
+    `ExtractedTableTools.offered_for`) computes counts, sums, minimums, maximums and averages over the stored CSV,
+    filtered by conditions and per group, in code (`TableAggregation`), so a follow-up question needs no new extraction
+    and no figure comes from the model. The tables it reads are the ones `extract_tool_result_step` kept in the thread
+    (`ExtractedTables`, per profile, the newest five, added in one step with core's `BaseContext.update`, since several
+    extractions of one turn finish side by side), and only where the run may call the tool (`ToolAvailability`:
+    declared, not disabled, toggle on), whose id the result then names. A kept table is marked a sample whenever it is
+    one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where no one can confirm it. Each kept table
+    records the locale it was written in, so its Match and File columns are found on a later turn in another language. A
+    model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one
+    `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step` passes the run context to spec
+    tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `RecordSelectionTools`
     (`select_knowledge_documents`) previews a selection with its estimate; `KnowledgeExtractionAgent` re-resolves its
     last valid call. Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the
     pipe and the API on the way in) replaces earlier ones with a line.

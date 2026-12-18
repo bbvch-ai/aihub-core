@@ -24,9 +24,18 @@ steps:
     name: Répondre avec le tableau
     description: Affiche le tableau et son résumé
 config:
-  instructions:
-    label: Instructions
-    help: 'Ajoutées après les instructions propres de l''agent : comment les documents sont nommés, quels dossiers contiennent quoi ou comment lire une valeur. Où lire, quels types de document et quelles colonnes ont leurs propres champs ; la période et les conditions viennent de chaque demande.'
+  instruction:
+    prompt:
+      label: 'Prompt d''instruction'
+      help: 'Ajouté après les instructions propres de l''agent à chaque demande de ce profil : comment les documents sont nommés, quels dossiers contiennent quoi, comment lire une valeur. La période, la condition sur le document et la condition de filtre viennent de chaque demande.'
+      default: 'Reprends chaque valeur exactement comme le document l''écrit : les montants avec leur devise, les dates telles qu''imprimées. Laisse une valeur vide quand le document ne l''indique pas ; ne devine ni ne calcule jamais une valeur.'
+    document_type:
+      label: 'Type de document'
+      help: 'Le seul type que ce profil lit, parmi ceux que l''ingestion a classés dans ses collections. Seuls les documents classés comme lui sont lus : aucun type apparenté et aucun document sans type.'
+      placeholder: 'Choisir le type que ce profil lit'
+    columns:
+      label: 'Colonnes'
+      help: 'Colonnes que contient chaque tableau de ce profil, séparées par des virgules. Choisir un type remplit ses colonnes par défaut ; modifiables librement. Une demande peut ajouter des colonnes après elles, jamais en retirer une.'
 prompt:
   instructions: |-
     Tu trouves les documents de connaissances dont un tableau est extrait. L'utilisateur demande des enregistrements rassemblés sur plusieurs documents ; tu ne réponds pas toi-même à la demande, le tableau est extrait après toi des documents que tu sélectionnes.

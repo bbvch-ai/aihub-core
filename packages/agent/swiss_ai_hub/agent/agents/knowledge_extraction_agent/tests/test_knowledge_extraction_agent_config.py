@@ -155,25 +155,6 @@ def _element(name: str, elements: list[FormkitElement] | None = None) -> Formkit
     return None
 
 
-def test_a_new_profile_shows_its_instructions_switched_on_yet_may_leave_them_empty():
-    instructions = _element("instructions")
-
-    assert instructions.nullable is True
-    assert instructions.default_enabled is True
-    assert instructions.required is False
-
-
-def test_empty_instructions_add_nothing_to_the_prompt():
-    assert KnowledgeExtractionAgentConfig.model_fields["instructions"].default.in_locale("en") is None
-
-
-def test_the_columns_show_without_an_enable_switch_and_may_stay_empty():
-    columns = _element("columns")
-
-    assert columns.nullable is not True
-    assert columns.required is False
-
-
 def test_the_published_form_passes_the_apis_validation():
     """The API validates every discovered element and drops the whole answer on one bad value, so the form it shows
     would silently stay the one from before."""

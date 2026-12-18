@@ -1125,6 +1125,13 @@ lib:
       placeholder: Zeitzone auswählen
       help: Die Cron-Positionen werden in dieser Zeitzone interpretiert, damit ein
         täglicher Zeitplan über Zeitumstellungen hinweg dieselbe Uhrzeit behält.
+  documentTypes:
+    placeholder: "Typ wählen, den dieses Profil liest"
+    help: "Gelesen werden nur Dokumente dieses Typs."
+    noCollections: "Zuerst die Sammlungen des Profils hinzufügen: Die Typen stammen aus dem, was die Ingestion darin klassifiziert hat."
+    empty: "Die Ingestion hat in diesen Sammlungen noch kein Dokument klassifiziert, daher gibt es keinen Typ zur Auswahl."
+    untyped: "{count} Dokumente in diesen Sammlungen haben keinen Typ und werden nicht gelesen."
+    notFound: "{type} (in diesen Sammlungen nicht gefunden)"
   knowledgeCollections:
     placeholder: Sammlungen auswählen
     help: Nur die ausgewählten Sammlungen werden durchsucht.

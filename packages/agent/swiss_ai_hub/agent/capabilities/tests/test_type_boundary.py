@@ -89,12 +89,10 @@ class TestScope:
     def test_the_model_is_told_the_types_its_tools_stay_within(self):
         assert "only documents of type contract, a related type or none recorded" in _scope(CONTRACTS).describe()
 
-    def test_the_form_offers_every_type_but_other(self):
-        values = [option["value"] for option in KnowledgeDocumentConfig.document_types_input().options]
+    def test_a_strict_scope_tells_the_model_only_its_type(self):
+        strict = _scope(CONTRACTS).model_copy(update={"strict_types": True})
 
-        assert "contract" in values
-        assert "other" not in values
-        assert len(values) == len(DocumentType) - 1
+        assert "only documents of type contract." in strict.describe()
 
 
 class TestRefusal:

@@ -1,7 +1,7 @@
 ---
 title: Wissensextraktions-Agent
 description: Sammelt Datensätze aus vielen Wissensdokumenten in einer Tabelle, etwa jede Hardware-Position auf den Rechnungen 2025 eines Lieferanten, jede Zeile mit der Datei, aus der sie stammt.
-source_sha: 3a9996b095369036acb9ae4c516cc048c87c52250a70173cbb1cec1108a49d0c
+source_sha: 83422c3c3f800b82013ed08cec080082d2919898e5c82130a251f721efaa7487
 ---
 
 # Wissensextraktions-Agent
@@ -100,44 +100,56 @@ Dokuments, den Zeitraum, jede Bedingung an ganze Dokumente und an Zeilen sowie d
 Finance: Rechnungen von Hooli datiert 2025, nur Hardware-Positionen; Spalten: Rechnungsnummer, Datum, Position,
 Betrag»*.
 
-### Dokumenttypen im Profil
+### Der Abschnitt Instruction
 
-Ein Profil kann unter **Knowledge Documents** **Dokumenttypen** auflisten, etwa *Vertrag*. Sie gehören zur Grenze des
-Profils, wie seine Sammlungen und sein Pfadfilter, und der Code setzt sie durch: Die Werkzeuge zum Auflisten, Suchen,
-Ordnen und Lesen, die Anfrage und die Extraktion sehen nur Dokumente dieser Typen. Zwei Arten von Dokumenten bleiben,
-weil die Klassifizierung sie verwechselt und sie wegzulassen richtige Dokumente kommentarlos verlieren würde:
+Der Abschnitt **Instruction** legt fest, wofür ein Profil da ist. Er ist bei jedem neuen Profil eingeschaltet und
+enthält drei Felder:
 
-- Dokumente eines eng verwandten Typs (ein Vertragsprofil behält Policen und Service Level Agreements, ein
-  Rechnungsprofil Gutschriften, Offerten und Quittungen) und
-- Dokumente ohne erfassten Typ.
+- **Anweisungs-Prompt**: wird bei jeder Anfrage des Profils nach den eigenen Anweisungen des Agenten angefügt,
+  vorausgefüllt mit einem Standard, der das Modell anweist, Werte genau wie gedruckt zu übernehmen und nie einen zu
+  raten. Ergänzen Sie, wie Dokumente benannt sind, welche Ordner was enthalten oder wie ein Wert zu lesen ist.
+- **Dokumenttyp**: der eine Typ, den das Profil liest. Die Liste zeigt nur die Typen, die die Ingestion in den
+  Sammlungen des Profils klassifiziert hat, mit der Anzahl Dokumente je Typ, und wie viele Dokumente keinen Typ haben.
+  Wählen Sie genau einen.
+- **Spalten**: die Spalten, die jede Tabelle des Profils enthält, durch Komma getrennt. Die Wahl eines Typs füllt seinen
+  Standardsatz ein, die Werte, die die Ingestion für diesen Typ erfasst (bei einem Vertrag: Datum, Referenznummer,
+  Aussteller, Empfänger, Gesamtbetrag, Währung, Zeitraum, Bezugsnummern, Kündigungsfrist, Gerichtsstand). Sie sind frei
+  anpassbar; bleibt das Feld leer, gilt der Standardsatz des Typs.
 
-Beide werden beim Lesen an der Dokumentbedingung der Anfrage beurteilt. Eine Anfrage grenzt die Typen weiter ein,
-erweitert sie aber nie: In einem Vertragsprofil liest *«nur die Verträge mit Hooli»* Verträge, während *«alle
-Rechnungen»* nichts liest, und die Antwort sagt, dass dieser Agent nur Verträge liest. Typen, die die **Anweisungen**
-des Profils nennen, zählen wie Typen, die die Anfrage nennt.
+Der Typ ist strikt. Gelesen werden nur Dokumente, die als dieser Typ klassifiziert sind: Ein Vertragsprofil liest kein
+Service Level Agreement und keine Police, ein Rechnungsprofil keine Gutschrift, und Dokumente, die die Ingestion nicht
+klassifiziert hat, werden gar nicht gelesen. Der Code setzt dies in den Werkzeugen zum Auflisten, Suchen, Ordnen und
+Lesen, in der Anfrage und in der Extraktion durch. Eine Anfrage grenzt innerhalb davon ein, erweitert aber nie: In einem
+Vertragsprofil liest *«alle Rechnungen»* nichts, und die Antwort sagt, dass dieser Agent nur Verträge liest.
 
-Lassen Sie **Dokumenttypen** leer, damit jede Anfrage ihre Typen selbst wählt (*«alle Verträge mit Hooli»*, *«Rechnungen
-von Hooli 2025»*). Ein Profil dient dann jeder Rechercheaufgabe. Ein eng konfiguriertes Profil mit einer Sammlung, einem
-Pfadfilter und einem Typ eignet sich für wiederkehrende, unbeaufsichtigte Läufe; ein breit konfiguriertes für die
-flexible Nutzung im Chat oder aus dem Universal Agent.
+Die Spalten sind auf dieselbe Weise fest. Jede Tabelle beginnt mit ihnen, was immer die Anfrage verlangt: Eine Anfrage
+kann danach Spalten hinzufügen (*«Verträge mit Hooli, mit dem Ort der Unterzeichnung»* fügt *Ort der Unterzeichnung*
+hinzu), aber keine weglassen, und eine Anfrage ohne Spalten erhält die des Profils. Die Antwort nennt sie unter
+**Anfrage, wie verstanden** gesondert, als *Spalten aus dem Profil*. Mit **Anfrage vor dem Lesen bestätigen** zeigt das
+Formular sie zusammen mit den Spalten der Anfrage, und eine Spalte, die der Benutzer im Formular entfernt, wird wieder
+hinzugefügt.
 
-### Spalten im Profil
+Mit eingeschaltetem **Discovery-Modus** ordnet das Modell die Dokumente nach der Beschreibung des Typs statt nach
+Wörtern aus der Anfrage, da das Profil bereits festlegt, worum es in seinen Dokumenten geht.
 
-Ein Profil für einen bestimmten Zweck kann die Form seiner Tabelle mit **Spalten** unter **Table Extraction** festlegen,
-etwa *Rechnungsnummer, Datum, Lieferant, Total*. Jede Tabelle des Profils beginnt dann mit diesen Spalten, was immer die
-Anfrage verlangt: Eine Anfrage kann danach Spalten hinzufügen (*«Rechnungen von Hooli 2025, mit dem Fälligkeitsdatum»*
-fügt *Fälligkeitsdatum* hinzu), aber keine weglassen, und eine Anfrage ohne Spalten erhält die des Profils. Die Antwort
-nennt sie unter **Anfrage, wie verstanden** gesondert, als *Spalten aus dem Profil*. Mit **Anfrage vor dem Lesen
-bestätigen** zeigt das Formular sie zusammen mit den Spalten der Anfrage, und eine Spalte, die der Benutzer im Formular
-entfernt, wird wieder hinzugefügt.
+Was wohin gehört:
 
-Lass **Spalten** leer, damit jede Anfrage alle Spalten selbst nennt. Was wohin gehört:
+| In den Abschnitt Instruction                          | In jede Anfrage                           | An anderer Stelle im Profil             |
+| ----------------------------------------------------- | ----------------------------------------- | --------------------------------------- |
+| Der eine Dokumenttyp                                  | Der Zeitraum                              | Wo gelesen wird: Sammlungen, Pfadfilter |
+| Die Spalten, die jede Tabelle enthält                 | **Dokumentbedingung**, z. B. «von Hooli»  | Die Modelle und Grenzen                 |
+| Wie Dokumente benannt sind, wie ein Wert zu lesen ist | **Filterbedingung**, z. B. «nur Hardware» |                                         |
+|                                                       | Weitere Spalten                           |                                         |
 
-| In die Felder des Profils                               | In jede Anfrage                     | In die **Anweisungen** des Profils                          |
-| ------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------- |
-| Wo gelesen wird (Sammlungen, Pfadfilter), Dokumenttypen | Der Zeitraum                        | Wie Dokumente benannt sind, welche Ordner was enthalten     |
-| Die Spalten, die jede Tabelle enthält                   | Bedingungen an Dokumente und Zeilen | Wie ein Wert zu lesen ist, z. B. «das Total ist inkl. MWST» |
-|                                                         | Weitere Spalten                     |                                                             |
+Schalten Sie den Abschnitt aus, damit jede Anfrage ihre Typen selbst wählt (*«alle Verträge mit Hooli»*, *«Rechnungen
+von Hooli 2025»*) und ihre Spalten selbst nennt. Ein Profil dient dann jeder Rechercheaufgabe, und der Typ einer Anfrage
+liest auch Dokumente eines eng verwandten Typs und Dokumente ohne erfassten Typ, die beim Lesen beurteilt werden. Ein
+eng konfiguriertes Profil mit einer Sammlung, einem Pfadfilter und einem Typ eignet sich für wiederkehrende,
+unbeaufsichtigte Läufe; ein Profil mit ausgeschaltetem Abschnitt für die flexible Nutzung im Chat oder aus dem Universal
+Agent.
+
+Ein Profil, das gespeichert wurde, bevor es den Abschnitt gab, hat keinen Typ gewählt und arbeitet weiter wie
+gespeichert, mit allen Dokumenttypen, Spalten und Anweisungen, die es enthält, bis ein Admin einen Typ wählt.
 
 ### Vom Universal Agent gefragt
 
@@ -392,27 +404,28 @@ Antwort sagt es; fragen Sie erneut, um aus dem Verfügbaren zu extrahieren.
    arbeitet. Beim Speichern wird geprüft, ob Sie sie lesen dürfen.
 4. **Pfadfilter setzen** (empfohlen). Unter **Knowledge Documents** beschränkt ein Muster wie `invoices/**` den Agenten
    auf passende Dokumente; er kann nie ausserhalb davon suchen. Jede Anfrage liest jedes Dokument in diesem Bereich,
-   daher hält ein enger Bereich die Antworten schnell. **Dokumenttypen** grenzt ihn auf dieselbe Weise ein (siehe
-   [Dokumenttypen im Profil](#dokumenttypen-im-profil)).
-5. **Spalten festlegen** (optional). Unter **Table Extraction** nennt **Spalten**, was jede Tabelle dieses Profils
-   enthält, etwa *Rechnungsnummer, Datum, Lieferant, Total* (siehe [Spalten im Profil](#spalten-im-profil)).
+   daher hält ein enger Bereich die Antworten schnell.
+5. **Abschnitt Instruction ausfüllen.** Wählen Sie den einen **Dokumenttyp**, den das Profil liest, prüfen Sie die
+   **Spalten**, die er einfüllt, und ergänzen Sie im **Anweisungs-Prompt**, was das Modell über diese Dokumente wissen
+   soll (siehe [Der Abschnitt Instruction](#der-abschnitt-instruction)).
 6. **Modelle wählen.** Das Hauptmodell liest die Anfrage und entwirft die Spalten. Das **Extraktionsmodell** liest jedes
    Dokument; ein kleineres, günstigeres Modell genügt.
 7. **Grenzen prüfen** und speichern.
 
 ## Konfigurationsreferenz
 
-| Feld                                                           | Standard    | Beschreibung                                                                                                                                            |
-| -------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Anweisungen**                                                | *(leer)*    | Werden den Anweisungen des Agenten angefügt, z. B. wie Dokumente benannt sind oder wie ein Wert zu lesen ist; nicht Zeitraum oder Bedingungen.          |
-| **Knowledge Tool > Sammlungen**                                | —           | Die Datenbanken und Sammlungen, mit denen der Agent arbeitet.                                                                                           |
-| **Knowledge Documents > Filter für Dokumentpfade**             | *(leer)*    | Nur Dokumente, deren Pfad diesem Muster entspricht, z. B. `invoices/2025/**`.                                                                           |
-| **Knowledge Documents > Dokumenttypen**                        | *(leer)*    | Nur Dokumente dieser Typen, eines verwandten Typs oder ohne erfassten Typ. Leer: jeder Typ.                                                             |
-| **Knowledge Documents > Discovery-Modus**                      | aus         | Das Modell sucht nach den Dokumenten und liest nur die ausgewählten; das Formular fragt dann auch nach Stichwörtern.                                    |
-| **Table Extraction > Spalten**                                 | *(leer)*    | Spalten, die jede Tabelle zuerst enthält; eine Anfrage fügt danach Spalten hinzu, lässt aber keine weg. Leer: Die Anfrage nennt sie.                    |
-| **Table Extraction > Anfrage vor dem Lesen bestätigen**        | aus         | Den Benutzer die Anfrage vor dem Lesen in einem Formular bestätigen lassen, und eine Stichprobe über 100 Dokumenten. Nie, wenn ein anderer Agent fragt. |
-| **Table Extraction > Extraktionsmodell**                       | Hauptmodell | Das Modell, das jedes Dokument liest und seine Zeilen extrahiert.                                                                                       |
-| **Table Extraction > Höchstens Dokumente pro Tabelle**         | `1000`      | Darüber wird nichts gelesen, und die Antwort sagt, wie sich die Anfrage eingrenzen lässt.                                                               |
-| **Table Extraction > Längstes vollständig gelesenes Dokument** | `500000`    | Längere Dokumente (in Zeichen) werden in ihren relevanten Teilen gelesen.                                                                               |
-| **Table Extraction > Gleichzeitige Modellaufrufe**             | `4`         | Extraktionsaufrufe, die eine Agenteninstanz gleichzeitig macht.                                                                                         |
-| **Tools > Maximale Entscheidungen / Maximale Werkzeugaufrufe** | `15` / `30` | Wie lange das Modell suchen darf, mit **Discovery-Modus**.                                                                                              |
+| Feld                                                           | Standard      | Beschreibung                                                                                                                                            |
+| -------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Instruction**                                                | ein           | Aus: Jede Anfrage wählt ihre Typen und Spalten, wie unter [Der Abschnitt Instruction](#der-abschnitt-instruction) beschrieben.                          |
+| **Instruction > Anweisungs-Prompt**                            | ein Standard  | Wird den Anweisungen des Agenten angefügt, z. B. wie Dokumente benannt sind oder wie ein Wert zu lesen ist; nicht Zeitraum oder Bedingungen.            |
+| **Instruction > Dokumenttyp**                                  | —             | Der eine Typ, den das Profil liest, unter den in seinen Sammlungen klassifizierten. Strikt: kein verwandter Typ, kein unklassifiziertes Dokument.       |
+| **Instruction > Spalten**                                      | Satz des Typs | Spalten, die jede Tabelle zuerst enthält; eine Anfrage fügt danach Spalten hinzu, lässt aber keine weg.                                                 |
+| **Knowledge Tool > Sammlungen**                                | —             | Die Datenbanken und Sammlungen, mit denen der Agent arbeitet.                                                                                           |
+| **Knowledge Documents > Filter für Dokumentpfade**             | *(leer)*      | Nur Dokumente, deren Pfad diesem Muster entspricht, z. B. `invoices/2025/**`.                                                                           |
+| **Knowledge Documents > Discovery-Modus**                      | aus           | Das Modell sucht nach den Dokumenten und liest nur die ausgewählten; das Formular fragt dann auch nach Stichwörtern.                                    |
+| **Table Extraction > Anfrage vor dem Lesen bestätigen**        | aus           | Den Benutzer die Anfrage vor dem Lesen in einem Formular bestätigen lassen, und eine Stichprobe über 100 Dokumenten. Nie, wenn ein anderer Agent fragt. |
+| **Table Extraction > Extraktionsmodell**                       | Hauptmodell   | Das Modell, das jedes Dokument liest und seine Zeilen extrahiert.                                                                                       |
+| **Table Extraction > Höchstens Dokumente pro Tabelle**         | `1000`        | Darüber wird nichts gelesen, und die Antwort sagt, wie sich die Anfrage eingrenzen lässt.                                                               |
+| **Table Extraction > Längstes vollständig gelesenes Dokument** | `500000`      | Längere Dokumente (in Zeichen) werden in ihren relevanten Teilen gelesen.                                                                               |
+| **Table Extraction > Gleichzeitige Modellaufrufe**             | `4`           | Extraktionsaufrufe, die eine Agenteninstanz gleichzeitig macht.                                                                                         |
+| **Tools > Maximale Entscheidungen / Maximale Werkzeugaufrufe** | `15` / `30`   | Wie lange das Modell suchen darf, mit **Discovery-Modus**.                                                                                              |

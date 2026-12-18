@@ -31,11 +31,17 @@ class DocumentMetadataFilter(BaseModel):
     classified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is
     unknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its
     secondary types.
+
+    `strict` is a profile's choice of exactly its types: a related type, an unclassified document and `OTHER` are then
+    excluded instead of unknown, so nothing is opened only to judge its type.
     """
 
     types: Annotated[
         list[DocumentType], Field(description="The document is one of these types; empty when any type counts.")
     ] = []
+    strict: Annotated[
+        bool, Field(description="Only documents classified as one of `types`; no related or unclassified document.")
+    ] = False
     conditions: Annotated[
         list[DocumentAttributeCondition], Field(description="Every condition must hold for the document to match.")
     ] = []
@@ -63,7 +69,7 @@ class DocumentMetadataFilter(BaseModel):
         is unknown for it rather than excluded: the period is the request's, not a condition on that type. `OTHER` and
         a type the catalog no longer holds count as unclassified: a backfill re-classifies them once a type is added."""
         if document.document_type not in DocumentType or document.document_type == DocumentType.OTHER:
-            return DocumentMetadataVerdict.UNKNOWN
+            return DocumentMetadataVerdict.EXCLUDED if self.strict and self.types else DocumentMetadataVerdict.UNKNOWN
         verdicts = [self._type_verdict(document), *(condition.verdict(document) for condition in self.conditions)]
         if period is not None:
             dated = DocumentAttributeCondition(
@@ -78,6 +84,8 @@ class DocumentMetadataFilter(BaseModel):
         """Whether a document of this type is kept: of a wanted type, of one next to it, or with no type filter."""
         if not self.types or document_type in self.types:
             return True
+        if self.strict:
+            return False
         return any(document_type in pair and pair & set(self.types) for pair in _RELATED_TYPES)
 
     def _type_verdict(self, document: KnowledgeDocumentSummary) -> DocumentMetadataVerdict:
@@ -90,6 +98,6 @@ class DocumentMetadataFilter(BaseModel):
         if types & set(self.types):
             return DocumentMetadataVerdict.MATCH
         related = {pair for pair in _RELATED_TYPES if pair & set(self.types)}
-        if any(pair & types for pair in related):
+        if not self.strict and any(pair & types for pair in related):
             return DocumentMetadataVerdict.UNKNOWN
         return DocumentMetadataVerdict.EXCLUDED

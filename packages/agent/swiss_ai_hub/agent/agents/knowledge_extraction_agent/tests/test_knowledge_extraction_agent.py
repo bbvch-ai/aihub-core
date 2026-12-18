@@ -26,7 +26,7 @@ from swiss_ai_hub.core.events.agent import (
     ToolResultEvent,
     UserMessageEvent,
 )
-from swiss_ai_hub.core.form import Checkbox, InputText, MultiSelect, VectorStoreInput
+from swiss_ai_hub.core.form import Checkbox, InputText, VectorStoreInput
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
     DocumentAttribute,
@@ -198,12 +198,13 @@ def test_the_blueprint_validates_and_offers_the_document_tools_and_the_selection
     assert "continue_extraction" not in KnowledgeExtractionAgent.tools.names()
 
 
-def test_the_profile_form_offers_only_discovery_the_path_glob_and_the_types_for_documents():
+def test_the_profile_form_offers_only_discovery_and_the_path_glob_for_documents():
+    """The document types moved into the Instruction section, as one type (#573, step 7)."""
     form = KnowledgeExtractionAgentConfig.as_form()
 
     assert isinstance(form.knowledge_documents.discovery, Checkbox)
     assert isinstance(form.knowledge_documents.path_glob, InputText)
-    assert isinstance(form.knowledge_documents.document_types, MultiSelect)
+    assert form.knowledge_documents.document_types == []
     assert _config().knowledge_documents.document_types == []
     assert KnowledgeDocumentConfig.as_form().document_types == []
     for fixed in (

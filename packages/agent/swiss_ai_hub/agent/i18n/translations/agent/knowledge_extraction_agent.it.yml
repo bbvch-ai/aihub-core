@@ -23,9 +23,18 @@ steps:
     name: Rispondere con la tabella
     description: Mostra la tabella e il suo riepilogo
 config:
-  instructions:
-    label: Istruzioni
-    help: 'Aggiunte dopo le istruzioni proprie dell''agente: come sono nominati i documenti, quali cartelle contengono cosa o come leggere un valore. Dove leggere, quali tipi di documento e quali colonne hanno i propri campi; il periodo e le condizioni vengono da ogni richiesta.'
+  instruction:
+    prompt:
+      label: 'Prompt di istruzione'
+      help: 'Aggiunto dopo le istruzioni proprie dell''agente a ogni richiesta di questo profilo: come sono nominati i documenti, quali cartelle contengono cosa, come leggere un valore. Il periodo, la condizione sul documento e la condizione di filtro vengono da ogni richiesta.'
+      default: 'Riporta ogni valore esattamente come lo scrive il documento: gli importi con la loro valuta, le date come stampate. Lascia vuoto un valore quando il documento non lo indica; non indovinarlo né calcolarlo mai.'
+    document_type:
+      label: 'Tipo di documento'
+      help: 'L''unico tipo che questo profilo legge, tra quelli che l''ingestione ha classificato nelle sue collezioni. Si leggono solo i documenti classificati come tale: nessun tipo affine e nessun documento senza tipo.'
+      placeholder: 'Scegli il tipo che questo profilo legge'
+    columns:
+      label: 'Colonne'
+      help: 'Colonne che ogni tabella di questo profilo contiene, separate da virgole. Scegliere un tipo inserisce le sue colonne predefinite; modificabili liberamente. Una richiesta può aggiungere colonne dopo di esse, mai toglierne una.'
 prompt:
   instructions: |-
     Trovi i documenti di conoscenza da cui si estrae una tabella. L'utente chiede record raccolti da più documenti; non rispondi tu stesso alla richiesta, la tabella viene estratta dopo di te dai documenti che selezioni.

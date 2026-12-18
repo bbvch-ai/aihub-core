@@ -319,3 +319,40 @@ def test_counts_bound_their_examples() -> None:
 
     assert (counts.matched, counts.excluded, counts.unknown) == (0, 30, 1)
     assert len(counts.excluded_examples) == DocumentMetadataCounts.EXCLUDED_EXAMPLE_LIMIT
+
+
+class TestStrictTypes:
+    """A profile with exactly one type reads only documents classified as it (#573, step 7)."""
+
+    STRICT = DocumentMetadataFilter(types=[DocumentType.CONTRACT], strict=True)
+
+    def test_a_document_of_the_type_matches(self) -> None:
+        assert self.STRICT.verdict(_document("contract")) is MATCH
+        assert self.STRICT.verdict(_document("report", secondary=["contract"])) is MATCH
+
+    @pytest.mark.parametrize("document_type", [None, "other", "no_longer_a_type"])
+    def test_an_unclassified_document_is_excluded(self, document_type: str | None) -> None:
+        assert self.STRICT.verdict(_document(document_type)) is EXCLUDED
+
+    def test_a_related_type_is_excluded_rather_than_judged(self) -> None:
+        assert self.STRICT.verdict(_document("service_level_agreement")) is EXCLUDED
+        assert not self.STRICT.allows_type(DocumentType.SERVICE_LEVEL_AGREEMENT)
+        assert self.STRICT.allows_type(DocumentType.CONTRACT)
+
+    def test_without_strict_the_related_and_unclassified_stay_unknown(self) -> None:
+        relaxed = DocumentMetadataFilter(types=[DocumentType.CONTRACT])
+        assert relaxed.verdict(_document("service_level_agreement")) is UNKNOWN
+        assert relaxed.verdict(_document(None)) is UNKNOWN
+
+    def test_strict_without_types_excludes_nothing(self) -> None:
+        conditions_only = DocumentMetadataFilter(
+            conditions=[_condition(DocumentAttribute.PARTIES, contains="Hooli")], strict=True
+        )
+        assert conditions_only.verdict(_document(None)) is UNKNOWN
+
+    def test_the_listing_keeps_only_the_type(self) -> None:
+        listing = KnowledgeDocumentListing.from_summaries(
+            [_document("contract", path="c.pdf"), _document("service_level_agreement", path="s.pdf"), _document(None)]
+        )
+        assert [d.path for d in listing.of_types([DocumentType.CONTRACT], strict=True).documents] == ["c.pdf"]
+        assert len(listing.of_types([DocumentType.CONTRACT]).documents) == 3

@@ -40,6 +40,7 @@ class KnowledgeDocumentScope:
             collections=[KnowledgeDocumentScope._collection(reference, locale) for reference in chosen],
             restricting_glob=settings.path_glob or None,
             restricting_types=KnowledgeDocumentScope.types_of(settings.document_types),
+            strict_types=settings.strict_types,
             ignored=ignored,
         )
 

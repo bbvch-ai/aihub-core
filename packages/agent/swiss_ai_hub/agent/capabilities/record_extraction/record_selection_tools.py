@@ -84,6 +84,7 @@ class RecordSelectionTools(BaseToolSpec):
             settings.max_documents_total,
             scope.restricting_glob,
             restricting_types=scope.restricting_types,
+            strict_types=scope.strict_types,
         )
         return self._report(selected.documents, selected.truncated, settings, arguments)
 

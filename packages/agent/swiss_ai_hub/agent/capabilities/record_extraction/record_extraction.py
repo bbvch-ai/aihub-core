@@ -281,6 +281,7 @@ class RecordExtraction(Capability):
             collections=scope.pairs(),
             restricting_glob=scope.restricting_glob,
             restricting_types=scope.restricting_types,
+            strict_types=scope.strict_types,
             reading=reading,
         )
         return await form.ask(ExtractionForm.places(listing.documents, t), run_context, t)
@@ -309,7 +310,7 @@ class RecordExtraction(Capability):
     async def _listing(form: ExtractionCallForm) -> KnowledgeDocumentListing:
         listing = await KnowledgeDocumentReader.list_documents(form.collections)
         within_glob = listing.matching_glob(form.restricting_glob) if form.restricting_glob else listing
-        return within_glob.of_types(form.restricting_types)
+        return within_glob.of_types(form.restricting_types, form.strict_types)
 
     @staticmethod
     def _called(

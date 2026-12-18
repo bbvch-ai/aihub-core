@@ -22,9 +22,6 @@ steps:
     description: Gibt die Zusammenfassung der Tabelle an die Werkzeugschleife des
       Modells zurück
 config:
-  columns:
-    label: Spalten
-    help: 'Spalten, die jede Tabelle dieses Profils enthält, durch Kommas getrennt, z. B. Rechnungsnummer, Datum, Lieferant, Total. Sie stehen in jeder Tabelle zuerst; eine Anfrage kann danach Spalten hinzufügen, aber keine weglassen. Leer lassen, damit jede Anfrage ihre Spalten selbst nennt.'
   confirm_request:
     label: Anfrage vor dem Lesen bestätigen
     help: 'Der Benutzer bestätigt oder korrigiert die Anfrage in einem Formular, bei einer grossen Auswahl auch eine Stichprobe, bevor ein Dokument gelesen wird. Aus: Die Anfrage wird so extrahiert, wie sie gelesen wurde, innerhalb der Sammlungen, des Pfadfilters und der Obergrenze dieses Profils, und die Antwort nennt, wie sie gelesen wurde. Eine Anfrage eines anderen Agenten wird nie zurückgefragt.'

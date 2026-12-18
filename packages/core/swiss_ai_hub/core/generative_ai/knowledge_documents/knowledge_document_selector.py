@@ -44,12 +44,13 @@ class KnowledgeDocumentSelector:
         restricting_types: Annotated[
             list[DocumentType] | None, "Types every selected document must have, or be next to, or be unknown"
         ] = None,
+        strict_types: Annotated[bool, "Only documents classified as one of `restricting_types`"] = False,
     ) -> KnowledgeDocumentSelectionResult:
         budget = KnowledgeSearchBudget(timeout_seconds)
         listing = await KnowledgeDocumentReader.list_documents(collections, budget)
         if restricting_glob:
             listing = listing.matching_glob(restricting_glob)
-        listing = listing.of_types(restricting_types or [])
+        listing = listing.of_types(restricting_types or [], strict_types)
         selected: dict[_DocumentKey, KnowledgeDocumentSummary] = {}
         for criteria in selection.any_of:
             documents = await KnowledgeDocumentSelector._matching(

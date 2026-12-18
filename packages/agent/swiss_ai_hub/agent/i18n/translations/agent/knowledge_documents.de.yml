@@ -12,9 +12,6 @@ config:
   discovery:
     label: "Discovery-Modus"
     help: "Aus: Jedes Dokument der Sammlungen und des Pfadfilters wird gelesen, so wird keines übersehen; der Benutzer grenzt ein, indem er Ordner, Dateien oder Jahre nennt. Ein: Das Modell findet zuerst die Dokumente, sucht nach Stichwörtern für das, was die Anfrage genau nennt (einen Lieferanten, eine Nummer, einen Ordner), und ordnet nach Bedeutung für das, was sie nur beschreibt; nur die ausgewählten Dokumente werden gelesen. Das ist bei grossen Sammlungen schneller, kann aber Dokumente übersehen. Das Anfrageformular fragt dann auch nach exakten und semantischen Stichwörtern. Wie lange das Modell suchen darf, legen Maximale Entscheidungen und Maximale Werkzeugaufrufe unter Tools fest."
-  document_types:
-    label: 'Dokumenttypen'
-    help: 'Gelesen werden nur Dokumente, die bei der Aufnahme als einer dieser Typen eingeordnet wurden, sowie Dokumente eines eng verwandten oder keines erfassten Typs, die beim Lesen beurteilt werden. Eine Anfrage kann sie eingrenzen, nie erweitern: Eine Anfrage nach anderen Typen liest nichts und sagt das. Leer lassen, damit jede Anfrage ihre Typen wählt.'
 tools:
   rank_knowledge_documents:
     label: Wissensdokumente ordnen
@@ -44,3 +41,21 @@ document_types:
   documentation: 'Dokumentation'
   policy: 'Richtlinie'
   email_thread: 'E-Mail-Verlauf'
+document_attributes:
+  date: 'Datum'
+  reference_number: 'Referenznummer'
+  issuer: 'Aussteller'
+  issuer_tax_id: 'UID des Ausstellers'
+  recipient: 'Empfänger'
+  parties: 'Parteien'
+  total_amount: 'Gesamtbetrag'
+  currency: 'Währung'
+  due_date: 'Fälligkeitsdatum'
+  period: 'Zeitraum'
+  related_references: 'Bezugsnummern'
+  valid_until: 'Gültig bis'
+  notice_period: 'Kündigungsfrist'
+  service_levels: 'Service-Levels'
+  product: 'Produkt'
+  participants: 'Teilnehmende'
+  jurisdiction: 'Gerichtsstand'

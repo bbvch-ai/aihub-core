@@ -22,7 +22,7 @@ class TypeBoundary:
         """One line per catalog type the profile does not read, after the types in scope the reading may name."""
         if not scope.restricting_types:
             return ""
-        boundary = DocumentMetadataFilter(types=scope.restricting_types)
+        boundary = DocumentMetadataFilter(types=scope.restricting_types, strict=scope.strict_types)
         outside = [kind for kind in DocumentType if kind is not DocumentType.OTHER and not boundary.allows_type(kind)]
         return "\n".join(f"- {kind.value} (none in scope: this agent does not read it): -" for kind in outside)
 
@@ -31,7 +31,7 @@ class TypeBoundary:
         """The answer to a request naming only types outside the boundary; None when it may go ahead."""
         if not scope.restricting_types or not reading.document_types:
             return None
-        boundary = DocumentMetadataFilter(types=scope.restricting_types)
+        boundary = DocumentMetadataFilter(types=scope.restricting_types, strict=scope.strict_types)
         if any(boundary.allows_type(kind) for kind in reading.document_types):
             return None
         return t(

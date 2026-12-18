@@ -69,13 +69,17 @@ class KnowledgeDocumentListing(BaseModel):
                 kept.append(document)
         return self.model_copy(update={"documents": kept}), PathDateCounts.collect(outcomes, date_range)
 
-    def of_types(self, types: Annotated[list[DocumentType], "A profile's types; empty allows every type"]) -> Self:
+    def of_types(
+        self,
+        types: Annotated[list[DocumentType], "A profile's types; empty allows every type"],
+        strict: Annotated[bool, "Only documents classified as one of them, as a profile with one type reads"] = False,
+    ) -> Self:
         """The documents a profile's types allow: of one of them, of a type next to one, or unclassified, as the
-        metadata filter keeps them. Never set aside like a request's filter: the profile's types are its boundary, so
-        a scope holding none of them holds nothing."""
+        metadata filter keeps them; with `strict`, only those classified as one of them. Never set aside like a
+        request's filter: the profile's types are its boundary, so a scope holding none of them holds nothing."""
         if not types:
             return self
-        allowed = DocumentMetadataFilter(types=types)
+        allowed = DocumentMetadataFilter(types=types, strict=strict)
         kept = [doc for doc in self.documents if allowed.verdict(doc) is not DocumentMetadataVerdict.EXCLUDED]
         return self.model_copy(update={"documents": kept})
 

@@ -24,9 +24,18 @@ steps:
     name: Mit der Tabelle antworten
     description: Zeigt die Tabelle und ihre Zusammenfassung
 config:
-  instructions:
-    label: Anweisungen
-    help: 'Werden nach den eigenen Anweisungen des Agenten angefügt: wie Dokumente benannt sind, welche Ordner was enthalten oder wie ein Wert zu lesen ist. Wo gelesen wird, welche Dokumenttypen und welche Spalten gehören in ihre eigenen Felder; Zeitraum und Bedingungen kommen aus jeder Anfrage.'
+  instruction:
+    prompt:
+      label: 'Anweisungs-Prompt'
+      help: 'Wird bei jeder Anfrage dieses Profils nach den eigenen Anweisungen des Agenten angefügt: wie Dokumente benannt sind, welche Ordner was enthalten, wie ein Wert zu lesen ist. Zeitraum, Dokumentbedingung und Filterbedingung kommen aus jeder Anfrage.'
+      default: 'Übernimm jeden Wert genau so, wie er im Dokument steht: Beträge mit ihrer Währung, Daten wie gedruckt. Lass einen Wert leer, wenn das Dokument ihn nicht nennt; rate oder berechne nie einen.'
+    document_type:
+      label: 'Dokumenttyp'
+      help: 'Der eine Typ, den dieses Profil liest, unter denen, die die Ingestion in seinen Sammlungen klassifiziert hat. Gelesen werden nur Dokumente dieses Typs: kein verwandter Typ und kein Dokument ohne Typ.'
+      placeholder: 'Typ wählen, den dieses Profil liest'
+    columns:
+      label: 'Spalten'
+      help: 'Spalten, die jede Tabelle dieses Profils enthält, durch Komma getrennt. Die Wahl eines Typs füllt seine Standardspalten ein; frei anpassbar. Eine Anfrage kann Spalten danach hinzufügen, nie eine weglassen.'
 prompt:
   instructions: |-
     Du findest die Wissensdokumente, aus denen eine Tabelle extrahiert wird. Der Benutzer verlangt Datensätze aus mehreren Dokumenten; du beantwortest die Anfrage nicht selbst, die Tabelle wird nach dir aus den Dokumenten extrahiert, die du auswählst.

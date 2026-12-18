@@ -52,6 +52,9 @@ import type {
   ChatCompletionWithAssistantsResponse,
   CheckOpenwebuiModPublicationData,
   CheckOpenwebuiModPublicationError,
+  CountDocumentTypesData,
+  CountDocumentTypesError,
+  CountDocumentTypesResponse,
   CreateAgentInstanceData,
   CreateAgentInstanceError,
   CreateAgentInstanceResponse,
@@ -4838,6 +4841,53 @@ export const getDatabases = <
     ],
     url: "/{tenant_id}/knowledge/databases",
     ...options,
+  });
+
+/**
+ * Count the documents of collections by type
+ *
+ * How many documents of the collections ingestion classified as each type, the untyped last, for a
+ * profile picking the one type it reads. Collections the user may not read are left out.
+ */
+export const countDocumentTypes = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends CountDocumentTypesResponse = CountDocumentTypesResponse,
+>(
+  options: Options<
+    TComposable,
+    CountDocumentTypesData,
+    CountDocumentTypesResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  CountDocumentTypesResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).post<
+    TComposable,
+    CountDocumentTypesResponse | DefaultT,
+    CountDocumentTypesError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/knowledge/document-types",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**

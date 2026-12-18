@@ -21,9 +21,6 @@ steps:
     description: Restituisce il riepilogo della tabella al ciclo di strumenti del
       modello
 config:
-  columns:
-    label: Colonne
-    help: 'Colonne che ogni tabella di questo profilo contiene, separate da virgole, ad es. numero fattura, data, fornitore, totale. Vengono per prime in ogni tabella; una richiesta può aggiungere colonne dopo di esse, mai toglierne. Lasciare vuoto perché ogni richiesta indichi le sue colonne.'
   confirm_request:
     label: Confermare la richiesta prima della lettura
     help: 'L''utente conferma o corregge la richiesta in un modulo, e un campione di una selezione ampia, prima che un documento venga letto. Disattivato: la richiesta viene estratta come letta, entro le raccolte, il filtro dei percorsi e il limite di questo profilo, e la risposta indica come è stata letta. Una richiesta di un altro agente non viene mai rimandata indietro.'

@@ -5,6 +5,7 @@ from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import ExtractRecordsEvent
 from swiss_ai_hub.core.generative_ai import (
+    DocumentTypeCatalog,
     InvalidPathPatternError,
     KnowledgeDocumentCriteria,
     KnowledgeDocumentListing,
@@ -85,6 +86,8 @@ class WholeScopeRequest:
         if reading is None:
             return None
         reading = reading.with_profile_columns(profile_columns)
+        if kind := WholeScopeRequest._profile_kind(scope):
+            reading = reading.model_copy(update={"document_kind": kind})
         named = WholeScopeRequest._named_files(ExtractionRequestReading.last_request(history), listing)
         if named:
             reading = reading.model_copy(update={"locations": WholeScopeRequest._narrowed(reading, named, listing)})
@@ -93,6 +96,14 @@ class WholeScopeRequest:
         if not widens_period_folders:
             return reading
         return reading.without_period_folders(message)
+
+    @staticmethod
+    def _profile_kind(scope: KnowledgeDocumentRunScope) -> str | None:
+        """The kind of document a profile reading exactly one type is about, which the search ranks by instead of
+        the request's words: the profile already settled what its documents are."""
+        if not scope.strict_types or len(scope.restricting_types) != 1:
+            return None
+        return DocumentTypeCatalog.type_definition(scope.restricting_types[0]).description
 
     @staticmethod
     def unmatched(reading: ExtractionRequestAnswer, listing: KnowledgeDocumentListing, t: LocaleHandler) -> list[str]:

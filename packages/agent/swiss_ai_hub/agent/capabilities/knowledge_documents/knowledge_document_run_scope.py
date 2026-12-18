@@ -27,6 +27,9 @@ class KnowledgeDocumentRunScope(BaseModel):
         list[DocumentType],
         Field(description="The profile's document types; documents of a type next to one or of none stay. Empty: all."),
     ] = []
+    strict_types: Annotated[
+        bool, Field(description="Only documents classified as one of the types; no related or unclassified one.")
+    ] = False
     ignored: Annotated[
         list[KnowledgeReference], Field(description="Referenced collections left out, for the answer to name.")
     ] = []
@@ -51,7 +54,7 @@ class KnowledgeDocumentRunScope(BaseModel):
     def allowed(self, listing: KnowledgeDocumentListing) -> KnowledgeDocumentListing:
         """The listed documents within the profile's glob and types: what any tool or extraction may touch."""
         within_glob = listing.matching_glob(self.restricting_glob) if self.restricting_glob else listing
-        return within_glob.of_types(self.restricting_types)
+        return within_glob.of_types(self.restricting_types, self.strict_types)
 
     def allows(self, document: KnowledgeDocumentSummary) -> bool:
         return bool(self.allowed(KnowledgeDocumentListing.from_summaries([document])).documents)
@@ -61,5 +64,6 @@ class KnowledgeDocumentRunScope(BaseModel):
         listed = ", ".join(f"{entry.identifier} ({entry.label})" for entry in self.collections)
         restricted = f"; only paths matching '{self.restricting_glob}'" if self.restricting_glob else ""
         types = ", ".join(self.restricting_types)
-        typed = f"; only documents of type {types}, a related type or none recorded" if types else ""
+        widened = "" if self.strict_types else ", a related type or none recorded"
+        typed = f"; only documents of type {types}{widened}" if types else ""
         return f"Collections: {listed}{restricted}{typed}."

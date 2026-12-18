@@ -20,9 +20,6 @@ steps:
     name: Return the Table to the Model
     description: Hands the table's summary back to the model's tool loop
 config:
-  columns:
-    label: Columns
-    help: 'Columns every table of this profile holds, comma-separated, e.g. invoice number, date, supplier, total. They come first in every table; a request can add columns after them, never drop one. Leave empty to let each request name its columns.'
   confirm_request:
     label: Confirm the Request Before Reading
     help: 'Asks the user to confirm or correct the request in a form, and a sample of a large selection, before any document is read. Off: the request is extracted as read, within this profile''s collections, path filter and ceiling, and the answer states how it was read. A request from another agent is never asked back.'

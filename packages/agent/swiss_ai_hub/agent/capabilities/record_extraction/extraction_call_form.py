@@ -58,6 +58,9 @@ class ExtractionCallForm(BaseModel):
     restricting_types: Annotated[
         list[DocumentType], Field(description="The profile's document types, which a written location stays within.")
     ] = []
+    strict_types: Annotated[
+        bool, Field(description="Only documents classified as one of the types, as the profile reads them.")
+    ] = False
     reading: Annotated[
         ExtractionRequestAnswer | None,
         Field(description="The request as read; its period, types and document condition apply to the answered call."),

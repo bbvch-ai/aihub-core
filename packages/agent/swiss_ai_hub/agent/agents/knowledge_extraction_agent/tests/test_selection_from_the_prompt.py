@@ -191,6 +191,7 @@ class _Run:
                 sys.maxsize,
                 self.config.knowledge_documents.path_glob or None,
                 restricting_types=KnowledgeDocumentScope.types_of(self.config.knowledge_documents.document_types),
+                strict_types=self.config.knowledge_documents.strict_types,
             )
         self.history.append(ChatMessage(role=MessageRole.ASSISTANT, content="| number | date | amount |"))
         return request, [document.id for document in selected.documents], list_documents

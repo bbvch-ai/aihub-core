@@ -24,9 +24,18 @@ steps:
     name: Answer with the Table
     description: Shows the table and its summary
 config:
-  instructions:
-    label: Instructions
-    help: 'Added after the agent''s own instructions: how documents are named, which folders hold what, or how to read a value. Where to read, which document types and which columns belong in their own fields; the period and the conditions come from each request.'
+  instruction:
+    prompt:
+      label: 'Instruction Prompt'
+      help: 'Added after the agent''s own instructions for every request of this profile: how documents are named, which folders hold what, how to read a value. The period, Document Condition and Filter Condition come from each request.'
+      default: 'Copy each value exactly as the document writes it: amounts with their currency, dates as printed. Leave a value empty when the document does not state it; never guess or calculate one.'
+    document_type:
+      label: 'Document Type'
+      help: 'The one type this profile reads, among those ingestion classified in its collections. Only documents classified as it are read: no related type and no document without a type.'
+      placeholder: 'Choose the type this profile reads'
+    columns:
+      label: 'Columns'
+      help: 'Columns every table of this profile holds, comma-separated. Choosing a type fills in its default columns; edit them freely. A request can add columns after them, never drop one.'
 prompt:
   instructions: |-
     You find the knowledge documents a table is extracted from. The user asks for records collected across documents; you do not answer the request yourself, the table is extracted from the documents you select after you are done.

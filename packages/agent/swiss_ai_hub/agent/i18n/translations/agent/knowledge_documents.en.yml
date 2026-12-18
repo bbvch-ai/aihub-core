@@ -12,9 +12,6 @@ config:
   discovery:
     label: "Discovery mode"
     help: "Off: every document in the collections and path filter is read, so none is missed; the user narrows by naming folders, files or years. On: the model first finds the documents, searching by keyword for what the request names exactly (a supplier, a number, a folder) and ranking by meaning for what it only describes, and only the documents it selects are read. That is faster on large collections but can miss documents. The request form then also asks for exact and semantic keywords. How long the model may search is set by Maximum Decisions and Maximum Tool Calls under Tools."
-  document_types:
-    label: 'Document Types'
-    help: 'Only documents ingestion classified as one of these types are read, and documents of a closely related type or of no recorded type, which are judged on reading. A request can narrow them, never widen them: a request for other types reads nothing and says so. Leave empty to let each request choose its types.'
 tools:
   rank_knowledge_documents:
     label: Rank Knowledge Documents
@@ -44,3 +41,21 @@ document_types:
   documentation: 'Documentation'
   policy: 'Policy'
   email_thread: 'E-mail thread'
+document_attributes:
+  date: 'Date'
+  reference_number: 'Reference number'
+  issuer: 'Issuer'
+  issuer_tax_id: 'Issuer tax ID'
+  recipient: 'Recipient'
+  parties: 'Parties'
+  total_amount: 'Total amount'
+  currency: 'Currency'
+  due_date: 'Due date'
+  period: 'Period'
+  related_references: 'Related references'
+  valid_until: 'Valid until'
+  notice_period: 'Notice period'
+  service_levels: 'Service levels'
+  product: 'Product'
+  participants: 'Participants'
+  jurisdiction: 'Jurisdiction'
