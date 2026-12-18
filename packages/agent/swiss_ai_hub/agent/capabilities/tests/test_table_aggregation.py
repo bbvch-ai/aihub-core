@@ -233,3 +233,101 @@ def test_many_conditions_are_named_within_a_bound():
 
     assert len(first_line) <= len("5 rows in the table, 5 meet the conditions ().") + 400
     assert first_line.endswith("…).")
+
+
+INVOICE_COLUMNS = ["File", "Vendor", "Amount", "Currency"]
+INVOICES = [
+    ["1.pdf", "Alpenlink AG", "100", "CHF"],
+    ["2.pdf", "Alpenlink AG", "50", "EUR"],
+    ["3.pdf", "Zephyr AG", "200", "CHF"],
+    ["4.pdf", "Nordlicht GmbH", "30", "eur"],
+]
+AMOUNT = TableMeasure(function="sum", column="Amount")
+
+
+def test_a_total_over_amounts_in_several_currencies_is_given_per_currency():
+    report = TableAggregation.report(INVOICE_COLUMNS, INVOICES, [AMOUNT], [], [])
+
+    assert report.splitlines()[1:5] == [
+        "| Currency | Sum of Amount |",
+        "| --- | --- |",
+        "| CHF | 300 |",
+        "| EUR | 80 |",
+    ]
+    assert "380" not in report
+    assert "one total per currency or unit" in report.splitlines()[-1]
+
+
+def test_a_vendor_billing_in_two_currencies_and_the_last_lines_are_split_per_currency():
+    report = TableAggregation.report(INVOICE_COLUMNS, INVOICES, [COUNT, AMOUNT], ["Vendor"], [])
+
+    assert report.splitlines()[1:9] == [
+        "| Vendor | Currency | Rows | Sum of Amount |",
+        "| --- | --- | --- | --- |",
+        "| Alpenlink AG | CHF | 1 | 100 |",
+        "| Alpenlink AG | EUR | 1 | 50 |",
+        "| Zephyr AG | CHF | 1 | 200 |",
+        "| Nordlicht GmbH | eur | 1 | 30 |",
+        "| All 2 CHF rows |  | 2 | 300 |",
+        "| All 2 EUR rows |  | 2 | 80 |",
+    ]
+
+
+def test_grouped_by_currency_no_line_adds_the_currencies():
+    report = TableAggregation.report(INVOICE_COLUMNS, INVOICES, [AMOUNT], ["Currency"], [])
+
+    assert [line for line in report.splitlines() if line.startswith("| All")] == []
+    assert "380" not in report
+
+
+def test_a_count_alone_still_covers_every_row_in_one_figure():
+    report = TableAggregation.report(INVOICE_COLUMNS, INVOICES, [COUNT], ["Vendor"], [])
+
+    assert "| All 4 rows | 4 |" in report.splitlines()
+    assert "several currencies" not in report
+
+
+def test_rows_left_in_one_currency_keep_one_total_over_all_of_them():
+    where = [_when("Currency", "equals", "chf")]
+
+    report = TableAggregation.report(INVOICE_COLUMNS, INVOICES, [AMOUNT], ["Vendor"], where)
+
+    assert "| All 2 rows | 300 |" in report.splitlines()
+    assert "several currencies" not in report
+
+
+def test_a_row_without_a_currency_is_its_own_group_once_the_currencies_are_mixed():
+    rows = [*INVOICES, ["5.pdf", "Zephyr AG", "7", ""]]
+
+    report = TableAggregation.report(INVOICE_COLUMNS, rows, [AMOUNT], ["Vendor"], [])
+
+    assert "| All 1 (empty) rows |  | 7 |" in report.splitlines()
+    assert "| All 2 CHF rows |  | 300 |" in report.splitlines()
+
+
+def test_a_sum_of_amounts_is_not_split_by_the_unit_of_a_quantity():
+    columns = ["Amount", "Currency", "Quantity", "Unit"]
+    rows = [["100", "CHF", "2", "kg"], ["50", "CHF", "1", "t"], ["30", "EUR", "4", "kg"]]
+
+    report = TableAggregation.report(columns, rows, [AMOUNT], [], [])
+
+    assert report.splitlines()[1:5] == [
+        "| Currency | Sum of Amount |",
+        "| --- | --- |",
+        "| CHF | 150 |",
+        "| EUR | 30 |",
+    ]
+    assert "(Currency)" in report.splitlines()[-1]
+
+
+def test_unlisted_groups_of_currencies_and_units_are_said_to_be_counted_in_no_line():
+    currencies = ["CHF", "EUR", "USD", "GBP", "JPY", "SEK", "NOK", "DKK"]
+    units = ["kg", "t", "pcs", "box", "l", "m", "set"]
+    columns = ["Amount", "Currency", "Quantity", "Unit"]
+    rows = [["10", currency, "1", unit] for currency in currencies for unit in units]
+    quantity = TableMeasure(function="sum", column="Quantity")
+
+    report = TableAggregation.report(columns, rows, [AMOUNT, quantity], [], [])
+
+    assert "6 more groups are not listed; no line above counts them" in report
+    assert "| All" not in report
