@@ -121,7 +121,7 @@
         class="mt-4"
         :rows="pageSize"
         :total-records="totalAgentInstances"
-        :rows-per-page-options="[20, 50, 100]"
+        :rows-per-page-options="[10, 20, 50, 100]"
         :first="(currentPage - 1) * pageSize"
         template="FirstPageLink PrevPageLink CurrentPageReport NextPageLink LastPageLink RowsPerPageDropdown"
         current-page-report-template="Showing {first} to {last} of {totalRecords}"

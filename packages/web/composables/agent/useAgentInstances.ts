@@ -8,7 +8,7 @@ export const useAgentInstances = defineQuery(() => {
   const agentClass = useRouteQuery<string | null>('agent_type', null)
   const status = useRouteQuery<string | null>('agent_status', null)
   const currentPage = ref(1)
-  const pageSize = ref(20)
+  const pageSize = ref(10)
 
   const debouncedSearch = refDebounced(searchQuery, 300)
   // Leaving the page empties the search at once; waiting out the debounce would serve the next page the filtered list.
