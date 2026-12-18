@@ -168,15 +168,27 @@ async function loadCounts(sources: KnowledgeSource[]) {
 
 /**
  * The path arrives relative to the form root and is anchored here: FormKit compiles a schema string beginning with
- * `$` as an expression, so a path shipped as `$root.…` would reach this component as `undefined`.
+ * `$` as an expression, so a path shipped as `$root.…` would reach this component as `undefined`. A list such as the
+ * knowledge sources is rendered by Repeater.vue outside the FormKit tree; only its rows register on the root, as
+ * `__validate__<last path segment>__<row>`, so they are read from there.
  */
+function readSources(path: string): KnowledgeSource[] {
+  const root = props.context.node.at('$root')
+  const direct = root?.at(path)?.value
+  if (Array.isArray(direct)) return direct as KnowledgeSource[]
+  const rowPrefix = `__validate__${path.split('.').pop()}__`
+  return (root?.children ?? [])
+    .filter(child => String(child.name).startsWith(rowPrefix))
+    .map(child => child.value as KnowledgeSource)
+}
+
 function syncCollections() {
   if (!props.context.collectionsRef) return
-  const sources = (props.context.node.at(`$root.${props.context.collectionsRef}`)?.value ?? []) as KnowledgeSource[]
+  const sources = readSources(props.context.collectionsRef)
   const key = JSON.stringify(sources)
   if (key === collectionsKey) return
   collectionsKey = key
-  loadCounts(Array.isArray(sources) ? sources : [])
+  loadCounts(sources)
 }
 
 // The collections live in another group of the form, and FormKit node values are not Vue reactive, so the root
