@@ -98,6 +98,8 @@ def test_every_message_and_prompt_is_translated(locale: str):
         "prompt.project_word_some",
         "prompt.project_word_negated",
         "prompt.project_restrict",
+        "prompt.query_issue_types",
+        "prompt.issue_types_not_listed",
     ):
         translated = t(f"agent.jira_agent.{key}")
         assert not translated.startswith("agent.jira_agent"), f"{locale} lacks {key}"

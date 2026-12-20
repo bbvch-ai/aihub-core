@@ -75,6 +75,7 @@ class JiraQueryPrompt:
                 today=today.isoformat(),
                 fields=cls.ANSWER_FIELDS,
             ),
+            t(f"{_KEY}.query_issue_types", types=cls._issue_type_lines(projects, t)),
             t(f"{_KEY}.query_versions", versions=version_lines),
             t(f"{_KEY}.query_format"),
         )
@@ -96,6 +97,18 @@ class JiraQueryPrompt:
     def paragraphs(*texts: str) -> str:
         """Paragraphs are separate translations, since the YAML formatter drops blank lines inside a block."""
         return "\n\n".join(texts)
+
+    @staticmethod
+    def _issue_type_lines(projects: Sequence[JiraProject], t: LocaleHandler) -> str:
+        """One line per list, the projects sharing it together, so a model writes "defect" as the type Jira knows
+        rather than one it guessed."""
+        listed: dict[tuple[str, ...], list[str]] = {}
+        for project in projects:
+            listed.setdefault(tuple(project.issue_types), []).append(project.key)
+        not_listed = t(f"{_KEY}.issue_types_not_listed")
+        return "\n".join(
+            f"- {', '.join(keys)}: {', '.join(types) if types else not_listed}" for types, keys in listed.items()
+        )
 
     @staticmethod
     def _version_line(version: JiraVersion) -> str:

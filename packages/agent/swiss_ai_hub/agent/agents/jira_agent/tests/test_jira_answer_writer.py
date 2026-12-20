@@ -125,6 +125,22 @@ def test_the_model_is_told_what_a_ticket_leaves_out_so_it_never_answers_that_the
     assert "say that they are not available to you, never that there are none" in leading
 
 
+def test_the_answer_is_told_to_say_when_the_query_selects_more_or_less_and_what_it_read_as_another_value():
+    with _window(91824):
+        prompt = _writer(_Stream()).prompt('fixVersion = "2.0"', TICKETS, QUESTION)
+
+    leading = prompt[0].content or ""
+    assert "When the query selects more or less than the request asks for, say so." in leading
+    assert (
+        "When it selects more, answer only about the tickets whose fields match the request, and say which field you "
+        "used." in leading
+    )
+    assert (
+        "When the query reads a word of the request as a different value, say which, e.g. 'defects' read as issue "
+        "type Bug, 'aihub-core' read as project GHC." in leading
+    )
+
+
 def test_the_clients_system_messages_lead_the_prompt():
     history = _history((MessageRole.SYSTEM, "You speak like a pirate."), *[(m.role, m.content) for m in QUESTION])
 

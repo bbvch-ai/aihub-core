@@ -169,7 +169,9 @@ class FakeJira:
             }
             issue_types = self.issue_types.get(key, ["Bug", "Story", "Task"])
             if issue_types is not None:
-                answer["issueTypes"] = [{"id": str(10000 + index), "name": name} for index, name in enumerate(issue_types)]
+                answer["issueTypes"] = [
+                    {"id": str(10000 + index), "name": name} for index, name in enumerate(issue_types)
+                ]
             return self._response(200, answer)
         return self._response(404, {"errorMessages": [f"No project could be found with key '{key}'."], "errors": {}})
 

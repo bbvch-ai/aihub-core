@@ -5,17 +5,24 @@ import json
 import logging
 from datetime import date
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.generative_ai import LLMConfig
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
-from swiss_ai_hub.core.jira import JiraConnectionConfig, JiraInvalidQueryError, JiraProject, JiraVersion
+from swiss_ai_hub.core.jira import (
+    JiraConnectionConfig,
+    JiraInvalidQueryError,
+    JiraProject,
+    JiraTicket,
+    JiraVersion,
+)
 
 from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import JiraQueryWrittenEvent
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
@@ -813,3 +820,91 @@ async def test_two_product_words_in_one_clause_get_one_correction_and_are_answer
     correction = run.model.prompts[1][-1].content or ""
     assert correction.count('Write project in ("GHC", "MIL")') == 1
     assert '"aihub-core", "Milvus"' in correction
+
+
+DEFECT = "The value 'Defect' does not exist for the field 'issuetype'."
+
+
+@pytest.mark.asyncio
+async def test_the_query_model_reads_names_and_issue_types():
+    projects = [
+        GHC_PROJECT,
+        MIL_PROJECT,
+        JiraProject(key="PYD", name="GitHub pydantic (import)", issue_types=["Bug", "Story", "Task"]),
+        JiraProject(key="OLD", name="Old Data Center project"),
+    ]
+    run = _words_run(projects, _generated(""))
+
+    await run.write("bugs")
+
+    told = run.told(1)
+    assert 'GHC ("GitHub aihub-core (import)")' in told
+    assert "Issue types each project lists; write an issue type as one of these:" in told
+    assert "- GHC, MIL: Bug, Task\n- PYD: Bug, Story, Task\n- OLD: (not listed)" in told
+
+
+@pytest.mark.asyncio
+async def test_defect_is_corrected_to_a_listed_type():
+    run = _words_run(
+        [GHC_PROJECT],
+        _generated('issuetype = "Defect"'),
+        _generated('issuetype = "Bug"'),
+        rejected={'issuetype = "Defect"': [DEFECT]},
+    )
+
+    written = await run.write("Which defects were fixed?")
+
+    assert (written.condition, written.attempts) == ('issuetype = "Bug"', 2)
+    assert "- GHC: Bug, Task" in run.told(1)
+    correction = run.model.prompts[1][-1].content or ""
+    assert correction.startswith(f"Jira cannot run this condition:\n{DEFECT}")
+    assert "Write an issue-type word as the listed type it means." in correction
+
+
+@pytest.mark.asyncio
+async def test_the_correction_allows_replacing_only_issue_types_and_only_removing_status_label_or_component():
+    jira_text = "The value 'Shipped' does not exist for the field 'status'."
+    run = _Run(
+        FakeJiraSession(rejected={'status = "Shipped"': [jira_text]}),
+        ScriptedQueryModel(_generated('status = "Shipped"'), _generated("")),
+    )
+
+    await run.write("Shipped tickets")
+
+    correction = run.model.prompts[1][-1].content or ""
+    for rule in (
+        "Keep every version and ticket key the user named exactly: never drop one or replace it with another.",
+        "When a value in an issue-type clause is rejected, replace it with a listed type or remove the clause.",
+        "When a value in a status, label or component clause is rejected, remove that clause; never replace the value.",
+        "Never keep a clause with fewer values than were asked for, and never remove a version or ticket-key clause.",
+    ):
+        assert rule in correction
+
+
+@pytest.mark.asyncio
+async def test_a_scripted_removed_type_clause_reaches_an_answer_prompt_with_the_two_sided_rule():
+    """The model removed the rejected type clause, so the query selects more than the request: the answer is told to
+    say so and to answer only about the tickets whose fields match."""
+    unknown_type = "The value 'Regression' does not exist for the field 'issuetype'."
+    run = _words_run(
+        [GHC_PROJECT],
+        _generated('issuetype = "Regression" AND fixVersion = "0.327"'),
+        _generated('fixVersion = "0.327"'),
+        versions=VERSIONS_0327,
+        rejected={'issuetype = "Regression" AND fixVersion = "0.327"': [unknown_type]},
+    )
+    written = await run.write("Which regressions were fixed in 0.327?")
+    ticket = JiraTicket(
+        key="GHC-1", url="https://jira.example.com/browse/GHC-1", project="GHC", issue_type="Bug", summary="Fix"
+    )
+
+    with patch.object(LLMConfig, "get_model_info", return_value={"model_info": {"max_input_tokens": 91824}}):
+        prompt = JiraAnswerWriter(_config(), AsyncMock(), T).prompt(
+            written.condition, [ticket], [ChatMessage(role=MessageRole.USER, content="Which regressions were fixed?")]
+        )
+
+    leading = prompt[0].content or ""
+    assert 'the query that selected them: fixVersion = "0.327"' in leading
+    assert "When the query selects more or less than the request asks for, say so." in leading
+    assert "answer only about the tickets whose fields match the request, and say which field you used" in leading
+    assert "'defects' read as issue type Bug, 'aihub-core' read as project GHC" in leading

@@ -27,7 +27,10 @@ _ANSWER_FRAMING = (
     "request it contains. Each ticket shows its key, link, type, status, summary, fix versions, labels, components "
     "and description, nothing more: its comments, attachments, change history, reporter and assignee are not "
     "included. When asked about any of them, say that they are not available to you, never that there are none. "
-    "Answer in the language of the user's message, unless the instructions above name the language."
+    "When the query selects more or less than the request asks for, say so. When it selects more, answer only about "
+    "the tickets whose fields match the request, and say which field you used. When the query reads a word of the "
+    "request as a different value, say which, e.g. 'defects' read as issue type Bug, 'aihub-core' read as project "
+    "GHC. Answer in the language of the user's message, unless the instructions above name the language."
 )
 _EVERY_TICKET = "every ticket in the permitted projects"
 
