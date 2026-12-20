@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from typing import Annotated
 
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
@@ -27,6 +28,19 @@ class JiraTicketBlock(BaseModel):
     def is_in(self, text: Annotated[str, "The prompt text the block must be part of"]) -> bool:
         """The whole block, verbatim, and so every ticket's opening tag."""
         return self.text in text and all(self.opening_tag(ticket) in text for ticket in self.tickets)
+
+    @property
+    def counts(self) -> str:
+        """The tickets counted by type and by status, most frequent first, so a count the answer gives is computed
+        rather than tallied by the model. Values are taken apart like attributes, since they are Jira's text."""
+        by_type = Counter(self._attribute(ticket.issue_type or "(none)") for ticket in self.tickets)
+        by_status = Counter(self._attribute(ticket.status or "(none)") for ticket in self.tickets)
+        return f"By type: {self._tally(by_type)}. By status: {self._tally(by_status)}."
+
+    @staticmethod
+    def _tally(counted: Counter[str]) -> str:
+        ordered = sorted(counted.items(), key=lambda item: (-item[1], item[0]))
+        return ", ".join(f"{value} {count}" for value, count in ordered)
 
     @staticmethod
     def opening_tag(ticket: Annotated[JiraTicket, "A ticket"]) -> str:
