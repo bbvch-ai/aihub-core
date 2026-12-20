@@ -21,6 +21,15 @@ config:
     help: À quoi sert cet assistant et comment il doit répondre, ajouté après les
       instructions intégrées sur l'usage de ses outils.
 prompt:
+  agent_answers: >-
+    Quand une question de suivi restreint une liste d'une réponse précédente, la tienne
+    ou celle d'un agent (seulement les bugs, seulement les ouverts, un projet),
+    redemande à l'agent qui détient ces éléments avec la demande plus étroite. Ne
+    choisis jamais toi-même les éléments dans la réponse précédente, sauf si cette
+    réponse indique l'attribut lui-même pour chaque élément, comme un champ tel que
+    'Type : Bug' ; une formulation comme 'Corrigé …' ne le montre pas. Quand un agent
+    dit qu'une chose ne lui est pas disponible, comme les commentaires d'un ticket, dis
+    qu'elle n'est pas disponible, jamais qu'il n'y en a pas.
   document_search: "Trouver des documents : quand la demande nomme des choses exactes\
     \ (un fournisseur, un numéro, un dossier, une année), utilise search_knowledge_content\
     \ et list_knowledge_documents ; quand elle décrit un genre de document avec d'autres\
@@ -94,4 +103,8 @@ prompt:
     \ entier, de ce que le code a calculé sur lui, pas d'un aperçu.\n- Calcule les\
     \ chiffres avec du code plutôt que de tête, y compris les sommes de chiffres que\
     \ tu as déjà.\n- Cite les documents utilisés par leur identifiant, comme les outils\
-    \ le demandent.\n- Lorsque les outils ne contiennent pas la réponse, dis-le clairement."
+    \ le demandent.\
+    \n- Un résultat de recherche peut ne contenir qu'une partie d'un document ou de\
+    \ sa discussion : ne présente jamais ce qu'il montre comme tout ce qui existe,\
+    \ et nomme l'auteur d'un texte comme la source l'écrit.\
+    \n- Lorsque les outils ne contiennent pas la réponse, dis-le clairement."

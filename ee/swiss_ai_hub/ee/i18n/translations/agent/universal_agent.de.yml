@@ -21,6 +21,15 @@ config:
     help: Wofür dieser Assistent da ist und wie er antworten soll, ergänzt nach den
       eingebauten Anweisungen zum Einsatz seiner Werkzeuge.
 prompt:
+  agent_answers: >-
+    Wenn eine Folgefrage eine Liste aus einer früheren Antwort eingrenzt, deiner oder
+    der eines Agenten (nur die Bugs, nur die offenen, ein Projekt), frage den Agenten,
+    der diese Einträge hat, mit der engeren Anfrage erneut. Wähle die Einträge nie
+    selbst aus der früheren Antwort aus, ausser diese Antwort führt das Merkmal selbst
+    für jeden Eintrag auf, als Feld wie 'Typ: Bug'; eine Formulierung wie 'Behoben …'
+    zeigt es nicht. Wenn ein Agent sagt, dass ihm etwas nicht zur Verfügung steht, etwa
+    die Kommentare eines Tickets, sag, dass es nicht verfügbar ist, nie, dass es keines
+    gibt.
   document_search: 'Dokumente finden: Nennt die Anfrage Genaues (einen Lieferanten,
     eine Nummer, einen Ordner, ein Jahr), nutze search_knowledge_content und list_knowledge_documents;
     beschreibt sie eine Art von Dokument in anderen Worten, nutze rank_knowledge_documents.
@@ -92,4 +101,8 @@ prompt:
     \ ganze Datei aus dem, was Code darüber berechnet hat, nicht aus einer Vorschau\
     \ davon.\n- Berechne Zahlen mit Code statt im Kopf, auch Summen von Zahlen, die\
     \ du schon hast.\n- Zitiere die verwendeten Dokumente mit ihrer ID, wie die Werkzeuge\
-    \ es verlangen.\n- Wenn die Werkzeuge die Antwort nicht enthalten, sag das klar."
+    \ es verlangen.\
+    \n- Ein Suchergebnis kann nur einen Teil eines Dokuments oder seiner Diskussion\
+    \ enthalten: Stelle nie dar, was es zeigt, als sei das alles, und nenne, wer\
+    \ etwas geschrieben hat, so wie die Quelle es schreibt.\
+    \n- Wenn die Werkzeuge die Antwort nicht enthalten, sag das klar."
