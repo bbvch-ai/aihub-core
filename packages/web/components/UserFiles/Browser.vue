@@ -213,7 +213,7 @@ const props = withDefaults(defineProps<{ initialFolder?: string, stacked?: boole
   initialFolder: '.',
   stacked: false,
 })
-const { t } = useI18n()
+const { t, te } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
 
@@ -279,8 +279,7 @@ const formatSize = (bytes: number) => {
 }
 
 const notifyFailure = (summary: string, failure: unknown) => {
-  const detail = (failure as { data?: { detail?: string } })?.data?.detail
-  toast.add({ severity: 'error', summary, detail, life: 5000 })
+  toast.add({ severity: 'error', summary, detail: apiErrorToastDetailOf(failure, { t, te }), life: 5000 })
 }
 
 const uploadFiles = async (files: File[]) => {

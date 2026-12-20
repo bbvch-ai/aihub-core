@@ -12,6 +12,9 @@ from swiss_ai_hub.core.displayers.stream.stream_processor import StreamProcessor
 from swiss_ai_hub.core.events.agent.cost.llm_cost_event import LLMCostEvent
 from swiss_ai_hub.core.events.agent.display.chunk_event import ChunkEvent
 from swiss_ai_hub.core.events.agent.display.display_event import DisplayEvent
+from swiss_ai_hub.core.events.agent.display.notice_event import NoticeEvent
+from swiss_ai_hub.core.events.agent.display.notice_kind import NoticeKind
+from swiss_ai_hub.core.events.agent.display.notice_severity import NoticeSeverity
 from swiss_ai_hub.core.events.agent.display.thought_event import ThoughtEvent
 from swiss_ai_hub.core.events.agent.semantic.llm.llm_event import LLMEvent
 from swiss_ai_hub.core.events.agent.semantic.llm.llm_stop_event import LLMStopEvent
@@ -106,6 +109,21 @@ class EventDisplayer:
         """
         event = ChunkEvent(content=content, model_name=model_name)
         await self.display_event(event, content=content)
+
+    async def display_notice(
+        self,
+        kind: Annotated[NoticeKind, "What the notice is about"],
+        message: Annotated[str, "One line in the run's locale"],
+        items: Annotated[list[str] | None, "The resources concerned, by the names the user knows"] = None,
+        severity: Annotated[NoticeSeverity, "How clients style it"] = NoticeSeverity.INFO,
+        hint: Annotated[str | None, "What the user can do about it"] = None,
+    ) -> None:
+        """Tell the user something about how the answer came about, which chat clients show apart from the answer.
+
+        Never write such a note as a chunk: it then reads as the model's answer.
+        """
+        event = NoticeEvent(kind=kind, severity=severity, message=message, items=items or [], hint=hint)
+        await self.display_event(event, content=message)
 
     async def display_thought(self, thought: Annotated[str, "The reasoning or thought content to display"]):
         """

@@ -120,9 +120,7 @@ thoughts:
   input_too_large: 'The input does not fit the model context window: about %{tokens}
     tokens against a usable budget of %{budget}. Refusing instead of calling the model.'
 messages:
-  no_accessible_knowledge: "This agent's knowledge is not available to you: you do\
-    \ not have access to any of the collections it answers from. Ask an administrator\
-    \ for access if you need it."
+  no_accessible_knowledge: "This agent's knowledge is not available to you: you do not have access to any of the collections it answers from."
   condensation_empty: I could not work out what to search for from that message. Please
     rephrase your question and try again.
   input_too_large: This file is too large for me to read in one go. Please upload

@@ -136,7 +136,8 @@ access_rules = RoleEntity.get_access_rules_for_roles(roles, tenant_id=tenant_id)
 
 ### AccessChecker
 
-The `AccessChecker` class performs authorization checks with two-stage access control:
+The `AccessChecker` class checks a request against the tenant's rules, the user's roles and, for a scoped API token, the
+token's scope:
 
 ```python
 from aihub_lib.auth.access.AccessChecker import AccessChecker
@@ -149,13 +150,16 @@ level = checker.access_level("aihub.user.agent.class-a.id-123")
 # Returns: AccessLevel.ACCESS_ADMIN | ACCESS_USER | ACCESS_DENIED
 ```
 
-### Two-Stage Access Checking
+### Access Checking Stages
 
-**CRITICAL**: Tenant access rules act as a CEILING/BOUNDARY for user permissions.
+**CRITICAL**: Tenant access rules act as a CEILING/BOUNDARY for user permissions. An API token's scope is a further
+ceiling.
 
 1. **STAGE 1**: Determine tenant's access level (admin or user)
 2. **STAGE 2**: Determine user's access level (admin or user)
-3. **STAGE 3**: Return MINIMUM of both levels
+3. **STAGE 3**: For a request made with a scoped API token, determine the scope's access level
+   (`UserIdentity.token_scope`, `None` for logins and the static superuser token, which skip this stage)
+4. **STAGE 4**: Return the MINIMUM of these levels
 
 **Example**:
 

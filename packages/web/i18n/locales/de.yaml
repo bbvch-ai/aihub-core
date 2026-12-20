@@ -84,6 +84,7 @@ http_error:
     408: Die Anfrage hat das Zeitlimit überschritten. Bitte versuchen Sie es erneut.
     413: Die Datei ist zu gross.
     415: Dieser Dateityp wird nicht unterstützt.
+    422: Einige der eingegebenen Werte sind ungültig.
     429: Zu viele Anfragen.
 
     # 5xx Server Errors
@@ -91,6 +92,8 @@ http_error:
     502: Ein Serverfehler ist aufgetreten. Bitte versuchen Sie es erneut.
     503: Unser Dienst ist vorübergehend nicht verfügbar.
     504: Ein Server antwortet nicht. Bitte versuchen Sie es erneut.
+  access_refused_hint: Wählen Sie Ressourcen, auf die Sie Zugriff haben, oder bitten Sie eine Administratorin oder einen Administrator um Zugriff.
+  unknown: Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.
   back_to_start: Zurück zur Startseite
 user:
   title: Benutzer

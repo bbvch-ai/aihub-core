@@ -113,7 +113,7 @@ async function onSubmit(submission: Record<string, unknown>): Promise<void> {
   catch {
     // Left open on purpose: the dialog still holds everything the reporter typed, so closing it
     // would make them write the report twice.
-    toast.add({ severity: 'error', summary: t('support.send_failed'), detail: t('support.send_failed_detail') })
+    toast.add({ severity: 'error', summary: t('support.send_failed'), detail: { reason: t('support.send_failed_detail') } })
   }
 }
 </script>

@@ -4834,6 +4834,7 @@ export type ContextualizedAgentEvent = {
     | SandboxFileDisplayedEvent
     | ConversationTitleEvent
     | FollowUpQuestionsEvent
+    | NoticeEvent
     | GuardEvent
     | RouterEvent
     | GuardRejectionEvent
@@ -5216,6 +5217,12 @@ export type CreateTokenRequest = {
    * Expiry date in ISO format (must be in the future)
    */
   expiry_date: Date;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to, written like a role's rules. A request is allowed only where the owner's roles, the tenant and this scope all allow it. Include the service rule of every API the token calls, such as aihub.user.service.agent. Defaults to full access, aihub.admin.>.
+   */
+  scope?: Array<string>;
 };
 
 /**
@@ -5240,6 +5247,12 @@ export type CreateTokenResponse = {
    * Expiry date
    */
   expiry_date: Date;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to; aihub.admin.> is full access
+   */
+  scope: Array<string>;
   /**
    * Token
    *
@@ -15359,6 +15372,111 @@ export type NotAMetaQuestionEvent = {
 };
 
 /**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * NoticeKind
+ *
+ * What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.
+ */
+export const NoticeKind = {
+  ANONYMISED: "anonymised",
+  NO_ACCESSIBLE_KNOWLEDGE: "no_accessible_knowledge",
+  SKIPPED_KNOWLEDGE: "skipped_knowledge",
+  STOPPED_EARLY: "stopped_early",
+  UNREADABLE_FILES: "unreadable_files",
+  UNREADABLE_WEB_PAGES: "unreadable_web_pages",
+} as const;
+
+/**
+ * NoticeKind
+ *
+ * What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.
+ */
+export type NoticeKind = (typeof NoticeKind)[keyof typeof NoticeKind];
+
+/**
+ * NoticeSeverity
+ *
+ * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
+ */
+export const NoticeSeverity = { INFO: "info", WARNING: "warning" } as const;
+
+/**
+ * NoticeSeverity
+ *
+ * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
+ */
+export type NoticeSeverity =
+  (typeof NoticeSeverity)[keyof typeof NoticeSeverity];
+
+/**
  * NotificationDTO
  *
  * Data Transfer Object for a notification.
@@ -21461,6 +21579,12 @@ export type TokenResponse = {
    * When the token last authenticated a request, to within five minutes; null if never
    */
   last_used_at: Date | null;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to; aihub.admin.> is full access
+   */
+  scope: Array<string>;
 };
 
 /**
@@ -26154,6 +26278,7 @@ export type ContextualizedAgentEventWritable = {
     | SandboxFileDisplayedEventWritable
     | ConversationTitleEventWritable
     | FollowUpQuestionsEventWritable
+    | NoticeEventWritable
     | GuardEventWritable
     | RouterEventWritable
     | GuardRejectionEventWritable
@@ -31943,6 +32068,62 @@ export type NotAMetaQuestionEventWritable = {
    * Why the message was classified as a normal (non-meta) request.
    */
   reasoning: string;
+  [key: string]: unknown;
+};
+
+/**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
   [key: string]: unknown;
 };
 

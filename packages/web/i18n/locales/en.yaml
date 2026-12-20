@@ -83,6 +83,7 @@ http_error:
     408: The request timed out. Please try again.
     413: The file is too large.
     415: This file type is not supported.
+    422: Some of the entered values are not valid.
     429: Too many requests.
 
     # 5xx Server Errors
@@ -90,6 +91,8 @@ http_error:
     502: A server error occurred. Please try again.
     503: Our service is temporarily unavailable.
     504: A server is not responding. Please try again.
+  access_refused_hint: Choose resources you have access to, or ask an administrator for access.
+  unknown: Something went wrong. Please try again.
   back_to_start: Back to the start page
 user:
   title: Users

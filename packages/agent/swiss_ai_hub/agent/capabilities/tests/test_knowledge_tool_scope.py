@@ -126,3 +126,34 @@ def test_a_referenced_collection_the_user_may_not_read_is_ignored():
 
     assert scope.collections == [POLICIES]
     assert scope.ignored == [REPORTS]
+
+
+def _refused(config: KnowledgeToolConfig, access: MagicMock | None) -> list[KnowledgeReference]:
+    return KnowledgeToolScope.refused(config, access, namespaces_of=_namespaces_of)
+
+
+def test_the_listed_collections_the_user_may_not_read_are_named():
+    config = _listing(MilvusVectorStoreConfig(collection_name="hr", index_namespaces=["policies", "reports"]))
+
+    assert _refused(config, _access({("hr", "policies")})) == [REPORTS]
+
+
+def test_a_listed_whole_database_names_its_unreadable_live_collections():
+    config = _listing(
+        MilvusVectorStoreConfig(collection_name="hr", all_namespaces=True),
+        MilvusVectorStoreConfig(collection_name="hr", index_namespaces=["reports"]),
+    )
+
+    assert _refused(config, _access({("hr", "policies")})) == [REPORTS]
+
+
+def test_every_readable_collection_refuses_nothing():
+    config = _listing(MilvusVectorStoreConfig(collection_name="hr", index_namespaces=["policies"]), everything=True)
+
+    assert _refused(config, _access(set())) == []
+
+
+def test_a_run_without_a_user_is_refused_nothing():
+    config = _listing(MilvusVectorStoreConfig(collection_name="hr", index_namespaces=["policies"]))
+
+    assert _refused(config, None) == []
