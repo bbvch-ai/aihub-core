@@ -164,5 +164,9 @@ prompt:
     Jira non conosce alcun progetto con il nome %{words}. Scrivi project in (%{keys}) al posto della clausola di progetto che lo nomina.
   project_word_negated: |-
     Jira non conosce alcun progetto con il nome %{words}. Scrivi project not in (%{keys}) al posto della clausola di progetto che lo nomina; mantieni l'esclusione.
+  project_word_under_not: |-
+    Jira non conosce alcun progetto con il nome %{words}. Scrivi %{replacement} al posto della clausola di progetto che lo nomina, e mantieni il NOT o il ! che la precede.
+  project_exclusion_lost: |-
+    La richiesta esclude %{keys}, ma la condizione non più. Escludili con un'unica clausola project not in (%{keys}), senza NOT né ! davanti.
   project_restrict: |-
     La richiesta nomina %{keys}. Restringi la condizione con un'unica clausola project in (...) che contenga quelli richiesti, legata al resto con AND, e senza altre clausole di progetto.

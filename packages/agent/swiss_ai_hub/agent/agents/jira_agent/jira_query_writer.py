@@ -55,6 +55,7 @@ class JiraQueryWriter:
         self._displayer = displayer
         self._t = t
         self._worded: set[str] = set()
+        self._excluded: dict[str, list[str]] = {}
 
     async def write(
         self,
@@ -65,6 +66,7 @@ class JiraQueryWriter:
         """Raises `JiraError` for what no correction can fix: the connection, the projects or the fixed filter."""
         await self._check_filter()
         self._worded = set()
+        self._excluded = {}
         versions = JiraQueryPrompt.newest_versions(await self._session.versions())
         messages = JiraQueryPrompt.messages(
             self._config.query_instructions,
@@ -175,9 +177,12 @@ class JiraQueryWriter:
         writes outside ticket keys and does not exclude, and the projects its words were read as on any attempt."""
         projects = self._session.project_details
         clauses = JiraUnknownValue.word_clauses(condition, projects)
-        self._worded |= {key for clause in clauses if not clause.negated for key in clause.keys}
+        self._remember(clauses)
         if clauses:
             return self._word_correction(clauses)
+        lost = self._excluded.keys() - JiraUnknownValue.excluded_keys(condition, projects)
+        if lost:
+            return self._exclusion_lost(lost)
         requested = JiraUnknownValue.named_in_request(request, condition, projects) | self._worded
         if not requested or requested >= {project.key for project in projects}:
             return None
@@ -189,6 +194,25 @@ class JiraQueryWriter:
             unresolved=self._unresolved(keys, keys, "The condition never restricted to the projects named."),
         )
 
+    def _remember(self, clauses: list[JiraProjectClause]) -> None:
+        """The projects each word was read as, included or excluded, so a later attempt cannot lose an exclusion,
+        e.g. by writing `NOT project not in ("GHC")` for `NOT project = "aihub-core"`, which includes GHC."""
+        for clause in clauses:
+            if not clause.negated:
+                self._worded |= set(clause.keys)
+                continue
+            for key in clause.keys:
+                self._excluded[key] = list(dict.fromkeys([*self._excluded.get(key, []), *clause.words]))
+
+    def _exclusion_lost(self, lost: set[str]) -> JiraQueryCorrection:
+        keys = self._in_order(lost)
+        words = list(dict.fromkeys(word for key in keys for word in self._excluded[key]))
+        quoted = ", ".join(f'"{key}"' for key in keys)
+        return JiraQueryCorrection(
+            problems=self._t(f"{_KEY}.prompt.project_exclusion_lost", keys=quoted),
+            unresolved=self._unresolved(words, keys, "The condition no longer excluded the projects named."),
+        )
+
     def _word_correction(
         self, clauses: list[JiraProjectClause], header_key: str = "correct_local_problems"
     ) -> JiraQueryCorrection:
@@ -197,7 +221,11 @@ class JiraQueryWriter:
         for clause in clauses:
             words = ", ".join(f'"{word}"' for word in clause.words)
             keys = ", ".join(f'"{key}"' for key in clause.keys)
-            if clause.negated:
+            if clause.under_negation:
+                operator = "project in" if clause.negated else "project not in"
+                replacement = f"{operator} ({keys})"
+                lines.append(self._t(f"{_KEY}.prompt.project_word_under_not", replacement=replacement, words=words))
+            elif clause.negated:
                 lines.append(self._t(f"{_KEY}.prompt.project_word_negated", keys=keys, words=words))
             elif set(clause.keys) >= everyone:
                 projects = JiraQueryPrompt.named_projects(self._session.project_details)
@@ -265,9 +293,9 @@ class JiraQueryWriter:
             return None
         keys = JiraUnknownValue.project_keys(unknown.value, projects)
         negated = JiraUnknownValue.in_negated_clause(unknown.value, condition)
-        if not negated:
-            self._worded |= set(keys)
-        return JiraProjectClause(written=unknown.value, negated=negated, words=[unknown.value], keys=keys)
+        clause = JiraProjectClause(written=unknown.value, negated=negated, words=[unknown.value], keys=keys)
+        self._remember([clause])
+        return clause
 
     def _unknown(self, unknown: JiraUnknownValue, versions: list[JiraVersion], detail: str) -> JiraErrorReply:
         projects = ", ".join(self._session.projects)

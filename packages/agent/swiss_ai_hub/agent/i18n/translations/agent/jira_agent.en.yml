@@ -158,5 +158,9 @@ prompt:
     Jira knows no project by the name %{words}. Write project in (%{keys}) in place of the project clause naming it.
   project_word_negated: |-
     Jira knows no project by the name %{words}. Write project not in (%{keys}) in place of the project clause naming it; keep the exclusion.
+  project_word_under_not: |-
+    Jira knows no project by the name %{words}. Write %{replacement} in place of the project clause naming it, and keep the NOT or ! before it.
+  project_exclusion_lost: |-
+    The request excludes %{keys}, but the condition no longer does. Exclude them with one clause project not in (%{keys}), with no NOT or ! before it.
   project_restrict: |-
     The request names %{keys}. Restrict the condition with one clause project in (...) holding the ones it asks about, joined to the rest with AND, and no other project clause.

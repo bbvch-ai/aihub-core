@@ -138,14 +138,30 @@ class JiraUnknownValue(BaseModel):
         the keys it means: those of all its words together and the permitted keys it names itself, so a clause
         naming "aihub-core" and "Milvus" is corrected once to both."""
         clauses = []
-        for clause, negated in cls._project_clauses(condition):
+        for clause, negated, under_negation in cls._project_clauses(condition):
             values = cls._values(clause["values"])
             words = [value for value in values if cls.is_project_word(value, projects)]
             if words:
                 keys = [key for value in values for key in cls.project_keys(value, projects)]
                 order = [project.key for project in projects if project.key in keys]
-                clauses.append(JiraProjectClause(written=clause[0], negated=negated, words=words, keys=order))
+                clauses.append(
+                    JiraProjectClause(
+                        written=clause[0], negated=negated, under_negation=under_negation, words=words, keys=order
+                    )
+                )
         return clauses
+
+    @classmethod
+    def excluded_keys(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
+    ) -> set[str]:
+        """The permitted projects the condition excludes, by key, full name or a word of the name, read with any NOT
+        or ! before a clause: `NOT project != GHC` includes GHC."""
+        return {
+            key for value in cls._project_values(condition, negated=True) for key in cls.project_keys(value, projects)
+        }
 
     @staticmethod
     def in_negated_clause(
@@ -176,9 +192,7 @@ class JiraUnknownValue(BaseModel):
             for project in projects
             if re.search(rf"(?<![\w-]){re.escape(project.key)}(?!-\d)(?!\w)", request)
         }
-        excluded = {
-            key for value in cls._project_values(condition, negated=True) for key in cls.project_keys(value, projects)
-        }
+        excluded = cls.excluded_keys(condition, projects)
         worded = {
             key
             for value in cls._project_values(condition, negated=False)
@@ -268,22 +282,24 @@ class JiraUnknownValue(BaseModel):
         return inside
 
     @classmethod
-    def _project_clauses(cls, condition: str) -> list[tuple[re.Match[str], bool]]:
-        """Every project clause outside strings and whether it excludes: `!=` and `not in`, and also `=` and `in`
-        under a `NOT` or `!` written right before it, with only opening parentheses between, e.g. `!(project = X)`."""
+    def _project_clauses(cls, condition: str) -> list[tuple[re.Match[str], bool, bool]]:
+        """Every project clause outside strings, whether it excludes, and whether a `NOT` or `!` written right before
+        it, with only opening parentheses between (`!(project = X)`), turns its operator around: `!=` and `not in`
+        exclude, and so do `=` and `in` under such a negation, while `!=` under one includes."""
         inside = cls._inside_strings(condition)
-        return [
-            (clause, negated or cls._under_negation(condition, clause.start(), inside))
-            for pattern, negated in ((_PROJECT_CLAUSE, False), (_NEGATED_PROJECT_CLAUSE, True))
-            for clause in pattern.finditer(condition)
-            if not inside[clause.start()]
-        ]
+        clauses = []
+        for pattern, operator_negated in ((_PROJECT_CLAUSE, False), (_NEGATED_PROJECT_CLAUSE, True)):
+            for clause in pattern.finditer(condition):
+                if not inside[clause.start()]:
+                    under = cls._under_negation(condition, clause.start(), inside)
+                    clauses.append((clause, operator_negated != under, under))
+        return clauses
 
     @classmethod
     def _project_values(cls, condition: str, negated: bool) -> list[str]:
         return [
             value
-            for clause, excludes in cls._project_clauses(condition)
+            for clause, excludes, _ in cls._project_clauses(condition)
             if excludes == negated
             for value in cls._values(clause["values"])
         ]

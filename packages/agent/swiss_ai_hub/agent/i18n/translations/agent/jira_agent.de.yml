@@ -175,5 +175,9 @@ prompt:
     Jira kennt kein Projekt mit dem Namen %{words}. Schreibe project in (%{keys}) anstelle der Projektbedingung, die es nennt.
   project_word_negated: |-
     Jira kennt kein Projekt mit dem Namen %{words}. Schreibe project not in (%{keys}) anstelle der Projektbedingung, die es nennt; behalte den Ausschluss.
+  project_word_under_not: |-
+    Jira kennt kein Projekt mit dem Namen %{words}. Schreibe %{replacement} anstelle der Projektbedingung, die es nennt, und behalte das NOT oder ! davor.
+  project_exclusion_lost: |-
+    Die Anfrage schliesst %{keys} aus, die Bedingung aber nicht mehr. Schliesse sie mit einer Bedingung project not in (%{keys}) aus, ohne NOT oder ! davor.
   project_restrict: |-
     Die Anfrage nennt %{keys}. Beschränke die Bedingung mit einer einzigen Bedingung project in (...) mit denen, nach denen sie fragt, mit AND an den Rest gebunden, und ohne weitere Projektbedingung.

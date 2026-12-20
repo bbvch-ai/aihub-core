@@ -9,7 +9,12 @@ class JiraProjectClause(BaseModel):
     corrected once, for all its values together, to the keys they mean."""
 
     written: Annotated[str, Field(description="The clause as the condition writes it.")]
-    negated: Annotated[bool, Field(description="Whether the clause excludes the projects (!=, not in).")]
+    negated: Annotated[
+        bool, Field(description="Whether the clause excludes the projects, by its operator or a NOT before it.")
+    ]
+    under_negation: Annotated[
+        bool, Field(description="Whether a NOT or ! right before the clause turns its operator around.")
+    ] = False
     words: Annotated[list[str], Field(description="The values read as a permitted project's name.")]
     keys: Annotated[
         list[str],

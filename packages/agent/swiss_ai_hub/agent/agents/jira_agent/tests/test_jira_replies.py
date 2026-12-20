@@ -98,6 +98,8 @@ def test_every_message_and_prompt_is_translated(locale: str):
         "prompt.project_word_only",
         "prompt.project_word_some",
         "prompt.project_word_negated",
+        "prompt.project_word_under_not",
+        "prompt.project_exclusion_lost",
         "prompt.project_restrict",
         "prompt.query_issue_types",
         "prompt.issue_types_not_listed",

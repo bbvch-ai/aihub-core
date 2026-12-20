@@ -405,3 +405,16 @@ def test_a_not_that_is_part_of_a_word_or_a_string_does_not_exclude(condition: st
     [clause] = JiraUnknownValue.word_clauses(condition, _THREE)
 
     assert clause.negated is False
+
+
+@pytest.mark.parametrize("condition", ["NOT project != GHC", "!(project != GHC)", 'NOT project not in ("GHC")'])
+def test_a_negated_clause_under_not_or_bang_includes(condition: str):
+    assert JiraUnknownValue.excluded_keys(condition, _THREE) == set()
+    assert JiraUnknownValue.named_in_request("bugs", condition, _THREE) == set()
+
+
+@pytest.mark.parametrize("condition", ['NOT project != "aihub-core"', '!(project not in ("aihub-core"))'])
+def test_a_word_in_a_negated_clause_under_not_is_read_as_included(condition: str):
+    [clause] = JiraUnknownValue.word_clauses(condition, _THREE)
+
+    assert (clause.negated, clause.under_negation, clause.keys) == (False, True, ["GHC"])

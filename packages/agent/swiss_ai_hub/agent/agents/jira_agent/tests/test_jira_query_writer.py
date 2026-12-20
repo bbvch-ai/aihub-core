@@ -3,6 +3,7 @@ when the turn ends without an answer."""
 
 import json
 import logging
+import re
 from datetime import date
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -26,6 +27,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWr
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
+from swiss_ai_hub.agent.agents.jira_agent.jira_unknown_value import JiraUnknownValue
 from swiss_ai_hub.agent.agents.jira_agent.jql_reading import JqlReading
 from swiss_ai_hub.agent.agents.jira_agent.jql_source import JqlSource
 from swiss_ai_hub.agent.agents.jira_agent.tests.fake_jira_session import FakeJiraSession
@@ -649,20 +651,26 @@ async def test_an_unmatched_negated_value_is_left_to_jira():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("condition", "told"),
+    ("condition", "told", "corrected"),
     [
-        ('"project" = "aihub-core" AND type = Bug', "without the project clause naming"),
-        ('"project" != "aihub-core" AND type = Bug', 'Write project not in ("GHC")'),
+        ('"project" = "aihub-core" AND type = Bug', "without the project clause naming", "type = Bug"),
+        (
+            '"project" != "aihub-core" AND type = Bug',
+            'Write project not in ("GHC")',
+            'project not in ("GHC") AND type = Bug',
+        ),
     ],
     ids=["positive", "negated"],
 )
-async def test_jiras_sentence_for_a_matched_word_corrects_instead_of_refusing(condition: str, told: str):
+async def test_jiras_sentence_for_a_matched_word_corrects_instead_of_refusing(
+    condition: str, told: str, corrected: str
+):
     jira_text = "The value 'aihub-core' does not exist for the field 'project'."
-    run = _words_run([GHC_PROJECT], _generated(condition), _generated("type = Bug"), rejected={condition: [jira_text]})
+    run = _words_run([GHC_PROJECT], _generated(condition), _generated(corrected), rejected={condition: [jira_text]})
 
     written = await run.write("aihub-core bugs")
 
-    assert (written.condition, written.attempts) == ("type = Bug", 2)
+    assert (written.condition, written.attempts) == (corrected, 2)
     correction = run.model.prompts[1][-1].content or ""
     assert correction.startswith("Jira cannot run this condition:\n")
     assert told in correction
@@ -910,24 +918,66 @@ async def test_a_scripted_removed_type_clause_reaches_an_answer_prompt_with_the_
     assert "'defects' read as issue type Bug, 'aihub-core' read as project GHC" in leading
 
 
+NOT_FORM_CASES = [
+    ('NOT project = "aihub-core" AND type = Bug', 'project = "aihub-core"'),
+    ('!(project = "aihub-core") AND type = Bug', 'project = "aihub-core"'),
+    ('type = Bug AND NOT (project in ("aihub-core"))', 'project in ("aihub-core")'),
+]
+_REPLACEMENT = re.compile(r"Write (project (?:not )?in \([^)]*\)) in place of the project clause naming it")
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "condition",
-    [
-        'NOT project = "aihub-core" AND type = Bug',
-        '!(project = "aihub-core") AND type = Bug',
-        'type = Bug AND NOT (project in ("aihub-core"))',
-    ],
-)
-async def test_a_project_word_excluded_with_not_keeps_the_exclusion_in_a_single_project_profile(condition: str):
-    run = _words_run([GHC_PROJECT], _generated(condition), _generated('project not in ("GHC") AND type = Bug'))
+@pytest.mark.parametrize("projects", [[GHC_PROJECT], THREE], ids=["single project", "three projects"])
+@pytest.mark.parametrize(("condition", "clause"), NOT_FORM_CASES)
+async def test_the_correction_for_a_project_word_under_not_followed_literally_keeps_the_exclusion(
+    projects: list[JiraProject], condition: str, clause: str
+):
+    """The model is scripted to do exactly what the correction says: replace the clause, keep the NOT before it."""
+    told: list[str] = []
+
+    def literal(messages: list[ChatMessage]) -> JqlReading:
+        told.append(messages[-1].content or "")
+        [replacement] = _REPLACEMENT.findall(told[-1])
+        return _generated(condition.replace(clause, replacement))
+
+    run = _words_run(projects, _generated(condition), literal)
 
     written = await run.write("Bugs that are not in aihub-core")
 
-    assert written.condition == 'project not in ("GHC") AND type = Bug'
-    correction = run.model.prompts[1][-1].content or ""
-    assert 'Write project not in ("GHC") in place of the project clause naming it; keep the exclusion.' in correction
-    assert "without the project clause" not in correction
+    assert (written.condition, written.attempts) == (condition.replace(clause, 'project in ("GHC")'), 2)
+    assert "keep the NOT or ! before it" in told[0]
+    assert JiraUnknownValue.excluded_keys(written.condition, projects) == {"GHC"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("projects", [[GHC_PROJECT], THREE], ids=["single project", "three projects"])
+@pytest.mark.parametrize(
+    "condition", ['NOT project = "aihub-core" AND type = Bug', '!(project = "aihub-core") AND type = Bug']
+)
+async def test_a_double_negation_after_the_correction_is_corrected_again(projects: list[JiraProject], condition: str):
+    """`NOT project not in ("GHC")` includes GHC: answering it would list GHC's bugs as bugs outside aihub-core."""
+    double = condition.replace('project = "aihub-core"', 'project not in ("GHC")')
+    run = _words_run(
+        projects, _generated(condition), _generated(double), _generated('project not in ("GHC") AND type = Bug')
+    )
+
+    written = await run.write("Bugs that are not in aihub-core")
+
+    assert (written.condition, written.attempts) == ('project not in ("GHC") AND type = Bug', 3)
+    assert (
+        'The request excludes "GHC", but the condition no longer does. Exclude them with one clause '
+        'project not in ("GHC"), with no NOT or ! before it.'
+    ) in (run.model.prompts[2][-1].content or "")
+
+
+@pytest.mark.asyncio
+async def test_an_exclusion_the_model_keeps_losing_ends_with_the_unresolved_sentence():
+    run = _words_run(THREE, _generated('NOT project = "aihub-core" AND type = Bug'), *[_generated("type = Bug")] * 2)
+
+    reply = await run.write("Bugs that are not in aihub-core")
+
+    assert reply.reason == RefusalReason.INVALID_QUERY
+    assert reply.message == UNRESOLVED_AIHUB_CORE
 
 
 @pytest.mark.asyncio
@@ -940,11 +990,17 @@ async def test_a_project_word_excluded_with_not_keeps_the_exclusion_in_a_single_
     ],
 )
 async def test_a_project_word_excluded_with_not_is_never_turned_into_a_restriction_to_it(condition: str):
-    run = _words_run(THREE, _generated(condition), _generated('type = Bug AND NOT project in ("MIL")'))
+    literal = condition.replace('project in ("Milvus")', 'project in ("MIL")').replace(
+        'project = "Milvus"', 'project in ("MIL")'
+    )
+    run = _words_run(THREE, _generated(condition), _generated(literal))
 
     written = await run.write("Bugs outside Milvus")
 
-    assert (written.condition, written.attempts) == ('type = Bug AND NOT project in ("MIL")', 2)
+    assert (written.condition, written.attempts) == (literal, 2)
     correction = run.model.prompts[1][-1].content or ""
-    assert 'Write project not in ("MIL")' in correction
+    assert (
+        'Write project in ("MIL") in place of the project clause naming it, and keep the NOT or ! before it.'
+        in correction
+    )
     assert "The request names" not in correction
