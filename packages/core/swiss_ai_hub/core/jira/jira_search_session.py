@@ -6,6 +6,7 @@ from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
 from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
 from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
+from swiss_ai_hub.core.jira.jira_project import JiraProject
 from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
 from swiss_ai_hub.core.jira.jira_version import JiraVersion
 
@@ -17,18 +18,20 @@ class JiraSearchSession:
     validated combined: parenthesised, a clause such as ``issuetype = Bug) OR (labels = internal`` would otherwise
     close its own parentheses and escape the project restriction and every other clause, and the combination alone
     would still be valid. A clause Jira accepted is remembered, so a caller correcting another clause in a loop asks
-    Jira only about what changed.
+    Jira only about what changed. `projects` holds the keys; `project_details` what Jira said of each project when the
+    session was opened, its name and issue types, at no extra request.
     """
 
     def __init__(
         self,
         client: Annotated[JiraClient, "A client whose host, credentials and projects have been checked"],
         connection: Annotated[JiraConnectionConfig, "The connection the client was opened with; its ticket cap"],
-        projects: Annotated[list[str], "The normalised keys of the projects every ticket must belong to"],
+        projects: Annotated[list[JiraProject], "The projects every ticket must belong to, as Jira described them"],
     ):
         self._client = client
         self._connection = connection
-        self.projects = projects
+        self.projects = [project.key for project in projects]
+        self.project_details = list(projects)
         self._problems_of: dict[str, list[str]] = {}
 
     async def versions(self) -> list[JiraVersion]:

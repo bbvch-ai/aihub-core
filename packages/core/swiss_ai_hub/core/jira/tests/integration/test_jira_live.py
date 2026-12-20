@@ -53,6 +53,17 @@ def connection(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) 
     )
 
 
+async def _jira_project(connection: JiraConnectionConfig, key: str) -> dict:
+    """Jira's own project answer, asked outside the client under test."""
+    cloud = connection.deployment == "cloud"
+    async with httpx.AsyncClient(
+        base_url=f"{connection.base_url.rstrip('/')}/",
+        auth=httpx.BasicAuth(connection.email, connection.api_token) if cloud else None,
+        headers={} if cloud else {"Authorization": f"Bearer {connection.api_token}"},
+    ) as http:
+        return (await http.get(f"rest/api/2/project/{key}")).json()
+
+
 async def _jira_count(connection: JiraConnectionConfig, jql: str) -> int:
     """Jira's own count, asked outside the client under test."""
     cloud = connection.deployment == "cloud"
@@ -132,6 +143,19 @@ async def test_the_versions_of_both_projects_are_listed(connection: JiraConnecti
 
     assert {version.project for version in versions} == {"ENG", "SD"}
     assert {"1.0", "2.0"} <= {version.name for version in versions if version.project == "ENG"}
+
+
+@pytest.mark.asyncio
+async def test_each_project_carries_its_name_and_the_issue_types_its_tickets_use(connection: JiraConnectionConfig):
+    async with JiraTicketSearch.session(connection, _PROJECTS) as session:
+        details = {project.key: project for project in session.project_details}
+        tickets = await session.tickets([_SEEDED])
+
+    for key in _PROJECTS:
+        answer = await _jira_project(connection, key)
+        assert details[key].name == answer["name"]
+        assert set(details[key].issue_types) == {issue_type["name"] for issue_type in answer["issueTypes"]}
+    assert all(ticket.issue_type in details[ticket.project].issue_types for ticket in tickets)
 
 
 @pytest.mark.asyncio

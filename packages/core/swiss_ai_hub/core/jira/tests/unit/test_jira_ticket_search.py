@@ -7,6 +7,7 @@ from swiss_ai_hub.core.jira.jira_error import JiraError
 from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
 from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
+from swiss_ai_hub.core.jira.jira_project import JiraProject
 from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
 from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
 from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
@@ -523,6 +524,42 @@ class TestSession:
             missing = await session.missing_tickets(["AAA-1"])
 
         assert missing == ["AAA-1"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", _EDITIONS)
+    async def test_a_session_carries_each_projects_name_and_issue_types(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        jira = _jira(monkeypatch, deployment, ("AAA-1", "BBB-1"))
+        jira.project_names = {"AAA": "GitHub aihub-core (import)"}
+        jira.issue_types = {"AAA": ["Bug", "Story", "Bug"], "BBB": ["Task"]}
+
+        async with JiraTicketSearch.session(_connection(deployment), ["bbb", "AAA"]) as session:
+            details = session.project_details
+
+        assert details == [
+            JiraProject(key="AAA", name="GitHub aihub-core (import)", issue_types=["Bug", "Story"]),
+            JiraProject(key="BBB", name="Project BBB", issue_types=["Task"]),
+        ]
+        assert len([request for request in jira.requests if "/project/" in request.url.path]) == 2, "no extra request"
+
+    @pytest.mark.asyncio
+    async def test_a_project_answer_without_issue_types_lists_none(self, monkeypatch: pytest.MonkeyPatch):
+        jira = _jira(monkeypatch, "data_center")
+        jira.issue_types = {"AAA": None}
+
+        async with JiraTicketSearch.session(_connection("data_center"), ["AAA"]) as session:
+            [project] = session.project_details
+
+        assert project.issue_types == []
+
+    @pytest.mark.asyncio
+    async def test_the_session_keeps_the_project_keys_for_existing_callers(self, monkeypatch: pytest.MonkeyPatch):
+        _jira(monkeypatch, "cloud", ("AAA-1", "BBB-1"))
+
+        async with JiraTicketSearch.session(_connection(), ["bbb", "aaa"]) as session:
+            assert session.projects == ["AAA", "BBB"]
+            assert [project.key for project in session.project_details] == session.projects
 
     @pytest.mark.asyncio
     async def test_another_failure_asking_for_a_ticket_is_raised(self, monkeypatch: pytest.MonkeyPatch):

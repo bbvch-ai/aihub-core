@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
     from swiss_ai_hub.core.jira.jira_jql import JiraJql
     from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
+    from swiss_ai_hub.core.jira.jira_project import JiraProject
     from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
     from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
     from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
@@ -29,6 +30,7 @@ __all__ = [
     "JiraInvalidQueryError",
     "JiraJql",
     "JiraMalformedAnswerError",
+    "JiraProject",
     "JiraProjectNotFoundError",
     "JiraRequestError",
     "JiraSearchSession",
@@ -51,6 +53,7 @@ _LAZY_IMPORTS = {
     "JiraInvalidQueryError": "swiss_ai_hub.core.jira.jira_invalid_query_error",
     "JiraJql": "swiss_ai_hub.core.jira.jira_jql",
     "JiraMalformedAnswerError": "swiss_ai_hub.core.jira.jira_malformed_answer_error",
+    "JiraProject": "swiss_ai_hub.core.jira.jira_project",
     "JiraProjectNotFoundError": "swiss_ai_hub.core.jira.jira_project_not_found_error",
     "JiraRequestError": "swiss_ai_hub.core.jira.jira_request_error",
     "JiraSearchSession": "swiss_ai_hub.core.jira.jira_search_session",

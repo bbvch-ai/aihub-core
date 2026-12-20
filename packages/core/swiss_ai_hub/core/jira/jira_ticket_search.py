@@ -9,6 +9,7 @@ from swiss_ai_hub.core.jira.jira_client import JiraClient
 from swiss_ai_hub.core.jira.jira_configuration_error import JiraConfigurationError
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
+from swiss_ai_hub.core.jira.jira_project import JiraProject
 from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
 from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
 from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
@@ -69,8 +70,8 @@ class JiraTicketSearch:
         """One signed-in Jira for several reads, e.g. the versions, then a query validated and corrected in a loop.
         The configuration, host, credentials and each project are checked once, on entry."""
         projects = cls._configured_projects(connection, project_keys)
-        async with cls._checked_client(connection, projects) as client:
-            yield JiraSearchSession(client, connection, projects)
+        async with cls._checked_client(connection, projects) as (client, details):
+            yield JiraSearchSession(client, connection, details)
 
     @classmethod
     def _configured_projects(cls, connection: JiraConnectionConfig, project_keys: list[str]) -> list[str]:
@@ -84,14 +85,14 @@ class JiraTicketSearch:
 
     @classmethod
     @asynccontextmanager
-    async def _checked_client(cls, connection: JiraConnectionConfig, projects: list[str]) -> AsyncIterator[JiraClient]:
-        """A client whose host, credentials and projects have been checked."""
+    async def _checked_client(
+        cls, connection: JiraConnectionConfig, projects: list[str]
+    ) -> AsyncIterator[tuple[JiraClient, list[JiraProject]]]:
+        """A client whose host, credentials and projects have been checked, with what Jira said of each project."""
         await cls._require_public_host(connection.base_url)
         async with JiraClient.connect(connection) as client:
             account = await cls._signed_in_account(client, connection.base_url)
-            for project in projects:
-                await cls._require_visible(client, project, account)
-            yield client
+            yield client, [await cls._require_visible(client, project, account) for project in projects]
 
     @staticmethod
     def _key_problems(projects: list[str]) -> list[str]:
@@ -134,7 +135,7 @@ class JiraTicketSearch:
         return account.get("displayName") or "this account"
 
     @staticmethod
-    async def _require_visible(client: JiraClient, project: str, account: str) -> None:
+    async def _require_visible(client: JiraClient, project: str, account: str) -> JiraProject:
         """Jira keeps answering a renamed project's old key, but its tickets carry the new one."""
         try:
             answer = await client.project(project)
@@ -144,3 +145,4 @@ class JiraTicketSearch:
             raise JiraProjectNotFoundError(project, account) from refused
         if answer.get("key", project) != project:
             raise JiraProjectNotFoundError(project, account, renamed_to=answer["key"])
+        return JiraProject.from_answer(answer, project)

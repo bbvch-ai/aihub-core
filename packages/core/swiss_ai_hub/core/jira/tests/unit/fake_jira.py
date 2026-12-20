@@ -42,6 +42,8 @@ class FakeJira:
         self.projects: set[str] = set()
         self.versions: dict[str, list[dict[str, Any]]] = {}
         self.renamed_projects: dict[str, str] = {}
+        self.project_names: dict[str, str] = {}
+        self.issue_types: dict[str, list[str] | None] = {}
         self.unknown_jql_fields: set[str] = set()
         self.stuck_page_tokens = False
         self.overcount = 0
@@ -158,9 +160,17 @@ class FakeJira:
         return self._response(404, {"errorMessages": [f"No such endpoint {path} on {self.deployment}"]})
 
     def _project(self, key: str) -> httpx.Response:
-        """Jira answers the same 404 for a missing project and for one the account may not browse."""
+        """Jira answers the same 404 for a missing project and for one the account may not browse. Issue types set to
+        None leave the list out of the answer, as an older Data Center may."""
         if key in self.projects:
-            return self._response(200, {"key": self.renamed_projects.get(key, key), "name": f"Project {key}"})
+            answer: dict[str, Any] = {
+                "key": self.renamed_projects.get(key, key),
+                "name": self.project_names.get(key, f"Project {key}"),
+            }
+            issue_types = self.issue_types.get(key, ["Bug", "Story", "Task"])
+            if issue_types is not None:
+                answer["issueTypes"] = [{"id": str(10000 + index), "name": name} for index, name in enumerate(issue_types)]
+            return self._response(200, answer)
         return self._response(404, {"errorMessages": [f"No project could be found with key '{key}'."], "errors": {}})
 
     def _issue(self, key: str) -> httpx.Response:
