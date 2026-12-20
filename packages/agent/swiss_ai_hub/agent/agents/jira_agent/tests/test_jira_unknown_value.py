@@ -371,3 +371,37 @@ def test_a_ticket_keys_project_is_read_upper_case():
         JiraUnknownValue(kind="project", value="BETA"),
         JiraUnknownValue(kind="project", value="GAMMA"),
     ]
+
+
+NOT_FORMS = [
+    'NOT project = "{word}" AND type = Bug',
+    '!(project = "{word}") AND type = Bug',
+    'type = Bug AND NOT (project in ("{word}"))',
+]
+
+
+@pytest.mark.parametrize("form", NOT_FORMS)
+@pytest.mark.parametrize(("projects", "word", "key"), [([_GHC], "aihub-core", "GHC"), (_THREE, "Milvus", "MIL")])
+def test_a_project_word_under_not_or_bang_is_an_exclusion(form: str, projects: list[JiraProject], word: str, key: str):
+    condition = form.format(word=word)
+
+    [clause] = JiraUnknownValue.word_clauses(condition, projects)
+
+    assert (clause.negated, clause.words, clause.keys) == (True, [word], [key])
+    assert JiraUnknownValue.named_in_request(f"Bugs outside {word}", condition, projects) == set()
+    assert JiraUnknownValue.named_in_request(f"Bugs outside {key}", condition, projects) == set()
+
+
+@pytest.mark.parametrize("form", NOT_FORMS)
+def test_an_unmatched_project_under_not_is_left_to_jira(form: str):
+    assert JiraUnknownValue.outside_projects(form.format(word="Unknown"), _ALPHA) == []
+
+
+@pytest.mark.parametrize(
+    "condition",
+    ['NOTE project = "Milvus"', 'summary ~ "NOT" AND project = "Milvus"', 'status = "!" AND project = "Milvus"'],
+)
+def test_a_not_that_is_part_of_a_word_or_a_string_does_not_exclude(condition: str):
+    [clause] = JiraUnknownValue.word_clauses(condition, _THREE)
+
+    assert clause.negated is False

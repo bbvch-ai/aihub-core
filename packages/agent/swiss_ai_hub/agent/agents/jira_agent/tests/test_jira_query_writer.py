@@ -908,3 +908,43 @@ async def test_a_scripted_removed_type_clause_reaches_an_answer_prompt_with_the_
     assert "When the query selects more or less than the request asks for, say so." in leading
     assert "answer only about the tickets whose fields match the request, and say which field you used" in leading
     assert "'defects' read as issue type Bug, 'aihub-core' read as project GHC" in leading
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "condition",
+    [
+        'NOT project = "aihub-core" AND type = Bug',
+        '!(project = "aihub-core") AND type = Bug',
+        'type = Bug AND NOT (project in ("aihub-core"))',
+    ],
+)
+async def test_a_project_word_excluded_with_not_keeps_the_exclusion_in_a_single_project_profile(condition: str):
+    run = _words_run([GHC_PROJECT], _generated(condition), _generated('project not in ("GHC") AND type = Bug'))
+
+    written = await run.write("Bugs that are not in aihub-core")
+
+    assert written.condition == 'project not in ("GHC") AND type = Bug'
+    correction = run.model.prompts[1][-1].content or ""
+    assert 'Write project not in ("GHC") in place of the project clause naming it; keep the exclusion.' in correction
+    assert "without the project clause" not in correction
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "condition",
+    [
+        'type = Bug AND NOT project in ("Milvus")',
+        'type = Bug AND !(project = "Milvus")',
+        'type = Bug AND NOT (project in ("Milvus"))',
+    ],
+)
+async def test_a_project_word_excluded_with_not_is_never_turned_into_a_restriction_to_it(condition: str):
+    run = _words_run(THREE, _generated(condition), _generated('type = Bug AND NOT project in ("MIL")'))
+
+    written = await run.write("Bugs outside Milvus")
+
+    assert (written.condition, written.attempts) == ('type = Bug AND NOT project in ("MIL")', 2)
+    correction = run.model.prompts[1][-1].content or ""
+    assert 'Write project not in ("MIL")' in correction
+    assert "The request names" not in correction

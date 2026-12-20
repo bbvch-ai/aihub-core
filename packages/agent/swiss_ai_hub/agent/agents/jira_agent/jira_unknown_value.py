@@ -94,7 +94,7 @@ class JiraUnknownValue(BaseModel):
         named = [
             *(
                 value
-                for value in cls._clause_values(_PROJECT_CLAUSE, condition)
+                for value in cls._project_values(condition, negated=False)
                 if not cls.project_keys(value, projects)
             ),
             *(found["project"].upper() for found in cls._ticket_keys(condition)),
@@ -137,18 +137,14 @@ class JiraUnknownValue(BaseModel):
         """Every project clause, positive or negated, with a value that is a word of a permitted project's name, with
         the keys it means: those of all its words together and the permitted keys it names itself, so a clause
         naming "aihub-core" and "Milvus" is corrected once to both."""
-        inside = cls._inside_strings(condition)
         clauses = []
-        for pattern, negated in ((_PROJECT_CLAUSE, False), (_NEGATED_PROJECT_CLAUSE, True)):
-            for clause in pattern.finditer(condition):
-                if inside[clause.start()]:
-                    continue
-                values = cls._values(clause["values"])
-                words = [value for value in values if cls.is_project_word(value, projects)]
-                if words:
-                    keys = [key for value in values for key in cls.project_keys(value, projects)]
-                    order = [project.key for project in projects if project.key in keys]
-                    clauses.append(JiraProjectClause(written=clause[0], negated=negated, words=words, keys=order))
+        for clause, negated in cls._project_clauses(condition):
+            values = cls._values(clause["values"])
+            words = [value for value in values if cls.is_project_word(value, projects)]
+            if words:
+                keys = [key for value in values for key in cls.project_keys(value, projects)]
+                order = [project.key for project in projects if project.key in keys]
+                clauses.append(JiraProjectClause(written=clause[0], negated=negated, words=words, keys=order))
         return clauses
 
     @staticmethod
@@ -181,13 +177,11 @@ class JiraUnknownValue(BaseModel):
             if re.search(rf"(?<![\w-]){re.escape(project.key)}(?!-\d)(?!\w)", request)
         }
         excluded = {
-            key
-            for value in cls._clause_values(_NEGATED_PROJECT_CLAUSE, condition)
-            for key in cls.project_keys(value, projects)
+            key for value in cls._project_values(condition, negated=True) for key in cls.project_keys(value, projects)
         }
         worded = {
             key
-            for value in cls._clause_values(_PROJECT_CLAUSE, condition)
+            for value in cls._project_values(condition, negated=False)
             if cls.is_project_word(value, projects)
             for key in cls.project_keys(value, projects)
         }
@@ -272,6 +266,44 @@ class JiraUnknownValue(BaseModel):
             elif character == quote:
                 quote = None
         return inside
+
+    @classmethod
+    def _project_clauses(cls, condition: str) -> list[tuple[re.Match[str], bool]]:
+        """Every project clause outside strings and whether it excludes: `!=` and `not in`, and also `=` and `in`
+        under a `NOT` or `!` written right before it, with only opening parentheses between, e.g. `!(project = X)`."""
+        inside = cls._inside_strings(condition)
+        return [
+            (clause, negated or cls._under_negation(condition, clause.start(), inside))
+            for pattern, negated in ((_PROJECT_CLAUSE, False), (_NEGATED_PROJECT_CLAUSE, True))
+            for clause in pattern.finditer(condition)
+            if not inside[clause.start()]
+        ]
+
+    @classmethod
+    def _project_values(cls, condition: str, negated: bool) -> list[str]:
+        return [
+            value
+            for clause, excludes in cls._project_clauses(condition)
+            if excludes == negated
+            for value in cls._values(clause["values"])
+        ]
+
+    @staticmethod
+    def _under_negation(condition: str, start: int, inside: list[bool]) -> bool:
+        """Read backwards over whitespace and opening parentheses only, so the cost stays linear in the condition."""
+        index = start - 1
+        while index >= 0 and (condition[index].isspace() or condition[index] == "("):
+            index -= 1
+        if index < 0 or inside[index]:
+            return False
+        if condition[index] == "!":
+            return True
+        word_start = index - 2
+        return (
+            word_start >= 0
+            and condition[word_start : index + 1].upper() == "NOT"
+            and (word_start == 0 or not (condition[word_start - 1].isalnum() or condition[word_start - 1] == "_"))
+        )
 
     @classmethod
     def _clause_values(cls, clause_pattern: re.Pattern[str], condition: str) -> list[str]:
