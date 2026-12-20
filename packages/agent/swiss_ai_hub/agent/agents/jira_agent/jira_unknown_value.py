@@ -24,9 +24,10 @@ _VERSION_CLAUSE = re.compile(
     re.IGNORECASE,
 )
 _NO_VALUE = {"empty", "null"}
-_PROJECT_CLAUSE = re.compile(r"\bproject\s*(?:=|\bin\b)\s*" + _VALUES, re.IGNORECASE)
-_NEGATED_PROJECT_CLAUSE = re.compile(r"\bproject\s*(?:!=|\bnot\s+in\b)\s*" + _VALUES, re.IGNORECASE)
-_RESTRICTION = re.compile(r"\s*project\s*(?:=|\bin\b)\s*" + _VALUES + r"\s*", re.IGNORECASE)
+_PROJECT_FIELD = r"(?:\bproject|\"project\"|'project')"
+_PROJECT_CLAUSE = re.compile(_PROJECT_FIELD + r"\s*(?:=|\bin\b)\s*" + _VALUES, re.IGNORECASE)
+_NEGATED_PROJECT_CLAUSE = re.compile(_PROJECT_FIELD + r"\s*(?:!=|\bnot\s+in\b)\s*" + _VALUES, re.IGNORECASE)
+_RESTRICTION = re.compile(r"\s*" + _PROJECT_FIELD + r"\s*(?:=|\bin\b)\s*" + _VALUES + r"\s*", re.IGNORECASE)
 _TOP_LEVEL_JOIN = re.compile(r"\b(?P<word>AND|OR)\b|(?P<symbol>&&|\|\|)", re.IGNORECASE)
 _NEGATION = re.compile(r"\s*(?:NOT\b|!)", re.IGNORECASE)
 _TOKEN = re.compile(r"[a-z0-9]+")
@@ -186,7 +187,8 @@ class JiraUnknownValue(BaseModel):
     ) -> set[str]:
         """The permitted projects a request asks about: each key it writes as a whole word, case-sensitive and not as
         the prefix of a ticket key (a ticket already scopes itself), less those the condition excludes, plus those a
-        positive clause of the condition names by a word of their name."""
+        positive clause of the condition names by a word of their name, unless the word means every one of them
+        ("github"), which names none in particular."""
         written = {
             project.key
             for project in projects
@@ -196,7 +198,7 @@ class JiraUnknownValue(BaseModel):
         worded = {
             key
             for value in cls._project_values(condition, negated=False)
-            if cls.is_project_word(value, projects)
+            if cls.is_project_word(value, projects) and len(cls.project_keys(value, projects)) < len(projects)
             for key in cls.project_keys(value, projects)
         }
         return (written - excluded) | worded

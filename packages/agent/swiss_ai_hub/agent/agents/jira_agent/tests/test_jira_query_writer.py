@@ -653,9 +653,9 @@ async def test_an_unmatched_negated_value_is_left_to_jira():
 @pytest.mark.parametrize(
     ("condition", "told", "corrected"),
     [
-        ('"project" = "aihub-core" AND type = Bug', "without the project clause naming", "type = Bug"),
+        ('project WAS IN ("aihub-core") AND type = Bug', "without the project clause naming", "type = Bug"),
         (
-            '"project" != "aihub-core" AND type = Bug',
+            'project WAS NOT IN ("aihub-core") AND type = Bug',
             'Write project not in ("GHC")',
             'project not in ("GHC") AND type = Bug',
         ),
@@ -1004,3 +1004,35 @@ async def test_a_project_word_excluded_with_not_is_never_turned_into_a_restricti
         in correction
     )
     assert "The request names" not in correction
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ['"project"', "'project'"])
+async def test_a_word_in_a_quoted_project_field_gets_the_correction(field: str):
+    run = _words_run(
+        THREE, _generated(f'{field} = "Milvus" AND type = Bug'), _generated("project = MIL AND type = Bug")
+    )
+
+    written = await run.write("Milvus bugs")
+
+    assert (written.condition, written.attempts) == ("project = MIL AND type = Bug", 2)
+    assert 'Write project in ("MIL") in place of the project clause naming it.' in (
+        run.model.prompts[1][-1].content or ""
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_word_meaning_every_project_does_not_turn_the_restriction_check_off():
+    """ "github" is a word of every name here; counting it as naming them all skipped the check for MIL."""
+    run = _words_run(
+        THREE,
+        _generated('project = "github" AND type = Bug'),
+        _generated("type = Bug"),
+        _generated("project = MIL AND type = Bug"),
+    )
+
+    written = await run.write("GitHub bugs in MIL")
+
+    assert (written.condition, written.attempts) == ("project = MIL AND type = Bug", 3)
+    assert "without the project clause naming" in (run.model.prompts[1][-1].content or "")
+    assert "The request names MIL." in (run.model.prompts[2][-1].content or "")

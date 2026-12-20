@@ -418,3 +418,30 @@ def test_a_word_in_a_negated_clause_under_not_is_read_as_included(condition: str
     [clause] = JiraUnknownValue.word_clauses(condition, _THREE)
 
     assert (clause.negated, clause.under_negation, clause.keys) == (False, True, ["GHC"])
+
+
+@pytest.mark.parametrize(
+    "condition",
+    ['project = GHC AND "project" = MIL', "project = GHC AND 'project' != MIL", '"project" = GHC AND project = MIL'],
+)
+def test_a_quoted_project_field_counts_as_another_project_clause(condition: str):
+    assert JiraUnknownValue.restricts_to(condition, {"GHC", "MIL"}, _THREE) is False
+
+
+@pytest.mark.parametrize("condition", ['"project" in (GHC) AND type = Bug', "'project' = GHC"])
+def test_a_quoted_project_field_can_be_the_restriction(condition: str):
+    assert JiraUnknownValue.restricts_to(condition, {"GHC", "MIL"}, _THREE) is True
+
+
+@pytest.mark.parametrize(
+    ("condition", "negated"), [('"project" = "Milvus"', False), ("'project' not in ('Milvus')", True)]
+)
+def test_a_word_in_a_quoted_project_field_is_read(condition: str, negated: bool):
+    [clause] = JiraUnknownValue.word_clauses(condition, _THREE)
+
+    assert (clause.negated, clause.keys) == (negated, ["MIL"])
+
+
+def test_a_word_meaning_every_project_names_none_of_them():
+    assert JiraUnknownValue.named_in_request("GitHub bugs", 'project = "github"', _THREE) == set()
+    assert JiraUnknownValue.named_in_request("GitHub bugs in MIL", 'project = "github"', _THREE) == {"MIL"}

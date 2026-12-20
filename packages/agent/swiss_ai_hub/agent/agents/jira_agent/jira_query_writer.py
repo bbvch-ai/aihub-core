@@ -196,10 +196,13 @@ class JiraQueryWriter:
 
     def _remember(self, clauses: list[JiraProjectClause]) -> None:
         """The projects each word was read as, included or excluded, so a later attempt cannot lose an exclusion,
-        e.g. by writing `NOT project not in ("GHC")` for `NOT project = "aihub-core"`, which includes GHC."""
+        e.g. by writing `NOT project not in ("GHC")` for `NOT project = "aihub-core"`, which includes GHC. A word
+        meaning every permitted project ("github") is not remembered: it would turn the restriction check off."""
+        everyone = {project.key for project in self._session.project_details}
         for clause in clauses:
             if not clause.negated:
-                self._worded |= set(clause.keys)
+                if set(clause.keys) < everyone:
+                    self._worded |= set(clause.keys)
                 continue
             for key in clause.keys:
                 self._excluded[key] = list(dict.fromkeys([*self._excluded.get(key, []), *clause.words]))
