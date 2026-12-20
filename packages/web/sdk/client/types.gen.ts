@@ -7557,6 +7557,12 @@ export type FolderListingDto = {
    * The title of the chat, when the folder is a conversation's own.
    */
   folder_title?: string | null;
+  /**
+   * Max Upload Bytes
+   *
+   * Largest file an upload to this file space takes, in bytes.
+   */
+  max_upload_bytes: number;
 };
 
 /**

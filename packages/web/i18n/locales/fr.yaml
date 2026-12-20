@@ -192,7 +192,7 @@ chat:
   image: Image
 event:
   delegatedProgress:
-    summary: "{agent} a commencé : {step}"
+    summary: '{agent} a commencé : {step}'
   inTheLoopTimeout:
     summary: Pas de réponse en {seconds} s, l'exécution a continué sans elle.
   list:
@@ -637,8 +637,12 @@ knowledge:
             hors connexion. Sinon, vérifiez que le fichier existe toujours et qu'il
             n'est pas ouvert dans une autre application, puis sélectionnez-le à nouveau.
         password_protected:
-          summary: "Le fichier est protégé par mot de passe"
-          detail: "« {name} » est protégé par mot de passe, son contenu ne peut donc pas être lu. Ouvrez-le dans l'application d'origine, supprimez le mot de passe (dans Microsoft Office : Fichier › Informations › Protéger › Chiffrer avec mot de passe, puis effacez le mot de passe), enregistrez-le et importez-le à nouveau."
+          summary: Le fichier est protégé par mot de passe
+          detail: "« {name} » est protégé par mot de passe, son contenu ne peut donc\
+            \ pas être lu. Ouvrez-le dans l'application d'origine, supprimez le mot\
+            \ de passe (dans Microsoft Office : Fichier › Informations › Protéger\
+            \ › Chiffrer avec mot de passe, puis effacez le mot de passe), enregistrez-le\
+            \ et importez-le à nouveau."
       file_kinds:
         pdf: PDF
         word: document Word
@@ -1209,9 +1213,13 @@ memory:
 openwebui:
   mods:
     changed_title: Les personnalisations du chat ont changé
-    changed_detail: Actualisez la page dans votre navigateur quand vous souhaitez utiliser la nouvelle interface. Les saisies non envoyées ou les modifications non enregistrées peuvent être perdues.
+    changed_detail: Actualisez la page dans votre navigateur quand vous souhaitez
+      utiliser la nouvelle interface. Les saisies non envoyées ou les modifications
+      non enregistrées peuvent être perdues.
     failed_title: Certaines personnalisations du chat n’ont pas pu être chargées
-    failed_detail: Actualisez la page dans votre navigateur pour réessayer. Si le problème persiste, veuillez contacter votre administrateur. Les saisies non envoyées ou les modifications non enregistrées peuvent être perdues.
+    failed_detail: Actualisez la page dans votre navigateur pour réessayer. Si le
+      problème persiste, veuillez contacter votre administrateur. Les saisies non
+      envoyées ou les modifications non enregistrées peuvent être perdues.
   memories:
     title: Souvenirs de l'Agent
     select_agent: Sélectionner l'Agent
@@ -1292,6 +1300,7 @@ userFiles:
   toast:
     uploaded: '{count} fichier(s) envoyé(s)'
     uploadFailed: Échec de l'envoi
+    tooLarge: 'Plus volumineux que {size} : {names}'
     changeFailed: La modification a échoué
 token:
   title: Jetons API
@@ -1350,7 +1359,9 @@ schedules:
   title: Planifications
   create: Nouvelle planification
   empty: Aucune planification pour l’instant.
-  intro: "Une planification démarre automatiquement un agent aux heures que vous définissez. Planifiez votre propre message à un agent de chat : il est envoyé en votre nom à chaque fois."
+  intro: 'Une planification démarre automatiquement un agent aux heures que vous définissez.
+    Planifiez votre propre message à un agent de chat : il est envoyé en votre nom
+    à chaque fois.'
   editor:
     repeat: Répéter
     weekday: Jour
@@ -1368,9 +1379,11 @@ schedules:
     title_create: Nouvelle planification
     title_edit: Modifier la planification
     kind:
-      label: "Type"
-      help_personal: "Envoie votre message à un agent de chat en votre nom. Vous seul pouvez la modifier."
-      help_system: "Démarre un agent conçu pour s’exécuter sans message. Elle appartient à l’organisation, pas à vous."
+      label: Type
+      help_personal: Envoie votre message à un agent de chat en votre nom. Vous seul
+        pouvez la modifier.
+      help_system: Démarre un agent conçu pour s’exécuter sans message. Elle appartient
+        à l’organisation, pas à vous.
     name:
       label: Nom
       placeholder: p. ex. Tri matinal de la boîte de réception
@@ -1378,27 +1391,32 @@ schedules:
       label: Agent
       placeholder: Sélectionner un agent
       empty: Aucun agent que vous pouvez planifier n’est disponible.
-      help_personal: "Seuls les agents de chat que vous pouvez utiliser sont listés."
-      help_system: "Seuls les agents pouvant s’exécuter selon une planification sont listés. Vous devez être autorisé à gérer l’agent."
-      fixed: L’agent d’une planification ne peut pas être changé. Créez une nouvelle planification pour un autre agent.
+      help_personal: Seuls les agents de chat que vous pouvez utiliser sont listés.
+      help_system: Seuls les agents pouvant s’exécuter selon une planification sont
+        listés. Vous devez être autorisé à gérer l’agent.
+      fixed: L’agent d’une planification ne peut pas être changé. Créez une nouvelle
+        planification pour un autre agent.
     message:
-      label: "Message"
-      placeholder: "p. ex. Résume les tickets d’hier"
-      help: "Envoyé à l’agent à chaque fois, comme si vous l’aviez saisi."
-    scope_not_applied: "Pour l’instant, ses exécutions peuvent utiliser tout ce que vous pouvez utiliser vous-même. Limiter une planification à certains agents et connaissances n’est pas encore possible."
+      label: Message
+      placeholder: p. ex. Résume les tickets d’hier
+      help: Envoyé à l’agent à chaque fois, comme si vous l’aviez saisi.
+    scope_not_applied: Pour l’instant, ses exécutions peuvent utiliser tout ce que
+      vous pouvez utiliser vous-même. Limiter une planification à certains agents
+      et connaissances n’est pas encore possible.
     preview:
       title: Prochaines exécutions
       invalid: 'Cette planification n’est pas valide : {reason}'
       no_backfill: Les exécutions dues avant l’enregistrement ne sont pas démarrées.
       rejected: 'Cette planification ne peut pas être enregistrée : {reason}'
-      rejected_paused: 'En pause, cette planification peut être enregistrée, mais pas reprise tant que ceci n’est pas résolu : {reason}'
+      rejected_paused: 'En pause, cette planification peut être enregistrée, mais
+        pas reprise tant que ceci n’est pas résolu : {reason}'
     cancel: Annuler
     save: Enregistrer
     saved: Planification enregistrée
     error: La planification n’a pas pu être enregistrée. Veuillez réessayer.
   list:
     name: Nom
-    owner: "Propriétaire"
+    owner: Propriétaire
     agent: Agent
     when: Quand
     next_run: Prochaine exécution
@@ -1416,7 +1434,7 @@ schedules:
   outcome:
     started: Démarrée
     failed_to_start: Échec du démarrage
-    blocked: "Non démarrée"
+    blocked: Non démarrée
   status:
     ok: Active
     paused: Suspendue
@@ -1425,32 +1443,41 @@ schedules:
     invalid_schedule: Planification non valide
     profile_missing: Agent supprimé
     over_limit: Au-delà de la limite
-    blocked: "Arrêtée"
+    blocked: Arrêtée
   status_help:
     ok: S’exécute à la prochaine heure affichée.
-    paused: Ne s’exécute plus jusqu’à la reprise. Les exécutions manquées pendant la pause ne sont pas démarrées.
-    agent_offline: L’agent ne tourne pas, les exécutions dues sont donc ignorées jusqu’à son retour.
-    agent_not_schedulable: L’agent ne prend plus en charge les planifications, rien ne s’exécute.
-    invalid_schedule: La planification enregistrée n’est pas valide et ne s’exécute jamais. Modifiez-la pour la corriger.
-    profile_missing: Le profil d’agent n’existe plus, rien ne s’exécute. Supprimez cette planification.
-    over_limit: S’exécute plus souvent que ce déploiement ne l’autorise pour une planification, rien ne s’exécute. Modifiez-la pour qu’elle s’exécute moins souvent.
-    blocked: "Le propriétaire ne peut plus exécuter cette planification ; rien ne s’exécute tant que cela ne change pas."
+    paused: Ne s’exécute plus jusqu’à la reprise. Les exécutions manquées pendant
+      la pause ne sont pas démarrées.
+    agent_offline: L’agent ne tourne pas, les exécutions dues sont donc ignorées jusqu’à
+      son retour.
+    agent_not_schedulable: L’agent ne prend plus en charge les planifications, rien
+      ne s’exécute.
+    invalid_schedule: La planification enregistrée n’est pas valide et ne s’exécute
+      jamais. Modifiez-la pour la corriger.
+    profile_missing: Le profil d’agent n’existe plus, rien ne s’exécute. Supprimez
+      cette planification.
+    over_limit: S’exécute plus souvent que ce déploiement ne l’autorise pour une planification,
+      rien ne s’exécute. Modifiez-la pour qu’elle s’exécute moins souvent.
+    blocked: Le propriétaire ne peut plus exécuter cette planification ; rien ne s’exécute
+      tant que cela ne change pas.
   kind:
-    personal: "Personnelle"
-    system: "Système"
+    personal: Personnelle
+    system: Système
   blocked_reason:
-    owner_deleted: "Le compte du propriétaire n’existe plus."
-    owner_left_tenant: "Le propriétaire n’est plus membre de cette organisation."
-    owner_disabled: "Le compte du propriétaire est désactivé."
-    owner_lost_schedule_access: "Le propriétaire ne peut plus planifier de messages."
-    owner_lost_agent_access: "Le propriétaire ne peut plus utiliser cet agent."
+    owner_deleted: Le compte du propriétaire n’existe plus.
+    owner_left_tenant: Le propriétaire n’est plus membre de cette organisation.
+    owner_disabled: Le compte du propriétaire est désactivé.
+    owner_lost_schedule_access: Le propriétaire ne peut plus planifier de messages.
+    owner_lost_agent_access: Le propriétaire ne peut plus utiliser cet agent.
   delete:
     confirm: Supprimer cette planification ?
-    explanation: « {name} » ne démarre plus d’exécutions. Les exécutions passées restent dans l’historique.
+    explanation: « {name} » ne démarre plus d’exécutions. Les exécutions passées restent
+      dans l’historique.
     cancel: Annuler
     proceed: Supprimer
     success: Planification supprimée
     failed: Impossible de supprimer la planification
   agent_link:
-    some: Cet agent s’exécute selon {count} planification | Cet agent s’exécute selon {count} planifications
+    some: Cet agent s’exécute selon {count} planification | Cet agent s’exécute selon
+      {count} planifications
     manage: Gérer les planifications

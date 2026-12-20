@@ -27,16 +27,16 @@ Files whose names start with a dot are hidden; they belong to the sandbox and it
 
 ## What you can do
 
-| Action         | How                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------- |
-| Open a folder  | Click it; the path above the list takes you back.                                     |
-| Preview a file | Click it. Text, images and PDFs show beside the list.                                 |
-| Download       | The download icon. Every file downloads exactly as stored, office documents included. |
-| Upload         | **Upload**, or drop files onto the list. A file with the same name is replaced.       |
-| New folder     | **New folder**.                                                                       |
-| Rename         | The pencil icon.                                                                      |
-| Move           | The folder icon: into a folder in the current one, or up one level.                   |
-| Delete         | The bin icon. A folder is deleted with everything in it.                              |
+| Action         | How                                                                                                                                                                                           |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open a folder  | Click it; the path above the list takes you back.                                                                                                                                             |
+| Preview a file | Click it. Text, images and PDFs show beside the list.                                                                                                                                         |
+| Download       | The download icon. Every file downloads exactly as stored, office documents included.                                                                                                         |
+| Upload         | **Upload**, or drop files onto the list. A file with the same name is replaced. Each file may be up to 50 MB (your administrator can change this); a larger one is refused before it is sent. |
+| New folder     | **New folder**.                                                                                                                                                                               |
+| Rename         | The pencil icon.                                                                                                                                                                              |
+| Move           | The folder icon: into a folder in the current one, or up one level.                                                                                                                           |
+| Delete         | The bin icon. A folder is deleted with everything in it.                                                                                                                                      |
 
 Changes take effect right away: code an agent runs afterwards sees them.
 

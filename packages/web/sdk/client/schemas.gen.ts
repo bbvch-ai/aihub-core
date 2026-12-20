@@ -10891,9 +10891,14 @@ export const FolderListingDTOSchema = {
       description:
         "The title of the chat, when the folder is a conversation's own.",
     },
+    max_upload_bytes: {
+      type: "integer",
+      title: "Max Upload Bytes",
+      description: "Largest file an upload to this file space takes, in bytes.",
+    },
   },
   type: "object",
-  required: ["folder", "entries"],
+  required: ["folder", "entries", "max_upload_bytes"],
   title: "FolderListingDTO",
 } as const;
 
