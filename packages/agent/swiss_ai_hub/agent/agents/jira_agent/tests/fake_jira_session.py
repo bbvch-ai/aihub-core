@@ -2,20 +2,31 @@
 
 from collections.abc import Sequence
 
-from swiss_ai_hub.core.jira import JiraInvalidQueryError, JiraJql, JiraTicket, JiraVersion
+from swiss_ai_hub.core.jira import JiraInvalidQueryError, JiraJql, JiraProject, JiraTicket, JiraVersion
+
+NAMES = {"ALPHA": "Alpha Portal", "BETA": "Beta Mobile"}
 
 
 class FakeJiraSession:
     def __init__(
         self,
         projects: Sequence[str] = ("ALPHA",),
+        project_details: Sequence[JiraProject] | None = None,
         versions: Sequence[JiraVersion] = (),
         rejected: dict[str, list[str]] | None = None,
         rejected_combined: Sequence[str] = (),
         tickets: Sequence[JiraTicket] = (),
         existing_keys: Sequence[str] | None = None,
     ):
-        self.projects = list(projects)
+        self.project_details = (
+            list(project_details)
+            if project_details is not None
+            else [
+                JiraProject(key=key, name=NAMES.get(key, key.capitalize()), issue_types=["Bug", "Story", "Task"])
+                for key in projects
+            ]
+        )
+        self.projects = [project.key for project in self.project_details]
         self._versions = list(versions)
         self._rejected = rejected or {}
         self._rejected_combined = set(rejected_combined)

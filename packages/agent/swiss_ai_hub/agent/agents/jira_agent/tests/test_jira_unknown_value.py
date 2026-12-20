@@ -1,9 +1,17 @@
 import time
 
 import pytest
-from swiss_ai_hub.core.jira import JiraVersion
+from swiss_ai_hub.core.jira import JiraProject, JiraVersion
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_project_clause import JiraProjectClause
 from swiss_ai_hub.agent.agents.jira_agent.jira_unknown_value import JiraUnknownValue
+
+_ALPHA = [JiraProject(key="ALPHA", name="Alpha Portal")]
+_TWO = [*_ALPHA, JiraProject(key="BETA", name="Beta Mobile")]
+_GHC = JiraProject(key="GHC", name="GitHub aihub-core (import)")
+_MIL = JiraProject(key="MIL", name="GitHub milvus (import)")
+_PYD = JiraProject(key="PYD", name="GitHub pydantic (import)")
+_THREE = [_GHC, _MIL, _PYD]
 
 
 @pytest.mark.parametrize(
@@ -41,7 +49,7 @@ def test_other_problems_are_not_a_missing_value(problem: str):
     ],
 )
 def test_a_project_outside_the_permitted_ones_is_found(condition: str, value: str):
-    assert JiraUnknownValue.outside_projects(condition, ["ALPHA"]) == [JiraUnknownValue(kind="project", value=value)]
+    assert JiraUnknownValue.outside_projects(condition, _ALPHA) == [JiraUnknownValue(kind="project", value=value)]
 
 
 @pytest.mark.parametrize(
@@ -58,15 +66,15 @@ def test_a_project_outside_the_permitted_ones_is_found(condition: str, value: st
     ],
 )
 def test_permitted_negated_quoted_or_function_projects_are_not_outside(condition: str):
-    assert JiraUnknownValue.outside_projects(condition, ["ALPHA"]) == []
+    assert JiraUnknownValue.outside_projects(condition, _ALPHA) == []
 
 
 @pytest.mark.parametrize(
     ("condition", "value"),
-    [("key = BETA-2", "BETA"), ('issue in (ALPHA-1, "beta-7")', "beta"), ("issueKey = GAMMA-3", "GAMMA")],
+    [("key = BETA-2", "BETA"), ('issue in (ALPHA-1, "beta-7")', "BETA"), ("issueKey = GAMMA-3", "GAMMA")],
 )
 def test_a_ticket_key_of_a_project_outside_the_permitted_ones_names_that_project(condition: str, value: str):
-    assert JiraUnknownValue.outside_projects(condition, ["ALPHA"]) == [JiraUnknownValue(kind="project", value=value)]
+    assert JiraUnknownValue.outside_projects(condition, _ALPHA) == [JiraUnknownValue(kind="project", value=value)]
 
 
 @pytest.mark.parametrize(
@@ -196,7 +204,7 @@ def test_a_function_in_a_list_is_not_a_version(condition: str):
 
 
 def test_a_project_function_in_a_list_is_not_a_project():
-    assert JiraUnknownValue.outside_projects('project in (ALPHA, projectsWhereUserHasRole("Dev"))', ["ALPHA"]) == []
+    assert JiraUnknownValue.outside_projects('project in (ALPHA, projectsWhereUserHasRole("Dev"))', _ALPHA) == []
 
 
 def test_a_value_after_a_function_is_still_read():
@@ -221,6 +229,145 @@ def test_a_long_malformed_condition_is_read_in_linear_time(condition: str):
     started = time.perf_counter()
 
     JiraUnknownValue.missing_versions(condition, _VERSIONS)
-    JiraUnknownValue.outside_projects(condition, ["ALPHA"])
+    JiraUnknownValue.outside_projects(condition, _ALPHA)
+    JiraUnknownValue.word_clauses(condition, _THREE)
+    JiraUnknownValue.restricts_to(condition, {"ALPHA"}, _TWO)
+    JiraUnknownValue.restricts_to("(" * 50000 + "project = ALPHA" + ")" * 50000, {"ALPHA"}, _TWO)
 
     assert time.perf_counter() - started < 2
+
+
+@pytest.mark.parametrize(
+    ("project", "value"),
+    [
+        (_GHC, "aihub-core"),
+        (_GHC, "aihub core"),
+        (_MIL, "Milvus"),
+        (_MIL, "MILVUS"),
+        (_PYD, "pydantic"),
+    ],
+)
+def test_a_word_of_a_permitted_projects_name_is_read_as_that_project(project: JiraProject, value: str):
+    assert JiraUnknownValue.is_project_word(value, [project])
+    assert JiraUnknownValue.project_keys(value, [project]) == [project.key]
+    assert JiraUnknownValue.outside_projects(f'project = "{value}"', [project]) == []
+
+
+@pytest.mark.parametrize(
+    ("project", "value"),
+    [
+        (_GHC, "Milvus"),
+        (_MIL, "aihub-core"),
+        (_PYD, "aihub-core"),
+        (_GHC, "AI Hub"),
+        (_GHC, "MIL"),
+        (_PYD, "pydantic-core"),
+    ],
+)
+def test_a_value_matching_no_permitted_project_is_outside(project: JiraProject, value: str):
+    assert not JiraUnknownValue.is_project_word(value, [project])
+    assert JiraUnknownValue.project_keys(value, [project]) == []
+    assert JiraUnknownValue.outside_projects(f'project = "{value}"', [project]) == [
+        JiraUnknownValue(kind="project", value=value)
+    ]
+
+
+@pytest.mark.parametrize("project", _THREE)
+def test_a_projects_key_or_full_name_is_permitted_and_no_word(project: JiraProject):
+    for value in (project.key, project.name, project.key.lower()):
+        assert not JiraUnknownValue.is_project_word(value, [project])
+        assert JiraUnknownValue.project_keys(value, [project]) == [project.key]
+        assert JiraUnknownValue.outside_projects(f'project = "{value}"', [project]) == []
+    assert JiraUnknownValue.word_clauses(f'project = "{project.name}"', [project]) == []
+
+
+@pytest.mark.parametrize(
+    ("condition", "clause"),
+    [
+        (
+            'project in ("aihub-core", "Milvus") AND fixVersion = "0.327"',
+            JiraProjectClause(
+                written='project in ("aihub-core", "Milvus")',
+                negated=False,
+                words=["aihub-core", "Milvus"],
+                keys=["GHC", "MIL"],
+            ),
+        ),
+        (
+            'project in ("aihub-core", MIL)',
+            JiraProjectClause(
+                written='project in ("aihub-core", MIL)', negated=False, words=["aihub-core"], keys=["GHC", "MIL"]
+            ),
+        ),
+        (
+            'type = Bug AND project not in ("aihub-core")',
+            JiraProjectClause(
+                written='project not in ("aihub-core")', negated=True, words=["aihub-core"], keys=["GHC"]
+            ),
+        ),
+        (
+            'project != "milvus"',
+            JiraProjectClause(written='project != "milvus"', negated=True, words=["milvus"], keys=["MIL"]),
+        ),
+    ],
+)
+def test_a_clause_is_read_once_for_all_its_values(condition: str, clause: JiraProjectClause):
+    assert JiraUnknownValue.word_clauses(condition, _THREE) == [clause]
+
+
+@pytest.mark.parametrize(
+    "condition",
+    ['summary ~ "project = aihub-core"', "project in (GHC, MIL)", "project not in (Unknown)", "type = Bug", ""],
+)
+def test_a_clause_without_a_word_of_a_name_needs_no_correction(condition: str):
+    assert JiraUnknownValue.word_clauses(condition, _THREE) == []
+
+
+@pytest.mark.parametrize(
+    ("condition", "keys", "projects", "restricts"),
+    [
+        ('project in ("ALPHA") AND type = Bug', {"ALPHA"}, _TWO, True),
+        ("(project = ALPHA AND type = Bug)", {"ALPHA"}, _TWO, True),
+        ('project in ("ALPHA") && type = Bug', {"ALPHA"}, _TWO, True),
+        ('project = "Alpha Portal"', {"ALPHA"}, _TWO, True),
+        ("project in (alpha)", {"ALPHA"}, _TWO, True),
+        ("project = MIL", {"GHC", "MIL"}, _THREE, True),
+        ('project in ("ALPHA") AND type = Bug OR fixVersion = "2.0"', {"ALPHA"}, _TWO, False),
+        ('project in ("ALPHA") || type = Bug', {"ALPHA"}, _TWO, False),
+        ("NOT project = ALPHA", {"ALPHA"}, _TWO, False),
+        ("! (project = BETA) AND type = Bug", {"ALPHA"}, _TWO, False),
+        ("project = ALPHA AND project not in (ALPHA)", {"ALPHA"}, _TWO, False),
+        ("project = ALPHA AND project != BETA", {"ALPHA"}, _TWO, False),
+        ("project in (ALPHA, BETA)", {"ALPHA"}, _TWO, False),
+        ("type = Bug AND (project = ALPHA OR project = BETA)", {"ALPHA"}, _TWO, False),
+        ("type = Bug", {"ALPHA"}, _TWO, False),
+        ('summary ~ "project = ALPHA"', {"ALPHA"}, _TWO, False),
+        ("project = GAMMA AND type = Bug", {"ALPHA"}, _TWO, False),
+        ("project = ALPHA AND project = ALPHA", {"ALPHA"}, _TWO, False),
+    ],
+)
+def test_restricts_to_is_strict(condition: str, keys: set[str], projects: list[JiraProject], restricts: bool):
+    assert JiraUnknownValue.restricts_to(condition, keys, projects) is restricts
+
+
+@pytest.mark.parametrize(
+    ("request_text", "condition", "named"),
+    [
+        ("Who reported GHC-49?", "key = GHC-49", set()),
+        ("Compare GHC-49 with MIL-5", "", set()),
+        ("Bugs in GHC 0.327", "", {"GHC"}),
+        ("MIL bugs, not GHC", "project not in (GHC)", {"MIL"}),
+        ("ghc bugs", "", set()),
+        ("aihub-core bugs", 'project = "aihub-core"', {"GHC"}),
+        ("bugs outside aihub-core", 'project != "aihub-core"', set()),
+    ],
+)
+def test_n_counts_what_the_request_names(request_text: str, condition: str, named: set[str]):
+    assert JiraUnknownValue.named_in_request(request_text, condition, _THREE) == named
+
+
+def test_a_ticket_keys_project_is_read_upper_case():
+    assert JiraUnknownValue.outside_projects('issue in ("beta-7", gamma-3, alpha-1)', _ALPHA) == [
+        JiraUnknownValue(kind="project", value="BETA"),
+        JiraUnknownValue(kind="project", value="GAMMA"),
+    ]

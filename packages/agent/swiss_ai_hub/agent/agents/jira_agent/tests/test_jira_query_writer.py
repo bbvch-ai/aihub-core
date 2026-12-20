@@ -12,7 +12,7 @@ from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.generative_ai import LLMConfig
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
-from swiss_ai_hub.core.jira import JiraConnectionConfig, JiraInvalidQueryError, JiraVersion
+from swiss_ai_hub.core.jira import JiraConnectionConfig, JiraInvalidQueryError, JiraProject, JiraVersion
 
 from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import JiraQueryWrittenEvent
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
@@ -143,7 +143,7 @@ async def test_a_rejected_condition_goes_back_to_the_model_with_jiras_text_and_n
     second = run.model.prompts[1]
     assert second[-2] == ChatMessage(role=MessageRole.ASSISTANT, content=_generated("statuz = Done").model_dump_json())
     assert jira_text in (second[-1].content or "")
-    assert "never drop it or replace it" in (second[-1].content or "")
+    assert "never drop one or replace it with another" in (second[-1].content or "")
     assert all(jira_text not in thought for thought in run.thoughts)
     assert "attempt 2 of 3" in run.thoughts[0]
     assert jira_text in caplog.text
@@ -348,7 +348,7 @@ async def test_a_project_the_user_named_is_found_next_to_one_the_model_added():
     reply = await run.write("Bugs in BETA")
 
     assert reply.reason == RefusalReason.UNKNOWN_VALUE
-    assert reply.message == "This assistant reads only ALPHA; BETA is not one of them."
+    assert reply.message == 'This assistant reads only ALPHA (Alpha Portal); it does not know "BETA" as one of them.'
 
 
 @pytest.mark.asyncio
@@ -406,7 +406,7 @@ async def test_a_project_the_user_named_outside_the_permitted_ones_ends_the_turn
     reply = await run.write("Bugs in project = BETA")
 
     assert reply.reason == RefusalReason.UNKNOWN_VALUE
-    assert reply.message == "This assistant reads only ALPHA; BETA is not one of them."
+    assert reply.message == 'This assistant reads only ALPHA (Alpha Portal); it does not know "BETA" as one of them.'
     assert run.session.checked == [[FILTER]]
 
 
@@ -493,7 +493,7 @@ async def test_a_ticket_of_a_project_outside_the_permitted_ones_gets_the_project
     reply = await run.write("What does key = BETA-2 say?")
 
     assert reply.reason == RefusalReason.UNKNOWN_VALUE
-    assert reply.message == "This assistant reads only ALPHA; BETA is not one of them."
+    assert reply.message == 'This assistant reads only ALPHA (Alpha Portal); it does not know "BETA" as one of them.'
     assert run.session.looked_up == [], "never asked about a ticket outside the permitted projects"
     assert run.session.checked == [[FILTER]]
 
@@ -548,3 +548,268 @@ def test_earlier_requests_are_the_users_own_newest_first_without_the_current_one
 
 def test_the_reading_is_json_the_correction_can_quote():
     assert json.loads(_pasted("a = b").model_dump_json()) == {"condition": "a = b", "source": "user"}
+
+
+GHC_PROJECT = JiraProject(key="GHC", name="GitHub aihub-core (import)", issue_types=["Bug", "Task"])
+MIL_PROJECT = JiraProject(key="MIL", name="GitHub milvus (import)", issue_types=["Bug", "Task"])
+PYD_PROJECT = JiraProject(key="PYD", name="GitHub pydantic (import)", issue_types=["Bug", "Task"])
+THREE = [GHC_PROJECT, MIL_PROJECT, PYD_PROJECT]
+VERSIONS_0327 = [
+    JiraVersion(id="20001", name="0.327", project="GHC"),
+    JiraVersion(id="20002", name="0.327", project="MIL"),
+]
+UNRESOLVED_AIHUB_CORE = (
+    'I could not write the project condition your request asks for ("aihub-core", read as GHC). '
+    "Please name the project by its key, or leave it out."
+)
+
+
+def _words_run(projects: list[JiraProject], *readings: JqlReading, **session: Any) -> _Run:
+    keys = [project.key for project in projects]
+    return _Run(FakeJiraSession(project_details=projects, **session), ScriptedQueryModel(*readings), project_keys=keys)
+
+
+@pytest.mark.asyncio
+async def test_the_query_model_reads_the_projects_names():
+    run = _words_run(THREE, _generated(""))
+
+    await run.write("bugs")
+
+    assert 'GHC ("GitHub aihub-core (import)"), MIL ("GitHub milvus (import)")' in run.told(1)
+    assert "write project in (<their keys>)" in run.told(1)
+
+
+@pytest.mark.asyncio
+async def test_a_project_word_for_the_permitted_project_gets_the_fixed_correction_and_is_searched_without_it():
+    run = _words_run([GHC_PROJECT], _generated('project = "aihub-core" AND type = Bug'), _generated("type = Bug"))
+
+    written = await run.write("Which bugs were fixed in aihub-core?")
+
+    assert (written.condition, written.attempts) == ("type = Bug", 2)
+    correction = run.model.prompts[1][-1].content or ""
+    assert correction.startswith("The condition needs a change:\n")
+    assert 'The tickets are already restricted to GHC ("GitHub aihub-core (import)")' in correction
+    assert 'without the project clause naming "aihub-core"' in correction
+    assert run.session.checked == [[FILTER], [FILTER, "type = Bug"]], "the word never reaches Jira"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("projects", "condition"),
+    [
+        ([GHC_PROJECT], 'project = "aihub-core"'),
+        (THREE, 'project = "aihub-core"'),
+        (THREE, 'project != "aihub-core"'),
+    ],
+    ids=["single project", "positive clause", "negated clause"],
+)
+async def test_a_repeated_project_word_ends_with_the_unresolved_sentence(projects: list[JiraProject], condition: str):
+    run = _words_run(projects, *[_generated(condition)] * 3)
+
+    reply = await run.write("bugs and aihub-core")
+
+    assert reply.reason == RefusalReason.INVALID_QUERY
+    assert reply.message == UNRESOLVED_AIHUB_CORE
+    assert len(run.model.prompts) == 3
+    assert run.session.checked == [[FILTER]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("projects", [[GHC_PROJECT], THREE], ids=["single project", "three projects"])
+async def test_a_negated_project_word_keeps_its_negation_and_is_never_dropped(projects: list[JiraProject]):
+    run = _words_run(
+        projects,
+        _generated('project not in ("aihub-core") AND type = Bug'),
+        _generated('project not in ("GHC") AND type = Bug'),
+    )
+
+    written = await run.write("Bugs outside aihub-core")
+
+    assert written.condition == 'project not in ("GHC") AND type = Bug'
+    correction = run.model.prompts[1][-1].content or ""
+    assert 'Write project not in ("GHC") in place of the project clause naming it; keep the exclusion.' in correction
+
+
+@pytest.mark.asyncio
+async def test_an_unmatched_negated_value_is_left_to_jira():
+    run = _Run(FakeJiraSession(), ScriptedQueryModel(_generated('project != "Unknown" AND type = Bug')))
+
+    written = await run.write("Bugs, not in Unknown")
+
+    assert (written.condition, written.attempts) == ('project != "Unknown" AND type = Bug', 1)
+    assert run.session.checked[-1] == [FILTER, 'project != "Unknown" AND type = Bug']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("condition", "told"),
+    [
+        ('"project" = "aihub-core" AND type = Bug', "without the project clause naming"),
+        ('"project" != "aihub-core" AND type = Bug', 'Write project not in ("GHC")'),
+    ],
+    ids=["positive", "negated"],
+)
+async def test_jiras_sentence_for_a_matched_word_corrects_instead_of_refusing(condition: str, told: str):
+    jira_text = "The value 'aihub-core' does not exist for the field 'project'."
+    run = _words_run([GHC_PROJECT], _generated(condition), _generated("type = Bug"), rejected={condition: [jira_text]})
+
+    written = await run.write("aihub-core bugs")
+
+    assert (written.condition, written.attempts) == ("type = Bug", 2)
+    correction = run.model.prompts[1][-1].content or ""
+    assert correction.startswith("Jira cannot run this condition:\n")
+    assert told in correction
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("projects", "word", "readable"),
+    [
+        ([MIL_PROJECT], "aihub-core", "MIL (GitHub milvus (import))"),
+        ([GHC_PROJECT], "acme", "GHC (GitHub aihub-core (import))"),
+        ([GHC_PROJECT, MIL_PROJECT], "pydantic", "GHC (GitHub aihub-core (import)), MIL (GitHub milvus (import))"),
+    ],
+)
+async def test_a_project_word_matching_no_permitted_project_is_refused_with_the_true_sentence(
+    projects: list[JiraProject], word: str, readable: str
+):
+    run = _words_run(projects, _generated(f'project = "{word}" AND type = Bug'))
+
+    reply = await run.write(f"Bugs in {word}")
+
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert reply.message == f'This assistant reads only {readable}; it does not know "{word}" as one of them.'
+
+
+@pytest.mark.asyncio
+async def test_a_missing_version_wins_over_a_project_word():
+    run = _words_run([GHC_PROJECT], _generated('project = "aihub-core" AND fixVersion = "9.9"'), versions=VERSIONS_0327)
+
+    reply = await run.write("What changed in aihub-core 9.9?")
+
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert reply.message.startswith("Version 9.9 does not exist in GHC.")
+
+
+@pytest.mark.asyncio
+async def test_a_request_naming_one_key_must_restrict_to_it():
+    run = _Run(
+        FakeJiraSession(projects=["ALPHA", "BETA"]),
+        ScriptedQueryModel(_generated("type = Bug"), _generated('project in ("ALPHA") AND type = Bug')),
+        project_keys=["ALPHA", "BETA"],
+    )
+
+    written = await run.write("Which bugs are open in ALPHA?")
+
+    assert (written.condition, written.attempts) == ('project in ("ALPHA") AND type = Bug', 2)
+    correction = run.model.prompts[1][-1].content or ""
+    assert correction.startswith("The condition needs a change:\nThe request names ALPHA.")
+    assert run.session.checked == [[FILTER], [FILTER, 'project in ("ALPHA") AND type = Bug']]
+
+
+@pytest.mark.asyncio
+async def test_a_request_naming_one_product_word_must_restrict_to_it():
+    """The word is read as ALPHA on the first attempt; the second drops the clause, which would read BETA too."""
+    run = _Run(
+        FakeJiraSession(projects=["ALPHA", "BETA"]),
+        ScriptedQueryModel(
+            _generated('project = "Portal" AND type = Bug'),
+            _generated("type = Bug"),
+            _generated("project = ALPHA AND type = Bug"),
+        ),
+        project_keys=["ALPHA", "BETA"],
+    )
+
+    written = await run.write("Which portal bugs are open?")
+
+    assert (written.condition, written.attempts) == ("project = ALPHA AND type = Bug", 3)
+    assert 'Write project in ("ALPHA") in place of the project clause naming it.' in run.told(2)
+    assert "The request names ALPHA." in (run.model.prompts[2][-1].content or "")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "project = ALPHA OR type = Bug",
+        "project = ALPHA || type = Bug",
+        "type = Bug AND (project = ALPHA OR project = BETA)",
+        "project = ALPHA AND project != BETA",
+    ],
+)
+async def test_a_restriction_joined_by_or_or_pipes_or_next_to_another_project_clause_is_corrected(condition: str):
+    run = _Run(
+        FakeJiraSession(projects=["ALPHA", "BETA"]),
+        ScriptedQueryModel(_generated(condition), _generated("project = ALPHA AND type = Bug")),
+        project_keys=["ALPHA", "BETA"],
+    )
+
+    written = await run.write("Bugs in ALPHA")
+
+    assert (written.condition, written.attempts) == ("project = ALPHA AND type = Bug", 2)
+    assert "no other project clause" in (run.model.prompts[1][-1].content or "")
+
+
+@pytest.mark.asyncio
+async def test_a_request_naming_both_projects_needs_no_clause():
+    run = _Run(
+        FakeJiraSession(projects=["ALPHA", "BETA"]),
+        ScriptedQueryModel(_generated("type = Bug")),
+        project_keys=["ALPHA", "BETA"],
+    )
+
+    written = await run.write("Compare the bugs of ALPHA and BETA")
+
+    assert (written.condition, written.attempts) == ("type = Bug", 1)
+
+
+@pytest.mark.asyncio
+async def test_a_restriction_the_model_never_makes_ends_with_the_unresolved_sentence():
+    run = _Run(
+        FakeJiraSession(projects=["ALPHA", "BETA"]),
+        ScriptedQueryModel(*[_generated("type = Bug")] * 3),
+        project_keys=["ALPHA", "BETA"],
+    )
+
+    reply = await run.write("Bugs in ALPHA")
+
+    assert reply.reason == RefusalReason.INVALID_QUERY
+    assert reply.message == (
+        'I could not write the project condition your request asks for ("ALPHA", read as ALPHA). '
+        "Please name the project by its key, or leave it out."
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_request_excluding_a_key_is_accepted_with_the_included_one():
+    run = _words_run(THREE, _generated("project = MIL AND type = Bug"))
+
+    written = await run.write("MIL bugs, not GHC")
+
+    assert (written.condition, written.attempts) == ("project = MIL AND type = Bug", 1)
+
+
+@pytest.mark.asyncio
+async def test_a_ticket_question_needs_no_project_clause():
+    run = _words_run(THREE, _generated("key = GHC-49"), existing_keys=["GHC-49"])
+
+    written = await run.write("Who reported GHC-49?")
+
+    assert (written.condition, written.attempts) == ("key = GHC-49", 1)
+
+
+@pytest.mark.asyncio
+async def test_two_product_words_in_one_clause_get_one_correction_and_are_answered():
+    run = _words_run(
+        THREE,
+        _generated('project in ("aihub-core", "Milvus") AND fixVersion = "0.327"'),
+        _generated('project in ("GHC", "MIL") AND fixVersion = "0.327"'),
+        versions=VERSIONS_0327,
+    )
+
+    written = await run.write("Compare aihub-core and Milvus 0.327")
+
+    assert (written.condition, written.attempts) == ('project in ("GHC", "MIL") AND fixVersion = "0.327"', 2)
+    correction = run.model.prompts[1][-1].content or ""
+    assert correction.count('Write project in ("GHC", "MIL")') == 1
+    assert '"aihub-core", "Milvus"' in correction

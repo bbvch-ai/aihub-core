@@ -9,11 +9,13 @@ from llama_index.core.prompts import ChatPromptTemplate
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.i18n import LocaleHandler
-from swiss_ai_hub.core.jira import JiraInvalidQueryError, JiraSearchSession, JiraVersion
+from swiss_ai_hub.core.jira import JiraInvalidQueryError, JiraProject, JiraSearchSession, JiraVersion
 
 from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import JiraQueryWrittenEvent
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_project_clause import JiraProjectClause
+from swiss_ai_hub.agent.agents.jira_agent.jira_query_correction import JiraQueryCorrection
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_unknown_value import JiraUnknownValue
 from swiss_ai_hub.agent.agents.jira_agent.jql_reading import JqlReading
@@ -31,7 +33,10 @@ class JiraQueryWriter:
     condition the model wrote and Jira rejects goes back to the model with Jira's text, a bounded number of times;
     Jira's text never reaches the chat, as it can reveal values from any project the account sees. A condition the
     user wrote is run as written or refused. A version, project or ticket key the user named that does not exist ends
-    the turn, with the versions or projects that do, since a correction could only swap or drop it.
+    the turn, with the versions or projects that do, since a correction could only swap or drop it. A word of a
+    permitted project's name ("aihub-core" for GHC "GitHub aihub-core (import)") is not such a value: the model is
+    told the key it means. When the request names some of several permitted projects, the condition must restrict to
+    them in one clause, checked here, since a condition the model left unrestricted reads every project.
     """
 
     KNOWN_VERSIONS_NAMED: ClassVar[int] = 10
@@ -49,6 +54,7 @@ class JiraQueryWriter:
         self._llm = llm
         self._displayer = displayer
         self._t = t
+        self._worded: set[str] = set()
 
     async def write(
         self,
@@ -58,10 +64,11 @@ class JiraQueryWriter:
     ) -> JiraQueryWrittenEvent | JiraErrorReply:
         """Raises `JiraError` for what no correction can fix: the connection, the projects or the fixed filter."""
         await self._check_filter()
+        self._worded = set()
         versions = JiraQueryPrompt.newest_versions(await self._session.versions())
         messages = JiraQueryPrompt.messages(
             self._config.query_instructions,
-            self._session.projects,
+            self._session.project_details,
             versions,
             today,
             earlier,
@@ -70,6 +77,7 @@ class JiraQueryWriter:
         )
         attempts = self._config.max_query_attempts
         last_condition: str | None = None
+        unresolved: JiraErrorReply | None = None
         for attempt in range(1, attempts + 1):
             if attempt > 1:
                 await self._displayer.display_thought(
@@ -80,13 +88,15 @@ class JiraQueryWriter:
             except ValueError as unreadable:
                 logger.info("The query model's answer was unreadable (attempt %d): %s", attempt, unreadable)
                 messages = [*messages, self._user(self._t(f"{_KEY}.prompt.correct_format"))]
+                unresolved = None
                 continue
             last_condition = reading.condition.strip()
             outcome = await self._checked(reading, attempt, [request, *earlier], versions)
-            if not isinstance(outcome, str):
+            if not isinstance(outcome, JiraQueryCorrection):
                 return outcome
-            messages = [*messages, *self._correction(reading, outcome)]
-        return self._gave_up(last_condition, attempts)
+            unresolved = outcome.unresolved
+            messages = [*messages, *self._correction(reading, outcome.problems, outcome.header_key)]
+        return unresolved or self._gave_up(last_condition, attempts)
 
     async def _check_filter(self) -> None:
         """The fixed filter alone, before any model call: a broken one is the admin's to fix, and no condition could
@@ -100,13 +110,14 @@ class JiraQueryWriter:
                 raise
             raise JiraInvalidQueryError(invalid.problems, clause_index=0) from invalid
 
-    def _correction(self, reading: JqlReading, problems: str) -> list[ChatMessage]:
-        """The model's own answer, then what to correct, so it sees exactly what was rejected."""
+    def _correction(self, reading: JqlReading, problems: str, header_key: str) -> list[ChatMessage]:
+        """The model's own answer, then what to correct, so it sees exactly what was rejected and by whom: Jira's
+        rejection, or the agent's own check of a condition Jira would run."""
         return [
             ChatMessage(role=MessageRole.ASSISTANT, content=reading.model_dump_json()),
             self._user(
                 JiraQueryPrompt.paragraphs(
-                    self._t(f"{_KEY}.prompt.correct_query_problems", problems=problems),
+                    self._t(f"{_KEY}.prompt.{header_key}", problems=problems),
                     self._t(f"{_KEY}.prompt.correct_query_rule"),
                 )
             ),
@@ -128,19 +139,23 @@ class JiraQueryWriter:
 
     async def _checked(
         self, reading: JqlReading, attempt: int, asked: list[str], versions: list[JiraVersion]
-    ) -> JiraQueryWrittenEvent | JiraErrorReply | str:
+    ) -> JiraQueryWrittenEvent | JiraErrorReply | JiraQueryCorrection:
         """The written condition, a reply ending the turn, or what the model is told to correct."""
         condition = reading.condition.strip()
         by_user = reading.source == JqlSource.USER
         if by_user and not self._verbatim(condition, asked[0]):
-            return self._t(f"{_KEY}.prompt.not_verbatim")
-        outside = JiraUnknownValue.outside_projects(condition, self._session.projects)
+            return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.not_verbatim"))
+        outside = JiraUnknownValue.outside_projects(condition, self._session.project_details)
         missing = JiraUnknownValue.missing_versions(condition, versions)
         named = JiraUnknownValue.first_named([*outside, *missing], asked)
         if named is not None:
             return self._unknown(named, versions, f"The condition names {named.kind} {named.value}.")
+        corrected = None if by_user else self._project_outcome(condition, asked[0])
+        if corrected is not None:
+            return corrected
         if outside:
-            return self._t(f"{_KEY}.prompt.project_outside", projects=", ".join(self._session.projects))
+            projects = JiraQueryPrompt.named_projects(self._session.project_details)
+            return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.project_outside", projects=projects))
         missing_tickets = await self._session.missing_tickets(JiraUnknownValue.named_tickets(condition, asked))
         if missing_tickets:
             ticket = JiraUnknownValue(kind="ticket", value=missing_tickets[0])
@@ -154,6 +169,62 @@ class JiraQueryWriter:
         await self._show(condition)
         return JiraQueryWrittenEvent(condition=condition, source=reading.source, attempts=attempt)
 
+    def _project_outcome(self, condition: str, request: str) -> JiraQueryCorrection | None:
+        """A project clause naming a permitted project by a word of its name is corrected to the keys it means. Then,
+        when the request names some of several permitted projects, the condition must restrict to them: the keys it
+        writes outside ticket keys and does not exclude, and the projects its words were read as on any attempt."""
+        projects = self._session.project_details
+        clauses = JiraUnknownValue.word_clauses(condition, projects)
+        self._worded |= {key for clause in clauses if not clause.negated for key in clause.keys}
+        if clauses:
+            return self._word_correction(clauses)
+        requested = JiraUnknownValue.named_in_request(request, condition, projects) | self._worded
+        if not requested or requested >= {project.key for project in projects}:
+            return None
+        if JiraUnknownValue.restricts_to(condition, requested, projects):
+            return None
+        keys = self._in_order(requested)
+        return JiraQueryCorrection(
+            problems=self._t(f"{_KEY}.prompt.project_restrict", keys=", ".join(keys)),
+            unresolved=self._unresolved(keys, keys, "The condition never restricted to the projects named."),
+        )
+
+    def _word_correction(
+        self, clauses: list[JiraProjectClause], header_key: str = "correct_local_problems"
+    ) -> JiraQueryCorrection:
+        everyone = {project.key for project in self._session.project_details}
+        lines = []
+        for clause in clauses:
+            words = ", ".join(f'"{word}"' for word in clause.words)
+            keys = ", ".join(f'"{key}"' for key in clause.keys)
+            if clause.negated:
+                lines.append(self._t(f"{_KEY}.prompt.project_word_negated", keys=keys, words=words))
+            elif set(clause.keys) >= everyone:
+                projects = JiraQueryPrompt.named_projects(self._session.project_details)
+                lines.append(self._t(f"{_KEY}.prompt.project_word_only", projects=projects, words=words))
+            else:
+                lines.append(self._t(f"{_KEY}.prompt.project_word_some", keys=keys, words=words))
+        words = [word for clause in clauses for word in clause.words]
+        keys = self._in_order({key for clause in clauses for key in clause.keys})
+        return JiraQueryCorrection(
+            problems="\n".join(lines),
+            header_key=header_key,
+            unresolved=self._unresolved(words, keys, "The condition kept naming a project by a word of its name."),
+        )
+
+    def _unresolved(self, requested: list[str], keys: list[str], detail: str) -> JiraErrorReply:
+        return JiraErrorReply.of(
+            "project_word_unresolved",
+            RefusalReason.INVALID_QUERY,
+            self._t,
+            detail,
+            requested=", ".join(requested),
+            keys=", ".join(keys),
+        )
+
+    def _in_order(self, keys: set[str]) -> list[str]:
+        return [project.key for project in self._session.project_details if project.key in keys]
+
     def _rejected(
         self,
         invalid: JiraInvalidQueryError,
@@ -161,9 +232,13 @@ class JiraQueryWriter:
         by_user: bool,
         asked: list[str],
         versions: list[JiraVersion],
-    ) -> JiraErrorReply | str:
+    ) -> JiraErrorReply | JiraQueryCorrection:
         detail = "; ".join(invalid.problems)
         unknown = JiraUnknownValue.in_problems(invalid.problems)
+        word = self._jira_named_word(unknown, condition) if not by_user else None
+        if word is not None:
+            logger.info("Jira knows no project %r, a word of a permitted project's name: %s", unknown, detail)
+            return self._word_correction([word], "correct_query_problems")
         if unknown is not None and unknown.named_in(asked):
             return self._unknown(unknown, versions, detail)
         if by_user:
@@ -172,12 +247,31 @@ class JiraQueryWriter:
             )
         if invalid.clause_index is None:
             logger.info("The condition is valid alone but not combined: %s", detail)
-            return self._t(f"{_KEY}.prompt.combination_invalid")
+            return JiraQueryCorrection(
+                problems=self._t(f"{_KEY}.prompt.combination_invalid"), header_key="correct_query_problems"
+            )
         logger.info("Jira rejected the condition %r: %s", condition, detail)
-        return "\n".join(invalid.problems)
+        return JiraQueryCorrection(problems="\n".join(invalid.problems), header_key="correct_query_problems")
+
+    def _jira_named_word(self, unknown: JiraUnknownValue | None, condition: str) -> JiraProjectClause | None:
+        """A project Jira says does not exist that is a word of a permitted project's name, read the way a clause
+        the agent recognises itself is, so the turn gets the same correction instead of a refusal."""
+        projects = self._session.project_details
+        if (
+            unknown is None
+            or unknown.kind != "project"
+            or not JiraUnknownValue.is_project_word(unknown.value, projects)
+        ):
+            return None
+        keys = JiraUnknownValue.project_keys(unknown.value, projects)
+        negated = JiraUnknownValue.in_negated_clause(unknown.value, condition)
+        if not negated:
+            self._worded |= set(keys)
+        return JiraProjectClause(written=unknown.value, negated=negated, words=[unknown.value], keys=keys)
 
     def _unknown(self, unknown: JiraUnknownValue, versions: list[JiraVersion], detail: str) -> JiraErrorReply:
         projects = ", ".join(self._session.projects)
+        named = self._readable(self._session.project_details)
         if unknown.kind == "ticket":
             return JiraErrorReply.of(
                 "unknown_ticket",
@@ -194,7 +288,7 @@ class JiraQueryWriter:
                 self._t,
                 detail,
                 requested=unknown.value,
-                projects=projects,
+                projects=named,
             )
         live = [version.name for version in versions if not version.archived]
         known = list(dict.fromkeys(live))[: self.KNOWN_VERSIONS_NAMED]
@@ -223,6 +317,13 @@ class JiraQueryWriter:
         else:
             thought = self._t(f"{_KEY}.thoughts.condition_empty", projects=", ".join(self._session.projects))
         await self._displayer.display_thought(thought)
+
+    @staticmethod
+    def _readable(projects: Sequence[JiraProject]) -> str:
+        """Each key with its name, e.g. GHC (GitHub aihub-core (import)), so the user can tell what the key reads."""
+        return ", ".join(
+            project.key if project.name == project.key else f"{project.key} ({project.name})" for project in projects
+        )
 
     @staticmethod
     def _user_condition_key(invalid: JiraInvalidQueryError) -> str:

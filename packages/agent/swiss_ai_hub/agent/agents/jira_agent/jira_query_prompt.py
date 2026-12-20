@@ -4,7 +4,7 @@ from typing import Annotated, ClassVar
 
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.i18n import LocaleHandler
-from swiss_ai_hub.core.jira import JiraVersion
+from swiss_ai_hub.core.jira import JiraProject, JiraVersion
 
 from swiss_ai_hub.agent.capabilities.conversation.newest_turns import NewestTurns
 
@@ -55,7 +55,7 @@ class JiraQueryPrompt:
     def messages(
         cls,
         instructions: Annotated[str, "The profile's query instructions"],
-        projects: Annotated[Sequence[str], "Keys of the permitted projects"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
         versions: Annotated[Sequence[JiraVersion], "The versions, newest first"],
         today: Annotated[date, "Today's date, for relative dates"],
         earlier: Annotated[Sequence[str], "The user's earlier requests, newest first"],
@@ -69,7 +69,12 @@ class JiraQueryPrompt:
         system = cls.paragraphs(
             t(f"{_KEY}.query_role"),
             t(f"{_KEY}.query_instructions", instructions=instructions),
-            t(f"{_KEY}.query_rules", projects=", ".join(projects), today=today.isoformat(), fields=cls.ANSWER_FIELDS),
+            t(
+                f"{_KEY}.query_rules",
+                projects=cls.named_projects(projects),
+                today=today.isoformat(),
+                fields=cls.ANSWER_FIELDS,
+            ),
             t(f"{_KEY}.query_versions", versions=version_lines),
             t(f"{_KEY}.query_format"),
         )
@@ -78,6 +83,14 @@ class JiraQueryPrompt:
             t(f"{_KEY}.request_earlier", earlier=earlier_lines), t(f"{_KEY}.request_current", request=request)
         )
         return [ChatMessage(role=MessageRole.SYSTEM, content=system), ChatMessage(role=MessageRole.USER, content=user)]
+
+    @staticmethod
+    def named_projects(projects: Annotated[Sequence[JiraProject], "The permitted projects"]) -> str:
+        """Each key with its Jira name, e.g. GHC ("GitHub aihub-core (import)"), so the model can tell which project a
+        word of the request means and write its key."""
+        return ", ".join(
+            project.key if project.name == project.key else f'{project.key} ("{project.name}")' for project in projects
+        )
 
     @staticmethod
     def paragraphs(*texts: str) -> str:

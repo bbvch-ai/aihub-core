@@ -88,7 +88,16 @@ def test_every_message_and_prompt_is_translated(locale: str):
         "messages.no_matches",
         "messages.unknown_version",
         "messages.unknown_ticket",
+        "messages.unknown_project",
+        "messages.project_word_unresolved",
+        "prompt.query_rules",
+        "prompt.correct_query_rule",
+        "prompt.correct_local_problems",
         "prompt.project_outside",
+        "prompt.project_word_only",
+        "prompt.project_word_some",
+        "prompt.project_word_negated",
+        "prompt.project_restrict",
     ):
         translated = t(f"agent.jira_agent.{key}")
         assert not translated.startswith("agent.jira_agent"), f"{locale} lacks {key}"
@@ -180,13 +189,27 @@ async def test_an_unknown_version_or_project_is_refused_in_every_language(locale
     cases = [
         ('fixVersion = "2.1"', _Outcomes.VERSIONS, ("2.1", "ALPHA", "3.0, 2.0")),
         ('fixVersion = "2.1"', [], ("2.1", "ALPHA")),
-        ("project = BETA", _Outcomes.VERSIONS, ("BETA", "ALPHA")),
+        ("project = BETA", _Outcomes.VERSIONS, ("BETA", "ALPHA (Alpha Portal)")),
     ]
     for condition, versions, values in cases:
         reply = await outcomes.unknown(condition, versions)
 
         assert reply.reason == RefusalReason.UNKNOWN_VALUE
         _translated(reply, locale, await english.unknown(condition, versions), *values)
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+def test_an_unresolved_project_condition_is_refused_in_every_language(locale: str):
+    def reply(language: str) -> JiraErrorReply:
+        return JiraErrorReply.of(
+            "project_word_unresolved",
+            RefusalReason.INVALID_QUERY,
+            LocaleHandler(language),
+            requested="aihub-core",
+            keys="GHC",
+        )
+
+    _translated(reply(locale), locale, reply("en"), "aihub-core", "GHC")
 
 
 @pytest.mark.parametrize("locale", LOCALES)

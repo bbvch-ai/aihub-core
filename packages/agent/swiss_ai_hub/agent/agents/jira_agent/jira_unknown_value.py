@@ -3,7 +3,9 @@ from collections.abc import Sequence
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field
-from swiss_ai_hub.core.jira import JiraVersion
+from swiss_ai_hub.core.jira import JiraProject, JiraVersion
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_project_clause import JiraProjectClause
 
 _DOES_NOT_EXIST = re.compile(
     r"The value '(?P<value>[^']*)' does not exist for the field '(?P<field>[^']+)'", re.IGNORECASE
@@ -23,6 +25,11 @@ _VERSION_CLAUSE = re.compile(
 )
 _NO_VALUE = {"empty", "null"}
 _PROJECT_CLAUSE = re.compile(r"\bproject\s*(?:=|\bin\b)\s*" + _VALUES, re.IGNORECASE)
+_NEGATED_PROJECT_CLAUSE = re.compile(r"\bproject\s*(?:!=|\bnot\s+in\b)\s*" + _VALUES, re.IGNORECASE)
+_RESTRICTION = re.compile(r"\s*project\s*(?:=|\bin\b)\s*" + _VALUES + r"\s*", re.IGNORECASE)
+_TOP_LEVEL_JOIN = re.compile(r"\b(?P<word>AND|OR)\b|(?P<symbol>&&|\|\|)", re.IGNORECASE)
+_NEGATION = re.compile(r"\s*(?:NOT\b|!)", re.IGNORECASE)
+_TOKEN = re.compile(r"[a-z0-9]+")
 _KEY_CLAUSE = re.compile(
     r"(?<![\w.])(?:issueKey|issue|key|id)\s*(?:!=|=|\bnot\s+in\b|\bin\b)\s*" + _VALUES, re.IGNORECASE
 )
@@ -78,17 +85,136 @@ class JiraUnknownValue(BaseModel):
     def outside_projects(
         cls,
         condition: Annotated[str, "A JQL condition"],
-        projects: Annotated[Sequence[str], "Keys of the permitted projects"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
     ) -> list[Self]:
-        """Every project the condition asks for by key, or through the key of one of its tickets, that is not
-        permitted. Jira accepts one the account sees, and the scope would then answer with no tickets, as if the
-        project had none."""
-        permitted = {project.casefold() for project in projects}
+        """Every project a positive project clause asks for that is neither a permitted project's key or name nor a
+        word of one's name, and every project of a ticket key that is not permitted, upper-cased as Jira writes it.
+        Jira accepts a project the account sees, and the scope would then answer with no tickets, as if the project
+        had none. A negated clause is left to Jira: excluding a project selects nothing more."""
         named = [
-            *cls._clause_values(_PROJECT_CLAUSE, condition),
-            *(found["project"] for found in cls._ticket_keys(condition)),
+            *(
+                value
+                for value in cls._clause_values(_PROJECT_CLAUSE, condition)
+                if not cls.project_keys(value, projects)
+            ),
+            *(found["project"].upper() for found in cls._ticket_keys(condition)),
         ]
-        return [cls(kind="project", value=value) for value in dict.fromkeys(named) if value.casefold() not in permitted]
+        permitted = {project.key for project in projects}
+        return [cls(kind="project", value=value) for value in dict.fromkeys(named) if value not in permitted]
+
+    @classmethod
+    def project_keys(
+        cls,
+        value: Annotated[str, "A project value, as a condition or Jira writes it"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
+    ) -> list[str]:
+        """The permitted projects a value means: the one whose key or full name it is, else every one whose key and
+        name hold its words in order ("aihub-core" for GHC "GitHub aihub-core (import)"), else none. The one reading
+        of a project value for the condition and for Jira's own sentence alike."""
+        wanted = value.strip().casefold()
+        exact = [project.key for project in projects if wanted in (project.key.casefold(), project.name.casefold())]
+        if exact:
+            return exact
+        return [project.key for project in projects if cls._words_in_order(value, f"{project.key} {project.name}")]
+
+    @classmethod
+    def is_project_word(
+        cls,
+        value: Annotated[str, "A project value"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
+    ) -> bool:
+        """A word of a permitted project's name, as opposed to its key or its full name, which Jira knows itself."""
+        wanted = value.strip().casefold()
+        exact = any(wanted in (project.key.casefold(), project.name.casefold()) for project in projects)
+        return not exact and bool(cls.project_keys(value, projects))
+
+    @classmethod
+    def word_clauses(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
+    ) -> list[JiraProjectClause]:
+        """Every project clause, positive or negated, with a value that is a word of a permitted project's name, with
+        the keys it means: those of all its words together and the permitted keys it names itself, so a clause
+        naming "aihub-core" and "Milvus" is corrected once to both."""
+        inside = cls._inside_strings(condition)
+        clauses = []
+        for pattern, negated in ((_PROJECT_CLAUSE, False), (_NEGATED_PROJECT_CLAUSE, True)):
+            for clause in pattern.finditer(condition):
+                if inside[clause.start()]:
+                    continue
+                values = cls._values(clause["values"])
+                words = [value for value in values if cls.is_project_word(value, projects)]
+                if words:
+                    keys = [key for value in values for key in cls.project_keys(value, projects)]
+                    order = [project.key for project in projects if project.key in keys]
+                    clauses.append(JiraProjectClause(written=clause[0], negated=negated, words=words, keys=order))
+        return clauses
+
+    @staticmethod
+    def in_negated_clause(
+        value: Annotated[str, "A project value Jira named"],
+        condition: Annotated[str, "A JQL condition"],
+    ) -> bool:
+        """Whether the value follows a negated operator (!=, not in) rather than a positive one. Read loosely, since
+        Jira names values in clauses the agent's own patterns do not recognise, e.g. `"project" != "aihub-core"`."""
+        operator = re.compile(
+            rf"(?P<operator>!=|=|\bnot\s+in\b|\bin\b)\s*\(?[^()=]{{0,200}}?[\"']?{re.escape(value)}[\"']?",
+            re.IGNORECASE,
+        )
+        found = operator.search(condition)
+        return found is not None and found["operator"].casefold() not in ("=", "in")
+
+    @classmethod
+    def named_in_request(
+        cls,
+        request: Annotated[str, "The user's message"],
+        condition: Annotated[str, "The JQL condition written for it"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
+    ) -> set[str]:
+        """The permitted projects a request asks about: each key it writes as a whole word, case-sensitive and not as
+        the prefix of a ticket key (a ticket already scopes itself), less those the condition excludes, plus those a
+        positive clause of the condition names by a word of their name."""
+        written = {
+            project.key
+            for project in projects
+            if re.search(rf"(?<![\w-]){re.escape(project.key)}(?!-\d)(?!\w)", request)
+        }
+        excluded = {
+            key
+            for value in cls._clause_values(_NEGATED_PROJECT_CLAUSE, condition)
+            for key in cls.project_keys(value, projects)
+        }
+        worded = {
+            key
+            for value in cls._clause_values(_PROJECT_CLAUSE, condition)
+            if cls.is_project_word(value, projects)
+            for key in cls.project_keys(value, projects)
+        }
+        return (written - excluded) | worded
+
+    @classmethod
+    def restricts_to(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        keys: Annotated[set[str], "The permitted projects the request names"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
+    ) -> bool:
+        """Whether the condition is one positive project clause joined by AND to the rest, holding some of the keys
+        and nothing else, with no OR at the top and no other project clause anywhere: only then is the selection no
+        wider than the projects the request names."""
+        parts = cls._top_level_parts(cls._unwrapped(condition))
+        if parts is None:
+            return False
+        restrictions = [index for index, part in enumerate(parts) if cls._is_restriction(part)]
+        if len(restrictions) != 1:
+            return False
+        values = cls._values(_RESTRICTION.fullmatch(cls._unwrapped(parts[restrictions[0]]))["values"])
+        named = [cls._exact_key(value, projects) for value in values]
+        if not named or None in named or not set(named) <= keys:
+            return False
+        rest = " AND ".join(part for index, part in enumerate(parts) if index != restrictions[0])
+        return not cls._clause_values(_PROJECT_CLAUSE, rest) and not cls._clause_values(_NEGATED_PROJECT_CLAUSE, rest)
 
     @classmethod
     def named_tickets(
@@ -173,3 +299,63 @@ class JiraUnknownValue(BaseModel):
             if value.strip():
                 values.append(value.strip())
         return values
+
+    @staticmethod
+    def _words_in_order(value: str, name: str) -> bool:
+        wanted = _TOKEN.findall(value.casefold())
+        tokens = iter(_TOKEN.findall(name.casefold()))
+        return bool(wanted) and all(word in tokens for word in wanted)
+
+    @staticmethod
+    def _exact_key(value: str, projects: Sequence[JiraProject]) -> str | None:
+        wanted = value.strip().casefold()
+        return next(
+            (project.key for project in projects if wanted in (project.key.casefold(), project.name.casefold())), None
+        )
+
+    @classmethod
+    def _is_restriction(cls, part: str) -> bool:
+        if _NEGATION.match(part):
+            return False
+        unwrapped = cls._unwrapped(part)
+        return not _NEGATION.match(unwrapped) and _RESTRICTION.fullmatch(unwrapped) is not None
+
+    @classmethod
+    def _unwrapped(cls, text: str) -> str:
+        """Without the parentheses that enclose all of it, however many pairs, in one pass over the text."""
+        inside, closing, opened = cls._inside_strings(text), {}, []
+        for index, character in enumerate(text):
+            if inside[index]:
+                continue
+            if character == "(":
+                opened.append(index)
+            elif character == ")" and opened:
+                closing[opened.pop()] = index
+        start, end = 0, len(text)
+        while True:
+            while start < end and text[start].isspace():
+                start += 1
+            while end > start and text[end - 1].isspace():
+                end -= 1
+            if start >= end or text[start] != "(" or closing.get(start) != end - 1:
+                return text[start:end]
+            start, end = start + 1, end - 1
+
+    @classmethod
+    def _top_level_parts(cls, condition: str) -> list[str] | None:
+        """The condition split at its top-level AND and &&, outside strings and parentheses; None when an OR or ||
+        joins anything at the top."""
+        inside, depths, depth = cls._inside_strings(condition), [], 0
+        for index, character in enumerate(condition):
+            depths.append(depth)
+            if not inside[index] and character in "()":
+                depth += 1 if character == "(" else -1
+        parts, start = [], 0
+        for join in _TOP_LEVEL_JOIN.finditer(condition):
+            if inside[join.start()] or depths[join.start()] != 0:
+                continue
+            if (join["word"] or join["symbol"]).upper() in ("OR", "||"):
+                return None
+            parts.append(condition[start : join.start()])
+            start = join.end()
+        return [*parts, condition[start:]]
