@@ -88,6 +88,12 @@ async with JiraTicketSearch.session(jira, projects) as session:
     tickets = await session.tickets([admin_filter, condition])
 ```
 
+The session keeps the project keys as `session.projects`, in the order of the restriction, and each project as Jira
+describes it as `session.project_details`: a `JiraProject` with `key`, `name` (e.g. *GitHub aihub-core (import)*) and
+`issue_types`, the issue type names the project lists. A project answer without issue types, as an older Data Center may
+give, lists none. Both come from the visibility check the session makes anyway, so they cost no request. Give a model
+the names to recognise a project the user names by a word of it, and the issue types to write a type as Jira lists it.
+
 A `JiraTicket` carries `key`, `url`, `project`, `issue_type`, `status`, `summary`, `description`, `labels`, `components`
 and `fix_versions`. The description is markdown converted from the HTML Jira renders, so headings, lists, tables and
 code blocks survive and no rich-text JSON reaches the model. Reporter and assignee are not read.

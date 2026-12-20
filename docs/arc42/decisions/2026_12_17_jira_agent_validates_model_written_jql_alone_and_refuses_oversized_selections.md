@@ -51,6 +51,29 @@ a `key`, `issue`, `issueKey` or `id` clause asks for: it is looked up (`GET issu
 `unknown_value`, because a correction rewrote `GHC-2646` into `2646` and could land on another existing ticket. Keys the
 model added are left to Jira and the correction.
 
+*Amended 2026-12-21 (igs#28 Major fixes): projects, issue types and rejected clauses.* "Never drop or swap a value the
+user named" now holds for versions and ticket keys only; the rest is narrowed as follows.
+
+- **Project words.** The session carries each project's Jira name and issue types (`JiraProject`, from the visibility
+  check, no extra request). A project value whose words (`[a-z0-9]+` after casefold) appear in order in a permitted
+  project's key and name ("aihub-core" for GHC "GitHub aihub-core (import)") is that project. Its clause is corrected
+  once, for all its values, to `project in (<keys>)`, or written without when the keys are every permitted project; a
+  negated clause becomes `project not in (<keys>)` and is never dropped. Jira's own "does not exist" for such a word
+  gets the same correction instead of ending the turn. Any other project the user named in a positive clause still ends
+  the turn with `unknown_value`, now saying the assistant "does not know" it as one of its projects, with their names;
+  an unknown value in a negated clause is left to Jira.
+- **Requests naming some projects.** When a profile reads several projects and the request names some of them (keys
+  written as whole words outside ticket keys, less those the condition excludes, plus the projects its words were read
+  as), the condition must hold exactly one top-level `project in (…)` with a non-empty subset of them, joined by AND,
+  with no top-level OR and no other project clause (`JiraUnknownValue.restricts_to`). Otherwise the model is told to
+  restrict it. A word the model keeps writing, or a restriction it never makes, ends the turn with `invalid_query`.
+- **Issue types and rejected clauses.** The query model reads the issue types each project lists. A rejected value in an
+  issue-type clause may be replaced with a listed type or the clause removed; in a status, label or component clause the
+  clause may only be removed. A version or ticket-key clause is never removed.
+- **Disclosure.** The answer is told to say when the query selects more or less than asked and which word it read as
+  another value, is given the counts by type and status, and ends with a fixed note when the request asks about fields
+  the agent does not read (`JiraUnreadFields`).
+
 **3 — Every ticket goes to the model whole, or the turn is refused.** The tickets are rendered into the leading system
 message (`JiraTicketBlock`, tag-like text in tickets neutralised). `JiraTicketBudget` measures the fixed prompt and the
 block against 85 % of the model's input window: a selection that does not fit is refused (`selection_too_large`, naming
@@ -84,6 +107,12 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   per session for accepted clauses).
 - **Negative:** a version the condition names in a form the reading does not parse (`was`, `changed`) is caught only by
   Jira's English sentence; on an account in another language it goes back to the model like any other problem.
+- **Negative (amendment 2026-12-21):** generic name words ("github", "import") match every project that has them, which
+  never selects outside the permitted projects. A product word in neither the Jira name nor the query instructions is
+  refused; admins name the product in the query instructions. A key that is also an everyday word ("API") can trigger
+  the restriction in a profile with several projects. A removed status, label or component clause widens the selection,
+  which the answer discloses and which can lead to more size refusals. The unread-fields note also follows feature names
+  such as "reporter dashboard".
 - **Operational:** the blueprint is renamed (`ReleaseNotesAgent` → `JiraAgent`, container `jira_agent`). Sysadmins grant
   it per tenant; old profiles show as offline and are not migrated.
 - Amends `2026_09_28_capabilities_and_the_conversational_spine` (decisions 3 and 5) and, by note,

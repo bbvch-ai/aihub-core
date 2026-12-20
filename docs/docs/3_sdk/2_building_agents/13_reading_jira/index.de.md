@@ -1,7 +1,7 @@
 ---
 title: Jira aus einem Agent lesen
 description: Lassen Sie einen Agent Tickets aus Jira Cloud oder Jira Data Center per JQL abfragen, mit Beschreibungen als lesbarem Text.
-source_sha: 8f0e43e3ea2581cddff288ce81bae1b90002be19e9341f9cfb92c4d020c3a5ca
+source_sha: d53dc99c920ede14301df2c73b62aa2be4d7adf320a5c1d6789e05416db051ab
 ---
 
 # Jira aus einem Agent lesen
@@ -95,6 +95,14 @@ async with JiraTicketSearch.session(jira, projects) as session:
     jql = await session.check([admin_filter, condition])  # prüft, sucht nie
     tickets = await session.tickets([admin_filter, condition])
 ```
+
+Die Session führt die Projektschlüssel als `session.projects`, in der Reihenfolge der Einschränkung, und jedes Projekt
+so, wie Jira es beschreibt, als `session.project_details`: ein `JiraProject` mit `key`, `name` (z. B. *GitHub aihub-core
+(import)*) und `issue_types`, den Namen der Vorgangstypen, die das Projekt aufführt. Eine Projektantwort ohne
+Vorgangstypen, wie sie ein älteres Data Center geben kann, führt keine auf. Beides stammt aus der Sichtbarkeitsprüfung,
+die die Session ohnehin macht, und kostet daher keine Anfrage. Geben Sie einem Modell die Namen, damit es ein Projekt
+erkennt, das der Benutzer mit einem Wort daraus nennt, und die Vorgangstypen, damit es einen Typ so schreibt, wie Jira
+ihn aufführt.
 
 Ein `JiraTicket` enthält `key`, `url`, `project`, `issue_type`, `status`, `summary`, `description`, `labels`,
 `components` und `fix_versions`. Die Beschreibung ist Markdown, umgewandelt aus dem HTML, das Jira rendert.
