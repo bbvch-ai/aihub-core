@@ -935,7 +935,11 @@ agent configuration: the agent embeds the group and passes it in.
 - **`JiraTicketSearch.session(connection, project_keys)`** is the async context both wrap: one `JiraSearchSession`
   signed in and with its projects checked once, for `versions()`, `check(clauses)` (validates, never searches; returns
   the composed JQL) and `tickets(clauses)`. Use it when a clause is corrected in a loop: clauses Jira accepted are
-  cached by their stripped text, so a correction asks only about what changed.
+  cached by their stripped text, so a correction asks only about what changed. `projects` holds the keys;
+  `project_details` holds each project as a `JiraProject` (key, Jira name, listed issue types, empty when Jira lists
+  none), taken from the visibility check at no extra request. `missing_tickets(keys)` returns the keys that name no
+  ticket the account may read, one `GET issue` each, decided by the status alone (403 and 404 alike), since Jira's
+  validation words it in the account's language.
 - **Each clause is validated alone, then combined** (igs#28). Parentheses do not stop a clause that closes them itself:
   `issuetype = Bug) OR (labels = internal` combined is valid JQL that reads every project and skips every other clause.
   `check` strips each clause once (that text is checked, sent, cached and composed), runs `JiraJql.structure_problems`
