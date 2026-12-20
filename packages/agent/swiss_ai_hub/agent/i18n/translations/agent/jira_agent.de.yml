@@ -114,6 +114,9 @@ messages:
   incomplete: '*Diese Antwort wurde an der Ausgabegrenze abgeschnitten und ist unvollständig.
     Fragen Sie nach einem Teil davon, z. B. nach einem Vorgangstyp, Projekt oder einer
     Version nach der anderen.*'
+  unread_fields: '*Dieser Assistent liest die Kommentare, Anhänge, den Änderungsverlauf,
+    den Melder und den Bearbeiter der Tickets nicht, darum kann diese Antwort nichts
+    darüber sagen.*'
 prompt:
   query_role: |-
     Du schreibst die JQL-Bedingung, die die Jira-Tickets auswählt, um die es in der Anfrage einer Benutzerin oder eines Benutzers geht.

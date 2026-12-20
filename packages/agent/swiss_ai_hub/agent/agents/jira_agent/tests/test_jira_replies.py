@@ -85,6 +85,7 @@ def test_every_message_and_prompt_is_translated(locale: str):
     english = LocaleHandler("en")
     for key in (
         "messages.incomplete",
+        "messages.unread_fields",
         "messages.no_matches",
         "messages.unknown_version",
         "messages.unknown_ticket",

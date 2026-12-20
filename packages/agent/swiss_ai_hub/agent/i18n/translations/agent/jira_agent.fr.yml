@@ -105,6 +105,9 @@ messages:
   incomplete: '*Cette réponse a été coupée à la limite de sortie et est incomplète.
     Demandez-en une partie, p. ex. un type de ticket, un projet ou une version à la
     fois.*'
+  unread_fields: "*Cet assistant ne lit pas les commentaires, les pièces jointes,\
+    \ l'historique des modifications, le rapporteur ni la personne assignée des tickets\
+    \ ; cette réponse ne peut donc rien en dire.*"
 prompt:
   query_role: |-
     Tu écris la condition JQL qui sélectionne les tickets Jira dont parle la demande d'un utilisateur.

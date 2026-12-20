@@ -16,6 +16,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConf
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_empty_answer_error import JiraEmptyAnswerError
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_unread_fields import JiraUnreadFields
 from swiss_ai_hub.agent.agents.jira_agent.tests.recording_answer_model import RecordingAnswerModel
 
 T = LocaleHandler("en")
@@ -65,7 +66,9 @@ def _history(*turns: tuple[MessageRole, str]) -> list[ChatMessage]:
     return [ChatMessage(role=role, content=content) for role, content in turns]
 
 
-QUESTION = _history((MessageRole.USER, "Release notes for 2.0"))
+REQUEST = "Release notes for 2.0"
+QUESTION = _history((MessageRole.USER, REQUEST))
+UNREAD = T("agent.jira_agent.messages.unread_fields")
 
 
 class _Stream:
@@ -123,6 +126,7 @@ def test_the_model_is_told_what_a_ticket_leaves_out_so_it_never_answers_that_the
     leading = prompt[0].content or ""
     assert "comments, attachments, change history, reporter and assignee are not included" in leading
     assert "say that they are not available to you, never that there are none" in leading
+    assert "nor that the tickets 'contain no' comments: they were not read." in leading
 
 
 def test_the_answer_is_told_to_say_when_the_query_selects_more_or_less_and_what_it_read_as_another_value():
@@ -219,7 +223,7 @@ def test_a_selection_that_does_not_fit_is_refused_with_what_to_narrow(
 async def test_the_answer_is_held_to_the_smaller_of_the_two_output_limits(model_limit: int | None, cap: int):
     model = RecordingAnswerModel(["Notes."], max_tokens=model_limit)
 
-    await _writer(_Stream()).stream(model, QUESTION, None)
+    await _writer(_Stream()).stream(model, QUESTION, None, REQUEST)
 
     assert model.max_tokens == cap
 
@@ -229,7 +233,7 @@ async def test_a_complete_answer_streams_exactly_what_is_stored():
     stream = _Stream()
     model = RecordingAnswerModel(["- ALPHA-101 fixed.", "\n- ALPHA-102 faster."])
 
-    answer = await _writer(stream).stream(model, QUESTION, None)
+    answer = await _writer(stream).stream(model, QUESTION, None, REQUEST)
 
     assert answer.output_messages[-1].content == stream.shown == "- ALPHA-101 fixed.\n- ALPHA-102 faster."
     assert answer.finish_reason == "stop"
@@ -241,7 +245,7 @@ async def test_an_answer_cut_off_at_the_output_limit_says_so_in_the_chat_and_the
     stream = _Stream()
 
     answer = await _writer(stream).stream(
-        RecordingAnswerModel(["- ALPHA-101 fixed.", "\n- ALPHA"], "length"), QUESTION, None
+        RecordingAnswerModel(["- ALPHA-101 fixed.", "\n- ALPHA"], "length"), QUESTION, None, REQUEST
     )
 
     stored = answer.output_messages[-1].content
@@ -253,7 +257,7 @@ async def test_an_answer_cut_off_at_the_output_limit_says_so_in_the_chat_and_the
 async def test_an_answer_that_is_only_cut_off_thinking_says_so_too():
     stream = _Stream()
 
-    answer = await _writer(stream).stream(RecordingAnswerModel([], "length"), QUESTION, None)
+    answer = await _writer(stream).stream(RecordingAnswerModel([], "length"), QUESTION, None, REQUEST)
 
     assert answer.output_messages[-1].content == stream.shown == INCOMPLETE
 
@@ -263,7 +267,7 @@ async def test_a_cut_off_json_answer_gets_no_sentence_that_would_break_it():
     stream = _Stream()
     schema = ResponseSchema(name="notes", json_schema={"type": "object"})
 
-    answer = await _writer(stream).stream(RecordingAnswerModel(['{"notes": ["a'], "length"), QUESTION, schema)
+    answer = await _writer(stream).stream(RecordingAnswerModel(['{"notes": ["a'], "length"), QUESTION, schema, REQUEST)
 
     assert answer.output_messages[-1].content == stream.shown == '{"notes": ["a'
     assert answer.finish_reason == "length"
@@ -273,4 +277,78 @@ async def test_a_cut_off_json_answer_gets_no_sentence_that_would_break_it():
 @pytest.mark.parametrize("deltas", [[], ["   "]])
 async def test_an_empty_answer_not_cut_off_is_a_failure(deltas: list[str]):
     with pytest.raises(JiraEmptyAnswerError):
-        await _writer(_Stream()).stream(RecordingAnswerModel(deltas, "stop"), QUESTION, None)
+        await _writer(_Stream()).stream(RecordingAnswerModel(deltas, "stop"), QUESTION, None, REQUEST)
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "Which Milvus tickets have a maintainer comment saying the problem should be fixed now?",
+        "Who reported MIL-89?",
+        "Who is the author of MIL-89?",
+        "Who is MIL-89 assigned to?",
+        "What has been discussed on MIL-89?",
+        "what has been discussed or decided",
+        "the discussion of PYD-102",
+        "Welche Kommentare hat MIL-89?",
+        "Quels commentaires a MIL-89 ?",
+        "Chi ha segnalato MIL-89?",
+    ],
+)
+def test_a_request_about_a_field_the_agent_does_not_read_is_recognised(request_text: str):
+    assert JiraUnreadFields.asked_in(request_text)
+
+
+NOT_ABOUT_UNREAD_FIELDS = [
+    "Write the changelog for 0.327",
+    "Write the release notes for v2.12",
+    "Release history of 0.327",
+    "Comment les versions 2.0 et 3.0 diffèrent-elles ?",
+    "Comment se présentent les notes de version 0.327 ?",
+    "Welche Tickets sind der Version 0.327 zugewiesen?",
+    "Quali ticket sono assegnati alla versione 0.327?",
+    "Die Release Notes für 0.327, im Anhang die Liste",
+    "Release notes for 0.327; the discussion feature is new",
+    "Write release notes for the changes we discussed in the planning meeting",
+    "Which bugs reported by customers were fixed in 0.327?",
+    "the discussion of the-1",
+]
+
+
+@pytest.mark.parametrize("request_text", NOT_ABOUT_UNREAD_FIELDS)
+def test_a_release_notes_request_is_not_about_unread_fields(request_text: str):
+    assert not JiraUnreadFields.asked_in(request_text)
+
+
+@pytest.mark.asyncio
+async def test_an_answer_about_unread_fields_says_it_did_not_read_them_in_the_chat_and_the_stored_answer():
+    stream = _Stream()
+
+    answer = await _writer(stream).stream(
+        RecordingAnswerModel(["MIL-89 has no reporter field here."]), QUESTION, None, "Who reported MIL-89?"
+    )
+
+    assert answer.output_messages[-1].content == stream.shown == f"MIL-89 has no reporter field here.\n\n{UNREAD}"
+
+
+@pytest.mark.asyncio
+async def test_a_json_answer_about_unread_fields_gets_no_notice():
+    stream = _Stream()
+    schema = ResponseSchema(name="notes", json_schema={"type": "object"})
+
+    answer = await _writer(stream).stream(
+        RecordingAnswerModel(['{"reporter": null}']), QUESTION, schema, "Who reported MIL-89?"
+    )
+
+    assert answer.output_messages[-1].content == stream.shown == '{"reporter": null}'
+
+
+@pytest.mark.asyncio
+async def test_a_cut_off_answer_about_unread_fields_gets_both_notices():
+    stream = _Stream()
+
+    answer = await _writer(stream).stream(
+        RecordingAnswerModel(["- MIL-89"], "length"), QUESTION, None, "Who reported MIL-89?"
+    )
+
+    assert answer.output_messages[-1].content == stream.shown == f"- MIL-89\n\n{INCOMPLETE}\n\n{UNREAD}"

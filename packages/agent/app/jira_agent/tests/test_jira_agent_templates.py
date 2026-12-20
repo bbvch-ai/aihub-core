@@ -5,11 +5,19 @@ serialized into the discovery event and rendered in the Admin UI, so a template 
 to every user who can see the Templates tab.
 """
 
+from unittest.mock import AsyncMock, Mock
+
 import pytest
-from swiss_ai_hub.core.i18n import LocaleString
+from llama_index.core.base.llms.types import ChatMessage, MessageRole
+from swiss_ai_hub.core.displayers import EventDisplayer
+from swiss_ai_hub.core.events.agent import ChunkEvent
+from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
 
 from app.jira_agent.templates import get_all_templates
 from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
+from swiss_ai_hub.agent.agents.jira_agent.tests.recording_answer_model import RecordingAnswerModel
+from swiss_ai_hub.agent.agents.jira_agent.tests.test_jira_answer_writer import NOT_ABOUT_UNREAD_FIELDS
 
 _LOCALES = ("de", "en", "fr", "it")
 
@@ -94,3 +102,21 @@ def test_the_quality_review_asks_every_ticket_type_for_acceptance_criteria_and_n
     assert "it has acceptance criteria that can be checked" in review.response_instructions
     assert "reproduce" not in review.response_instructions
     assert "a bug" not in review.response_instructions
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("request_text", NOT_ABOUT_UNREAD_FIELDS)
+async def test_a_release_notes_answer_gets_no_unread_fields_notice(request_text: str):
+    [release_notes] = [template for template in _TEMPLATES if template.agent_id == "release-notes"]
+    publisher, topics = AsyncMock(), Mock()
+    topics.get_subject_for_display_event_in_thread.return_value = "agent.test.display"
+    writer = JiraAnswerWriter(
+        release_notes, EventDisplayer(publisher=publisher, topic_manager=topics), LocaleHandler("en")
+    )
+    question = [ChatMessage(role=MessageRole.USER, content=request_text)]
+
+    answer = await writer.stream(RecordingAnswerModel(["- ALPHA-101 fixed."]), question, None, request_text)
+
+    shown = [call.args[0] for call in publisher.publish_event.call_args_list]
+    streamed = "".join(event.content for event in shown if isinstance(event, ChunkEvent))
+    assert answer.output_messages[-1].content == streamed == "- ALPHA-101 fixed."

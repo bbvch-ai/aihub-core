@@ -99,6 +99,9 @@ messages:
     or raise the input limit.
   incomplete: '*This answer was cut off at the output limit and is incomplete. Ask
     for a part of it, e.g. one issue type, project or version at a time.*'
+  unread_fields: "*This assistant does not read the tickets' comments, attachments,\
+    \ change history, reporter or assignee, so this answer cannot say anything about\
+    \ them.*"
 prompt:
   query_role: |-
     You write the JQL condition that selects the Jira tickets a user's request is about.
