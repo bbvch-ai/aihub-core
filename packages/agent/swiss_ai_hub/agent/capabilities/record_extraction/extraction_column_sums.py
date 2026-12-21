@@ -12,26 +12,21 @@ class ExtractionColumnSums:
     where its rows held 552."""
 
     @staticmethod
-    def of(columns: list[str], rows: list[list[RecordValue]]) -> list[tuple[str, str]]:
-        """Each column whose values are all numbers, with their sum; a column holding any text is left out, since
-        adding what a document wrote as "12 pcs" would silently leave its rows out. Where the rows hold several
-        currencies or units, each sum is given per currency or unit: one figure adding CHF to EUR was quoted to the
-        user as the grand total."""
+    def of(columns: list[str], rows: list[list[RecordValue]]) -> tuple[list[tuple[str, str]], list[str]]:
+        """Each column whose values are all numbers, with their sum, and the columns whose currencies or units the
+        sums are split by, for the model to be told. A column holding any text is left out, since adding what a
+        document wrote as "12 pcs" would silently leave its rows out. Where the rows hold several currencies or units,
+        each sum is given per currency or unit: one figure adding CHF to EUR was quoted to the user as the grand
+        total. Both come from one pass, since the table is summed on the agent's event loop."""
         texts = ExtractionColumnSums._texts(rows)
-        split = ExtractionColumnSums._split(columns, rows, texts)
-        return [
+        split = TableUnitColumns.per_amount(
+            columns, texts, ExtractionColumnSums._number_columns(rows, len(columns))
+        )
+        sums = [
             (columns[index], ExtractionColumnSums._written(rows, texts, index, units)) for index, units in split.items()
         ]
-
-    @staticmethod
-    def mixed_units(columns: list[str], rows: list[list[RecordValue]]) -> list[str]:
-        """The columns whose currencies or units the sums are split by, for the model to be told."""
-        split = ExtractionColumnSums._split(columns, rows, ExtractionColumnSums._texts(rows))
-        return [columns[index] for index in dict.fromkeys(unit for units in split.values() for unit in units)]
-
-    @staticmethod
-    def _split(columns: list[str], rows: list[list[RecordValue]], texts: list[list[str]]) -> dict[int, list[int]]:
-        return TableUnitColumns.per_amount(columns, texts, ExtractionColumnSums._number_columns(rows, len(columns)))
+        units = [columns[index] for index in dict.fromkeys(unit for units in split.values() for unit in units)]
+        return sums, units
 
     @staticmethod
     def _number_columns(rows: list[list[RecordValue]], width: int) -> list[int]:

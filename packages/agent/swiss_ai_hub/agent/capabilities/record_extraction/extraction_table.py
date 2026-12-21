@@ -293,8 +293,10 @@ class ExtractionTable:
         run: ExtractionRun, columns: list[str], found: list[list[RecordValue]], unsure: int, t: LocaleHandler
     ) -> str:
         """For the model only: a sample's sums cover five documents, and none answers for the selection."""
-        sums = ExtractionColumnSums.of(columns, found)
-        if run.sample or not sums:
+        if run.sample:
+            return ""
+        sums, units = ExtractionColumnSums.of(columns, found)
+        if not sums:
             return ""
         written = " · ".join(f"{column} {total}" for column, total in sums)
         rows = len(found)
@@ -303,7 +305,6 @@ class ExtractionTable:
             if unsure
             else t(f"{SUMMARY_KEY}.sums", sums=written, rows=rows)
         )
-        units = ExtractionColumnSums.mixed_units(columns, found)
         return f"{line} {t(f'{SUMMARY_KEY}.sums_per_unit', units=', '.join(units))}" if units else line
 
     @staticmethod

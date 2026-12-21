@@ -66,12 +66,15 @@ def test_square_and_cubic_metres_are_units_in_a_unit_column():
         (["Amount", "Currency", "Quantity", "Unit"], 2, [3]),
         (["Amount", "Vendor", "Currency"], 0, [2]),
         (["Amount", "Vendor", "Currency", "Unit"], 0, [2, 3]),
+        (["Total quantity", "Total quantity unit", "Total", "Currency"], 0, [1]),
+        (["Total quantity", "Total quantity unit", "Total", "Currency"], 2, [3]),
+        (["total", "total_currency_code", "Currency"], 0, [1]),
     ],
 )
 def test_an_amount_is_given_per_its_own_unit_column_and_per_all_when_none_is_its_own(
     columns: list[str], amount: int, expected: list[int]
 ):
-    units = [index for index, name in enumerate(columns) if "currency" in name.casefold() or name == "Unit"]
+    units = [index for index, name in enumerate(columns) if "currency" in name.casefold() or name.endswith("nit")]
 
     assert TableUnitColumns.of_amount(columns, units, amount) == expected
 

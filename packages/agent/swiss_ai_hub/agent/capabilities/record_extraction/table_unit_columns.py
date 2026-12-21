@@ -55,6 +55,7 @@ _UNITS = frozenset(
     "pcs pc pce piece pieces stk stuck stueck pz pezzo pezzi box boxes carton cartons karton kartons pack packs pkg "
     "set sets pair pairs paar h hr hrs hour hours std stunde stunden day days tag tage jour jours giorno giorni".split()
 )
+_KNOWN_WORDS = _CURRENCY_SIGNS | _UNITS
 
 
 class TableUnitColumns:
@@ -68,14 +69,15 @@ class TableUnitColumns:
         """The unit columns that hold more than one currency or unit in these rows. A row without one does not make
         a column mixed, since it is most likely the same currency left unwritten; once a column is mixed, though, such
         rows are kept apart as their own group, as nothing tells which currency they are in."""
-        return [index for index in TableUnitColumns.of(columns, rows) if len(TableUnitColumns._units(rows, index)) > 1]
+        return TableUnitColumns._mixed_of(rows, TableUnitColumns.of(columns, rows))
 
     @staticmethod
     def per_amount(columns: list[str], rows: list[list[str]], amounts: list[int]) -> dict[int, list[int]]:
         """For each amount column, the mixed unit columns its figures are split by: its own unit column only, so an
-        amount in CHF throughout is not split by the kg and t of a quantity beside it."""
+        amount in CHF throughout is not split by the kg and t of a quantity beside it. The unit columns are found
+        once, as every pass reads the whole table and the column sums are computed on the agent's event loop."""
         units = TableUnitColumns.of(columns, rows)
-        mixed = set(TableUnitColumns.mixed(columns, rows))
+        mixed = set(TableUnitColumns._mixed_of(rows, units))
         return {
             amount: [unit for unit in TableUnitColumns.of_amount(columns, units, amount) if unit in mixed]
             for amount in amounts
@@ -86,10 +88,14 @@ class TableUnitColumns:
         """The unit columns an amount belongs to: the one named after it ("Net amount currency" for "Net amount",
         as the schema prompt names it), else the one right after it, else every one, so that a table of net, VAT and
         gross with a currency each, or of an amount and a quantity in kg, splits each figure by its own unit only and
-        nothing is ever added across units."""
-        name = TableUnitColumns.folded(columns[amount].replace("_", " "))
+        nothing is ever added across units. Named after it means its name followed by a currency or unit word only:
+        "Total quantity unit" belongs to "Total quantity", and taken for "Total" it split CHF and EUR amounts by kg."""
+        name = TableUnitColumns._spaced(columns[amount])
         named = [
-            index for index in units if TableUnitColumns.folded(columns[index].replace("_", " ")).startswith(f"{name} ")
+            index
+            for index in units
+            if (unit_name := TableUnitColumns._spaced(columns[index])).startswith(f"{name} ")
+            and TableUnitColumns._named(unit_name.removeprefix(f"{name} "))
         ]
         if named:
             return named[:1]
@@ -98,23 +104,32 @@ class TableUnitColumns:
         return units
 
     @staticmethod
+    def _spaced(name: str) -> str:
+        return TableUnitColumns.folded(name.replace("_", " "))
+
+    @staticmethod
+    def _mixed_of(rows: list[list[str]], units: list[int]) -> list[int]:
+        return [index for index in units if len(TableUnitColumns._units(rows, index)) > 1]
+
+    @staticmethod
     def of(columns: list[str], rows: list[list[str]]) -> list[int]:
         return [index for index, name in enumerate(columns) if TableUnitColumns._holds_units(name, rows, index)]
 
     @staticmethod
     def _holds_units(name: str, rows: list[list[str]], index: int) -> bool:
         values = [row[index].strip() for row in rows if row[index].strip()]
-        if not values or not all(TableUnitColumns._unit_shaped(value) for value in values):
+        distinct = set(values)
+        if not distinct or not all(TableUnitColumns._unit_shaped(value) for value in distinct):
             return False
-        if len(TableUnitColumns._units(rows, index)) > MAX_UNIT_VALUES:
+        if len({TableUnitColumns.folded(value) for value in distinct}) > MAX_UNIT_VALUES:
             return False
         if TableUnitColumns._named(name):
             return True
-        known = TableUnitColumns._known_values(values)
+        known = TableUnitColumns._known_values(distinct)
         return sum(1 for value in values if value in known) >= KNOWN_SHARE * len(values)
 
     @staticmethod
-    def _known_values(values: list[str]) -> set[str]:
+    def _known_values(values: set[str]) -> set[str]:
         """The values that read as a currency or unit in a column whose name does not say it holds one. A code
         counts only where the column writes it in capitals somewhere ("try" or "pen" are words), and a single letter
         only beside a longer unit: sizes M and L are no metres and litres."""
@@ -122,7 +137,7 @@ class TableUnitColumns:
         known = {
             value
             for value in values
-            if value.upper() in capitals or TableUnitColumns.folded(value) in _CURRENCY_SIGNS | _UNITS
+            if value.upper() in capitals or TableUnitColumns.folded(value) in _KNOWN_WORDS
         }
         if any(len(value) > 1 for value in known):
             return known

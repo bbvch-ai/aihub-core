@@ -8,8 +8,8 @@ purpose: given most of a table, models retype it.
 
 That leaves no way for the model to get a count or a total right. On preprod, a Universal Agent was asked how many
 pieces of one toner had been sold, in a 74-sheet workbook. It totalled the rows it could see and answered 18. The table
-holds 47 rows and 552 pieces. The first fix gives the model the sum of every all-number column over all rows next to the summary
-(`RecordsExtractedEvent.sums`, `ExtractionColumnSums`). It answers "how many in total" and nothing narrower:
+holds 47 rows and 552 pieces. The first fix gives the model the sum of every all-number column over all rows next to the
+summary (`RecordsExtractedEvent.sums`, `ExtractionColumnSums`). It answers "how many in total" and nothing narrower:
 
 - **Part of the rows.** "Without the Tonique", "only 400 ml" or "from 2025" needs a filter the summary cannot know in
   advance.
@@ -43,19 +43,21 @@ filter and one sum.
    - **Conditions:** `where` conditions that all must hold. Text conditions are `contains`, `equals`, `matches` (a
      regular expression) and their `not_` forms; number conditions are `above`, `at_least`, `below` and `at_most`.
    - **Matching:** text compares ignoring case, accents and repeated spaces, so the spellings of one product in a
-     document land in one group. `equals` compares two numbers by value, since a number field is stored as a float
-     and a quantity of 2 reads `2.0`. Computation is `TableAggregation`, plain Python with no model involved.
-   - **Patterns:** a `matches` pattern comes from the model, which a document's text can steer. It is compiled once,
-     at most 500 characters, and searched on the `regex` engine within one two-second budget per call; the computation
-     runs in a worker thread, so a pattern that backtracks without end fails the call instead of holding the agent.
+     document land in one group. `equals` compares two numbers by value, since a number field is stored as a float and a
+     quantity of 2 reads `2.0`. Computation is `TableAggregation`, plain Python with no model involved.
+   - **Patterns:** a `matches` pattern comes from the model, which a document's text can steer. It is compiled once, at
+     most 500 characters, and searched on the `regex` engine within one two-second budget per call; the computation runs
+     in a worker thread, so a pattern that backtracks without end fails the call instead of holding the agent.
 2. **Numbers are read strictly.** A cell is a number only as Python writes one into the CSV (`15`, `-2.5`, `1e-05`). "12
    pcs" or "1'200" is text, never guessed at. Rows without a number are left out of a sum, and the result says how many
    were. The extraction schema already types number fields, so extracted quantities arrive as numbers.
 3. **Only tables of this conversation.** `extract_tool_result_step` keeps each table it hands back in the thread
-   (`ExtractedTables`, per profile, the newest five, each added in one step with core's `BaseContext.update`, a Valkey `WATCH`/`MULTI` transaction, since several extractions of one turn finish side by side and a plain read and write would lose one). The table is referenced as an id and a file, never as rows. The
-   tool finds a table by id or file name, the newest by default, so a model cannot name a file of another thread. The
-   bucket expires files after seven days; an expired table asks for a new extraction. Every member of a shared thread
-   may compute over its tables, as each already sees their previews and downloads their files from the answer.
+   (`ExtractedTables`, per profile, the newest five, each added in one step with core's `BaseContext.update`, a Valkey
+   `WATCH`/`MULTI` transaction, since several extractions of one turn finish side by side and a plain read and write
+   would lose one). The table is referenced as an id and a file, never as rows. The tool finds a table by id or file
+   name, the newest by default, so a model cannot name a file of another thread. The bucket expires files after seven
+   days; an expired table asks for a new extraction. Every member of a shared thread may compute over its tables, as
+   each already sees their previews and downloads their files from the answer.
 4. **What the figures cannot vouch for is said.** The result names a sample (five documents of a larger selection), rows
    marked unsure by the row condition, and rows from documents read only in part. The summary of a sample no longer
    gives sums, since they are not the selection's. A table is kept as a sample whenever it is one
@@ -65,9 +67,8 @@ filter and one sum.
 5. **Offered where extraction is.** The tool is on when the profile's knowledge documents are. The extraction result
    points at it only when this run may call it (`ToolAvailability`: the blueprint declares it, the profile does not
    disable it), and then names the table's id. A kept table records the locale it was written in, since its Match and
-   File columns are found by their localized headers on a later turn in another language. The
-   Universal Agent offers it. `ToolLoop.run_function_step` now passes the run context to spec tools, whose store also
-   reaches the thread.
+   File columns are found by their localized headers on a later turn in another language. The Universal Agent offers it.
+   `ToolLoop.run_function_step` now passes the run context to spec tools, whose store also reaches the thread.
 
 ## Consequences
 
@@ -77,16 +78,17 @@ filter and one sum.
   question costs one tool call instead of a new extraction.
 - Figures are reproducible and unit-tested. An answer can be checked against the downloaded CSV with the same filter.
 - No rows travel through events, the thread or the model.
-- Amounts in different currencies or units are never added up (amendment 2026-12-18). `TableUnitColumns` recognises
-  a column holding currencies or units by its name or its values (ISO codes, currency signs, common units), so a
-  table handed back by another agent is covered too. Where the rows hold more than one, the aggregation groups by
-  that column as well, its lines over all rows become one per currency or unit, and the column sums are split the
-  same way; a count stays one figure. Each amount is split by its own unit column only (the one named after it, else
-  the one right after it, else all of them), so net, VAT and gross with a currency each, or an amount beside a
-  quantity in kg, do not split each other. The schema prompt adds a currency field next to a money amount unless the
-  request names one currency, since without that column no code can tell CHF from EUR. A table of 240 invoices in
-  CHF and EUR was answered with one grand total adding both. The cost: a request for "amount in CHF" over documents
-  partly in EUR gets no currency column, and that mix stays invisible to code.
+- Amounts in different currencies or units are never added up (amendment 2026-12-18). `TableUnitColumns` recognises a
+  column holding currencies or units by its name or its values (ISO codes, currency signs, common units), so a table
+  handed back by another agent is covered too. Where the rows hold more than one, the aggregation groups by that column
+  as well, its lines over all rows become one per currency or unit, and the column sums are split the same way; a count
+  stays one figure. Each amount is split by its own unit column only (the one named after it, its name followed by
+  nothing but a currency or unit word, else the one right after it, else all of them), so net, VAT and gross with a
+  currency each, or an amount beside a quantity in kg, do not split each other, and "Total quantity unit" is never taken
+  for the unit of "Total". The schema prompt adds a currency field next to a money amount unless the request names one
+  currency, since without that column no code can tell CHF from EUR. A table of 240 invoices in CHF and EUR was answered
+  with one grand total adding both. The cost: a request for "amount in CHF" over documents partly in EUR gets no
+  currency column, and that mix stays invisible to code.
 
 **Negative**
 
@@ -94,8 +96,11 @@ filter and one sum.
   The tool does not change that; it only stops the model from adding errors of its own.
 - The model must still choose the right filter and grouping. A condition that matches nothing returns the column's
   spellings, so it can try again. Too wide a condition still counts rows it should not.
-- A sum over a column of identifiers or unit prices is computed if asked, as is the sum of every all-number column the model is given with the summary. Those sums are never shown to the user, since a sum of a year or an id column reads as a figure to a person. Telling additive columns apart would need the schema to mark them. That marking is left out until a wrong
-  answer shows it is needed. Until then the extraction result tells the model a sum of a year or a number means nothing.
+- A sum over a column of identifiers or unit prices is computed if asked, as is the sum of every all-number column the
+  model is given with the summary. Those sums are never shown to the user, since a sum of a year or an id column reads
+  as a figure to a person. Telling additive columns apart would need the schema to mark them. That marking is left out
+  until a wrong answer shows it is needed. Until then the extraction result tells the model a sum of a year or a number
+  means nothing.
 - Dates are compared as text. "From 2025" works with `contains` or `matches`, and a date range needs a pattern. Date
   conditions are left out until questions need them.
 

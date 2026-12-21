@@ -273,6 +273,20 @@ def test_a_vendor_billing_in_two_currencies_and_the_last_lines_are_split_per_cur
     ]
 
 
+def test_an_amount_is_split_by_its_currency_and_never_by_the_unit_of_a_quantity_named_like_it():
+    columns = ["Total quantity", "Total quantity unit", "Total", "Currency"]
+    rows = [["1", "kg", "100", "CHF"], ["2", "t", "50", "EUR"], ["3", "kg", "7", "EUR"]]
+
+    report = TableAggregation.report(columns, rows, [TableMeasure(function="sum", column="Total")], [], [])
+
+    assert report.splitlines()[1:5] == [
+        "| Currency | Sum of Total |",
+        "| --- | --- |",
+        "| CHF | 100 |",
+        "| EUR | 57 |",
+    ]
+
+
 def test_grouped_by_currency_no_line_adds_the_currencies():
     report = TableAggregation.report(INVOICE_COLUMNS, INVOICES, [AMOUNT], ["Currency"], [])
 
