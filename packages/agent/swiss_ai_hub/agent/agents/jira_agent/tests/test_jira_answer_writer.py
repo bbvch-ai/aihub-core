@@ -1,5 +1,5 @@
 """The answer step's prompt and stream, on a recording model: every ticket reaches the model whole, the history gives
-way first, and an answer cut off at the output limit says so."""
+way first, and the stream is the model's text alone; what the user must know about it is a notice (`JiraNotices`)."""
 
 import re
 from typing import Any
@@ -24,9 +24,8 @@ from swiss_ai_hub.agent.agents.jira_agent.tests.recording_answer_model import Re
 T = LocaleHandler("en")
 WRITER_MODULE = "swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer"
 LAST_FACT = "The export now keeps the time zone of every timestamp."
-INCOMPLETE = T("agent.jira_agent.messages.incomplete")
 DISCLOSURE = (
-    "Unless a fact below already says so: when the query selects more or less than the request asks for, say so; "
+    "Unless a fact below covers it: when the query selects more or less than the request asks for, say so; "
     "when it selects more, answer only about the tickets whose fields match the request, and say which field you "
     "used; when it reads a word of the request as a different value, say which."
 )
@@ -75,7 +74,6 @@ def _history(*turns: tuple[MessageRole, str]) -> list[ChatMessage]:
 
 REQUEST = "Release notes for 2.0"
 QUESTION = _history((MessageRole.USER, REQUEST))
-UNREAD = T("agent.jira_agent.messages.unread_fields")
 
 
 class _Stream:
@@ -242,7 +240,7 @@ def test_a_selection_that_does_not_fit_is_refused_with_what_to_narrow(
 async def test_the_answer_is_held_to_the_smaller_of_the_two_output_limits(model_limit: int | None, cap: int):
     model = RecordingAnswerModel(["Notes."], max_tokens=model_limit)
 
-    await _writer(_Stream()).stream(model, QUESTION, None, REQUEST)
+    await _writer(_Stream()).stream(model, QUESTION, None)
 
     assert model.max_tokens == cap
 
@@ -252,7 +250,7 @@ async def test_a_complete_answer_streams_exactly_what_is_stored():
     stream = _Stream()
     model = RecordingAnswerModel(["- ALPHA-101 fixed.", "\n- ALPHA-102 faster."])
 
-    answer = await _writer(stream).stream(model, QUESTION, None, REQUEST)
+    answer = await _writer(stream).stream(model, QUESTION, None)
 
     assert answer.output_messages[-1].content == stream.shown == "- ALPHA-101 fixed.\n- ALPHA-102 faster."
     assert answer.finish_reason == "stop"
@@ -260,25 +258,25 @@ async def test_a_complete_answer_streams_exactly_what_is_stored():
 
 
 @pytest.mark.asyncio
-async def test_an_answer_cut_off_at_the_output_limit_says_so_in_the_chat_and_the_stored_answer():
+async def test_an_answer_cut_off_at_the_output_limit_streams_and_stores_only_the_models_text():
     stream = _Stream()
 
     answer = await _writer(stream).stream(
-        RecordingAnswerModel(["- ALPHA-101 fixed.", "\n- ALPHA"], "length"), QUESTION, None, REQUEST
+        RecordingAnswerModel(["- ALPHA-101 fixed.", "\n- ALPHA"], "length"), QUESTION, None
     )
 
-    stored = answer.output_messages[-1].content
-    assert stored == stream.shown == f"- ALPHA-101 fixed.\n- ALPHA\n\n{INCOMPLETE}"
+    assert answer.output_messages[-1].content == stream.shown == "- ALPHA-101 fixed.\n- ALPHA"
     assert answer.finish_reason == "length"
 
 
 @pytest.mark.asyncio
-async def test_an_answer_that_is_only_cut_off_thinking_says_so_too():
+async def test_an_answer_cut_off_while_thinking_ends_empty_rather_than_failing():
     stream = _Stream()
 
-    answer = await _writer(stream).stream(RecordingAnswerModel([], "length"), QUESTION, None, REQUEST)
+    answer = await _writer(stream).stream(RecordingAnswerModel([], "length"), QUESTION, None)
 
-    assert answer.output_messages[-1].content == stream.shown == INCOMPLETE
+    assert answer.output_messages[-1].content == stream.shown == ""
+    assert answer.finish_reason == "length"
 
 
 @pytest.mark.asyncio
@@ -286,7 +284,7 @@ async def test_a_cut_off_json_answer_gets_no_sentence_that_would_break_it():
     stream = _Stream()
     schema = ResponseSchema(name="notes", json_schema={"type": "object"})
 
-    answer = await _writer(stream).stream(RecordingAnswerModel(['{"notes": ["a'], "length"), QUESTION, schema, REQUEST)
+    answer = await _writer(stream).stream(RecordingAnswerModel(['{"notes": ["a'], "length"), QUESTION, schema)
 
     assert answer.output_messages[-1].content == stream.shown == '{"notes": ["a'
     assert answer.finish_reason == "length"
@@ -298,7 +296,7 @@ async def test_an_empty_answer_not_cut_off_is_a_failure(deltas: list[str]):
     writer = _writer(_Stream())
     model = RecordingAnswerModel(deltas, "stop")
     with pytest.raises(JiraEmptyAnswerError):
-        await writer.stream(model, QUESTION, None, REQUEST)
+        await writer.stream(model, QUESTION, None)
 
 
 @pytest.mark.parametrize(
@@ -341,86 +339,42 @@ def test_a_release_notes_request_is_not_about_unread_fields(request_text: str):
     assert not JiraUnreadFields.asked_in(request_text)
 
 
-@pytest.mark.asyncio
-async def test_an_answer_about_unread_fields_says_it_did_not_read_them_in_the_chat_and_the_stored_answer():
-    stream = _Stream()
-
-    answer = await _writer(stream).stream(
-        RecordingAnswerModel(["MIL-89 has no reporter field here."]), QUESTION, None, "Who reported MIL-89?"
-    )
-
-    assert answer.output_messages[-1].content == stream.shown == f"MIL-89 has no reporter field here.\n\n{UNREAD}"
-
-
-@pytest.mark.asyncio
-async def test_a_json_answer_about_unread_fields_gets_no_notice():
-    stream = _Stream()
-    schema = ResponseSchema(name="notes", json_schema={"type": "object"})
-
-    answer = await _writer(stream).stream(
-        RecordingAnswerModel(['{"reporter": null}']), QUESTION, schema, "Who reported MIL-89?"
-    )
-
-    assert answer.output_messages[-1].content == stream.shown == '{"reporter": null}'
-
-
-@pytest.mark.asyncio
-async def test_a_cut_off_answer_about_unread_fields_gets_both_notices():
-    stream = _Stream()
-
-    answer = await _writer(stream).stream(
-        RecordingAnswerModel(["- MIL-89"], "length"), QUESTION, None, "Who reported MIL-89?"
-    )
-
-    assert answer.output_messages[-1].content == stream.shown == f"- MIL-89\n\n{INCOMPLETE}\n\n{UNREAD}"
-
-
 NOTES = [
     (
         JiraQueryNote(kind="clause_dropped", field="component", values=["aihub-core"]),
-        '*Jira does not know the component "aihub-core", so the query ran without it: it did not select tickets by the '
-        'component "aihub-core".*',
+        'Jira does not know the component "aihub-core", so the query ran without it: it did not select tickets by the '
+        'component "aihub-core".',
     ),
     (
         JiraQueryNote(kind="value_is_project", field="component", values=["aihub-core"], used=["GHC"]),
-        '*The query read "aihub-core" as project GHC, not as a component, so it did not filter by component.*',
+        'The query read "aihub-core" as project GHC, not as a component, so it did not filter by component.',
     ),
     (
         JiraQueryNote(kind="field_missing", field="components", values=[]),
-        '*Jira does not know the field "components", so the query ran without it.*',
+        'Jira does not know the field "components", so the query ran without it.',
     ),
     (
         JiraQueryNote(kind="exclusion_dropped", field="component", values=["X"]),
-        '*Jira does not know the component "X", so no ticket has it and there was nothing to leave out.*',
+        'Jira does not know the component "X", so no ticket has it and there was nothing to leave out.',
     ),
     (
         JiraQueryNote(kind="narrowed", field="issuetype", values=["Feature", "Enhancement"], used=["Bug"]),
-        "*Jira does not know the issuetype Feature, Enhancement, so the query kept only Bug: it does not cover "
-        "Feature, Enhancement.*",
+        "Jira does not know the issuetype Feature, Enhancement, so the query kept only Bug: it does not cover "
+        "Feature, Enhancement.",
     ),
     (
         JiraQueryNote(kind="value_replaced", field="issuetype", values=["Defect"], used=["Bug"]),
-        '*Jira does not know the issuetype "Defect"; the query selected tickets by Bug instead, not by "Defect".*',
+        'Jira does not know the issuetype "Defect"; the query selected tickets by Bug instead, not by "Defect".',
     ),
     (
         JiraQueryNote(kind="value_moved", field="component", values=["aihub-core"], how="summary ~"),
-        '*Jira does not know the component "aihub-core"; the query looked for it with a summary ~ search instead.*',
+        'Jira does not know the component "aihub-core"; the query looked for it with a summary ~ search instead.',
     ),
     (
         JiraQueryNote(kind="project_word", field="project", values=["aihub-core"], used=["GHC"]),
-        '*The query read "aihub-core" as project GHC.*',
+        'The query read "aihub-core" as project GHC.',
     ),
 ]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(("note", "sentence"), NOTES, ids=[note.kind for note, _ in NOTES])
-async def test_each_note_on_the_query_ends_the_answer_with_its_sentence(note: JiraQueryNote, sentence: str):
-    stream = _Stream()
-
-    answer = await _writer(stream).stream(RecordingAnswerModel(["- ALPHA-101"]), QUESTION, None, REQUEST, [note])
-
-    assert answer.output_messages[-1].content == stream.shown == f"- ALPHA-101\n\n{sentence}"
 
 
 @pytest.mark.parametrize("locale", ["de", "fr", "it"])
@@ -434,39 +388,14 @@ def test_each_note_has_its_own_sentence_in_every_language(note: JiraQueryNote, s
     assert all(value in translated for value in [*note.values, *note.used, note.how])
 
 
-@pytest.mark.asyncio
-async def test_the_notes_follow_the_cut_off_notice_and_precede_the_unread_fields_notice():
-    stream = _Stream()
-    notes = [note for note, _ in NOTES[:2]]
-
-    answer = await _writer(stream).stream(
-        RecordingAnswerModel(["- MIL-89"], "length"), QUESTION, None, "Who reported MIL-89?", notes
-    )
-
-    sentences = [sentence for _, sentence in NOTES[:2]]
-    expected = "\n\n".join(["- MIL-89", INCOMPLETE, *sentences, UNREAD])
-    assert answer.output_messages[-1].content == stream.shown == expected
-
-
-@pytest.mark.asyncio
-async def test_a_json_answer_gets_no_note_sentence():
-    stream = _Stream()
-    schema = ResponseSchema(name="notes", json_schema={"type": "object"})
-
-    answer = await _writer(stream).stream(
-        RecordingAnswerModel(['{"notes": []}']), QUESTION, schema, REQUEST, [NOTES[0][0]]
-    )
-
-    assert answer.output_messages[-1].content == stream.shown == '{"notes": []}'
-
-
 def test_the_facts_about_the_query_follow_the_disclosure_rule_only_when_there_are_notes():
     notes = [note for note, _ in NOTES]
     with _window(91824):
         leading = _writer(_Stream()).prompt('fixVersion = "2.0"', TICKETS, QUESTION, notes)[0].content or ""
 
     facts = (
-        "Facts about the query: the query was not filtered by the component 'aihub-core'; do not say it was; "
+        "Facts about the query, which the user sees as notes beside your answer: "
+        "the query was not filtered by the component 'aihub-core'; do not say it was; "
         "the query read 'aihub-core' as project GHC, not as a component, so it did not filter by component; "
         "Jira does not know the field 'components'; the query ran without it; "
         "Jira knows no component 'X'; there was nothing to leave out; "

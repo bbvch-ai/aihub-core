@@ -3,10 +3,12 @@ Jira's own text kept to the log."""
 
 import logging
 from datetime import date
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import yaml
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.events.agent import RefusalReason, RefusalStopEvent
 from swiss_ai_hub.core.generative_ai import LLMConfig
@@ -85,6 +87,7 @@ def test_every_message_and_prompt_is_translated(locale: str):
     english = LocaleHandler("en")
     for key in (
         "messages.incomplete",
+        "messages.incomplete_hint",
         "messages.unread_fields",
         "messages.no_matches",
         "messages.unknown_version",
@@ -121,6 +124,14 @@ def test_every_message_and_prompt_is_translated(locale: str):
             assert translated != english(f"agent.jira_agent.{key}")
 
 
+@pytest.mark.parametrize("locale", LOCALES)
+def test_no_message_is_marked_up_since_notices_are_shown_apart_from_the_answer(locale: str):
+    translations = Path(swiss_ai_hub.agent.agents.jira_agent.__file__).parents[2] / "i18n/translations/agent"
+    messages = yaml.safe_load((translations / f"jira_agent.{locale}.yml").read_text(encoding="utf-8"))["messages"]
+
+    assert [key for key, message in messages.items() if "*" in message] == []
+
+
 def test_the_malformed_answer_sentence_keeps_the_url_hint():
     reply = JiraErrorReply.from_error(JiraMalformedAnswerError("HTML"), LocaleHandler("en"))
 
@@ -134,7 +145,7 @@ async def test_a_refusal_streams_its_sentence_and_ends_on_it_with_jiras_text_onl
     history = [ChatMessage(role=MessageRole.USER, content="Was ist neu in 2.0?")]
 
     with caplog.at_level(logging.WARNING):
-        completion = await JiraAgentReply.refuse(reply, history, displayer, "JiraAgent")
+        completion = await JiraAgentReply.refuse(reply, history, displayer, "JiraAgent", LocaleHandler("de"))
 
     stop = completion.stop
     assert isinstance(stop, RefusalStopEvent)

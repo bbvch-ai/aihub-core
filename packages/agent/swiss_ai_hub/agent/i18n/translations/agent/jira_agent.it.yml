@@ -102,36 +102,35 @@ messages:
   budget_misconfigured: Le istruzioni di questo assistente non lasciano spazio ai
     ticket nell'input del modello (%{room} token). Chiedete a un amministratore di
     accorciarle o di aumentare il limite di input.
-  incomplete: '*Questa risposta è stata interrotta al limite di output ed è incompleta.
-    Chiedetene una parte, ad es. un tipo di ticket, un progetto o una versione alla
-    volta.*'
-  unread_fields: "*Questo assistente non legge i commenti, gli allegati, la cronologia\
-    \ delle modifiche, chi ha segnalato né l'assegnatario dei ticket, quindi questa\
-    \ risposta non può dirne nulla.*"
-  note_clause_dropped: "*Jira non conosce il valore \"%{value}\" del campo %{field},\
+  incomplete: Questa risposta è stata interrotta al limite di output ed è incompleta.
+  incomplete_hint: Chiedetene una parte, ad es. un tipo di ticket, un progetto o una
+    versione alla volta.
+  unread_fields: Questo assistente non legge i commenti, gli allegati, la cronologia
+    delle modifiche, chi ha segnalato né l'assegnatario dei ticket, quindi questa
+    risposta non può dirne nulla.
+  note_clause_dropped: "Jira non conosce il valore \"%{value}\" del campo %{field},\
     \ quindi l'interrogazione è stata eseguita senza di esso: non ha selezionato i\
-    \ ticket in base a %{field} \"%{value}\".*"
-  note_value_is_project: "*L'interrogazione ha letto \"%{value}\" come il progetto\
-    \ %{keys}, non come un valore del campo %{field}, quindi non ha filtrato per %{field}.*"
-  note_field_missing: "*Jira non conosce il campo \"%{field}\", quindi l'interrogazione\
-    \ è stata eseguita senza di esso.*"
-  note_exclusion_dropped: "*Jira non conosce il valore \"%{value}\" del campo %{field}:\
-    \ nessun ticket lo ha, quindi non c'era nulla da escludere.*"
-  note_narrowed: "*Jira non conosce %{values} nel campo %{field}, quindi l'interrogazione\
-    \ ha mantenuto solo %{used}: non copre %{values}.*"
-  note_value_replaced: "*Jira non conosce il valore \"%{value}\" del campo %{field};\
-    \ l'interrogazione ha selezionato i ticket in base a %{used}, non a \"%{value}\"\
-    .*"
-  note_value_moved: "*Jira non conosce il valore \"%{value}\" del campo %{field};\
-    \ l'interrogazione lo ha cercato invece con una ricerca %{how}.*"
-  note_project_word: "*L'interrogazione ha letto \"%{words}\" come il progetto %{keys}.*"
-  note_issue_type_read: "*L'interrogazione ha scelto i tipi di ticket %{values}, che\
-    \ la richiesta non nomina; ha selezionato solo %{used}. I progetti elencano anche\
-    \ %{others}.*"
-  note_issue_type_read_alone: "*L'interrogazione ha scelto i tipi di ticket %{values},\
-    \ che la richiesta non nomina; ha selezionato solo %{used}.*"
-  note_issue_type_read_chosen: "*L'interrogazione ha scelto i tipi di ticket %{values},\
-    \ che la richiesta non nomina.*"
+    \ ticket in base a %{field} \"%{value}\"."
+  note_value_is_project: L'interrogazione ha letto "%{value}" come il progetto %{keys},
+    non come un valore del campo %{field}, quindi non ha filtrato per %{field}.
+  note_field_missing: Jira non conosce il campo "%{field}", quindi l'interrogazione
+    è stata eseguita senza di esso.
+  note_exclusion_dropped: "Jira non conosce il valore \"%{value}\" del campo %{field}:\
+    \ nessun ticket lo ha, quindi non c'era nulla da escludere."
+  note_narrowed: "Jira non conosce %{values} nel campo %{field}, quindi l'interrogazione\
+    \ ha mantenuto solo %{used}: non copre %{values}."
+  note_value_replaced: Jira non conosce il valore "%{value}" del campo %{field}; l'interrogazione
+    ha selezionato i ticket in base a %{used}, non a "%{value}".
+  note_value_moved: Jira non conosce il valore "%{value}" del campo %{field}; l'interrogazione
+    lo ha cercato invece con una ricerca %{how}.
+  note_project_word: L'interrogazione ha letto "%{words}" come il progetto %{keys}.
+  note_issue_type_read: L'interrogazione ha scelto i tipi di ticket %{values}, che
+    la richiesta non nomina; ha selezionato solo %{used}. I progetti elencano anche
+    %{others}.
+  note_issue_type_read_alone: L'interrogazione ha scelto i tipi di ticket %{values},
+    che la richiesta non nomina; ha selezionato solo %{used}.
+  note_issue_type_read_chosen: L'interrogazione ha scelto i tipi di ticket %{values},
+    che la richiesta non nomina.
 prompt:
   query_role: |-
     Scrivi la condizione JQL che seleziona i ticket Jira di cui parla la richiesta di un utente.

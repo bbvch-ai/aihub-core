@@ -29,8 +29,8 @@ def test_features_and_enhancements_read_as_stories_and_epics_are_named_with_the_
         others=["Bug", "Task"],
     )
     assert note.sentence(LocaleHandler("en")) == (
-        "*The query chose the issue types Story, Epic, which the request does not name; it selected only Story, Epic. "
-        "The projects also list Bug, Task.*"
+        "The query chose the issue types Story, Epic, which the request does not name; it selected only Story, Epic. "
+        "The projects also list Bug, Task."
     )
     assert note.fact() == "the query chose the issue types Story, Epic, which the request does not name"
 
@@ -56,8 +56,8 @@ def test_the_alone_sentence_leaves_out_the_other_types_when_there_are_none():
 
     assert note.others == []
     assert note.sentence(LocaleHandler("en")) == (
-        "*The query chose the issue types Bug, Story, Task, Epic, which the request does not name; it selected only "
-        "Bug, Story, Task, Epic.*"
+        "The query chose the issue types Bug, Story, Task, Epic, which the request does not name; it selected only "
+        "Bug, Story, Task, Epic."
     )
 
 
@@ -116,7 +116,7 @@ def test_a_type_clause_under_an_or_is_named_without_saying_it_selected_only_thos
 
     assert note == JiraQueryNote(kind="issue_type_read", field="issuetype", values=values)
     assert note.sentence(LocaleHandler("en")) == (
-        f"*The query chose the issue types {', '.join(values)}, which the request does not name.*"
+        f"The query chose the issue types {', '.join(values)}, which the request does not name."
     )
     for locale in ("de", "fr", "it"):
         assert "%{" not in note.sentence(LocaleHandler(locale))

@@ -41,7 +41,7 @@ class JiraQueryWriter:
     told the key it means. When the request names some of several permitted projects, the condition must restrict to
     them in one clause, checked here, since a condition the model left unrestricted reads every project. What the
     corrections did to a value the user named, each project word read and the issue types chosen for a request that
-    names none travel with the condition as notes, which the answer states in fixed sentences.
+    names none travel with the condition as notes, which the user sees as fixed sentences beside the answer.
     """
 
     KNOWN_VERSIONS_NAMED: ClassVar[int] = 10

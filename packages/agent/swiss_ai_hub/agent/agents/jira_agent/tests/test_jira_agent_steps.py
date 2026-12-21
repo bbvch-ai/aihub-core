@@ -10,11 +10,16 @@ import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
+    ChunkEvent,
     ConversationContextualizedEvent,
     LLMEvent,
+    LLMStopEvent,
     NotAMetaQuestionEvent,
+    NoticeEvent,
+    NoticeKind,
     RefusalReason,
     RefusalStopEvent,
+    ResponseSchema,
     UserMessageEvent,
 )
 from swiss_ai_hub.core.generative_ai import LLMConfig
@@ -43,6 +48,7 @@ from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversati
 
 T = LocaleHandler("en")
 CONVERSATION_MODULE = "swiss_ai_hub.agent.capabilities.conversation.conversation"
+AGENT_MODULE = "swiss_ai_hub.agent.agents.jira_agent.jira_agent"
 FILTER = 'labels = "customer-visible"'
 TICKETS = [
     JiraTicket(
@@ -130,6 +136,18 @@ async def _answer(
     return await JiraAgent().answer_step(
         query, _contextualized(), config, run_context, displayer or _displayer(), T, user=fake_user()
     )
+
+
+def _published(displayer: EventDisplayer) -> list[Any]:
+    return [call.args[0] for call in displayer.publisher.publish_event.call_args_list]
+
+
+def _chunks(displayer: EventDisplayer) -> str:
+    return "".join(event.content for event in _published(displayer) if isinstance(event, ChunkEvent))
+
+
+def _notices(displayer: EventDisplayer) -> list[tuple[NoticeKind, str]]:
+    return [(event.kind, event.message) for event in _published(displayer) if isinstance(event, NoticeEvent)]
 
 
 def _refusal(completion: Any) -> RefusalStopEvent:
@@ -276,7 +294,7 @@ async def test_a_json_caller_gets_the_refusal_unchanged_with_its_reason():
 
 
 NARROWED = JiraQueryNote(kind="narrowed", field="issuetype", values=["Feature"], used=["Bug"])
-NARROWED_SENTENCE = "*Jira does not know the issuetype Feature, so the query kept only Bug: it does not cover Feature.*"
+NARROWED_SENTENCE = "Jira does not know the issuetype Feature, so the query kept only Bug: it does not cover Feature."
 
 
 @pytest.mark.asyncio
@@ -298,12 +316,52 @@ async def test_the_notes_travel_from_the_query_to_the_answer(platform: dict[str,
     written = await _write(_config(), request="Features and bugs")
     assert written.notes == [NARROWED]
     platform["model"] = RecordingAnswerModel(["- ALPHA-101 fixed."])
-    completion = await _answer(_config(), written.condition, notes=written.notes)
+    displayer = _displayer()
+    completion = await _answer(_config(), written.condition, displayer=displayer, notes=written.notes)
 
-    assert completion.answer.output_messages[0].content == f"- ALPHA-101 fixed.\n\n{NARROWED_SENTENCE}"
-    assert "Facts about the query: the query kept only Bug; it does not cover Feature." in (
-        platform["model"].prompts[0][0].content or ""
+    assert isinstance(completion.stop, LLMStopEvent)
+    assert completion.stop.notes == [NARROWED_SENTENCE]
+    assert completion.answer.output_messages[-1].content == completion.stop.output_messages[-1].content
+    assert completion.stop.output_messages[-1].content == _chunks(displayer) == "- ALPHA-101 fixed."
+    assert _notices(displayer) == [(NoticeKind.QUERY_READING, NARROWED_SENTENCE)]
+    assert "the query kept only Bug; it does not cover Feature." in (platform["model"].prompts[0][0].content or "")
+
+
+@pytest.mark.asyncio
+async def test_a_json_caller_gets_the_notes_as_notices_and_on_the_stop_never_in_the_json(platform: dict[str, Any]):
+    platform["jira"] = _Jira(FakeJiraSession(versions=VERSIONS, tickets=TICKETS))
+    platform["model"] = RecordingAnswerModel(['{"count": 2}'])
+    displayer = _displayer()
+    run_context = MagicMock(get=AsyncMock(return_value=None), set=AsyncMock())
+    schema = ResponseSchema(name="count", json_schema={"type": "object"})
+    query = JiraQueryWrittenEvent(
+        condition='fixVersion = "2.0"', source=JqlSource.GENERATED, attempts=1, notes=[NARROWED]
     )
+
+    with patch(f"{AGENT_MODULE}.RequestedResponseSchema.of", new=AsyncMock(return_value=schema)):
+        completion = await JiraAgent().answer_step(
+            query, _contextualized(), _config(), run_context, displayer, T, user=fake_user()
+        )
+
+    assert completion.stop.output_messages[-1].content == _chunks(displayer) == '{"count": 2}'
+    assert completion.stop.notes == [NARROWED_SENTENCE]
+    assert _notices(displayer) == [(NoticeKind.QUERY_READING, NARROWED_SENTENCE)]
+
+
+@pytest.mark.asyncio
+async def test_an_answer_without_notes_ends_on_a_plain_stop_as_before(platform: dict[str, Any]):
+    platform["jira"] = _Jira(FakeJiraSession(versions=VERSIONS, tickets=TICKETS))
+    platform["model"] = RecordingAnswerModel(["- ALPHA-101 fixed."])
+    displayer = _displayer()
+
+    completion = await _answer(_config(), displayer=displayer)
+
+    assert completion.stop is None
+    assert _notices(displayer) == []
+
+
+def test_the_agent_still_answers_in_a_callers_json_schema():
+    assert JiraAgent.supports_response_schema()
 
 
 @pytest.mark.asyncio
@@ -333,17 +391,24 @@ async def test_a_refusal_about_what_the_query_selected_says_how_it_read_the_requ
     platform["jira"] = _Jira(session, error)
     platform["model"] = RecordingAnswerModel(["never"])
 
-    refusal = _refusal(await _answer(_config(number_of_input_tokens=window), notes=[NARROWED]))
+    displayer = _displayer()
+    refusal = _refusal(await _answer(_config(number_of_input_tokens=window), displayer=displayer, notes=[NARROWED]))
 
     assert refusal.reason == reason
-    assert refusal.output_messages[0].content.endswith(f"\n\n{NARROWED_SENTENCE}")
+    assert refusal.notes == [NARROWED_SENTENCE]
+    assert refusal.output_messages[0].content == _chunks(displayer)
+    assert NARROWED_SENTENCE not in refusal.output_messages[0].content
+    assert _notices(displayer) == [(NoticeKind.QUERY_READING, NARROWED_SENTENCE)]
 
 
 @pytest.mark.asyncio
 async def test_an_invalid_query_refusal_gets_no_note(platform: dict[str, Any]):
     platform["jira"] = _Jira(error=JiraInvalidQueryError(["Jira cannot run it."], clause_index=1))
 
-    refusal = _refusal(await _answer(_config(), notes=[NARROWED]))
+    displayer = _displayer()
+    refusal = _refusal(await _answer(_config(), displayer=displayer, notes=[NARROWED]))
 
     assert refusal.reason == RefusalReason.INVALID_QUERY
     assert refusal.output_messages[0].content == T("agent.jira_agent.messages.invalid_query")
+    assert refusal.notes == []
+    assert _notices(displayer) == []

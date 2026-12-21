@@ -923,7 +923,8 @@ async def test_a_scripted_removed_type_clause_reaches_an_answer_prompt_with_the_
     assert "when the query selects more or less than the request asks for, say so;" in leading
     assert "answer only about the tickets whose fields match the request, and say which field you used" in leading
     assert (
-        "Facts about the query: the query was not filtered by the issuetype 'Regression'; do not say it was." in leading
+        "Facts about the query, which the user sees as notes beside your answer: the query was not filtered by the "
+        "issuetype 'Regression'; do not say it was." in leading
     )
 
 
@@ -1082,8 +1083,8 @@ async def test_a_component_clause_jira_rejected_and_the_correction_removed_is_sa
 
     assert notes == [_note("clause_dropped", "component", ["aihub-core"])]
     assert notes[0].sentence(T) == (
-        '*Jira does not know the component "aihub-core", so the query ran without it: it did not select tickets by '
-        'the component "aihub-core".*'
+        'Jira does not know the component "aihub-core", so the query ran without it: it did not select tickets by '
+        'the component "aihub-core".'
     )
     assert notes[0].fact() == "the query was not filtered by the component 'aihub-core'; do not say it was"
 
@@ -1103,7 +1104,7 @@ async def test_a_rejected_component_that_is_a_word_of_the_projects_name_is_read_
     assert notes == [_note("value_is_project", "component", [word], used=["GHC"])]
     sentence = notes[0].sentence(T)
     assert sentence == (
-        f'*The query read "{word}" as project GHC, not as a component, so it did not filter by component.*'
+        f'The query read "{word}" as project GHC, not as a component, so it did not filter by component.'
     )
     assert "name of" not in sentence
     assert "name of" not in notes[0].fact()
@@ -1149,8 +1150,8 @@ async def test_type_values_jira_rejected_from_a_clause_the_correction_narrowed_a
 
     assert notes == [_note("narrowed", "issuetype", ["Feature", "Enhancement"], used=["Bug"])]
     assert notes[0].sentence(T) == (
-        "*Jira does not know the issuetype Feature, Enhancement, so the query kept only Bug: it does not cover "
-        "Feature, Enhancement.*"
+        "Jira does not know the issuetype Feature, Enhancement, so the query kept only Bug: it does not cover "
+        "Feature, Enhancement."
     )
 
 
@@ -1175,7 +1176,7 @@ async def test_a_replaced_type_names_what_the_query_selected_by():
 
     assert notes == [_note("value_replaced", "issuetype", ["Defect"], used=["Bug"])]
     assert notes[0].sentence(T) == (
-        '*Jira does not know the issuetype "Defect"; the query selected tickets by Bug instead, not by "Defect".*'
+        'Jira does not know the issuetype "Defect"; the query selected tickets by Bug instead, not by "Defect".'
     )
 
 
@@ -1244,7 +1245,7 @@ async def test_a_field_jira_does_not_know_is_said_only_when_its_value_is_gone(
 
     assert notes == expected
     if expected and expected[0].kind == "field_missing":
-        assert notes[0].sentence(T) == '*Jira does not know the field "components", so the query ran without it.*'
+        assert notes[0].sentence(T) == 'Jira does not know the field "components", so the query ran without it.'
 
 
 @pytest.mark.asyncio
@@ -1288,7 +1289,7 @@ async def test_a_project_word_is_said_to_be_read_as_its_project(steps: list[tupl
     written = await run.write("aihub-core bugs")
 
     assert written.notes == [_note("project_word", "project", ["aihub-core"], used=["GHC"])]
-    assert written.notes[0].sentence(T) == '*The query read "aihub-core" as project GHC.*'
+    assert written.notes[0].sentence(T) == 'The query read "aihub-core" as project GHC.'
 
 
 @pytest.mark.asyncio
