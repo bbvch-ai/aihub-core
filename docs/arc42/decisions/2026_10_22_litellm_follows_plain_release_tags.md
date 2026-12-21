@@ -61,6 +61,7 @@ embedding caching, per-user keys and spend logs, and the model info fields the H
 
 The gateway moves from `v1.106.4` to `v1.108.33`, LiteLLM's long-term support release, not to the newest patch release
 of the newest line (1.114). No 1.106.x release fixes GHSA-pr9m-xfj5-j534, GHSA-6g5v-v6mm-qqfv or GHSA-mr5r-2ffj-28wp,
-and 1.108 is the smallest step that does: nine migrations that only add tables, columns and an index, the same image
-entrypoint, and a rollback to `v1.106.4` rehearsed on a copy of the dev database. Which line the gateway follows, and
-how long a release waits before it is adopted, is revised in aihub-core-private#506.
+and 1.108 is the smallest step that does: nine migrations that only add tables and columns and leave the spend log
+alone, one index LiteLLM builds in the background after startup, the same image entrypoint, and a rollback to `v1.106.4`
+rehearsed on a copy of the dev database. Which line the gateway follows, and how long a release waits before it is
+adopted, is revised in aihub-core-private#506.

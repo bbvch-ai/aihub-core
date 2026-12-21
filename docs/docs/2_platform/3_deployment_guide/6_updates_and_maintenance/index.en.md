@@ -278,29 +278,43 @@ LiteLLM changes its database on first start. Back it up before `docker compose u
 docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc litellm' > litellm-before-1.108.33.dump
 ```
 
-The nine migrations run on their own. They only add tables, columns and an index, and took less than a second on a copy
-with 2.5 GB of spend logs. Never run two LiteLLM versions against the same database at once. To roll back, start the
-previous release's tag, `v1.106.4`: it logs a warning that the database has migrations it does not know, and starts as
-before. Rolling back brings the advisories back.
+The nine migrations run on their own. They only add tables and columns and leave the spend log alone, so its size does
+not matter: on a 2.5 GB copy of a database they took less than a second. After startup, LiteLLM builds one new index in
+the background. Never run two LiteLLM versions against the same database at once. To roll back, start the previous
+release's tag, `v1.106.4`: it logs a warning that the database has migrations it does not know, and starts as before.
+Rolling back brings the advisories back.
 
 After the update:
 
 - The embedding cache starts empty and now keeps its entries per caller: two users who embed the same text each reach
   the embedding provider. Expect more calls to the provider than before.
-- LiteLLM logs `trusted_proxy_ranges is not set` at startup. The warning is expected and needs no action.
+- LiteLLM logs `trusted_proxy_ranges is not set` at startup. The warning is expected. Until the platform sets it,
+  LiteLLM counts failed sign-ins to its UI by the address of the proxy in front of it rather than by the user's; setting
+  it is follow-up work.
 - Rotate the provider keys LiteLLM holds (`SWISS_LLM_CLOUD_*_API_KEY`, `STONEY_CLOUD_API_KEY`, `GEMINI_API_KEY`,
-  `HUGGINGFACE_API_KEY`, `LOCAL_LLM_TOKEN`), then run `docker compose up -d` again. On 1.106.4, any valid LiteLLM key
-  could make LiteLLM send a provider key to another host.
+  `HUGGINGFACE_API_KEY`, `LOCAL_LLM_TOKEN`) and any provider key entered in the LiteLLM UI, then run
+  `docker compose up -d` again. On 1.106.4, any valid LiteLLM key could make LiteLLM send a provider key to another
+  host.
 
 ::: warning
-Do not rotate `LITELLM_MASTER_KEY` yet. LiteLLM encrypts what it stores in its database with `LITELLM_SALT_KEY`, or with
-the master key when that is not set, and the platform does not pass `LITELLM_SALT_KEY` to the container until a
-follow-up release. A new master key alone would leave those values unreadable. Once that release is installed:
+Do not rotate `LITELLM_MASTER_KEY` until [aihub-core#2753](https://github.com/bbvch-ai/aihub-core/issues/2753) ships.
+LiteLLM encrypts what it stores in its database with `LITELLM_SALT_KEY`, or with the master key when that is not set,
+and the platform does not pass `LITELLM_SALT_KEY` to the container yet. A new master key alone would leave those values
+unreadable. Once a release with that fix is installed:
 
 1. Set `LITELLM_SALT_KEY` to the **old** master key.
 2. Set the new `LITELLM_MASTER_KEY` and run `docker compose up -d`.
-3. Delete the user keys of the previous generation. A new master key gives every user a new key, and the previous keys
-   stay valid until they are deleted (ADR `2026_11_17_litellm_user_keys_derived_from_the_master_key`).
+3. Delete the users' old LiteLLM keys. A new master key gives every user a new key, and the old keys stay valid until
+   they are deleted (ADR `2026_11_17_litellm_user_keys_derived_from_the_master_key`). The Hub names a user's key
+   `<name> (<user id>) - Auto Generated Key <generation>`, and keys from before key generations end in
+   `- Auto Generated Key` alone. Once a user has called a model after the restart, open their new key on the **Virtual
+   Keys** page of the LiteLLM UI and note the generation at the end of its alias (its metadata holds it as
+   `swiss_ai_hub_key_generation`). Then delete every key whose alias ends in `Auto Generated Key`, with or without a
+   generation, except those of the new generation. With the master key,
+   `GET /key/list?key_alias=Auto%20Generated%20Key&substring_matching=true&return_full_object=true&size=100` lists them
+   one page at a time (`&page=2` and so on), and `POST /key/delete` with `{"key_aliases": [...]}` deletes them. An agent
+   built on a release from before key generations creates its old key again; delete it once more after that agent is
+   upgraded.
 :::
 
 ### Customer code updates

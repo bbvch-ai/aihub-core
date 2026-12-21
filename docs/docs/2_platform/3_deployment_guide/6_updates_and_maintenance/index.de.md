@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: 3dbb8cdb4a5c3572be8bfa4d7ca3a7a1c32181daf2a45336a309b0ad04ce866a
+source_sha: 5b35b9b62a7ca12607fed35d99c88f5f550e114e74e7e62c5cdbddf8ad5f1962
 ---
 
 # Updates und Wartung
@@ -297,33 +297,46 @@ LiteLLM ändert beim ersten Start seine Datenbank. Sichern Sie sie vor `docker c
 docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc litellm' > litellm-before-1.108.33.dump
 ```
 
-Die neun Migrationen laufen von selbst. Sie fügen nur Tabellen, Spalten und einen Index hinzu und dauerten auf einer
-Kopie mit 2,5 GB Spend Logs weniger als eine Sekunde. Lassen Sie nie zwei LiteLLM-Versionen gleichzeitig mit derselben
-Datenbank laufen. Für ein Rollback starten Sie den Image-Tag des vorherigen Releases, `v1.106.4`: Diese Version
-protokolliert eine Warnung, dass die Datenbank Migrationen enthält, die sie nicht kennt, und startet wie zuvor. Ein
-Rollback bringt die Sicherheitslücken zurück.
+Die neun Migrationen laufen von selbst. Sie fügen nur Tabellen und Spalten hinzu und lassen den Spend Log unberührt,
+seine Grösse spielt also keine Rolle: Auf einer 2,5 GB grossen Kopie einer Datenbank dauerten sie weniger als eine
+Sekunde. Nach dem Start baut LiteLLM im Hintergrund einen neuen Index auf. Lassen Sie nie zwei LiteLLM-Versionen
+gleichzeitig mit derselben Datenbank laufen. Für ein Rollback starten Sie den Image-Tag des vorherigen Releases,
+`v1.106.4`: Diese Version protokolliert eine Warnung, dass die Datenbank Migrationen enthält, die sie nicht kennt, und
+startet wie zuvor. Ein Rollback bringt die Sicherheitslücken zurück.
 
 Nach dem Update:
 
 - Der Embedding-Cache startet leer und hält seine Einträge jetzt pro Aufrufer: Zwei Benutzer, die denselben Text
   einbetten, rufen beide den Embedding-Anbieter auf. Rechnen Sie mit mehr Aufrufen beim Anbieter als bisher.
-- LiteLLM protokolliert beim Start `trusted_proxy_ranges is not set`. Diese Warnung ist erwartet und erfordert nichts.
+- LiteLLM protokolliert beim Start `trusted_proxy_ranges is not set`. Diese Warnung ist erwartet. Solange die Plattform
+  den Wert nicht setzt, zählt LiteLLM fehlgeschlagene Anmeldungen an seiner Oberfläche nach der Adresse des
+  vorgeschalteten Proxys statt nach der des Benutzers; den Wert zu setzen ist Folgearbeit.
 - Rotieren Sie die Anbieter-Schlüssel, die LiteLLM hält (`SWISS_LLM_CLOUD_*_API_KEY`, `STONEY_CLOUD_API_KEY`,
-  `GEMINI_API_KEY`, `HUGGINGFACE_API_KEY`, `LOCAL_LLM_TOKEN`), und führen Sie danach erneut `docker compose up -d` aus.
-  Unter 1.106.4 konnte jeder gültige LiteLLM-Schlüssel LiteLLM dazu bringen, einen Anbieter-Schlüssel an einen anderen
-  Host zu senden.
+  `GEMINI_API_KEY`, `HUGGINGFACE_API_KEY`, `LOCAL_LLM_TOKEN`) sowie jeden in der LiteLLM-Oberfläche eingetragenen
+  Anbieter-Schlüssel, und führen Sie danach erneut `docker compose up -d` aus. Unter 1.106.4 konnte jeder gültige
+  LiteLLM-Schlüssel LiteLLM dazu bringen, einen Anbieter-Schlüssel an einen anderen Host zu senden.
 
 ::: warning
-Rotieren Sie `LITELLM_MASTER_KEY` noch nicht. LiteLLM verschlüsselt, was es in seiner Datenbank speichert, mit
-`LITELLM_SALT_KEY` oder, wenn dieser nicht gesetzt ist, mit dem Master-Key, und die Plattform reicht `LITELLM_SALT_KEY`
-erst mit einem späteren Release an den Container weiter. Ein neuer Master-Key allein würde diese Werte unlesbar machen.
-Sobald dieses Release installiert ist:
+Rotieren Sie `LITELLM_MASTER_KEY` erst, wenn [aihub-core#2753](https://github.com/bbvch-ai/aihub-core/issues/2753)
+ausgeliefert ist. LiteLLM verschlüsselt, was es in seiner Datenbank speichert, mit `LITELLM_SALT_KEY` oder, wenn dieser
+nicht gesetzt ist, mit dem Master-Key, und die Plattform reicht `LITELLM_SALT_KEY` noch nicht an den Container weiter.
+Ein neuer Master-Key allein würde diese Werte unlesbar machen. Sobald ein Release mit dieser Korrektur installiert ist:
 
 1. Setzen Sie `LITELLM_SALT_KEY` auf den **alten** Master-Key.
 2. Setzen Sie den neuen `LITELLM_MASTER_KEY` und führen Sie `docker compose up -d` aus.
-3. Löschen Sie die Benutzer-Schlüssel der vorherigen Generation. Ein neuer Master-Key gibt jedem Benutzer einen neuen
-   Schlüssel, und die vorherigen bleiben gültig, bis sie gelöscht werden (ADR
-   `2026_11_17_litellm_user_keys_derived_from_the_master_key`).
+3. Löschen Sie die alten LiteLLM-Schlüssel der Benutzer. Ein neuer Master-Key gibt jedem Benutzer einen neuen Schlüssel,
+   und die alten bleiben gültig, bis sie gelöscht werden (ADR
+   `2026_11_17_litellm_user_keys_derived_from_the_master_key`). Der Hub benennt den Schlüssel eines Benutzers
+   `<name> (<user id>) - Auto Generated Key <generation>`, und Schlüssel aus der Zeit vor den Schlüsselgenerationen
+   enden nur auf `- Auto Generated Key`. Sobald ein Benutzer nach dem Neustart ein Modell aufgerufen hat, öffnen Sie
+   seinen neuen Schlüssel auf der Seite **Virtual Keys** der LiteLLM-Oberfläche und notieren Sie die Generation am Ende
+   seines Alias (seine Metadaten enthalten sie als `swiss_ai_hub_key_generation`). Löschen Sie dann jeden Schlüssel,
+   dessen Alias auf `Auto Generated Key` endet, mit oder ohne Generation, ausser denen der neuen Generation. Mit dem
+   Master-Key listet
+   `GET /key/list?key_alias=Auto%20Generated%20Key&substring_matching=true&return_full_object=true&size=100` sie
+   seitenweise auf (`&page=2` und so weiter), und `POST /key/delete` mit `{"key_aliases": [...]}` löscht sie. Ein Agent,
+   der auf einem Release aus der Zeit vor den Schlüsselgenerationen gebaut ist, legt seinen alten Schlüssel erneut an;
+   löschen Sie ihn noch einmal, nachdem dieser Agent aktualisiert wurde.
 :::
 
 ### Kundenseitige Code-Updates
