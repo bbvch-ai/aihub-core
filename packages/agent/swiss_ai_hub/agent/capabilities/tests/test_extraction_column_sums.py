@@ -67,3 +67,15 @@ def test_an_amount_is_split_by_its_currency_and_never_by_the_unit_of_a_quantity_
         [("Total quantity", "4 kg, 2 t"), ("Total", "100 CHF, 57 EUR")],
         ["Total quantity unit", "Currency"],
     )
+
+
+def test_chf_written_as_fr_or_franken_is_summed_as_one_currency_and_apart_from_eur():
+    rows = [[100.0, "CHF"], [50.0, "Fr."], [25.0, "Franken"], [30.0, "EUR"], [20.0, "€"]]
+
+    assert ExtractionColumnSums.of(["Betrag", "Währung"], rows) == ([("Betrag", "175 CHF, 50 EUR")], ["Währung"])
+
+
+def test_quantities_in_swiss_abbreviated_units_are_summed_per_unit():
+    rows = [[3, "Stk."], [2, "Std."], [4, "Stück"], [1, "Pauschal"]]
+
+    assert ExtractionColumnSums.of(["Menge", "ME"], rows) == ([("Menge", "7 Stk., 2 Std., 1 Pauschal")], ["ME"])

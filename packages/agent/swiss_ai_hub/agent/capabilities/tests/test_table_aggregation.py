@@ -345,3 +345,15 @@ def test_unlisted_groups_of_currencies_and_units_are_said_to_be_counted_in_no_li
 
     assert "6 more groups are not listed; no line above counts them" in report
     assert "| All" not in report
+
+
+def test_a_condition_on_chf_meets_the_rows_written_fr_and_a_group_holds_every_spelling():
+    columns = ["Nr", "Betrag", "Währung"]
+    rows = [["1", "100", "CHF"], ["2", "50", "Fr."], ["3", "30", "EUR"], ["4", "20", "SFr."]]
+    total = [TableMeasure(function="sum", column="Betrag")]
+
+    filtered = TableAggregation.report(columns, rows, total, [], [_when("Währung", "equals", "CHF")])
+    grouped = TableAggregation.report(columns, rows, total, ["Währung"], [])
+
+    assert "| 170 |" in filtered.splitlines()
+    assert ["| CHF | 170 |", "| EUR | 30 |"] == grouped.splitlines()[3:5]

@@ -85,10 +85,13 @@ filter and one sum.
   stays one figure. Each amount is split by its own unit column only (the one named after it, its name followed by
   nothing but a currency or unit word, else the one right after it, else all of them), so net, VAT and gross with a
   currency each, or an amount beside a quantity in kg, do not split each other, and "Total quantity unit" is never taken
-  for the unit of "Total". The schema prompt adds a currency field next to a money amount unless the request names one
-  currency, since without that column no code can tell CHF from EUR. A table of 240 invoices in CHF and EUR was answered
-  with one grand total adding both. The cost: a request for "amount in CHF" over documents partly in EUR gets no
-  currency column, and that mix stays invisible to code.
+  for the unit of "Total". The spellings of one currency or unit count as one, in groups and in `equals` conditions:
+  Swiss documents write CHF, Fr., SFr. and Franken side by side, and three totals of one currency, which the model may
+  not add, would read to the user as three currencies. A column named for a currency may write it out in full
+  ("Schweizer Franken"), and Swiss abbreviations name a unit column (ME, Einh.). The schema prompt adds a currency field
+  next to a money amount unless the request names one currency, since without that column no code can tell CHF from EUR.
+  A table of 240 invoices in CHF and EUR was answered with one grand total adding both. The cost: a request for "amount
+  in CHF" over documents partly in EUR gets no currency column, and that mix stays invisible to code.
 
 **Negative**
 

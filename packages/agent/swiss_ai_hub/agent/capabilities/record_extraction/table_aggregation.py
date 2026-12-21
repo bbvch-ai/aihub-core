@@ -199,11 +199,12 @@ class TableAggregation:
     @staticmethod
     def _same(text: str, value: str) -> bool:
         """Numbers by value: a number field is stored as a float, so a quantity of 2 reads "2.0" and `equals 2` meant
-        it; text as written."""
+        it; a currency or unit in any of its spellings, so `equals CHF` also meets the rows written "Fr."; other text
+        as written."""
         number, wanted = TableNumber.parse(text), TableNumber.parse(value)
         if number is not None and wanted is not None:
             return number == wanted
-        return text == value
+        return TableUnitColumns.canonical(text) == TableUnitColumns.canonical(value)
 
     @staticmethod
     def _compares(cell: str, condition: TableCondition) -> bool:
@@ -269,10 +270,11 @@ class TableAggregation:
 
     @staticmethod
     def _groups(rows: list[Row], keys: list[int]) -> list[tuple[list[str], list[Row]]]:
-        """Rows grouped by their folded values, each group named as its first row spells it."""
+        """Rows grouped by their folded values, a currency or unit by its one name for all its spellings, each group
+        named as its first row spells it."""
         groups: dict[tuple[str, ...], tuple[list[str], list[Row]]] = {}
         for row in rows:
-            key = tuple(TableAggregation.folded(row[index]) for index in keys)
+            key = tuple(TableUnitColumns.canonical(row[index]) for index in keys)
             names = [row[index].strip() or _EMPTY for index in keys]
             groups.setdefault(key, (names, []))[1].append(row)
         return list(groups.values())

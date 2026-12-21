@@ -5,6 +5,8 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_number import Table
 
 # A unit is a short word or code ("CHF", "kg", "Stk"); a column of longer or more varied text names something else.
 MAX_UNIT_CHARACTERS = 12
+# A column named for a currency may write it out ("Schweizer Franken", "franchi svizzeri").
+MAX_NAMED_UNIT_CHARACTERS = 24
 MAX_UNIT_VALUES = 20
 # Share of a column's values that must read as a known currency or unit when its name does not say it holds one.
 KNOWN_SHARE = 0.9
@@ -28,7 +30,7 @@ _CURRENCY_WORDS = frozenset(
         "divisa",
     }
 )
-# Whole names of a unit column; "unit" alone would also take "Business unit".
+# Whole names of a unit column, a trailing full stop left off ("Einh."); "unit" alone would also take "Business unit".
 _UNIT_NAMES = frozenset(
     {
         "unit",
@@ -37,8 +39,12 @@ _UNIT_NAMES = frozenset(
         "unit of measure",
         "unit of measurement",
         "einheit",
+        "einh",
+        "me",
         "masseinheit",
+        "masseinh",
         "mengeneinheit",
+        "mengeneinh",
         "unite",
         "unite de mesure",
         "unita",
@@ -53,9 +59,26 @@ _CURRENCY_SIGNS = frozenset({"€", "$", "£", "¥", "fr", "fr.", "sfr", "sfr.",
 _UNITS = frozenset(
     "kg g mg t to tonne tonnes ton tons lb lbs oz l ltr liter litre liters litres ml cl hl m cm mm km m2 m3 qm "
     "pcs pc pce piece pieces stk stuck stueck pz pezzo pezzi box boxes carton cartons karton kartons pack packs pkg "
-    "set sets pair pairs paar h hr hrs hour hours std stunde stunden day days tag tage jour jours giorno giorni".split()
+    "set sets pair pairs paar h hr hrs hour hours std stunde stunden day days tag tage jour jours giorno giorni "
+    "lfm pauschal pauschale psch pausch forfait forfettario".split()
 )
-_KNOWN_WORDS = _CURRENCY_SIGNS | _UNITS
+# Spellings of one currency or unit, compared as one: Swiss documents write CHF, Fr. and Franken side by side, and a
+# table of all three otherwise gave three totals of one currency, which the model may not add.
+_SAME = {
+    "chf": "fr|sfr|franken|schweizer franken|franc|francs|franc suisse|francs suisses|franco svizzero|franchi svizzeri",
+    "eur": "€|euro|euros",
+    "usd": "$|us$|dollar|dollars|us dollar|us-dollar|us-dollars",
+    "gbp": "£|pound|pounds|pfund",
+    "stk": "pcs|pc|pce|piece|pieces|st|stuck|stueck|pz|pezzo|pezzi",
+    "h": "hr|hrs|hour|hours|std|stunde|stunden|heure|heures|ora|ore",
+    "tag": "day|days|tage|jour|jours|giorno|giorni",
+    "t": "to|tonne|tonnes",
+    "l": "ltr|liter|litre|liters|litres",
+    "m2": "qm",
+    "pauschal": "pauschale|psch|pausch|forfait|forfettario",
+}
+_CANONICAL = {spelling: canonical for canonical, spellings in _SAME.items() for spelling in spellings.split("|")}
+_KNOWN_WORDS = _CURRENCY_SIGNS | _UNITS | _CANONICAL.keys()
 
 
 class TableUnitColumns:
@@ -119,11 +142,13 @@ class TableUnitColumns:
     def _holds_units(name: str, rows: list[list[str]], index: int) -> bool:
         values = [row[index].strip() for row in rows if row[index].strip()]
         distinct = set(values)
-        if not distinct or not all(TableUnitColumns._unit_shaped(value) for value in distinct):
+        named = TableUnitColumns._named(name)
+        longest = MAX_NAMED_UNIT_CHARACTERS if named else MAX_UNIT_CHARACTERS
+        if not distinct or not all(TableUnitColumns._unit_shaped(value, longest) for value in distinct):
             return False
-        if len({TableUnitColumns.folded(value) for value in distinct}) > MAX_UNIT_VALUES:
+        if len({TableUnitColumns.canonical(value) for value in distinct}) > MAX_UNIT_VALUES:
             return False
-        if TableUnitColumns._named(name):
+        if named:
             return True
         known = TableUnitColumns._known_values(distinct)
         return sum(1 for value in values if value in known) >= KNOWN_SHARE * len(values)
@@ -134,33 +159,48 @@ class TableUnitColumns:
         counts only where the column writes it in capitals somewhere ("try" or "pen" are words), and a single letter
         only beside a longer unit: sizes M and L are no metres and litres."""
         capitals = {value for value in values if value.isupper() and value in _CURRENCY_CODES}
-        known = {
-            value for value in values if value.upper() in capitals or TableUnitColumns.folded(value) in _KNOWN_WORDS
-        }
+        known = {value for value in values if value.upper() in capitals or TableUnitColumns._known_word(value)}
         if any(len(value) > 1 for value in known):
             return known
         return set()
 
     @staticmethod
     def _units(rows: list[list[str]], index: int) -> set[str]:
-        return {TableUnitColumns.folded(row[index]) for row in rows if row[index].strip()}
+        return {TableUnitColumns.canonical(row[index]) for row in rows if row[index].strip()}
 
     @staticmethod
-    def _unit_shaped(value: str) -> bool:
-        if len(value) > MAX_UNIT_CHARACTERS or TableNumber.parse(value) is not None:
+    def _known_word(value: str) -> bool:
+        folded = TableUnitColumns.folded(value)
+        return folded in _KNOWN_WORDS or folded.removesuffix(".") in _KNOWN_WORDS
+
+    @staticmethod
+    def _unit_shaped(value: str, longest: int) -> bool:
+        if len(value) > longest or TableNumber.parse(value) is not None:
             return False
         return not _DIGIT.search(value) or TableUnitColumns.folded(value) in _UNITS
 
     @staticmethod
     def _named(name: str) -> bool:
         folded = TableUnitColumns.folded(name)
-        return folded in _UNIT_NAMES or any(TableUnitColumns._currency_word(word) for word in _WORDS.findall(folded))
+        return folded.removesuffix(".") in _UNIT_NAMES or any(
+            TableUnitColumns._currency_word(word) for word in _WORDS.findall(folded)
+        )
 
     @staticmethod
     def _currency_word(word: str) -> bool:
         return word in _CURRENCY_WORDS or any(
             currency in word for currency in _CURRENCY_WORDS if len(currency) >= _COMPOUND_WORD_LENGTH
         )
+
+    @staticmethod
+    def canonical(text: str) -> str:
+        """A currency or unit as rows of one are grouped: "CHF", "Fr." and "Franken" are one currency, "Stk." and
+        "Stück" one unit. Any other text is only folded, so a vendor or product keeps its own name."""
+        folded = TableUnitColumns.folded(text)
+        bare = folded.removesuffix(".")
+        if folded in _CANONICAL or bare in _CANONICAL:
+            return _CANONICAL.get(folded, _CANONICAL.get(bare, bare))
+        return bare if bare in _KNOWN_WORDS else folded
 
     @staticmethod
     def folded(text: str) -> str:

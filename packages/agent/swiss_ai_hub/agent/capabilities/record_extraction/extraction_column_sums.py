@@ -43,7 +43,7 @@ class ExtractionColumnSums:
             value = row[index]
             if not isinstance(value, int | float) or isinstance(value, bool):
                 continue
-            key = tuple(TableUnitColumns.folded(text[unit]) for unit in units)
+            key = tuple(TableUnitColumns.canonical(text[unit]) for unit in units)
             label = " · ".join(text[unit].strip() or _EMPTY for unit in units)
             label, total = totals.get(key, (label, 0.0))
             totals[key] = (label, total + value)
