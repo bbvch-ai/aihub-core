@@ -91,7 +91,9 @@ class JiraQueryNote(BaseModel):
     def sentence(self, t: Annotated[LocaleHandler, "Translations in the run's language"]) -> str:
         """About the query, so it fits an answer and a refusal alike."""
         key = f"note_{self.kind}"
-        if self.kind == "issue_type_read" and not self.others:
+        if self.kind == "issue_type_read" and not self.used:
+            key = f"{key}_chosen"
+        elif self.kind == "issue_type_read" and not self.others:
             key = f"{key}_alone"
         return t(
             f"{_KEY}.{key}",

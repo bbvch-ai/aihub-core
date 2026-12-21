@@ -93,3 +93,45 @@ def test_a_function_an_id_or_an_excluded_type_is_never_read(condition: str):
 
 def test_a_type_another_note_names_is_not_named_again():
     assert _read('issuetype = "Bug"', "Which defects were fixed?", covered=["Defect", "Bug"]) is None
+
+
+@pytest.mark.parametrize(
+    ("request_text", "condition", "values"),
+    [
+        ("New features in 0.327", 'fixVersion = "0.327" AND (issuetype = Story OR summary ~ "feature")', ["Story"]),
+        (
+            "Features and enhancements in 0.326",
+            'fixVersion = "0.326" AND (issuetype in (Story, Epic) OR labels = enhancement)',
+            ["Story", "Epic"],
+        ),
+        ("Features in 0.327", 'issuetype = Story OR fixVersion = "0.327"', ["Story"]),
+    ],
+    ids=["OR in a group", "OR with a label", "OR at the top"],
+)
+def test_a_type_clause_under_an_or_is_named_without_saying_it_selected_only_those_types(
+    request_text: str, condition: str, values: list[str]
+):
+    """R24-2: the query also selects Bugs and Tasks whose summary says "feature"."""
+    note = _read(condition, request_text)
+
+    assert note == JiraQueryNote(kind="issue_type_read", field="issuetype", values=values)
+    assert note.sentence(LocaleHandler("en")) == (
+        f"*The query chose the issue types {', '.join(values)}, which the request does not name.*"
+    )
+    for locale in ("de", "fr", "it"):
+        assert "%{" not in note.sentence(LocaleHandler(locale))
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        'fixVersion = "0.327" AND (issuetype in (Story, Epic))',
+        '(issuetype = Story AND fixVersion = "0.327")',
+        'issuetype = Story AND fixVersion = "0.327" AND (labels = a OR labels = b)',
+        "issuetype = Story AND NOT (issuetype = Bug OR labels = x)",
+    ],
+)
+def test_a_type_clause_joined_by_and_still_says_what_the_query_selected_only(condition: str):
+    note = _read(condition, "Features in 0.327")
+
+    assert note.used and note.others

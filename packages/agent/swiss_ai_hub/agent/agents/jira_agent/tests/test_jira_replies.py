@@ -101,6 +101,7 @@ def test_every_message_and_prompt_is_translated(locale: str):
         "messages.note_project_word",
         "messages.note_issue_type_read",
         "messages.note_issue_type_read_alone",
+        "messages.note_issue_type_read_chosen",
         "prompt.query_rules",
         "prompt.correct_query_rule",
         "prompt.correct_local_problems",

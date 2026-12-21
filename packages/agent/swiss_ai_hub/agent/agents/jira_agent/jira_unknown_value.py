@@ -154,6 +154,27 @@ class JiraUnknownValue(BaseModel):
         ]
 
     @classmethod
+    def joined_by_and(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        field: Annotated[str, "The field as Jira names it; issuetype and type are one field"],
+    ) -> bool:
+        """Whether every clause selecting by the field is a whole part of the condition, joined to the rest by AND at
+        the top, so the condition selects nothing those values leave out. Under an OR, as in `(issuetype = Story OR
+        summary ~ "feature")`, it also selects other types."""
+        parts = cls._top_level_parts(cls._unwrapped(condition))
+        if parts is None:
+            return False
+        pattern = cls._field_pattern(field)
+        for part in parts:
+            if all(excludes for _, excludes in cls._field_clauses(part, field)):
+                continue
+            unwrapped = cls._unwrapped(part)
+            if _NEGATION.match(unwrapped) or pattern.fullmatch(unwrapped) is None:
+                return False
+        return True
+
+    @classmethod
     def clause_holding(
         cls,
         value: Annotated[str, "A value Jira rejected"],
@@ -180,18 +201,21 @@ class JiraUnknownValue(BaseModel):
         negated = cls.in_negated_clause(value, condition)
         return JiraRejectedValue(field=field, value=value, negated=negated, clause_values=[value])
 
-    @classmethod
-    def _field_clauses(cls, condition: str, field: str) -> list[tuple[list[str], bool]]:
-        """Each clause on the field outside strings: its values, and whether it excludes them, read with any NOT
-        or ! before it as `_project_clauses` reads it."""
+    @staticmethod
+    def _field_pattern(field: str) -> re.Pattern[str]:
         names = _ISSUE_TYPE_FIELDS if field.casefold() in _ISSUE_TYPE_FIELDS else {field.casefold()}
         written = "|".join(
             rf"{re.escape(name)}(?![\w\[])|[\"']{re.escape(name)}[\"']" for name in sorted(names, key=len, reverse=True)
         )
-        pattern = re.compile(rf"(?<![\w.])(?:{written}){_FIELD_OPERATOR}{_VALUES}", re.IGNORECASE)
+        return re.compile(rf"(?<![\w.])(?:{written}){_FIELD_OPERATOR}{_VALUES}", re.IGNORECASE)
+
+    @classmethod
+    def _field_clauses(cls, condition: str, field: str) -> list[tuple[list[str], bool]]:
+        """Each clause on the field outside strings: its values, and whether it excludes them, read with any NOT
+        or ! before it as `_project_clauses` reads it."""
         inside = cls._inside_strings(condition)
         clauses = []
-        for clause in pattern.finditer(condition):
+        for clause in cls._field_pattern(field).finditer(condition):
             if inside[clause.start()]:
                 continue
             excludes = clause["operator"] == "!=" or clause["operator"].casefold().startswith("not")

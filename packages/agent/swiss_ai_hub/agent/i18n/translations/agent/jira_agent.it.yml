@@ -130,6 +130,8 @@ messages:
     \ %{others}.*"
   note_issue_type_read_alone: "*L'interrogazione ha scelto i tipi di ticket %{values},\
     \ che la richiesta non nomina; ha selezionato solo %{used}.*"
+  note_issue_type_read_chosen: "*L'interrogazione ha scelto i tipi di ticket %{values},\
+    \ che la richiesta non nomina.*"
 prompt:
   query_role: |-
     Scrivi la condizione JQL che seleziona i ticket Jira di cui parla la richiesta di un utente.

@@ -121,6 +121,8 @@ messages:
     does not name; it selected only %{used}. The projects also list %{others}.*'
   note_issue_type_read_alone: '*The query chose the issue types %{values}, which the
     request does not name; it selected only %{used}.*'
+  note_issue_type_read_chosen: '*The query chose the issue types %{values}, which
+    the request does not name.*'
 prompt:
   query_role: |-
     You write the JQL condition that selects the Jira tickets a user's request is about.

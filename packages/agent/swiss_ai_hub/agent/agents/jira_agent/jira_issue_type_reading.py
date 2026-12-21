@@ -41,7 +41,9 @@ class JiraIssueTypeReading:
         projects: Annotated[Sequence[JiraProject], "The permitted projects"],
         covered: Annotated[Sequence[str], "Types another note already names"],
     ) -> JiraQueryNote | None:
-        """None when the condition selects no type, by id or function only, or only types the request names."""
+        """None when the condition selects no type, by id or function only, or only types the request names. Which
+        types it selected alone, and which it left out, is said only when every type clause is joined to the rest by
+        AND: under an OR the query selects other types too, and the note then names the chosen types only."""
         written = list(
             dict.fromkeys(
                 value
@@ -59,6 +61,8 @@ class JiraIssueTypeReading:
         ]
         if not unnamed:
             return None
+        if not JiraUnknownValue.joined_by_and(condition, "issuetype"):
+            return JiraQueryNote(kind="issue_type_read", field="issuetype", values=unnamed)
         selected = {issue_type.casefold() for issue_type in written}
         others = [
             issue_type
