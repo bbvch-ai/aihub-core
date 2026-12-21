@@ -1,6 +1,7 @@
 """The answer step's prompt and stream, on a recording model: every ticket reaches the model whole, the history gives
 way first, and an answer cut off at the output limit says so."""
 
+import re
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -16,6 +17,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConf
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_empty_answer_error import JiraEmptyAnswerError
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_unread_fields import JiraUnreadFields
 from swiss_ai_hub.agent.agents.jira_agent.tests.recording_answer_model import RecordingAnswerModel
 
@@ -23,6 +25,11 @@ T = LocaleHandler("en")
 WRITER_MODULE = "swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer"
 LAST_FACT = "The export now keeps the time zone of every timestamp."
 INCOMPLETE = T("agent.jira_agent.messages.incomplete")
+DISCLOSURE = (
+    "Unless a fact below already says so: when the query selects more or less than the request asks for, say so; "
+    "when it selects more, answer only about the tickets whose fields match the request, and say which field you "
+    "used; when it reads a word of the request as a different value, say which."
+)
 
 
 def _config(**overrides: Any) -> JiraAgentConfig:
@@ -152,15 +159,8 @@ def test_the_answer_is_told_to_say_when_the_query_selects_more_or_less_and_what_
         prompt = _writer(_Stream()).prompt('fixVersion = "2.0"', TICKETS, QUESTION)
 
     leading = prompt[0].content or ""
-    assert "When the query selects more or less than the request asks for, say so." in leading
-    assert (
-        "When it selects more, answer only about the tickets whose fields match the request, and say which field you "
-        "used." in leading
-    )
-    assert (
-        "When the query reads a word of the request as a different value, say which, e.g. 'defects' read as issue "
-        "type Bug, 'aihub-core' read as project GHC." in leading
-    )
+    assert DISCLOSURE in leading
+    assert "Facts about the query" not in leading, "no facts without notes"
 
 
 def test_the_clients_system_messages_lead_the_prompt():
@@ -370,3 +370,108 @@ async def test_a_cut_off_answer_about_unread_fields_gets_both_notices():
     )
 
     assert answer.output_messages[-1].content == stream.shown == f"- MIL-89\n\n{INCOMPLETE}\n\n{UNREAD}"
+
+
+NOTES = [
+    (
+        JiraQueryNote(kind="clause_dropped", field="component", values=["aihub-core"]),
+        '*Jira does not know the component "aihub-core", so the query ran without it: it did not select tickets by the '
+        'component "aihub-core".*',
+    ),
+    (
+        JiraQueryNote(kind="value_is_project", field="component", values=["aihub-core"], used=["GHC"]),
+        '*The query read "aihub-core" as project GHC, not as a component, so it did not filter by component.*',
+    ),
+    (
+        JiraQueryNote(kind="field_missing", field="components", values=[]),
+        '*Jira does not know the field "components", so the query ran without it.*',
+    ),
+    (
+        JiraQueryNote(kind="exclusion_dropped", field="component", values=["X"]),
+        '*Jira does not know the component "X", so no ticket has it and there was nothing to leave out.*',
+    ),
+    (
+        JiraQueryNote(kind="narrowed", field="issuetype", values=["Feature", "Enhancement"], used=["Bug"]),
+        "*Jira does not know the issuetype Feature, Enhancement, so the query kept only Bug: it does not cover "
+        "Feature, Enhancement.*",
+    ),
+    (
+        JiraQueryNote(kind="value_replaced", field="issuetype", values=["Defect"], used=["Bug"]),
+        '*Jira does not know the issuetype "Defect"; the query selected tickets by Bug instead, not by "Defect".*',
+    ),
+    (
+        JiraQueryNote(kind="value_moved", field="component", values=["aihub-core"], how="summary ~"),
+        '*Jira does not know the component "aihub-core"; the query looked for it with a summary ~ search instead.*',
+    ),
+    (
+        JiraQueryNote(kind="project_word", field="project", values=["aihub-core"], used=["GHC"]),
+        '*The query read "aihub-core" as project GHC.*',
+    ),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("note", "sentence"), NOTES, ids=[note.kind for note, _ in NOTES])
+async def test_each_note_on_the_query_ends_the_answer_with_its_sentence(note: JiraQueryNote, sentence: str):
+    stream = _Stream()
+
+    answer = await _writer(stream).stream(RecordingAnswerModel(["- ALPHA-101"]), QUESTION, None, REQUEST, [note])
+
+    assert answer.output_messages[-1].content == stream.shown == f"- ALPHA-101\n\n{sentence}"
+
+
+@pytest.mark.parametrize("locale", ["de", "fr", "it"])
+@pytest.mark.parametrize(("note", "sentence"), NOTES, ids=[note.kind for note, _ in NOTES])
+def test_each_note_has_its_own_sentence_in_every_language(note: JiraQueryNote, sentence: str, locale: str):
+    translated = note.sentence(LocaleHandler(locale))
+
+    assert translated != sentence
+    assert "%{" not in translated and "agent.jira_agent" not in translated
+    assert all(value in translated for value in [*note.values, *note.used, note.how])
+
+
+@pytest.mark.asyncio
+async def test_the_notes_follow_the_cut_off_notice_and_precede_the_unread_fields_notice():
+    stream = _Stream()
+    notes = [note for note, _ in NOTES[:2]]
+
+    answer = await _writer(stream).stream(
+        RecordingAnswerModel(["- MIL-89"], "length"), QUESTION, None, "Who reported MIL-89?", notes
+    )
+
+    sentences = [sentence for _, sentence in NOTES[:2]]
+    expected = "\n\n".join(["- MIL-89", INCOMPLETE, *sentences, UNREAD])
+    assert answer.output_messages[-1].content == stream.shown == expected
+
+
+@pytest.mark.asyncio
+async def test_a_json_answer_gets_no_note_sentence():
+    stream = _Stream()
+    schema = ResponseSchema(name="notes", json_schema={"type": "object"})
+
+    answer = await _writer(stream).stream(
+        RecordingAnswerModel(['{"notes": []}']), QUESTION, schema, REQUEST, [NOTES[0][0]]
+    )
+
+    assert answer.output_messages[-1].content == stream.shown == '{"notes": []}'
+
+
+def test_the_facts_about_the_query_follow_the_disclosure_rule_only_when_there_are_notes():
+    notes = [note for note, _ in NOTES]
+    with _window(91824):
+        leading = _writer(_Stream()).prompt('fixVersion = "2.0"', TICKETS, QUESTION, notes)[0].content or ""
+
+    facts = (
+        "Facts about the query: the query was not filtered by the component 'aihub-core'; do not say it was; "
+        "the query read 'aihub-core' as project GHC, not as a component, so it did not filter by component; "
+        "Jira does not know the field 'components'; the query ran without it; "
+        "Jira knows no component 'X'; there was nothing to leave out; "
+        "the query kept only Bug; it does not cover Feature, Enhancement; "
+        "the query selected by Bug, not by 'Defect'; "
+        "the query looked for 'aihub-core' with a summary ~ search; "
+        "the query read 'aihub-core' as project GHC."
+    )
+    assert facts in leading
+    language = "Answer in the language of the user's message"
+    assert leading.index(DISCLOSURE) < leading.index(facts) < leading.index(language)
+    assert not re.search(r"are not .*tickets", facts)

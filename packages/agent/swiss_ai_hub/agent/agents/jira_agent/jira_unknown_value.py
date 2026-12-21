@@ -6,11 +6,16 @@ from pydantic import BaseModel, Field
 from swiss_ai_hub.core.jira import JiraProject, JiraVersion
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_project_clause import JiraProjectClause
+from swiss_ai_hub.agent.agents.jira_agent.jira_rejected_value import JiraRejectedValue
 
 _DOES_NOT_EXIST = re.compile(
     r"The value '(?P<value>[^']*)' does not exist for the field '(?P<field>[^']+)'", re.IGNORECASE
 )
+_FIELD_MISSING = re.compile(r"Field '(?P<field>[^']+)' does not exist", re.IGNORECASE)
 _VERSION_FIELDS = {"fixversion", "fixversions", "fix version", "affectedversion", "affectsversion", "affects version"}
+_SCOPE_FIELDS = {*_VERSION_FIELDS, "project", "key", "issuekey", "issue", "id"}
+_ISSUE_TYPE_FIELDS = {"issuetype", "type"}
+_MOVED_LENGTH = 40
 _DOUBLE = r'"(?:[^"\\]|\\.)*+"'
 _SINGLE = r"'(?:[^'\\]|\\.)*+'"
 _CALL = rf"(?<![\w.])[\w.]++\s*+\((?:{_DOUBLE}|{_SINGLE}|[^()\"'])*+\)"
@@ -35,6 +40,11 @@ _KEY_CLAUSE = re.compile(
     r"(?<![\w.])(?:issueKey|issue|key|id)\s*(?:!=|=|\bnot\s+in\b|\bin\b)\s*" + _VALUES, re.IGNORECASE
 )
 _TICKET_KEY = re.compile(r"(?P<project>[A-Z][A-Z0-9_]*)-[1-9][0-9]*", re.IGNORECASE)
+_FIELD_OPERATOR = r"\s*(?P<operator>!=|=|\bnot\s+in\b|\bin\b)\s*"
+_ANY_CLAUSE = re.compile(
+    r"(?<![\w.])(?P<field>[\w.\[\]]++|\"[^\"]*+\"|'[^']*+')\s*(?P<operator>!~|~|!=|=|\bnot\s+in\b|\bin\b)\s*" + _VALUES,
+    re.IGNORECASE,
+)
 
 
 class JiraUnknownValue(BaseModel):
@@ -81,6 +91,104 @@ class JiraUnknownValue(BaseModel):
             if field == "project":
                 return cls(kind="project", value=found["value"])
         return None
+
+    @classmethod
+    def rejected_values(
+        cls,
+        problems: Annotated[Sequence[str], "Jira's validation problems, in English"],
+        condition: Annotated[str, "The condition Jira rejected"],
+    ) -> list[JiraRejectedValue]:
+        """Every value Jira says it does not know, and every value of a clause whose field it does not know, outside
+        the versions, projects and ticket keys, which end the turn instead. Read from Jira's fixed English
+        sentences only: in another language nothing is found, and nothing is said rather than something false."""
+        rejected = []
+        for problem in problems:
+            for found in _DOES_NOT_EXIST.finditer(problem):
+                if found["field"].casefold() not in _SCOPE_FIELDS:
+                    rejected.append(cls._rejected_value(found["field"], found["value"], condition))
+            missing = _FIELD_MISSING.search(problem)
+            if missing is None or missing["field"].casefold() in _SCOPE_FIELDS:
+                continue
+            rejected.extend(
+                JiraRejectedValue(
+                    field=missing["field"], value=value, negated=negated, clause_values=values, missing_field=True
+                )
+                for values, negated in cls._field_clauses(condition, missing["field"])
+                for value in values
+            )
+        return rejected
+
+    @classmethod
+    def field_values(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        field: Annotated[str, "The field as Jira names it; issuetype and type are one field"],
+        negated: Annotated[
+            bool, "Whether to read the clauses that exclude, by operator or a NOT, or those that select"
+        ],
+    ) -> list[str]:
+        """The values the condition's clauses on the field select, or exclude, the field written quoted or not."""
+        return [
+            value
+            for values, excludes in cls._field_clauses(condition, field)
+            if excludes == negated
+            for value in values
+        ]
+
+    @classmethod
+    def clause_holding(
+        cls,
+        value: Annotated[str, "A value Jira rejected"],
+        condition: Annotated[str, "A JQL condition"],
+    ) -> str | None:
+        """The field and operator of the first clause holding the value, quoted alike or as whole words ("API" is
+        not in `summary ~ "rapid"`), e.g. `summary ~`; None when none holds it."""
+        inside = cls._inside_strings(condition)
+        for clause in _ANY_CLAUSE.finditer(condition):
+            if not inside[clause.start()] and any(
+                cls._holds(written, value) for written in cls._values(clause["values"])
+            ):
+                how = " ".join(f"{clause['field']} {clause['operator']}".replace("`", "").split())
+                return how[:_MOVED_LENGTH]
+        return None
+
+    @classmethod
+    def _rejected_value(cls, field: str, value: str, condition: str) -> JiraRejectedValue:
+        """With the clause that holds the value; a clause the patterns do not read is taken as the value alone."""
+        wanted = value.casefold()
+        for values, negated in cls._field_clauses(condition, field):
+            if wanted in (written.casefold() for written in values):
+                return JiraRejectedValue(field=field, value=value, negated=negated, clause_values=values)
+        negated = cls.in_negated_clause(value, condition)
+        return JiraRejectedValue(field=field, value=value, negated=negated, clause_values=[value])
+
+    @classmethod
+    def _field_clauses(cls, condition: str, field: str) -> list[tuple[list[str], bool]]:
+        """Each clause on the field outside strings: its values, and whether it excludes them, read with any NOT
+        or ! before it as `_project_clauses` reads it."""
+        names = _ISSUE_TYPE_FIELDS if field.casefold() in _ISSUE_TYPE_FIELDS else {field.casefold()}
+        written = "|".join(
+            rf"{re.escape(name)}(?![\w\[])|[\"']{re.escape(name)}[\"']" for name in sorted(names, key=len, reverse=True)
+        )
+        pattern = re.compile(rf"(?<![\w.])(?:{written}){_FIELD_OPERATOR}{_VALUES}", re.IGNORECASE)
+        inside = cls._inside_strings(condition)
+        clauses = []
+        for clause in pattern.finditer(condition):
+            if inside[clause.start()]:
+                continue
+            excludes = clause["operator"] == "!=" or clause["operator"].casefold().startswith("not")
+            under = cls._under_negation(condition, clause.start(), inside)
+            clauses.append((cls._values(clause["values"]), excludes != under))
+        return clauses
+
+    @staticmethod
+    def _holds(written: str, value: str) -> bool:
+        if written.casefold() == value.casefold():
+            return True
+        wanted, tokens = _TOKEN.findall(value.casefold()), _TOKEN.findall(written.casefold())
+        return bool(wanted) and any(
+            tokens[start : start + len(wanted)] == wanted for start in range(len(tokens) - len(wanted) + 1)
+        )
 
     @classmethod
     def outside_projects(

@@ -25,6 +25,7 @@ from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_unknown_value import JiraUnknownValue
@@ -890,9 +891,9 @@ async def test_the_correction_allows_replacing_only_issue_types_and_only_removin
 
 
 @pytest.mark.asyncio
-async def test_a_scripted_removed_type_clause_reaches_an_answer_prompt_with_the_two_sided_rule():
-    """The model removed the rejected type clause, so the query selects more than the request: the answer is told to
-    say so and to answer only about the tickets whose fields match."""
+async def test_a_scripted_removed_type_clause_reaches_an_answer_prompt_with_the_two_sided_rule_and_the_fact():
+    """The model removed the rejected type clause, so the query selects more than the request: the answer is told
+    that the query did not filter by it, and to answer only about the tickets whose fields match."""
     unknown_type = "The value 'Regression' does not exist for the field 'issuetype'."
     run = _words_run(
         [GHC_PROJECT],
@@ -908,14 +909,20 @@ async def test_a_scripted_removed_type_clause_reaches_an_answer_prompt_with_the_
 
     with patch.object(LLMConfig, "get_model_info", return_value={"model_info": {"max_input_tokens": 91824}}):
         prompt = JiraAnswerWriter(_config(), AsyncMock(), T).prompt(
-            written.condition, [ticket], [ChatMessage(role=MessageRole.USER, content="Which regressions were fixed?")]
+            written.condition,
+            [ticket],
+            [ChatMessage(role=MessageRole.USER, content="Which regressions were fixed?")],
+            written.notes,
         )
 
     leading = prompt[0].content or ""
+    assert written.notes == [JiraQueryNote(kind="clause_dropped", field="issuetype", values=["Regression"])]
     assert 'the query that selected them: fixVersion = "0.327"' in leading
-    assert "When the query selects more or less than the request asks for, say so." in leading
+    assert "when the query selects more or less than the request asks for, say so;" in leading
     assert "answer only about the tickets whose fields match the request, and say which field you used" in leading
-    assert "'defects' read as issue type Bug, 'aihub-core' read as project GHC" in leading
+    assert (
+        "Facts about the query: the query was not filtered by the issuetype 'Regression'; do not say it was." in leading
+    )
 
 
 NOT_FORM_CASES = [
@@ -1036,3 +1043,260 @@ async def test_a_word_meaning_every_project_does_not_turn_the_restriction_check_
     assert (written.condition, written.attempts) == ("project = MIL AND type = Bug", 3)
     assert "without the project clause naming" in (run.model.prompts[1][-1].content or "")
     assert "The request names MIL." in (run.model.prompts[2][-1].content or "")
+
+
+def _unknown(field: str, value: str) -> str:
+    return f"The value '{value}' does not exist for the field '{field}'."
+
+
+MISSING_COMPONENTS = "Field 'components' does not exist or you do not have permission to view it."
+
+
+async def _notes(projects: list[JiraProject], request: str, *steps: tuple[str, list[str]]) -> list[JiraQueryNote]:
+    """The model writes each condition in turn; Jira rejects each with its problems, and accepts the last."""
+    rejected = {condition: problems for condition, problems in steps if problems}
+    run = _words_run(
+        projects, *(_generated(condition) for condition, _ in steps), rejected=rejected, versions=VERSIONS_0327
+    )
+    written = await run.write(request)
+    assert isinstance(written, JiraQueryWrittenEvent), written
+    assert written.condition == steps[-1][0]
+    return written.notes
+
+
+def _note(kind: str, field: str, values: list[str], **fields: Any) -> JiraQueryNote:
+    return JiraQueryNote(kind=kind, field=field, values=values, **fields)
+
+
+@pytest.mark.asyncio
+async def test_a_component_clause_jira_rejected_and_the_correction_removed_is_said_to_be_gone():
+    """C-mil: on a Milvus profile, "aihub-core" is no project word; the answer listed MIL bugs as aihub-core's."""
+    notes = await _notes(
+        [MIL_PROJECT],
+        "List the open bugs in aihub-core",
+        ('type = Bug AND statusCategory != Done AND component = "aihub-core"', [_unknown("component", "aihub-core")]),
+        ("type = Bug AND statusCategory != Done", []),
+    )
+
+    assert notes == [_note("clause_dropped", "component", ["aihub-core"])]
+    assert notes[0].sentence(T) == (
+        '*Jira does not know the component "aihub-core", so the query ran without it: it did not select tickets by '
+        'the component "aihub-core".*'
+    )
+    assert notes[0].fact() == "the query was not filtered by the component 'aihub-core'; do not say it was"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("word", ["aihub-core", "import"])
+async def test_a_rejected_component_that_is_a_word_of_the_projects_name_is_read_as_the_project(word: str):
+    """ "import" is a word of every "GitHub … (import)" name: the sentence says what the query did, never that the
+    word is the project's name."""
+    notes = await _notes(
+        [GHC_PROJECT],
+        f"Open bugs in {word}",
+        (f'type = Bug AND component = "{word}"', [_unknown("component", word)]),
+        ("type = Bug", []),
+    )
+
+    assert notes == [_note("value_is_project", "component", [word], used=["GHC"])]
+    sentence = notes[0].sentence(T)
+    assert sentence == (
+        f'*The query read "{word}" as project GHC, not as a component, so it did not filter by component.*'
+    )
+    assert "name of" not in sentence and "name of" not in notes[0].fact()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("request_text", "rejected", "accepted", "field", "value"),
+    [
+        ("Bugs in the Milvus component", 'type = Bug AND component = "Milvus"', "type = Bug", "component", "Milvus"),
+        (
+            "Shipped bugs in aihub-core 0.327",
+            'status = "Shipped" AND fixVersion = "0.327"',
+            'fixVersion = "0.327"',
+            "status",
+            "Shipped",
+        ),
+    ],
+    ids=["another project's word", "a status word"],
+)
+async def test_a_dropped_clause_says_only_how_the_query_selected(
+    request_text: str, rejected: str, accepted: str, field: str, value: str
+):
+    notes = await _notes([GHC_PROJECT], request_text, (rejected, [_unknown(field, value)]), (accepted, []))
+
+    assert notes == [_note("clause_dropped", field, [value])]
+    for text in (notes[0].sentence(T), notes[0].fact()):
+        assert not re.search(r"are not .*tickets", text)
+
+
+@pytest.mark.asyncio
+async def test_type_values_jira_rejected_from_a_clause_the_correction_narrowed_are_named():
+    """R9-1: "features and enhancements" became Bug alone."""
+    notes = await _notes(
+        [GHC_PROJECT],
+        "Features, enhancements and bugs in 0.327",
+        (
+            'issuetype in ("Feature", "Enhancement", "Bug")',
+            [_unknown("issuetype", "Feature"), _unknown("issuetype", "Enhancement")],
+        ),
+        ('issuetype = "Bug"', []),
+    )
+
+    assert notes == [_note("narrowed", "issuetype", ["Feature", "Enhancement"], used=["Bug"])]
+    assert notes[0].sentence(T) == (
+        "*Jira does not know the issuetype Feature, Enhancement, so the query kept only Bug: it does not cover "
+        "Feature, Enhancement.*"
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_value_rejected_twice_is_read_from_its_first_clause():
+    notes = await _notes(
+        [GHC_PROJECT],
+        "Features and bugs",
+        ('issuetype in ("Feature", "Bug")', [_unknown("issuetype", "Feature")]),
+        ('issuetype in ("Feature", "Story")', [_unknown("issuetype", "Feature")]),
+        ('issuetype = "Bug"', []),
+    )
+
+    assert notes == [_note("narrowed", "issuetype", ["Feature"], used=["Bug"])]
+
+
+@pytest.mark.asyncio
+async def test_a_replaced_type_names_what_the_query_selected_by():
+    notes = await _notes(
+        [GHC_PROJECT], "Which defects were fixed?", ('issuetype = "Defect"', [DEFECT]), ('issuetype = "Bug"', [])
+    )
+
+    assert notes == [_note("value_replaced", "issuetype", ["Defect"], used=["Bug"])]
+    assert notes[0].sentence(T) == (
+        '*Jira does not know the issuetype "Defect"; the query selected tickets by Bug instead, not by "Defect".*'
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_dropped_exclusion_says_there_was_nothing_to_leave_out():
+    notes = await _notes(
+        [MIL_PROJECT],
+        "Bugs not in the aihub-core component",
+        ('type = Bug AND component != "aihub-core"', [_unknown("component", "aihub-core")]),
+        ("type = Bug", []),
+    )
+
+    assert notes == [_note("exclusion_dropped", "component", ["aihub-core"])]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("value", "accepted", "expected"),
+    [
+        (
+            "aihub-core",
+            'type = Bug AND summary ~ "aihub-core"',
+            [_note("value_moved", "component", ["aihub-core"], how="summary ~")],
+        ),
+        ("API", 'type = Bug AND summary ~ "rapid"', [_note("clause_dropped", "component", ["API"])]),
+    ],
+    ids=["moved to a text search", "a word inside another word is not it"],
+)
+async def test_a_value_moved_to_a_text_search_names_the_search(
+    value: str, accepted: str, expected: list[JiraQueryNote]
+):
+    notes = await _notes(
+        [MIL_PROJECT],
+        f"{value} bugs about rapid imports",
+        (f'type = Bug AND component = "{value}"', [_unknown("component", value)]),
+        (accepted, []),
+    )
+
+    assert notes == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("steps", "expected"),
+    [
+        ([('components = "Backend"', [MISSING_COMPONENTS]), ('component = "Backend"', [])], []),
+        (
+            [
+                ('components = "Backend"', [MISSING_COMPONENTS]),
+                ('component = "Backend"', [_unknown("component", "Backend")]),
+                ("type = Bug", []),
+            ],
+            [_note("clause_dropped", "component", ["Backend"])],
+        ),
+        (
+            [('components = "Backend"', [MISSING_COMPONENTS]), ("type = Bug", [])],
+            [_note("field_missing", "components", [])],
+        ),
+    ],
+    ids=["field name corrected", "value rejected next", "clause dropped"],
+)
+async def test_a_field_jira_does_not_know_is_said_only_when_its_value_is_gone(
+    steps: list[tuple[str, list[str]]], expected: list[JiraQueryNote]
+):
+    notes = await _notes([GHC_PROJECT], "Backend bugs", *steps)
+
+    assert notes == expected
+    if expected and expected[0].kind == "field_missing":
+        assert notes[0].sentence(T) == '*Jira does not know the field "components", so the query ran without it.*'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("request_text", "steps"),
+    [
+        (
+            "Backend bugs",
+            [
+                ('component = "Backend" AND type = Bugs', [_unknown("component", "Backend")]),
+                ('component = "Backend"', []),
+            ],
+        ),
+        ("Open bugs", [('component = "Importer"', [_unknown("component", "Importer")]), ("type = Bug", [])]),
+        (
+            "Shipped bugs",
+            [('status = "Shipped"', ["Der Wert 'Shipped' existiert nicht für das Feld 'status'."]), ("type = Bug", [])],
+        ),
+    ],
+    ids=["value kept", "value the model invented", "Jira answering in German"],
+)
+async def test_no_note_when_the_query_still_selects_by_the_value_or_the_user_never_named_it(
+    request_text: str, steps: list[tuple[str, list[str]]]
+):
+    assert await _notes([GHC_PROJECT], request_text, *steps) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "steps",
+    [
+        [('project WAS IN ("aihub-core") AND type = Bug', [_unknown("project", "aihub-core")]), ("type = Bug", [])],
+        [('project = "aihub-core" AND type = Bug', []), ("type = Bug", [])],
+    ],
+    ids=["named by Jira", "recognised by the agent"],
+)
+async def test_a_project_word_is_said_to_be_read_as_its_project(steps: list[tuple[str, list[str]]]):
+    rejected = {condition: problems for condition, problems in steps if problems}
+    run = _words_run([GHC_PROJECT], *(_generated(condition) for condition, _ in steps), rejected=rejected)
+
+    written = await run.write("aihub-core bugs")
+
+    assert written.notes == [_note("project_word", "project", ["aihub-core"], used=["GHC"])]
+    assert written.notes[0].sentence(T) == '*The query read "aihub-core" as project GHC.*'
+
+
+@pytest.mark.asyncio
+async def test_a_condition_the_user_pasted_is_refused_as_before_without_notes():
+    condition = 'component = "aihub-core"'
+    run = _Run(
+        FakeJiraSession(rejected={condition: [_unknown("component", "aihub-core")]}),
+        ScriptedQueryModel(_pasted(condition)),
+    )
+
+    reply = await run.write(f"Run {condition}")
+
+    assert isinstance(reply, JiraErrorReply)
+    assert reply.message == T("agent.jira_agent.messages.invalid_condition", condition=condition)

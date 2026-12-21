@@ -1,4 +1,5 @@
-from typing import Annotated, Any, Self
+from collections.abc import Sequence
+from typing import Annotated, Any, ClassVar, Self
 
 from pydantic import BaseModel, Field
 from swiss_ai_hub.core.events.agent import RefusalReason
@@ -24,6 +25,10 @@ class JiraErrorReply(BaseModel):
     the agent's log only.
     """
 
+    NOTED_REASONS: ClassVar[frozenset[RefusalReason]] = frozenset(
+        {RefusalReason.NO_MATCHES, RefusalReason.TOO_MANY_RESULTS, RefusalReason.SELECTION_TOO_LARGE}
+    )
+
     message: Annotated[str, Field(description="What the user reads, in the run's language.")]
     reason: Annotated[RefusalReason, Field(description="Why there is no answer, for a calling program.")]
     detail: Annotated[str, Field(description="What went wrong in English, for the log; empty when nothing to log.")]
@@ -38,6 +43,15 @@ class JiraErrorReply(BaseModel):
         **values: Any,
     ) -> Self:
         return cls(message=t(f"{_KEY}.{key}", **values), reason=reason, detail=detail)
+
+    def with_notes(
+        self, sentences: Annotated[Sequence[str], "How the query read the request, one sentence each"]
+    ) -> Self:
+        """Only a refusal about how many tickets the query selected gets them: "no ticket matches" after a dropped
+        component clause would otherwise read as "no ticket has that component"."""
+        if not sentences or self.reason not in self.NOTED_REASONS:
+            return self
+        return self.model_copy(update={"message": "\n\n".join([self.message, *sentences])})
 
     @classmethod
     def no_matches(

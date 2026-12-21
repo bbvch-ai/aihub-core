@@ -445,3 +445,53 @@ def test_a_word_in_a_quoted_project_field_is_read(condition: str, negated: bool)
 def test_a_word_meaning_every_project_names_none_of_them():
     assert JiraUnknownValue.named_in_request("GitHub bugs", 'project = "github"', _THREE) == set()
     assert JiraUnknownValue.named_in_request("GitHub bugs in MIL", 'project = "github"', _THREE) == {"MIL"}
+
+
+@pytest.mark.parametrize(
+    ("condition", "field", "negated", "values"),
+    [
+        ('type = Bug AND fixVersion = "2.0"', "issuetype", False, ["Bug"]),
+        ('"issuetype" in ("Bug", "Story")', "issuetype", False, ["Bug", "Story"]),
+        ("issueType != Bug", "issuetype", True, ["Bug"]),
+        ("NOT component = Backend", "component", True, ["Backend"]),
+        ("!(component in (Backend, UI))", "component", True, ["Backend", "UI"]),
+        ('summary ~ "component = Backend"', "component", False, []),
+        ("components = Backend", "component", False, []),
+    ],
+)
+def test_the_values_of_a_field_are_read_quoted_or_not_with_their_polarity(
+    condition: str, field: str, negated: bool, values: list[str]
+):
+    assert JiraUnknownValue.field_values(condition, field, negated) == values
+
+
+def test_rejected_values_leave_versions_projects_and_keys_to_their_own_checks():
+    problems = [
+        "The value '2.1' does not exist for the field 'fixVersion'.",
+        "The value 'GAMMA' does not exist for the field 'project'.",
+        "The value 'Shipped' does not exist for the field 'status'.",
+        "Field 'components' does not exist or you do not have permission to view it.",
+    ]
+    condition = 'fixVersion = "2.1" AND project = GAMMA AND status != Shipped AND components in (UI, API)'
+
+    rejected = JiraUnknownValue.rejected_values(problems, condition)
+
+    assert [(value.field, value.value, value.negated, value.missing_field) for value in rejected] == [
+        ("status", "Shipped", True, False),
+        ("components", "UI", False, True),
+        ("components", "API", False, True),
+    ]
+    assert rejected[1].clause_values == ["UI", "API"]
+
+
+@pytest.mark.parametrize(
+    ("condition", "how"),
+    [
+        ('summary ~ "aihub-core" AND type = Bug', "summary ~"),
+        ("text ~ 'aihub core'", "text ~"),
+        ('summary ~ "rapid aihub"', None),
+        ('summary ~ "the component = aihub-core"', "summary ~"),
+    ],
+)
+def test_the_clause_holding_a_value_is_found_by_its_whole_words(condition: str, how: str | None):
+    assert JiraUnknownValue.clause_holding("aihub-core", condition) == how

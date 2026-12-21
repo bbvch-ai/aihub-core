@@ -108,6 +108,23 @@ messages:
   unread_fields: "*Questo assistente non legge i commenti, gli allegati, la cronologia\
     \ delle modifiche, chi ha segnalato né l'assegnatario dei ticket, quindi questa\
     \ risposta non può dirne nulla.*"
+  note_clause_dropped: "*Jira non conosce il valore \"%{value}\" del campo %{field},\
+    \ quindi l'interrogazione è stata eseguita senza di esso: non ha selezionato i\
+    \ ticket in base a %{field} \"%{value}\".*"
+  note_value_is_project: "*L'interrogazione ha letto \"%{value}\" come il progetto\
+    \ %{keys}, non come un valore del campo %{field}, quindi non ha filtrato per %{field}.*"
+  note_field_missing: "*Jira non conosce il campo \"%{field}\", quindi l'interrogazione\
+    \ è stata eseguita senza di esso.*"
+  note_exclusion_dropped: "*Jira non conosce il valore \"%{value}\" del campo %{field}:\
+    \ nessun ticket lo ha, quindi non c'era nulla da escludere.*"
+  note_narrowed: "*Jira non conosce %{values} nel campo %{field}, quindi l'interrogazione\
+    \ ha mantenuto solo %{used}: non copre %{values}.*"
+  note_value_replaced: "*Jira non conosce il valore \"%{value}\" del campo %{field};\
+    \ l'interrogazione ha selezionato i ticket in base a %{used}, non a \"%{value}\"\
+    .*"
+  note_value_moved: "*Jira non conosce il valore \"%{value}\" del campo %{field};\
+    \ l'interrogazione lo ha cercato invece con una ricerca %{how}.*"
+  note_project_word: "*L'interrogazione ha letto \"%{words}\" come il progetto %{keys}.*"
 prompt:
   query_role: |-
     Scrivi la condizione JQL che seleziona i ticket Jira di cui parla la richiesta di un utente.

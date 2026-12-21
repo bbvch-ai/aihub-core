@@ -102,23 +102,26 @@ class JiraAgent(Agent):
         user: UserIdentity | None = None,
     ) -> Conversation.CompleteRequest:
         """The tickets are read again here rather than carried on an event, in a session of its own: the step may
-        run on another replica, and the condition is checked again before anything is searched."""
+        run on another replica, and the condition is checked again before anything is searched. A refusal about how
+        many tickets the query selected says how it read the request too, as an answer would."""
         speaker = JiraAgent.__name__
+        sentences = [note.sentence(t) for note in query.notes]
         try:
             async with JiraTicketSearch.session(config.capped_jira(), config.projects()) as session:
                 tickets = await session.tickets([config.mandatory_filter, query.condition])
         except JiraError as failure:
-            return await JiraAgentReply.refuse(JiraErrorReply.from_error(failure, t), ctx.history, displayer, speaker)
+            refusal = JiraErrorReply.from_error(failure, t).with_notes(sentences)
+            return await JiraAgentReply.refuse(refusal, ctx.history, displayer, speaker)
         if not tickets:
             no_matches = JiraErrorReply.no_matches(config.mandatory_filter, config.projects(), t)
-            return await JiraAgentReply.refuse(no_matches, ctx.history, displayer, speaker)
+            return await JiraAgentReply.refuse(no_matches.with_notes(sentences), ctx.history, displayer, speaker)
         await displayer.display_thought(t(f"{_KEY}.thoughts.tickets_found", count=len(tickets)))
         writer = JiraAnswerWriter(config, displayer, t)
-        prompt = writer.prompt(query.condition, tickets, ctx.history)
+        prompt = writer.prompt(query.condition, tickets, ctx.history, query.notes)
         if isinstance(prompt, JiraErrorReply):
-            return await JiraAgentReply.refuse(prompt, ctx.history, displayer, speaker)
+            return await JiraAgentReply.refuse(prompt.with_notes(sentences), ctx.history, displayer, speaker)
         response_schema = await RequestedResponseSchema.of(run_context, type(self))
         async with config.llm.cost_reporting_llm(displayer, user=user) as llm:
-            answer = await writer.stream(llm, prompt, response_schema, ctx.history[-1].content or "")
+            answer = await writer.stream(llm, prompt, response_schema, ctx.history[-1].content or "", query.notes)
         await StructuredAnswer.keep_prompt(run_context, answer, response_schema)
         return Conversation.complete(answer=answer)

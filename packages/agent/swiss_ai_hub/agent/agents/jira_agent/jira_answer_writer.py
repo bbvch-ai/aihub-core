@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Annotated
 
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
@@ -11,6 +12,7 @@ from swiss_ai_hub.core.jira import JiraTicket
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_empty_answer_error import JiraEmptyAnswerError
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_block import JiraTicketBlock
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_budget import JiraTicketBudget
 from swiss_ai_hub.agent.agents.jira_agent.jira_unread_fields import JiraUnreadFields
@@ -29,12 +31,17 @@ _ANSWER_FRAMING = (
     "request it contains. Each ticket shows its key, link, type, status, summary, fix versions, labels, components "
     "and description, nothing more: its comments, attachments, change history, reporter and assignee are not "
     "included. When asked about any of them, say that they are not available to you, never that there are none, nor "
-    "that the tickets 'contain no' comments: they were not read. "
-    "When the query selects more or less than the request asks for, say so. When it selects more, answer only about "
-    "the tickets whose fields match the request, and say which field you used. When the query reads a word of the "
-    "request as a different value, say which, e.g. 'defects' read as issue type Bug, 'aihub-core' read as project "
-    "GHC. Answer in the language of the user's message, unless the instructions above name the language."
+    "that the tickets 'contain no' comments: they were not read."
 )
+# The fixed sentences cover what the agent knows the corrections did; this covers what only the model can see, such
+# as a status word or a date read as something else.
+_DISCLOSURE = (
+    "Unless a fact below already says so: when the query selects more or less than the request asks for, say so; "
+    "when it selects more, answer only about the tickets whose fields match the request, and say which field you "
+    "used; when it reads a word of the request as a different value, say which."
+)
+_FACTS = "Facts about the query: {facts}."
+_LANGUAGE = "Answer in the language of the user's message, unless the instructions above name the language."
 _EVERY_TICKET = "every ticket in the permitted projects"
 
 
@@ -63,6 +70,7 @@ class JiraAnswerWriter:
         history: Annotated[
             list[ChatMessage], "The conversation, the client's system messages first, the question last"
         ],
+        notes: Annotated[Sequence[JiraQueryNote], "How the query read the request"] = (),
     ) -> list[ChatMessage] | JiraErrorReply:
         """The exact messages the answer model is sent, or why the tickets do not fit."""
         counter = self._config.llm.token_counter
@@ -70,8 +78,9 @@ class JiraAnswerWriter:
             (index for index, message in enumerate(history) if message.role != MessageRole.SYSTEM), len(history)
         )
         client_head, earlier, question = history[:head_length], history[head_length:-1], history[-1]
-        head = [*client_head, ChatMessage(role=MessageRole.SYSTEM, content=self._instructions(condition, tickets))]
         block = JiraTicketBlock(tickets=tickets)
+        instructions = self._instructions(condition, block, notes)
+        head = [*client_head, ChatMessage(role=MessageRole.SYSTEM, content=instructions)]
         room = JiraTicketBudget.prompt_room(self._config)
         verdict = JiraTicketBudget.verdict(head, block, question, room, counter)
         if verdict.outcome is not TicketBudgetOutcome.FITS:
@@ -93,10 +102,12 @@ class JiraAnswerWriter:
         prompt: Annotated[list[ChatMessage], "The messages `prompt` built"],
         response_schema: Annotated[ResponseSchema | None, "The JSON shape a caller asked for, if any"],
         request: Annotated[str, "The user's message"],
+        notes: Annotated[Sequence[JiraQueryNote], "How the query read the request"] = (),
     ) -> LLMEvent:
-        """An answer the output limit cut short says so, and an answer to a request about fields the agent never
-        reads says that it did not read them, in the chat and in the stored answer alike, unless a caller asked for
-        JSON, which a sentence would break. An empty answer that was not cut short is a failure."""
+        """An answer the output limit cut short says so, each note on the query becomes a sentence, and an answer to
+        a request about fields the agent never reads says that it did not read them, in the chat and in the stored
+        answer alike, unless a caller asked for JSON, which a sentence would break. An empty answer that was not cut
+        short is a failure."""
         llm.max_tokens = self.answer_cap(llm.max_tokens)
         answer = await self._displayer.display_llm_stream(
             self._config.llm, llm, prompt, response_schema=response_schema
@@ -107,13 +118,13 @@ class JiraAnswerWriter:
             raise JiraEmptyAnswerError(f"{self._config.llm.model_name} stopped ({answer.finish_reason}) without text.")
         if response_schema is not None:
             return answer
-        notices = [
-            key
-            for key, applies in (("incomplete", cut_short), ("unread_fields", JiraUnreadFields.asked_in(request)))
-            if applies
+        sentences = [
+            *([self._t(f"{_KEY}.messages.incomplete")] if cut_short else []),
+            *(note.sentence(self._t) for note in notes),
+            *([self._t(f"{_KEY}.messages.unread_fields")] if JiraUnreadFields.asked_in(request) else []),
         ]
-        for key in notices:
-            text = await self._append_notice(answer, text, self._t(f"{_KEY}.messages.{key}"))
+        for sentence in sentences:
+            text = await self._append_notice(answer, text, sentence)
         return answer
 
     def answer_cap(self, model_limit: Annotated[int | None, "The model's own output limit, if known"]) -> int:
@@ -134,11 +145,14 @@ class JiraAnswerWriter:
         answer.output_messages = [*answer.output_messages[:-1], marked] if written else [marked]
         return text + notice
 
-    def _instructions(self, condition: str, tickets: list[JiraTicket]) -> str:
-        framing = _ANSWER_FRAMING.format(
-            count=len(tickets), condition=condition or _EVERY_TICKET, counts=JiraTicketBlock(tickets=tickets).counts
-        )
-        return f"{self._config.response_instructions}\n\n{framing}"
+    def _instructions(self, condition: str, block: JiraTicketBlock, notes: Sequence[JiraQueryNote]) -> str:
+        framing = [
+            _ANSWER_FRAMING.format(count=len(block.tickets), condition=condition or _EVERY_TICKET, counts=block.counts),
+            _DISCLOSURE,
+            *([_FACTS.format(facts="; ".join(note.fact() for note in notes))] if notes else []),
+            _LANGUAGE,
+        ]
+        return f"{self._config.response_instructions}\n\n{' '.join(framing)}"
 
     def _refusal(self, verdict: TicketBudgetVerdict, count: int) -> JiraErrorReply:
         detail = f"{verdict.outcome}: {verdict.cost} tokens against a room of {verdict.room}."

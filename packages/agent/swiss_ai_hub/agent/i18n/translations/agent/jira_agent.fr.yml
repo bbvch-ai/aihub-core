@@ -108,6 +108,24 @@ messages:
   unread_fields: "*Cet assistant ne lit pas les commentaires, les pièces jointes,\
     \ l'historique des modifications, le rapporteur ni la personne assignée des tickets\
     \ ; cette réponse ne peut donc rien en dire.*"
+  note_clause_dropped: "*Jira ne connaît pas la valeur « %{value} » du champ %{field},\
+    \ la requête s'est donc exécutée sans elle : elle n'a pas sélectionné les tickets\
+    \ selon le champ %{field} « %{value} ».*"
+  note_value_is_project: "*La requête a lu « %{value} » comme le projet %{keys}, et\
+    \ non comme une valeur du champ %{field} ; elle n'a donc pas filtré selon le champ\
+    \ %{field}.*"
+  note_field_missing: "*Jira ne connaît pas le champ « %{field} », la requête s'est\
+    \ donc exécutée sans lui.*"
+  note_exclusion_dropped: "*Jira ne connaît pas la valeur « %{value} » du champ %{field}\
+    \ : aucun ticket ne l'a, il n'y avait donc rien à exclure.*"
+  note_narrowed: "*Jira ne connaît pas %{values} dans le champ %{field}, la requête\
+    \ n'a donc gardé que %{used} : elle ne couvre pas %{values}.*"
+  note_value_replaced: '*Jira ne connaît pas la valeur « %{value} » du champ %{field}
+    ; la requête a sélectionné les tickets selon %{used} à la place, et non selon
+    « %{value} ».*'
+  note_value_moved: "*Jira ne connaît pas la valeur « %{value} » du champ %{field}\
+    \ ; la requête l'a cherchée à la place avec une recherche %{how}.*"
+  note_project_word: '*La requête a lu « %{words} » comme le projet %{keys}.*'
 prompt:
   query_role: |-
     Tu écris la condition JQL qui sélectionne les tickets Jira dont parle la demande d'un utilisateur.

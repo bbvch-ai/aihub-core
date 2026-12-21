@@ -117,6 +117,21 @@ messages:
   unread_fields: '*Dieser Assistent liest die Kommentare, Anhänge, den Änderungsverlauf,
     den Melder und den Bearbeiter der Tickets nicht, darum kann diese Antwort nichts
     darüber sagen.*'
+  note_clause_dropped: '*Jira kennt im Feld %{field} den Wert "%{value}" nicht, darum
+    lief die Abfrage ohne ihn; sie hat keine Tickets nach %{field} "%{value}" ausgewählt.*'
+  note_value_is_project: '*Die Abfrage hat "%{value}" als Projekt %{keys} gelesen,
+    nicht als Wert des Felds %{field}, und darum nicht nach %{field} gefiltert.*'
+  note_field_missing: '*Jira kennt das Feld "%{field}" nicht, darum lief die Abfrage
+    ohne es.*'
+  note_exclusion_dropped: '*Jira kennt im Feld %{field} den Wert "%{value}" nicht;
+    kein Ticket hat ihn, es gab also nichts auszuschliessen.*'
+  note_narrowed: '*Jira kennt %{values} im Feld %{field} nicht, darum hat die Abfrage
+    nur %{used} behalten; %{values} deckt sie nicht ab.*'
+  note_value_replaced: '*Jira kennt im Feld %{field} den Wert "%{value}" nicht; die
+    Abfrage hat die Tickets stattdessen nach %{used} ausgewählt, nicht nach "%{value}".*'
+  note_value_moved: '*Jira kennt im Feld %{field} den Wert "%{value}" nicht; die Abfrage
+    hat stattdessen mit einer Suche %{how} danach gesucht.*'
+  note_project_word: '*Die Abfrage hat "%{words}" als Projekt %{keys} gelesen.*'
 prompt:
   query_role: |-
     Du schreibst die JQL-Bedingung, die die Jira-Tickets auswählt, um die es in der Anfrage einer Benutzerin oder eines Benutzers geht.

@@ -23,6 +23,7 @@ from swiss_ai_hub.core.jira import (
     JiraAuthenticationError,
     JiraConnectionConfig,
     JiraError,
+    JiraInvalidQueryError,
     JiraTicket,
     JiraTicketSearch,
     JiraTooManyTicketsError,
@@ -32,6 +33,7 @@ from swiss_ai_hub.core.testing.auth_utils import fake_user
 
 from swiss_ai_hub.agent.agents.jira_agent import JiraAgent, JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import JiraQueryWrittenEvent
+from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jql_reading import JqlReading
 from swiss_ai_hub.agent.agents.jira_agent.jql_source import JqlSource
 from swiss_ai_hub.agent.agents.jira_agent.tests.fake_jira_session import FakeJiraSession
@@ -112,14 +114,18 @@ def platform() -> Iterator[dict[str, Any]]:
         yield stubbed
 
 
-async def _write(config: JiraAgentConfig, displayer: AsyncMock | None = None) -> Any:
-    return await JiraAgent().write_query_step(_contextualized(), config, displayer or AsyncMock(), T, user=fake_user())
+async def _write(config: JiraAgentConfig, displayer: AsyncMock | None = None, request: str | None = None) -> Any:
+    ctx = _contextualized(request) if request else _contextualized()
+    return await JiraAgent().write_query_step(ctx, config, displayer or AsyncMock(), T, user=fake_user())
 
 
 async def _answer(
-    config: JiraAgentConfig, condition: str = 'fixVersion = "2.0"', displayer: EventDisplayer | None = None
+    config: JiraAgentConfig,
+    condition: str = 'fixVersion = "2.0"',
+    displayer: EventDisplayer | None = None,
+    notes: list[JiraQueryNote] | None = None,
 ):
-    query = JiraQueryWrittenEvent(condition=condition, source=JqlSource.GENERATED, attempts=1)
+    query = JiraQueryWrittenEvent(condition=condition, source=JqlSource.GENERATED, attempts=1, notes=notes or [])
     run_context = MagicMock(get=AsyncMock(return_value=None))
     return await JiraAgent().answer_step(
         query, _contextualized(), config, run_context, displayer or _displayer(), T, user=fake_user()
@@ -266,3 +272,77 @@ async def test_a_json_caller_gets_the_refusal_unchanged_with_its_reason():
     assert stop.event_id == refusal.event_id
     assert stop.reason == RefusalReason.NO_MATCHES
     follow_ups.assert_not_awaited()
+
+
+NARROWED = JiraQueryNote(kind="narrowed", field="issuetype", values=["Feature"], used=["Bug"])
+NARROWED_SENTENCE = "*Jira does not know the issuetype Feature, so the query kept only Bug: it does not cover Feature.*"
+
+
+@pytest.mark.asyncio
+async def test_the_notes_travel_from_the_query_to_the_answer(platform: dict[str, Any]):
+    platform["jira"] = _Jira(
+        FakeJiraSession(
+            versions=VERSIONS,
+            tickets=TICKETS,
+            rejected={
+                'issuetype in ("Feature", "Bug")': ["The value 'Feature' does not exist for the field 'issuetype'."]
+            },
+        )
+    )
+    platform["model"] = ScriptedQueryModel(
+        JqlReading(condition='issuetype in ("Feature", "Bug")', source=JqlSource.GENERATED),
+        JqlReading(condition='issuetype = "Bug"', source=JqlSource.GENERATED),
+    )
+
+    written = await _write(_config(), request="Features and bugs")
+    assert written.notes == [NARROWED]
+    platform["model"] = RecordingAnswerModel(["- ALPHA-101 fixed."])
+    completion = await _answer(_config(), written.condition, notes=written.notes)
+
+    assert completion.answer.output_messages[0].content == f"- ALPHA-101 fixed.\n\n{NARROWED_SENTENCE}"
+    assert "Facts about the query: the query kept only Bug; it does not cover Feature." in (
+        platform["model"].prompts[0][0].content or ""
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("session", "error", "window", "reason"),
+    [
+        (FakeJiraSession(tickets=[]), None, None, RefusalReason.NO_MATCHES),
+        (None, JiraTooManyTicketsError(300, 512), None, RefusalReason.TOO_MANY_RESULTS),
+        (
+            FakeJiraSession(
+                tickets=[ticket.model_copy(update={"description": "A long description. " * 150}) for ticket in TICKETS]
+            ),
+            None,
+            1100,
+            RefusalReason.SELECTION_TOO_LARGE,
+        ),
+    ],
+    ids=["no matches", "too many tickets", "selection too large"],
+)
+async def test_a_refusal_about_what_the_query_selected_says_how_it_read_the_request(
+    platform: dict[str, Any],
+    session: FakeJiraSession | None,
+    error: JiraError | None,
+    window: int | None,
+    reason: RefusalReason,
+):
+    platform["jira"] = _Jira(session, error)
+    platform["model"] = RecordingAnswerModel(["never"])
+
+    refusal = _refusal(await _answer(_config(number_of_input_tokens=window), notes=[NARROWED]))
+
+    assert refusal.reason == reason
+    assert refusal.output_messages[0].content.endswith(f"\n\n{NARROWED_SENTENCE}")
+
+
+@pytest.mark.asyncio
+async def test_an_invalid_query_refusal_gets_no_note(platform: dict[str, Any]):
+    platform["jira"] = _Jira(error=JiraInvalidQueryError(["Jira cannot run it."], clause_index=1))
+
+    refusal = _refusal(await _answer(_config(), notes=[NARROWED]))
+
+    assert refusal.reason == RefusalReason.INVALID_QUERY
+    assert refusal.output_messages[0].content == T("agent.jira_agent.messages.invalid_query")

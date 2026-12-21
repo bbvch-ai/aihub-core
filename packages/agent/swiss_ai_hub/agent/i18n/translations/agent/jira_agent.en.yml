@@ -102,6 +102,21 @@ messages:
   unread_fields: "*This assistant does not read the tickets' comments, attachments,\
     \ change history, reporter or assignee, so this answer cannot say anything about\
     \ them.*"
+  note_clause_dropped: '*Jira does not know the %{field} "%{value}", so the query
+    ran without it: it did not select tickets by the %{field} "%{value}".*'
+  note_value_is_project: '*The query read "%{value}" as project %{keys}, not as a
+    %{field}, so it did not filter by %{field}.*'
+  note_field_missing: '*Jira does not know the field "%{field}", so the query ran
+    without it.*'
+  note_exclusion_dropped: '*Jira does not know the %{field} "%{value}", so no ticket
+    has it and there was nothing to leave out.*'
+  note_narrowed: '*Jira does not know the %{field} %{values}, so the query kept only
+    %{used}: it does not cover %{values}.*'
+  note_value_replaced: '*Jira does not know the %{field} "%{value}"; the query selected
+    tickets by %{used} instead, not by "%{value}".*'
+  note_value_moved: '*Jira does not know the %{field} "%{value}"; the query looked
+    for it with a %{how} search instead.*'
+  note_project_word: '*The query read "%{words}" as project %{keys}.*'
 prompt:
   query_role: |-
     You write the JQL condition that selects the Jira tickets a user's request is about.
