@@ -266,6 +266,43 @@ After the update:
   hard reload (`Ctrl+Shift+R`, or `Cmd+Shift+R` on macOS) loads the new one. From 0.12.5 on, OpenWebUI tells browsers to
   check for a newer page on every visit, so later updates no longer need this.
 
+### LiteLLM 1.108.33
+
+The release that moves LiteLLM from 1.106.4 to 1.108.33 closes the security advisories GHSA-pr9m-xfj5-j534,
+GHSA-6g5v-v6mm-qqfv and GHSA-mr5r-2ffj-28wp. It pulls `ghcr.io/bbvch-ai/aihub-core/litellm:v1.108.33`, which the
+maintainers publish to the registry before the release, so there is nothing to prepare for the image itself.
+
+LiteLLM changes its database on first start. Back it up before `docker compose up -d`:
+
+```bash
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc litellm' > litellm-before-1.108.33.dump
+```
+
+The nine migrations run on their own. They only add tables, columns and an index, and took less than a second on a copy
+with 2.5 GB of spend logs. Never run two LiteLLM versions against the same database at once. To roll back, start the
+previous release's tag, `v1.106.4`: it logs a warning that the database has migrations it does not know, and starts as
+before. Rolling back brings the advisories back.
+
+After the update:
+
+- The embedding cache starts empty and now keeps its entries per caller: two users who embed the same text each reach
+  the embedding provider. Expect more calls to the provider than before.
+- LiteLLM logs `trusted_proxy_ranges is not set` at startup. The warning is expected and needs no action.
+- Rotate the provider keys LiteLLM holds (`SWISS_LLM_CLOUD_*_API_KEY`, `STONEY_CLOUD_API_KEY`, `GEMINI_API_KEY`,
+  `HUGGINGFACE_API_KEY`, `LOCAL_LLM_TOKEN`), then run `docker compose up -d` again. On 1.106.4, any valid LiteLLM key
+  could make LiteLLM send a provider key to another host.
+
+::: warning
+Do not rotate `LITELLM_MASTER_KEY` yet. LiteLLM encrypts what it stores in its database with `LITELLM_SALT_KEY`, or with
+the master key when that is not set, and the platform does not pass `LITELLM_SALT_KEY` to the container until a
+follow-up release. A new master key alone would leave those values unreadable. Once that release is installed:
+
+1. Set `LITELLM_SALT_KEY` to the **old** master key.
+2. Set the new `LITELLM_MASTER_KEY` and run `docker compose up -d`.
+3. Delete the user keys of the previous generation. A new master key gives every user a new key, and the previous keys
+   stay valid until they are deleted (ADR `2026_11_17_litellm_user_keys_derived_from_the_master_key`).
+:::
+
 ### Customer code updates
 
 Customer code can be updated independently when the core version pin remains unchanged. Update the customer image tags

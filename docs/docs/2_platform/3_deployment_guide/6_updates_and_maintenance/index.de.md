@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: 9c49e30a364de3d6bb96aafa9da6b8abe826917ebe79082a52204c198c3b7898
+source_sha: 3dbb8cdb4a5c3572be8bfa4d7ca3a7a1c32181daf2a45336a309b0ad04ce866a
 ---
 
 # Updates und Wartung
@@ -283,6 +283,48 @@ Nach dem Update:
   laden. Ein vollständiges Neuladen (`Ctrl+Shift+R`, oder `Cmd+Shift+R` unter macOS) lädt das neue. Ab 0.12.5 weist
   OpenWebUI Browser an, bei jedem Besuch nach einer neueren Seite zu suchen, daher brauchen spätere Updates das nicht
   mehr.
+
+### LiteLLM 1.108.33
+
+Das Release, das LiteLLM von 1.106.4 auf 1.108.33 aktualisiert, schliesst die Sicherheitslücken der Advisories
+GHSA-pr9m-xfj5-j534, GHSA-6g5v-v6mm-qqfv und GHSA-mr5r-2ffj-28wp. Es zieht
+`ghcr.io/bbvch-ai/aihub-core/litellm:v1.108.33`, das die Maintainer vor dem Release in der Registry veröffentlichen; für
+das Image selbst ist also nichts vorzubereiten.
+
+LiteLLM ändert beim ersten Start seine Datenbank. Sichern Sie sie vor `docker compose up -d`:
+
+```bash
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc litellm' > litellm-before-1.108.33.dump
+```
+
+Die neun Migrationen laufen von selbst. Sie fügen nur Tabellen, Spalten und einen Index hinzu und dauerten auf einer
+Kopie mit 2,5 GB Spend Logs weniger als eine Sekunde. Lassen Sie nie zwei LiteLLM-Versionen gleichzeitig mit derselben
+Datenbank laufen. Für ein Rollback starten Sie den Image-Tag des vorherigen Releases, `v1.106.4`: Diese Version
+protokolliert eine Warnung, dass die Datenbank Migrationen enthält, die sie nicht kennt, und startet wie zuvor. Ein
+Rollback bringt die Sicherheitslücken zurück.
+
+Nach dem Update:
+
+- Der Embedding-Cache startet leer und hält seine Einträge jetzt pro Aufrufer: Zwei Benutzer, die denselben Text
+  einbetten, rufen beide den Embedding-Anbieter auf. Rechnen Sie mit mehr Aufrufen beim Anbieter als bisher.
+- LiteLLM protokolliert beim Start `trusted_proxy_ranges is not set`. Diese Warnung ist erwartet und erfordert nichts.
+- Rotieren Sie die Anbieter-Schlüssel, die LiteLLM hält (`SWISS_LLM_CLOUD_*_API_KEY`, `STONEY_CLOUD_API_KEY`,
+  `GEMINI_API_KEY`, `HUGGINGFACE_API_KEY`, `LOCAL_LLM_TOKEN`), und führen Sie danach erneut `docker compose up -d` aus.
+  Unter 1.106.4 konnte jeder gültige LiteLLM-Schlüssel LiteLLM dazu bringen, einen Anbieter-Schlüssel an einen anderen
+  Host zu senden.
+
+::: warning
+Rotieren Sie `LITELLM_MASTER_KEY` noch nicht. LiteLLM verschlüsselt, was es in seiner Datenbank speichert, mit
+`LITELLM_SALT_KEY` oder, wenn dieser nicht gesetzt ist, mit dem Master-Key, und die Plattform reicht `LITELLM_SALT_KEY`
+erst mit einem späteren Release an den Container weiter. Ein neuer Master-Key allein würde diese Werte unlesbar machen.
+Sobald dieses Release installiert ist:
+
+1. Setzen Sie `LITELLM_SALT_KEY` auf den **alten** Master-Key.
+2. Setzen Sie den neuen `LITELLM_MASTER_KEY` und führen Sie `docker compose up -d` aus.
+3. Löschen Sie die Benutzer-Schlüssel der vorherigen Generation. Ein neuer Master-Key gibt jedem Benutzer einen neuen
+   Schlüssel, und die vorherigen bleiben gültig, bis sie gelöscht werden (ADR
+   `2026_11_17_litellm_user_keys_derived_from_the_master_key`).
+:::
 
 ### Kundenseitige Code-Updates
 
