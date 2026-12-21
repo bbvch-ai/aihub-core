@@ -3,6 +3,7 @@
     <Select
       v-model="selectedType"
       :input-id="inputId"
+      :aria-label="placeholder ?? t('lib.documentTypes.placeholder')"
       :options="typeOptions"
       option-label="displayName"
       option-value="value"
@@ -71,7 +72,8 @@ const { t } = useI18n()
 const { tenantId } = useTenant()
 
 const placeholder = computed(() => props.context.placeholder)
-const inputId = computed(() => `${props.context.id ?? 'document-type'}-select`)
+// FormKit's label targets the node id, so the select takes that id to be the labelled field.
+const inputId = computed(() => props.context.id ?? 'document-type-select')
 const choices = computed<TypeChoice[]>(() => props.context.options ?? [])
 
 const collections = ref<BucketNamespacePair[]>([])
@@ -188,7 +190,7 @@ function syncCollections() {
   const key = JSON.stringify(sources)
   if (key === collectionsKey) return
   collectionsKey = key
-  loadCounts(sources)
+  void loadCounts(sources)
 }
 
 // The collections live in another group of the form, and FormKit node values are not Vue reactive, so the root
