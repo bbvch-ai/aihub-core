@@ -358,69 +358,48 @@ export type AccessRulesExportResponse = {
 };
 
 /**
- * AccessRulesImportMode
+ * AccessRulesImportAction
  *
- * How an import treats rules a tenant or one of its roles already holds. Neither mode deletes a role.
+ * What an import does with one record of the file. No action deletes a role.
  */
-export const AccessRulesImportMode = {
+export const AccessRulesImportAction = {
+  CREATE: "create",
   ADD: "add",
   REPLACE: "replace",
+  SKIP: "skip",
 } as const;
 
 /**
- * AccessRulesImportMode
+ * AccessRulesImportAction
  *
- * How an import treats rules a tenant or one of its roles already holds. Neither mode deletes a role.
+ * What an import does with one record of the file. No action deletes a role.
  */
-export type AccessRulesImportMode =
-  (typeof AccessRulesImportMode)[keyof typeof AccessRulesImportMode];
+export type AccessRulesImportAction =
+  (typeof AccessRulesImportAction)[keyof typeof AccessRulesImportAction];
 
 /**
  * AccessRulesImportPreview
  *
- * Every change an import makes to a tenant, computed without writing anything.
+ * Every record of an import with its outcome for each allowed action, computed without writing anything.
+ *
+ * Ordered for the dialog: the tenant-level rules first, then new roles, roles that differ, and roles that already
+ * match the file.
  */
 export type AccessRulesImportPreview = {
   /**
-   * The mode the changes were computed for.
-   */
-  mode: AccessRulesImportMode;
-  /**
-   * Overlaps Existing
+   * Records
    *
-   * Whether the file names rules the tenant or its roles already hold, so the mode matters.
+   * The records of the file.
    */
-  overlaps_existing: boolean;
-  /**
-   * Tenant Rules Added
-   *
-   * Tenant-level rules the tenant gains.
-   */
-  tenant_rules_added?: Array<string>;
-  /**
-   * Tenant Rules Removed
-   *
-   * Tenant-level rules the tenant loses.
-   */
-  tenant_rules_removed?: Array<string>;
-  /**
-   * Role Changes
-   *
-   * Roles the import creates or changes.
-   */
-  role_changes?: Array<RoleRulesChange>;
-  /**
-   * Untouched Roles
-   *
-   * Existing roles the import leaves as they are.
-   */
-  untouched_roles?: Array<string>;
+  records?: Array<AccessRulesRecord>;
 };
 
 /**
  * AccessRulesImportRequest
  *
- * An access rules file to preview or import into a tenant.
+ * An access rules file to import, with the action the admin picked for each record.
+ *
+ * A record left out gets its default action, which never removes a rule.
  */
 export type AccessRulesImportRequest = {
   /**
@@ -430,10 +409,125 @@ export type AccessRulesImportRequest = {
    */
   content: string;
   /**
-   * Whether existing rules are kept and added to, or replaced by the file's.
+   * The action for the tenant-level rules.
    */
-  mode?: AccessRulesImportMode;
+  tenant_rules_action?: AccessRulesImportAction | null;
+  /**
+   * Role Actions
+   *
+   * The action for each role, by role name.
+   */
+  role_actions?: {
+    [key: string]: AccessRulesImportAction;
+  };
 };
+
+/**
+ * AccessRulesPreviewRequest
+ *
+ * An access rules file to compare with a tenant.
+ */
+export type AccessRulesPreviewRequest = {
+  /**
+   * Content
+   *
+   * The text of an exported access rules file.
+   */
+  content: string;
+};
+
+/**
+ * AccessRulesRecord
+ *
+ * One record of an import: the tenant-level rules or one role named in the file.
+ */
+export type AccessRulesRecord = {
+  /**
+   * Name
+   *
+   * The role name; None for the tenant-level rules.
+   */
+  name: string | null;
+  /**
+   * How the file's record compares with the tenant.
+   */
+  status: AccessRulesRecordStatus;
+  /**
+   * Current Rules
+   *
+   * The record's rules in the tenant now.
+   */
+  current_rules?: Array<string>;
+  /**
+   * Allowed Actions
+   *
+   * Actions the admin may pick.
+   */
+  allowed_actions?: Array<AccessRulesImportAction>;
+  /**
+   * The action used when the admin picks none.
+   */
+  default_action?: AccessRulesImportAction | null;
+  /**
+   * Outcomes
+   *
+   * The record after each allowed action.
+   */
+  outcomes?: {
+    [key in AccessRulesImportAction]?: AccessRulesRecordOutcome;
+  };
+};
+
+/**
+ * AccessRulesRecordOutcome
+ *
+ * A record's rules after one action, so the dialog can switch actions without recomputing anything itself.
+ */
+export type AccessRulesRecordOutcome = {
+  /**
+   * Rules
+   *
+   * The record's rules after the action.
+   */
+  rules: Array<string>;
+  /**
+   * Rules Added
+   *
+   * Rules the action adds.
+   */
+  rules_added?: Array<string>;
+  /**
+   * Rules Removed
+   *
+   * Rules the action removes.
+   */
+  rules_removed?: Array<string>;
+  /**
+   * Description
+   *
+   * The role's description after the action, when the action sets or changes it.
+   */
+  description?: string | null;
+};
+
+/**
+ * AccessRulesRecordStatus
+ *
+ * How a record of the file compares with the tenant, which decides the actions an admin may pick for it.
+ */
+export const AccessRulesRecordStatus = {
+  NEW: "new",
+  EXISTS: "exists",
+  SAME: "same",
+} as const;
+
+/**
+ * AccessRulesRecordStatus
+ *
+ * How a record of the file compares with the tenant, which decides the actions an admin may pick for it.
+ */
+export type AccessRulesRecordStatus =
+  (typeof AccessRulesRecordStatus)[keyof typeof AccessRulesRecordStatus];
 
 /**
  * AgentHealthChecks
@@ -1360,44 +1454,6 @@ export type RoleResponse = {
    * Tenant ID this role belongs to.
    */
   tenant_id: string;
-};
-
-/**
- * RoleRulesChange
- *
- * What an import does to one role named in the file.
- */
-export type RoleRulesChange = {
-  /**
-   * Name
-   *
-   * The role name.
-   */
-  name: string;
-  /**
-   * Is New
-   *
-   * Whether the import creates the role.
-   */
-  is_new: boolean;
-  /**
-   * Rules Added
-   *
-   * Rules the role gains.
-   */
-  rules_added?: Array<string>;
-  /**
-   * Rules Removed
-   *
-   * Rules the role loses.
-   */
-  rules_removed?: Array<string>;
-  /**
-   * Description
-   *
-   * The role's description after the import, when the import sets or changes it.
-   */
-  description?: string | null;
 };
 
 /**
@@ -2422,7 +2478,7 @@ export type ExportAccessRulesResponse =
   ExportAccessRulesResponses[keyof ExportAccessRulesResponses];
 
 export type PreviewAccessRulesImportData = {
-  body: AccessRulesImportRequest;
+  body: AccessRulesPreviewRequest;
   path: {
     /**
      * Tenant Id

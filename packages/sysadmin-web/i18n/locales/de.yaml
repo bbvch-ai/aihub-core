@@ -72,24 +72,37 @@ openwebui_mods:
   replace_help: 'Dies ersetzt Version {version} überall, wo diese Mod aktiviert ist. Gespeicherte Einstellungen bleiben erhalten. Aktive Benutzer müssen möglicherweise neu laden.'
 tenant_admin:
   access_rules_transfer:
-    title: Datei mit Zugriffsregeln
-    export: Zugriffsregeln exportieren
-    import: Zugriffsregeln importieren
-    export_error: Die Zugriffsregeln konnten nicht exportiert werden.
+    title: 'Datei mit Zugriffsregeln'
+    export: 'Zugriffsregeln exportieren'
+    import: 'Zugriffsregeln importieren'
+    export_error: 'Die Zugriffsregeln konnten nicht exportiert werden.'
     preview_title: '{file} importieren'
-    preview_error: Die Datei konnte nicht gelesen werden.
-    mode_question: Einige dieser Rollen oder Mandantenregeln gibt es bereits. Sollen die Regeln aus der Datei ergänzt werden, oder sollen sie die bestehenden ersetzen?
-    mode_add: Bestehende ergänzen
-    mode_replace: Bestehende ersetzen
-    no_changes: Der Import dieser Datei ändert nichts.
-    tenant_rules: Mandantenregeln
-    new_role: 'Neue Rolle {name}'
-    changed_role: 'Rolle {name}'
-    untouched_roles: 'Unveränderte Rollen: {roles}'
+    preview_error: 'Die Datei konnte nicht gelesen werden.'
+    summary: '{total} Einträge: {new} neu, {exists} abweichend, {same} bereits gleich'
+    changes_only: 'Nur Änderungen'
+    search: 'Suchen'
+    tenant_rules: 'Mandantenregeln'
+    action: 'Aktion'
+    matches_file: 'Entspricht der Datei'
+    now: 'Jetzt'
+    after_import: 'Nach dem Import'
+    no_rules: 'Keine Regeln'
+    unchanged_rules: '{count} unveränderte Regeln'
     description: 'Beschreibung: {description}'
-    cancel: Abbrechen
-    apply: Änderungen übernehmen
-    imported: Zugriffsregeln importiert.
+    no_changes: 'Diese Datei ändert nichts am Mandanten.'
+    cancel: 'Abbrechen'
+    apply: 'Übernehmen'
+    apply_count: '{count} Änderungen übernehmen'
+    imported: 'Zugriffsregeln importiert.'
+    status:
+      new: 'Neu'
+      exists: 'Abweichend'
+      same: 'Gleich'
+    actions:
+      create: 'Rolle erstellen'
+      add: 'Neue Regeln ergänzen'
+      replace: 'An Datei angleichen'
+      skip: 'Überspringen'
   title: Systemverwaltung
   exit: Beenden
   tenants_title: Tenants

@@ -1,5 +1,6 @@
 """Export and import of a tenant's access rules against the test database: the file round-trips between
-tenants, the preview writes nothing, a bad line rejects the whole file, and no mode deletes a role."""
+tenants, the preview writes nothing, each record gets its own action, a bad line or a misfit action rejects the
+whole import, and no action deletes a role."""
 
 from collections.abc import Generator
 from unittest.mock import AsyncMock
@@ -17,11 +18,27 @@ from swiss_ai_hub.core.persistence.access.entities.role_entity import RoleEntity
 from swiss_ai_hub.core.persistence.access.entities.tenant_metadata_entity import TenantMetadataEntity
 
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file_parser import AccessRulesFileParser
-from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_import_mode import AccessRulesImportMode
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_import_action import (
+    AccessRulesImportAction,
+)
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_import_request import AccessRulesImportRequest
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_access_rules_service import TenantAccessRulesService
 
 SOURCE_RULES = ["aihub.user.agent.>", "aihub.admin.service.roles"]
+ADD, REPLACE, SKIP, CREATE = (
+    AccessRulesImportAction.ADD,
+    AccessRulesImportAction.REPLACE,
+    AccessRulesImportAction.SKIP,
+    AccessRulesImportAction.CREATE,
+)
+MIXED_FILE = (
+    "tenant_rules:\n  - aihub.user.agent.>\n"
+    "roles:\n"
+    "  - name: Finance\n    description: Controlling\n    rules:\n      - aihub.user.knowledge.controlling.>\n"
+    "  - name: Support\n    description: Support desk\n    rules:\n      - aihub.user.agent.helpdesk.*\n"
+    "  - name: Legal\n    description: Legal team\n    rules:\n      - aihub.user.knowledge.legal.>\n"
+    "  - name: Readers\n    description: Readers\n    rules:\n      - aihub.user.knowledge.sample.>\n"
+)
 
 
 @pytest.fixture
@@ -52,8 +69,12 @@ def _rules_by_role(tenant_id: str) -> dict[str, list[str]]:
     return {role.name: list(role.access_rules) for role in RoleEntity.get_roles_for_tenant(tenant_id)}
 
 
-def _request(content: str, mode: AccessRulesImportMode = AccessRulesImportMode.ADD) -> AccessRulesImportRequest:
-    return AccessRulesImportRequest(content=content, mode=mode)
+def _tenant_rules(tenant_id: str) -> list[str]:
+    return list(TenantMetadataEntity.objects(id=tenant_id).first().access_rules)
+
+
+def _request(content: str, tenant_rules_action=None, **role_actions) -> AccessRulesImportRequest:
+    return AccessRulesImportRequest(content=content, tenant_rules_action=tenant_rules_action, role_actions=role_actions)
 
 
 @pytest.mark.asyncio
@@ -63,31 +84,91 @@ async def test_exported_file_reproduces_tenant_rules_and_roles_in_another_tenant
 
     await TenantAccessRulesService.import_file(target, _request(content))
 
-    assert TenantMetadataEntity.objects(id=target).first().access_rules == SOURCE_RULES
+    assert _tenant_rules(target) == SOURCE_RULES
     assert _rules_by_role(target) == _rules_by_role(source)
 
 
 def test_export_is_plain_editable_yaml(tenant_ids):
     source, _ = tenant_ids
     exported = TenantAccessRulesService.export_file(source)
-    file_name, content = exported.file_name, exported.content
 
-    assert file_name == f"{source}-access-rules.yaml"
-    assert "  - aihub.user.knowledge.finance.>\n" in content
-    assert "- name: Finance\n" in content
+    assert exported.file_name == f"{source}-access-rules.yaml"
+    assert "  - aihub.user.knowledge.finance.>\n" in exported.content
+    assert "- name: Finance\n" in exported.content
 
 
 @pytest.mark.asyncio
-async def test_preview_lists_changes_and_writes_nothing(tenant_ids):
-    source, target = tenant_ids
-    content = TenantAccessRulesService.export_file(source).content
+async def test_preview_lists_each_record_with_its_status_and_default_and_writes_nothing(tenant_ids):
+    source, _ = tenant_ids
+    same_support = MIXED_FILE.replace("aihub.user.agent.helpdesk.*", "aihub.user.agent.support.*")
 
-    preview = await TenantAccessRulesService.preview_import(target, _request(content))
+    preview = await TenantAccessRulesService.preview_import(source, same_support)
 
-    assert preview.tenant_rules_added == SOURCE_RULES
-    assert {change.name for change in preview.role_changes if change.is_new} == {"Finance", "Support"}
-    assert TenantMetadataEntity.objects(id=target).first().access_rules == []
-    assert _rules_by_role(target) == {}
+    summary = [(record.name, record.status, record.default_action) for record in preview.records]
+    assert summary == [
+        (None, "exists", ADD),
+        ("Legal", "new", CREATE),
+        ("Readers", "new", CREATE),
+        ("Finance", "exists", ADD),
+        ("Support", "same", None),
+    ]
+    finance = next(record for record in preview.records if record.name == "Finance")
+    assert finance.outcomes[ADD].rules_removed == []
+    assert finance.outcomes[REPLACE].rules_removed == ["aihub.user.knowledge.finance.>"]
+    assert finance.outcomes[REPLACE].description == "Controlling"
+    assert _tenant_rules(source) == SOURCE_RULES
+    assert set(_rules_by_role(source)) == {"Finance", "Support"}
+
+
+@pytest.mark.asyncio
+async def test_each_record_gets_the_action_picked_for_it(tenant_ids):
+    source, _ = tenant_ids
+
+    await TenantAccessRulesService.import_file(
+        source, _request(MIXED_FILE, REPLACE, Finance=REPLACE, Support=SKIP, Legal=SKIP)
+    )
+
+    assert _tenant_rules(source) == ["aihub.user.agent.>"]
+    assert _rules_by_role(source) == {
+        "Finance": ["aihub.user.knowledge.controlling.>"],
+        "Readers": ["aihub.user.knowledge.sample.>"],
+        "Support": ["aihub.user.agent.support.*"],
+    }
+    assert RoleEntity.objects(tenant_id=source, name="Finance").first().description == "Controlling"
+
+
+@pytest.mark.asyncio
+async def test_records_without_a_pick_get_their_default_which_removes_nothing(tenant_ids):
+    source, _ = tenant_ids
+
+    await TenantAccessRulesService.import_file(source, _request(MIXED_FILE))
+
+    assert _tenant_rules(source) == SOURCE_RULES
+    assert _rules_by_role(source)["Finance"] == ["aihub.user.knowledge.finance.>", "aihub.user.knowledge.controlling.>"]
+    assert RoleEntity.objects(tenant_id=source, name="Finance").first().description == "Finance team"
+    assert {"Legal", "Readers"} <= set(_rules_by_role(source))
+
+
+@pytest.mark.parametrize(
+    "request_args, expected_detail",
+    [
+        ({"Legal": REPLACE}, "'replace' is not possible for role 'Legal' (new)."),
+        ({"Finance": CREATE}, "'create' is not possible for role 'Finance' (exists)."),
+        ({"Nobody": ADD}, "The file has no role named Nobody."),
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_action_that_does_not_fit_rejects_the_import_and_writes_nothing(
+    tenant_ids, request_args, expected_detail
+):
+    source, _ = tenant_ids
+
+    with pytest.raises(HTTPException) as error:
+        await TenantAccessRulesService.import_file(source, _request(MIXED_FILE, **request_args))
+
+    assert error.value.status_code == 422
+    assert error.value.detail == expected_detail
+    assert set(_rules_by_role(source)) == {"Finance", "Support"}
 
 
 @pytest.mark.asyncio
@@ -108,29 +189,65 @@ async def test_invalid_rule_rejects_whole_file_and_names_its_line(tenant_ids):
 
     assert error.value.status_code == 422
     assert error.value.detail.startswith("Line 7:")
-    assert TenantMetadataEntity.objects(id=target).first().access_rules == []
+    assert _tenant_rules(target) == []
     assert _rules_by_role(target) == {}
 
 
+def _assistant_rule(agent_id: str) -> str:
+    return AccessChecker.agent_instance_user_rule("UniversalAgent", agent_id)
+
+
+def _with_default_assistant(tenant_id: str, agent_id: str, tenant_rules: list[str]) -> None:
+    TenantMetadataEntity.objects(id=tenant_id).delete()
+    TenantMetadataEntity.create_tenant_metadata(
+        tenant_id=tenant_id, name=tenant_id, access_rules=[*tenant_rules, _assistant_rule(agent_id)]
+    )
+    TenantMetadataEntity.objects(id=tenant_id).update(set__default_agent_id=agent_id)
+    RoleEntity.create_tenant_role("AIHubTenantUser", "Tenant user", [_assistant_rule(agent_id)], tenant_id)
+
+
 @pytest.mark.asyncio
-async def test_add_keeps_existing_rules_and_replace_overwrites_them_but_neither_deletes_roles(tenant_ids):
+async def test_default_assistant_rules_stay_with_their_own_tenant(tenant_ids):
+    source, target = tenant_ids
+    _with_default_assistant(source, "general-assistant-aaaaaa", SOURCE_RULES)
+    _with_default_assistant(target, "general-assistant-bbbbbb", [])
+
+    content = TenantAccessRulesService.export_file(source).content
+    preview = await TenantAccessRulesService.preview_import(target, content)
+    await TenantAccessRulesService.import_file(target, _request(content, REPLACE))
+
+    tenant_user = next(record for record in preview.records if record.name == "AIHubTenantUser")
+    assert tenant_user.status == "same"
+
+    assert "general-assistant-aaaaaa" not in content
+    assert _tenant_rules(target) == [*SOURCE_RULES, _assistant_rule("general-assistant-bbbbbb")]
+    assert _rules_by_role(target)["AIHubTenantUser"] == [_assistant_rule("general-assistant-bbbbbb")]
+
+
+@pytest.mark.asyncio
+async def test_tenant_rules_are_a_record_only_when_the_file_has_the_section(tenant_ids):
     source, _ = tenant_ids
-    RoleEntity.create_tenant_role("Legal", "Legal team", ["aihub.user.agent.legal.*"], source)
-    content = "roles:\n  - name: Finance\n    description: Finance team\n    rules:\n      - aihub.user.agent.>\n"
 
-    added = await TenantAccessRulesService.preview_import(source, _request(content, AccessRulesImportMode.ADD))
-    replaced = await TenantAccessRulesService.import_file(source, _request(content, AccessRulesImportMode.REPLACE))
+    roles_only = await TenantAccessRulesService.preview_import(source, "roles: []\n")
+    await TenantAccessRulesService.import_file(source, _request("tenant_rules: []\n", REPLACE))
 
-    assert added.overlaps_existing
-    assert added.role_changes[0].rules_removed == []
-    assert replaced.role_changes[0].rules_removed == ["aihub.user.knowledge.finance.>"]
-    assert set(replaced.untouched_roles) == {"Legal", "Support"}
-    assert _rules_by_role(source) == {
-        "Finance": ["aihub.user.agent.>"],
-        "Legal": ["aihub.user.agent.legal.*"],
-        "Support": ["aihub.user.agent.support.*"],
-    }
-    assert TenantMetadataEntity.objects(id=source).first().access_rules == SOURCE_RULES
+    assert roles_only.records == []
+    assert _tenant_rules(source) == []
+
+
+@pytest.mark.asyncio
+async def test_role_created_meanwhile_stops_the_import_with_a_conflict(tenant_ids, monkeypatch):
+    _, target = tenant_ids
+
+    def raise_not_unique(**_kwargs):
+        raise NotUniqueError("duplicate")
+
+    monkeypatch.setattr(RoleEntity, "create_tenant_role", raise_not_unique)
+    with pytest.raises(HTTPException) as error:
+        await TenantAccessRulesService.import_file(target, _request(MIXED_FILE))
+
+    assert error.value.status_code == 409
+    assert _tenant_rules(target) == []
 
 
 @pytest.mark.parametrize(
@@ -167,90 +284,3 @@ def test_empty_rules_key_means_an_empty_list():
 
     assert parsed.tenant_rules == []
     assert parsed.roles[0].rules == []
-
-
-def _assistant_rule(agent_id: str) -> str:
-    return AccessChecker.agent_instance_user_rule("UniversalAgent", agent_id)
-
-
-def _with_default_assistant(tenant_id: str, agent_id: str, tenant_rules: list[str]) -> None:
-    TenantMetadataEntity.objects(id=tenant_id).delete()
-    TenantMetadataEntity.create_tenant_metadata(
-        tenant_id=tenant_id, name=tenant_id, access_rules=[*tenant_rules, _assistant_rule(agent_id)]
-    )
-    TenantMetadataEntity.objects(id=tenant_id).update(set__default_agent_id=agent_id)
-    RoleEntity.create_tenant_role("AIHubTenantUser", "Tenant user", [_assistant_rule(agent_id)], tenant_id)
-
-
-@pytest.mark.asyncio
-async def test_default_assistant_rules_stay_with_their_own_tenant(tenant_ids):
-    source, target = tenant_ids
-    _with_default_assistant(source, "general-assistant-aaaaaa", SOURCE_RULES)
-    _with_default_assistant(target, "general-assistant-bbbbbb", [])
-
-    content = TenantAccessRulesService.export_file(source).content
-    await TenantAccessRulesService.import_file(target, _request(content, AccessRulesImportMode.REPLACE))
-
-    assert "general-assistant-aaaaaa" not in content
-    assert TenantMetadataEntity.objects(id=target).first().access_rules == [
-        *SOURCE_RULES,
-        _assistant_rule("general-assistant-bbbbbb"),
-    ]
-    assert _rules_by_role(target)["AIHubTenantUser"] == [_assistant_rule("general-assistant-bbbbbb")]
-
-
-@pytest.mark.asyncio
-async def test_replace_clears_tenant_rules_only_when_the_file_has_the_section(tenant_ids):
-    source, _ = tenant_ids
-    roles_only = "roles: []\n"
-    emptied = "tenant_rules: []\n"
-
-    kept = await TenantAccessRulesService.preview_import(source, _request(roles_only, AccessRulesImportMode.REPLACE))
-    cleared = await TenantAccessRulesService.import_file(source, _request(emptied, AccessRulesImportMode.REPLACE))
-
-    assert kept.tenant_rules_removed == []
-    assert cleared.tenant_rules_removed == SOURCE_RULES
-    assert TenantMetadataEntity.objects(id=source).first().access_rules == []
-
-
-@pytest.mark.asyncio
-async def test_replace_takes_the_file_description_and_add_keeps_the_role_own(tenant_ids):
-    source, _ = tenant_ids
-    content = (
-        "roles:\n  - name: Finance\n    description: Controlling\n    rules:\n      - aihub.user.knowledge.finance.>\n"
-    )
-
-    added = await TenantAccessRulesService.preview_import(source, _request(content, AccessRulesImportMode.ADD))
-    replaced = await TenantAccessRulesService.import_file(source, _request(content, AccessRulesImportMode.REPLACE))
-
-    assert added.role_changes == []
-    assert replaced.role_changes[0].description == "Controlling"
-    assert RoleEntity.objects(tenant_id=source, name="Finance").first().description == "Controlling"
-
-
-@pytest.mark.asyncio
-async def test_mode_choice_is_not_needed_when_nothing_overlaps(tenant_ids):
-    _, target = tenant_ids
-    content = "roles:\n  - name: Fresh\n    description: New role\n"
-
-    preview = await TenantAccessRulesService.preview_import(target, _request(content))
-
-    assert preview.overlaps_existing is False
-
-
-@pytest.mark.asyncio
-async def test_role_created_meanwhile_stops_the_import_with_a_conflict(tenant_ids, monkeypatch):
-    _, target = tenant_ids
-
-    def raise_not_unique(**_kwargs):
-        raise NotUniqueError("duplicate")
-
-    monkeypatch.setattr(RoleEntity, "create_tenant_role", raise_not_unique)
-    with pytest.raises(HTTPException) as error:
-        await TenantAccessRulesService.import_file(
-            target,
-            _request("tenant_rules:\n  - aihub.user.agent.>\nroles:\n  - name: Fresh\n    description: New role\n"),
-        )
-
-    assert error.value.status_code == 409
-    assert TenantMetadataEntity.objects(id=target).first().access_rules == []

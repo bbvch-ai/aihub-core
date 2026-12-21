@@ -13,6 +13,7 @@ from swiss_ai_hub.sysadmin_api.routes.access.platform_access_proxy import Platfo
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_export_response import AccessRulesExportResponse
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_import_preview import AccessRulesImportPreview
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_import_request import AccessRulesImportRequest
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_preview_request import AccessRulesPreviewRequest
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.create_tenant_metadata_request import CreateTenantMetadataRequest
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.tenant_response import TenantResponse
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.update_tenant_metadata_request import UpdateTenantMetadataRequest
@@ -171,11 +172,12 @@ class TenantAdminController(Controller):
         @self.router.post(route, tags=self.tags)
         async def preview_access_rules_import(
             tenant_id: str,
-            data: AccessRulesImportRequest,
+            data: AccessRulesPreviewRequest,
             _: Annotated[UserIdentity, Security(self.sys_admin_user())],
         ) -> AccessRulesImportPreview:
-            """Lists every change importing the file would make, without changing anything."""
-            return await TenantAccessRulesService.preview_import(tenant_id, data)
+            """Lists each record of the file with its outcome for every action the admin may pick, without changing
+            anything."""
+            return await TenantAccessRulesService.preview_import(tenant_id, data.content)
 
         return self
 
@@ -186,8 +188,8 @@ class TenantAdminController(Controller):
             data: AccessRulesImportRequest,
             _: Annotated[UserIdentity, Security(self.sys_admin_user())],
         ) -> AccessRulesImportPreview:
-            """Imports the file into the tenant and returns the changes made. A file with any invalid line is
-            rejected whole (422, naming the line) and nothing is written."""
+            """Imports the file with the action picked for each record. A file with an invalid line, or an action
+            that does not fit its record, is rejected whole (422) and nothing is written."""
             return await TenantAccessRulesService.import_file(tenant_id, data)
 
         return self

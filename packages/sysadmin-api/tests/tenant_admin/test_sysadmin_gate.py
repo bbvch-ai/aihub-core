@@ -50,8 +50,8 @@ def non_sysadmin_client():
         ("post", f"{BASE}/", {"tenant_id": "x", "name": "X"}),
         ("patch", f"{BASE}/some-tenant-id", {"name": "X"}),
         ("get", f"{BASE}/some-tenant-id/access-rules/export", None),
-        ("post", f"{BASE}/some-tenant-id/access-rules/preview", {"content": "", "mode": "add"}),
-        ("post", f"{BASE}/some-tenant-id/access-rules/import", {"content": "", "mode": "add"}),
+        ("post", f"{BASE}/some-tenant-id/access-rules/preview", {"content": ""}),
+        ("post", f"{BASE}/some-tenant-id/access-rules/import", {"content": ""}),
         ("delete", f"{BASE}/some-tenant-id", None),
     ],
 )
