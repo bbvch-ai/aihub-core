@@ -441,16 +441,16 @@ routes through Traefik.
 
 ## Network Isolation (8 Zones + Control-Plane Networks)
 
-| Network         | Purpose                           | Internal | ICC | Key Services                                                                          |
-| --------------- | --------------------------------- | -------- | --- | ------------------------------------------------------------------------------------- |
-| `proxy`         | External ingress via Traefik      | No       | Yes | traefik, api, web, open-webui, langfuse-web                                           |
-| `backend`       | Application/processing services   | Yes\*    | Yes | litellm, langfuse-\*, mineru-api, vLLM (GPU), otel                                    |
-| `data`          | Databases, caches, message broker | Yes\*    | Yes | postgres, ferretdb, milvus, valkey, nats, click                                       |
-| `storage`       | SeaweedFS cluster                 | Yes\*    | Yes | seaweedfs-\*, etcd                                                                    |
-| `egress`        | Outbound internet only            | No       | No  | browser-proxy, searxng, rclone, structured_pipeline, mail agents, Jira agent          |
-| `code-sandbox`  | Code-execution sandbox + callers  | Yes\*    | Yes | open-terminal (+ open-webui as caller; agents as a follow-up)                         |
-| `browser`       | Playwright browser + callers      | Yes\*    | Yes | playwright, browser-proxy (+ open-webui and the web-fetching agents)                  |
-| `pii-detection` | PII detection + callers           | Yes\*    | Yes | presidio-analyzer (+ litellm, universal_agent, anonymiser_agent)                      |
+| Network         | Purpose                           | Internal | ICC | Key Services                                                                 |
+| --------------- | --------------------------------- | -------- | --- | ---------------------------------------------------------------------------- |
+| `proxy`         | External ingress via Traefik      | No       | Yes | traefik, api, web, open-webui, langfuse-web                                  |
+| `backend`       | Application/processing services   | Yes\*    | Yes | litellm, langfuse-\*, mineru-api, vLLM (GPU), otel                           |
+| `data`          | Databases, caches, message broker | Yes\*    | Yes | postgres, ferretdb, milvus, valkey, nats, click                              |
+| `storage`       | SeaweedFS cluster                 | Yes\*    | Yes | seaweedfs-\*, etcd                                                           |
+| `egress`        | Outbound internet only            | No       | No  | browser-proxy, searxng, rclone, structured_pipeline, mail agents, Jira agent |
+| `code-sandbox`  | Code-execution sandbox + callers  | Yes\*    | Yes | open-terminal (+ open-webui as caller; agents as a follow-up)                |
+| `browser`       | Playwright browser + callers      | Yes\*    | Yes | playwright, browser-proxy (+ open-webui and the web-fetching agents)         |
+| `pii-detection` | PII detection + callers           | Yes\*    | Yes | presidio-analyzer (+ litellm, universal_agent, anonymiser_agent)             |
 
 \*Internal in non-dev stages. Dev has all networks non-internal for localhost access.
 
@@ -537,11 +537,11 @@ Rules when editing:
   scheme `{cli-version}-{keycloak-version}`, mirrored via `make mirror-image`). When upstream has no build for the new
   Keycloak version yet, keep the newest release and check on the dev stack that `keycloak-config` still exits 0 against
   an upgraded realm and a fresh `--import-realm` (Keycloak 26.8.3 currently runs with `6.5.1-26.5.5`).
-- Since Keycloak 26.8.2 the Admin REST API refuses tokens without the built-in `kc-admin-api` client scope (401).
-  Every client that calls it with its own token needs that scope as a default client scope; `aihub-api-service` has
-  it in `managed/30-clients.json.j2`. The scope only exists once Keycloak has started, so `--import-realm` ignores the
-  reference on a fresh volume. The entrypoint's post-startup step assigns it on every start, so the API does not
-  depend on `keycloak-config` (CI starts `keycloak` alone); the reconciler keeps it assigned too.
+- Since Keycloak 26.8.2 the Admin REST API refuses tokens without the built-in `kc-admin-api` client scope (401). Every
+  client that calls it with its own token needs that scope as a default client scope; `aihub-api-service` has it in
+  `managed/30-clients.json.j2`. The scope only exists once Keycloak has started, so `--import-realm` ignores the
+  reference on a fresh volume. The entrypoint's post-startup step assigns it on every start, so the API does not depend
+  on `keycloak-config` (CI starts `keycloak` alone); the reconciler keeps it assigned too.
 
 **Realm mail** (`keycloak.smtp_server` in `compose-config.yml`): every stage sends from `KEYCLOAK_SMTP_MAILBOX` (default
 `noreply.ai-hub@bbv.ch`) through `smtp.office365.com` with an OAuth client-credentials token (`authType: token`); with
