@@ -369,6 +369,9 @@ import type {
   RequestClassificationData,
   RequestClassificationError,
   RequestClassificationResponse,
+  ResolveMyAccessLevelsData,
+  ResolveMyAccessLevelsError,
+  ResolveMyAccessLevelsResponse,
   ResolveOpenwebuiModConfigurationData,
   ResolveOpenwebuiModConfigurationError,
   ResolveOpenwebuiModConfigurationResponse,
@@ -920,6 +923,55 @@ export const getMyIdentity = <
     ],
     url: "/{tenant_id}/my-account/identity",
     ...options,
+  });
+
+/**
+ * Resolve My Access Levels
+ *
+ * Resolves permission templates against the caller's own access, so a page can offer only what the user
+ * may do. Each template is checked on its own: a route additionally requires its service rule
+ * (`aihub.user.service.<name>`), so send that too to mirror the whole route guard.
+ */
+export const resolveMyAccessLevels = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends ResolveMyAccessLevelsResponse =
+    ResolveMyAccessLevelsResponse,
+>(
+  options: Options<
+    TComposable,
+    ResolveMyAccessLevelsData,
+    ResolveMyAccessLevelsResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  ResolveMyAccessLevelsResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).post<
+    TComposable,
+    ResolveMyAccessLevelsResponse | DefaultT,
+    ResolveMyAccessLevelsError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/{tenant_id}/my-account/access-levels",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**
@@ -3048,7 +3100,7 @@ export const listTokensEndpoint = <
 /**
  * Create API Token
  *
- * Creates a new API token.
+ * Creates a new API token limited to the given scope, full access by default. Only a login or a full-access API token can create one.
  */
 export const createTokenEndpoint = <
   TComposable extends Composable = "$fetch",

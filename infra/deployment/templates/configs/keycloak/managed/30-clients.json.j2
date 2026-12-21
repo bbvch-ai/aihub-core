@@ -8,6 +8,10 @@
    All clients must live in this single file (see 10-roles.json.j2 for the
    per-entity-type single-file constraint). Imported after the client scopes
    (20) referenced via defaultClientScopes.
+
+   aihub-api-service carries the built-in kc-admin-api scope: since Keycloak
+   26.8.2 the Admin REST API refuses tokens without it (401), and Keycloak's
+   migration only assigns it to admin-cli and security-admin-console.
 -#}
 {
   "realm": "aihub",
@@ -432,7 +436,10 @@
       "serviceAccountsEnabled": true,
       "clientAuthenticatorType": "client-secret",
       "secret": "$(env:KEYCLOAK_API_SERVICE_CLIENT_SECRET)",
-      "protocol": "openid-connect"
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "kc-admin-api"
+      ]
     },
     {
       "clientId": "$(env:KEYCLOAK_KNOWLEDGE_WRITER_CLIENT_ID)",

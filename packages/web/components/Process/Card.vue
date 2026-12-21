@@ -74,6 +74,7 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const { t } = useI18n()
+const { showApiError } = useApiErrorToast()
 const toast = useToast()
 const confirm = useConfirm()
 const { deleteProcessInstance, isDeleting } = useDeleteProcessInstance()
@@ -111,12 +112,7 @@ async function handleDelete() {
   }
   catch (error) {
     console.error('Failed to delete process:', error)
-    toast.add({
-      severity: 'error',
-      summary: t('process.delete.error'),
-      detail: error instanceof Error ? error.message : String(error),
-      life: 5000,
-    })
+    showApiError(t('process.delete.error'), error)
   }
 }
 </script>

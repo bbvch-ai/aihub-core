@@ -35,6 +35,7 @@ const router = useRouter()
 const route = useRoute()
 const tenantPath = useTenantPath()
 const { t } = useI18n()
+const { showApiError } = useApiErrorToast()
 const { tenantId } = useTenant()
 const { deleteDocument, isDeleting } = useDeleteDocument()
 const { schedule } = useScheduledDeletions(
@@ -105,12 +106,7 @@ const handleDelete = async () => {
     })
   }
   catch (error) {
-    toast.add({
-      severity: 'error',
-      summary: t('document.delete.error'),
-      detail: error instanceof Error ? error.message : String(error),
-      life: 5000,
-    })
+    showApiError(t('document.delete.error'), error)
   }
 }
 </script>

@@ -14,6 +14,7 @@ class TokenResponse(BaseModel):
         datetime | None,
         Field(description="When the token last authenticated a request, to within five minutes; null if never"),
     ]
+    scope: Annotated[list[str], Field(description="Access rules the token is limited to; aihub.admin.> is full access")]
 
     @field_validator("created_at", "expiry_date", "last_used_at")
     @classmethod
@@ -31,4 +32,5 @@ class TokenResponse(BaseModel):
             created_at=token.created_at,
             expiry_date=token.expiry_date,
             last_used_at=token.last_used_at,
+            scope=list(token.scope),
         )

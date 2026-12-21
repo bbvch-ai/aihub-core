@@ -60,6 +60,7 @@ runner.mount(
     MyAccountController(auth=auth)
     .get_my_account()
     .get_my_identity()
+    .resolve_my_access_levels()
     .get_my_dashboard()
     .update_my_dashboard()
     .update_my_locale(),

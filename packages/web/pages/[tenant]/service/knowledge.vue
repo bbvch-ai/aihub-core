@@ -218,7 +218,7 @@ const requestClassificationOf = async (database: string) => {
     toast.add({
       severity: 'error',
       summary: t('knowledge.classification.error.summary'),
-      detail: t('knowledge.classification.error.detail'),
+      detail: { reason: t('knowledge.classification.error.detail') },
       life: 5000,
     })
   }
@@ -355,7 +355,7 @@ const handleConfirmDelete = async () => {
     toast.add({
       severity: 'error',
       summary: t('knowledge.delete.error.summary'),
-      detail: t('knowledge.delete.error.detail'),
+      detail: { reason: t('knowledge.delete.error.detail') },
       life: 4000,
     })
   }

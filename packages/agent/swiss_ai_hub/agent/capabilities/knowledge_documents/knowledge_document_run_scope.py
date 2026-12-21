@@ -33,6 +33,10 @@ class KnowledgeDocumentRunScope(BaseModel):
     ignored: Annotated[
         list[KnowledgeReference], Field(description="Referenced collections left out, for the answer to name.")
     ] = []
+    refused: Annotated[
+        list[str],
+        Field(description="Labels of the profile's collections the asking user may not read, for the answer to name."),
+    ] = []
 
     def pairs(self) -> list[BucketNamespacePair]:
         return [entry.collection for entry in self.collections]
@@ -66,4 +70,10 @@ class KnowledgeDocumentRunScope(BaseModel):
         types = ", ".join(self.restricting_types)
         widened = "" if self.strict_types else ", a related type or none recorded"
         typed = f"; only documents of type {types}{widened}" if types else ""
-        return f"Collections: {listed}{restricted}{typed}."
+        refused = (
+            f" Not searched because the user has no access: {', '.join(self.refused)}. The user is already shown which;"
+            " do not list them again."
+            if self.refused
+            else ""
+        )
+        return f"Collections: {listed}{restricted}{typed}.{refused}"

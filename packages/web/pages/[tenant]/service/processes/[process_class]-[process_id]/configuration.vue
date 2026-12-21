@@ -42,6 +42,7 @@ const route = useRoute()
 const { processInstance, processInstanceIsLoading } = useProcessInstance()
 const { updateProcessInstance } = useUpdateProcessInstance()
 const { t } = useI18n()
+const { showApiError } = useApiErrorToast()
 const toast = useToast()
 
 const configForm = computed(() => processInstance.value?.form || [])
@@ -96,13 +97,7 @@ const submitConfiguration = async (formData: Record<string, unknown>) => {
   }
   catch (error) {
     console.error('Failed to save process configuration:', error)
-    // See the agent configuration page: the SDK's global onResponseError already surfaces the
-    // backend `detail`, so adding `error.message` here would only duplicate the toast with a URL.
-    toast.add({
-      severity: 'error',
-      summary: t('process.configuration.saveError'),
-      life: 5000,
-    })
+    showApiError(t('process.configuration.saveError'), error)
   }
 }
 </script>
