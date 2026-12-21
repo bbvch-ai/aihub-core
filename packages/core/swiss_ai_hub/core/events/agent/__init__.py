@@ -66,6 +66,9 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.display.conversation_title_event import ConversationTitleEvent
     from swiss_ai_hub.core.events.agent.display.display_event import DisplayEvent
     from swiss_ai_hub.core.events.agent.display.follow_up_questions_event import FollowUpQuestionsEvent
+    from swiss_ai_hub.core.events.agent.display.notice_event import NoticeEvent
+    from swiss_ai_hub.core.events.agent.display.notice_kind import NoticeKind
+    from swiss_ai_hub.core.events.agent.display.notice_severity import NoticeSeverity
     from swiss_ai_hub.core.events.agent.display.thought_event import ThoughtEvent
     from swiss_ai_hub.core.events.agent.guard.agent_suitability_accept_event import AgentSuitabilityAcceptEvent
     from swiss_ai_hub.core.events.agent.guard.agent_suitability_reject_event import AgentSuitabilityRejectEvent
@@ -160,6 +163,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.events.agent.memory.store.store_organization_memory_event import StoreOrganizationMemoryEvent
     from swiss_ai_hub.core.events.agent.memory.store.store_user_memory_event import StoreUserMemoryEvent
     from swiss_ai_hub.core.events.agent.record_extraction.extract_records_event import ExtractRecordsEvent
+    from swiss_ai_hub.core.events.agent.record_extraction.handed_back_table import HandedBackTable
     from swiss_ai_hub.core.events.agent.record_extraction.records_extracted_event import RecordsExtractedEvent
     from swiss_ai_hub.core.events.agent.router.route_options import RouteOptions
     from swiss_ai_hub.core.events.agent.router.router_event import RouterEvent
@@ -301,6 +305,9 @@ __all__ = [
     "Message",
     "MetaQuestionDetectedEvent",
     "NotAMetaQuestionEvent",
+    "NoticeEvent",
+    "NoticeKind",
+    "NoticeSeverity",
     "RAGFailureReason",
     "RefusalReason",
     "RefusalStopEvent",
@@ -367,6 +374,7 @@ __all__ = [
     "WebSearchResult",
     "WebSearchedEvent",
     "ExtractRecordsEvent",
+    "HandedBackTable",
     "RecordsExtractedEvent",
 ]
 
@@ -426,6 +434,9 @@ _LAZY_IMPORTS: dict[str, str] = {
     "FewShotAcceptEvent": "swiss_ai_hub.core.events.agent.guard.few_shot_accept_event",
     "FewShotRejectEvent": "swiss_ai_hub.core.events.agent.guard.few_shot_reject_event",
     "FollowUpQuestionsEvent": "swiss_ai_hub.core.events.agent.display.follow_up_questions_event",
+    "NoticeEvent": "swiss_ai_hub.core.events.agent.display.notice_event",
+    "NoticeKind": "swiss_ai_hub.core.events.agent.display.notice_kind",
+    "NoticeSeverity": "swiss_ai_hub.core.events.agent.display.notice_severity",
     "GuardAcceptEvent": "swiss_ai_hub.core.events.agent.guard.guard_accept_event",
     "GuardEvent": "swiss_ai_hub.core.events.agent.semantic.guard.guard_event",
     "GuardRejectionEvent": "swiss_ai_hub.core.events.agent.guard.guard_rejection_event",
@@ -529,6 +540,7 @@ _LAZY_IMPORTS: dict[str, str] = {
     "WebSearchResult": "swiss_ai_hub.core.events.agent.web_search.web_search_result",
     "WebSearchedEvent": "swiss_ai_hub.core.events.agent.web_search.web_searched_event",
     "ExtractRecordsEvent": "swiss_ai_hub.core.events.agent.record_extraction.extract_records_event",
+    "HandedBackTable": "swiss_ai_hub.core.events.agent.record_extraction.handed_back_table",
     "RecordsExtractedEvent": "swiss_ai_hub.core.events.agent.record_extraction.records_extracted_event",
 }
 

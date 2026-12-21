@@ -55,7 +55,7 @@ When a request arrives, the platform:
 3. Queries the user's roles within that specific tenant
 4. Collects all access rules from those roles
 5. Retrieves the tenant's access rules
-6. Checks if both the tenant and the user permit the requested action
+6. Checks that the tenant, the user and, for an API token, the token's scope all permit the requested action
 
 ```mermaid
 sequenceDiagram
@@ -74,9 +74,9 @@ sequenceDiagram
     API-->>User: Success or 403 Forbidden
 ```
 
-### Two-layer checking
+### Three-layer checking
 
-Access requires passing both layers:
+Access requires passing every layer that applies:
 
 **Layer 1: Tenant boundary** - Does the tenant allow this resource at all?
 
@@ -87,7 +87,15 @@ roles.
 
 After confirming the tenant allows the resource, the system checks if the user's roles grant the required permission.
 
-Both must pass for access to be granted.
+**Layer 3: Token scope** - Does the API token used for the request allow this resource?
+
+A request made with a user-issued API token is also checked against the token's scope, a list of access rules in the
+same format. The scope also limits [service-level permissions](#service-level-permissions), so it must name the services
+the token calls. It can only narrow access, never widen it. The default scope, `aihub.admin.>`, lets everything through.
+Logins and the platform's static superuser token have no scope, so this layer does not apply to them. See
+[API tokens](../../18_api/5_api_tokens/#limit-what-a-token-reaches).
+
+Every layer that applies must pass for access to be granted.
 
 ### Example
 
@@ -105,6 +113,14 @@ User requests: `aihub.user.agent.finance.instance-1`
 
 - Tenant check: ✗ (tenant only allows research agents)
 - Result: Access denied (user check not evaluated)
+
+The same user, calling with an API token scoped to `aihub.user.service.agent` and
+`aihub.user.agent.research.instance-1`, requests: `aihub.user.agent.research.instance-2`
+
+- Tenant check: ✓ (tenant allows research agents)
+- User check: ✓ (user role allows all agents)
+- Scope check: ✗ (the token is limited to `instance-1`)
+- Result: Access denied
 
 ## Service-level permissions
 
@@ -232,7 +248,12 @@ and the setting has no say in it. Existing tenants are untouched and keep whatev
 ## Sysadmin access
 
 Users with the Keycloak realm role `AIHubSysAdmin` receive implicit admin access to every tenant and every resource. The
-two-stage tenant/user check described above is bypassed — a sysadmin is treated as an admin everywhere.
+tenant and role checks described above are bypassed, and a sysadmin is treated as an admin everywhere.
+
+The bypass comes only with a login or the static `SUPERUSER_TOKEN` described below. An API token that a sysadmin issues
+does not carry it: the token acts with the roles its owner holds in the tenant, within the tenant's access rules, and
+the sysadmin endpoints refuse it. See [API Tokens](../../18_api/5_api_tokens/) and
+[ADR: User-issued API tokens carry no sysadmin bypass](/arc42/decisions/2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass.md).
 
 Sysadmins can also act without a tenant context, which enables cross-tenant endpoints such as the tenant administration
 UI. Every sysadmin is a real Keycloak user with a real user id, so their actions remain traceable in Langfuse and they

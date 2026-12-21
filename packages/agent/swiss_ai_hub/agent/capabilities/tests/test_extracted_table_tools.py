@@ -2,13 +2,18 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.generative_ai import ExtractedTableFile
+from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
+from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
+from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config import AgentToolsConfig
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
     AGGREGATE_EXTRACTED_TABLE_TOOL,
+    READ_EXTRACTED_TABLE_ROWS_TOOL,
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
@@ -90,7 +95,7 @@ def test_a_table_is_found_by_id_or_file_name_and_the_newest_by_default():
     assert ExtractedTables.find(entries, "x1.csv").extraction_id == "x1"
     with pytest.raises(LookupError, match="x2 \\(x2.csv\\), x1 \\(x1.csv\\)"):
         ExtractedTables.find(entries, "x9")
-    with pytest.raises(LookupError, match="extract_records makes one"):
+    with pytest.raises(LookupError, match="No table was extracted"):
         ExtractedTables.find([], None)
 
 
@@ -106,7 +111,9 @@ async def test_the_tool_computes_over_the_stored_rows_and_says_what_it_cannot_vo
         where=[{"column": "Item", "operator": "matches", "value": "^toner"}],
     )
 
-    assert result.startswith("Table x1.csv (id x1): 3 rows in the table, 2 meet the conditions.")
+    assert result.startswith(
+        'Table x1.csv (id x1): 3 rows in the table, 2 meet the conditions (Item matches "^toner").'
+    )
     assert "| 33 |" in result
     assert "1 of the counted rows are marked unsure" in result
     assert "1 of the counted rows come from documents read only in part" in result
@@ -147,8 +154,24 @@ async def test_an_expired_table_asks_for_a_new_extraction():
 
 
 def test_a_profile_without_knowledge_documents_offers_no_aggregation():
-    assert _tools().spec_functions == [AGGREGATE_EXTRACTED_TABLE_TOOL]
+    assert _tools().spec_functions == [AGGREGATE_EXTRACTED_TABLE_TOOL, READ_EXTRACTED_TABLE_ROWS_TOOL]
     assert _tools(knowledge_documents=False).spec_functions == []
+
+
+def test_a_profile_that_may_ask_agents_offers_aggregation_over_the_tables_they_hand_back():
+    class AskingConfig(AgentToolFields, AgentConfig):
+        pass
+
+    def asking(agent_tools: AgentToolsConfig | None) -> AskingConfig:
+        return AskingConfig(
+            agent_id="asking",
+            name=LocaleString(en="Asking"),
+            description=LocaleString(en="Asking"),
+            agent_tools=agent_tools,
+        )
+
+    assert ExtractedTableTools.offered_for(asking(AgentToolsConfig()))
+    assert not ExtractedTableTools.offered_for(asking(None))
 
 
 @pytest.mark.asyncio

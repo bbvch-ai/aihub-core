@@ -26,6 +26,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.capability import Capability
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scope import KnowledgeDocumentScope
+from swiss_ai_hub.agent.capabilities.record_extraction.aggregatable_tables import AggregatableTables
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extracted_event import DocumentExtractedEvent
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_requested_event import (
     DocumentExtractionRequestedEvent,
@@ -34,9 +35,6 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extractio
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_tool_arguments import (
     ExtractRecordsToolArguments,
 )
-from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
-from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import AGGREGATE_EXTRACTED_TABLE_TOOL
-from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form import REWRITTEN_KEY, ExtractionCallForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
     ExtractionCallFormRequestEvent,
@@ -50,9 +48,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import E
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
-from swiss_ai_hub.agent.capabilities.tool_loop.tool_availability import ToolAvailability
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
-from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
@@ -221,12 +217,13 @@ class RecordExtraction(Capability):
         extracted: DocumentExtractedEvent,
         results: list[DocumentExtractedEvent],
         t: LocaleHandler,
+        user: UserIdentity | None = None,
     ) -> RecordsExtractedEvent:
         """Join every document of the extraction the arriving result completes into one table, stored whole as a file
-        and previewed on the event."""
+        for the run's user and previewed on the event."""
         run = extracted.run
         own = [result for result in results if result.run.extraction_id == run.extraction_id]
-        return await ExtractionTable.assemble(run, own, t)
+        return await ExtractionTable.assemble(run, own, t, owner=user)
 
     @staticmethod
     @step(
@@ -333,29 +330,9 @@ class RecordExtraction(Capability):
         thread, so a later turn computes over it without extracting again."""
         if extracted.awaiting_confirmation:
             await run_context.set(_ANSWER_USED_KEY, extracted.tool_call_id)
-        aggregatable = False
-        if extracted.file is not None and await RecordExtraction._aggregation_allowed(agent, agent_config, run_context):
-            entry = ExtractedTableEntry(
-                extraction_id=extracted.extraction_id,
-                file=extracted.file,
-                sample=extracted.sample,
-                locale=t.locale,
-            )
-            await ExtractedTables.add(thread, agent_config.agent_id, entry)
-            aggregatable = True
+        table_tools = await AggregatableTables.keep(extracted, agent, agent_config, run_context, thread, t.locale)
         return ToolResultEvent(
             tool_call_id=extracted.tool_call_id or "",
             name=EXTRACT_RECORDS_TOOL,
-            content=RecordsToolResult.content(extracted, aggregatable),
-        )
-
-    @staticmethod
-    async def _aggregation_allowed(agent: Agent, agent_config: AgentConfig, run_context: RunContext) -> bool:
-        """Whether this run's model may call the aggregation tool, so the result never sends it to a tool the profile
-        disabled."""
-        if not isinstance(agent_config, ToolLoopFields):
-            return False
-        tool_set = type(agent).tool_set_offering(AGGREGATE_EXTRACTED_TABLE_TOOL)
-        return await ToolAvailability.allows(
-            AGGREGATE_EXTRACTED_TABLE_TOOL, tool_set, agent_config.tool_loop, run_context, type(agent)
+            content=RecordsToolResult.content(extracted, table_tools),
         )

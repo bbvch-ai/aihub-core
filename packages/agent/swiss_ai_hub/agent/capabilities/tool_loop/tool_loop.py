@@ -9,6 +9,7 @@ from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     LLMEvent,
     Message,
+    NoticeKind,
     ResponseSchema,
     RunToolLoopEvent,
     TextContent,
@@ -629,24 +630,12 @@ class ToolLoop(Capability):
     async def _finish(
         state: ToolLoopState, turn: LLMEvent, exhausted: bool, displayer: EventDisplayer, t: LocaleHandler
     ) -> ToolLoopFinishedEvent:
-        """The model is done. Stopping at the limits is always said in the same words, not left to the model."""
+        """The model is done. Stopping at the limits is always said in the same words, as a notice beside the answer."""
         if state.mode == ToolLoopMode.GATHER:
             await ToolLoop._status(displayer, state, t, "gathered", done=True)
             return ToolLoopFinishedEvent(loop=state.loop, block=state.gathered, stopped_early=exhausted)
         if exhausted:
-            notice = f"\n\n_{t('agent.tool_loop.notice.stopped_early')}_"
-            await displayer.display_chunk(notice, turn.chat_model_name)
-            reply = turn.output_messages[-1]
-            turn = turn.model_copy(
-                update={
-                    "output_messages": [
-                        *turn.output_messages[:-1],
-                        Message.from_string(
-                            role="assistant", content=(reply.content or "") + notice, name=turn.chat_model_name
-                        ),
-                    ]
-                }
-            )
+            await displayer.display_notice(NoticeKind.STOPPED_EARLY, t("agent.tool_loop.notice.stopped_early"))
         return ToolLoopFinishedEvent(loop=state.loop, answer=turn, stopped_early=exhausted)
 
     @staticmethod

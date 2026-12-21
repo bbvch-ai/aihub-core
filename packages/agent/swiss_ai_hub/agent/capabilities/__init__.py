@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.agent.capabilities.memory.user_memory_config import UserMemoryConfig
     from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
         AGGREGATE_EXTRACTED_TABLE_TOOL,
+        READ_EXTRACTED_TABLE_ROWS_TOOL,
         ExtractedTableTools,
     )
     from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
@@ -86,6 +87,7 @@ __all__ = [
     "READ_KNOWLEDGE_DOCUMENT_TOOL",
     "RECALL_MEMORY_TOOL",
     "AGGREGATE_EXTRACTED_TABLE_TOOL",
+    "READ_EXTRACTED_TABLE_ROWS_TOOL",
     "SEARCH_KNOWLEDGE_CONTENT_TOOL",
     "SEARCH_KNOWLEDGE_TOOL",
     "SELECT_KNOWLEDGE_DOCUMENTS_TOOL",
@@ -146,6 +148,7 @@ _EXTRACTED_TABLE_TOOLS_MODULE = "swiss_ai_hub.agent.capabilities.record_extracti
 
 _LAZY_IMPORTS: dict[str, str] = {
     "AGGREGATE_EXTRACTED_TABLE_TOOL": _EXTRACTED_TABLE_TOOLS_MODULE,
+    "READ_EXTRACTED_TABLE_ROWS_TOOL": _EXTRACTED_TABLE_TOOLS_MODULE,
     "AgentTools": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tools",
     "AgentToolFields": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields",
     "AgentToolsConfig": "swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config",

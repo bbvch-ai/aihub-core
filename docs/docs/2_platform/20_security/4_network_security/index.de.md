@@ -1,6 +1,6 @@
 ---
 title: Netzwerksicherheit
-source_sha: 620c78dd605c8ae40d284c6841f058383cfeaf90fcfa5a8e87d2363bf17ca7fb
+source_sha: a9c16db09f3b7ee12d277690cd07be68051d8031ead3212f270762b334d90345
 ---
 
 # Netzwerksicherheit
@@ -52,7 +52,11 @@ administrativen Zugriff wie SSH auf bestimmte vertrauenswürdige IP-Bereiche bes
 
 Traefik dient als einziger Eintrittspunkt und sichert alle eingehenden Verbindungen. Er terminiert TLS (erfordert HTTPS
 mit TLS 1.2+), provisioniert und erneuert Zertifikate automatisch über Let's Encrypt und injiziert Sicherheits-Header
-wie HSTS und X-Frame-Options. Rate Limiting schützt Backend-Services vor Brute-Force- und einfachen DoS-Angriffen.
+wie HSTS und X-Frame-Options. Rate Limiting schützt Backend-Services vor Brute-Force- und einfachen DoS-Angriffen. Bei
+Docker-Compose-Deployments hat eine Anfrage 180 s Zeit von ihrem ersten Byte bis zum Ende ihres Bodys (`readTimeout` des
+Entry Points `websecure`; der Standardwert von Traefik ist 60 s). Das reicht für einen Upload bis zur standardmässigen
+My-Files-Grenze von 50 MB bei etwa 0,28 MB/s und begrenzt langsame Clients trotzdem. Der Kubernetes-Ingress setzt keine
+solche Grenze.
 
 ### Authentifizierung (IAM)
 

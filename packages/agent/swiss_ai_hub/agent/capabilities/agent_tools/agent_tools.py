@@ -2,7 +2,9 @@ import json
 import logging
 from typing import Any, ClassVar
 
+from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.auth import UserIdentity
+from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events import BaseEvent
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
@@ -22,6 +24,7 @@ from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_arguments import Age
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_offer import AgentToolOffer
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_start import AgentToolStart
+from swiss_ai_hub.agent.capabilities.agent_tools.handed_back_tables import HandedBackTables
 from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import OfferedAgents
 from swiss_ai_hub.agent.capabilities.agent_tools.pending_agent_call import PendingAgentCall
 from swiss_ai_hub.agent.capabilities.agent_tools.pending_agent_calls import PendingAgentCalls
@@ -29,6 +32,7 @@ from swiss_ai_hub.agent.capabilities.capability import Capability
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.context.run.run_context import RunContext
+from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 from swiss_ai_hub.agent.workflow.decorators.precondition import precondition
 from swiss_ai_hub.agent.workflow.decorators.step import step
@@ -179,9 +183,14 @@ class AgentTools(Capability):
         agent: Agent,
         outcome: AgentInTheLoop.response | AgentInTheLoop.exception | AgentInTheLoop.timeout,
         run_context: RunContext,
+        thread: ThreadContext,
+        agent_config: AgentConfig,
+        displayer: EventDisplayer,
         t: LocaleHandler,
+        user: UserIdentity | None = None,
     ) -> ToolResultEvent | None:
-        """Hand the agent's answer, failure or silence back to the model as the tool call's result.
+        """Hand the agent's answer, failure or silence back to the model as the tool call's result; a table the agent
+        handed back is taken as this run's own extraction.
 
         Two copies of one answer handled at once both pass the precondition; the one that finds the call already
         taken is dropped without an event, as the call has its result."""
@@ -190,7 +199,22 @@ class AgentTools(Capability):
             logger.warning("[agent-tools] Dropped a second answer to request %s", outcome.request_event_id)
             return None
         if outcome.is_aitl_response_event:
-            if answer := AgentTools._answer_of(outcome.stop_event):
+            stop = outcome.stop_event
+            if stop.handed_back_table is not None and (
+                taken := await HandedBackTables.result(
+                    stop.handed_back_table,
+                    call,
+                    user=user,
+                    agent=agent,
+                    agent_config=agent_config,
+                    run_context=run_context,
+                    thread=thread,
+                    displayer=displayer,
+                    t=t,
+                )
+            ):
+                return taken
+            if answer := AgentTools._answer_of(stop):
                 return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=answer)
             content = t("agent.agent_tools.result.empty")
         elif outcome.is_in_the_loop_timeout_event:

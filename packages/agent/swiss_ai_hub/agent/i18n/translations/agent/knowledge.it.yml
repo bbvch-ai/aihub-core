@@ -22,8 +22,7 @@ prompt:
     \ non esistono più; sono state eliminate dopo che l'utente le ha referenziate.\
     \ Di' all'utente che non hai potuto usarle e che deve referenziare una raccolta\
     \ esistente."
-  refused: "%{collections} non hanno potuto essere consultate, perché l'utente non\
-    \ ha accesso a queste raccolte. Di' all'utente che non hai potuto usarle."
+  refused: "%{collections} non hanno potuto essere consultate, perché l'utente non ha accesso a queste raccolte. All'utente viene già mostrato quali sono, quindi non elencarle di nuovo; ma non presentare nemmeno la tua risposta come completa."
   nothing_found: Nulla nelle raccolte consultate corrispondeva alla domanda. Diglielo
     se la domanda dipendeva da esse.
 tool:

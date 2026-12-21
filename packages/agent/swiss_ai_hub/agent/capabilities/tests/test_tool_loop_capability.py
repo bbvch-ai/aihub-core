@@ -20,6 +20,7 @@ from swiss_ai_hub.core.events.agent import (
     KnowledgeSearchedEvent,
     LLMEvent,
     Message,
+    NoticeKind,
     ResponseSchema,
     RunToolLoopEvent,
     SearchKnowledgeEvent,
@@ -186,7 +187,10 @@ def _conversation(reply: Message) -> MagicMock:
 def _displayer(reply: Message) -> MagicMock:
     turn = LLMEvent(input_messages=[], output_messages=[reply], chat_model_name="text-generation/test")
     return MagicMock(
-        display_llm_stream=AsyncMock(return_value=turn), display_event=AsyncMock(), display_chunk=AsyncMock()
+        display_llm_stream=AsyncMock(return_value=turn),
+        display_event=AsyncMock(),
+        display_chunk=AsyncMock(),
+        display_notice=AsyncMock(),
     )
 
 
@@ -507,9 +511,11 @@ class TestDecisions:
     async def test_stopping_early_is_always_said_in_the_same_words(self):
         finished, displayer = await _decide(_state(iteration=5), ANSWER, max_iterations=5)
 
-        notice = displayer.display_chunk.await_args.args[0]
+        kind, notice = displayer.display_notice.await_args.args
+        assert kind == NoticeKind.STOPPED_EARLY
         assert "reached its limit of tool calls" in notice
-        assert finished.answer.output_messages[-1].content.endswith(notice)
+        assert notice not in finished.answer.output_messages[-1].content
+        displayer.display_chunk.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_gathering_shows_that_it_is_deciding(self):
@@ -1064,6 +1070,51 @@ class TestKnowledgeAsATool:
         assert isinstance(request, SearchKnowledgeEvent)
         assert (request.query, request.tool_call_id) == ("vacation days", "c1")
         assert request.references == [KnowledgeReference(database="hr", namespace="policies")]
+
+    @pytest.mark.asyncio
+    async def test_the_profiles_unreadable_collections_ride_along_to_be_named_as_refused(self):
+        config = KnowledgeToolFields(knowledge_tool=_sources("policies", "reports"))
+        access = MagicMock()
+        access.has_access_to_knowledge_namespace.side_effect = lambda _database, namespace: namespace == "policies"
+        call = ToolCallApprovedEvent(
+            tool_call_id="c1", name="search_knowledge", arguments={"query": "vacation days"}, kind="capability"
+        )
+
+        request = await Knowledge.search_tool_call_step(
+            LoopAgent(), call=call, request=RunToolLoopEvent(), tool=config, access=access
+        )
+
+        assert request.references == [
+            KnowledgeReference(database="hr", namespace="policies"),
+            KnowledgeReference(database="hr", namespace="reports"),
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("collections", "expected"),
+        [
+            (["hr/policies"], ["policies"]),
+            (["hr/policies", "hr/reports"], ["policies", "reports"]),
+        ],
+    )
+    async def test_a_narrowed_search_names_only_the_unreadable_collections_it_asked_for(
+        self, collections: list[str], expected: list[str]
+    ):
+        config = KnowledgeToolFields(knowledge_tool=_sources("policies", "reports"))
+        access = MagicMock()
+        access.has_access_to_knowledge_namespace.side_effect = lambda _database, namespace: namespace == "policies"
+        call = ToolCallApprovedEvent(
+            tool_call_id="c1",
+            name="search_knowledge",
+            arguments={"query": "vacation days", "collections": collections},
+            kind="capability",
+        )
+
+        request = await Knowledge.search_tool_call_step(
+            LoopAgent(), call=call, request=RunToolLoopEvent(), tool=config, access=access
+        )
+
+        assert [reference.namespace for reference in request.references] == expected
 
     @pytest.mark.asyncio
     async def test_what_the_search_found_goes_back_to_the_loop(self):

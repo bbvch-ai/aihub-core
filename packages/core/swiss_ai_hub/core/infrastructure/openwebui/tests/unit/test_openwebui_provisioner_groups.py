@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
@@ -254,6 +256,78 @@ class TestSyncGroupsOrchestration:
             mock_update_members.assert_any_call("grp-1", ["owui-1"], scim=ANY)
             mock_update_members.assert_any_call("grp-sys", [], scim=ANY)
             recorded_accounts.record_all.assert_called_once_with({"ah-user-1": "owui-1"})
+
+    @pytest.mark.asyncio
+    async def test_sync_reaches_everyone_when_one_scim_user_has_a_special_use_domain(
+        self, provisioner: OpenWebuiProvisioner, recorded_accounts: MagicMock
+    ) -> None:
+        """scim2-models rejects ``.local`` emails; one such user used to fail the user list, and the sync with it."""
+        emails = {"kc-1": "alice@example.com", "kc-2": "bob@corp.local", "kc-3": "carol@example.com"}
+        scim = AsyncMock()
+        scim.query.return_value = {
+            "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+            "totalResults": len(emails),
+            "Resources": [
+                {
+                    "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+                    "id": f"owui-{kc_id[-1]}",
+                    "userName": email,
+                    "emails": [{"value": email, "primary": True}],
+                }
+                for kc_id, email in emails.items()
+            ],
+        }
+
+        @asynccontextmanager
+        async def scim_session() -> AsyncIterator[AsyncMock]:
+            yield scim
+
+        with (
+            patch(
+                "swiss_ai_hub.core.infrastructure.openwebui.openwebui_provisioner.TenantMetadataEntity"
+            ) as mock_tenant,
+            patch("swiss_ai_hub.core.infrastructure.openwebui.openwebui_provisioner.RoleEntity") as mock_role,
+            patch("swiss_ai_hub.core.infrastructure.openwebui.openwebui_provisioner.UserTenantRoleEntity") as mock_utr,
+            patch(
+                "swiss_ai_hub.core.infrastructure.openwebui.openwebui_provisioner.KeycloakAdminService"
+            ) as mock_keycloak,
+            patch.object(provisioner._openwebui, "scim_session", scim_session),
+            patch.object(provisioner._openwebui, "list_groups") as mock_list_groups,
+            patch.object(provisioner._openwebui, "create_group"),
+            patch.object(provisioner._openwebui, "delete_group"),
+            patch.object(provisioner._openwebui, "create_user") as mock_create_user,
+            patch.object(provisioner._openwebui, "update_group_members") as mock_update_members,
+        ):
+            tenant = MagicMock()
+            tenant.name = "T1"
+            tenant.id = "tid-1"
+            tenant.access_rules = []
+            mock_tenant.objects.return_value = [tenant]
+
+            role = MagicMock()
+            role.name = "R1"
+            role.access_rules = []
+            mock_role.get_roles_for_tenant.return_value = [role]
+
+            kc_users = []
+            for kc_id, email in emails.items():
+                kc_user = MagicMock()
+                kc_user.id = kc_id
+                kc_user.email = email
+                kc_user.enabled = True
+                kc_users.append(kc_user)
+            mock_keycloak.get_all_users = AsyncMock(return_value=kc_users)
+            mock_keycloak.get_user_ids_with_active_tenant = AsyncMock(return_value=set(emails))
+            mock_keycloak.get_user_ids_with_realm_role = AsyncMock(return_value=set())
+            mock_utr.objects.return_value = [MagicMock(user_id=kc_id) for kc_id in emails]
+
+            mock_list_groups.return_value = [_group("aihub:T1:R1", "grp-1")]
+
+            await provisioner._sync_groups()
+
+            mock_update_members.assert_any_call("grp-1", ["owui-1", "owui-2", "owui-3"], scim=scim)
+            mock_create_user.assert_not_called()
+            recorded_accounts.record_all.assert_called_once_with({"kc-1": "owui-1", "kc-2": "owui-2", "kc-3": "owui-3"})
 
     @pytest.mark.asyncio
     async def test_sync_excludes_user_with_different_active_tenant(self, provisioner: OpenWebuiProvisioner) -> None:

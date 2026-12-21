@@ -4834,6 +4834,7 @@ export type ContextualizedAgentEvent = {
     | SandboxFileDisplayedEvent
     | ConversationTitleEvent
     | FollowUpQuestionsEvent
+    | NoticeEvent
     | GuardEvent
     | RouterEvent
     | GuardRejectionEvent
@@ -5216,6 +5217,12 @@ export type CreateTokenRequest = {
    * Expiry date in ISO format (must be in the future)
    */
   expiry_date: Date;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to, written like a role's rules. A request is allowed only where the owner's roles, the tenant and this scope all allow it. Include the service rule of every API the token calls, such as aihub.user.service.agent. Defaults to full access, aihub.admin.>.
+   */
+  scope?: Array<string>;
 };
 
 /**
@@ -5240,6 +5247,12 @@ export type CreateTokenResponse = {
    * Expiry date
    */
   expiry_date: Date;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to; aihub.admin.> is full access
+   */
+  scope: Array<string>;
   /**
    * Token
    *
@@ -7557,6 +7570,12 @@ export type FolderListingDto = {
    * The title of the chat, when the folder is a conversation's own.
    */
   folder_title?: string | null;
+  /**
+   * Max Upload Bytes
+   *
+   * Largest file an upload to this file space takes, in bytes.
+   */
+  max_upload_bytes: number;
 };
 
 /**
@@ -8173,6 +8192,76 @@ export type HttpValidationError = {
    * Detail
    */
   detail?: Array<ValidationError>;
+};
+
+/**
+ * HandedBackTable
+ *
+ * The table a run extracted, handed to the run that asked it as a tool, next to its answer text.
+ *
+ * The asking run keeps it as if it had extracted the table itself: its model reads the summary and the first rows,
+ * its aggregation tool computes over the stored file, and its user sees the preview with the file to download. Every
+ * row stays in object storage; this carries the reference and the preview the extraction already made.
+ */
+export type HandedBackTable = {
+  /**
+   * Extraction Id
+   *
+   * The extraction that made the table.
+   */
+  extraction_id: string;
+  /**
+   * Columns
+   *
+   * The table's columns, the source columns first.
+   */
+  columns?: Array<string>;
+  /**
+   * Table
+   *
+   * The first rows as a markdown table, as the extraction previewed them.
+   */
+  table: string;
+  /**
+   * The whole table as a CSV file.
+   */
+  file: ExtractedTableFile;
+  /**
+   * Summary
+   *
+   * The extraction's summary: what was read, found, left out and why.
+   */
+  summary: string;
+  /**
+   * Sums
+   *
+   * The sum of every numeric column over all rows, for a model only.
+   */
+  sums?: string;
+  /**
+   * File Count
+   *
+   * Documents extracted from.
+   */
+  file_count?: number;
+  /**
+   * Row Count
+   *
+   * Rows in the preview.
+   */
+  row_count?: number;
+  /**
+   * Total Row Count
+   *
+   * Rows in the file.
+   */
+  total_row_count?: number;
+  /**
+   * Sample
+   *
+   * Whether the table holds only a sample of the selection.
+   */
+  sample?: boolean;
 };
 
 /**
@@ -11897,6 +11986,10 @@ export type LlmStopEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Input Messages
    *
    * List of messages sent to the LLM as input.
@@ -15051,6 +15144,36 @@ export type MultiSelect = {
 };
 
 /**
+ * MyAccessLevelsRequest
+ *
+ * The permission templates one page needs resolved against the caller's own access, sent in a single call.
+ */
+export type MyAccessLevelsRequest = {
+  /**
+   * Permission Templates
+   *
+   * Permission templates to resolve, each naming concrete resources or ending in the `?*`/`?>` existence wildcards. Fill in every placeholder such as `{bucket_id}` before sending.
+   */
+  permission_templates: Array<string>;
+};
+
+/**
+ * MyAccessLevelsResponse
+ *
+ * The caller's access level for each requested permission template.
+ */
+export type MyAccessLevelsResponse = {
+  /**
+   * Levels
+   *
+   * Access level per permission template, keyed by the template as sent, so a template sent twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.
+   */
+  levels: {
+    [key: string]: AccessMatrixLevel;
+  };
+};
+
+/**
  * MyLocaleDTO
  *
  * The UI language the user wants persisted against their account.
@@ -15289,6 +15412,111 @@ export type NotAMetaQuestionEvent = {
   readonly _parent_event_names: Array<string>;
   [key: string]: unknown;
 };
+
+/**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * NoticeKind
+ *
+ * What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.
+ */
+export const NoticeKind = {
+  ANONYMISED: "anonymised",
+  NO_ACCESSIBLE_KNOWLEDGE: "no_accessible_knowledge",
+  SKIPPED_KNOWLEDGE: "skipped_knowledge",
+  STOPPED_EARLY: "stopped_early",
+  UNREADABLE_FILES: "unreadable_files",
+  UNREADABLE_WEB_PAGES: "unreadable_web_pages",
+} as const;
+
+/**
+ * NoticeKind
+ *
+ * What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.
+ */
+export type NoticeKind = (typeof NoticeKind)[keyof typeof NoticeKind];
+
+/**
+ * NoticeSeverity
+ *
+ * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
+ */
+export const NoticeSeverity = { INFO: "info", WARNING: "warning" } as const;
+
+/**
+ * NoticeSeverity
+ *
+ * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
+ */
+export type NoticeSeverity =
+  (typeof NoticeSeverity)[keyof typeof NoticeSeverity];
 
 /**
  * NotificationDTO
@@ -16483,6 +16711,10 @@ export type RagFailureStopEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Answer
    *
    * Final assistant answer text, populated for non-streaming consumers.
@@ -16625,6 +16857,10 @@ export type RagSuccessStopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Answer
    *
@@ -17302,6 +17538,10 @@ export type RefusalStopEvent = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Input Messages
    *
@@ -19993,6 +20233,10 @@ export type StopEvent = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -21400,6 +21644,12 @@ export type TokenResponse = {
    * When the token last authenticated a request, to within five minutes; null if never
    */
   last_used_at: Date | null;
+  /**
+   * Scope
+   *
+   * Access rules the token is limited to; aihub.admin.> is full access
+   */
+  scope: Array<string>;
 };
 
 /**
@@ -26093,6 +26343,7 @@ export type ContextualizedAgentEventWritable = {
     | SandboxFileDisplayedEventWritable
     | ConversationTitleEventWritable
     | FollowUpQuestionsEventWritable
+    | NoticeEventWritable
     | GuardEventWritable
     | RouterEventWritable
     | GuardRejectionEventWritable
@@ -30117,6 +30368,10 @@ export type LlmStopEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Input Messages
    *
    * List of messages sent to the LLM as input.
@@ -31894,6 +32149,62 @@ export type NotAMetaQuestionEventWritable = {
 };
 
 /**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
+  [key: string]: unknown;
+};
+
+/**
  * OpenChatHitlResponse
  *
  * Response indicating whether there's an open chat HITL request for a thread.
@@ -32362,6 +32673,10 @@ export type RagFailureStopEventWritable = {
    */
   display_description?: LocaleString | null;
   /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
+  /**
    * Answer
    *
    * Final assistant answer text, populated for non-streaming consumers.
@@ -32478,6 +32793,10 @@ export type RagSuccessStopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Answer
    *
@@ -33061,6 +33380,10 @@ export type RefusalStopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   /**
    * Input Messages
    *
@@ -34888,6 +35211,10 @@ export type StopEventWritable = {
    * Display description for the event
    */
   display_description?: LocaleString | null;
+  /**
+   * The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.
+   */
+  handed_back_table?: HandedBackTable | null;
   [key: string]: unknown;
 };
 
@@ -37299,6 +37626,40 @@ export type GetMyIdentityResponses = {
 
 export type GetMyIdentityResponse =
   GetMyIdentityResponses[keyof GetMyIdentityResponses];
+
+export type ResolveMyAccessLevelsData = {
+  body: MyAccessLevelsRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/my-account/access-levels";
+};
+
+export type ResolveMyAccessLevelsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ResolveMyAccessLevelsError =
+  ResolveMyAccessLevelsErrors[keyof ResolveMyAccessLevelsErrors];
+
+export type ResolveMyAccessLevelsResponses = {
+  /**
+   * Successful Response
+   */
+  200: MyAccessLevelsResponse;
+};
+
+export type ResolveMyAccessLevelsResponse =
+  ResolveMyAccessLevelsResponses[keyof ResolveMyAccessLevelsResponses];
 
 export type GetMyDashboardData = {
   body?: never;

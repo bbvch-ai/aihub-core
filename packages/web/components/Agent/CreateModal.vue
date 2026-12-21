@@ -153,6 +153,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const { showApiError } = useApiErrorToast()
 const toast = useToast()
 const { agentClasses, agentClassesAreLoading } = useAgentClasses()
 const { createAgentInstance } = useCreateAgentInstance()
@@ -242,12 +243,7 @@ async function handleFormSubmit() {
   }
   catch (error) {
     console.error('Failed to create agent:', error)
-    toast.add({
-      severity: 'error',
-      summary: t('agent.create.error'),
-      detail: error instanceof Error ? error.message : String(error),
-      life: 5000,
-    })
+    showApiError(t('agent.create.error'), error)
   }
   finally {
     isSubmitting.value = false

@@ -15,6 +15,7 @@ import pytest
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
+    ChatFeature,
     ExtractRecordsEvent,
     LLMEvent,
     RecordsExtractedEvent,
@@ -50,6 +51,7 @@ from swiss_ai_hub.core.generative_ai import (
     RecordSchema,
 )
 from swiss_ai_hub.core.i18n import LocaleString
+from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
@@ -66,7 +68,10 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_reque
     DocumentExtractionRequestedEvent,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extraction import DocumentRecordExtraction
-from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
+    AGGREGATE_EXTRACTED_TABLE_TOOL,
+    ExtractedTableTools,
+)
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_request_event import (
     ExtractionCallFormRequestEvent,
@@ -93,6 +98,9 @@ from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_config 
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools import RecordSelectionTools
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
+from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
+from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import RUN_COMMAND_TOOL, SandboxTools
+from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
@@ -137,7 +145,7 @@ class _Store:
         return self.stored_rows[key]
 
     async def _put_table(
-        self, extraction_id: str, filename: str, columns: list[str], rows: list[list[Any]]
+        self, extraction_id: str, filename: str, columns: list[str], rows: list[list[Any]], owner: Any = None
     ) -> ExtractedTableFile:
         self.tables.append((extraction_id, filename, columns, rows))
         return ExtractedTableFile(
@@ -270,6 +278,15 @@ class TestJoin:
 
 
 class TestTable:
+    @pytest.mark.asyncio
+    async def test_the_assembled_table_is_stored_for_the_runs_user(self, store: _Store):
+        run, user = _run(), fake_user()
+        result = _result(run, "a.pdf", [{"item": "x", "amount": 1}], store)
+
+        await RecordExtraction.assemble_table_step(MagicMock(), result, [result], T, user=user)
+
+        assert store.put_table.await_args.kwargs["owner"] == user
+
     @pytest.mark.asyncio
     async def test_every_row_names_its_file_and_the_whole_table_is_stored_as_a_file(self, store: _Store):
         run = _run()
@@ -1627,7 +1644,9 @@ class TestAsATool:
         kept = await ExtractedTables.load(offering, "tables")
         assert [(entry.extraction_id, entry.file, entry.sample) for entry in kept] == [("x1", table.file, False)]
         assert "call aggregate_extracted_table with table x1" in offered.content
+        assert "read every row with read_extracted_table_rows with table x1" in offered.content
         assert await ExtractedTables.load(plain, "tables") == []
+        assert "read_extracted_table_rows" not in not_offered.content
         assert "aggregate_extracted_table" not in not_offered.content
         assert "When the summary gives no figure for what was asked" in not_offered.content
 
@@ -1645,7 +1664,26 @@ class TestAsATool:
         assert [entry.sample for entry in await ExtractedTables.load(thread, "tables")] == [True]
 
     @pytest.mark.asyncio
-    async def test_a_table_is_not_offered_for_aggregation_when_the_profile_disables_the_tool(self, store: _Store):
+    async def test_a_table_is_not_kept_when_the_profile_disables_both_table_tools(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread = _Thread()
+
+        result = await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(),
+            extracted=table,
+            decided=_decided("c1"),
+            run_context=_Thread(),
+            **_kept_in(thread, disabled=["aggregate_extracted_table", "read_extracted_table_rows"]),
+        )
+
+        assert await ExtractedTables.load(thread, "tables") == []
+        assert "aggregate_extracted_table" not in result.content
+        assert "read_extracted_table_rows" not in result.content
+        assert "When the summary gives no figure for what was asked" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_table_is_kept_for_reading_when_only_the_aggregation_is_disabled(self, store: _Store):
         run = _run(file_count=1, tool_call_id="c1")
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
         thread = _Thread()
@@ -1658,9 +1696,41 @@ class TestAsATool:
             **_kept_in(thread, disabled=["aggregate_extracted_table"]),
         )
 
-        assert await ExtractedTables.load(thread, "tables") == []
+        assert [entry.extraction_id for entry in await ExtractedTables.load(thread, "tables")] == ["x1"]
         assert "aggregate_extracted_table" not in result.content
-        assert "When the summary gives no figure for what was asked" in result.content
+        assert "read every row with read_extracted_table_rows with table x1" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_table_is_kept_for_the_sandbox_while_code_interpreter_is_on(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+        thread, run_context = _Thread(), _Thread()
+        await run_context.set(RequestedFeatures.RUN_CONTEXT_KEY, [ChatFeature.CODE_INTERPRETER.value])
+
+        result = await RecordExtraction.extract_tool_result_step(
+            SandboxTableAgent(),
+            extracted=table,
+            decided=_decided("c1"),
+            run_context=run_context,
+            **_kept_in(thread, disabled=["aggregate_extracted_table", "read_extracted_table_rows"]),
+        )
+
+        assert [entry.extraction_id for entry in await ExtractedTables.load(thread, "tables")] == ["x1"]
+        filename = SandboxWorkspace.table_filename(table.extraction_id, table.file.filename)
+        assert f"also the file {filename} in this conversation's folder of the code" in result.content
+        assert "read_extracted_table_rows" not in result.content
+
+    @pytest.mark.asyncio
+    async def test_the_sandbox_is_not_named_while_code_interpreter_is_off(self, store: _Store):
+        run = _run(file_count=1, tool_call_id="c1")
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", [{"item": "x", "amount": 1}], store)], T)
+
+        result = await RecordExtraction.extract_tool_result_step(
+            SandboxTableAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in()
+        )
+
+        assert "code sandbox" not in result.content
+        assert "read_extracted_table_rows" in result.content
 
     @pytest.mark.asyncio
     async def test_a_kept_table_remembers_the_locale_it_was_written_in(self, store: _Store):
@@ -1696,6 +1766,30 @@ class TestAsATool:
 
         assert RecordsToolResult.content(extracted).startswith("s\n\n**Sums over all 2 rows:** Amount 3\n\n")
 
+    @pytest.mark.parametrize(
+        ("table_tools", "told", "not_told"),
+        [
+            ([RUN_COMMAND_TOOL], "compute it in code with run_command", "point to the file"),
+            ([], "point to the file", "run_command"),
+            ([AGGREGATE_EXTRACTED_TABLE_TOOL, RUN_COMMAND_TOOL], "call aggregate_extracted_table", "point to the file"),
+        ],
+    )
+    def test_a_figure_the_summary_lacks_goes_to_the_first_tool_that_can_compute_it(
+        self, table_tools: list[str], told: str, not_told: str
+    ):
+        extracted = RecordsExtractedEvent(
+            extraction_id="x",
+            summary="s",
+            table="| a |",
+            file=ExtractedTableFile(bucket="b", key="k", filename="t.csv", size=1, row_count=1),
+            tool_call_id="c",
+        )
+
+        content = RecordsToolResult.content(extracted, table_tools)
+
+        assert told in content
+        assert not_told not in content
+
     def test_a_long_table_reaches_the_model_only_in_part(self):
         rows = "\n".join(f"| row {index} | {'x' * 80} |" for index in range(500))
         extracted = RecordsExtractedEvent(extraction_id="x", summary="s", table=rows, row_count=500, tool_call_id="c")
@@ -1725,6 +1819,12 @@ class TableAgent(Agent):
 
 class AggregatingAgent(TableAgent):
     tools = ToolLoop.over(KnowledgeDocumentTools, RecordSelectionTools, RecordExtraction, ExtractedTableTools)
+
+
+class SandboxTableAgent(TableAgent):
+    tools = ToolLoop.over(
+        KnowledgeDocumentTools, RecordSelectionTools, RecordExtraction, ExtractedTableTools, SandboxTools
+    )
 
 
 class TableAgentConfig(RecordExtractionFields, ToolLoopFields, AgentConfig):

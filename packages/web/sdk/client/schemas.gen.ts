@@ -7194,6 +7194,9 @@ export const ContextualizedAgentEventSchema = {
           $ref: "#/components/schemas/FollowUpQuestionsEvent",
         },
         {
+          $ref: "#/components/schemas/NoticeEvent",
+        },
+        {
           $ref: "#/components/schemas/GuardEvent",
         },
         {
@@ -7761,13 +7764,28 @@ export const CreateTokenRequestSchema = {
       description: "Expiry date in ISO format (must be in the future)",
       example: "2025-12-31T23:59:59Z",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Scope",
+      description:
+        "Access rules the token is limited to, written like a role's rules. A request is allowed only where the owner's roles, the tenant and this scope all allow it. Include the service rule of every API the token calls, such as aihub.user.service.agent. Defaults to full access, aihub.admin.>.",
+      default: ["aihub.admin.>"],
+      examples: [
+        ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"],
+      ],
+    },
   },
   type: "object",
   required: ["name", "expiry_date"],
   title: "CreateTokenRequest",
   example: {
     expiry_date: "2027-12-31T23:59:59Z",
-    name: "My API Token",
+    name: "HR bot script",
+    scope: ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"],
   },
 } as const;
 
@@ -7791,6 +7809,15 @@ export const CreateTokenResponseSchema = {
       title: "Expiry Date",
       description: "Expiry date",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Scope",
+      description:
+        "Access rules the token is limited to; aihub.admin.> is full access",
+    },
     token: {
       type: "string",
       title: "Token",
@@ -7798,7 +7825,7 @@ export const CreateTokenResponseSchema = {
     },
   },
   type: "object",
-  required: ["id", "name", "expiry_date", "token"],
+  required: ["id", "name", "expiry_date", "scope", "token"],
   title: "CreateTokenResponse",
 } as const;
 
@@ -10891,9 +10918,14 @@ export const FolderListingDTOSchema = {
       description:
         "The title of the chat, when the folder is a conversation's own.",
     },
+    max_upload_bytes: {
+      type: "integer",
+      title: "Max Upload Bytes",
+      description: "Largest file an upload to this file space takes, in bytes.",
+    },
   },
   type: "object",
-  required: ["folder", "entries"],
+  required: ["folder", "entries", "max_upload_bytes"],
   title: "FolderListingDTO",
 } as const;
 
@@ -11825,6 +11857,80 @@ export const HTTPValidationErrorSchema = {
   },
   type: "object",
   title: "HTTPValidationError",
+} as const;
+
+export const HandedBackTableSchema = {
+  properties: {
+    extraction_id: {
+      type: "string",
+      title: "Extraction Id",
+      description: "The extraction that made the table.",
+    },
+    columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Columns",
+      description: "The table's columns, the source columns first.",
+      default: [],
+    },
+    table: {
+      type: "string",
+      title: "Table",
+      description:
+        "The first rows as a markdown table, as the extraction previewed them.",
+    },
+    file: {
+      $ref: "#/components/schemas/ExtractedTableFile",
+      description: "The whole table as a CSV file.",
+    },
+    summary: {
+      type: "string",
+      title: "Summary",
+      description:
+        "The extraction's summary: what was read, found, left out and why.",
+    },
+    sums: {
+      type: "string",
+      title: "Sums",
+      description:
+        "The sum of every numeric column over all rows, for a model only.",
+      default: "",
+    },
+    file_count: {
+      type: "integer",
+      minimum: 0,
+      title: "File Count",
+      description: "Documents extracted from.",
+      default: 0,
+    },
+    row_count: {
+      type: "integer",
+      minimum: 0,
+      title: "Row Count",
+      description: "Rows in the preview.",
+      default: 0,
+    },
+    total_row_count: {
+      type: "integer",
+      minimum: 0,
+      title: "Total Row Count",
+      description: "Rows in the file.",
+      default: 0,
+    },
+    sample: {
+      type: "boolean",
+      title: "Sample",
+      description: "Whether the table holds only a sample of the selection.",
+      default: false,
+    },
+  },
+  type: "object",
+  required: ["extraction_id", "table", "file", "summary"],
+  title: "HandedBackTable",
+  description:
+    "The table a run extracted, handed to the run that asked it as a tool, next to its answer text.\n\nThe asking run keeps it as if it had extracted the table itself: its model reads the summary and the first rows,\nits aggregation tool computes over the stored file, and its user sees the preview with the file to download. Every\nrow stays in object storage; this carries the reference and the preview the extraction already made.",
 } as const;
 
 export const HealthResponseSchema = {
@@ -17915,6 +18021,18 @@ export const LLMStopEventSchema = {
       ],
       description: "Display description for the event",
     },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
+    },
     input_messages: {
       anyOf: [
         {
@@ -22654,6 +22772,56 @@ export const MultiSelectSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/MultiSelect",
 } as const;
 
+export const MyAccessLevelsRequestSchema = {
+  properties: {
+    permission_templates: {
+      items: {
+        type: "string",
+        maxLength: 255,
+      },
+      type: "array",
+      maxItems: 100,
+      minItems: 1,
+      title: "Permission Templates",
+      description:
+        "Permission templates to resolve, each naming concrete resources or ending in the `?*`/`?>` existence wildcards. Fill in every placeholder such as `{bucket_id}` before sending.",
+      examples: [
+        ["aihub.user.service.knowledge", "aihub.user.knowledge.my-database.?>"],
+      ],
+    },
+  },
+  type: "object",
+  required: ["permission_templates"],
+  title: "MyAccessLevelsRequest",
+  description:
+    "The permission templates one page needs resolved against the caller's own access, sent in a single call.",
+} as const;
+
+export const MyAccessLevelsResponseSchema = {
+  properties: {
+    levels: {
+      additionalProperties: {
+        $ref: "#/components/schemas/AccessMatrixLevel",
+      },
+      type: "object",
+      title: "Levels",
+      description:
+        "Access level per permission template, keyed by the template as sent, so a template sent twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.",
+      examples: [
+        {
+          "aihub.user.knowledge.my-database.?>": "admin",
+          "aihub.user.service.knowledge": "user",
+        },
+      ],
+    },
+  },
+  type: "object",
+  required: ["levels"],
+  title: "MyAccessLevelsResponse",
+  description:
+    "The caller's access level for each requested permission template.",
+} as const;
+
 export const MyLocaleDTOSchema = {
   properties: {
     locale: {
@@ -22958,6 +23126,125 @@ export const NotAMetaQuestionEventSchema = {
   title: "NotAMetaQuestionEvent",
   description:
     "Internal \"all-clear\" gate signal: the user's message is a normal task, not a meta\nquestion about the agent. It releases the agent's normal entry steps, which depend\non it so they cannot start until meta-question detection has cleared the message.",
+} as const;
+
+export const NoticeEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    kind: {
+      $ref: "#/components/schemas/NoticeKind",
+      description: "What the notice is about.",
+    },
+    severity: {
+      $ref: "#/components/schemas/NoticeSeverity",
+      description: "How a client styles the notice.",
+      default: "info",
+    },
+    message: {
+      type: "string",
+      title: "Message",
+      description: "One line in the run's locale saying what happened.",
+    },
+    items: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Items",
+      description:
+        "The resources concerned, by the names the user knows them by.",
+      default: [],
+    },
+    hint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Hint",
+      description: "What the user can do about it, in the run's locale.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["kind", "message", "_event_name", "_parent_event_names"],
+  title: "NoticeEvent",
+  description:
+    "Something the user must know about how an answer came about, such as knowledge left out for lack of access.\n\nChat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the\nmodel said, and the answer then repeated it in other words.",
+} as const;
+
+export const NoticeKindSchema = {
+  type: "string",
+  enum: [
+    "anonymised",
+    "no_accessible_knowledge",
+    "skipped_knowledge",
+    "stopped_early",
+    "unreadable_files",
+    "unreadable_web_pages",
+  ],
+  title: "NoticeKind",
+  description:
+    "What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.",
+} as const;
+
+export const NoticeSeveritySchema = {
+  type: "string",
+  enum: ["info", "warning"],
+  title: "NoticeSeverity",
+  description:
+    "How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.",
 } as const;
 
 export const NotificationDTOSchema = {
@@ -24611,6 +24898,18 @@ export const RAGFailureStopEventSchema = {
       ],
       description: "Display description for the event",
     },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
+    },
     answer: {
       anyOf: [
         {
@@ -24844,6 +25143,18 @@ export const RAGSuccessStopEventSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     answer: {
       anyOf: [
@@ -25875,6 +26186,18 @@ export const RefusalStopEventSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     input_messages: {
       anyOf: [
@@ -29932,6 +30255,18 @@ export const StopEventSchema = {
       ],
       description: "Display description for the event",
     },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -32042,9 +32377,25 @@ export const TokenResponseSchema = {
       description:
         "When the token last authenticated a request, to within five minutes; null if never",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Scope",
+      description:
+        "Access rules the token is limited to; aihub.admin.> is full access",
+    },
   },
   type: "object",
-  required: ["id", "name", "created_at", "expiry_date", "last_used_at"],
+  required: [
+    "id",
+    "name",
+    "created_at",
+    "expiry_date",
+    "last_used_at",
+    "scope",
+  ],
   title: "TokenResponse",
 } as const;
 
@@ -38907,6 +39258,9 @@ export const ContextualizedAgentEventWritableSchema = {
           $ref: "#/components/schemas/FollowUpQuestionsEventWritable",
         },
         {
+          $ref: "#/components/schemas/NoticeEventWritable",
+        },
+        {
           $ref: "#/components/schemas/GuardEventWritable",
         },
         {
@@ -45537,6 +45891,18 @@ export const LLMStopEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
+    },
     input_messages: {
       anyOf: [
         {
@@ -48332,6 +48698,85 @@ export const NotAMetaQuestionEventWritableSchema = {
     "Internal \"all-clear\" gate signal: the user's message is a normal task, not a meta\nquestion about the agent. It releases the agent's normal entry steps, which depend\non it so they cannot start until meta-question detection has cleared the message.",
 } as const;
 
+export const NoticeEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    kind: {
+      $ref: "#/components/schemas/NoticeKind",
+      description: "What the notice is about.",
+    },
+    severity: {
+      $ref: "#/components/schemas/NoticeSeverity",
+      description: "How a client styles the notice.",
+      default: "info",
+    },
+    message: {
+      type: "string",
+      title: "Message",
+      description: "One line in the run's locale saying what happened.",
+    },
+    items: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Items",
+      description:
+        "The resources concerned, by the names the user knows them by.",
+      default: [],
+    },
+    hint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Hint",
+      description: "What the user can do about it, in the run's locale.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["kind", "message"],
+  title: "NoticeEvent",
+  description:
+    "Something the user must know about how an answer came about, such as knowledge left out for lack of access.\n\nChat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the\nmodel said, and the answer then repeated it in other words.",
+} as const;
+
 export const OpenChatHitlResponseWritableSchema = {
   properties: {
     has_open_chat_hitl: {
@@ -49083,6 +49528,18 @@ export const RAGFailureStopEventWritableSchema = {
       ],
       description: "Display description for the event",
     },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
+    },
     answer: {
       anyOf: [
         {
@@ -49282,6 +49739,18 @@ export const RAGSuccessStopEventWritableSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     answer: {
       anyOf: [
@@ -50209,6 +50678,18 @@ export const RefusalStopEventWritableSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
     input_messages: {
       anyOf: [
@@ -53201,6 +53682,18 @@ export const StopEventWritableSchema = {
         },
       ],
       description: "Display description for the event",
+    },
+    handed_back_table: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/HandedBackTable",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The table the run extracted as its answer, for a run that asked it as a tool: that run keeps it as its own extraction, so it computes over every row instead of reading the answer text. None when the run extracted no table.",
     },
   },
   additionalProperties: true,

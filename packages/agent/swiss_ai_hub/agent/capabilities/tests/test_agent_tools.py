@@ -4,15 +4,17 @@ answer, failure or silence back as the tool result."""
 import json
 import re
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from botocore.exceptions import ClientError, EndpointConnectionError
 from swiss_ai_hub.core.agents import AgentConfig, AgentRef
 from swiss_ai_hub.core.events import EventSpecs
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
     CronStartEvent,
     ExceptionEvent,
+    HandedBackTable,
     LLMStopEvent,
     Message,
     RAGStartEvent,
@@ -23,6 +25,7 @@ from swiss_ai_hub.core.events.agent import (
     StopEvent,
     ToolCallApprovedEvent,
 )
+from swiss_ai_hub.core.generative_ai import ExtractedTableFile, ExtractedTableMarkup
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.rpc import CallableAgent, CallableStartEvent
@@ -39,6 +42,9 @@ from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools import (
 )
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tools_config import AgentToolsConfig
 from swiss_ai_hub.agent.capabilities.agent_tools.offered_agents import MAX_OFFERED_TOOLS, TOOL_NAME_LIMIT, OfferedAgents
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import _Thread
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApprovalRule
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approvals import ToolApprovals
@@ -46,6 +52,7 @@ from swiss_ai_hub.agent.capabilities.tool_loop.tool_availability import ToolAvai
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 
 T = LocaleHandler("en")
@@ -415,7 +422,8 @@ class TestCall:
         assert (request.other_agent_topic.agent_class, request.other_agent_topic.agent_id) == ("RAGAgent", "law")
         assert request.tool_call_id == "call-1"
         assert request.timeout_seconds == 60
-        assert not request.share_thread_id and not request.share_display_id
+        assert not request.share_thread_id
+        assert not request.share_display_id
         assert request.start_event.user.id == fake_user().id
         assert request.start_event.messages[-1].content == "Is it legal?"
 
@@ -427,7 +435,8 @@ class TestCall:
 
         result = await AgentTools.ask_agent_step(CallerAgent(), call, _config(), _Context(), T, fake_user())
 
-        assert result.is_error and result.tool_call_id == "call-1"
+        assert result.is_error
+        assert result.tool_call_id == "call-1"
 
     @pytest.mark.asyncio
     async def test_a_call_to_the_bare_family_name_is_answered_as_not_offered(self):
@@ -458,7 +467,8 @@ class TestCall:
 
         result = await AgentTools.ask_agent_step(CallerAgent(), call, config, run_context, T, fake_user())
 
-        assert result.is_error and result.content == T("agent.agent_tools.result.not_offered")
+        assert result.is_error
+        assert result.content == T("agent.agent_tools.result.not_offered")
 
 
 class TestAnswer:
@@ -480,7 +490,7 @@ class TestAnswer:
         )
 
         assert await answers_an_agent_call(answer, run_context)
-        result = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+        result = await _answered(answer, run_context)
 
         assert (result.tool_call_id, result.name, result.content, result.is_error) == (
             "call-1",
@@ -498,12 +508,14 @@ class TestAnswer:
         )
         timeout = AgentInTheLoop.timeout(request_event_id=silent_request, timeout_seconds=30)
 
-        failed = await AgentTools.agent_answered_step(CallerAgent(), failure, failing_context, T)
-        silent = await AgentTools.agent_answered_step(CallerAgent(), timeout, silent_context, T)
+        failed = await _answered(failure, failing_context)
+        silent = await _answered(timeout, silent_context)
 
-        assert failed.is_error and failed.content == T("agent.agent_tools.result.failed")
+        assert failed.is_error
+        assert failed.content == T("agent.agent_tools.result.failed")
         assert "db-internal" not in failed.content
-        assert silent.is_error and "30" in silent.content
+        assert silent.is_error
+        assert "30" in silent.content
 
     @pytest.mark.asyncio
     async def test_a_second_answer_to_the_same_call_finds_nothing_to_answer(self):
@@ -512,7 +524,7 @@ class TestAnswer:
             stop_event=RAGSuccessStopEvent(answer="Yes."), request_event_id=request_event_id
         )
 
-        await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+        await _answered(answer, run_context)
 
         assert not await answers_an_agent_call(answer, run_context)
 
@@ -524,8 +536,8 @@ class TestAnswer:
         )
         assert await answers_an_agent_call(answer, run_context)
 
-        first = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
-        second = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+        first = await _answered(answer, run_context)
+        second = await _answered(answer, run_context)
 
         assert (first.content, second) == ("Yes.", None)
 
@@ -556,7 +568,7 @@ class TestAnswer:
         )
         answer = AgentInTheLoop.response(stop_event=stop, request_event_id=request_event_id)
 
-        result = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+        result = await _answered(answer, run_context)
 
         assert (result.is_error, result.content) == (True, T("agent.agent_tools.result.empty"))
 
@@ -569,7 +581,7 @@ class TestAnswer:
         )
         answer = AgentInTheLoop.response(stop_event=refusal, request_event_id=request_event_id)
 
-        result = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+        result = await _answered(answer, run_context)
 
         assert (result.is_error, result.content) == (
             False,
@@ -593,6 +605,191 @@ class TestAnswer:
         assert json.loads(result.content) == {"reason": "no_matches", "answer": sentence}
         assert "à votre demande" in result.content
         assert "SECRET" not in result.content
+
+
+class TableCallerConfig(ToolLoopFields, AgentToolFields, AgentConfig):
+    pass
+
+
+class TableCallerAgent(Agent):
+    tools = ToolLoop.over(ExtractedTableTools, AgentTools)
+
+
+ROWS = "\n".join(f"| invoice-{index}.pdf | {index * 10} |" for index in range(200))
+TABLE = ExtractedTableMarkup.wrap(f"| File | Amount |\n| --- | --- |\n{ROWS}", 200)
+HANDED = HandedBackTable(
+    extraction_id="x9",
+    columns=["File", "Amount"],
+    table=TABLE,
+    file=ExtractedTableFile(
+        bucket="agent-files", key="record-extraction/x9/invoices.csv", filename="invoices.csv", size=9, row_count=450
+    ),
+    summary="450 rows from 450 invoices.",
+    sums="Amount: 1234500",
+    file_count=450,
+    row_count=200,
+    total_row_count=450,
+)
+OWNED_BY = "swiss_ai_hub.agent.capabilities.agent_tools.handed_back_tables.ExtractionFileStore.owned_by"
+
+
+def _table_caller_config() -> TableCallerConfig:
+    return TableCallerConfig(
+        agent_class="UniversalAgent",
+        agent_id="assistant",
+        name=LocaleString(en="Assistant"),
+        description=LocaleString(en="Assistant"),
+        agent_tools=AgentToolsConfig(),
+    )
+
+
+async def _answered(
+    outcome: Any,
+    run_context: _Context,
+    user: Any = None,
+    thread: _Thread | None = None,
+    displayer: Any = None,
+    agent: Agent | None = None,
+    config: AgentConfig | None = None,
+) -> Any:
+    return await AgentTools.agent_answered_step(
+        agent or CallerAgent(),
+        outcome,
+        run_context,
+        thread or _Thread(),
+        config or _config(),
+        displayer or AsyncMock(),
+        T,
+        user,
+    )
+
+
+class TestHandedBackTable:
+    """A table the asked agent extracted is the caller's own: its model reads the beginning, never the whole table,
+    and computes over the stored file."""
+
+    async def _answer(self) -> tuple[_Context, Any]:
+        run_context, request_event_id = await TestAnswer()._pending()
+        stop = LLMStopEvent(
+            output_messages=[Message.from_string(role="assistant", content=f"{TABLE}\n\n{HANDED.summary}")],
+            handed_back_table=HANDED,
+        )
+        return run_context, AgentInTheLoop.response(stop_event=stop, request_event_id=request_event_id)
+
+    @pytest.mark.asyncio
+    async def test_the_model_reads_the_summary_and_the_beginning_while_the_user_sees_the_table(self):
+        run_context, answer = await self._answer()
+        displayer = AsyncMock()
+
+        with patch(OWNED_BY, AsyncMock(return_value=True)) as owned_by:
+            result = await _answered(answer, run_context, user=fake_user(), displayer=displayer)
+
+        owned_by.assert_awaited_once_with(HANDED.file, fake_user())
+        assert (result.tool_call_id, result.name, result.is_error) == ("call-1", LAW_TOOL, False)
+        assert HANDED.summary in result.content
+        assert "invoice-0.pdf" in result.content
+        assert "invoice-199.pdf" not in result.content
+        assert "invoices.csv" in result.content
+        shown = displayer.display_event.await_args.args[0]
+        assert (shown.tool_call_id, shown.file, shown.table) == ("call-1", HANDED.file, TABLE)
+
+    @pytest.mark.asyncio
+    async def test_a_caller_that_can_aggregate_keeps_the_table_for_later_turns(self):
+        run_context, answer = await self._answer()
+        thread = _Thread()
+
+        with patch(OWNED_BY, AsyncMock(return_value=True)):
+            result = await _answered(
+                answer,
+                run_context,
+                user=fake_user(),
+                thread=thread,
+                agent=TableCallerAgent(),
+                config=_table_caller_config(),
+            )
+
+        kept = await ExtractedTables.load(thread, "assistant")
+        assert [(entry.extraction_id, entry.file) for entry in kept] == [("x9", HANDED.file)]
+        assert "aggregate_extracted_table with table x9" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_caller_without_the_aggregation_tool_is_not_sent_to_it(self):
+        run_context, answer = await self._answer()
+        thread = _Thread()
+
+        with patch(OWNED_BY, AsyncMock(return_value=True)):
+            result = await _answered(answer, run_context, user=fake_user(), thread=thread)
+
+        assert thread.values == {}
+        assert "aggregate_extracted_table" not in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_table_stored_for_someone_else_is_not_taken(self):
+        run_context, answer = await self._answer()
+        thread, displayer = _Thread(), AsyncMock()
+
+        with patch(OWNED_BY, AsyncMock(return_value=False)):
+            result = await _answered(
+                answer,
+                run_context,
+                user=fake_user(),
+                thread=thread,
+                displayer=displayer,
+                agent=TableCallerAgent(),
+                config=_table_caller_config(),
+            )
+
+        assert result.content == f"{TABLE}\n\n{HANDED.summary}"
+        assert thread.values == {}
+        displayer.display_event.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_run_without_a_user_takes_no_table(self):
+        run_context, answer = await self._answer()
+
+        with patch(OWNED_BY, AsyncMock()) as owned_by:
+            result = await _answered(answer, run_context)
+
+        owned_by.assert_not_awaited()
+        assert result.content == f"{TABLE}\n\n{HANDED.summary}"
+
+    @pytest.mark.asyncio
+    async def test_an_expired_table_is_reported_as_expired(self):
+        run_context, answer = await self._answer()
+
+        with patch(OWNED_BY, AsyncMock(return_value=None)):
+            result = await _answered(answer, run_context, user=fake_user())
+
+        assert (result.is_error, result.content) == (True, T("agent.agent_tools.result.table_expired"))
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            ClientError({"Error": {"Code": "AccessDenied"}}, "HeadObject"),
+            ClientError({"Error": {"Code": "500"}}, "HeadObject"),
+            EndpointConnectionError(endpoint_url="http://seaweedfs-s3:8333"),
+        ],
+    )
+    async def test_a_storage_that_cannot_say_whose_the_table_is_leaves_the_answer_text(self, failure: Exception):
+        run_context, answer = await self._answer()
+        thread, displayer = _Thread(), AsyncMock()
+
+        with patch(OWNED_BY, AsyncMock(side_effect=failure)):
+            result = await _answered(
+                answer,
+                run_context,
+                user=fake_user(),
+                thread=thread,
+                displayer=displayer,
+                agent=TableCallerAgent(),
+                config=_table_caller_config(),
+            )
+
+        assert (result.tool_call_id, result.is_error) == ("call-1", False)
+        assert result.content == f"{TABLE}\n\n{HANDED.summary}"
+        assert thread.values == {}
+        displayer.display_event.assert_not_awaited()
 
 
 class TestStructured:
@@ -628,8 +825,10 @@ class TestStructured:
         wrong_type = await self._call({"contract_number": "seven"})
         missing = await self._call({"clause": "termination"})
 
-        assert wrong_type.is_error and "contract_number" in wrong_type.content
-        assert missing.is_error and "contract_number" in missing.content
+        assert wrong_type.is_error
+        assert "contract_number" in wrong_type.content
+        assert missing.is_error
+        assert "contract_number" in missing.content
 
     @pytest.mark.asyncio
     async def test_valid_inputs_start_the_typed_event_for_the_asking_user_and_nothing_the_server_fills_in(self):
@@ -647,7 +846,8 @@ class TestStructured:
         assert (event.contract_number, event.clause) == (7, "liability")
         assert event.user.id == fake_user().id
         assert event.event_id != "chosen-by-the-model"
-        assert event.delegated_by is None and "agent_config" not in event.model_dump()
+        assert event.delegated_by is None
+        assert "agent_config" not in event.model_dump()
 
     @pytest.mark.asyncio
     async def test_an_event_class_the_asking_agent_lacks_is_sent_under_its_own_name(self):
@@ -683,6 +883,6 @@ class TestStructured:
             stop_event=ContractCheckedEvent(clause_found=True), request_event_id=request.event_id
         )
 
-        result = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+        result = await _answered(answer, run_context)
 
         assert (result.is_error, result.content) == (False, '{"clause_found": true}')

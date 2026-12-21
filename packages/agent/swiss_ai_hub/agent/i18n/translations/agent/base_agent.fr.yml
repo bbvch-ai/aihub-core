@@ -3,5 +3,11 @@ metadata:
   name: Agent
   description: ''
 notice:
+  skipped_knowledge: "Non consulté, car vous n'y avez pas accès :"
+  access_hint: "Demandez un accès à un administrateur si vous en avez besoin."
+  unreadable_files: "Ces fichiers joints n'ont pas pu être lus :"
+  unreadable_files_hint: "Joignez-les dans un autre format ou collez leur texte dans le chat."
+  unreadable_web_pages: "Ces liens n'ont pas pu être lus :"
+  unreadable_web_pages_hint: "Collez plutôt le texte de la page dans le chat."
   anonymised: Les données personnelles ont été remplacées par des espaces réservés
     avant que cette requête n'atteigne le modèle de langage.

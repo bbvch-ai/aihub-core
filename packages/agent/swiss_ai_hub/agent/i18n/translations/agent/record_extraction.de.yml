@@ -59,6 +59,9 @@ tools:
   aggregate:
     label: Über eine Tabelle rechnen
     approval: Kennzahlen über die extrahierte Tabelle berechnen
+  read_rows:
+    label: Zeilen einer Tabelle lesen
+    approval: Die Zeilen der extrahierten Tabelle lesen
   select:
     label: Dokumente auswählen
     approval: 'Wissensdokumente für eine Tabelle mit diesen Spalten auswählen: {fields}'

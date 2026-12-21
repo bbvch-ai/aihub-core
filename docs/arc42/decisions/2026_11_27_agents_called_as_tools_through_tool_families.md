@@ -95,3 +95,20 @@ deadlines; this builds on it.
   need the event class, and the asked agent's own validation still runs when the event arrives.
 - `playground/minimal_workflow/agent_tools_workflow` runs both kinds end to end on NATS and Valkey with a scripted
   model: discovery, access by role, profile listing, approval, a silent agent's deadline, typed inputs and results.
+
+## Amendment 2026-12-16: tables handed back
+
+An agent asked as a tool that answers with an extracted table used to hand back its answer text, a preview of at most
+100 rows, so a calling model added up those rows and gave a part as the total. The asked run now puts a reference to
+the stored table on its stop event (`StopEvent.handed_back_table`: the extraction id, the file, the summary, the sums
+and a preview cut to 30 KB, since the answer text and the completion already carry the full one). The caller takes it
+as if it had extracted the table itself: its model reads the summary, the sums and the first rows, its user sees the
+preview and the file under the tool call, and `aggregate_extracted_table` computes over every row of the file, offered
+to any profile that may ask agents.
+
+- The reference names no one, so the stored file carries its owner: `ExtractionFileStore.put_table` writes the user
+  and tenant as object metadata, and the caller takes the table only when they are the asking user's. Tables stored
+  before this change have no owner and are never handed back; their answer text stands, as before.
+- A table no longer in storage is reported as expired, so the model asks again rather than reading nothing.
+- Only the Knowledge Extraction Agent hands back a table so far. A Universal Agent asked as a tool still answers with
+  text.

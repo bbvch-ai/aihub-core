@@ -34,6 +34,9 @@ tool_loop_condensed_event:
 conversation_title_event:
   name: Gesprächstitel
   description: Der Agent hat einen Titel erstellt, der das Thema des Gesprächs zusammenfasst.
+notice_event:
+  name: Hinweis
+  description: "Dem Benutzer wurde ein Hinweis zum Zustandekommen der Antwort angezeigt."
 follow_up_questions_event:
   name: Folgefragen
   description: Der Agent hat Folgefragen vorgeschlagen, die der Benutzer als Nächstes
