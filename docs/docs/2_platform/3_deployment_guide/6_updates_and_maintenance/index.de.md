@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: 5b35b9b62a7ca12607fed35d99c88f5f550e114e74e7e62c5cdbddf8ad5f1962
+source_sha: 00355289a3a75409bacb27c6dfa2e83ca9cda16d58e6e21540450b44876aa904
 ---
 
 # Updates und Wartung
@@ -334,8 +334,11 @@ Ein neuer Master-Key allein würde diese Werte unlesbar machen. Sobald ein Relea
    dessen Alias auf `Auto Generated Key` endet, mit oder ohne Generation, ausser denen der neuen Generation. Mit dem
    Master-Key listet
    `GET /key/list?key_alias=Auto%20Generated%20Key&substring_matching=true&return_full_object=true&size=100` sie
-   seitenweise auf (`&page=2` und so weiter), und `POST /key/delete` mit `{"key_aliases": [...]}` löscht sie. Ein Agent,
-   der auf einem Release aus der Zeit vor den Schlüsselgenerationen gebaut ist, legt seinen alten Schlüssel erneut an;
+   seitenweise auf (`&page=2` und so weiter), und `POST /key/delete` mit `{"key_aliases": [...]}` löscht sie. Die Liste
+   enthält auch andere Schlüssel, deren Alias diese Wörter nur enthält; prüfen Sie daher vor dem Löschen, dass jeder
+   Alias auf `Auto Generated Key` endet, gefolgt höchstens von einer Generation. Die Antwort auf das Löschen belegt
+   keine Löschung; listen Sie die Schlüssel danach erneut auf, um zu bestätigen, dass sie entfernt sind. Ein Agent, der
+   auf einem Release aus der Zeit vor den Schlüsselgenerationen gebaut ist, legt seinen alten Schlüssel erneut an;
    löschen Sie ihn noch einmal, nachdem dieser Agent aktualisiert wurde.
 :::
 

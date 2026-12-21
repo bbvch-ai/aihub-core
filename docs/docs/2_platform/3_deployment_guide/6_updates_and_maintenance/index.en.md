@@ -312,9 +312,11 @@ unreadable. Once a release with that fix is installed:
    `swiss_ai_hub_key_generation`). Then delete every key whose alias ends in `Auto Generated Key`, with or without a
    generation, except those of the new generation. With the master key,
    `GET /key/list?key_alias=Auto%20Generated%20Key&substring_matching=true&return_full_object=true&size=100` lists them
-   one page at a time (`&page=2` and so on), and `POST /key/delete` with `{"key_aliases": [...]}` deletes them. An agent
-   built on a release from before key generations creates its old key again; delete it once more after that agent is
-   upgraded.
+   one page at a time (`&page=2` and so on), and `POST /key/delete` with `{"key_aliases": [...]}` deletes them. The list
+   also matches other keys whose alias merely contains these words, so check that each alias ends in
+   `Auto Generated Key`, optionally followed by a generation, before deleting it. The delete response does not prove a
+   deletion, so list the keys again afterwards to confirm they are gone. An agent built on a release from before key
+   generations creates its old key again; delete it once more after that agent is upgraded.
 :::
 
 ### Customer code updates
