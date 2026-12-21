@@ -70,9 +70,22 @@ user named" now holds for versions and ticket keys only; the rest is narrowed as
 - **Issue types and rejected clauses.** The query model reads the issue types each project lists. A rejected value in an
   issue-type clause may be replaced with a listed type or the clause removed; in a status, label or component clause the
   clause may only be removed. A version or ticket-key clause is never removed.
-- **Disclosure.** The answer is told to say when the query selects more or less than asked and which word it read as
-  another value, is given the counts by type and status, and ends with a fixed note when the request asks about fields
-  the agent does not read (`JiraUnreadFields`).
+- **Disclosure.** *Amended again 2026-12-21 (fix round).* What the agent knows the corrections did, it says itself:
+  asked to, the answer model disclosed it in none of 93 turns. `JiraUnknownValue.rejected_values` reads Jira's English
+  "does not exist" sentences for every field but versions, projects and ticket keys, and the values of a clause whose
+  field Jira does not know; the writer keeps the values the user named (`JiraRejectedValue.named_in`). On acceptance,
+  each becomes a `JiraQueryNote` on `JiraQueryWrittenEvent`, the first that applies: no note while the condition still
+  selects by the value; read as a project, when the value is a word of a permitted project's name; exclusion dropped;
+  replaced; narrowed; moved to a text search; clause dropped; field unknown, when its value has gone. Every project word
+  read adds a note, and `JiraIssueTypeReading` adds one for issue types the condition selects that the request does not
+  name ("features and enhancements" read as Story and Epic). Each note is a fixed sentence in the user's language after
+  the answer, and after the refusals about what the query selected (`no_matches`, `too_many_results`,
+  `selection_too_large`); every other refusal is unchanged. Every sentence says how the query selected, never what the
+  tickets are. The answer prompt states the same notes as facts, in English, and still asks the model to say what only
+  it can see, such as a status word or a date read as something else. When the condition selects two or more fix
+  versions the tickets carry, the ticket block is grouped by fix version, then type, so a comparison places each ticket
+  under its own release and type. The counts by type and status, and the note for a request about fields the agent does
+  not read (`JiraUnreadFields`), stay.
 
 **3 — Every ticket goes to the model whole, or the turn is refused.** The tickets are rendered into the leading system
 message (`JiraTicketBlock`, tag-like text in tickets neutralised). `JiraTicketBudget` measures the fixed prompt and the
@@ -113,6 +126,12 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   the restriction in a profile with several projects. A removed status, label or component clause widens the selection,
   which the answer discloses and which can lead to more size refusals. The unread-fields note also follows feature names
   such as "reporter dashboard".
+- **Negative (fix round 2026-12-21):** the notes read Jira's English sentences; on an account in another language no
+  note is made and the answer relies on the prompt alone, so the docs advise an English account. A caller asking for a
+  JSON response schema gets no sentence, which would break the JSON, only the facts in the prompt; notes on the stop
+  event are a follow-up. Everyday "task" and "story" count as naming those types, so no sentence follows for them. A
+  value the user named now reaches the chat in a fixed localized sentence, next to the field Jira named; Jira's own text
+  still does not.
 - **Operational:** the blueprint is renamed (`ReleaseNotesAgent` → `JiraAgent`, container `jira_agent`). Sysadmins grant
   it per tenant; old profiles show as offline and are not migrated.
 - Amends `2026_09_28_capabilities_and_the_conversational_spine` (decisions 3 and 5) and, by note,

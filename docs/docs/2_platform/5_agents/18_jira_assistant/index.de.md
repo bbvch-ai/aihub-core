@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 2a9710e901f8f821283955d8b55871627fc29454fded3eb6db8140a99c324f60
+source_sha: 65220bcc16f2daddfcb8df35e7ff052849689aa4bb5ee3a562e9c680f7a534e8
 ---
 
 # Jira-Assistent
@@ -50,7 +50,11 @@ flowchart TD
    nichts zusammengefasst oder weggelassen: Passen die Tickets nicht in die Eingabe des Modells, sagt der Assistent das,
    statt aus einem Teil davon zu antworten. Wählt die Abfrage mehr oder weniger aus, als die Anfrage verlangt, oder
    liest sie ein Wort der Anfrage als anderen Wert (*„Defects"* als Vorgangstyp Bug, *„aihub-core"* als Projekt GHC),
-   sagt die Antwort das.
+   sagt die Antwort das: Was der Assistent selbst weiss, beendet die Antwort in einem festen Satz (siehe *Was die
+   Antwort über die Abfrage sagt*), und das Modell wird angewiesen, den Rest zu nennen, etwa ein Statuswort oder ein
+   Datum, das als etwas anderes gelesen wurde. Wählt die Abfrage zwei oder mehr Lösungsversionen aus, erreichen die
+   Tickets das Modell nach Lösungsversion und dann nach Vorgangstyp gruppiert, sodass ein Vergleich jedes Ticket unter
+   sein eigenes Release und seinen eigenen Typ stellt.
 5. **Folgefragen.** Wie bei jedem Chat-Assistenten erhält das Gespräch einen Titel, und es werden Folgefragen
    vorgeschlagen.
 
@@ -81,7 +85,8 @@ Projekte, Vorgangstypen und abgelehnte Werte werden so behandelt:
 - **Vorgangstypen werden so geschrieben, wie Jira sie aufführt.** Aus *„Defects"* wird der aufgeführte Typ *Bug*. Lehnt
   Jira einen Wert in einer Bedingung zum Vorgangstyp ab, ersetzt das Modell ihn durch einen aufgeführten Typ oder
   entfernt die Bedingung. Ein abgelehnter Status, ein Label oder eine Komponente wird nie durch eine Vermutung ersetzt:
-  Die Bedingung wird entfernt, und die Antwort sagt, dass sie mehr abdeckt als verlangt.
+  Die Bedingung wird entfernt, und die Antwort endet mit einem Satz, der sagt, dass die Abfrage nicht danach ausgewählt
+  hat.
 
 | Situation                                                                           | Was der Benutzer liest                                                                              |
 | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -97,6 +102,41 @@ Projekte, Vorgangstypen und abgelehnte Werte werden so behandelt:
 | Ein einzelnes Ticket passt allein nicht                                             | Seinen Schlüssel, und es wegzulassen                                                                |
 | Zugangsdaten abgelehnt, Projekt weg oder umbenannt, fester Filter ungültig          | Dass die Administration es beheben muss                                                             |
 | Jira nicht erreichbar oder antwortet mit einer Anmeldeseite                         | Es später erneut zu versuchen, oder dass die Administration die URL prüfen soll                     |
+
+### Was die Antwort über die Abfrage sagt
+
+Hat eine Korrektur einen Wert geändert, den die Benutzerin oder der Benutzer genannt hat, endet die Antwort mit einem
+festen Satz pro Wert in der Sprache der Anfrage, der sagt, was die Abfrage stattdessen getan hat. Dieselben Sätze folgen
+den drei Ablehnungen, die davon handeln, was die Abfrage ausgewählt hat: Kein Ticket passt, mehr Tickets passen, als das
+Profil lesen darf, und die Tickets passen nicht in die Eingabe des Modells. Jeder Satz sagt nur, wie die Abfrage
+ausgewählt hat, nie, was die Tickets sind.
+
+| Was geschah                                                                                           | Der Satz, z. B.                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Jira kennt eine Komponente, einen Status oder einen anderen Wert nicht, und die Abfrage liess ihn weg | *Jira kennt im Feld component den Wert "aihub-core" nicht, darum lief die Abfrage ohne ihn; sie hat keine Tickets nach component …*   |
+| Der Wert ist ein Wort eines der Projekte des Profils                                                  | *Die Abfrage hat "aihub-core" als Projekt GHC gelesen, nicht als Wert des Felds component, und darum nicht nach component gefiltert.* |
+| Jira kennt das Feld selbst nicht                                                                      | *Jira kennt das Feld "components" nicht, darum lief die Abfrage ohne es.*                                                             |
+| Ein Wert, den Jira nicht kennt, sollte ausgeschlossen werden                                          | *… kein Ticket hat ihn, es gab also nichts auszuschliessen.*                                                                          |
+| Einige Werte einer Liste wurden abgelehnt, der Rest blieb                                             | *Jira kennt Feature, Enhancement im Feld issuetype nicht, darum hat die Abfrage nur Bug behalten; …*                                  |
+| Ein abgelehnter Wert wurde durch einen anderen ersetzt                                                | *… die Abfrage hat die Tickets stattdessen nach Bug ausgewählt, nicht nach "Defect".*                                                 |
+| Ein abgelehnter Wert wurde zu einer Textsuche                                                         | *… die Abfrage hat stattdessen mit einer Suche summary ~ danach gesucht.*                                                             |
+| Ein Wort eines Projektnamens wurde als das Projekt gelesen                                            | *Die Abfrage hat "aihub-core" als Projekt GHC gelesen.*                                                                               |
+| Die Abfrage wählte Vorgangstypen, die die Anfrage nicht nennt (*„Features"* als Story, Epic)          | *Die Abfrage hat die Vorgangstypen Story, Epic gewählt, die die Anfrage nicht nennt; sie hat nur Story, Epic ausgewählt. …*           |
+
+Ein Vorgangstyp gilt als genannt, wenn die Anfrage ihn in der Einzahl oder einer Mehrzahl schreibt (*Bugs*, *Stories*,
+*Sub-tasks*) oder den deutschen, französischen oder italienischen Namen eines der Standardtypen von Jira nennt
+(*Fehler*, *tâches*, *Aufgaben*). *Defects*, *Features* und *Enhancements* nennen keinen. Eine Folgefrage, die keinen
+Typ nennt, behält die Typen, die die frühere Anfrage genannt hat.
+
+Grenzen:
+
+- **Nur englische Jira-Meldungen.** Die Sätze werden aus den englischen Fehlermeldungen von Jira gelesen. Stellen Sie
+  die Sprache des Jira-Kontos des Profils auf Englisch; in einer anderen Sprache wird kein Satz angefügt, und die
+  Antwort verlässt sich allein auf das Modell.
+- **Kein Satz bei JSON.** Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält keinen Satz, da er das JSON
+  zerstören würde; dem Modell werden die Fakten trotzdem mitgeteilt.
+- **Alltagswörter.** *Task* und *Story* im alltäglichen Sinn gelten als Nennung der Typen Task und Story, sodass für sie
+  kein Satz folgt.
 
 Eine Antwort, die länger ist, als das Modell auf einmal schreiben darf, wird dort abgeschnitten. Sie endet dann mit
 einem Hinweis, dass sie unvollständig ist und wie man nach einem Teil fragt, z. B. nach einem Vorgangstyp, Projekt oder

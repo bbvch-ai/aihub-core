@@ -45,7 +45,10 @@ flowchart TD
    many of each issue type and status, and the query that selected them. Nothing is summarised or left out on the way:
    when the tickets do not fit the model's input, the assistant says so instead of answering from part of them. When the
    query selects more or less than the request asks for, or reads a word of the request as another value (*"defects"* as
-   issue type Bug, *"aihub-core"* as project GHC), the answer says so.
+   issue type Bug, *"aihub-core"* as project GHC), the answer says so: what the assistant knows itself ends the answer
+   in a fixed sentence (see *What the answer says about the query*), and the model is told to say the rest, such as a
+   status word or a date read as something else. When the query selects two or more fix versions, the tickets reach the
+   model grouped by fix version, then issue type, so a comparison places each ticket under its own release and type.
 5. **Follow-ups.** As in every chat assistant, a title is set for the conversation and follow-up questions are
    suggested.
 
@@ -72,7 +75,8 @@ Projects, issue types and rejected values are handled as follows:
   answer then says how it read the word.
 - **Issue types are written as Jira lists them.** *"defects"* becomes the listed type *Bug*. When Jira rejects a value
   in an issue-type clause, the model replaces it with a listed type or removes the clause. A rejected status, label or
-  component is never replaced by a guess: its clause is removed, and the answer says it covers more than asked.
+  component is never replaced by a guess: its clause is removed, and the answer ends with a sentence saying the query
+  did not select by it.
 
 | Situation                                                           | What the user reads                                                           |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -88,6 +92,38 @@ Projects, issue types and rejected values are handled as follows:
 | One ticket alone does not fit                                       | Its key, and to leave it out                                                  |
 | Credentials rejected, project gone or renamed, fixed filter invalid | That an administrator has to fix it                                           |
 | Jira unreachable, or answering with a sign-in page                  | To try again later, or that an administrator should check the URL             |
+
+### What the answer says about the query
+
+When a correction changed a value the user named, the answer ends with one fixed sentence per value, in the user's
+language, saying what the query did instead. The same sentences follow the three refusals about what the query selected:
+no ticket matches, more tickets match than the profile may read, and the tickets do not fit the model's input. Each
+sentence says only how the query selected, never what the tickets are.
+
+| What happened                                                                       | The sentence, e.g.                                                                                                           |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Jira does not know a component, status or other value, and the query left it out    | *Jira does not know the component "aihub-core", so the query ran without it: it did not select tickets by the component …*   |
+| The value is a word of one of the profile's projects                                | *The query read "aihub-core" as project GHC, not as a component, so it did not filter by component.*                         |
+| Jira does not know the field itself                                                 | *Jira does not know the field "components", so the query ran without it.*                                                    |
+| A value Jira does not know was to be excluded                                       | *… so no ticket has it and there was nothing to leave out.*                                                                  |
+| Some values of a list were rejected and the rest kept                               | *Jira does not know the issuetype Feature, Enhancement, so the query kept only Bug: it does not cover Feature, Enhancement.* |
+| A rejected value was replaced by another                                            | *… the query selected tickets by Bug instead, not by "Defect".*                                                              |
+| A rejected value became a text search                                               | *… the query looked for it with a summary ~ search instead.*                                                                 |
+| A word of a project's name was read as the project                                  | *The query read "aihub-core" as project GHC.*                                                                                |
+| The query chose issue types the request does not name (*"features"* as Story, Epic) | *The query chose the issue types Story, Epic, which the request does not name; it selected only Story, Epic. …*              |
+
+An issue type counts as named when the request writes it in the singular or a plural (*bugs*, *stories*, *sub-tasks*),
+or gives the German, French or Italian name of one of Jira's default types (*Fehler*, *tâches*, *Aufgaben*). *Defects*,
+*features* and *enhancements* name none. A follow-up that names no type keeps the types the earlier request named.
+
+Limits:
+
+- **English Jira messages only.** The sentences are read from Jira's English error messages. Set the language of the
+  profile's Jira account to English; in another language no sentence is added, and the answer relies on the model alone.
+- **No sentence for JSON.** A caller that asks for a JSON response schema gets no sentence, since it would break the
+  JSON; the model is still told the facts.
+- **Everyday words.** *Task* and *story* in their everyday sense count as naming the types Task and Story, so no
+  sentence follows for them.
 
 An answer longer than the model may write in one go is cut off there. It then ends with a note saying it is incomplete
 and how to ask for part of it, e.g. one issue type, project or version at a time.
