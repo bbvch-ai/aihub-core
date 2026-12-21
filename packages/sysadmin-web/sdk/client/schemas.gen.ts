@@ -433,6 +433,13 @@ export const AccessRulesImportPreviewSchema = {
       description: "The records of the file.",
       default: [],
     },
+    fingerprint: {
+      type: "string",
+      title: "Fingerprint",
+      description:
+        "Identifies the stored rules and roles this preview was computed from.",
+      default: "",
+    },
   },
   type: "object",
   title: "AccessRulesImportPreview",
@@ -467,6 +474,19 @@ export const AccessRulesImportRequestSchema = {
       title: "Role Actions",
       description: "The action for each role, by role name.",
       default: {},
+    },
+    preview_fingerprint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Preview Fingerprint",
+      description:
+        "The fingerprint of the preview the picks were made on; a changed tenant is rejected.",
     },
   },
   type: "object",

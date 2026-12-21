@@ -179,6 +179,7 @@ const dialogOpen = ref(false)
 const fileName = ref('')
 const content = ref('')
 const records = ref<AccessRulesRecord[]>([])
+const previewFingerprint = ref<string | null>(null)
 const actions = ref<Record<string, AccessRulesImportAction>>({})
 const selectedKey = ref<string | null>(null)
 const search = ref('')
@@ -247,6 +248,7 @@ const loadPreview = async () => {
     const preview = await previewAccessRulesImport({ tenantId: props.tenantId, content: content.value })
     if (request !== previewRequest) return
     records.value = preview.records ?? []
+    previewFingerprint.value = preview.fingerprint ?? null
     actions.value = Object.fromEntries(records.value
       .filter(record => record.default_action)
       .map(record => [keyOf(record), record.default_action as AccessRulesImportAction]))
@@ -264,19 +266,27 @@ const applyImport = async () => {
   try {
     await importAccessRules({
       tenantId: props.tenantId,
-      data: { content: content.value, tenant_rules_action: actions.value[TENANT_RULES_KEY] ?? null, role_actions: roleActions },
+      data: {
+        content: content.value,
+        tenant_rules_action: actions.value[TENANT_RULES_KEY] ?? null,
+        role_actions: roleActions,
+        preview_fingerprint: previewFingerprint.value,
+      },
     })
     dialogOpen.value = false
     toast.add({ severity: 'success', summary: t('tenant_admin.access_rules_transfer.imported'), life: 3000 })
   }
   catch (error) {
-    errorMessage.value = describeError(error, t('tenant_admin.access_rules_transfer.preview_error'))
+    const message = describeError(error, t('tenant_admin.access_rules_transfer.import_error'))
+    await loadPreview()
+    errorMessage.value = message
   }
 }
 
 const reset = () => {
   previewRequest++
   records.value = []
+  previewFingerprint.value = null
   actions.value = {}
   selectedKey.value = null
   search.value = ''

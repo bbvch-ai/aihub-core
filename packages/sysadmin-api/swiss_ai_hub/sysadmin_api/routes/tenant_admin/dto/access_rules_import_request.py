@@ -20,3 +20,7 @@ class AccessRulesImportRequest(BaseModel):
     role_actions: Annotated[
         dict[str, AccessRulesImportAction], Field(description="The action for each role, by role name.")
     ] = {}
+    preview_fingerprint: Annotated[
+        str | None,
+        Field(description="The fingerprint of the preview the picks were made on; a changed tenant is rejected."),
+    ] = None

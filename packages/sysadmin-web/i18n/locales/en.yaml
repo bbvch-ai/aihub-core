@@ -75,6 +75,7 @@ tenant_admin:
     export_error: 'The access rules could not be exported.'
     preview_title: 'Import {file}'
     preview_error: 'The file could not be read.'
+    import_error: 'The import failed. The preview was refreshed; review it before importing again.'
     summary: '{total} records: {new} new, {exists} differ, {same} already match'
     changes_only: 'Changes only'
     search: 'Search'

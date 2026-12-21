@@ -73,8 +73,15 @@ def _tenant_rules(tenant_id: str) -> list[str]:
     return list(TenantMetadataEntity.objects(id=tenant_id).first().access_rules)
 
 
-def _request(content: str, tenant_rules_action=None, **role_actions) -> AccessRulesImportRequest:
-    return AccessRulesImportRequest(content=content, tenant_rules_action=tenant_rules_action, role_actions=role_actions)
+def _request(
+    content: str, tenant_rules_action=None, preview_fingerprint=None, **role_actions
+) -> AccessRulesImportRequest:
+    return AccessRulesImportRequest(
+        content=content,
+        tenant_rules_action=tenant_rules_action,
+        role_actions=role_actions,
+        preview_fingerprint=preview_fingerprint,
+    )
 
 
 @pytest.mark.asyncio
@@ -250,6 +257,55 @@ async def test_role_created_meanwhile_stops_the_import_with_a_conflict(tenant_id
     assert _tenant_rules(target) == []
 
 
+@pytest.mark.asyncio
+async def test_role_deleted_meanwhile_stops_the_import_and_names_what_was_applied(tenant_ids, monkeypatch):
+    source, _ = tenant_ids
+    monkeypatch.setattr(RoleEntity, "update_role", lambda **_kwargs: None)
+    with pytest.raises(HTTPException) as error:
+        await TenantAccessRulesService.import_file(source, _request(MIXED_FILE))
+
+    assert error.value.status_code == 409
+    assert "was deleted while importing" in error.value.detail
+    assert "Already imported: Legal, Readers." in error.value.detail
+
+
+@pytest.mark.asyncio
+async def test_import_is_rejected_when_the_tenant_changed_after_the_preview(tenant_ids):
+    _, target = tenant_ids
+    preview = await TenantAccessRulesService.preview_import(target, MIXED_FILE)
+    RoleEntity.create_tenant_role("Legal", "Added meanwhile", ["aihub.user.agent.>"], target)
+
+    with pytest.raises(HTTPException) as error:
+        await TenantAccessRulesService.import_file(
+            target, _request(MIXED_FILE, preview_fingerprint=preview.fingerprint)
+        )
+
+    assert error.value.status_code == 409
+    assert "changed after the preview" in error.value.detail
+    assert set(_rules_by_role(target)) == {"Legal"}
+
+
+@pytest.mark.asyncio
+async def test_import_with_the_current_fingerprint_writes(tenant_ids):
+    _, target = tenant_ids
+    preview = await TenantAccessRulesService.preview_import(target, MIXED_FILE)
+
+    await TenantAccessRulesService.import_file(target, _request(MIXED_FILE, preview_fingerprint=preview.fingerprint))
+
+    assert set(_rules_by_role(target)) == {"Finance", "Support", "Legal", "Readers"}
+
+
+@pytest.mark.asyncio
+async def test_a_stored_description_with_surrounding_whitespace_still_matches_the_file(tenant_ids):
+    _, target = tenant_ids
+    RoleEntity.create_tenant_role("Padded", " Padded ", ["aihub.user.agent.>"], target)
+    content = "roles:\n  - name: Padded\n    description: Padded\n    rules:\n      - aihub.user.agent.>\n"
+
+    preview = await TenantAccessRulesService.preview_import(target, content)
+
+    assert preview.records[0].status == "same"
+
+
 @pytest.mark.parametrize(
     "content, expected_detail",
     [
@@ -262,6 +318,8 @@ async def test_role_created_meanwhile_stops_the_import_with_a_conflict(tenant_id
         ("roles:\n  - name: AIHubSysAdmin\n    description: x\n", "Line 2: the role name 'AIHubSysAdmin' is reserved"),
         ("roles:\n  - name: A\n", "Line 2: role 'A' needs a 'description'."),
         ("? [a]\n: 1\n", "Line 1: A key must be plain text."),
+        ("roles:\n  - name: ~\n    description: x\n", "Line 2: A role name must be plain text."),
+        ("roles:\n  - name: A\n    description: null\n", "Line 3: A role description must be plain text."),
         ("tenant_rules: []\nroles: []\ntenant_rules: []\n", "Line 3: key 'tenant_rules' appears more than once."),
     ],
 )

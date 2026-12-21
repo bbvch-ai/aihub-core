@@ -392,6 +392,12 @@ export type AccessRulesImportPreview = {
    * The records of the file.
    */
   records?: Array<AccessRulesRecord>;
+  /**
+   * Fingerprint
+   *
+   * Identifies the stored rules and roles this preview was computed from.
+   */
+  fingerprint?: string;
 };
 
 /**
@@ -420,6 +426,12 @@ export type AccessRulesImportRequest = {
   role_actions?: {
     [key: string]: AccessRulesImportAction;
   };
+  /**
+   * Preview Fingerprint
+   *
+   * The fingerprint of the preview the picks were made on; a changed tenant is rejected.
+   */
+  preview_fingerprint?: string | null;
 };
 
 /**

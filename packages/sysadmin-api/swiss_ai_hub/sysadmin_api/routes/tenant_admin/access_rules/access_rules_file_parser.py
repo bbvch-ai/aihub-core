@@ -60,7 +60,7 @@ class AccessRulesFileParser:
 
     @classmethod
     def _text(cls, node: Node, what: str) -> str:
-        if not isinstance(node, ScalarNode):
+        if not isinstance(node, ScalarNode) or node.tag == _YAML_NULL_TAG:
             raise cls._reject(node, f"{what} must be plain text.")
         return node.value
 

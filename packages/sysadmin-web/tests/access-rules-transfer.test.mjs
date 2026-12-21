@@ -51,7 +51,7 @@ function compile(t, name, props, globals) {
   return scope.run(() => module.exports.default.setup(vue.reactive(props), { expose() {}, emit() {} }))
 }
 
-function transfer(t, { previewFails = false, records = RECORDS } = {}) {
+function transfer(t, { previewFails = false, importFails = false, records = RECORDS } = {}) {
   const calls = { previews: [], imports: [] }
   const instance = compile(t, 'AccessRulesTransfer', { tenantId: 'acme' }, {
     useToast: () => ({ add() {} }),
@@ -62,13 +62,14 @@ function transfer(t, { previewFails = false, records = RECORDS } = {}) {
       previewAccessRulesImport: async (request) => {
         calls.previews.push(request)
         if (previewFails) throw new Error('Line 7: invalid access rule \'not a rule\'.')
-        return { records: structuredClone(records) }
+        return { records: structuredClone(records), fingerprint: 'fp-1' }
       },
     }),
     useImportAccessRules: () => ({
       isImporting: vue.ref(false),
       importAccessRules: async (request) => {
         calls.imports.push(request)
+        if (importFails) throw new Error('Role \'Finance\' was deleted while importing, and the import stopped.')
         return { records }
       },
     }),
@@ -98,9 +99,24 @@ test('changing one record\'s action changes only that record and what is sent', 
   await instance.applyImport()
   assert.deepEqual(calls.imports, [{
     tenantId: 'acme',
-    data: { content: 'roles: []\n', tenant_rules_action: 'add', role_actions: { Readers: 'skip', Finance: 'replace' } },
+    data: {
+      content: 'roles: []\n',
+      tenant_rules_action: 'add',
+      role_actions: { Readers: 'skip', Finance: 'replace' },
+      preview_fingerprint: 'fp-1',
+    },
   }])
   assert.equal(instance.dialogOpen.value, false)
+})
+
+test('a failed import shows its reason on a refreshed preview and keeps the dialog open', async (t) => {
+  const { instance, calls } = transfer(t, { importFails: true })
+  await pickFile(instance)
+  await instance.applyImport()
+  assert.equal(calls.previews.length, 2)
+  assert.equal(instance.errorMessage.value, 'Role \'Finance\' was deleted while importing, and the import stopped.')
+  assert.equal(instance.dialogOpen.value, true)
+  assert.equal(instance.records.value.length, 4)
 })
 
 test('changes only hides records that already match, and search narrows the list', async (t) => {

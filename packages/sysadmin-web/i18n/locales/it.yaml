@@ -78,6 +78,7 @@ tenant_admin:
     export_error: 'Non è stato possibile esportare le regole di accesso.'
     preview_title: 'Importa {file}'
     preview_error: 'Non è stato possibile leggere il file.'
+    import_error: 'L''importazione non è riuscita. L''anteprima è stata aggiornata; controllala prima di importare di nuovo.'
     summary: '{total} voci: {new} nuove, {exists} diverse, {same} già uguali'
     changes_only: 'Solo modifiche'
     search: 'Cerca'

@@ -13,3 +13,6 @@ class AccessRulesImportPreview(BaseModel):
     """
 
     records: Annotated[list[AccessRulesRecord], Field(description="The records of the file.")] = []
+    fingerprint: Annotated[
+        str, Field(description="Identifies the stored rules and roles this preview was computed from.")
+    ] = ""

@@ -1,3 +1,6 @@
+import hashlib
+import json
+
 from fastapi import HTTPException
 from mongoengine.errors import NotUniqueError
 from swiss_ai_hub.core.auth import AccessChecker
@@ -54,7 +57,10 @@ class TenantAccessRulesService:
     async def preview_import(cls, tenant_id: str, content: str) -> AccessRulesImportPreview:
         tenant = await TenantAdminService.editable_tenant(tenant_id)
         file = AccessRulesFileParser.parse(content)
-        return AccessRulesImportPreview(records=cls._records(tenant, RoleEntity.get_roles_for_tenant(tenant_id), file))
+        roles = RoleEntity.get_roles_for_tenant(tenant_id)
+        return AccessRulesImportPreview(
+            records=cls._records(tenant, roles, file), fingerprint=cls._fingerprint(tenant, roles)
+        )
 
     @classmethod
     @trace_fn
@@ -66,22 +72,32 @@ class TenantAccessRulesService:
         """
         tenant = await TenantAdminService.editable_tenant(tenant_id)
         file = AccessRulesFileParser.parse(request.content)
-        records = cls._records(tenant, RoleEntity.get_roles_for_tenant(tenant_id), file)
+        roles = RoleEntity.get_roles_for_tenant(tenant_id)
+        fingerprint = cls._fingerprint(tenant, roles)
+        if request.preview_fingerprint is not None and request.preview_fingerprint != fingerprint:
+            raise HTTPException(
+                status_code=409,
+                detail="The tenant's rules or roles changed after the preview, so nothing was imported. "
+                "Preview the file again and import it again.",
+            )
+        records = cls._records(tenant, roles, file)
         picked = cls._picked_actions(records, request)
         descriptions = {role.name: role.description for role in file.roles}
 
+        applied: list[str] = []
         for record in records:
             action = picked.get(record.name)
             if record.name is None or action is None or action is AccessRulesImportAction.SKIP:
                 continue
-            cls._write_role(tenant_id, record, action, descriptions[record.name])
+            cls._write_role(tenant_id, record, action, descriptions[record.name], applied)
+            applied.append(record.name)
         tenant_record = next((record for record in records if record.name is None), None)
         tenant_action = picked.get(None)
         if tenant_record and tenant_action and tenant_record.outcomes[tenant_action].changes_anything:
             TenantMetadataEntity.update_tenant_metadata(
                 tenant_id=tenant_id, access_rules=tenant_record.outcomes[tenant_action].rules
             )
-        return AccessRulesImportPreview(records=records)
+        return AccessRulesImportPreview(records=records, fingerprint=fingerprint)
 
     @staticmethod
     def _picked_actions(
@@ -106,8 +122,18 @@ class TenantAccessRulesService:
         return picked
 
     @staticmethod
+    def _stopped(reason: str, applied: list[str]) -> HTTPException:
+        done = f" Already imported: {', '.join(applied)}." if applied else " No role was imported before it."
+        return HTTPException(status_code=409, detail=f"{reason}{done} Preview the file again and import it again.")
+
+    @classmethod
     def _write_role(
-        tenant_id: str, record: AccessRulesRecord, action: AccessRulesImportAction, description: str
+        cls,
+        tenant_id: str,
+        record: AccessRulesRecord,
+        action: AccessRulesImportAction,
+        description: str,
+        applied: list[str],
     ) -> None:
         outcome = record.outcomes[action]
         if action is AccessRulesImportAction.CREATE:
@@ -116,16 +142,23 @@ class TenantAccessRulesService:
                     name=record.name, description=description, access_rules=outcome.rules, tenant_id=tenant_id
                 )
             except NotUniqueError:
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Role '{record.name}' was created while importing, and the import stopped there. "
-                    "Roles before it were already imported; preview the file again and import it again.",
+                raise cls._stopped(
+                    f"Role '{record.name}' was created while importing, and the import stopped.", applied
                 )
             return
-        if outcome.changes_anything:
-            RoleEntity.update_role(
-                role_name=record.name, tenant_id=tenant_id, description=outcome.description, access_rules=outcome.rules
-            )
+        if outcome.changes_anything and not RoleEntity.update_role(
+            role_name=record.name, tenant_id=tenant_id, description=outcome.description, access_rules=outcome.rules
+        ):
+            raise cls._stopped(f"Role '{record.name}' was deleted while importing, and the import stopped.", applied)
+
+    @staticmethod
+    def _fingerprint(tenant: TenantMetadataEntity, roles: list[RoleEntity]) -> str:
+        """Identifies the stored state an import reads, so a write can refuse to act on a changed tenant."""
+        state = {
+            "tenant_rules": list(tenant.access_rules),
+            "roles": sorted([role.name, role.description, list(role.access_rules)] for role in roles),
+        }
+        return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
 
     @staticmethod
     def _own_assistant_rules(tenant: TenantMetadataEntity) -> set[str]:
@@ -148,7 +181,8 @@ class TenantAccessRulesService:
         default-assistant rules."""
         added = current + [rule for rule in incoming if rule not in current]
         replaced = incoming + [rule for rule in current if rule in kept and rule not in incoming]
-        new_description = file_description if file_description != current_description else None
+        stored_description = (current_description or "").strip()
+        new_description = file_description if file_description != stored_description else None
         return {
             AccessRulesImportAction.ADD: AccessRulesRecordOutcome.from_rules(current, added),
             AccessRulesImportAction.REPLACE: AccessRulesRecordOutcome.from_rules(current, replaced, new_description),

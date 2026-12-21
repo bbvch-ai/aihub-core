@@ -78,6 +78,7 @@ tenant_admin:
     export_error: 'Les règles d''accès n''ont pas pu être exportées.'
     preview_title: 'Importer {file}'
     preview_error: 'Le fichier n''a pas pu être lu.'
+    import_error: 'L''importation a échoué. L''aperçu a été actualisé ; vérifiez-le avant de réimporter.'
     summary: '{total} entrées : {new} nouvelles, {exists} différentes, {same} déjà identiques'
     changes_only: 'Modifications seulement'
     search: 'Rechercher'

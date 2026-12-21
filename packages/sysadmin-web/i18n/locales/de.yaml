@@ -78,6 +78,7 @@ tenant_admin:
     export_error: 'Die Zugriffsregeln konnten nicht exportiert werden.'
     preview_title: '{file} importieren'
     preview_error: 'Die Datei konnte nicht gelesen werden.'
+    import_error: 'Der Import ist fehlgeschlagen. Die Vorschau wurde aktualisiert; prüfen Sie sie, bevor Sie erneut importieren.'
     summary: '{total} Einträge: {new} neu, {exists} abweichend, {same} bereits gleich'
     changes_only: 'Nur Änderungen'
     search: 'Suchen'
