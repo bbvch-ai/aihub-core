@@ -258,7 +258,8 @@ class TestReferencePicksACollection:
         assert request.collections == [LEGAL]
         assert list_documents.await_args_list
         assert all(call.args[0] == [LEGAL] for call in list_documents.await_args_list)
-        assert selected and all(document_id.startswith("legal/") for document_id in selected)
+        assert selected
+        assert all(document_id.startswith("legal/") for document_id in selected)
 
     @pytest.mark.asyncio
     async def test_without_a_reference_both_collections_are_read(self):

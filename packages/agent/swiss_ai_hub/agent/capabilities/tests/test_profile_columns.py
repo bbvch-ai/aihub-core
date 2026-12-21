@@ -88,7 +88,8 @@ class TestReading:
             )
 
         assert ask.await_args.kwargs["profile_columns"] == INVOICE_COLUMNS
-        assert reading is not None and reading.fields == f"{INVOICE_COLUMNS}, VAT rate"
+        assert reading is not None
+        assert reading.fields == f"{INVOICE_COLUMNS}, VAT rate"
 
     @pytest.mark.asyncio
     async def test_a_tool_call_naming_no_column_extracts_the_profiles_instead_of_going_back(self):
