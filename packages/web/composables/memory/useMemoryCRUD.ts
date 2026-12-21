@@ -45,7 +45,7 @@ export function useMemoryCRUD(options: UseMemoryCRUDOptions) {
       toast.add({
         severity: 'error',
         summary: t('memory.update.error.title'),
-        detail: t('memory.update.error.message'),
+        detail: { reason: t('memory.update.error.message') },
         life: 5000,
       })
     }
@@ -70,7 +70,7 @@ export function useMemoryCRUD(options: UseMemoryCRUDOptions) {
       toast.add({
         severity: 'error',
         summary: t('memory.delete.error.title'),
-        detail: t('memory.delete.error.message'),
+        detail: { reason: t('memory.delete.error.message') },
         life: 5000,
       })
     }

@@ -606,3 +606,15 @@ def test_a_reference_adds_a_collection_unless_the_profile_narrows(narrow: bool, 
 
     assert [entry.identifier for entry in scope.collections] == expected
     assert scope.ignored == ([reference] if narrow else [])
+
+
+def test_the_scope_names_collections_the_user_may_not_read():
+    scope = KnowledgeDocumentRunScope(collections=[], refused=["Sample Knowledge / Restricted Docs"])
+
+    assert "no access: Sample Knowledge / Restricted Docs" in scope.describe()
+    assert "already shown" in scope.describe()
+    assert "tell the user" not in scope.describe()
+
+
+def test_a_scope_without_refusals_says_nothing_about_access():
+    assert "access" not in KnowledgeDocumentRunScope(collections=[]).describe()

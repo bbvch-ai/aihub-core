@@ -4834,6 +4834,7 @@ export type ContextualizedAgentEvent = {
     | SandboxFileDisplayedEvent
     | ConversationTitleEvent
     | FollowUpQuestionsEvent
+    | NoticeEvent
     | GuardEvent
     | RouterEvent
     | GuardRejectionEvent
@@ -7569,6 +7570,12 @@ export type FolderListingDto = {
    * The title of the chat, when the folder is a conversation's own.
    */
   folder_title?: string | null;
+  /**
+   * Max Upload Bytes
+   *
+   * Largest file an upload to this file space takes, in bytes.
+   */
+  max_upload_bytes: number;
 };
 
 /**
@@ -15125,6 +15132,36 @@ export type MultiSelect = {
 };
 
 /**
+ * MyAccessLevelsRequest
+ *
+ * The permission templates one page needs resolved against the caller's own access, sent in a single call.
+ */
+export type MyAccessLevelsRequest = {
+  /**
+   * Permission Templates
+   *
+   * Permission templates to resolve, each naming concrete resources or ending in the `?*`/`?>` existence wildcards. Fill in every placeholder such as `{bucket_id}` before sending.
+   */
+  permission_templates: Array<string>;
+};
+
+/**
+ * MyAccessLevelsResponse
+ *
+ * The caller's access level for each requested permission template.
+ */
+export type MyAccessLevelsResponse = {
+  /**
+   * Levels
+   *
+   * Access level per permission template, keyed by the template as sent, so a template sent twice is answered once. An `aihub.admin.` template resolves to `admin` or `none`, never `user`.
+   */
+  levels: {
+    [key: string]: AccessMatrixLevel;
+  };
+};
+
+/**
  * MyLocaleDTO
  *
  * The UI language the user wants persisted against their account.
@@ -15363,6 +15400,111 @@ export type NotAMetaQuestionEvent = {
   readonly _parent_event_names: Array<string>;
   [key: string]: unknown;
 };
+
+/**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEvent = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
+  /**
+   * Event Name
+   *
+   * The event type name, usually the class name. If unknown, uses _unknown_event_name.
+   * Used during deserialization to decide which subclass to instantiate.
+   */
+  readonly _event_name: string;
+  /**
+   * Parent Event Names
+   *
+   * Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.
+   */
+  readonly _parent_event_names: Array<string>;
+  [key: string]: unknown;
+};
+
+/**
+ * NoticeKind
+ *
+ * What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.
+ */
+export const NoticeKind = {
+  ANONYMISED: "anonymised",
+  NO_ACCESSIBLE_KNOWLEDGE: "no_accessible_knowledge",
+  SKIPPED_KNOWLEDGE: "skipped_knowledge",
+  STOPPED_EARLY: "stopped_early",
+  UNREADABLE_FILES: "unreadable_files",
+  UNREADABLE_WEB_PAGES: "unreadable_web_pages",
+} as const;
+
+/**
+ * NoticeKind
+ *
+ * What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.
+ */
+export type NoticeKind = (typeof NoticeKind)[keyof typeof NoticeKind];
+
+/**
+ * NoticeSeverity
+ *
+ * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
+ */
+export const NoticeSeverity = { INFO: "info", WARNING: "warning" } as const;
+
+/**
+ * NoticeSeverity
+ *
+ * How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.
+ */
+export type NoticeSeverity =
+  (typeof NoticeSeverity)[keyof typeof NoticeSeverity];
 
 /**
  * NotificationDTO
@@ -26172,6 +26314,7 @@ export type ContextualizedAgentEventWritable = {
     | SandboxFileDisplayedEventWritable
     | ConversationTitleEventWritable
     | FollowUpQuestionsEventWritable
+    | NoticeEventWritable
     | GuardEventWritable
     | RouterEventWritable
     | GuardRejectionEventWritable
@@ -31965,6 +32108,62 @@ export type NotAMetaQuestionEventWritable = {
 };
 
 /**
+ * NoticeEvent
+ *
+ * Something the user must know about how an answer came about, such as knowledge left out for lack of access.
+ *
+ * Chat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the
+ * model said, and the answer then repeated it in other words.
+ */
+export type NoticeEventWritable = {
+  /**
+   * Event Id
+   */
+  event_id?: string;
+  /**
+   * Created At
+   *
+   * The time (in ns since epoch) the event was stored in the event store
+   */
+  created_at?: number;
+  /**
+   * Display name for the event
+   */
+  display_name?: LocaleString | null;
+  /**
+   * Display description for the event
+   */
+  display_description?: LocaleString | null;
+  /**
+   * What the notice is about.
+   */
+  kind: NoticeKind;
+  /**
+   * How a client styles the notice.
+   */
+  severity?: NoticeSeverity;
+  /**
+   * Message
+   *
+   * One line in the run's locale saying what happened.
+   */
+  message: string;
+  /**
+   * Items
+   *
+   * The resources concerned, by the names the user knows them by.
+   */
+  items?: Array<string>;
+  /**
+   * Hint
+   *
+   * What the user can do about it, in the run's locale.
+   */
+  hint?: string | null;
+  [key: string]: unknown;
+};
+
+/**
  * OpenChatHitlResponse
  *
  * Response indicating whether there's an open chat HITL request for a thread.
@@ -37379,6 +37578,40 @@ export type GetMyIdentityResponses = {
 
 export type GetMyIdentityResponse =
   GetMyIdentityResponses[keyof GetMyIdentityResponses];
+
+export type ResolveMyAccessLevelsData = {
+  body: MyAccessLevelsRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/my-account/access-levels";
+};
+
+export type ResolveMyAccessLevelsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type ResolveMyAccessLevelsError =
+  ResolveMyAccessLevelsErrors[keyof ResolveMyAccessLevelsErrors];
+
+export type ResolveMyAccessLevelsResponses = {
+  /**
+   * Successful Response
+   */
+  200: MyAccessLevelsResponse;
+};
+
+export type ResolveMyAccessLevelsResponse =
+  ResolveMyAccessLevelsResponses[keyof ResolveMyAccessLevelsResponses];
 
 export type GetMyDashboardData = {
   body?: never;

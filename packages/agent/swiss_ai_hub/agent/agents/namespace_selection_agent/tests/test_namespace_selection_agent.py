@@ -14,7 +14,7 @@ import yaml
 from mongoengine import DoesNotExist
 from pydantic import ValidationError
 from swiss_ai_hub.core.auth import AccessChecker
-from swiss_ai_hub.core.events.agent import StopEvent
+from swiss_ai_hub.core.events.agent import NoticeKind, StopEvent
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.persistence import BucketEntity, NamespaceEntity
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
@@ -470,9 +470,10 @@ class TestSelectionRevalidatedOnHandOver:
 
         assert isinstance(result, StopEvent)
         assert "namespace_selection" not in thread_context.data
-        assert (
-            displayer.display_chunk.await_args.args[0]
-            == "agent.namespace_selection_agent.messages.no_accessible_knowledge"
+        displayer.display_chunk.assert_not_awaited()
+        assert displayer.display_notice.await_args.args == (
+            NoticeKind.NO_ACCESSIBLE_KNOWLEDGE,
+            "agent.namespace_selection_agent.messages.no_accessible_knowledge",
         )
 
     @pytest.mark.asyncio
@@ -490,9 +491,10 @@ class TestSelectionRevalidatedOnHandOver:
 
         assert isinstance(result, StopEvent)
         assert "namespace_selection" not in thread_context.data
-        assert (
-            displayer.display_chunk.await_args.args[0]
-            == "agent.namespace_selection_agent.messages.no_accessible_knowledge"
+        displayer.display_chunk.assert_not_awaited()
+        assert displayer.display_notice.await_args.args == (
+            NoticeKind.NO_ACCESSIBLE_KNOWLEDGE,
+            "agent.namespace_selection_agent.messages.no_accessible_knowledge",
         )
 
     @pytest.mark.asyncio

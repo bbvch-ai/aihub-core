@@ -1,4 +1,5 @@
-from unittest.mock import Mock
+from collections.abc import Iterator
+from unittest.mock import Mock, patch
 
 import pytest
 from swiss_ai_hub.core.form import (
@@ -14,8 +15,10 @@ from swiss_ai_hub.core.form import (
 )
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 
+from swiss_ai_hub.api.i18n.api_locale_handler import ApiLocaleHandler
 from swiss_ai_hub.api.util.config_authorization_service import ConfigAuthorizationService
 
+LABEL = "swiss_ai_hub.api.util.config_authorization_service.KnowledgeCollectionLabel"
 ORG_MEMORY_RULE = "aihub.user.memory.organization.?>"
 ORG_MEMORY_MESSAGE_PATH = "lib.common.authorization.no_access_organization_memory"
 
@@ -69,7 +72,17 @@ def _to_dicts(elements: list) -> list[dict]:
 
 @pytest.fixture
 def t() -> LocaleHandler:
-    return LocaleHandler(locale="en")
+    return ApiLocaleHandler(locale="en")
+
+
+@pytest.fixture(autouse=True)
+def knowledge_named_by_identifier() -> Iterator[None]:
+    """Display names come from the knowledge entities; these tests are about who may read what, not about naming."""
+    with (
+        patch(f"{LABEL}.database_name", side_effect=lambda database, _locale: database),
+        patch(f"{LABEL}.collection_name", side_effect=lambda _database, namespace, _locale: namespace),
+    ):
+        yield
 
 
 class TestKnowledgeDatabaseValidation:
@@ -207,6 +220,7 @@ class TestTenantSelectValidation:
         assert violations[0]["resource_type"] == "tenant"
         assert violations[0]["resource"] == "tenant_secret"
         assert violations[0]["field"] == "tenant_id"
+        assert exc_info.value.detail["items"] == [violations[0]["message"]]
 
     def test_sysadmin_bypasses_membership(self, t: LocaleHandler):
         form = _to_dicts([TenantSelect(label="Tenant", name="tenant_id")])
@@ -355,6 +369,23 @@ class TestGatedSectionValidation:
         section_violation = next(v for v in exc_info.value.detail["violations"] if v["resource_type"] == "section")
         assert "organization memory" in section_violation["message"]
 
+    def test_a_refused_section_is_listed_by_its_sentence_not_its_field_name(self, t: LocaleHandler):
+        gated_section = _to_dicts(
+            [
+                Group(
+                    name="web_fetch",
+                    label="Read Linked Web Pages",
+                    access_rule=ORG_MEMORY_RULE,
+                    children=[TenantSelect(label="Tenant", name="tenant_id")],
+                )
+            ]
+        )
+
+        with pytest.raises(Exception) as exc_info:
+            _validate(gated_section, {"web_fetch": {}}, _make_access_checker(), t)
+
+        assert exc_info.value.detail["items"] == ["You do not have access to the 'Read Linked Web Pages' section."]
+
     def test_section_null_skipped(self, t: LocaleHandler):
         config = {"org_memory": None}
         checker = _make_access_checker()
@@ -456,6 +487,33 @@ class TestVectorStoreInputAuthorization:
         violations = exc_info.value.detail["violations"]
         assert violations[0]["resource_type"] == "knowledge_database"
         assert violations[0]["resource"] == "db_a"
+
+    def test_a_refused_collection_is_named_as_users_know_it(self, t: LocaleHandler):
+        checker = _make_access_checker()
+        with (
+            patch(f"{LABEL}.database_name", return_value="Sample Knowledge"),
+            patch(f"{LABEL}.collection_name", return_value="Restricted Docs"),
+            pytest.raises(Exception) as exc_info,
+        ):
+            _validate(self._form(), self._config(["restricted-docs"]), checker, t)
+        detail = exc_info.value.detail
+        assert detail["message"] == "Configuration references resources you are not authorized to access."
+        assert detail["items"] == ["Sample Knowledge › Restricted Docs"]
+        assert detail["hint"] == "Choose resources you have access to, or ask an administrator for access."
+        violation = detail["violations"][0]
+        assert violation["resource"] == "db_a/restricted-docs"
+        assert violation["message"] == (
+            "You do not have access to collection 'Restricted Docs' of knowledge database 'Sample Knowledge'."
+        )
+
+    def test_a_refused_whole_database_is_named_as_users_know_it(self, t: LocaleHandler):
+        with (
+            patch(f"{LABEL}.database_name", return_value="Sample Knowledge"),
+            pytest.raises(Exception) as exc_info,
+        ):
+            _validate(self._form(), self._config(all_namespaces=True), _make_access_checker(), t)
+        assert "'Sample Knowledge'" in exc_info.value.detail["violations"][0]["message"]
+        assert exc_info.value.detail["items"] == ["Sample Knowledge (every collection)"]
 
     def test_all_namespaces_passes_with_whole_database_access(self, t: LocaleHandler):
         _validate(self._form(), self._config(all_namespaces=True), _make_access_checker(knowledge_dbs={"db_a"}), t)

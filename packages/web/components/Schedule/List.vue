@@ -149,7 +149,7 @@ const emit = defineEmits<{
   delete: [schedule: ScheduleDto]
 }>()
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const toast = useToast()
 const tenantPath = useTenantPath()
 const { setScheduleActive } = useSetScheduleActive()
@@ -175,8 +175,12 @@ async function toggle(schedule: ScheduleDto, active: boolean) {
   }
   catch (toggleError) {
     // Resuming is refused when it would pass the deployment's total run ceiling; the API says so in words.
-    const detail = (toggleError as { data?: { detail?: unknown } })?.data?.detail
-    toast.add({ severity: 'error', summary: t('schedules.list.toggle_failed'), detail: typeof detail === 'string' ? detail : undefined, life: 6000 })
+    toast.add({
+      severity: 'error',
+      summary: t('schedules.list.toggle_failed'),
+      detail: apiErrorToastDetailOf(toggleError, { t, te }),
+      life: 6000,
+    })
   }
   finally {
     busy.value.delete(schedule.id)

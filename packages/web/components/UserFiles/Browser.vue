@@ -213,11 +213,11 @@ const props = withDefaults(defineProps<{ initialFolder?: string, stacked?: boole
   initialFolder: '.',
   stacked: false,
 })
-const { t } = useI18n()
+const { t, te } = useI18n()
 const toast = useToast()
 const confirm = useConfirm()
 
-const { folder, entries, folderTitle, isLoading, error, refresh } = useUserFiles()
+const { folder, entries, folderTitle, maxUploadBytes, isLoading, error, refresh } = useUserFiles()
 watch(() => props.initialFolder, value => (folder.value = value), { immediate: true })
 const { uploadUserFiles, isUploading } = useUploadUserFiles()
 const { createUserFolder } = useCreateUserFolder()
@@ -279,15 +279,26 @@ const formatSize = (bytes: number) => {
 }
 
 const notifyFailure = (summary: string, failure: unknown) => {
-  const detail = (failure as { data?: { detail?: string } })?.data?.detail
-  toast.add({ severity: 'error', summary, detail, life: 5000 })
+  toast.add({ severity: 'error', summary, detail: apiErrorToastDetailOf(failure, { t, te }), life: 5000 })
 }
 
 const uploadFiles = async (files: File[]) => {
   if (files.length === 0) return
+  const limit = maxUploadBytes.value
+  const oversized = limit == null ? [] : files.filter(file => file.size > limit)
+  const accepted = limit == null ? files : files.filter(file => file.size <= limit)
+  if (limit != null && oversized.length > 0) {
+    toast.add({
+      severity: 'error',
+      summary: t('http_error.code.413'),
+      detail: t('userFiles.toast.tooLarge', { size: formatSize(limit), names: oversized.map(file => file.name).join(', ') }),
+      life: 10_000,
+    })
+  }
+  if (accepted.length === 0) return
   try {
-    await uploadUserFiles({ folder: folder.value, files })
-    toast.add({ severity: 'success', summary: t('userFiles.toast.uploaded', { count: files.length }), life: 3000 })
+    await uploadUserFiles({ folder: folder.value, files: accepted })
+    toast.add({ severity: 'success', summary: t('userFiles.toast.uploaded', { count: accepted.length }), life: 3000 })
   }
   catch (error_) {
     notifyFailure(t('userFiles.toast.uploadFailed'), error_)

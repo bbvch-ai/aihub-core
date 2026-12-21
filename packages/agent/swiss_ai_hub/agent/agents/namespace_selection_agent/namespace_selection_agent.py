@@ -237,7 +237,7 @@ class NamespaceSelectionAgent(Agent):
         if narrowing is not None and available_namespaces:
             available_namespaces = UserScopedRetrievers.readable_namespaces(narrowing, available_namespaces)
             if not available_namespaces:
-                return await ReadableSelection.refuse(NamespaceSelectionAgent.__name__, displayer, t)
+                return await ReadableSelection.refuse(displayer, t)
 
         # Store in RunContext
         logger.debug("Available namespaces fetched: %s", available_namespaces)
@@ -393,7 +393,7 @@ class NamespaceSelectionAgent(Agent):
         selected = ReadableSelection.narrow(proposed, agent_config, access)
         if proposed and not selected:
             await thread_context.delete(NAMESPACE_SELECTION_KEY)
-            return await ReadableSelection.refuse(NamespaceSelectionAgent.__name__, displayer, t)
+            return await ReadableSelection.refuse(displayer, t)
         await thread_context.set(NAMESPACE_SELECTION_KEY, selected)
 
         namespace_pairs = [
@@ -511,7 +511,7 @@ class NamespaceSelectionAgent(Agent):
         selected = ReadableSelection.narrow(stored, agent_config, access)
         if stored and not selected:
             await thread_context.delete(NAMESPACE_SELECTION_KEY)
-            return await ReadableSelection.refuse(NamespaceSelectionAgent.__name__, displayer, t)
+            return await ReadableSelection.refuse(displayer, t)
 
         await displayer.display_thought(t("agent.namespace_selection_agent.thoughts.forwarding_to_rag"))
 

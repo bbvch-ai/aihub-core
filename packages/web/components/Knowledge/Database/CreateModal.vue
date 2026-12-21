@@ -226,6 +226,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const { showApiError } = useApiErrorToast()
 const toast = useToast()
 const { mutateAsync: createDatabase } = useCreateDatabase()
 const { ingestors, ingestorsAreLoading } = useIngestors()
@@ -378,12 +379,7 @@ async function handleFormSubmit() {
   }
   catch (error) {
     console.error('Failed to create knowledge database:', error)
-    toast.add({
-      severity: 'error',
-      summary: t('knowledge.form.create_database.error'),
-      detail: error instanceof Error ? error.message : String(error),
-      life: 5000,
-    })
+    showApiError(t('knowledge.form.create_database.error'), error)
   }
   finally {
     isSubmitting.value = false

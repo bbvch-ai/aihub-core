@@ -21,10 +21,7 @@ prompt:
   name_sources: Whenever you use a web page, name it by its title and URL.
   truncated_marker: '[This page was shortened here to fit. Its remaining text was
     not read.]'
-  unreadable_pages: |-
-    These links could not be read:
-    %{failures}
-    You do not know what these pages say, so do not guess or describe their content. Tell the user which links you could not read and why, and suggest they paste the page's text into the chat instead.
+  unreadable_pages: "These links could not be read:\n%{failures}\nYou do not know what these pages say, so do not guess or describe their content. The user is already shown which links could not be read and why, so do not list them again."
   referenced_pages: "The user referenced these web pages with #, so they do not appear\
     \ in the message text. When the user speaks of \"this page\" or \"these pages\"\
     , they mean them. Read them with %{tool} before you answer:\n%{links}"

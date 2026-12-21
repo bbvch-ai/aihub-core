@@ -678,6 +678,9 @@ Real-time event emission for streaming LLM output to the UI:
   for each streaming chunk, then `finalize()` to get the aggregate response.
 - **TagParser**: Parses `<think>...</think>` tags from LLM reasoning output, splitting into thinking vs regular content.
 - **StreamBuffer**: Auto-flush buffer with configurable thresholds (sentence boundaries, character count).
+- **StreamedToolCalls**: Puts a streamed answer's tool calls together from every delta of the raw chunks. llama-index's
+  `update_tool_calls` keeps only a chunk's first delta, and Kimi-K2.6 through LiteLLM streams parallel calls in one
+  chunk, so every call but the first was dropped and no model ever ran two tools in one decision.
 
 ## Generative AI Utilities
 
