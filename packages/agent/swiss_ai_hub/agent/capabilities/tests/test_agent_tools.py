@@ -599,7 +599,7 @@ class TestAnswer:
         )
         answer = AgentInTheLoop.response(stop_event=refusal, request_event_id=request_event_id)
 
-        result = await AgentTools.agent_answered_step(CallerAgent(), answer, run_context, T)
+        result = await _answered(answer, run_context)
 
         assert result.is_error is False
         assert json.loads(result.content) == {"reason": "no_matches", "answer": sentence}
