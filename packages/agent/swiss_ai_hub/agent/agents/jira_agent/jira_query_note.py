@@ -148,7 +148,8 @@ class JiraQueryNote(BaseModel):
         cls, rejection: JiraRejectedValue, condition: str, projects: Sequence[JiraProject]
     ) -> Self | None:
         """The first reading that applies, in this order, or None when the query still selects by the value. A value
-        that is a word of a permitted project's name was read as that project, whatever the field."""
+        that is a word of a permitted project's name was read as that project, whatever the field, when the query
+        reads no other project."""
         field, value = rejection.field, rejection.value
         if rejection.missing_field:
             held = JiraUnknownValue.clause_holding(value, condition) is not None
@@ -157,8 +158,8 @@ class JiraQueryNote(BaseModel):
         folded = {written.casefold() for written in now}
         if value.casefold() in folded:
             return None
-        if JiraUnknownValue.is_project_word(value, projects):
-            keys = JiraUnknownValue.project_keys(value, projects)
+        keys = cls._project_read(value, condition, projects)
+        if keys:
             return cls(kind="value_is_project", field=field, values=[value], used=keys)
         if rejection.negated:
             return cls(kind="exclusion_dropped", field=field, values=[value])
@@ -170,3 +171,16 @@ class JiraQueryNote(BaseModel):
         if how is not None:
             return cls(kind="value_moved", field=field, values=[value], how=how)
         return cls(kind="clause_dropped", field=field, values=[value])
+
+    @staticmethod
+    def _project_read(value: str, condition: str, projects: Sequence[JiraProject]) -> list[str]:
+        """The projects a word of their name means, when the query reads none but them: the profile reads only
+        those, or the condition restricts to them. Otherwise "read as project GHC" is false, since the query read
+        MIL and PYD too, and the value is a dropped clause like any other."""
+        if not JiraUnknownValue.is_project_word(value, projects):
+            return []
+        keys = JiraUnknownValue.project_keys(value, projects)
+        everyone = {project.key for project in projects}
+        if everyone <= set(keys) or JiraUnknownValue.restricts_to(condition, set(keys), projects):
+            return keys
+        return []

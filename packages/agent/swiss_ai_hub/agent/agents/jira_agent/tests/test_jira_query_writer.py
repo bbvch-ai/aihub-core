@@ -1325,3 +1325,27 @@ async def test_a_replaced_type_gets_only_the_rejections_note():
     )
 
     assert [note.kind for note in notes] == ["value_replaced"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("accepted", "expected"),
+    [
+        ("type = Bug", _note("clause_dropped", "component", ["aihub-core"])),
+        ('project = "MIL" AND type = Bug', _note("clause_dropped", "component", ["aihub-core"])),
+        ('project = "GHC" AND type = Bug', _note("value_is_project", "component", ["aihub-core"], used=["GHC"])),
+    ],
+    ids=["every project", "another project", "the word's project"],
+)
+async def test_a_component_word_of_one_of_several_projects_is_read_as_it_only_when_the_query_reads_it_alone(
+    accepted: str, expected: JiraQueryNote
+):
+    """R24-1: on GHC, MIL and PYD, "read as project GHC" is false when the query reads MIL or PYD too."""
+    notes = await _notes(
+        THREE,
+        "Open bugs in aihub-core",
+        (f'{accepted} AND component = "aihub-core"', [_unknown("component", "aihub-core")]),
+        (accepted, []),
+    )
+
+    assert notes == [expected]
