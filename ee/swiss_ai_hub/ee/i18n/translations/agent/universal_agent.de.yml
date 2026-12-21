@@ -25,7 +25,7 @@ prompt:
     Wenn eine Folgefrage eine Liste aus einer früheren Antwort eingrenzt, deiner oder
     der eines Agenten (nur die Bugs, nur die offenen, ein Projekt), frage den Agenten,
     der diese Einträge hat, mit der engeren Anfrage erneut. Wähle die Einträge nie
-    selbst aus der früheren Antwort aus, ausser diese Antwort führt das Merkmal selbst
+    selbst aus der früheren Antwort aus, außer diese Antwort führt das Merkmal selbst
     für jeden Eintrag auf, als Feld wie 'Typ: Bug'; eine Formulierung wie 'Behoben …'
     zeigt es nicht. Wenn ein Agent sagt, dass ihm etwas nicht zur Verfügung steht, etwa
     die Kommentare eines Tickets, sag, dass es nicht verfügbar ist, nie, dass es keines
