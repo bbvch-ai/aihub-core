@@ -7,20 +7,33 @@ from pydantic import BaseModel, Field
 from swiss_ai_hub.core.jira import JiraTicket
 
 _TAG = re.compile(r"<(/?ticket)", re.IGNORECASE)
+_NATURAL = re.compile(r"\d+|\D+")
 
 
 class JiraTicketBlock(BaseModel):
     """The selected tickets as the answer model reads them: each whole, between `<TICKET>` tags, nothing clipped.
 
     A ticket's text could close its own tag and pose as an instruction or as another ticket, so tags inside it are
-    taken apart, and attribute values lose their double quotes.
+    taken apart, and attribute values lose their double quotes. When the condition selects two or more fix versions
+    the tickets carry, they are grouped under headings by fix version, then type: asked to compare 0.326 with 0.327
+    by type, the model placed tickets under the wrong version or type.
     """
 
     tickets: Annotated[list[JiraTicket], Field(description="The tickets, in the order they are shown.")]
+    versions: Annotated[
+        list[str], Field(description="The fix versions the condition selects by, as it names them.")
+    ] = []
 
     @property
     def text(self) -> str:
-        return "\n\n".join(self.render(ticket) for ticket in self.tickets)
+        shown = self._shown_versions()
+        if len(shown) < 2:
+            return "\n\n".join(self.render(ticket) for ticket in self.tickets)
+        return "\n\n".join(self._grouped(shown))
+
+    @property
+    def grouped(self) -> bool:
+        return len(self._shown_versions()) >= 2
 
     def message(self) -> ChatMessage:
         return ChatMessage(role=MessageRole.SYSTEM, content=self.text)
@@ -36,6 +49,55 @@ class JiraTicketBlock(BaseModel):
         by_type = Counter(self._attribute(ticket.issue_type or "(none)") for ticket in self.tickets)
         by_status = Counter(self._attribute(ticket.status or "(none)") for ticket in self.tickets)
         return f"By type: {self._tally(by_type)}. By status: {self._tally(by_status)}."
+
+    def _shown_versions(self) -> list[str]:
+        """The named versions some ticket carries, as Jira spells them, in natural order (0.9 before 0.10). An id
+        or a version no ticket carries groups nothing."""
+        named = {version.casefold() for version in self.versions}
+        spelled: dict[str, str] = {}
+        for ticket in self.tickets:
+            for version in ticket.fix_versions:
+                if version.casefold() in named:
+                    spelled.setdefault(version.casefold(), version)
+        return sorted(spelled.values(), key=self._natural)
+
+    def _grouped(self, shown: list[str]) -> list[str]:
+        """One group per version, then one per set of shown versions a ticket carries together, then the tickets
+        carrying none; within each, one heading per type, most frequent first. Each ticket appears once."""
+        folded = [version.casefold() for version in shown]
+        groups: dict[tuple[int, ...], list[JiraTicket]] = {}
+        for ticket in self.tickets:
+            carried = {version.casefold() for version in ticket.fix_versions}
+            groups.setdefault(tuple(i for i, version in enumerate(folded) if version in carried), []).append(ticket)
+        parts = []
+        for key in sorted(groups, key=lambda key: (0 if len(key) == 1 else 1 if key else 2, key)):
+            label = self._data(self._label(key, shown))
+            parts.append(f"## {label} ({len(groups[key])})")
+            by_type = Counter(ticket.issue_type or "(none)" for ticket in groups[key])
+            for issue_type, count in sorted(by_type.items(), key=lambda item: (-item[1], item[0])):
+                parts.append(f"### {label} · {self._data(issue_type)} ({count})")
+                members = [ticket for ticket in groups[key] if (ticket.issue_type or "(none)") == issue_type]
+                parts.extend(self.render(ticket) for ticket in sorted(members, key=self._position))
+        return parts
+
+    @staticmethod
+    def _label(key: tuple[int, ...], shown: list[str]) -> str:
+        match key:
+            case (index,):
+                return f"Fix version {shown[index]}"
+            case ():
+                return f"None of {', '.join(shown)}"
+            case _:
+                return f"Fix versions {', '.join(shown[index] for index in key)}"
+
+    @staticmethod
+    def _position(ticket: JiraTicket) -> tuple[str, int, str]:
+        number = ticket.key.rpartition("-")[2]
+        return ticket.project, int(number) if number.isdigit() else 0, ticket.key
+
+    @staticmethod
+    def _natural(version: str) -> list[tuple[int, int | str]]:
+        return [(0, int(part)) if part.isdigit() else (1, part.casefold()) for part in _NATURAL.findall(version)]
 
     @staticmethod
     def _tally(counted: Counter[str]) -> str:

@@ -475,3 +475,24 @@ def test_the_facts_about_the_query_follow_the_disclosure_rule_only_when_there_ar
     language = "Answer in the language of the user's message"
     assert leading.index(DISCLOSURE) < leading.index(facts) < leading.index(language)
     assert not re.search(r"are not .*tickets", facts)
+
+
+GROUPED = "The tickets are grouped under headings by fix version and type; place each ticket where its heading puts it."
+
+
+@pytest.mark.parametrize(
+    ("condition", "grouped"), [('fixVersion in ("2.0", "3.0")', True), ('fixVersion = "2.0"', False)]
+)
+def test_a_comparison_of_versions_reaches_the_model_grouped_and_is_told_so(condition: str, grouped: bool):
+    tickets = [
+        _ticket(101).model_copy(update={"fix_versions": ["3.0"]}),
+        _ticket(102).model_copy(update={"fix_versions": ["2.0"], "issue_type": "Story"}),
+        _ticket(103).model_copy(update={"fix_versions": ["2.0"]}),
+    ]
+    with _window(91824):
+        leading = _writer(_Stream()).prompt(condition, tickets, QUESTION)[0].content or ""
+
+    assert (GROUPED in leading) is grouped
+    assert ("### Fix version 2.0 · Bug (1)" in leading) is grouped
+    for ticket in tickets:
+        assert f'<TICKET key="{ticket.key}"' in leading

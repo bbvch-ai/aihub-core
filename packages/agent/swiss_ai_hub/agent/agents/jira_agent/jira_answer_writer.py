@@ -15,6 +15,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_block import JiraTicketBlock
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_budget import JiraTicketBudget
+from swiss_ai_hub.agent.agents.jira_agent.jira_unknown_value import JiraUnknownValue
 from swiss_ai_hub.agent.agents.jira_agent.jira_unread_fields import JiraUnreadFields
 from swiss_ai_hub.agent.agents.jira_agent.ticket_budget_outcome import TicketBudgetOutcome
 from swiss_ai_hub.agent.agents.jira_agent.ticket_budget_verdict import TicketBudgetVerdict
@@ -39,6 +40,9 @@ _DISCLOSURE = (
     "Unless a fact below already says so: when the query selects more or less than the request asks for, say so; "
     "when it selects more, answer only about the tickets whose fields match the request, and say which field you "
     "used; when it reads a word of the request as a different value, say which."
+)
+_GROUPED = (
+    "The tickets are grouped under headings by fix version and type; place each ticket where its heading puts it."
 )
 _FACTS = "Facts about the query: {facts}."
 _LANGUAGE = "Answer in the language of the user's message, unless the instructions above name the language."
@@ -78,7 +82,7 @@ class JiraAnswerWriter:
             (index for index, message in enumerate(history) if message.role != MessageRole.SYSTEM), len(history)
         )
         client_head, earlier, question = history[:head_length], history[head_length:-1], history[-1]
-        block = JiraTicketBlock(tickets=tickets)
+        block = JiraTicketBlock(tickets=tickets, versions=JiraUnknownValue.named_versions(condition))
         instructions = self._instructions(condition, block, notes)
         head = [*client_head, ChatMessage(role=MessageRole.SYSTEM, content=instructions)]
         room = JiraTicketBudget.prompt_room(self._config)
@@ -148,6 +152,7 @@ class JiraAnswerWriter:
     def _instructions(self, condition: str, block: JiraTicketBlock, notes: Sequence[JiraQueryNote]) -> str:
         framing = [
             _ANSWER_FRAMING.format(count=len(block.tickets), condition=condition or _EVERY_TICKET, counts=block.counts),
+            *([_GROUPED] if block.grouped else []),
             _DISCLOSURE,
             *([_FACTS.format(facts="; ".join(note.fact() for note in notes))] if notes else []),
             _LANGUAGE,

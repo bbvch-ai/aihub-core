@@ -29,6 +29,9 @@ _VERSION_CLAUSE = re.compile(
     re.IGNORECASE,
 )
 _NO_VALUE = {"empty", "null"}
+_FIX_VERSION_CLAUSE = re.compile(
+    r"(?<![\w.])(?:fixVersions?|[\"'](?:fixVersions?|fix versions?)[\"'])\s*(?:=|\bin\b)\s*" + _VALUES, re.IGNORECASE
+)
 _PROJECT_FIELD = r"(?:\bproject|\"project\"|'project')"
 _PROJECT_CLAUSE = re.compile(_PROJECT_FIELD + r"\s*(?:=|\bin\b)\s*" + _VALUES, re.IGNORECASE)
 _NEGATED_PROJECT_CLAUSE = re.compile(_PROJECT_FIELD + r"\s*(?:!=|\bnot\s+in\b)\s*" + _VALUES, re.IGNORECASE)
@@ -75,6 +78,21 @@ class JiraUnknownValue(BaseModel):
             for value in cls._clause_values(_VERSION_CLAUSE, condition)
             if value.casefold() not in _NO_VALUE and value.casefold() not in names and value not in ids
         ]
+
+    @classmethod
+    def named_versions(cls, condition: Annotated[str, "A JQL condition"]) -> list[str]:
+        """The fix versions the condition selects by name or id, in order: only from `=` and `in` clauses with no NOT
+        or ! before them, never an affects version or a function's argument."""
+        inside = cls._inside_strings(condition)
+        return list(
+            dict.fromkeys(
+                value
+                for clause in _FIX_VERSION_CLAUSE.finditer(condition)
+                if not inside[clause.start()] and not cls._under_negation(condition, clause.start(), inside)
+                for value in cls._values(clause["values"])
+                if value.casefold() not in _NO_VALUE
+            )
+        )
 
     @classmethod
     def in_problems(cls, problems: Annotated[Sequence[str], "Jira's validation problems, in English"]) -> Self | None:
