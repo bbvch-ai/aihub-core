@@ -4,6 +4,7 @@ from typing import Annotated
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from pydantic import TypeAdapter
 from swiss_ai_hub.core.agents import AgentConfig
+from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.generative_ai import ExtractionFileStore
 
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
@@ -33,6 +34,12 @@ _BY_POSITION = " (first_row counts the rows meeting the conditions, not the row 
 # profile's ten decisions read a 1,200-row table only to row 1,167 one page at a time.
 PAGES_AHEAD = 5
 _NO_CONVERSATION = "Extracted tables belong to a conversation, and this run has none."
+# A conversation can be shared: in a Teams channel every member asks in one thread. A table's rows go only to the
+# user it was extracted for, as its download link does; the others keep the counts and first rows shown to everyone.
+_NOT_YOURS = (
+    "Table {name} was extracted for another person in this conversation, so its rows cannot be read for you. Ask "
+    "for the table yourself (extract_records) to work on its rows."
+)
 _EXPIRED = (
     "This table expired from storage; extract the rows again, or ask the agent that handed it back again, to work on "
     "them."
@@ -132,32 +139,39 @@ class ExtractedTableTools(BaseToolSpec):
         if first_row > len(numbered):
             return f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
         projected = [(number, [row[index] for index in indices]) for number, row in numbered]
-        page = await self._page([all_columns[index] for index in indices], projected, first_row)
+        header = [all_columns[index] for index in indices]
+        config = self.context.agent_config
+        counter = TableReadingBudget.counter(config)
+        wanted = await asyncio.to_thread(
+            TablePage.fitted, header, projected, first_row, TableReadingBudget.page_tokens(config), counter
+        )
+        page = await self._granted(header, projected, wanted)
         filtered = len(numbered) < len(rows)
         if page is None:
-            return ExtractedTableTools._out_of_room(first_row, len(numbered), filtered)
+            return ExtractedTableTools._out_of_room(wanted, filtered)
         notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, [row for _, row in numbered])
-        ahead = await self._ahead([all_columns[index] for index in indices], projected, page)
+        ahead = await self._ahead(header, projected, page)
         return "\n".join(
             [
                 ExtractedTableTools._covered(entry, page, projected, len(rows)),
-                page.text.rstrip("\n"),
                 *ExtractedTableTools._next(page, len(numbered), filtered, ahead),
                 *notes,
+                page.text.rstrip("\n"),
             ]
         )
 
-    async def _page(self, header: list[str], rows: list[tuple[int, Row]], first_row: int) -> TablePage | None:
-        """The page from `first_row` within what this answer may still read; None once it can read no more."""
+    async def _granted(self, header: list[str], rows: list[tuple[int, Row]], wanted: TablePage) -> TablePage | None:
+        """The page from `wanted.first` within what this answer may still read; None once it can read no more."""
         config = self.context.agent_config
-        page = TablePage.of(header, rows, first_row, TableReadingBudget.page_characters(config))
         granted = await TableReadingBudget.grant(
-            self._run_context(), page.size, TableReadingBudget.turn_characters(config)
+            self._run_context(), wanted.tokens, TableReadingBudget.turn_tokens(config)
         )
-        if granted >= page.size:
-            return page
-        shorter = TablePage.of(header, rows, first_row, granted)
-        return None if shorter.cut or shorter.size > granted else shorter
+        if granted >= wanted.tokens:
+            return wanted
+        shorter = await asyncio.to_thread(
+            TablePage.fitted, header, rows, wanted.first, granted, TableReadingBudget.counter(config)
+        )
+        return None if shorter.cut or shorter.tokens > granted else shorter
 
     async def _ahead(self, header: list[str], rows: list[tuple[int, Row]], page: TablePage) -> list[int]:
         """The starts of the pages after `page` that this answer can still read whole. Each call takes its own share
@@ -165,10 +179,16 @@ class ExtractedTableTools(BaseToolSpec):
         if page.last >= len(rows):
             return []
         config = self.context.agent_config
-        room = await TableReadingBudget.left(self._run_context(), TableReadingBudget.turn_characters(config))
-        page_characters = TableReadingBudget.page_characters(config)
+        room = await TableReadingBudget.left(self._run_context(), TableReadingBudget.turn_tokens(config))
         return await asyncio.to_thread(
-            TablePage.starts, header, rows, page.last + 1, page_characters, room, PAGES_AHEAD
+            TablePage.starts,
+            header,
+            rows,
+            page.last + 1,
+            TableReadingBudget.page_tokens(config),
+            room,
+            PAGES_AHEAD,
+            TableReadingBudget.counter(config),
         )
 
     @staticmethod
@@ -205,14 +225,16 @@ class ExtractedTableTools(BaseToolSpec):
         ]
 
     @staticmethod
-    def _out_of_room(first_row: int, readable: int, filtered: bool) -> str:
-        """Names no count of rows read: the budget may have gone to another table or to pages read side by side, so
-        only the pages the model received tell what it covers."""
-        rows = ExtractedTableTools._rows(first_row, readable, filtered)
+    def _out_of_room(wanted: TablePage, filtered: bool) -> str:
+        """Names only the rows of this page and no count of rows read: the budget may have gone to another table or
+        to pages read side by side, and a page further on may have been read in the same round, so only the pages
+        the model received tell what it covers."""
+        rows = ExtractedTableTools._rows(wanted.first, wanted.last, filtered)
         by_position = _BY_POSITION if filtered else ""
         return (
             f"This answer cannot read more rows. {rows} are not read: answer only for the pages you received, say "
-            f"which rows are not read, and offer to go on from first_row {first_row}{by_position} in the next message."
+            f"which rows are not read, and offer to go on from first_row {wanted.first}{by_position} in the next "
+            "message."
         )
 
     @staticmethod
@@ -221,11 +243,23 @@ class ExtractedTableTools(BaseToolSpec):
 
     async def _stored(self, table: str | None) -> tuple[ExtractedTableEntry, list[str], list[Row]]:
         entry = ExtractedTables.find(await ExtractedTables.load(self._thread(), self._agent_id()), table)
+        await ExtractedTableTools._check_owner(entry, self.context.user)
         stored = await ExtractionFileStore.read_table(entry.file)
         if stored is None:
             raise LookupError(_EXPIRED)
         columns, rows = stored
         return entry, columns, rows
+
+    @staticmethod
+    async def _check_owner(entry: ExtractedTableEntry, user: UserIdentity | None) -> None:
+        """A run without a user has no one to hand rows to the wrong person; its tables are stored without an owner."""
+        if user is None:
+            return
+        owned = await ExtractionFileStore.owned_by(entry.file, user)
+        if owned is None:
+            raise LookupError(_EXPIRED)
+        if not owned:
+            raise PermissionError(_NOT_YOURS.format(name=entry.file.filename))
 
     @staticmethod
     def _unambiguous(entry: ExtractedTableEntry, columns: list[str], names: list[str]) -> None:
