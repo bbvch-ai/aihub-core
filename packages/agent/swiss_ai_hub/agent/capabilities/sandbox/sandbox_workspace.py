@@ -35,11 +35,13 @@ class SandboxWorkspace:
     def __init__(
         self,
         client: OpenTerminalClient,
+        user: UserIdentity,
         topic: AgentInstanceTopic,
         files: list[UserUploadedFile],
         tables: list[ExtractedTableEntry] | None = None,
     ) -> None:
         self.client = client
+        self._user = user
         self._topic = topic
         self._files = files
         self._tables = tables or []
@@ -63,7 +65,7 @@ class SandboxWorkspace:
         openwebui_id = OpenWebuiAccountEntity.openwebui_id_of(user.id)
         if openwebui_id is None:
             raise OpenTerminalError("This user has no code sandbox yet; it is set up with their chat account.")
-        return cls(OpenTerminalClient(openwebui_id), topic, files, tables)
+        return cls(OpenTerminalClient(openwebui_id), user, topic, files, tables)
 
     def path(self, path: str) -> str:
         """A path as the sandbox resolves it, relative to the home: given relative to the conversation folder, or as
@@ -80,7 +82,8 @@ class SandboxWorkspace:
     async def prepare(self) -> None:
         """Place the conversation's attached files and extracted tables in its folder, each once, before the code
         works on them. Only tables not placed yet are looked up in storage, so a call with nothing new to place does
-        not depend on it; one that expired is left out rather than failing the call."""
+        not depend on it; one that expired is left out rather than failing the call, and so is one extracted for
+        another person in a shared conversation, whose rows its download link would refuse this user too."""
         attachments = ConversationAttachments(self.client, self._topic.thread_id)
         files = {file.file_id: file.filename for file in self._files}
         await attachments.place(files | await self._stored_tables(attachments), self._read)
@@ -90,11 +93,11 @@ class SandboxWorkspace:
             return {}
         placed = await attachments.placed()
         unplaced = [table for table in self._tables if f"{TABLE_ID_PREFIX}{table.extraction_id}" not in placed]
-        stored = await asyncio.gather(*(ExtractionFileStore.exists(table.file) for table in unplaced))
+        owned = await asyncio.gather(*(ExtractionFileStore.owned_by(table.file, self._user) for table in unplaced))
         return {
             f"{TABLE_ID_PREFIX}{table.extraction_id}": self.table_filename(table.extraction_id, table.file.filename)
-            for table, present in zip(unplaced, stored, strict=True)
-            if present
+            for table, mine in zip(unplaced, owned, strict=True)
+            if mine
         }
 
     async def keep(self, path: str) -> SandboxFileDisplayedEvent:

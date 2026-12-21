@@ -4,13 +4,16 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from llama_index.core.utils import get_tokenizer
+from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
+from swiss_ai_hub.core.testing.auth_utils import fake_user
 
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
 from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import (
-    FALLBACK_PAGE_CHARACTERS,
+    FALLBACK_PAGE_TOKENS,
     PAGE_SHARE_OF_RESULT,
     TableReadingBudget,
 )
@@ -36,21 +39,28 @@ async def _read(
     run_context: _Thread | None = None,
     page: int | None = None,
     turn: int | None = None,
+    user: UserIdentity | None = None,
+    owned: bool | None = True,
+    counter: Any = list,
     **arguments: Any,
 ) -> str:
+    """Budgets are in tokens; the counter takes one token per character unless a test gives the real tokenizer."""
     context = ToolContext(
         agent_config=_config(),
         displayer=MagicMock(spec=EventDisplayer),
         t=T,
         topic=TOPIC,
         run_context=run_context or _Thread(),
+        user=user,
     )
     context.run_context.redis = MagicMock()
-    budgets = [patch(f"{BUDGET}.page_characters", return_value=page)] if page else []
-    budgets += [patch(f"{BUDGET}.turn_characters", return_value=turn)] if turn else []
+    budgets = [patch(f"{BUDGET}.counter", return_value=counter)]
+    budgets += [patch(f"{BUDGET}.page_tokens", return_value=page)] if page else []
+    budgets += [patch(f"{BUDGET}.turn_tokens", return_value=turn)] if turn else []
     with (
         patch(f"{TOOLS}.ThreadContext.for_topic", return_value=thread),
         patch(f"{TOOLS}.ExtractionFileStore.read_table", AsyncMock(return_value=stored)),
+        patch(f"{TOOLS}.ExtractionFileStore.owned_by", AsyncMock(return_value=owned)),
     ):
         for budget in budgets:
             budget.start()
@@ -152,7 +162,8 @@ async def test_an_answer_that_read_its_share_names_the_rows_it_left():
 
     assert after_second > covered
     assert third.startswith("This answer cannot read more rows.")
-    assert f"Rows {after_second + 1} to 250 are not read" in third
+    assert re.search(rf"Rows {after_second + 1} to \d+ are not read", third)
+    assert f"Rows {after_second + 1} to 250 are not read" not in third
     assert "answer only for the pages you received" in third
     assert "offer to go on from first_row " + str(after_second + 1) in third
 
@@ -226,8 +237,8 @@ async def test_pages_read_side_by_side_share_one_answers_budget():
 def test_a_page_stays_under_the_loops_cap_on_one_result():
     config = LoopTableConfig(**_config().model_dump(), tool_loop=ToolLoopConfig(max_result_tokens=2_000))
 
-    assert TableReadingBudget.page_characters(config) == int(2_000 * 4 * PAGE_SHARE_OF_RESULT)
-    assert TableReadingBudget.page_characters(_config()) == FALLBACK_PAGE_CHARACTERS
+    assert TableReadingBudget.page_tokens(config) == int(2_000 * PAGE_SHARE_OF_RESULT)
+    assert TableReadingBudget.page_tokens(_config()) == FALLBACK_PAGE_TOKENS
 
 
 @pytest.mark.parametrize("columns", [3, 40, 120])
@@ -239,7 +250,7 @@ def test_a_cut_row_fits_the_page_however_many_columns_and_quote_marks_it_has(col
     page = TablePage.of(header, [(7, cells)], 1, characters)
 
     assert page.cut
-    assert page.size <= characters
+    assert len(page.text) <= characters
     assert _row_numbers(page.text) == [7]
 
 
@@ -289,8 +300,72 @@ async def test_only_pages_that_fit_what_the_answer_has_left_are_named():
 
 def test_page_starts_match_the_pages_a_call_reads():
     rows = list(enumerate(CONTRACT_ROWS, start=1))
-    starts = TablePage.starts(CONTRACTS, rows, 1, 500, 100_000, 4)
-    pages = [TablePage.of(CONTRACTS, rows, start, 500) for start in starts]
+    starts = TablePage.starts(CONTRACTS, rows, 1, 500, 100_000, 4, list)
+    pages = [TablePage.fitted(CONTRACTS, rows, start, 500, list) for start in starts]
 
     assert [page.first for page in pages] == starts
     assert all(page.last + 1 == following for page, following in zip(pages, starts[1:], strict=False))
+
+
+AMOUNTS = ["Invoice", "Date", "Net", "VAT", "Gross", "Currency"]
+AMOUNT_ROWS = [
+    [
+        f"INV-{n:05}",
+        f"2025-{n % 12 + 1:02}-{n % 28 + 1:02}",
+        f"{n * 7.13:.2f}",
+        f"{n * 0.58:.2f}",
+        f"{n * 7.71:.2f}",
+        "CHF",
+    ]
+    for n in range(1, 2_001)
+]
+
+
+@pytest.mark.asyncio
+async def test_a_page_of_short_numbers_fits_the_cap_in_real_tokens_and_says_where_to_go_on_first():
+    tokenizer = get_tokenizer()
+
+    result = await _read(await _kept(_entry()), (AMOUNTS, AMOUNT_ROWS), page=4_000, counter=tokenizer)
+
+    page = result[result.index("row,Invoice") :]
+    assert len(tokenizer(page)) <= 4_000
+    assert len(page) < 4_000 * 4
+    assert result.index("call again with first_row") < result.index("row,Invoice")
+
+
+def test_a_fitted_page_is_counted_and_never_goes_past_its_tokens():
+    rows = list(enumerate(AMOUNT_ROWS, start=1))
+    tokenizer = get_tokenizer()
+
+    page = TablePage.fitted(AMOUNTS, rows, 1, 3_000, tokenizer)
+
+    assert page.tokens == len(tokenizer(page.text)) <= 3_000
+    assert page.last > 50
+
+
+@pytest.mark.asyncio
+async def test_a_page_refused_in_a_round_names_only_its_own_rows_not_every_row_after_it():
+    thread = await _kept(_entry())
+    run = _Thread()
+    one_page = len(TablePage.fitted(CONTRACTS, list(enumerate(CONTRACT_ROWS, start=1)), 1, 600, list).text)
+
+    first, second, third = await asyncio.gather(
+        *(
+            _read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=600, turn=2 * one_page, first_row=start)
+            for start in (1, 21, 41)
+        )
+    )
+
+    refused = next(result for result in (first, second, third) if result.startswith("This answer cannot read"))
+    found = re.search(r"Rows (\d+) to (\d+) are not read", refused)
+    assert found is not None
+    assert int(found.group(2)) < 250
+
+
+@pytest.mark.asyncio
+async def test_the_rows_of_a_table_extracted_for_another_person_in_the_conversation_are_not_read():
+    thread = await _kept(_entry())
+
+    with pytest.raises(PermissionError, match="extracted for another person"):
+        await _read(thread, (COLUMNS, ROWS), user=fake_user(), owned=False)
+    assert "rows 1 to 3 of 3" in await _read(thread, (COLUMNS, ROWS), user=fake_user(), owned=True)

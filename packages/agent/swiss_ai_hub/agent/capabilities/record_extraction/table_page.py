@@ -1,14 +1,19 @@
 import csv
 import io
+from collections.abc import Callable
 from typing import Annotated, Self
 
 from pydantic import BaseModel, Field
 
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import Row
+from swiss_ai_hub.agent.capabilities.web_fetch.web_fetch_config import CHARACTERS_PER_TOKEN
 
 ROW_NUMBER_COLUMN = "row"
 _CUT = "…"
 _SHORTEST_CELL = 2
+# A page sized by characters is counted and shrunk until its tokens fit; each try aims a little under the budget.
+_FIT_ATTEMPTS = 8
+_FIT_MARGIN = 0.97
 
 
 class TablePage(BaseModel):
@@ -19,6 +24,29 @@ class TablePage(BaseModel):
     first: Annotated[int, Field(description="The first row's position among the rows read, from 1.")]
     last: Annotated[int, Field(description="The last row's position among the rows read; first - 1 when empty.")]
     cut: Annotated[bool, Field(description="Whether a row longer than the page had its cells shortened.")] = False
+    tokens: Annotated[int, Field(description="The page's tokens, once `fitted` counted them.")] = 0
+
+    @classmethod
+    def fitted(
+        cls,
+        header: Annotated[list[str], "The columns shown"],
+        rows: Annotated[list[tuple[int, Row]], "Each row with its number in the stored table, cells as in header"],
+        first: Annotated[int, "The position, from 1, of the first row to show"],
+        tokens: Annotated[int, "How many tokens the page may take"],
+        counter: Annotated[Callable[[str], list[int]], "The tokenizer the loop caps a result with"],
+    ) -> Self:
+        """As many rows from `first` on as fit `tokens` as the model counts them; a page that cannot fit even its
+        header and one shortened row is returned as it is, for the caller to refuse."""
+        characters = tokens * CHARACTERS_PER_TOKEN
+        page = cls.of(header, rows, first, characters)
+        for _ in range(_FIT_ATTEMPTS):
+            counted = len(counter(page.text))
+            page = page.model_copy(update={"tokens": counted})
+            if counted <= tokens or characters <= 1:
+                return page
+            characters = max(min(int(characters * tokens / counted * _FIT_MARGIN), characters - 1), 1)
+            page = cls.of(header, rows, first, characters)
+        return page.model_copy(update={"tokens": len(counter(page.text))})
 
     @classmethod
     def of(
@@ -52,25 +80,22 @@ class TablePage(BaseModel):
         header: Annotated[list[str], "The columns shown"],
         rows: Annotated[list[tuple[int, Row]], "Each row with its number in the stored table, cells as in header"],
         first: Annotated[int, "The position, from 1, of the first page's first row"],
-        characters: Annotated[int, "How long a page may be"],
-        room: Annotated[int, "How many characters the pages may take together"],
+        tokens: Annotated[int, "How many tokens a page may take"],
+        room: Annotated[int, "How many tokens the pages may take together"],
         most: Annotated[int, "How many pages to name at most"],
+        counter: Annotated[Callable[[str], list[int]], "The tokenizer the loop caps a result with"],
     ) -> list[int]:
         """Where the pages from `first` on start, as long as they fit `room` whole: a page is cut the same way
         whichever call reads it, so these are the `first_row`s that read them."""
         found: list[int] = []
         while first <= len(rows) and len(found) < most:
-            page = cls.of(header, rows, first, characters)
-            if page.size > room:
+            page = cls.fitted(header, rows, first, tokens, counter)
+            if page.tokens > room:
                 break
             found.append(first)
-            room -= page.size
+            room -= page.tokens
             first = page.last + 1
         return found
-
-    @property
-    def size(self) -> int:
-        return len(self.text)
 
     @staticmethod
     def _line(cells: list[str]) -> str:

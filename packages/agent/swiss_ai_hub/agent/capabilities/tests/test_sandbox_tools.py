@@ -117,7 +117,7 @@ def sandbox() -> Any:
 
 
 class TestPaths:
-    workspace = SandboxWorkspace(_client(), _topic(), [])
+    workspace = SandboxWorkspace(_client(), fake_user(), _topic(), [])
 
     def test_a_relative_path_lies_in_the_conversation_folder(self) -> None:
         assert self.workspace.path("out/chart.png") == f"conversations/{THREAD}/out/chart.png"
@@ -137,7 +137,7 @@ class TestAttachedFiles:
     async def test_attached_files_are_placed_in_the_conversation_folder(self, s3: Any) -> None:
         client = _client()
 
-        await SandboxWorkspace(client, _topic(), [REPORT]).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), [REPORT]).prepare()
 
         s3.get_object.assert_called_once_with(
             Bucket="agent-files", Key=f"UniversalAgent/assistant/{REPORT.file_id}/sales.csv"
@@ -151,7 +151,7 @@ class TestAttachedFiles:
     async def test_a_staged_file_is_not_placed_again_even_after_the_code_deleted_it(self, s3: Any) -> None:
         client = _client(present=[], staged={REPORT.file_id: "sales.csv"})
 
-        await SandboxWorkspace(client, _topic(), [REPORT]).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), [REPORT]).prepare()
 
         client.upload.assert_not_awaited()
 
@@ -160,7 +160,7 @@ class TestAttachedFiles:
         newer = REPORT.model_copy(update={"file_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"})
         client = _client(present=["sales.csv"], staged={REPORT.file_id: "sales.csv"})
 
-        await SandboxWorkspace(client, _topic(), [REPORT, newer]).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), [REPORT, newer]).prepare()
 
         client.upload.assert_awaited_once_with(f"conversations/{THREAD}", "sales (2).csv", b"a,b\n1,2")
 
@@ -169,7 +169,7 @@ class TestAttachedFiles:
         other = REPORT.model_copy(update={"file_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"})
         client = _client()
 
-        await SandboxWorkspace(client, _topic(), [REPORT, other]).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), [REPORT, other]).prepare()
 
         assert [call.args[1] for call in client.upload.await_args_list] == ["sales.csv", "sales (2).csv"]
 
@@ -177,7 +177,7 @@ class TestAttachedFiles:
     async def test_a_message_without_files_only_creates_the_folder_commands_run_in(self) -> None:
         client = _client()
 
-        await SandboxWorkspace(client, _topic(), []).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), []).prepare()
 
         client.mkdir.assert_awaited_once_with(f"conversations/{THREAD}")
         client.view.assert_not_awaited()
@@ -188,7 +188,7 @@ class TestAttachedFiles:
         client = _client()
         client.list_files = AsyncMock(side_effect=OpenTerminalError("404: Directory not found", 404))
 
-        await SandboxWorkspace(client, _topic(), [REPORT]).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), [REPORT]).prepare()
 
         client.upload.assert_awaited_once()
 
@@ -198,8 +198,8 @@ class TestExtractedTables:
     async def test_an_extracted_table_is_placed_beside_the_attached_files(self, s3: Any) -> None:
         client = _client()
 
-        with patch.object(sandbox_workspace.ExtractionFileStore, "exists", AsyncMock(return_value=True)):
-            await SandboxWorkspace(client, _topic(), [REPORT], [TABLE]).prepare()
+        with patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=True)):
+            await SandboxWorkspace(client, fake_user(), _topic(), [REPORT], [TABLE]).prepare()
 
         assert [call.args[1] for call in client.upload.await_args_list] == ["sales.csv", "invoice_2026_x1.csv"]
         s3.get_object.assert_any_call(Bucket="agent-files", Key="record-extraction/x1/t.csv")
@@ -211,8 +211,8 @@ class TestExtractedTables:
         client = _client(present=[], staged={"extracted-table:x1": "invoice_2026_x1.csv"})
         exists = AsyncMock(side_effect=ConnectionError("storage unreachable"))
 
-        with patch.object(sandbox_workspace.ExtractionFileStore, "exists", exists):
-            await SandboxWorkspace(client, _topic(), [], [TABLE]).prepare()
+        with patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", exists):
+            await SandboxWorkspace(client, fake_user(), _topic(), [], [TABLE]).prepare()
 
         client.upload.assert_not_awaited()
         exists.assert_not_awaited()
@@ -222,8 +222,8 @@ class TestExtractedTables:
         later = TABLE.model_copy(update={"extraction_id": "65f1c0ffee0000000000abcd"})
         client = _client()
 
-        with patch.object(sandbox_workspace.ExtractionFileStore, "exists", AsyncMock(return_value=True)):
-            await SandboxWorkspace(client, _topic(), [], [TABLE, later]).prepare()
+        with patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=True)):
+            await SandboxWorkspace(client, fake_user(), _topic(), [], [TABLE, later]).prepare()
 
         names = [call.args[1] for call in client.upload.await_args_list]
         assert names == ["invoice_2026_x1.csv", "invoice_2026_00abcd.csv"]
@@ -233,8 +233,17 @@ class TestExtractedTables:
     async def test_an_expired_table_is_left_out_without_failing_the_call(self, s3: Any) -> None:
         client = _client()
 
-        with patch.object(sandbox_workspace.ExtractionFileStore, "exists", AsyncMock(return_value=False)):
-            await SandboxWorkspace(client, _topic(), [REPORT], [TABLE]).prepare()
+        with patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=None)):
+            await SandboxWorkspace(client, fake_user(), _topic(), [REPORT], [TABLE]).prepare()
+
+        assert [call.args[1] for call in client.upload.await_args_list] == ["sales.csv"]
+
+    @pytest.mark.asyncio
+    async def test_a_table_extracted_for_another_person_in_the_conversation_is_not_placed(self, s3: Any) -> None:
+        client = _client()
+
+        with patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=False)):
+            await SandboxWorkspace(client, fake_user(), _topic(), [REPORT], [TABLE]).prepare()
 
         assert [call.args[1] for call in client.upload.await_args_list] == ["sales.csv"]
 
@@ -245,7 +254,7 @@ class TestExtractedTables:
 
         with (
             patch.object(ExtractedTables, "load", AsyncMock(return_value=[TABLE])) as load,
-            patch.object(sandbox_workspace.ExtractionFileStore, "exists", AsyncMock(return_value=True)),
+            patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=True)),
         ):
             await SandboxTools(context).run_command("ls")
 

@@ -31,24 +31,32 @@ model has to read the rows. Two limits stand in the way:
    number in the stored table, then only the columns asked for (every column when none are), only the rows meeting the
    same conditions the aggregation takes. Each page states the rows it holds ("rows 41 to 80 of 212") and the
    `first_row` of the next page, or that every row is read, followed by the notes the aggregation passes on (sample,
-   unsure rows, partly read documents). `first_row` counts positions among the rows meeting the conditions, while the
+   unsure rows, partly read documents), all before the CSV, so a cut of the result could never take them. `first_row` counts positions among the rows meeting the conditions, while the
    `row` column numbers rows in the whole table; under conditions a page names both ("matching rows 1 to 40 of 57 …
    (rows 3 to 183 in the row column)"), so the model goes on by position. A page also names the `first_row` of up to
    `PAGES_AHEAD` (5) following pages that fit what the answer has left (`TablePage.starts`), and asks for them side by
    side in one round: read one page per decision, a profile's ten decisions covered 1,167 of 1,200 rows.
-2. **A page fits one result.** A page holds rows up to `PAGE_SHARE_OF_RESULT` (0.75) of `max_result_tokens`, counted at
-   four characters a token. A row longer than a page is shown alone with its cells shortened until the written CSV line
+2. **A page fits one result.** A page holds rows up to `PAGE_SHARE_OF_RESULT` (0.75) of `max_result_tokens`, counted
+   with the tokenizer the loop caps a result with (`TablePage.fitted`): CSV of short numbers and dates takes a token
+   about every two characters, so a page sized at four characters a token went past the cap, and the cut took its last
+   rows and the line saying where to go on. A row longer than a page is shown alone with its cells shortened until the written CSV line
    fits, quoting included, so reading always moves on.
-3. **An answer reads within a budget.** One run reads at most `TURN_SHARE_OF_INPUT` (0.5) of `input_budget` in table
-   rows (`TableReadingBudget`), counted in the run context in one step, because the pages of one round are read side by
-   side. Past it the tool returns no rows: it names the rows not read and tells the model to answer only for the pages
-   it received, to say which rows are not read and to offer going on in the next message, where a new run has a budget
-   of its own. It names no count of rows read, since the budget may have gone to another table or to pages read side by
-   side.
-4. **Each tool is offered on its own.** `AggregatableTables.keep` keeps a table where the run may call either tool and
+3. **An answer reads within a budget.** One run reads at most `TURN_SHARE_OF_INPUT` (0.5) of `input_budget` tokens of
+   table rows (`TableReadingBudget`), counted in the run context in one step, because the pages of one round are read
+   side by side. Past it the tool returns no rows: it names the rows of the page it could not read and tells the model
+   to answer only for the pages it received, to say which rows are not read and to offer going on in the next message,
+   where a new run has a budget of its own. It names only that page's rows and no count of rows read, since the budget
+   may have gone to another table or to pages read side by side, and a page further on may have been read in the same
+   round.
+4. **Rows go only to the table's owner.** The row reader, the aggregation and the sandbox read a table only for the user
+   it was extracted for (`ExtractionFileStore.owned_by`), as its download link does. A conversation can be shared: in a
+   Teams channel every member asks in one thread, and another member keeps the counts and first rows everyone was
+   shown, but not every row of a table built from documents only its owner may read. A run without a user reads its
+   tables, which are stored without an owner.
+5. **Each tool is offered on its own.** `AggregatableTables.keep` keeps a table where the run may call either tool and
    returns the ones it may call; `RecordsToolResult` points the model at exactly those, so a profile that disables the
    aggregation can still read rows, and the other way round.
-5. **The whole table in the code sandbox.** While Code Interpreter is on, the sandbox's `run_command` counts as a tool
+6. **The whole table in the code sandbox.** While Code Interpreter is on, the sandbox's `run_command` counts as a tool
    for the table, so a table is kept even where both table tools are disabled, and the result names the CSV file.
    `SandboxWorkspace.prepare`, which every sandbox call runs, places each kept table of the conversation in the
    conversation's folder beside the attached files: the stored CSV, unchanged, once per table, recorded under
