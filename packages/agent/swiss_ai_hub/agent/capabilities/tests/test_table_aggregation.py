@@ -337,14 +337,61 @@ def test_a_sum_of_amounts_is_not_split_by_the_unit_of_a_quantity():
 def test_unlisted_groups_of_currencies_and_units_are_said_to_be_counted_in_no_line():
     currencies = ["CHF", "EUR", "USD", "GBP", "JPY", "SEK", "NOK", "DKK"]
     units = ["kg", "t", "pcs", "box", "l", "m", "set"]
-    columns = ["Amount", "Currency", "Quantity", "Unit"]
-    rows = [["10", currency, "1", unit] for currency in currencies for unit in units]
-    quantity = TableMeasure(function="sum", column="Quantity")
+    columns = ["Amount", "Note", "Currency", "Unit"]
+    rows = [["10", "", currency, unit] for currency in currencies for unit in units]
 
-    report = TableAggregation.report(columns, rows, [AMOUNT, quantity], [], [])
+    report = TableAggregation.report(columns, rows, [AMOUNT], [], [])
 
     assert "6 more groups are not listed; no line above counts them" in report
     assert "| All" not in report
+
+
+NET_VAT_COLUMNS = ["Vendor", "Net", "Net currency", "VAT", "VAT currency", "Gross", "Gross currency"]
+NET_VAT_ROWS = [
+    ["Alpenlink AG", "100", "CHF", "8", "CHF", "108", "CHF"],
+    ["Bavaria Druck GmbH", "50", "EUR", "10", "EUR", "60", "EUR"],
+    ["Alpenlink AG", "20", "CHF", "2", "", "22", "CHF"],
+]
+NET_VAT_GROSS = [TableMeasure(function="sum", column=column) for column in ("Net", "VAT", "Gross")]
+
+
+def test_amounts_with_a_currency_each_are_given_in_a_table_each_so_a_blank_vat_currency_never_splits_the_net():
+    report = TableAggregation.report(NET_VAT_COLUMNS, NET_VAT_ROWS, [COUNT, *NET_VAT_GROSS], [], [])
+
+    assert report.splitlines()[1:17] == [
+        "| Net currency | Rows | Sum of Net |",
+        "| --- | --- | --- |",
+        "| CHF | 2 | 120 |",
+        "| EUR | 1 | 50 |",
+        "",
+        "| VAT currency | Sum of VAT |",
+        "| --- | --- |",
+        "| EUR | 10 |",
+        "| CHF | 8 |",
+        "| (empty) | 2 |",
+        "",
+        "| Gross currency | Sum of Gross |",
+        "| --- | --- |",
+        "| CHF | 130 |",
+        "| EUR | 60 |",
+        "These rows hold amounts in several currencies or units (Net currency, VAT currency, Gross currency), so "
+        "every figure is given per its own currency or unit column and none adds them together: answer with one "
+        "total per currency or unit, never with one added up.",
+    ]
+
+
+def test_amounts_per_vendor_end_each_table_with_the_totals_in_its_own_currencies():
+    report = TableAggregation.report(NET_VAT_COLUMNS, NET_VAT_ROWS, NET_VAT_GROSS[:2], ["Vendor"], [])
+
+    totals = [line for line in report.splitlines() if line.startswith("| All")]
+
+    assert totals == [
+        "| All 2 CHF rows |  | 120 |",
+        "| All 1 EUR rows |  | 50 |",
+        "| All 1 CHF rows |  | 8 |",
+        "| All 1 EUR rows |  | 10 |",
+        "| All 1 (empty) rows |  | 2 |",
+    ]
 
 
 def test_a_condition_on_chf_meets_the_rows_written_fr_and_a_group_holds_every_spelling():
@@ -357,3 +404,18 @@ def test_a_condition_on_chf_meets_the_rows_written_fr_and_a_group_holds_every_sp
 
     assert "| 170 |" in filtered.splitlines()
     assert grouped.splitlines()[3:5] == ["| CHF | 170 |", "| EUR | 30 |"]
+
+
+def test_groups_of_one_currency_are_named_by_its_code_whatever_their_first_row_writes():
+    columns = ["Lieferant", "Betrag", "Währung"]
+    rows = [["Alpenlink AG", "50", "Fr."], ["Zephyr AG", "100", "Franken"], ["Bavaria GmbH", "30", "€"]]
+
+    report = TableAggregation.report(columns, rows, [TableMeasure(function="sum", column="Betrag")], ["Lieferant"], [])
+
+    assert report.splitlines()[3:8] == [
+        "| Zephyr AG | CHF | 100 |",
+        "| Alpenlink AG | CHF | 50 |",
+        "| Bavaria GmbH | EUR | 30 |",
+        "| All 2 CHF rows |  | 150 |",
+        "| All 1 EUR rows |  | 30 |",
+    ]

@@ -27,7 +27,15 @@ def test_a_column_named_for_a_currency_or_unit_holds_units_whatever_it_writes(na
 
 @pytest.mark.parametrize(
     "values",
-    [["CHF", "EUR", "chf"], ["€", "$", "EUR"], ["kg", "t", "Stk"], ["pcs", "boxes", "m²"], ["m2", "m3", "kg"]],
+    [
+        ["CHF", "EUR", "chf"],
+        ["€", "$", "EUR"],
+        ["€", "$"],
+        ["£", "€"],
+        ["kg", "t", "Stk"],
+        ["pcs", "boxes", "m²"],
+        ["m2", "m3", "kg"],
+    ],
 )
 def test_a_column_of_currency_codes_signs_or_units_holds_units_whatever_its_name(values: list[str]):
     assert TableUnitColumns.of(["Code"], _column(values)) == [0]
@@ -135,3 +143,19 @@ def test_swiss_abbreviated_unit_column_names_hold_units(name: str):
 
 def test_chf_written_as_fr_and_franken_is_no_second_currency():
     assert TableUnitColumns.mixed(["Währung"], _column(["CHF", "Fr.", "SFr.", "Franken"])) == []
+
+
+@pytest.mark.parametrize(
+    ("written", "shown"),
+    [
+        ("Fr.", "CHF"),
+        ("Franken", "CHF"),
+        ("SFr.", "CHF"),
+        ("€", "EUR"),
+        ("Euro", "EUR"),
+        ("Stk.", "Stk."),
+        ("try", "try"),
+    ],
+)
+def test_a_currency_is_shown_by_its_code_and_anything_else_as_written(written: str, shown: str):
+    assert TableUnitColumns.shown(written) == shown

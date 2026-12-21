@@ -54,29 +54,37 @@ class TableAggregation:
         lines = [f"{len(rows)} rows in the table{met}"]
         if not matching:
             return "\n".join([*lines, *TableAggregation._spellings(columns, rows, where)])
-        units = TableAggregation._mixed_units(columns, matching, figures)
-        lines.extend(TableAggregation._table(columns, matching, keys, figures, units))
+        splits = TableAggregation._splits(columns, matching, figures)
+        for number, (units, part) in enumerate(splits.items()):
+            lines.extend([""] if number else [])
+            lines.extend(TableAggregation._table(columns, matching, keys, part, list(units)))
         lines.extend(TableAggregation._left_out(columns, matching, figures))
-        lines.extend(TableAggregation._per_unit(columns, units))
+        lines.extend(TableAggregation._per_unit(columns, list(splits)))
         return "\n".join(lines)
 
     @staticmethod
-    def _mixed_units(columns: list[str], rows: list[Row], figures: list[Figure]) -> list[int]:
-        """The currency or unit columns these rows hold several values of, when a figure is computed over amounts;
-        a count adds rows, never amounts, and stays one figure over them all."""
+    def _splits(columns: list[str], rows: list[Row], figures: list[Figure]) -> dict[tuple[int, ...], list[Figure]]:
+        """The figures by the currency or unit columns these rows hold several values of and that each is split by:
+        its own only, so net, VAT and gross with a currency each are given in a table each. Grouped by every one of
+        them together, a VAT left without a currency split the net amounts in CHF into two lines the model had to add
+        up. A count adds rows, never amounts, and goes with the first amount's table."""
         amounts = list(dict.fromkeys(index for _, index in figures if index is not None))
-        if not amounts:
-            return []
-        split = TableUnitColumns.per_amount(columns, rows, amounts)
-        return list(dict.fromkeys(unit for index in amounts for unit in split[index]))
+        split = TableUnitColumns.per_amount(columns, rows, amounts) if amounts else {}
+        first = tuple(split[amounts[0]]) if amounts else ()
+        splits: dict[tuple[int, ...], list[Figure]] = {}
+        for measure, index in figures:
+            splits.setdefault(first if index is None else tuple(split[index]), []).append((measure, index))
+        return splits
 
     @staticmethod
-    def _per_unit(columns: list[str], units: list[int]) -> list[str]:
+    def _per_unit(columns: list[str], splits: list[tuple[int, ...]]) -> list[str]:
+        units = list(dict.fromkeys(unit for split in splits for unit in split))
         if not units:
             return []
         named = ", ".join(columns[index] for index in units)
+        per = named if len(splits) == 1 else "its own currency or unit column"
         return [
-            f"These rows hold amounts in several currencies or units ({named}), so every figure is given per {named} "
+            f"These rows hold amounts in several currencies or units ({named}), so every figure is given per {per} "
             "and none adds them together: answer with one total per currency or unit, never with one added up."
         ]
 
@@ -271,11 +279,11 @@ class TableAggregation:
     @staticmethod
     def _groups(rows: list[Row], keys: list[int]) -> list[tuple[list[str], list[Row]]]:
         """Rows grouped by their folded values, a currency or unit by its one name for all its spellings, each group
-        named as its first row spells it."""
+        named as its first row spells it, a currency by its code."""
         groups: dict[tuple[str, ...], tuple[list[str], list[Row]]] = {}
         for row in rows:
             key = tuple(TableUnitColumns.canonical(row[index]) for index in keys)
-            names = [row[index].strip() or _EMPTY for index in keys]
+            names = [TableUnitColumns.shown(row[index]) or _EMPTY for index in keys]
             groups.setdefault(key, (names, []))[1].append(row)
         return list(groups.values())
 

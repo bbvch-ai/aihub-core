@@ -157,10 +157,11 @@ class TableUnitColumns:
     def _known_values(values: set[str]) -> set[str]:
         """The values that read as a currency or unit in a column whose name does not say it holds one. A code
         counts only where the column writes it in capitals somewhere ("try" or "pen" are words), and a single letter
-        only beside a longer unit: sizes M and L are no metres and litres."""
+        only beside a longer unit: sizes M and L are no metres and litres. A currency sign is no letter, so a column
+        of € and $ alone is a currency column."""
         capitals = {value for value in values if value.isupper() and value in _CURRENCY_CODES}
         known = {value for value in values if value.upper() in capitals or TableUnitColumns._known_word(value)}
-        if any(len(value) > 1 for value in known):
+        if any(len(value) > 1 or not value.isalpha() for value in known):
             return known
         return set()
 
@@ -201,6 +202,17 @@ class TableUnitColumns:
         if folded in _CANONICAL or bare in _CANONICAL:
             return _CANONICAL.get(folded, _CANONICAL.get(bare, bare))
         return bare if bare in _KNOWN_WORDS else folded
+
+    @staticmethod
+    def shown(text: str) -> str:
+        """How a group of rows names its currency: by its code, since a group of CHF, Fr. and Franken named as its
+        first row spells it read "SFr." for the total and "Franken" for one vendor, as if they were other currencies.
+        A unit or any other text keeps the spelling of the row, and so does a word in lower case ("try")."""
+        written = text.strip()
+        folded = TableUnitColumns.folded(written)
+        spelled = folded in _CANONICAL or folded.removesuffix(".") in _CANONICAL or written.isupper()
+        canonical = TableUnitColumns.canonical(written).upper()
+        return canonical if spelled and canonical in _CURRENCY_CODES else written
 
     @staticmethod
     def folded(text: str) -> str:
