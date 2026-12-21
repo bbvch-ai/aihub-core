@@ -218,8 +218,16 @@ class MyRetrieveEvent(ControlAndDisplayEvent):
 | `DisplayEvent` | `display.DisplayEvent` | Base class for display events |
 | `ChunkEvent`   | `display.ChunkEvent`   | Streaming text output         |
 | `ThoughtEvent` | `display.ThoughtEvent` | Agent reasoning transparency  |
+| `NoticeEvent`  | `display.NoticeEvent`  | A note beside the answer      |
 | `CostEvent`    | `cost.CostEvent`       | Cost tracking base            |
 | `LLMCostEvent` | `cost.LLMCostEvent`    | LLM token/cost reporting      |
+
+A note the user must read about how an answer came about (knowledge left out for lack of access, an unreadable
+attachment or page, anonymisation, a tool loop stopped at its limit) is a `NoticeEvent`, sent with
+`EventDisplayer.display_notice(kind, message, items=..., severity=..., hint=...)`. Never write it as a `ChunkEvent`:
+every chat client shows a notice apart from the answer (a card under the answer in OpenWebUI, a warning container in
+Teams, a context block in Slack, `aihub_notices` on the OpenAI-compatible API), while a chunk reads as the model's
+answer. See ADR `2026_12_18_notices_shown_apart_from_the_answer`.
 
 ### Semantic events (OpenInference compatible)
 

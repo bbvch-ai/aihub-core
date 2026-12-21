@@ -11,6 +11,8 @@ from swiss_ai_hub.core.events.agent import ExceptionEvent
 from swiss_ai_hub.core.routes import ChatService, JsonResources, StreamingResources
 
 from swiss_ai_hub.bot.bots.chat.bot_access_denied_error import BotAccessDeniedError
+from swiss_ai_hub.bot.bots.chat.bot_reply import BotReply
+from swiss_ai_hub.bot.bots.chat.bot_reply_stream import BotReplyStream
 from swiss_ai_hub.bot.bots.chat.completion_handler import CompletionHandler
 from swiss_ai_hub.bot.persistence.entities.conversation_entity import Content, Message
 
@@ -32,7 +34,7 @@ class AgentCompletionHandler(CompletionHandler):
         display_id: ObjectId | None = None,
         locale: str | None = None,
         **kwargs,
-    ) -> str:
+    ) -> BotReply:
         """Get a non-streaming Agent completion."""
         resources: JsonResources = await AgentCompletionHandler.chat_completion(
             turn_context=turn_context,
@@ -50,11 +52,11 @@ class AgentCompletionHandler(CompletionHandler):
         if isinstance(resources.stop_event, ExceptionEvent):
             raise RuntimeError(resources.stop_event.message)
 
-        await resources.stop_signal.wait()
+        await ChatService.wait_for_stop_then_drain(resources)
         await resources.subscriber.stop()
 
         chat_content = ChatService.build_json_response_content(resources.chunk_events, resources.stop_event)
-        return chat_content.content
+        return BotReply(text=chat_content.content, notices=resources.notices)
 
     @staticmethod
     async def get_stream_completion(
@@ -68,8 +70,8 @@ class AgentCompletionHandler(CompletionHandler):
         display_id: ObjectId | None = None,
         locale: str | None = None,
         **kwargs,
-    ) -> AsyncGenerator[str]:
-        """Get a streaming Agent completion."""
+    ) -> BotReplyStream:
+        """Get a streaming Agent completion; its notices are complete once the chunks are exhausted."""
         resources: StreamingResources = await AgentCompletionHandler.chat_completion(
             turn_context=turn_context,
             path=path,
@@ -86,21 +88,24 @@ class AgentCompletionHandler(CompletionHandler):
         if isinstance(resources.stop_event, ExceptionEvent):
             raise RuntimeError(resources.stop_event.message)
 
-        async def response_generator():
-            while True:
-                if resources.stop_signal.is_set() and resources.chunk_queue.empty():
+        return BotReplyStream(chunks=AgentCompletionHandler._answer_chunks(resources), resources=resources)
+
+    @staticmethod
+    async def _answer_chunks(resources: StreamingResources) -> AsyncGenerator[str]:
+        """Ends after the drain grace, so notices published just before the stop are on the resources by then."""
+        while True:
+            if resources.stop_signal.is_set() and resources.chunk_queue.empty():
+                break
+            try:
+                chunk_event = await asyncio.wait_for(resources.chunk_queue.get(), timeout=30)
+            except TimeoutError as e:
+                if resources.stop_signal.is_set():
                     break
-                try:
-                    chunk_event = await asyncio.wait_for(resources.chunk_queue.get(), timeout=30)
-                except TimeoutError as e:
-                    if resources.stop_signal.is_set():
-                        break
-                    raise e
+                raise e
 
-                yield chunk_event.content
-                resources.chunk_queue.task_done()
-
-        return response_generator()
+            yield chunk_event.content
+            resources.chunk_queue.task_done()
+        await ChatService.wait_for_stop_then_drain(resources)
 
     @staticmethod
     async def chat_completion(

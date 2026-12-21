@@ -83,6 +83,7 @@ http_error:
     408: La richiesta è scaduta. Riprova.
     413: Il file è troppo grande.
     415: Questo tipo di file non è supportato.
+    422: Alcuni dei valori inseriti non sono validi.
     429: Troppe richieste.
 
     # 5xx Server Errors
@@ -90,6 +91,8 @@ http_error:
     502: Si è verificato un errore del server. Riprova.
     503: Il nostro servizio è temporaneamente non disponibile.
     504: Un server non risponde. Riprova.
+  access_refused_hint: Scegli risorse a cui hai accesso oppure chiedi l'accesso a un amministratore.
+  unknown: Qualcosa è andato storto. Riprova.
   back_to_start: Torna alla pagina iniziale
 user:
   title: Utenti
@@ -192,7 +195,7 @@ chat:
   image: Immagine
 event:
   delegatedProgress:
-    summary: "{agent} ha iniziato: {step}"
+    summary: '{agent} ha iniziato: {step}'
   inTheLoopTimeout:
     summary: Nessuna risposta entro {seconds} s, l'esecuzione è proseguita senza.
   list:
@@ -638,8 +641,11 @@ knowledge:
             offline. Altrimenti verifica che il file esista ancora e non sia aperto
             in un'altra applicazione, quindi selezionalo di nuovo.
         password_protected:
-          summary: "Il file è protetto da password"
-          detail: "«{name}» è protetto da password, quindi il suo contenuto non può essere letto. Aprilo nell'applicazione da cui proviene, rimuovi la password (in Microsoft Office: File › Informazioni › Proteggi › Crittografa con password, quindi cancella la password), salvalo e caricalo di nuovo."
+          summary: Il file è protetto da password
+          detail: "«{name}» è protetto da password, quindi il suo contenuto non può\
+            \ essere letto. Aprilo nell'applicazione da cui proviene, rimuovi la password\
+            \ (in Microsoft Office: File › Informazioni › Proteggi › Crittografa con\
+            \ password, quindi cancella la password), salvalo e caricalo di nuovo."
       file_kinds:
         pdf: PDF
         word: documento Word
@@ -1209,9 +1215,13 @@ memory:
 openwebui:
   mods:
     changed_title: Le personalizzazioni della chat sono cambiate
-    changed_detail: Ricarica la pagina nel browser quando vuoi usare l’interfaccia aggiornata. Il testo non inviato o le modifiche non salvate potrebbero andare persi.
+    changed_detail: Ricarica la pagina nel browser quando vuoi usare l’interfaccia
+      aggiornata. Il testo non inviato o le modifiche non salvate potrebbero andare
+      persi.
     failed_title: Alcune personalizzazioni della chat non sono state caricate
-    failed_detail: Ricarica la pagina nel browser per riprovare. Se il problema persiste, contatta il tuo amministratore. Il testo non inviato o le modifiche non salvate potrebbero andare persi.
+    failed_detail: Ricarica la pagina nel browser per riprovare. Se il problema persiste,
+      contatta il tuo amministratore. Il testo non inviato o le modifiche non salvate
+      potrebbero andare persi.
   memories:
     title: Ricordi dell'Agente
     select_agent: Seleziona Agente
@@ -1292,6 +1302,7 @@ userFiles:
   toast:
     uploaded: '{count} file caricati'
     uploadFailed: Caricamento non riuscito
+    tooLarge: 'Più grande di {size}: {names}'
     changeFailed: La modifica non è riuscita
 token:
   title: Token API
@@ -1350,7 +1361,9 @@ schedules:
   title: Pianificazioni
   create: Nuova pianificazione
   empty: Ancora nessuna pianificazione.
-  intro: "Una pianificazione avvia automaticamente un agente agli orari impostati. Pianifica un tuo messaggio a un agente di chat: viene inviato a tuo nome ogni volta."
+  intro: 'Una pianificazione avvia automaticamente un agente agli orari impostati.
+    Pianifica un tuo messaggio a un agente di chat: viene inviato a tuo nome ogni
+    volta.'
   editor:
     repeat: Ripeti
     weekday: Giorno
@@ -1368,9 +1381,11 @@ schedules:
     title_create: Nuova pianificazione
     title_edit: Modifica pianificazione
     kind:
-      label: "Tipo"
-      help_personal: "Invia il tuo messaggio a un agente di chat a tuo nome. Solo tu puoi modificarla."
-      help_system: "Avvia un agente progettato per funzionare senza messaggio. Appartiene all’organizzazione, non a te."
+      label: Tipo
+      help_personal: Invia il tuo messaggio a un agente di chat a tuo nome. Solo tu
+        puoi modificarla.
+      help_system: Avvia un agente progettato per funzionare senza messaggio. Appartiene
+        all’organizzazione, non a te.
     name:
       label: Nome
       placeholder: p. es. Smistamento mattutino della posta
@@ -1378,27 +1393,32 @@ schedules:
       label: Agente
       placeholder: Seleziona un agente
       empty: Nessun agente pianificabile disponibile.
-      help_personal: "Sono elencati solo gli agenti di chat che puoi usare."
-      help_system: "Sono elencati solo gli agenti che possono essere eseguiti secondo una pianificazione. Devi poter gestire l’agente."
-      fixed: L’agente di una pianificazione non può essere cambiato. Crea una nuova pianificazione per un altro agente.
+      help_personal: Sono elencati solo gli agenti di chat che puoi usare.
+      help_system: Sono elencati solo gli agenti che possono essere eseguiti secondo
+        una pianificazione. Devi poter gestire l’agente.
+      fixed: L’agente di una pianificazione non può essere cambiato. Crea una nuova
+        pianificazione per un altro agente.
     message:
-      label: "Messaggio"
-      placeholder: "ad es. Riassumi i ticket di ieri"
-      help: "Inviato all’agente ogni volta, come se lo avessi digitato tu."
-    scope_not_applied: "Per ora, le sue esecuzioni possono usare tutto ciò che puoi usare tu. Limitare una pianificazione a determinati agenti e conoscenze non è ancora possibile."
+      label: Messaggio
+      placeholder: ad es. Riassumi i ticket di ieri
+      help: Inviato all’agente ogni volta, come se lo avessi digitato tu.
+    scope_not_applied: Per ora, le sue esecuzioni possono usare tutto ciò che puoi
+      usare tu. Limitare una pianificazione a determinati agenti e conoscenze non
+      è ancora possibile.
     preview:
       title: Prossime esecuzioni
       invalid: 'Questa pianificazione non è valida: {reason}'
       no_backfill: Le esecuzioni dovute prima del salvataggio non vengono avviate.
       rejected: 'Questa pianificazione non può essere salvata: {reason}'
-      rejected_paused: 'In pausa, questa pianificazione può essere salvata, ma non ripresa finché questo non è risolto: {reason}'
+      rejected_paused: 'In pausa, questa pianificazione può essere salvata, ma non
+        ripresa finché questo non è risolto: {reason}'
     cancel: Annulla
     save: Salva
     saved: Pianificazione salvata
     error: Impossibile salvare la pianificazione. Riprova.
   list:
     name: Nome
-    owner: "Proprietario"
+    owner: Proprietario
     agent: Agente
     when: Quando
     next_run: Prossima esecuzione
@@ -1416,7 +1436,7 @@ schedules:
   outcome:
     started: Avviata
     failed_to_start: Avvio non riuscito
-    blocked: "Non avviata"
+    blocked: Non avviata
   status:
     ok: Attiva
     paused: Sospesa
@@ -1425,32 +1445,42 @@ schedules:
     invalid_schedule: Pianificazione non valida
     profile_missing: Agente eliminato
     over_limit: Oltre il limite
-    blocked: "Fermata"
+    blocked: Fermata
   status_help:
     ok: Viene eseguita al prossimo orario indicato.
-    paused: Non viene eseguita finché non viene ripresa. Le esecuzioni perse durante la pausa non vengono avviate.
-    agent_offline: L’agente non è in esecuzione, quindi le esecuzioni dovute vengono saltate finché non torna disponibile.
-    agent_not_schedulable: L’agente non supporta più le pianificazioni, quindi non viene eseguito nulla.
-    invalid_schedule: La pianificazione salvata non è valida e non viene mai eseguita. Modificala per correggerla.
-    profile_missing: Il profilo dell’agente non esiste più, quindi non viene eseguito nulla. Elimina questa pianificazione.
-    over_limit: Viene eseguita più spesso di quanto questo deployment consente per una pianificazione, quindi non viene eseguito nulla. Modificala perché venga eseguita meno spesso.
-    blocked: "Il proprietario non può più eseguire questa pianificazione, quindi non viene eseguito nulla finché la situazione non cambia."
+    paused: Non viene eseguita finché non viene ripresa. Le esecuzioni perse durante
+      la pausa non vengono avviate.
+    agent_offline: L’agente non è in esecuzione, quindi le esecuzioni dovute vengono
+      saltate finché non torna disponibile.
+    agent_not_schedulable: L’agente non supporta più le pianificazioni, quindi non
+      viene eseguito nulla.
+    invalid_schedule: La pianificazione salvata non è valida e non viene mai eseguita.
+      Modificala per correggerla.
+    profile_missing: Il profilo dell’agente non esiste più, quindi non viene eseguito
+      nulla. Elimina questa pianificazione.
+    over_limit: Viene eseguita più spesso di quanto questo deployment consente per
+      una pianificazione, quindi non viene eseguito nulla. Modificala perché venga
+      eseguita meno spesso.
+    blocked: Il proprietario non può più eseguire questa pianificazione, quindi non
+      viene eseguito nulla finché la situazione non cambia.
   kind:
-    personal: "Personale"
-    system: "Sistema"
+    personal: Personale
+    system: Sistema
   blocked_reason:
-    owner_deleted: "L’account del proprietario non esiste più."
-    owner_left_tenant: "Il proprietario non è più membro di questa organizzazione."
-    owner_disabled: "L’account del proprietario è disattivato."
-    owner_lost_schedule_access: "Il proprietario non può più pianificare messaggi."
-    owner_lost_agent_access: "Il proprietario non può più usare questo agente."
+    owner_deleted: L’account del proprietario non esiste più.
+    owner_left_tenant: Il proprietario non è più membro di questa organizzazione.
+    owner_disabled: L’account del proprietario è disattivato.
+    owner_lost_schedule_access: Il proprietario non può più pianificare messaggi.
+    owner_lost_agent_access: Il proprietario non può più usare questo agente.
   delete:
     confirm: Eliminare questa pianificazione?
-    explanation: «{name}» non avvia più esecuzioni. Le esecuzioni precedenti restano nella cronologia.
+    explanation: «{name}» non avvia più esecuzioni. Le esecuzioni precedenti restano
+      nella cronologia.
     cancel: Annulla
     proceed: Elimina
     success: Pianificazione eliminata
     failed: Impossibile eliminare la pianificazione
   agent_link:
-    some: Questo agente viene eseguito secondo {count} pianificazione | Questo agente viene eseguito secondo {count} pianificazioni
+    some: Questo agente viene eseguito secondo {count} pianificazione | Questo agente
+      viene eseguito secondo {count} pianificazioni
     manage: Gestisci pianificazioni

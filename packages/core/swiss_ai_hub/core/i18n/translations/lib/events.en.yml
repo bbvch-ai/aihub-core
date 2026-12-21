@@ -31,6 +31,9 @@ tool_loop_condensed_event:
 conversation_title_event:
   name: Conversation Title
   description: The agent generated a title summarizing the topic of the conversation.
+notice_event:
+  name: Notice
+  description: "A note on how the answer came about was shown to the user."
 follow_up_questions_event:
   name: Follow-up Questions
   description: The agent suggested follow-up questions the user might want to ask

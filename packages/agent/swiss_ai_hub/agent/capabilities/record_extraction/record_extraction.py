@@ -330,9 +330,9 @@ class RecordExtraction(Capability):
         thread, so a later turn computes over it without extracting again."""
         if extracted.awaiting_confirmation:
             await run_context.set(_ANSWER_USED_KEY, extracted.tool_call_id)
-        aggregatable = await AggregatableTables.keep(extracted, agent, agent_config, run_context, thread, t.locale)
+        table_tools = await AggregatableTables.keep(extracted, agent, agent_config, run_context, thread, t.locale)
         return ToolResultEvent(
             tool_call_id=extracted.tool_call_id or "",
             name=EXTRACT_RECORDS_TOOL,
-            content=RecordsToolResult.content(extracted, aggregatable),
+            content=RecordsToolResult.content(extracted, table_tools),
         )

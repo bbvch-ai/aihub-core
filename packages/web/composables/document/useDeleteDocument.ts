@@ -11,6 +11,7 @@ export const useDeleteDocument = defineMutation(() => {
     mutation: async ({ tenantId, database, namespace, documentId }: { tenantId: string, database: string, namespace: string, documentId: string }) => {
       await deleteDocument({
         composable: '$fetch',
+        ...CALLER_SHOWS_ERRORS,
         path: {
           tenant_id: tenantId,
           database,

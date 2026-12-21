@@ -22,9 +22,7 @@ prompt:
     nicht mehr existieren; sie wurden gelöscht, nachdem der Benutzer sie referenziert
     hat. Sage dem Benutzer, dass du sie nicht verwenden konntest und er eine bestehende
     Sammlung referenzieren soll.'
-  refused: '%{collections} konnten nicht durchsucht werden, weil der Benutzer keinen
-    Zugriff auf diese Sammlungen hat. Sage dem Benutzer, dass du sie nicht verwenden
-    konntest.'
+  refused: "%{collections} konnten nicht durchsucht werden, weil der Benutzer keinen Zugriff auf diese Sammlungen hat. Dem Benutzer wird bereits angezeigt, welche es sind, also zähle sie nicht erneut auf; stelle deine Antwort aber auch nicht als vollständig dar."
   nothing_found: Nichts in den durchsuchten Wissenssammlungen passte zur Frage. Sage
     dem Benutzer das, wenn die Frage davon abhing.
 tool:

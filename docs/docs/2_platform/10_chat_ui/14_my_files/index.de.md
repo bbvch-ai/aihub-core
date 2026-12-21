@@ -1,6 +1,6 @@
 ---
 title: My Files
-source_sha: 2fd161970a972152ab36182516b9f76063077781974e1d20ad151d578a788e97
+source_sha: 59248e30105d7673cc011dcb3a5f1e073c905402052198f4823491ff4af4dbbb
 ---
 
 # My Files
@@ -29,16 +29,16 @@ Dateien, deren Name mit einem Punkt beginnt, sind ausgeblendet; sie gehören zur
 
 ## Was Sie tun können
 
-| Aktion                         | So geht's                                                                                                      |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Ordner öffnen                  | Klicken Sie darauf; der Pfad über der Liste führt Sie zurück.                                                  |
-| Datei in der Vorschau anzeigen | Klicken Sie darauf. Text, Bilder und PDFs werden neben der Liste angezeigt.                                    |
-| Herunterladen                  | Das Download-Symbol. Jede Datei wird genau so heruntergeladen, wie sie gespeichert ist, auch Office-Dokumente. |
-| Hochladen                      | **Upload**, oder ziehen Sie Dateien auf die Liste. Eine Datei mit demselben Namen wird ersetzt.                |
-| Neuer Ordner                   | **New folder**.                                                                                                |
-| Umbenennen                     | Das Stift-Symbol.                                                                                              |
-| Verschieben                    | Das Ordner-Symbol: in einen Ordner im aktuellen Ordner oder eine Ebene nach oben.                              |
-| Löschen                        | Das Papierkorb-Symbol. Ein Ordner wird mit allem darin gelöscht.                                               |
+| Aktion                         | So geht's                                                                                                                                                                                                                              |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ordner öffnen                  | Klicken Sie darauf; der Pfad über der Liste führt Sie zurück.                                                                                                                                                                          |
+| Datei in der Vorschau anzeigen | Klicken Sie darauf. Text, Bilder und PDFs werden neben der Liste angezeigt.                                                                                                                                                            |
+| Herunterladen                  | Das Download-Symbol. Jede Datei wird genau so heruntergeladen, wie sie gespeichert ist, auch Office-Dokumente.                                                                                                                         |
+| Hochladen                      | **Upload**, oder ziehen Sie Dateien auf die Liste. Eine Datei mit demselben Namen wird ersetzt. Jede Datei darf bis zu 50 MB gross sein (Ihre Administration kann dies ändern); eine grössere wird abgelehnt, bevor sie gesendet wird. |
+| Neuer Ordner                   | **New folder**.                                                                                                                                                                                                                        |
+| Umbenennen                     | Das Stift-Symbol.                                                                                                                                                                                                                      |
+| Verschieben                    | Das Ordner-Symbol: in einen Ordner im aktuellen Ordner oder eine Ebene nach oben.                                                                                                                                                      |
+| Löschen                        | Das Papierkorb-Symbol. Ein Ordner wird mit allem darin gelöscht.                                                                                                                                                                       |
 
 Änderungen wirken sofort: Code, den ein Agent anschließend ausführt, sieht sie.
 

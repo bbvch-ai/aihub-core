@@ -3,5 +3,11 @@ metadata:
   name: Agent
   description: ''
 notice:
+  skipped_knowledge: "Not searched, because you do not have access:"
+  access_hint: "Ask an administrator for access if you need it."
+  unreadable_files: "These attached files could not be read:"
+  unreadable_files_hint: "Attach them in another format, or paste their text into the chat."
+  unreadable_web_pages: "These links could not be read:"
+  unreadable_web_pages_hint: "Paste the page's text into the chat instead."
   anonymised: Personal data was replaced with placeholders before this request reached
     the language model.

@@ -17,6 +17,7 @@ export const useUpdateProcessInstance = defineMutation(() => {
     }) => {
       const result = await updateProcessInstance({
         composable: '$fetch',
+        ...CALLER_SHOWS_ERRORS,
         path: {
           tenant_id: tenantId,
           process_class: processClass,

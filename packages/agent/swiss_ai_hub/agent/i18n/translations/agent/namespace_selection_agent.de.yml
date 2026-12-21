@@ -35,9 +35,7 @@ thoughts:
   forwarding_to_rag: Relevante Informationen werden gesucht
   rag_error: 'Bei der Suche ist ein Fehler aufgetreten: %{error_message}'
 messages:
-  no_accessible_knowledge: Keines der Wissensgebiete, zwischen denen dieser Agent
-    vermittelt, steht Ihnen zur Verfügung. Bitten Sie bei Bedarf eine Administratorin
-    oder einen Administrator um Zugriff.
+  no_accessible_knowledge: "Keines der Wissensgebiete, zwischen denen dieser Agent vermittelt, steht Ihnen zur Verfügung."
   determination_failed: Ich konnte nicht ermitteln, welche Wissensquellen für diese
     Anfrage durchsucht werden sollen. Können Sie sie umformulieren oder mir sagen,
     welches Thema Sie meinen?

@@ -1,7 +1,11 @@
 <template>
   <NuxtLayout>
     <NuxtPage />
-    <Toast />
+    <Toast>
+      <template #message="{ message }">
+        <AppToastMessage :message="message" />
+      </template>
+    </Toast>
     <ConfirmDialog />
   </NuxtLayout>
 </template>
@@ -11,7 +15,7 @@ import 'primeicons/primeicons.css'
 
 import { client } from './sdk/client/client.gen'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const toast = useToast()
 
 client.setConfig({
@@ -19,14 +23,11 @@ client.setConfig({
     console.error('Sysadmin API error', response.status, response._data?.detail)
 
     // Route middleware handles role gating; response errors only show a toast.
-    const rawDetail = response._data?.detail
-    const message = typeof rawDetail === 'object' && rawDetail?.message
-      ? rawDetail.message
-      : rawDetail
+    const statusKey = `http_error.code.${response.status}`
     toast.add({
       severity: 'error',
-      summary: t(`http_error.code.${response.status}`),
-      detail: message,
+      summary: te(statusKey) ? t(statusKey) : t('http_error.unknown'),
+      detail: apiErrorToastDetail(response._data?.detail, response.status, { t, te }),
       life: 10_000,
     })
   },

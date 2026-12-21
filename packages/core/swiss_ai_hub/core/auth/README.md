@@ -72,10 +72,13 @@ the user gets user-level access (not admin).
 ### Token Scope (Third Ceiling)
 
 An API token may carry a scope: access rules in the same grammar, held in `UserIdentity.token_scope`. AccessChecker then
-returns the minimum of all three levels, so a scope only ever lowers access, and `aihub.admin.>` behaves as no scope. The
-scope covers service gates too: a token for one agent needs `aihub.user.service.agent` as well as the agent's rule.
+returns the minimum of all three levels, so a scope only ever lowers access, and `aihub.admin.>` behaves as no scope.
+The scope covers service gates too: a token for one agent needs `aihub.user.service.agent` as well as the agent's rule.
 Routes that check no role (`authenticated_user()`), thread membership and the event WebSocket apply the scope as well.
-See ADR `2026_12_14_api_token_scope_as_third_access_ceiling`.
+The scope is stored on the token (`BearerToken.scope`, full access by default and for tokens from before scopes);
+`TokenAuthHandler` applies it to user-issued tokens only, never to the static superuser token. Only a credential with
+full access (`AccessChecker.scope_grants_full_access`) may create tokens. See ADR
+`2026_12_14_api_token_scope_as_third_access_ceiling`.
 
 ### Permission Templates
 
