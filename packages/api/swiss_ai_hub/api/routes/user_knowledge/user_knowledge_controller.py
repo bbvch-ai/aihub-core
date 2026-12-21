@@ -26,6 +26,9 @@ class UserKnowledgeController(TenantScopedController):
     description = ApiLocaleString.from_i18n_path("api.controllers.user_knowledge.description")
     icon = "mage:folder"
 
+    # The body-size middleware refuses an oversized upload at this path before the form is parsed.
+    UPLOAD_PATH = "/user-knowledge/files"
+
     def __init__(self, *, auth: AuthHandler, route: str = "/user-knowledge", **kwargs):
         super().__init__(auth=auth, route=route, **kwargs)
 

@@ -58,6 +58,9 @@ tools:
   aggregate:
     label: Calcolare su una tabella
     approval: Calcolare cifre sulla tabella estratta
+  read_rows:
+    label: Leggere le righe di una tabella
+    approval: Leggere le righe della tabella estratta
   select:
     label: Seleziona documenti
     approval: 'Selezionare documenti di conoscenza per una tabella con queste colonne:
