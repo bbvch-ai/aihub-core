@@ -61,6 +61,9 @@ runner.mount(
     .create_tenant_metadata()
     .provision_tenant()
     .update_tenant_metadata()
+    .export_access_rules()
+    .preview_access_rules_import()
+    .import_access_rules()
     .delete_tenant_metadata(),
     TenantBrandingAdminController(auth=auth)
     .get_tenant_branding()
