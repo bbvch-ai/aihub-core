@@ -29,5 +29,35 @@ class KnowledgeCollectionLabel:
         return KnowledgeCollectionLabel.of(bucket, namespace, locale)
 
     @staticmethod
+    def database_name(database: str, locale: str) -> str:
+        """The name users know a database by; one that cannot be found is named by its identifier."""
+        bucket = KnowledgeCollectionLabel._bucket(database)
+        if bucket is None:
+            return database
+        return KnowledgeCollectionLabel._text(LocaleHandler(locale), bucket.name) or database
+
+    @staticmethod
+    def collection_name(database: str, namespace: str, locale: str) -> str:
+        """The name users know a collection by, without its database; unknown collections keep their identifier."""
+        bucket = KnowledgeCollectionLabel._bucket(database)
+        if bucket is None:
+            return namespace
+        try:
+            entity = NamespaceEntity.get_namespace_by_bucket_and_name(str(bucket.id), namespace)
+        except DoesNotExist:
+            return namespace
+        return KnowledgeCollectionLabel._text(LocaleHandler(locale), entity.display_name) or namespace
+
+    @staticmethod
+    def _bucket(database: str) -> BucketEntity | None:
+        """Form values name a database by its vector collection name or, in older pickers, by its bucket name."""
+        for lookup in (BucketEntity.get_bucket_by_db_name, BucketEntity.get_bucket_by_bucket_name):
+            try:
+                return lookup(database)
+            except DoesNotExist:
+                continue
+        return None
+
+    @staticmethod
     def _text(handler: LocaleHandler, value: LocaleStringEntity | None) -> str:
         return (handler.extract(value) or "") if value else ""

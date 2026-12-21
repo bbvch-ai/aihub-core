@@ -49,12 +49,10 @@ class TestThreadFilteringAndSorting:
         res = await ThreadEntity.get_paginated_threads_by_user("u1", filters=ThreadFilters(agent_id="rag-1"))
         assert [t.name for t in res] == ["x"]
 
-    async def test_status_thread_ids_restrict_by_id(self):
+    async def test_thread_ids_restrict_by_id(self):
         keep = await _thread("keep", user_id="u1")
         await _thread("drop", user_id="u1")
-        res = await ThreadEntity.get_paginated_threads_by_user(
-            "u1", filters=ThreadFilters(status_thread_ids=[str(keep.id)])
-        )
+        res = await ThreadEntity.get_paginated_threads_by_user("u1", filters=ThreadFilters(thread_ids=[str(keep.id)]))
         assert [t.name for t in res] == ["keep"]
 
     async def test_date_range_filters_created_at_inclusive(self):
@@ -153,3 +151,42 @@ class TestUpdateThreadName:
         updated = await ThreadEntity.update_thread_name(str(thread.id), "Weather in Ho Chi Minh City")
         assert updated.name == "Weather in Ho Chi Minh City"
         assert (await ThreadEntity.get_thread_by_id(str(thread.id))).name == "Weather in Ho Chi Minh City"
+
+
+class TestThreadsByAgentWithFilters:
+    async def test_thread_ids_narrow_the_agent_listing_and_its_count(self):
+        keep = await _thread("keep", user_id="u1", agent_id="rag-1")
+        await _thread("drop", user_id="u1", agent_id="rag-1")
+        filters = ThreadFilters(thread_ids=[str(keep.id)])
+
+        page = await ThreadEntity.get_paginated_threads_by_agent("RAGAgent", "rag-1", "u1", filters=filters)
+
+        assert [t.name for t in page] == ["keep"]
+        assert await ThreadEntity.count_threads_by_agent("RAGAgent", "rag-1", "u1", filters=filters) == 1
+        assert await ThreadEntity.count_threads_by_agent("RAGAgent", "rag-1", "u1") == 2
+
+
+class TestGetThreadAgentsForUser:
+    async def test_maps_each_of_the_users_threads_to_its_agents(self):
+        mine = await _thread("mine", user_id="u1", agent_id="rag-1")
+        shared = await ThreadEntity(
+            name="shared",
+            users=[User(user_id="u1"), User(user_id="u2")],
+            agents=[
+                AgentInstanceRef(agent_class="RAGAgent", agent_id="rag-1"),
+                AgentInstanceRef(agent_class="EmailAgent", agent_id="mail-1"),
+            ],
+            created_at=datetime(2026, 1, 1),
+        ).insert()
+        empty = await ThreadEntity(
+            name="empty", users=[User(user_id="u1")], agents=[], created_at=datetime(2026, 1, 1)
+        ).insert()
+        await _thread("theirs", user_id="u2")
+
+        agents_by_thread = await ThreadEntity.get_thread_agents_for_user("u1")
+
+        assert agents_by_thread == {
+            str(mine.id): [("RAGAgent", "rag-1")],
+            str(shared.id): [("RAGAgent", "rag-1"), ("EmailAgent", "mail-1")],
+            str(empty.id): [],
+        }

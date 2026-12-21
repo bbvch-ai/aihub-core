@@ -13,6 +13,7 @@ from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     FetchWebPagesEvent,
     LLMEvent,
+    NoticeKind,
     RunToolLoopEvent,
     ToolCallApprovedEvent,
     ToolCallsDecidedEvent,
@@ -58,10 +59,14 @@ async def _fetch(
     results: list[FetchedWebPage | WebFetchFailure] | Exception,
     fields: WebFetchFields = ON,
     cite_sources: bool = True,
+    displayer: MagicMock | None = None,
 ) -> tuple[WebPagesFetchedEvent, AsyncMock]:
     fetch_all = AsyncMock(side_effect=results) if isinstance(results, Exception) else AsyncMock(return_value=results)
+    displayer = displayer or MagicMock(display_notice=AsyncMock())
     with patch(FETCH_ALL, new=fetch_all):
-        event = await WebFetch.fetch_step(Agent(), WebFetch.fetch(urls, fields, cite_sources), fields, T)
+        event = await WebFetch.fetch_step(
+            Agent(), WebFetch.fetch(urls, fields, cite_sources), fields, T, displayer, run_context=None
+        )
     return event, fetch_all
 
 
@@ -120,7 +125,25 @@ class TestFetch:
         assert event.grounding_nodes == []
         assert event.failures == [failure]
         assert f"- {GONE}: the page does not exist" in _text(event)
-        assert "paste the page's text" in _text(event)
+        assert "already shown" in _text(event)
+
+    async def test_the_user_sees_the_unreadable_links_as_a_notice_beside_the_answer(self):
+        displayer = MagicMock(display_notice=AsyncMock())
+
+        await _fetch([GONE], [WebFetchFailure(url=GONE, reason=WebFetchFailureReason.NOT_FOUND)], displayer=displayer)
+
+        kind, message = displayer.display_notice.await_args.args
+        assert kind == NoticeKind.UNREADABLE_WEB_PAGES
+        assert message == "These links could not be read:"
+        assert displayer.display_notice.await_args.kwargs["items"] == [f"{GONE}: the page does not exist"]
+        assert "paste the page's text" in displayer.display_notice.await_args.kwargs["hint"].lower()
+
+    async def test_no_notice_when_every_page_was_read(self):
+        displayer = MagicMock(display_notice=AsyncMock())
+
+        await _fetch([ARTICLE], [_page()], displayer=displayer)
+
+        displayer.display_notice.assert_not_awaited()
 
     async def test_a_malformed_or_unsupported_link_is_reported_without_reaching_the_browser(self):
         event, fetch_all = await _fetch([ARTICLE, "ftp://files.example/report", "https://exa!mple.com"], [_page()])

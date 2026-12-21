@@ -79,16 +79,25 @@ class Controller(abc.ABC):
         return self.__class__.__name__.lower().replace("controller", "")
 
     def authenticated_user(self):
-        """Return a dependency that only authenticates — no tenant or permission checks.
+        """Return a dependency that only authenticates — no tenant or role checks.
 
         Use this for global (non-tenant-scoped) endpoints that need a logged-in user
-        but don't operate within a tenant context.
+        but don't operate within a tenant context. An API token limited to a scope still
+        needs this controller's service rule in it, so a token scoped to one agent cannot
+        reach routes that skip the role check.
         """
 
         def check_authenticated(
             request: Request,
             user: Annotated[UserIdentity, Depends(self.auth)],
         ) -> UserIdentity:
+            service_rule = AccessChecker.service_user_rule(self.service_name)
+            if not AccessChecker.scope_permits(user.token_scope, service_rule):
+                logger.warning(f"Token of user {user.email} is not scoped to service {self.service_name}")
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Forbidden: This API token is not scoped to the {self.service_name}-service.",
+                )
             self._enrich_span_with_context(user, request, "authenticated")
             return user
 

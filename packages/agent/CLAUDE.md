@@ -233,7 +233,8 @@ empty when nothing readable is attached (images stay image content). Files are r
 (`AttachedFileReader.read_all`), since MinerU serves three conversions at once and a dozen PDFs sent together ran out of
 their 503 retries side by side. Each file is split with the ingestion pipeline's `MarkdownStructuralNodeParser`, so
 sections keep their headings and tables split between rows, and rendered with `combine_nodes_in_order` as a
-`REFERENCE_DOCUMENT`, exactly like retrieved knowledge; notes the model must pass on (a file cut down, or unreadable)
+`REFERENCE_DOCUMENT`, exactly like retrieved knowledge; notes the model must know (a file cut down, or unreadable; an unreadable one is also shown to the user as a
+`NoticeEvent`)
 follow in a second message. The files share the room left after `history` and `reserve_tokens`; a file that fits goes in
 whole, one that does not keeps the sections most relevant to `query`, and its first sections when there is no query or
 the ranking fails; a failed embedding still reranks the sections sharing the query's words. Ranking
@@ -269,7 +270,9 @@ file test 1") is not matched against file names here: reading a named document i
 `KnowledgeDocumentTools.read_knowledge_document`, whose scope includes `#` references. The block is a system message and
 its template renders figures as images too: llama-index sends a system message as text only, and `Conversation.fit`
 moves those images onto the question (`ContextFigures`). Only collections the injected `AccessChecker` lets the asking
-user read are searched; the rest, and collections that no longer exist, are named in the block so the answer says so.
+user read are searched; the rest, and collections that no longer exist, are named in the block so the answer does not
+read as complete. The user sees the unreadable ones as a `NoticeEvent` (`InaccessibleKnowledge.note_labels`), so the
+block tells the model not to list them again.
 The result is a `ControlAndDisplayEvent` whose `grounding_nodes` chat clients list as sources. Blueprints call it from
 `gather_context_step` and compose its block between the memories and the files, reserving
 `KnowledgeConfig.context_reserve()` for it in `AttachedFiles.read` when a reference is present. In RAG it adds to the
@@ -610,6 +613,12 @@ Every conversational blueprint runs this way: `RAGAgent`, `ExpertRAGAgent` (a `R
 steps and overriding two), `LLMWrappingAgent`, `WebFetchAgent` (an `LLMWrappingAgent` subclass whose config requires web
 fetch), `FewShotAgent`, `McpReactAgent` and `UniversalAgent` (which calls its capabilities only as tools).
 
+**Notices** (ADR `2026_12_18_notices_shown_apart_from_the_answer`): what the user must know about how an answer came
+about (knowledge left out for lack of access, an unreadable file or page, anonymisation, a tool loop stopped at its
+limit) goes out as `EventDisplayer.display_notice(...)`, never as a chunk, which every client would show as the answer.
+A step a model may run many times in one answer shows it through `RunNotice.show_once(run_context, ...)`, once per run
+for the same items. The text the model reads still says what was not read, but not "tell the user so".
+
 ## The @step Decorator
 
 ```python
@@ -640,7 +649,7 @@ The dispatcher resolves `@step()` parameters by type annotation. Declare what yo
 | `ThreadContext`                          | Per-thread persistent state (Redis)                                                                                                                                                                                                                                                      |
 | `Redis`                                  | The raw Valkey client, for cross-run state that needs `SET NX`/TTL                                                                                                                                                                                                                       |
 | `UserIdentity` or `UserIdentity \| None` | The invoking user, for per-user LLM cost attribution. Read from the start event's `user` field, which `StartEvent` declares, so a run started without one (a schedule) yields `None`. Annotate it `\| None` on programmatically-started blueprints, which may genuinely have no identity |
-| `AccessChecker \| None`                  | The asking user's access rules, built from the run's user (role rules read live, tenant ceiling from the identity). `None` on a run without a user, so annotate it `\| None = None`. Scopes what a step reads to that user, e.g. `UserScopedRetrievers.narrow`                           |
+| `AccessChecker \| None`                  | The asking user's access rules, built from the run's user (role rules read live, tenant ceiling from the identity). `None` on a run without a user, so annotate it `\| None = None`. Scopes what a step reads to that user, e.g. `UserScopedRetrievers.split_by_access`                  |
 | `EventDisplayer`                         | Emit display events for frontend visualization                                                                                                                                                                                                                                           |
 | `LocaleHandler` or `AgentLocaleHandler`  | i18n handler in the run's locale                                                                                                                                                                                                                                                         |
 | `AgentMemory`                            | User and organization memory access. Built from the profile's own extraction model via `AgentConfig.memory_llm_model_name` (issue #1590), falling back to `MEM0_LLM_NAME`                                                                                                                |
