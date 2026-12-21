@@ -356,4 +356,4 @@ def test_a_condition_on_chf_meets_the_rows_written_fr_and_a_group_holds_every_sp
     grouped = TableAggregation.report(columns, rows, total, ["Währung"], [])
 
     assert "| 170 |" in filtered.splitlines()
-    assert ["| CHF | 170 |", "| EUR | 30 |"] == grouped.splitlines()[3:5]
+    assert grouped.splitlines()[3:5] == ["| CHF | 170 |", "| EUR | 30 |"]
