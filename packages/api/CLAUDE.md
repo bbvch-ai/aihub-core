@@ -74,8 +74,8 @@ tenant prefix. Three auth dependency patterns are available on the `Controller` 
 
 - `user_with_permission(template)` — for tenant-scoped endpoints; checks the AccessChecker template against the acting
   tenant's rules.
-- `authenticated_user()` — for global endpoints that any authenticated user may hit. A scoped API token still needs
-  the controller's `aihub.user.service.<name>` rule in its scope.
+- `authenticated_user()` — for global endpoints that any authenticated user may hit. A scoped API token still needs the
+  controller's `aihub.user.service.<name>` rule in its scope.
 - `sys_admin_user()` — for sysadmin-only endpoints; gates on `UserIdentity.is_sys_admin` (the `AIHubSysAdmin` Keycloak
   realm role) and returns 403 otherwise. Used by `TenantAdminController`.
 
@@ -346,11 +346,17 @@ and locale. Never add field- or event-specific logic to the API for this; see AD
 
 **Request size**: `request_limits/BodySizeLimitMiddleware` refuses any request body over `API_REQUEST_MAX_BODY_BYTES`
 (64 MB) while it arrives, whatever its content type: FastAPI reads the whole body of every endpoint that takes one, so a
-JSON-only limit could be bypassed by sending another type or none. A `multipart/form-data` request is left out only when
-the route it matches parses a form (its `body_field` is a `Form`/`File`, which Starlette spools to disk) — the label
-alone is caller-controlled, and a JSON route reads a multipart-labelled body whole. The paths passed as
-`exempt_path_suffixes` (the parsing upload, which streams and bounds itself at 100 MB) are left out. It is registered
-first in `ApiRunner._get_api_app`, so CORS still wraps its 413.
+JSON-only limit could be bypassed by sending another type or none. A form upload is a `multipart/form-data` request to a
+route that parses a form (its `body_field` is a `Form`/`File`, which Starlette spools to disk) — the label alone is
+caller-controlled, and a JSON route reads a multipart-labelled body whole. A form upload is left out unless its path is
+in `form_upload_limits`. The My Files upload (`UserKnowledgeController.UPLOAD_PATH`) is bounded at
+`ApiRequestLimitSettings.my_files_max_upload_bytes` (from `API_REQUEST_MY_FILES_MAX_UPLOAD_MB`, whole MB of 1,048,576
+bytes, default 50) + `MULTIPART_OVERHEAD_BYTES` (64 KB for the boundary and part headers) and refused with 413 ("The
+file is too large."): before the form is parsed when its declared length passes the bound, and while it is parsed once
+the bytes received pass it. Both happen before auth, since FastAPI reads the form before it resolves dependencies.
+`UserKnowledgeService._read_bounded` still checks the file. The web reads the same limit from
+`FolderListingDTO.max_upload_bytes`. The paths passed as `exempt_path_suffixes` (the parsing upload, which streams and
+bounds itself at 100 MB) are left out. It is registered first in `ApiRunner._get_api_app`, so CORS still wraps its 413.
 
 ## Agent-API Communication
 
@@ -382,8 +388,8 @@ without needing it baked into event payloads.
 - Read-only from client: inbound messages after auth are ignored (security)
 - Multi-connection per user: `WebSocketManager` tracks connections per user ID, syncs across tabs/devices
 - Event routing: `WebSocketSender` finds thread participants via `ThreadEntity`, broadcasts to all their connections
-- Token scope: a scoped token without `aihub.user.service.event` is closed with `4003`; a scoped connection only gets
-  an event when its emitting agent and every agent stored on or speaking in its thread lie within its scope. The sender
+- Token scope: a scoped token without `aihub.user.service.event` is closed with `4003`; a scoped connection only gets an
+  event when its emitting agent and every agent stored on or speaking in its thread lie within its scope. The sender
   looks the speakers up (`WebSocketSender.thread_agents`, cached 60 s) only while a member has a connection whose scope
   leaves out some agent (`WebSocketManager.has_scoped_connection`); without them a scoped connection gets nothing
 
