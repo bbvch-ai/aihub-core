@@ -11,6 +11,7 @@ from swiss_ai_hub.core.events.agent import (
     AgentInTheLoopRequestEvent,
     ControlEvent,
     LLMEvent,
+    LLMStopEvent,
     RefusalStopEvent,
     StopEvent,
     ToolCallApprovedEvent,
@@ -214,7 +215,7 @@ class AgentTools(Capability):
                 )
             ):
                 return taken
-            if answer := AgentTools._answer_of(stop):
+            if answer := AgentTools._answer_of(stop, t):
                 return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=answer)
             content = t("agent.agent_tools.result.empty")
         elif outcome.is_in_the_loop_timeout_event:
@@ -247,17 +248,27 @@ class AgentTools(Capability):
         return text[:DESCRIPTION_LIMIT]
 
     @staticmethod
-    def _answer_of(stop: StopEvent) -> str | None:
+    def _answer_of(stop: StopEvent, t: LocaleHandler) -> str | None:
         """The answer text, else the stop event's own fields as JSON; None when neither says anything.
 
         A refusal with text keeps its reason next to it, so the calling model can tell "nothing matches" from "the
         request was invalid" without reading a sentence written for a person, in whatever language."""
-        if text := stop.answer_text():
+        if text := AgentTools._text_of(stop, t):
             if isinstance(stop, RefusalStopEvent):
                 return json.dumps({"reason": stop.reason, "answer": text}, ensure_ascii=False)
             return text
         own = AgentTools._typed_result(stop)
         return json.dumps(own) if any(value is not None for value in own.values()) else None
+
+    @staticmethod
+    def _text_of(stop: StopEvent, t: LocaleHandler) -> str | None:
+        """The answer, then the notes the agent showed its own user, labelled: the caller's user never saw those
+        cards, and the calling model must not take them for what its user already knows."""
+        if not isinstance(stop, LLMStopEvent) or not stop.notes or stop.structured_output is not None:
+            return stop.answer_text()
+        said = stop.output_messages[-1].content if stop.output_messages else None
+        notes = t("agent.agent_tools.result.notes") + "\n" + "\n".join(stop.notes)
+        return f"{said}\n\n{notes}" if said else notes
 
     @staticmethod
     def _typed_result(stop: StopEvent) -> dict[str, Any]:
@@ -268,7 +279,7 @@ class AgentTools(Capability):
         """
         hidden = set(StopEvent.model_fields) | BaseEvent._api_server_fields
         if isinstance(stop, LLMEvent):
-            hidden |= set(LLMEvent.model_fields)
+            hidden |= set(LLMEvent.model_fields) | {"notes"}
         dumped = stop.model_dump(mode="json")
         return {name: value for name, value in dumped.items() if name not in hidden and name[0] != "_"}
 

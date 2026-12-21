@@ -16,6 +16,7 @@ result:
     und sage das.
   failed: Der Agent ist ohne Antwort gescheitert. Antworte ohne ihn und sage das.
   empty: Der Agent ist ohne Antwort fertig geworden. Antworte ohne ihn und sage das.
+  notes: "Hinweise dazu, wie diese Antwort zustande kam, dem Benutzer noch nicht angezeigt:"
   table_expired: Der Agent hat eine Tabelle erstellt, sie ist aber nicht mehr gespeichert.
     Frage den Agenten erneut nach einer neuen.
 steps:

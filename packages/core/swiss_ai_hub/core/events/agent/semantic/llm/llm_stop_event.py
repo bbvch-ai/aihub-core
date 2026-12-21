@@ -21,6 +21,19 @@ class LLMStopEvent(LLMEvent, StopEvent):
             "The answer text holds the same JSON, so clients that read text only keep working.",
         ),
     ] = None
+    notes: Annotated[
+        list[str],
+        Field(
+            description="What the user was shown as notices about how this answer came about, in the run's locale. "
+            "Clients show the answer from output_messages and never read this; a calling agent reads it after the "
+            "answer.",
+        ),
+    ] = []
 
     def answer_text(self) -> str | None:
-        return self.output_messages[-1].content if self.output_messages else None
+        """The answer, then its notes for a reader that is not a chat client; JSON alone when the run answered in a
+        schema, so the notes never break it."""
+        text = self.output_messages[-1].content if self.output_messages else None
+        if self.structured_output is not None or not self.notes:
+            return text
+        return "\n\n".join([*([text] if text else []), *self.notes])

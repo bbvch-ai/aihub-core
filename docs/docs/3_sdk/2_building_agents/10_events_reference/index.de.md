@@ -216,8 +216,23 @@ class MyRetrieveEvent(ControlAndDisplayEvent):
 | `DisplayEvent` | `display.DisplayEvent` | Basisklasse für Anzeigeereignisse     |
 | `ChunkEvent`   | `display.ChunkEvent`   | Streaming-Textausgabe                 |
 | `ThoughtEvent` | `display.ThoughtEvent` | Transparenz der Agenten-Argumentation |
+| `NoticeEvent`  | `display.NoticeEvent`  | Ein Hinweis neben der Antwort         |
 | `CostEvent`    | `cost.CostEvent`       | Kostenverfolgung Basis                |
 | `LLMCostEvent` | `cost.LLMCostEvent`    | LLM-Token-/Kostenberichterstattung    |
+
+Ein Hinweis, den der Benutzer dazu lesen muss, wie eine Antwort zustande kam (Wissen, das mangels Zugriff ausgelassen
+wurde, ein unlesbarer Anhang oder eine unlesbare Seite, Anonymisierung, eine Werkzeugschleife, die an ihrer Grenze
+stoppte), ist ein `NoticeEvent`, gesendet mit
+`EventDisplayer.display_notice(kind, message, items=..., severity=..., hint=...)`. Schreibe ihn nie als `ChunkEvent`:
+Jeder Chat-Client zeigt einen Hinweis getrennt von der Antwort (eine Karte unter der Antwort in OpenWebUI, ein
+Warnungs-Container in Teams, ein Kontextblock in Slack, `aihub_notices` in der OpenAI-kompatiblen API), während ein
+Chunk sich wie die Antwort des Modells liest. Siehe ADR `2026_12_18_notices_shown_apart_from_the_answer`.
+
+Ein Agent, den ein aufrufender Agent fragen kann, behält auf seinem Stop-Ereignis, was seine Hinweise sagten:
+`LLMStopEvent.notes` (und damit `RefusalStopEvent.notes`) enthält die Sätze in der Sprache des Laufs. Clients zeigen sie
+nie, da die Karten das schon getan haben. `answer_text()` hängt sie für einen Leser, der kein Chat-Client ist, nach der
+Antwort an, und ein aufrufendes Modell erhält sie als sein Werkzeugergebnis, gekennzeichnet als seinem eigenen Benutzer
+noch nicht gezeigt. Eine Antwort in einem Antwortschema gibt nur ihr JSON zurück.
 
 ### Semantische Ereignisse (OpenInference-kompatibel)
 
