@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
+import { pathToFileURL } from 'node:url'
 
 import ts from 'typescript'
 import * as vue from 'vue'
 import { compileScript, compileTemplate, parse } from 'vue/compiler-sfc'
 
 const webRequire = createRequire(new URL('../../web/package.json', import.meta.url))
-const lodash = await import(webRequire.resolve('lodash-es'))
+const lodash = await import(pathToFileURL(webRequire.resolve('lodash-es')).href)
 const clone = value => JSON.parse(JSON.stringify(value))
 const entry = (id, scopes = ['global']) => ({ manifest: { id, default_settings: {} }, source_revision: id, scopes, settings_form: [], warnings: [] })
 
