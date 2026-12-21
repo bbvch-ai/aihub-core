@@ -45,8 +45,8 @@ flowchart TD
    many of each issue type and status, and the query that selected them. Nothing is summarised or left out on the way:
    when the tickets do not fit the model's input, the assistant says so instead of answering from part of them. When the
    query selects more or less than the request asks for, or reads a word of the request as another value (*"defects"* as
-   issue type Bug, *"aihub-core"* as project GHC), the answer says so: what the assistant knows itself ends the answer
-   in a fixed sentence (see *What the answer says about the query*), and the model is told to say the rest, such as a
+   issue type Bug, *"aihub-core"* as project GHC), the user is told: what the assistant knows itself is shown beside the
+   answer as a fixed note (see *What the answer says about the query*), and the model is told to say the rest, such as a
    status word or a date read as something else. When the query selects two or more fix versions, the tickets reach the
    model grouped by fix version, then issue type, so a comparison places each ticket under its own release and type.
 5. **Follow-ups.** As in every chat assistant, a title is set for the conversation and follow-up questions are
@@ -75,8 +75,8 @@ Projects, issue types and rejected values are handled as follows:
   answer then says how it read the word.
 - **Issue types are written as Jira lists them.** *"defects"* becomes the listed type *Bug*. When Jira rejects a value
   in an issue-type clause, the model replaces it with a listed type or removes the clause. A rejected status, label or
-  component is never replaced by a guess: its clause is removed, and the answer ends with a sentence saying the query
-  did not select by it.
+  component is never replaced by a guess: its clause is removed, and a note beside the answer says the query did not
+  select by it.
 
 | Situation                                                           | What the user reads                                                           |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -95,12 +95,17 @@ Projects, issue types and rejected values are handled as follows:
 
 ### What the answer says about the query
 
-When a correction changed a value the user named, the answer ends with one fixed sentence per value, in the user's
-language, saying what the query did instead. The same sentences follow the three refusals about what the query selected:
-no ticket matches, more tickets match than the profile may read, and the tickets do not fit the model's input. Each
-sentence says only how the query selected, never what the tickets are.
+When a correction changed a value the user named, the user sees one fixed note per value, in the user's language, saying
+what the query did instead. The same notes accompany the three refusals about what the query selected: no ticket
+matches, more tickets match than the profile may read, and the tickets do not fit the model's input. Each note says only
+how the query selected, never what the tickets are.
 
-| What happened                                                                       | The sentence, e.g.                                                                                                           |
+The notes are shown apart from the answer text, as every client shows a notice: a card under the answer in OpenWebUI, a
+container in Teams, a context block in Slack, and `aihub_notices` on the OpenAI-compatible API. A note is a warning when
+the query selected other tickets than the words asked for, and information when it read a word as a project or had
+nothing to leave out. A calling agent reads them after the answer (see *Calling it from an agent or a flow*).
+
+| What happened                                                                       | The note, e.g.                                                                                                               |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Jira does not know a component, status or other value, and the query left it out    | *Jira does not know the component "aihub-core", so the query ran without it: it did not select tickets by the component …*   |
 | The value is a word of one of the profile's projects                                | *The query read "aihub-core" as project GHC, not as a component, so it did not filter by component.*                         |
@@ -118,25 +123,27 @@ or gives the German, French or Italian name of one of Jira's default types (*Feh
 
 Limits:
 
-- **English Jira messages only.** The sentences are read from Jira's English error messages. Set the language of the
-  profile's Jira account to English; in another language no sentence is added, and the answer relies on the model alone.
-- **No sentence for JSON.** A caller that asks for a JSON response schema gets no sentence, since it would break the
-  JSON; the model is still told the facts.
-- **Everyday words.** *Task* and *story* in their everyday sense count as naming the types Task and Story, so no
-  sentence follows for them.
+- **English Jira messages only.** The notes are read from Jira's English error messages. Set the language of the
+  profile's Jira account to English; in another language no note is shown, and the answer relies on the model alone.
+- **JSON callers.** A caller that asks for a JSON response schema gets the notes as notices too, never inside the JSON.
+  A calling agent that asks for JSON gets the JSON alone.
+- **Clients that read only the answer text.** A plain OpenAI client that ignores `aihub_notices` (a script, n8n), the
+  process engine reading the answer from `output_messages`, and the thread history (`/thread/{id}/history`) do not see
+  the notes. The process engine finds them in the stop event's `notes`.
+- **Everyday words.** *Task* and *story* in their everyday sense count as naming the types Task and Story, so no note
+  follows for them.
 
-An answer longer than the model may write in one go is cut off there. It then ends with a note saying it is incomplete
-and how to ask for part of it, e.g. one issue type, project or version at a time.
+An answer longer than the model may write in one go is cut off there. A note beside it then says it is incomplete and
+how to ask for part of it, e.g. one issue type, project or version at a time.
 
-A request about comments, attachments, the change history, the reporter or the assignee gets a note at the end of the
-answer saying the assistant does not read them, so a missing comment is never read as *"there is none"*. The note
-follows words such as *comments*, *who reported*, *author*, *assignee*, *attachments* or *what was discussed* in
-English, German, French and Italian, and no note is added when a caller asks for JSON. A product feature named like such
-a field adds the note too (*"reporter dashboard"*, *"authors page"*, *"attachments upload"*, *"comment rendering bug"*,
-*"change history feature"*, *"discussed in the 0.327 planning"*, *"for authors of plugins"*); the note is still true,
-but a release-notes profile reads better when requests avoid those words. Tickets imported from another tracker may name
-their author in the description, e.g. a GitHub @login: the answer can name it next to the note, since it is the
-description's text, not Jira's reporter field.
+A request about comments, attachments, the change history, the reporter or the assignee gets a note beside the answer
+saying the assistant does not read them, so a missing comment is never read as *"there is none"*. The note follows words
+such as *comments*, *who reported*, *author*, *assignee*, *attachments* or *what was discussed* in English, German,
+French and Italian. A product feature named like such a field adds the note too (*"reporter dashboard"*, *"authors
+page"*, *"attachments upload"*, *"comment rendering bug"*, *"change history feature"*, *"discussed in the 0.327
+planning"*, *"for authors of plugins"*); the note is still true, but a release-notes profile reads better when requests
+avoid those words. Tickets imported from another tracker may name their author in the description, e.g. a GitHub @login:
+the answer can name it next to the note, since it is the description's text, not Jira's reporter field.
 
 ## What it does *not* do
 
@@ -192,6 +199,10 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
   the project's Jira name (see *Setting it up*).
 - **Send one complete request per call.** Every delegated call starts a new conversation with a single message, so
   *"only the bugs"* means nothing to it. Write *"the bugs of fix version 2.0"*.
+- **Read the notes.** The notes the user sees beside an answer or a refusal are on the stop event as `notes`
+  (`LLMStopEvent.notes`). Through the agent tools, the calling model gets them after the answer, under *"Notes on how
+  this answer came about, not yet shown to the user:"*, since a tool-called assistant runs in a conversation of its own
+  and its cards never reach the calling agent's user. A caller that asked for JSON gets the JSON alone.
 - **Act on the reason.** A turn that is not answered ends with a `RefusalStopEvent` whose `reason` says why, next to the
   sentence the user would read:
 
@@ -208,19 +219,19 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
 | `source_answer_malformed` | Jira's answer cannot be relied on (e.g. a sign-in page)                                                               | Tell an administrator                         |
 | `source_unavailable`      | Jira could not be reached                                                                                             | Retry later                                   |
 
-Whether a caller sees the reason, and that an answer was cut off at the output limit (`finish_reason = "length"`),
-depends on how it calls:
+Whether a caller sees the reason, that an answer was cut off at the output limit (`finish_reason = "length"`), and the
+notes depends on how it calls:
 
-| Channel                                                           | Refusal `reason`                                       | `finish_reason = "length"`           |
-| ----------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------ |
-| Agent tools (the calling model)                                   | Yes, as `{"reason": …, "answer": …}`                   | No; only the incomplete note in text |
-| Stop event over NATS or the WebSocket (`AgentInTheLoop`, clients) | Yes, `RefusalStopEvent.reason`                         | Yes, on the `LLMStopEvent`           |
-| Process engine (`agent_stop_event`)                               | Yes                                                    | Yes                                  |
-| OpenAI-compatible API, no response schema                         | No; the sentence as `content`, `finish_reason: "stop"` | No; always `"stop"`                  |
-| OpenAI-compatible API, with a response schema                     | No; the sentence in `message.refusal`                  | No                                   |
+| Channel                                                           | Refusal `reason`                                       | `finish_reason = "length"`            | Notes                                         |
+| ----------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------- | --------------------------------------------- |
+| Agent tools (the calling model)                                   | Yes, as `{"reason": …, "answer": …}`                   | No; only the incomplete note, in text | After the answer, labelled as not yet shown   |
+| Stop event over NATS or the WebSocket (`AgentInTheLoop`, clients) | Yes, `RefusalStopEvent.reason`                         | Yes, on the `LLMStopEvent`            | `notes` on the stop event, and `NoticeEvent`s |
+| Process engine (`agent_stop_event`)                               | Yes                                                    | Yes                                   | `agent_stop_event.notes`                      |
+| OpenAI-compatible API, no response schema                         | No; the sentence as `content`, `finish_reason: "stop"` | No; always `"stop"`                   | `aihub_notices`                               |
+| OpenAI-compatible API, with a response schema                     | No; the sentence in `message.refusal`                  | No                                    | `aihub_notices`                               |
 
 A caller that asks for a JSON response schema gets a refusal unchanged, never forced into the schema. An answer cut off
-at the output limit gets no note then, since it would break the JSON.
+at the output limit keeps its note, beside the JSON.
 
 ## Configuration reference
 
@@ -262,4 +273,4 @@ in an earlier run and 302 s and 354 s in two later ones, which spent most of tha
 run did not fail, because the 300 s timeout bounds each wait for the model's next part, not the whole answer.
 
 At 120 tickets the two languages take nearly all of the model's 8,192 output tokens; a larger release, or a third
-language, is cut off and marked incomplete. Ask for one language, or one issue type at a time.
+language, is cut off, and a note says it is incomplete. Ask for one language, or one issue type at a time.

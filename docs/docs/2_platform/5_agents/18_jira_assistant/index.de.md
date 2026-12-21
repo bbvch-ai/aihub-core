@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 65220bcc16f2daddfcb8df35e7ff052849689aa4bb5ee3a562e9c680f7a534e8
+source_sha: a53ef8a3a0a904451d4f9b04f5f2e14ee3bd68e224c9861f06c8e0885974f03d
 ---
 
 # Jira-Assistent
@@ -50,7 +50,7 @@ flowchart TD
    nichts zusammengefasst oder weggelassen: Passen die Tickets nicht in die Eingabe des Modells, sagt der Assistent das,
    statt aus einem Teil davon zu antworten. Wählt die Abfrage mehr oder weniger aus, als die Anfrage verlangt, oder
    liest sie ein Wort der Anfrage als anderen Wert (*„Defects"* als Vorgangstyp Bug, *„aihub-core"* als Projekt GHC),
-   sagt die Antwort das: Was der Assistent selbst weiss, beendet die Antwort in einem festen Satz (siehe *Was die
+   erfährt der Benutzer das: Was der Assistent selbst weiss, steht als fester Hinweis neben der Antwort (siehe *Was die
    Antwort über die Abfrage sagt*), und das Modell wird angewiesen, den Rest zu nennen, etwa ein Statuswort oder ein
    Datum, das als etwas anderes gelesen wurde. Wählt die Abfrage zwei oder mehr Lösungsversionen aus, erreichen die
    Tickets das Modell nach Lösungsversion und dann nach Vorgangstyp gruppiert, sodass ein Vergleich jedes Ticket unter
@@ -85,8 +85,7 @@ Projekte, Vorgangstypen und abgelehnte Werte werden so behandelt:
 - **Vorgangstypen werden so geschrieben, wie Jira sie aufführt.** Aus *„Defects"* wird der aufgeführte Typ *Bug*. Lehnt
   Jira einen Wert in einer Bedingung zum Vorgangstyp ab, ersetzt das Modell ihn durch einen aufgeführten Typ oder
   entfernt die Bedingung. Ein abgelehnter Status, ein Label oder eine Komponente wird nie durch eine Vermutung ersetzt:
-  Die Bedingung wird entfernt, und die Antwort endet mit einem Satz, der sagt, dass die Abfrage nicht danach ausgewählt
-  hat.
+  Die Bedingung wird entfernt, und ein Hinweis neben der Antwort sagt, dass die Abfrage nicht danach ausgewählt hat.
 
 | Situation                                                                           | Was der Benutzer liest                                                                              |
 | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -105,13 +104,19 @@ Projekte, Vorgangstypen und abgelehnte Werte werden so behandelt:
 
 ### Was die Antwort über die Abfrage sagt
 
-Hat eine Korrektur einen Wert geändert, den die Benutzerin oder der Benutzer genannt hat, endet die Antwort mit einem
-festen Satz pro Wert in der Sprache der Anfrage, der sagt, was die Abfrage stattdessen getan hat. Dieselben Sätze folgen
-den drei Ablehnungen, die davon handeln, was die Abfrage ausgewählt hat: Kein Ticket passt, mehr Tickets passen, als das
-Profil lesen darf, und die Tickets passen nicht in die Eingabe des Modells. Jeder Satz sagt nur, wie die Abfrage
-ausgewählt hat, nie, was die Tickets sind.
+Hat eine Korrektur einen Wert geändert, den die Benutzerin oder der Benutzer genannt hat, sieht sie oder er pro Wert
+einen festen Hinweis in der Sprache der Anfrage, der sagt, was die Abfrage stattdessen getan hat. Dieselben Hinweise
+begleiten die drei Ablehnungen, die davon handeln, was die Abfrage ausgewählt hat: Kein Ticket passt, mehr Tickets
+passen, als das Profil lesen darf, und die Tickets passen nicht in die Eingabe des Modells. Jeder Hinweis sagt nur, wie
+die Abfrage ausgewählt hat, nie, was die Tickets sind.
 
-| Was geschah                                                                                           | Der Satz, z. B.                                                                                                                       |
+Die Hinweise erscheinen getrennt vom Text der Antwort, so wie jeder Client einen Hinweis zeigt: als Karte unter der
+Antwort in OpenWebUI, als Container in Teams, als Kontextblock in Slack und als `aihub_notices` in der
+OpenAI-kompatiblen API. Ein Hinweis ist eine Warnung, wenn die Abfrage andere Tickets ausgewählt hat, als die Wörter
+verlangten, und eine Information, wenn sie ein Wort als Projekt gelesen hat oder nichts auszuschliessen war. Ein
+aufrufender Agent liest sie nach der Antwort (siehe *Aufruf aus einem Agenten oder einem Ablauf*).
+
+| Was geschah                                                                                           | Der Hinweis, z. B.                                                                                                                    |
 | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Jira kennt eine Komponente, einen Status oder einen anderen Wert nicht, und die Abfrage liess ihn weg | *Jira kennt im Feld component den Wert "aihub-core" nicht, darum lief die Abfrage ohne ihn; sie hat keine Tickets nach component …*   |
 | Der Wert ist ein Wort eines der Projekte des Profils                                                  | *Die Abfrage hat "aihub-core" als Projekt GHC gelesen, nicht als Wert des Felds component, und darum nicht nach component gefiltert.* |
@@ -130,28 +135,31 @@ Typ nennt, behält die Typen, die die frühere Anfrage genannt hat.
 
 Grenzen:
 
-- **Nur englische Jira-Meldungen.** Die Sätze werden aus den englischen Fehlermeldungen von Jira gelesen. Stellen Sie
-  die Sprache des Jira-Kontos des Profils auf Englisch; in einer anderen Sprache wird kein Satz angefügt, und die
+- **Nur englische Jira-Meldungen.** Die Hinweise werden aus den englischen Fehlermeldungen von Jira gelesen. Stellen Sie
+  die Sprache des Jira-Kontos des Profils auf Englisch; in einer anderen Sprache wird kein Hinweis gezeigt, und die
   Antwort verlässt sich allein auf das Modell.
-- **Kein Satz bei JSON.** Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält keinen Satz, da er das JSON
-  zerstören würde; dem Modell werden die Fakten trotzdem mitgeteilt.
+- **Aufrufer mit JSON.** Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält die Hinweise ebenfalls als Hinweise,
+  nie im JSON. Ein aufrufender Agent, der JSON verlangt, erhält nur das JSON.
+- **Clients, die nur den Text der Antwort lesen.** Ein einfacher OpenAI-Client, der `aihub_notices` übergeht (ein
+  Skript, n8n), die Prozess-Engine, die die Antwort aus `output_messages` liest, und der Gesprächsverlauf
+  (`/thread/{id}/history`) sehen die Hinweise nicht. Die Prozess-Engine findet sie in `notes` des Stop-Events.
 - **Alltagswörter.** *Task* und *Story* im alltäglichen Sinn gelten als Nennung der Typen Task und Story, sodass für sie
-  kein Satz folgt.
+  kein Hinweis folgt.
 
-Eine Antwort, die länger ist, als das Modell auf einmal schreiben darf, wird dort abgeschnitten. Sie endet dann mit
-einem Hinweis, dass sie unvollständig ist und wie man nach einem Teil fragt, z. B. nach einem Vorgangstyp, Projekt oder
+Eine Antwort, die länger ist, als das Modell auf einmal schreiben darf, wird dort abgeschnitten. Ein Hinweis daneben
+sagt dann, dass sie unvollständig ist und wie man nach einem Teil fragt, z. B. nach einem Vorgangstyp, Projekt oder
 einer Version auf einmal.
 
-Eine Anfrage zu Kommentaren, Anhängen, dem Änderungsverlauf, dem Autor oder dem Bearbeiter erhält am Ende der Antwort
+Eine Anfrage zu Kommentaren, Anhängen, dem Änderungsverlauf, dem Autor oder dem Bearbeiter erhält neben der Antwort
 einen Hinweis, dass der Assistent sie nicht liest, damit ein fehlender Kommentar nie als *„es gibt keinen"* gelesen
 wird. Der Hinweis folgt auf Wörter wie *Kommentare*, *wer hat gemeldet*, *Autor*, *Bearbeiter*, *Anhänge* oder *was
-wurde diskutiert* auf Deutsch, Englisch, Französisch und Italienisch; verlangt ein Aufrufer JSON, wird kein Hinweis
-angefügt. Eine Produktfunktion, die wie ein solches Feld heisst, fügt den Hinweis ebenfalls an (*„reporter dashboard"*,
-*„authors page"*, *„attachments upload"*, *„comment rendering bug"*, *„change history feature"*, *„discussed in the
-0.327 planning"*, *„for authors of plugins"*); der Hinweis stimmt trotzdem, aber ein Profil für Versionshinweise liest
-sich besser, wenn Anfragen diese Wörter meiden. Tickets, die aus einem anderen Tracker importiert wurden, können ihren
-Autor in der Beschreibung nennen, z. B. ein GitHub-@Login: Die Antwort kann ihn neben dem Hinweis nennen, da er Text der
-Beschreibung ist, nicht Jiras Feld für den Autor (Reporter).
+wurde diskutiert* auf Deutsch, Englisch, Französisch und Italienisch. Eine Produktfunktion, die wie ein solches Feld
+heisst, zeigt den Hinweis ebenfalls (*„reporter dashboard"*, *„authors page"*, *„attachments upload"*, *„comment
+rendering bug"*, *„change history feature"*, *„discussed in the 0.327 planning"*, *„for authors of plugins"*); der
+Hinweis stimmt trotzdem, aber ein Profil für Versionshinweise liest sich besser, wenn Anfragen diese Wörter meiden.
+Tickets, die aus einem anderen Tracker importiert wurden, können ihren Autor in der Beschreibung nennen, z. B. ein
+GitHub-@Login: Die Antwort kann ihn neben dem Hinweis nennen, da er Text der Beschreibung ist, nicht Jiras Feld für den
+Autor (Reporter).
 
 ## Was er *nicht* tut
 
@@ -213,6 +221,11 @@ oder ein Prozessschritt.
   für die Abfrage, wenn es kein Wort aus dem Jira-Namen des Projekts ist (siehe *Einrichtung*).
 - **Senden Sie pro Aufruf eine vollständige Anfrage.** Jeder delegierte Aufruf beginnt ein neues Gespräch mit einer
   einzigen Nachricht, daher bedeutet ihm *„nur die Bugs"* nichts. Schreiben Sie *„die Bugs der Lösungsversion 2.0"*.
+- **Die Hinweise lesen.** Die Hinweise, die der Benutzer neben einer Antwort oder einer Ablehnung sieht, stehen auf dem
+  Stop-Event als `notes` (`LLMStopEvent.notes`). Über die Agenten-Werkzeuge erhält das aufrufende Modell sie nach der
+  Antwort, unter *„Hinweise dazu, wie diese Antwort zustande kam, dem Benutzer noch nicht angezeigt:"*, da ein als
+  Werkzeug aufgerufener Assistent in einem eigenen Gespräch läuft und seine Karten den Benutzer des aufrufenden Agenten
+  nie erreichen. Ein Aufrufer, der JSON verlangt hat, erhält nur das JSON.
 - **Auf den Grund reagieren.** Eine Runde ohne Antwort endet mit einem `RefusalStopEvent`, dessen `reason` sagt, warum,
   neben dem Satz, den der Benutzer lesen würde:
 
@@ -229,19 +242,19 @@ oder ein Prozessschritt.
 | `source_answer_malformed` | Auf Jiras Antwort ist kein Verlass (z. B. eine Anmeldeseite)                                                                                | Die Administration informieren                             |
 | `source_unavailable`      | Jira war nicht erreichbar                                                                                                                   | Später erneut versuchen                                    |
 
-Ob ein Aufrufer den Grund sieht und dass eine Antwort an der Ausgabegrenze abgeschnitten wurde
-(`finish_reason = "length"`), hängt davon ab, wie er aufruft:
+Ob ein Aufrufer den Grund sieht, dass eine Antwort an der Ausgabegrenze abgeschnitten wurde
+(`finish_reason = "length"`), und die Hinweise, hängt davon ab, wie er aufruft:
 
-| Kanal                                                               | Ablehnungs-`reason`                                   | `finish_reason = "length"`                  |
-| ------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------- |
-| Agenten-Werkzeuge (das aufrufende Modell)                           | Ja, als `{"reason": …, "answer": …}`                  | Nein; nur der Hinweis auf Unvollständigkeit |
-| Stop-Event über NATS oder den WebSocket (`AgentInTheLoop`, Clients) | Ja, `RefusalStopEvent.reason`                         | Ja, auf dem `LLMStopEvent`                  |
-| Prozess-Engine (`agent_stop_event`)                                 | Ja                                                    | Ja                                          |
-| OpenAI-kompatible API, ohne Antwortschema                           | Nein; der Satz als `content`, `finish_reason: "stop"` | Nein; immer `"stop"`                        |
-| OpenAI-kompatible API, mit Antwortschema                            | Nein; der Satz in `message.refusal`                   | Nein                                        |
+| Kanal                                                               | Ablehnungs-`reason`                                   | `finish_reason = "length"`                            | Hinweise                                                  |
+| ------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
+| Agenten-Werkzeuge (das aufrufende Modell)                           | Ja, als `{"reason": …, "answer": …}`                  | Nein; nur der Hinweis auf Unvollständigkeit, als Text | Nach der Antwort, als noch nicht angezeigt gekennzeichnet |
+| Stop-Event über NATS oder den WebSocket (`AgentInTheLoop`, Clients) | Ja, `RefusalStopEvent.reason`                         | Ja, auf dem `LLMStopEvent`                            | `notes` auf dem Stop-Event und `NoticeEvent`s             |
+| Prozess-Engine (`agent_stop_event`)                                 | Ja                                                    | Ja                                                    | `agent_stop_event.notes`                                  |
+| OpenAI-kompatible API, ohne Antwortschema                           | Nein; der Satz als `content`, `finish_reason: "stop"` | Nein; immer `"stop"`                                  | `aihub_notices`                                           |
+| OpenAI-kompatible API, mit Antwortschema                            | Nein; der Satz in `message.refusal`                   | Nein                                                  | `aihub_notices`                                           |
 
 Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält eine Ablehnung unverändert, nie in das Schema gezwungen. Eine
-an der Ausgabegrenze abgeschnittene Antwort erhält dann keinen Hinweis, da er das JSON zerstören würde.
+an der Ausgabegrenze abgeschnittene Antwort behält ihren Hinweis, neben dem JSON.
 
 ## Konfigurationsreferenz
 
@@ -286,5 +299,5 @@ Warten zwischen den Teilstücken verbrachten. Der Lauf mit 354 s schlug nicht fe
 Warten auf den nächsten Teil des Modells begrenzt, nicht die ganze Antwort.
 
 Bei 120 Tickets brauchen die beiden Sprachen fast alle 8192 Ausgabe-Tokens des Modells; eine grössere Version oder eine
-dritte Sprache wird abgeschnitten und als unvollständig markiert. Fragen Sie nach einer Sprache oder nach einem
-Vorgangstyp nach dem anderen.
+dritte Sprache wird abgeschnitten, und ein Hinweis sagt, dass sie unvollständig ist. Fragen Sie nach einer Sprache oder
+nach einem Vorgangstyp nach dem anderen.
