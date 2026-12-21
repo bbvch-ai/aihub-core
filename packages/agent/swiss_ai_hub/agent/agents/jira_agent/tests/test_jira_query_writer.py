@@ -1349,3 +1349,48 @@ async def test_a_component_word_of_one_of_several_projects_is_read_as_it_only_wh
     )
 
     assert notes == [expected]
+
+
+GHX_PROJECT = JiraProject(key="GHX", name="GitHub aihub-core-extras (import)", issue_types=["Bug", "Task"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("projects", "word", "accepted", "expected"),
+    [
+        (THREE, "import", 'project = "MIL" AND type = Bug', _note("clause_dropped", "component", ["import"])),
+        (THREE, "import", "type = Bug", _note("value_is_project", "component", ["import"], used=["GHC", "MIL", "PYD"])),
+        (
+            [GHC_PROJECT, GHX_PROJECT, MIL_PROJECT],
+            "aihub-core",
+            'project = "GHC" AND type = Bug',
+            _note("clause_dropped", "component", ["aihub-core"]),
+        ),
+        (
+            [GHC_PROJECT, GHX_PROJECT, MIL_PROJECT],
+            "aihub-core",
+            "project in (GHC, GHX) AND type = Bug",
+            _note("value_is_project", "component", ["aihub-core"], used=["GHC", "GHX"]),
+        ),
+        (THREE, "aihub-core", 'project != "MIL" AND type = Bug', _note("clause_dropped", "component", ["aihub-core"])),
+    ],
+    ids=[
+        "word of every project, one read",
+        "word of every project, all read",
+        "word of two, one read",
+        "word of two, both read",
+        "an exclusion",
+    ],
+)
+async def test_a_component_word_is_read_as_its_projects_only_when_the_query_reads_exactly_them(
+    projects: list[JiraProject], word: str, accepted: str, expected: JiraQueryNote
+):
+    """R25-1: "import" means GHC, MIL and PYD; a query reading MIL alone did not read it as all three."""
+    notes = await _notes(
+        projects,
+        f"Open bugs in {word}",
+        (f'{accepted} AND component = "{word}"', [_unknown("component", word)]),
+        (accepted, []),
+    )
+
+    assert notes == [expected]

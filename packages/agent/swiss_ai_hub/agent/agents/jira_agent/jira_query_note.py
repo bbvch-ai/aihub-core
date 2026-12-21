@@ -176,13 +176,10 @@ class JiraQueryNote(BaseModel):
 
     @staticmethod
     def _project_read(value: str, condition: str, projects: Sequence[JiraProject]) -> list[str]:
-        """The projects a word of their name means, when the query reads none but them: the profile reads only
-        those, or the condition restricts to them. Otherwise "read as project GHC" is false, since the query read
-        MIL and PYD too, and the value is a dropped clause like any other."""
+        """The projects a word of their name means, when the query reads exactly those. Otherwise "read as project
+        GHC" is false: the query read MIL and PYD too, or "import" means GHC, MIL and PYD while the query read MIL
+        alone, and the value is a dropped clause like any other."""
         if not JiraUnknownValue.is_project_word(value, projects):
             return []
         keys = JiraUnknownValue.project_keys(value, projects)
-        everyone = {project.key for project in projects}
-        if everyone <= set(keys) or JiraUnknownValue.restricts_to(condition, set(keys), projects):
-            return keys
-        return []
+        return keys if JiraUnknownValue.read_keys(condition, projects) == set(keys) else []

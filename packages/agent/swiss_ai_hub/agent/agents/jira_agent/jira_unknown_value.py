@@ -360,21 +360,45 @@ class JiraUnknownValue(BaseModel):
         keys: Annotated[set[str], "The permitted projects the request names"],
         projects: Annotated[Sequence[JiraProject], "The permitted projects"],
     ) -> bool:
-        """Whether the condition is one positive project clause joined by AND to the rest, holding some of the keys
-        and nothing else, with no OR at the top and no other project clause anywhere: only then is the selection no
-        wider than the projects the request names."""
+        """Whether the condition restricts to some of the keys and nothing else (`restricted_keys`): only then is the
+        selection no wider than the projects the request names."""
+        restricted = cls.restricted_keys(condition, projects)
+        return restricted is not None and restricted <= keys
+
+    @classmethod
+    def restricted_keys(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
+    ) -> set[str] | None:
+        """The keys of the condition's one positive project clause joined by AND to the rest, each a permitted key or
+        name, with no OR at the top and no other project clause anywhere; None when it has no such clause."""
         parts = cls._top_level_parts(cls._unwrapped(condition))
         if parts is None:
-            return False
+            return None
         restrictions = [index for index, part in enumerate(parts) if cls._is_restriction(part)]
         if len(restrictions) != 1:
-            return False
+            return None
         values = cls._values(_RESTRICTION.fullmatch(cls._unwrapped(parts[restrictions[0]]))["values"])
         named = [cls._exact_key(value, projects) for value in values]
-        if not named or None in named or not set(named) <= keys:
-            return False
+        if not named or None in named:
+            return None
         rest = " AND ".join(part for index, part in enumerate(parts) if index != restrictions[0])
-        return not cls._clause_values(_PROJECT_CLAUSE, rest) and not cls._clause_values(_NEGATED_PROJECT_CLAUSE, rest)
+        if cls._clause_values(_PROJECT_CLAUSE, rest) or cls._clause_values(_NEGATED_PROJECT_CLAUSE, rest):
+            return None
+        return {key for key in named if key is not None}
+
+    @classmethod
+    def read_keys(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        projects: Annotated[Sequence[JiraProject], "The permitted projects"],
+    ) -> set[str] | None:
+        """The permitted projects the condition reads: every one when it has no project clause, the restriction's
+        keys when it has one, None when its project clauses are anything else."""
+        if not cls._project_clauses(condition):
+            return {project.key for project in projects}
+        return cls.restricted_keys(condition, projects)
 
     @classmethod
     def named_tickets(
