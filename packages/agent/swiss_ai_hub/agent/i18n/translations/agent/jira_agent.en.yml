@@ -117,6 +117,10 @@ messages:
   note_value_moved: '*Jira does not know the %{field} "%{value}"; the query looked
     for it with a %{how} search instead.*'
   note_project_word: '*The query read "%{words}" as project %{keys}.*'
+  note_issue_type_read: '*The query chose the issue types %{values}, which the request
+    does not name; it selected only %{used}. The projects also list %{others}.*'
+  note_issue_type_read_alone: '*The query chose the issue types %{values}, which the
+    request does not name; it selected only %{used}.*'
 prompt:
   query_role: |-
     You write the JQL condition that selects the Jira tickets a user's request is about.

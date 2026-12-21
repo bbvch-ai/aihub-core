@@ -1300,3 +1300,28 @@ async def test_a_condition_the_user_pasted_is_refused_as_before_without_notes():
 
     assert isinstance(reply, JiraErrorReply)
     assert reply.message == T("agent.jira_agent.messages.invalid_condition", condition=condition)
+
+
+GHC_TYPES = JiraProject(key="GHC", name="GitHub aihub-core (import)", issue_types=["Bug", "Story", "Task", "Epic"])
+
+
+@pytest.mark.asyncio
+async def test_issue_types_chosen_for_a_request_naming_none_travel_as_a_note():
+    notes = await _notes(
+        [GHC_TYPES],
+        "Features and enhancements in 0.327",
+        ('issuetype in ("Story", "Epic") AND fixVersion = "0.327"', []),
+    )
+
+    assert notes == [
+        _note("issue_type_read", "issuetype", ["Story", "Epic"], used=["Story", "Epic"], others=["Bug", "Task"])
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_replaced_type_gets_only_the_rejections_note():
+    notes = await _notes(
+        [GHC_TYPES], "Which defects were fixed?", ('issuetype = "Defect"', [DEFECT]), ('issuetype = "Bug"', [])
+    )
+
+    assert [note.kind for note in notes] == ["value_replaced"]

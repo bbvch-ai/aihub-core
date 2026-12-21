@@ -14,6 +14,7 @@ from swiss_ai_hub.core.jira import JiraInvalidQueryError, JiraProject, JiraSearc
 from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import JiraQueryWrittenEvent
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_issue_type_reading import JiraIssueTypeReading
 from swiss_ai_hub.agent.agents.jira_agent.jira_project_clause import JiraProjectClause
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_correction import JiraQueryCorrection
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
@@ -39,8 +40,8 @@ class JiraQueryWriter:
     permitted project's name ("aihub-core" for GHC "GitHub aihub-core (import)") is not such a value: the model is
     told the key it means. When the request names some of several permitted projects, the condition must restrict to
     them in one clause, checked here, since a condition the model left unrestricted reads every project. What the
-    corrections did to a value the user named, and each project word read, travel with the condition as notes, which
-    the answer states in fixed sentences.
+    corrections did to a value the user named, each project word read and the issue types chosen for a request that
+    names none travel with the condition as notes, which the answer states in fixed sentences.
     """
 
     KNOWN_VERSIONS_NAMED: ClassVar[int] = 10
@@ -177,15 +178,24 @@ class JiraQueryWriter:
                 raise
             return self._rejected(invalid, condition, by_user, asked, versions)
         await self._show(condition)
-        notes = [] if by_user else self._notes(condition)
+        notes = [] if by_user else self._notes(condition, asked)
         return JiraQueryWrittenEvent(condition=condition, source=reading.source, attempts=attempt, notes=notes)
 
-    def _notes(self, condition: str) -> list[JiraQueryNote]:
+    def _notes(self, condition: str, asked: list[str]) -> list[JiraQueryNote]:
+        """The issue types a rejection's note already names are not named again."""
         projects = self._session.project_details
-        return [
+        notes = [
             *JiraQueryNote.for_rejections(self._rejections, condition, projects),
             *JiraQueryNote.for_word_readings(self._word_readings, projects),
         ]
+        covered = [
+            issue_type
+            for note in notes
+            if note.field.casefold() in ("issuetype", "type")
+            for issue_type in [*note.values, *note.used]
+        ]
+        read = JiraIssueTypeReading.unnamed(condition, asked[0], asked[1:], projects, covered)
+        return [*notes, read] if read is not None else notes
 
     def _project_outcome(self, condition: str, request: str) -> JiraQueryCorrection | None:
         """A project clause naming a permitted project by a word of its name is corrected to the keys it means. Then,

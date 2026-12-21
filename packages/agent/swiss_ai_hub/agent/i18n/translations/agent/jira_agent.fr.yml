@@ -126,6 +126,11 @@ messages:
   note_value_moved: "*Jira ne connaît pas la valeur « %{value} » du champ %{field}\
     \ ; la requête l'a cherchée à la place avec une recherche %{how}.*"
   note_project_word: '*La requête a lu « %{words} » comme le projet %{keys}.*'
+  note_issue_type_read: "*La requête a choisi les types de ticket %{values}, que la\
+    \ demande ne nomme pas ; elle n'a sélectionné que %{used}. Les projets comptent\
+    \ aussi %{others}.*"
+  note_issue_type_read_alone: "*La requête a choisi les types de ticket %{values},\
+    \ que la demande ne nomme pas ; elle n'a sélectionné que %{used}.*"
 prompt:
   query_role: |-
     Tu écris la condition JQL qui sélectionne les tickets Jira dont parle la demande d'un utilisateur.

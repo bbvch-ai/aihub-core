@@ -132,6 +132,11 @@ messages:
   note_value_moved: '*Jira kennt im Feld %{field} den Wert "%{value}" nicht; die Abfrage
     hat stattdessen mit einer Suche %{how} danach gesucht.*'
   note_project_word: '*Die Abfrage hat "%{words}" als Projekt %{keys} gelesen.*'
+  note_issue_type_read: '*Die Abfrage hat die Vorgangstypen %{values} gewählt, die
+    die Anfrage nicht nennt; sie hat nur %{used} ausgewählt. Die Projekte führen auch
+    %{others}.*'
+  note_issue_type_read_alone: '*Die Abfrage hat die Vorgangstypen %{values} gewählt,
+    die die Anfrage nicht nennt; sie hat nur %{used} ausgewählt.*'
 prompt:
   query_role: |-
     Du schreibst die JQL-Bedingung, die die Jira-Tickets auswählt, um die es in der Anfrage einer Benutzerin oder eines Benutzers geht.
