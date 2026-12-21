@@ -1,5 +1,7 @@
 import asyncio
 import re
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -44,7 +46,45 @@ async def _read(
     counter: Any = list,
     **arguments: Any,
 ) -> str:
+    with _patched(thread, stored, page, turn, owned, counter):
+        return await _tools(run_context, user).read_extracted_table_rows(**arguments)
+
+
+async def _read_side_by_side(
+    thread: _Thread, stored: Any, run_context: _Thread, page: int, turn: int, first_rows: list[int]
+) -> list[str]:
+    """Patched once around the whole round: patches started and stopped per call would end in another order than
+    they began, and a call still reading would then see the real budgets."""
+    with _patched(thread, stored, page, turn):
+        tools = _tools(run_context)
+        return list(await asyncio.gather(*(tools.read_extracted_table_rows(first_row=row) for row in first_rows)))
+
+
+@contextmanager
+def _patched(
+    thread: _Thread,
+    stored: Any,
+    page: int | None = None,
+    turn: int | None = None,
+    owned: bool | None = True,
+    counter: Any = list,
+) -> Iterator[None]:
     """Budgets are in tokens; the counter takes one token per character unless a test gives the real tokenizer."""
+    patches = [
+        patch(f"{BUDGET}.counter", return_value=counter),
+        *([patch(f"{BUDGET}.page_tokens", return_value=page)] if page else []),
+        *([patch(f"{BUDGET}.turn_tokens", return_value=turn)] if turn else []),
+        patch(f"{TOOLS}.ThreadContext.for_topic", return_value=thread),
+        patch(f"{TOOLS}.ExtractionFileStore.read_table", AsyncMock(return_value=stored)),
+        patch(f"{TOOLS}.ExtractionFileStore.owned_by", AsyncMock(return_value=owned)),
+    ]
+    with ExitStack() as stack:
+        for each in patches:
+            stack.enter_context(each)
+        yield
+
+
+def _tools(run_context: _Thread | None = None, user: UserIdentity | None = None) -> ExtractedTableTools:
     context = ToolContext(
         agent_config=_config(),
         displayer=MagicMock(spec=EventDisplayer),
@@ -54,21 +94,7 @@ async def _read(
         user=user,
     )
     context.run_context.redis = MagicMock()
-    budgets = [patch(f"{BUDGET}.counter", return_value=counter)]
-    budgets += [patch(f"{BUDGET}.page_tokens", return_value=page)] if page else []
-    budgets += [patch(f"{BUDGET}.turn_tokens", return_value=turn)] if turn else []
-    with (
-        patch(f"{TOOLS}.ThreadContext.for_topic", return_value=thread),
-        patch(f"{TOOLS}.ExtractionFileStore.read_table", AsyncMock(return_value=stored)),
-        patch(f"{TOOLS}.ExtractionFileStore.owned_by", AsyncMock(return_value=owned)),
-    ):
-        for budget in budgets:
-            budget.start()
-        try:
-            return await ExtractedTableTools(context).read_extracted_table_rows(**arguments)
-        finally:
-            for budget in budgets:
-                budget.stop()
+    return ExtractedTableTools(context)
 
 
 async def _kept(*entries: Any) -> _Thread:
@@ -276,9 +302,7 @@ async def test_a_page_names_the_following_pages_so_they_are_read_side_by_side_an
     run = _Thread()
     first = await _read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=600, turn=100_000)
     starts = _ahead(first)
-    pages = await asyncio.gather(
-        *(_read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=600, turn=100_000, first_row=s) for s in starts)
-    )
+    pages = await _read_side_by_side(thread, (CONTRACTS, CONTRACT_ROWS), run, 600, 100_000, starts)
 
     read = _row_numbers(first) + [number for page in pages for number in _row_numbers(page)]
 
@@ -349,14 +373,9 @@ async def test_a_page_refused_in_a_round_names_only_its_own_rows_not_every_row_a
     run = _Thread()
     one_page = len(TablePage.fitted(CONTRACTS, list(enumerate(CONTRACT_ROWS, start=1)), 1, 600, list).text)
 
-    first, second, third = await asyncio.gather(
-        *(
-            _read(thread, (CONTRACTS, CONTRACT_ROWS), run, page=600, turn=2 * one_page, first_row=start)
-            for start in (1, 21, 41)
-        )
-    )
+    pages = await _read_side_by_side(thread, (CONTRACTS, CONTRACT_ROWS), run, 600, 2 * one_page, [1, 21, 41])
 
-    refused = next(result for result in (first, second, third) if result.startswith("This answer cannot read"))
+    refused = next(result for result in pages if result.startswith("This answer cannot read"))
     found = re.search(r"Rows (\d+) to (\d+) are not read", refused)
     assert found is not None
     assert int(found.group(2)) < 250

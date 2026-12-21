@@ -135,9 +135,7 @@ class TableUnitColumns:
         only beside a longer unit: sizes M and L are no metres and litres."""
         capitals = {value for value in values if value.isupper() and value in _CURRENCY_CODES}
         known = {
-            value
-            for value in values
-            if value.upper() in capitals or TableUnitColumns.folded(value) in _KNOWN_WORDS
+            value for value in values if value.upper() in capitals or TableUnitColumns.folded(value) in _KNOWN_WORDS
         }
         if any(len(value) > 1 for value in known):
             return known

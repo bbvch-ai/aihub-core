@@ -19,9 +19,7 @@ class ExtractionColumnSums:
         each sum is given per currency or unit: one figure adding CHF to EUR was quoted to the user as the grand
         total. Both come from one pass, since the table is summed on the agent's event loop."""
         texts = ExtractionColumnSums._texts(rows)
-        split = TableUnitColumns.per_amount(
-            columns, texts, ExtractionColumnSums._number_columns(rows, len(columns))
-        )
+        split = TableUnitColumns.per_amount(columns, texts, ExtractionColumnSums._number_columns(rows, len(columns)))
         sums = [
             (columns[index], ExtractionColumnSums._written(rows, texts, index, units)) for index, units in split.items()
         ]
