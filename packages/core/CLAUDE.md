@@ -513,8 +513,8 @@ handler. They use `Security(self.sys_admin_user())` from the `Controller` base c
 and gates on `UserIdentity.is_sys_admin`. The flag itself is populated by the regular auth handlers from the JWT roles
 claim (or, for the static superuser token only, via `KeycloakAdminService.get_user_realm_roles`). `TokenAuthHandler`
 never sets it for a token a user issued, even a sysadmin's: such a token is held to its owner's tenant roles (ADR
-`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`). `OpenWebuiAuthHandler` never sets it either: it
-runs first on every route, and its signed headers prove only who the user is. A sysadmin arriving that way is marked
+`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`). `OpenWebuiAuthHandler` never sets it either: it runs
+first on every route, and its signed headers prove only who the user is. A sysadmin arriving that way is marked
 `openwebui_sys_admin` instead, which `AccessChecker.from_user` turns into `SYS_ADMIN_OPENWEBUI_ACCESS_RULES`
 (`aihub.user.>`) under the tenant ceiling, the same rule the OpenWebUI sysadmin group carries.
 
@@ -675,6 +675,9 @@ Real-time event emission for streaming LLM output to the UI:
   for each streaming chunk, then `finalize()` to get the aggregate response.
 - **TagParser**: Parses `<think>...</think>` tags from LLM reasoning output, splitting into thinking vs regular content.
 - **StreamBuffer**: Auto-flush buffer with configurable thresholds (sentence boundaries, character count).
+- **StreamedToolCalls**: Puts a streamed answer's tool calls together from every delta of the raw chunks. llama-index's
+  `update_tool_calls` keeps only a chunk's first delta, and Kimi-K2.6 through LiteLLM streams parallel calls in one
+  chunk, so every call but the first was dropped and no model ever ran two tools in one decision.
 
 ## Generative AI Utilities
 

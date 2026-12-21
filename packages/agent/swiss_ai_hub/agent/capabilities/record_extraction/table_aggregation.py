@@ -19,6 +19,10 @@ VALUES_SHOWN = 15
 # stopped after this long over the whole table rather than holding the agent's event loop.
 PATTERN_SECONDS = 2.0
 MAX_PATTERN_LENGTH = 500
+# A count names the conditions it is for: a model that counted nine topics one call each gave six counts to the wrong
+# topic. Values are cut, so a long pattern cannot push the figures out of a result the loop caps.
+CONDITION_VALUE_SHOWN = 100
+CONDITIONS_SHOWN = 400
 _SPACES = re.compile(r"\s+")
 _EMPTY = "(empty)"
 
@@ -47,12 +51,24 @@ class TableAggregation:
     ) -> str:
         keys, figures = TableAggregation.resolved(columns, measures, group_by)
         matching = TableAggregation.matching(columns, rows, where) if matched is None else matched
-        lines = [f"{len(rows)} rows in the table" + (f", {len(matching)} meet the conditions." if where else ".")]
+        met = f", {len(matching)} meet the conditions ({TableAggregation._named(where)})." if where else "."
+        lines = [f"{len(rows)} rows in the table{met}"]
         if not matching:
             return "\n".join([*lines, *TableAggregation._spellings(columns, rows, where)])
         lines.extend(TableAggregation._table(columns, matching, keys, figures))
         lines.extend(TableAggregation._left_out(columns, matching, figures))
         return "\n".join(lines)
+
+    @staticmethod
+    def _named(where: list[TableCondition]) -> str:
+        named = " and ".join(
+            f'{c.column} {c.operator} "{TableAggregation._shortened(c.value, CONDITION_VALUE_SHOWN)}"' for c in where
+        )
+        return TableAggregation._shortened(named, CONDITIONS_SHOWN)
+
+    @staticmethod
+    def _shortened(text: str, characters: int) -> str:
+        return text if len(text) <= characters else text[: characters - 1] + "…"
 
     @staticmethod
     def resolved(
@@ -67,14 +83,19 @@ class TableAggregation:
 
     @staticmethod
     def matching(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[Row]:
+        return [row for _, row in TableAggregation.numbered_matching(columns, rows, where)]
+
+    @staticmethod
+    def numbered_matching(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[tuple[int, Row]]:
+        """The rows meeting every condition, each with its number in the table, from 1."""
         conditions = [
             (TableAggregation.column_index(columns, condition.column), condition, TableAggregation._pattern(condition))
             for condition in where
         ]
         deadline = time.monotonic() + PATTERN_SECONDS
         return [
-            row
-            for row in rows
+            (number, row)
+            for number, row in enumerate(rows, start=1)
             if all(TableAggregation._meets(row[index], c, pattern, deadline) for index, c, pattern in conditions)
         ]
 
