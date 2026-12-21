@@ -46,18 +46,23 @@ style and body shape. The old board "Item Type" field no longer exists; "Story" 
   yourself if the user explicitly asks to create a new epic.
 - **Feature** — one user-facing unit of work (e.g. #1452 "Per-user overall LLM spend limits"). Plain descriptive title.
 - **Bug** — something broken today. Title uses the `[Bug] <Subject>` form.
-- **Task** — a technical/chore unit. Title uses the `<type>(<scope>): <Subject>` form.
+- **Task** — a technical/chore unit. Title uses the `<type>(<scope>): <Subject>` form, unless the work fixes something
+  broken: then the title is `[Bug] <Subject>` (see Step 2).
 
 ## Step 2: Write the Title
 
 - **Epic / Feature:** plain sentence-case description. No prefix.
   - `Per-user overall LLM spend limits`, `LLM models as an access-controlled resource`
-- **Bug:** `[Bug] <Subject starting uppercase>`, the subject naming the broken behaviour, not the fix. The incident
-  watchers in `bbvch-ai/aihub-incidents` file their error findings with the same prefix, so every bug reads the same on
-  the board. Never `fix(<scope>):` on an issue: that prefix belongs to the closing PR's title.
-  - Examples: `[Bug] RAG agent crashes on image nodes`, `[Bug] Speech-to-text calls are booked at zero cost`.
-- **Task / chore:** `<type>(<scope>): <Subject starting uppercase>` — same grammar as PR titles (CI-enforced via
-  `semantic-pr`).
+- **Anything that fixes something broken:** `[Bug] <Subject starting uppercase>`, whatever the issue type (Bug, Task,
+  Tech Debt). The rule is the work, not the type: if the issue exists to repair a defect, a regression, a security hole,
+  a wrong number, or a broken doc or config, the title starts with `[Bug]`. The subject names the broken behaviour, not
+  the fix. The incident watchers in `bbvch-ai/aihub-incidents` file their error findings with the same prefix, so every
+  bug reads the same on the board. Never `fix(<scope>):` or a leading "Fix" on an issue: that prefix belongs to the
+  closing PR's title.
+  - Examples: `[Bug] RAG agent crashes on image nodes`, `[Bug] Speech-to-text calls are booked at zero cost`,
+    `[Bug] Upgrade Keycloak to 26.8.3 for the identity-brokering account takeover` (a Task, but it fixes a hole).
+- **Task / chore (nothing broken):** `<type>(<scope>): <Subject starting uppercase>` — same grammar as PR titles
+  (CI-enforced via `semantic-pr`).
   - Types: `feat`, `doc`, `test`, `chore`.
   - Scopes: `swiss-ai-hub`, `iac`, `ci-cd`, `bots`, `dagster`, `deploy`, `ui`, `guards`, `rag`, `tracing`, `workflows`,
     `backup`, `sysadmin`.
@@ -294,8 +299,8 @@ type set. Report any gap and fix it before declaring done.
 
 ## Common Mistakes
 
-1. **Wrong title prefix for the type.** Only Tasks use `type(scope):`. Bugs use `[Bug] <Subject>`, never `fix(scope):`.
-   Epics and Features get plain descriptive titles (#1452, #1449).
+1. **Wrong title prefix.** Any issue that fixes something broken uses `[Bug] <Subject>`, whatever its type, never
+   `fix(scope):`. Other Tasks use `type(scope):`. Epics and Features get plain descriptive titles (#1452, #1449).
 2. **Implementation detail in Accepted when.** Criteria describe behavior, not class names or endpoint paths — those
    churn and rot the issue. Put mechanics in the context paragraph.
 3. **Out of scope without a pointer.** Every excluded item names the sibling/parent issue that owns it (`— see #786`). A
