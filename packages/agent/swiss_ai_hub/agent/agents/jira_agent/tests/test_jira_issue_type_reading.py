@@ -134,4 +134,5 @@ def test_a_type_clause_under_an_or_is_named_without_saying_it_selected_only_thos
 def test_a_type_clause_joined_by_and_still_says_what_the_query_selected_only(condition: str):
     note = _read(condition, "Features in 0.327")
 
-    assert note.used and note.others
+    assert note.used
+    assert note.others

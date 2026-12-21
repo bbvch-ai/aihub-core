@@ -179,9 +179,10 @@ def test_the_prompt_is_never_sent_without_the_ticket_block_even_when_the_questio
     def without_tickets(messages: list[ChatMessage]) -> list[ChatMessage]:
         return [message for message in messages if "<TICKET" not in (message.content or "")]
 
+    writer = _writer(_Stream())
     with _window(91824), patch(f"{WRITER_MODULE}.merge_consecutive_messages", side_effect=without_tickets):
         with pytest.raises(RuntimeError, match="ticket block"):
-            _writer(_Stream()).prompt("", TICKETS, history)
+            writer.prompt("", TICKETS, history)
 
 
 def test_a_long_history_gives_way_oldest_first_and_never_starts_with_an_answer():
@@ -294,8 +295,10 @@ async def test_a_cut_off_json_answer_gets_no_sentence_that_would_break_it():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("deltas", [[], ["   "]])
 async def test_an_empty_answer_not_cut_off_is_a_failure(deltas: list[str]):
+    writer = _writer(_Stream())
+    model = RecordingAnswerModel(deltas, "stop")
     with pytest.raises(JiraEmptyAnswerError):
-        await _writer(_Stream()).stream(RecordingAnswerModel(deltas, "stop"), QUESTION, None, REQUEST)
+        await writer.stream(model, QUESTION, None, REQUEST)
 
 
 @pytest.mark.parametrize(
@@ -426,7 +429,8 @@ def test_each_note_has_its_own_sentence_in_every_language(note: JiraQueryNote, s
     translated = note.sentence(LocaleHandler(locale))
 
     assert translated != sentence
-    assert "%{" not in translated and "agent.jira_agent" not in translated
+    assert "%{" not in translated
+    assert "agent.jira_agent" not in translated
     assert all(value in translated for value in [*note.values, *note.used, note.how])
 
 

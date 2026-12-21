@@ -6,7 +6,7 @@ the conversation's own model calls (title, follow-ups) are stubbed. Marked self_
 """
 
 import logging
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -84,7 +84,7 @@ class _Platform:
 
 
 @pytest.fixture
-def platform(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Platform]:
+def platform(monkeypatch: pytest.MonkeyPatch) -> _Platform:
     stubbed = _Platform()
 
     async def generate_title(*_: Any, **__: Any) -> None:
@@ -106,7 +106,7 @@ def platform(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Platform]:
     monkeypatch.setattr(LLMConfig, "cost_reporting_llm", model)
     monkeypatch.setattr(LLMConfig, "get_model_info", lambda self: {"model_info": {"max_input_tokens": 91824}})
     monkeypatch.setattr(JiraTicketSearch, "session", session)
-    yield stubbed
+    return stubbed
 
 
 def _config() -> JiraAgentConfig:
@@ -178,13 +178,15 @@ async def test_a_request_is_answered_from_every_ticket_its_condition_selects(pla
     assert stop.output_messages[0].content == "".join(_NOTES)
     assert platform.session.searched == [[_FILTER, _CONDITION]]
     written = runner.get_events_of_class(JiraQueryWrittenEvent)
-    assert written and written[0].condition == _CONDITION
+    assert written
+    assert written[0].condition == _CONDITION
     assert f"Query: {_CONDITION}" in _thoughts(runner)
     assert "Read 3 tickets from Jira." in _thoughts(runner)
     sent = platform.model.prompts[-1][0].content or ""
     assert all(f'<TICKET key="{ticket.key}"' in sent for ticket in _TICKETS)
     assert "<TICKET" not in str(written[0].model_dump())
-    assert platform.follow_up_answers and platform.follow_up_answers[0][-1].content == "".join(_NOTES)
+    assert platform.follow_up_answers
+    assert platform.follow_up_answers[0][-1].content == "".join(_NOTES)
 
 
 @async_test

@@ -123,7 +123,9 @@ async def test_only_the_newest_versions_are_listed_with_a_count_of_the_rest():
     await run.write("all tickets")
 
     told = run.told(1)
-    assert '"v249"' in told and '"v50"' in told and '"v49"' not in told
+    assert '"v249"' in told
+    assert '"v50"' in told
+    assert '"v49"' not in told
     assert "50 older versions are not listed" in told
 
 
@@ -1103,7 +1105,8 @@ async def test_a_rejected_component_that_is_a_word_of_the_projects_name_is_read_
     assert sentence == (
         f'*The query read "{word}" as project GHC, not as a component, so it did not filter by component.*'
     )
-    assert "name of" not in sentence and "name of" not in notes[0].fact()
+    assert "name of" not in sentence
+    assert "name of" not in notes[0].fact()
 
 
 @pytest.mark.asyncio

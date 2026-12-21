@@ -218,7 +218,8 @@ async def test_the_answer_reads_every_ticket_on_the_capped_connection_and_stream
     assert platform["jira"].connections[0].max_tickets == 300
     assert platform["jira"].session.searched == [[FILTER, 'fixVersion = "2.0"']]
     sent = platform["model"].prompts[0][0].content
-    assert "2 tickets match the request" in sent and '<TICKET key="ALPHA-102"' in sent
+    assert "2 tickets match the request" in sent
+    assert '<TICKET key="ALPHA-102"' in sent
     assert all(message.role != MessageRole.SYSTEM for message in completion.answer.input_messages)
     assert "Read 2 tickets from Jira." in [call.args[0] for call in thoughts.await_args_list]
 

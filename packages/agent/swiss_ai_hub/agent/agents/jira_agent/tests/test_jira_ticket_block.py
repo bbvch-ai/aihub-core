@@ -75,7 +75,8 @@ def test_a_comparison_of_two_releases_is_grouped_by_version_then_type():
         "### Fix version 0.327 · Task (4)",
     ]
     placement = _placement(text)
-    assert len(placement) == 37 and all(block.opening_tag(ticket) in text for ticket in TICKETS)
+    assert len(placement) == 37
+    assert all(block.opening_tag(ticket) in text for ticket in TICKETS)
     assert (placement["GHC-11"], placement["GHC-282"]) == (
         "Fix version 0.326 · Task (9)",
         "Fix version 0.327 · Bug (9)",

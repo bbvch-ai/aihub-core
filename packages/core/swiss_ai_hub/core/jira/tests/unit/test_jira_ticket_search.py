@@ -356,8 +356,8 @@ class TestClausesValidatedAlone:
     ):
         jira = _jira(monkeypatch, deployment)
 
-        with pytest.raises(JiraInvalidQueryError, match="closing parenthesis") as refused:
-            async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
+        async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
+            with pytest.raises(JiraInvalidQueryError, match="closing parenthesis") as refused:
                 await session.check([_FILTER, _INJECTION])
 
         assert refused.value.clause_index == 1
@@ -371,8 +371,8 @@ class TestClausesValidatedAlone:
         jira = _jira(monkeypatch, deployment)
         monkeypatch.setattr(JiraJql, "structure_problems", classmethod(lambda cls, clause: []))
 
-        with pytest.raises(JiraInvalidQueryError, match="Error in the JQL Query") as refused:
-            async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
+        async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
+            with pytest.raises(JiraInvalidQueryError, match="Error in the JQL Query") as refused:
                 await session.check([_FILTER, _INJECTION])
 
         assert refused.value.clause_index == 1
@@ -387,8 +387,9 @@ class TestClausesValidatedAlone:
     ):
         _jira(monkeypatch, deployment).unknown_jql_fields = {"statuz"}
 
+        connection = _connection(deployment)
         with pytest.raises(JiraInvalidQueryError) as refused:
-            await JiraTicketSearch.find_tickets(_connection(deployment), ["AAA"], clauses)
+            await JiraTicketSearch.find_tickets(connection, ["AAA"], clauses)
 
         assert refused.value.clause_index == index
 
@@ -399,8 +400,9 @@ class TestClausesValidatedAlone:
     ):
         _jira(monkeypatch, deployment).unknown_jql_fields = {"statuz", "colour"}
 
+        connection = _connection(deployment)
         with pytest.raises(JiraInvalidQueryError) as refused:
-            await JiraTicketSearch.find_tickets(_connection(deployment), ["AAA"], ["colour = red", "statuz = x"])
+            await JiraTicketSearch.find_tickets(connection, ["AAA"], ["colour = red", "statuz = x"])
 
         assert refused.value.clause_index == 0
         assert refused.value.problems == ["Field 'colour' does not exist or you do not have permission to view it."]
@@ -411,8 +413,9 @@ class TestClausesValidatedAlone:
         jira = _jira(monkeypatch, deployment)
         jira.unknown_jql_fields = {'project in ("AAA") AND (status = Done)'}
 
+        connection = _connection(deployment)
         with pytest.raises(JiraInvalidQueryError) as refused:
-            await JiraTicketSearch.find_tickets(_connection(deployment), ["AAA"], ["status = Done"])
+            await JiraTicketSearch.find_tickets(connection, ["AAA"], ["status = Done"])
 
         assert refused.value.clause_index is None
 
@@ -575,7 +578,8 @@ class TestSession:
         jira = _jira(monkeypatch, "cloud")
         jira.parse_answer_override = lambda queries: {"queries": []}
 
+        connection = _connection()
         with pytest.raises(JiraMalformedAnswerError):
-            await JiraTicketSearch.find_tickets(_connection(), ["AAA"], ["status = Done"])
+            await JiraTicketSearch.find_tickets(connection, ["AAA"], ["status = Done"])
 
         assert jira.sent_jql() == []

@@ -547,14 +547,7 @@ class JiraUnknownValue(BaseModel):
     @classmethod
     def _unwrapped(cls, text: str) -> str:
         """Without the parentheses that enclose all of it, however many pairs, in one pass over the text."""
-        inside, closing, opened = cls._inside_strings(text), {}, []
-        for index, character in enumerate(text):
-            if inside[index]:
-                continue
-            if character == "(":
-                opened.append(index)
-            elif character == ")" and opened:
-                closing[opened.pop()] = index
+        closing = cls._closing_parentheses(text)
         start, end = 0, len(text)
         while True:
             while start < end and text[start].isspace():
@@ -564,6 +557,19 @@ class JiraUnknownValue(BaseModel):
             if start >= end or text[start] != "(" or closing.get(start) != end - 1:
                 return text[start:end]
             start, end = start + 1, end - 1
+
+    @classmethod
+    def _closing_parentheses(cls, text: str) -> dict[int, int]:
+        """Where each opening parenthesis outside strings is closed, by the opening one's position."""
+        inside, closing, opened = cls._inside_strings(text), {}, []
+        for index, character in enumerate(text):
+            if inside[index]:
+                continue
+            if character == "(":
+                opened.append(index)
+            elif character == ")" and opened:
+                closing[opened.pop()] = index
+        return closing
 
     @classmethod
     def _top_level_parts(cls, condition: str) -> list[str] | None:

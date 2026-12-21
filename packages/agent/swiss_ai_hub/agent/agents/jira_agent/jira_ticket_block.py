@@ -8,6 +8,7 @@ from swiss_ai_hub.core.jira import JiraTicket
 
 _TAG = re.compile(r"<(/?ticket)", re.IGNORECASE)
 _NATURAL = re.compile(r"\d+|\D+")
+_NO_VALUE = "(none)"
 
 
 class JiraTicketBlock(BaseModel):
@@ -46,8 +47,8 @@ class JiraTicketBlock(BaseModel):
     def counts(self) -> str:
         """The tickets counted by type and by status, most frequent first, so a count the answer gives is computed
         rather than tallied by the model. Values are taken apart like attributes, since they are Jira's text."""
-        by_type = Counter(self._attribute(ticket.issue_type or "(none)") for ticket in self.tickets)
-        by_status = Counter(self._attribute(ticket.status or "(none)") for ticket in self.tickets)
+        by_type = Counter(self._attribute(ticket.issue_type or _NO_VALUE) for ticket in self.tickets)
+        by_status = Counter(self._attribute(ticket.status or _NO_VALUE) for ticket in self.tickets)
         return f"By type: {self._tally(by_type)}. By status: {self._tally(by_status)}."
 
     def _shown_versions(self) -> list[str]:
@@ -70,15 +71,24 @@ class JiraTicketBlock(BaseModel):
             carried = {version.casefold() for version in ticket.fix_versions}
             groups.setdefault(tuple(i for i, version in enumerate(folded) if version in carried), []).append(ticket)
         parts = []
-        for key in sorted(groups, key=lambda key: (0 if len(key) == 1 else 1 if key else 2, key)):
+        for key in sorted(groups, key=self._group_order):
             label = self._data(self._label(key, shown))
             parts.append(f"## {label} ({len(groups[key])})")
-            by_type = Counter(ticket.issue_type or "(none)" for ticket in groups[key])
+            by_type = Counter(ticket.issue_type or _NO_VALUE for ticket in groups[key])
             for issue_type, count in sorted(by_type.items(), key=lambda item: (-item[1], item[0])):
                 parts.append(f"### {label} · {self._data(issue_type)} ({count})")
-                members = [ticket for ticket in groups[key] if (ticket.issue_type or "(none)") == issue_type]
+                members = [ticket for ticket in groups[key] if (ticket.issue_type or _NO_VALUE) == issue_type]
                 parts.extend(self.render(ticket) for ticket in sorted(members, key=self._position))
         return parts
+
+    @staticmethod
+    def _group_order(key: tuple[int, ...]) -> tuple[int, tuple[int, ...]]:
+        """Single versions first, then versions carried together, then the tickets carrying none."""
+        if len(key) == 1:
+            return 0, key
+        if key:
+            return 1, key
+        return 2, key
 
     @staticmethod
     def _label(key: tuple[int, ...], shown: list[str]) -> str:
