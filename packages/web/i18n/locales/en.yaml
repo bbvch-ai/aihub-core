@@ -199,8 +199,7 @@ chat:
     first_login_note: Your first sign-in can take up to a minute while we set up your
       access.
     progress_label: Chat startup progress
-    step_session: Signed in
-    step_chat: Starting chat
+    step_chat: Preparing your chat
     step_assistants: Loading your assistants
     slow: This is taking longer than usual. We are still working on it.
     failed_title: The chat did not start

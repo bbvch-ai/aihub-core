@@ -104,23 +104,25 @@
                 </div>
                 <!-- Where Open WebUI writes its disclaimer, and as tall. -->
                 <div class="mt-[14px] h-[16px]">
+                  <!-- All steps side by side do not fit a phone, which shows the first unfinished one only. -->
                   <ol
                     v-if="showText && !failed"
                     class="m-0 flex list-none justify-center gap-x-[20px] p-0"
                     :aria-label="t('chat.startup.progress_label')"
                   >
                     <li
-                      v-for="(label, index) in stepLabels"
-                      :key="label"
-                      class="flex items-center gap-[6px] whitespace-nowrap text-[12px] leading-[16px]"
-                      :aria-current="index === stepIndex ? 'step' : undefined"
+                      v-for="{ step, state, label } in stepItems"
+                      :key="step"
+                      class="items-center gap-[6px] whitespace-nowrap text-[12px] leading-[16px]"
+                      :class="step === phoneStep ? 'flex' : 'hidden [@container(min-width:672px)]:flex'"
+                      :aria-current="state === 'running' ? 'step' : undefined"
                     >
                       <i
                         class="pi text-[12px]"
-                        :class="stepIconClasses(index)"
+                        :class="STEP_ICONS[state]"
                         aria-hidden="true"
                       />
-                      <span :class="index === stepIndex ? 'font-medium' : 'text-[#676767] dark:text-[#9b9b9b]'">{{ label }}</span>
+                      <span :class="state === 'running' ? 'font-medium' : 'text-[#676767] dark:text-[#9b9b9b]'">{{ label }}</span>
                     </li>
                   </ol>
                 </div>
@@ -205,7 +207,7 @@
 import openWebuiLogo from '@core/assets/images/open-webui-logo.png'
 import { CHAT_STARTUP_STEPS } from '@core/composables/chat/useChatStartup'
 
-import type { ChatStartupStep } from '@core/composables/chat/useChatStartup'
+import type { ChatStartupStep, ChatStartupStepState } from '@core/composables/chat/useChatStartup'
 
 const SKELETON = 'bg-black/[0.07] dark:bg-white/[0.08]'
 const RAIL_ICONS = 4
@@ -213,8 +215,14 @@ const NAVBAR_ICONS = 2
 // Three of Open WebUI's suggestions fill its 144px list: a title and a line under it each.
 const SUGGESTION_WIDTHS = [['w-[132px]', 'w-[176px]'], ['w-[104px]', 'w-[212px]'], ['w-[164px]', 'w-[148px]']]
 
+const STEP_ICONS: Record<ChatStartupStepState, string> = {
+  done: 'pi-check-circle',
+  running: 'pi-spinner pi-spin',
+  waiting: 'pi-circle text-[#b4b4b4] dark:text-[#676767]',
+}
+
 const props = defineProps<{
-  step: ChatStartupStep
+  steps: Record<ChatStartupStep, ChatStartupStepState>
   showText: boolean
   slow: boolean
   failed: boolean
@@ -230,18 +238,20 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const stepIndex = computed(() => CHAT_STARTUP_STEPS.indexOf(props.step))
-const stepLabels = computed(() => [t('chat.startup.step_session'), t('chat.startup.step_chat'), t('chat.startup.step_assistants')])
+const stepLabels = computed<Record<ChatStartupStep, string>>(() => ({
+  chat: t('chat.startup.step_chat'),
+  assistants: t('chat.startup.step_assistants'),
+}))
+const stepItems = computed(() => CHAT_STARTUP_STEPS.map((step: ChatStartupStep) => ({
+  step,
+  state: props.steps[step],
+  label: stepLabels.value[step],
+})))
+const phoneStep = computed(() => CHAT_STARTUP_STEPS.find((step: ChatStartupStep) => props.steps[step] !== 'done') ?? 'assistants')
 
 // Only a first login has a heading of its own; otherwise the chat's assistant goes there, which is not known yet.
 const welcome = computed(() => {
   if (!props.firstLogin || !props.showText) return null
   return props.firstName ? t('chat.startup.welcome_named', { name: props.firstName }) : t('chat.startup.welcome')
 })
-
-const stepIconClasses = (index: number) => {
-  if (index < stepIndex.value) return 'pi-check-circle'
-  if (index === stepIndex.value) return 'pi-spinner pi-spin'
-  return 'pi-circle text-[#b4b4b4] dark:text-[#676767]'
-}
 </script>

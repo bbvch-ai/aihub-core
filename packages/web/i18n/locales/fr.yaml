@@ -199,8 +199,7 @@ chat:
     first_login_note: Votre première connexion peut prendre jusqu'à une minute, le
       temps de configurer votre accès.
     progress_label: Progression du démarrage du chat
-    step_session: Connecté
-    step_chat: Démarrage du chat
+    step_chat: Préparation de votre chat
     step_assistants: Chargement de vos assistants
     slow: Cela prend plus de temps que d'habitude. Nous y travaillons encore.
     failed_title: Le chat n'a pas démarré

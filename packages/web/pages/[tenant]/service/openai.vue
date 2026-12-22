@@ -18,7 +18,7 @@
       >
         <ChatStartupOverlay
           v-if="startup.visible.value"
-          :step="startup.step.value"
+          :steps="startup.steps.value"
           :show-text="startup.showText.value"
           :slow="startup.slow.value"
           :failed="startup.failed.value"

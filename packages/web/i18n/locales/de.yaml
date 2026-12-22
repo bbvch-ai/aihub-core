@@ -201,8 +201,7 @@ chat:
     first_login_note: Die erste Anmeldung kann bis zu einer Minute dauern, während
       wir Ihren Zugang einrichten.
     progress_label: Fortschritt beim Starten des Chats
-    step_session: Angemeldet
-    step_chat: Chat wird gestartet
+    step_chat: Ihr Chat wird vorbereitet
     step_assistants: Ihre Assistenten werden geladen
     slow: Das dauert länger als üblich. Wir arbeiten noch daran.
     failed_title: Der Chat ist nicht gestartet

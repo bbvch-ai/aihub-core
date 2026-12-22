@@ -2,9 +2,10 @@ import { useEventListener, useTimeoutFn } from '@vueuse/core'
 
 import type { MaybeRefOrGetter, Ref } from 'vue'
 
-/** What the overlay waits for, in order; `ready` checks off the last step and then hides it. */
-export const CHAT_STARTUP_STEPS = ['session', 'chat', 'assistants', 'ready'] as const
+/** In order: the assistants load once the chat has started. The session check runs beside them and is not shown. */
+export const CHAT_STARTUP_STEPS = ['chat', 'assistants'] as const
 export type ChatStartupStep = typeof CHAT_STARTUP_STEPS[number]
+export type ChatStartupStepState = 'waiting' | 'running' | 'done'
 
 const CHAT_MESSAGE_TYPE = 'aihub:chat'
 // Nothing is said for the first moments, so a fast start shows no text flashing by.
@@ -36,12 +37,16 @@ export const useChatStartup = (iframe: Ref<HTMLIFrameElement | null>, webuiOrigi
   const completed = ref(false)
   const dismissed = ref(false)
 
-  const step = computed<ChatStartupStep>(() => {
-    if (assistantCount.value !== null) return 'ready'
-    if (started.value) return 'assistants'
-    return sessionChecked.value ? 'chat' : 'session'
+  const ready = computed(() => assistantCount.value !== null)
+  const assistantsState = computed<ChatStartupStepState>(() => {
+    if (ready.value) return 'done'
+    return started.value ? 'running' : 'waiting'
   })
-  const failed = computed(() => step.value !== 'ready' && (overdue.value || stuck.value))
+  const steps = computed<Record<ChatStartupStep, ChatStartupStepState>>(() => ({
+    chat: started.value || ready.value ? 'done' : 'running',
+    assistants: assistantsState.value,
+  }))
+  const failed = computed(() => !ready.value && (overdue.value || stuck.value))
   const visible = computed(() => !completed.value && !dismissed.value)
 
   const raiseAfter = (flag: Ref<boolean>, delay: MaybeRefOrGetter<number>) =>
@@ -69,7 +74,7 @@ export const useChatStartup = (iframe: Ref<HTMLIFrameElement | null>, webuiOrigi
     textTimer.start()
     slowTimer.start()
     failTimer.start()
-    performance.mark('aihub:chat:session')
+    performance.mark('aihub:chat:begin')
     void backgroundSessionCheck().then(() => {
       sessionChecked.value = true
     })
@@ -87,12 +92,15 @@ export const useChatStartup = (iframe: Ref<HTMLIFrameElement | null>, webuiOrigi
     }
   })
 
-  watch(step, (current: ChatStartupStep) => {
-    performance.mark(`aihub:chat:${current}`)
-    if (current === 'ready') {
-      for (const timer of [textTimer, slowTimer, failTimer, stuckTimer]) timer.stop()
-      completedTimer.start()
-    }
+  for (const step of CHAT_STARTUP_STEPS) {
+    watch(() => steps.value[step], (state: ChatStartupStepState) => {
+      if (state === 'done') performance.mark(`aihub:chat:${step}`)
+    })
+  }
+  watch(ready, (isReady: boolean) => {
+    if (!isReady) return
+    for (const timer of [textTimer, slowTimer, failTimer, stuckTimer]) timer.stop()
+    completedTimer.start()
   })
   watch([iframeLoaded, sessionChecked, started], ([loaded, checked, isStarted]: boolean[]) => {
     if (loaded && checked && !isStarted && !failed.value) stuckTimer.start()
@@ -103,7 +111,7 @@ export const useChatStartup = (iframe: Ref<HTMLIFrameElement | null>, webuiOrigi
   })
   // The stored user is read after the timers start; a first login then gets its longer limits.
   watch(firstLogin, (isFirst: boolean) => {
-    if (!isFirst || step.value === 'ready' || overdue.value) return
+    if (!isFirst || ready.value || overdue.value) return
     if (!slow.value) slowTimer.start()
     failTimer.start()
   })
@@ -111,7 +119,7 @@ export const useChatStartup = (iframe: Ref<HTMLIFrameElement | null>, webuiOrigi
   onMounted(begin)
 
   return {
-    step,
+    steps,
     visible,
     showText,
     slow,

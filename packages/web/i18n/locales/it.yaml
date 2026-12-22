@@ -199,8 +199,7 @@ chat:
     first_login_note: Il primo accesso può richiedere fino a un minuto, mentre configuriamo
       il tuo accesso.
     progress_label: Avanzamento dell'avvio della chat
-    step_session: Accesso effettuato
-    step_chat: Avvio della chat
+    step_chat: Preparazione della tua chat
     step_assistants: Caricamento dei tuoi assistenti
     slow: Ci vuole più tempo del solito. Ci stiamo ancora lavorando.
     failed_title: La chat non si è avviata
