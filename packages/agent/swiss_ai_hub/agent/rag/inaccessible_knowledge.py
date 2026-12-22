@@ -23,18 +23,21 @@ class InaccessibleKnowledge:
     is named ahead of the answer. Both as a notice, which chat clients show apart from the answer."""
 
     @staticmethod
-    async def answer(model_name: str, displayer: EventDisplayer, t: LocaleHandler) -> Conversation.CompleteRequest:
+    async def answer(
+        refused: list[KnowledgeReference], model_name: str, displayer: EventDisplayer, t: LocaleHandler
+    ) -> Conversation.CompleteRequest:
         """Say why nothing was searched, since an empty retrieval would read as "the documents do not cover this".
 
-        The answer stays empty for the user, who reads the notice; the conversation keeps the reason, so the model
-        knows on a later turn why nothing was answered.
+        The answer stays empty for the user, who reads the notice; the conversation keeps the reason and the
+        collections, so the model knows on a later turn why nothing was answered and what to request access to.
         """
+        labels = await InaccessibleKnowledge.labels_of(refused, t)
         reason = t("agent.rag_agent.messages.no_accessible_knowledge")
         hint = t("agent.base_agent.notice.access_hint")
         await displayer.display_notice(
-            NoticeKind.NO_ACCESSIBLE_KNOWLEDGE, reason, severity=NoticeSeverity.WARNING, hint=hint
+            NoticeKind.NO_ACCESSIBLE_KNOWLEDGE, reason, items=labels, severity=NoticeSeverity.WARNING, hint=hint
         )
-        said = f"{reason} {hint}"
+        said = "\n".join([reason, *(f"- {label}" for label in labels), "", hint])
         answer = LLMEvent(output_messages=[Message.from_string(role="assistant", content=said, name=model_name)])
         stop = RAGFailureStopEvent(reason=RAGFailureReason.NO_ACCESSIBLE_KNOWLEDGE, answer=said)
         return Conversation.complete(answer=answer, stop=stop)
@@ -42,10 +45,14 @@ class InaccessibleKnowledge:
     @staticmethod
     async def note_skipped(refused: list[KnowledgeReference], displayer: EventDisplayer, t: LocaleHandler) -> None:
         """Names the collections left out, since the answer would otherwise read as complete."""
-        labels = await asyncio.to_thread(
+        await InaccessibleKnowledge.note_labels(await InaccessibleKnowledge.labels_of(refused, t), displayer, t)
+
+    @staticmethod
+    async def labels_of(refused: list[KnowledgeReference], t: LocaleHandler) -> list[str]:
+        """The names the user knows the collections by, so an administrator can be asked for exactly these."""
+        return await asyncio.to_thread(
             lambda: [KnowledgeCollectionLabel.of_reference(reference, t.locale) for reference in refused]
         )
-        await InaccessibleKnowledge.note_labels(labels, displayer, t)
 
     @staticmethod
     async def note_labels(

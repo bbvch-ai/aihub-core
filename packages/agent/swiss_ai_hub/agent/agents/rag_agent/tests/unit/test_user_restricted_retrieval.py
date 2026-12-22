@@ -15,7 +15,12 @@ from swiss_ai_hub.core.events.agent import (
     RAGFailureReason,
     RAGFailureStopEvent,
 )
-from swiss_ai_hub.core.generative_ai import EmbeddingModelConfig, KnowledgeRetrieverConfig
+from swiss_ai_hub.core.generative_ai import (
+    EmbeddingModelConfig,
+    KnowledgeRetrieverConfig,
+    RetrievalRuntimeConfig,
+    UserScopedRetrievers,
+)
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.persistence.rag.vectors.stores.milvus_vector_store_config import MilvusVectorStoreConfig
 
@@ -147,6 +152,51 @@ async def test_why_nothing_was_searched_is_a_notice_not_answer_text():
     assert "not available to you" in message
     assert displayer.display_notice.await_args.kwargs["severity"] == NoticeSeverity.WARNING
     assert "administrator" in displayer.display_notice.await_args.kwargs["hint"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("restrict", "access"), [(True, OWNER), (False, SCOPED)])
+async def test_the_collections_are_named_when_none_is_readable(restrict: bool, access: AccessChecker):
+    displayer = MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
+    refused = [
+        KnowledgeReference(database="hr", namespace="salaries"),
+        KnowledgeReference(database="hr", namespace="contracts"),
+    ]
+
+    result, _, _ = await _retrieve(
+        _config(restrict_to_user_access=restrict), access, [], refused=refused, displayer=displayer
+    )
+
+    displayer.display_chunk.assert_not_awaited()
+    assert displayer.display_notice.await_args.args[0] == NoticeKind.NO_ACCESSIBLE_KNOWLEDGE
+    assert displayer.display_notice.await_args.kwargs["items"] == ["HR / Salaries", "HR / Contracts"]
+    for kept in (result.stop.answer, result.answer.output_messages[0].content):
+        assert "HR / Salaries" in str(kept)
+        assert "HR / Contracts" in str(kept)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("live_namespaces", "named"), [(["policies", "salaries"], ["HR / Policies", "HR / Salaries"]), ([], [])]
+)
+async def test_an_unreadable_whole_database_is_named_by_its_live_collections(
+    live_namespaces: list[str], named: list[str]
+):
+    displayer = MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
+    whole = HR.model_copy(
+        update={"vector_store": HR.vector_store.model_copy(update={"all_namespaces": True, "index_namespaces": []})}
+    )
+    outsider = AccessChecker(["aihub.user.knowledge.finance.>"], tenant_access_rules=["aihub.user.>"])
+    configs = [RetrievalRuntimeConfig.from_config(whole)]
+    restricted, refused = UserScopedRetrievers.split(configs, outsider, lambda _database: live_namespaces)
+
+    result, _, retrieve = await _retrieve(
+        _config(restrict_to_user_access=True), outsider, restricted, refused=refused, displayer=displayer
+    )
+
+    retrieve.assert_not_awaited()
+    assert result.stop.reason == RAGFailureReason.NO_ACCESSIBLE_KNOWLEDGE
+    assert displayer.display_notice.await_args.kwargs["items"] == named
 
 
 @pytest.mark.asyncio
