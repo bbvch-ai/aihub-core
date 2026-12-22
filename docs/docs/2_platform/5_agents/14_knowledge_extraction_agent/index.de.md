@@ -1,7 +1,7 @@
 ---
 title: Wissensextraktions-Agent
 description: Sammelt Datensätze aus vielen Wissensdokumenten in einer Tabelle, etwa jede Hardware-Position auf den Rechnungen 2025 eines Lieferanten, jede Zeile mit der Datei, aus der sie stammt.
-source_sha: 83422c3c3f800b82013ed08cec080082d2919898e5c82130a251f721efaa7487
+source_sha: c3c56ecff528749200f8e40fc5725cf94a5aa775f8af5862577d56c74c76d6d2
 ---
 
 # Wissensextraktions-Agent
@@ -111,10 +111,12 @@ enthält drei Felder:
 - **Dokumenttyp**: der eine Typ, den das Profil liest. Die Liste zeigt nur die Typen, die die Ingestion in den
   Sammlungen des Profils klassifiziert hat, mit der Anzahl Dokumente je Typ, und wie viele Dokumente keinen Typ haben.
   Wählen Sie genau einen.
-- **Spalten**: die Spalten, die jede Tabelle des Profils enthält, durch Komma getrennt. Die Wahl eines Typs füllt seinen
-  Standardsatz ein, die Werte, die die Ingestion für diesen Typ erfasst (bei einem Vertrag: Datum, Referenznummer,
-  Aussteller, Empfänger, Gesamtbetrag, Währung, Zeitraum, Bezugsnummern, Kündigungsfrist, Gerichtsstand). Sie sind frei
-  anpassbar; bleibt das Feld leer, gilt der Standardsatz des Typs.
+- **Spalten**: die Spalten, die jede Tabelle des Profils enthält, in ihrer Reihenfolge, aus einer Liste gewählt. Die
+  Wahl eines Typs wählt seinen Standardsatz, die Werte, die die Ingestion für diesen Typ erfasst (bei einem Vertrag:
+  Datum, Referenznummer, Aussteller, Empfänger, Gesamtbetrag, Währung, Zeitraum, Bezugsnummern, Kündigungsfrist,
+  Gerichtsstand). Entfernen Sie welche, wählen Sie weitere aus der Liste des Typs oder tippen Sie einen eigenen Namen
+  (etwa *Position*) und drücken Sie Enter. Bleibt das Feld leer, gilt der Standardsatz des Typs. Ein Typwechsel ersetzt
+  die Spalten nur, solange sie noch der Satz des vorherigen Typs sind.
 
 Der Typ ist strikt. Gelesen werden nur Dokumente, die als dieser Typ klassifiziert sind: Ein Vertragsprofil liest kein
 Service Level Agreement und keine Police, ein Rechnungsprofil keine Gutschrift, und Dokumente, die die Ingestion nicht

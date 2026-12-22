@@ -1113,6 +1113,9 @@ lib:
     empty: "Ingestion classified no document in these collections yet, so there is no type to choose."
     untyped: "{count} documents in these collections have no type and are not read."
     notFound: "{type} (not found in these collections)"
+  columnSelect:
+    placeholder: "Pick or type columns"
+    add: "Add “{column}”"
   knowledgeCollections:
     placeholder: Select collections
     help: Only the selected collections are searched.

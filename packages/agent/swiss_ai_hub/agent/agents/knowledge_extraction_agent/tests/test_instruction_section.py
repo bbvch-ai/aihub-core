@@ -5,7 +5,14 @@ the section existed keeps what it stored."""
 from typing import Any
 
 import pytest
-from swiss_ai_hub.core.form import DocumentTypeSelect, Form, Group, InputText, LocaleInput, transform_formkit_arrays
+from swiss_ai_hub.core.form import (
+    ColumnSelect,
+    DocumentTypeSelect,
+    Form,
+    Group,
+    LocaleInput,
+    transform_formkit_arrays,
+)
 from swiss_ai_hub.core.generative_ai import DocumentType, DocumentTypeCatalog
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
 
@@ -69,23 +76,30 @@ class TestForm:
         assert isinstance(children["document_type"], DocumentTypeSelect)
         assert children["document_type"].required is True
         assert children["document_type"].nullable is not True
-        assert isinstance(children["columns"], InputText)
+        assert isinstance(children["columns"], ColumnSelect)
         assert children["columns"].required is False
+        assert children["columns"].nullable is not True
 
-    def test_the_type_reads_the_forms_collections_and_fills_its_columns(self):
-        picker = next(child for child in _section().children if child.name == "document_type")
+    def test_the_type_reads_the_forms_collections_and_the_columns_follow_the_type(self):
+        children = {child.name: child for child in _section().children}
 
-        assert picker.collections_ref == "knowledge_tool.sources"
-        assert picker.columns_ref == "instruction.columns"
+        assert children["document_type"].collections_ref == "knowledge_tool.sources"
+        assert children["columns"].type_ref == "instruction.document_type"
 
-    def test_every_type_but_other_is_offered_with_its_default_columns_in_the_users_language(self):
+    def test_every_type_but_other_is_offered_in_the_users_language(self):
         options = _FORM.instruction.document_type.in_locale(LocaleHandler("de")).options
         contract = next(option for option in options if option["value"] == "contract")
 
         assert len(options) == len(DocumentType) - 1
         assert "other" not in [option["value"] for option in options]
-        assert contract["label"] == "Vertrag"
-        assert contract["columns"].startswith("Datum, Referenznummer")
+        assert contract == {"value": "contract", "label": "Vertrag"}
+
+    def test_the_columns_offer_each_types_columns_one_by_one_in_the_users_language(self):
+        columns_by_type = _FORM.instruction.columns.in_locale(LocaleHandler("de")).columns_by_type
+
+        assert set(columns_by_type) == {kind.value for kind in DocumentType if kind is not DocumentType.OTHER}
+        assert columns_by_type["contract"][:2] == ["Datum", "Referenznummer"]
+        assert all(isinstance(column, str) for columns in columns_by_type.values() for column in columns)
 
     def test_the_old_places_no_longer_offer_types_instructions_or_columns(self):
         assert _FORM.knowledge_documents.document_types == []
@@ -95,12 +109,12 @@ class TestForm:
 
 class TestDefaultColumns:
     def test_they_are_the_values_ingestion_records_for_the_type_without_the_derived_parties(self):
-        columns = ProfileInstructionConfig.default_columns(DocumentType.CONTRACT).en
+        columns = [column.en for column in ProfileInstructionConfig.default_columns(DocumentType.CONTRACT)]
 
-        assert columns == _CONTRACT_COLUMNS
+        assert ", ".join(columns) == _CONTRACT_COLUMNS
         assert "Parties" not in columns
         recorded = [d for d in DocumentTypeCatalog.applicable(DocumentType.CONTRACT) if not d.is_derived]
-        assert len(columns.split(", ")) == len(recorded)
+        assert len(columns) == len(recorded)
 
 
 class TestLoading:
@@ -114,10 +128,15 @@ class TestLoading:
         assert config.record_extraction.profile_columns == _CONTRACT_COLUMNS
         assert config.instructions == LocaleString(en="Contracts are filed by year.")
 
-    def test_written_columns_replace_the_default_set(self):
-        config = _loaded(_stored(instruction={"document_type": "invoice", "columns": "number, total"}))
+    def test_picked_columns_replace_the_default_set_in_their_order(self):
+        config = _loaded(_stored(instruction={"document_type": "invoice", "columns": ["Total amount", "Line item"]}))
 
-        assert config.record_extraction.profile_columns == "number, total"
+        assert config.record_extraction.profile_columns == "Total amount, Line item"
+
+    def test_blank_picked_columns_are_dropped_and_none_left_means_the_default_set(self):
+        config = _loaded(_stored(instruction={"document_type": "contract", "columns": [" ", ""]}))
+
+        assert config.record_extraction.profile_columns == _CONTRACT_COLUMNS
 
     def test_a_profile_stored_before_the_section_keeps_its_types_columns_and_instructions(self):
         config = _loaded(

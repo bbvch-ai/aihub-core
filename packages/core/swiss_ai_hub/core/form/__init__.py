@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.form.elements.cascade_select import CascadeSelect
     from swiss_ai_hub.core.form.elements.checkbox import Checkbox
     from swiss_ai_hub.core.form.elements.chips_input import ChipsInput
+    from swiss_ai_hub.core.form.elements.column_select import ColumnSelect
     from swiss_ai_hub.core.form.elements.date_picker import DatePicker
     from swiss_ai_hub.core.form.elements.document_type_select import DocumentTypeSelect
     from swiss_ai_hub.core.form.elements.group import Group
@@ -49,6 +50,7 @@ __all__ = [
     "ConfigAuthorizationViolation",
     "ConfigSpecs",
     "DatePicker",
+    "ColumnSelect",
     "DocumentTypeSelect",
     "Form",
     "FormkitElement",
@@ -90,6 +92,7 @@ _LAZY_IMPORTS = {
     "DatePicker": "swiss_ai_hub.core.form.elements.date_picker",
     "Form": "swiss_ai_hub.core.form.form",
     "FormkitElement": "swiss_ai_hub.core.form.base.formkit_element",
+    "ColumnSelect": "swiss_ai_hub.core.form.elements.column_select",
     "DocumentTypeSelect": "swiss_ai_hub.core.form.elements.document_type_select",
     "Group": "swiss_ai_hub.core.form.elements.group",
     "InputNumber": "swiss_ai_hub.core.form.elements.input_number",

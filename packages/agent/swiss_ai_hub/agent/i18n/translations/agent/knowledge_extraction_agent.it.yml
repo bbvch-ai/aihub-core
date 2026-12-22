@@ -34,7 +34,8 @@ config:
       placeholder: 'Scegli il tipo che questo profilo legge'
     columns:
       label: 'Colonne'
-      help: 'Colonne che ogni tabella di questo profilo contiene, separate da virgole. Scegliere un tipo inserisce le sue colonne predefinite; modificabili liberamente. Una richiesta può aggiungere colonne dopo di esse, mai toglierne una.'
+      help: "Colonne che ogni tabella di questo profilo contiene, in questo ordine. Scegliere un tipo seleziona le sue colonne; toglietene, sceglietene altre dall'elenco o digitate un nome e premete Invio per aggiungerne una vostra. Una richiesta può aggiungere colonne dopo di esse, mai toglierne una."
+      placeholder: 'Scegliere o digitare colonne'
 prompt:
   instructions: |-
     Trovi i documenti di conoscenza da cui si estrae una tabella. L'utente chiede record raccolti da più documenti; non rispondi tu stesso alla richiesta, la tabella viene estratta dopo di te dai documenti che selezioni.

@@ -696,6 +696,9 @@ export const AgentClassDTOSchema = {
             $ref: "#/components/schemas/DocumentTypeSelect",
           },
           {
+            $ref: "#/components/schemas/ColumnSelect",
+          },
+          {
             $ref: "#/components/schemas/Group",
           },
           {
@@ -944,6 +947,9 @@ export const AgentConfigDTOSchema = {
               },
               {
                 $ref: "#/components/schemas/DocumentTypeSelect",
+              },
+              {
+                $ref: "#/components/schemas/ColumnSelect",
               },
               {
                 $ref: "#/components/schemas/Group",
@@ -6387,6 +6393,251 @@ export const ColorPickerSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/ColorPicker",
 } as const;
 
+export const ColumnSelectSchema = {
+  properties: {
+    is_formkit_element: {
+      type: "boolean",
+      const: true,
+      title: "Is Formkit Element",
+      description: "Indicates that this element is a FormKit element",
+      default: true,
+    },
+    if: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^\\$.+",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "If",
+      description: "Conditional expression to show this element",
+    },
+    id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Id",
+      description: "Unique identifier for this element",
+    },
+    nullable: {
+      type: "boolean",
+      title: "Nullable",
+      description:
+        "Render with a sibling toggle that sets this field to null when off",
+      default: false,
+    },
+    defaultEnabled: {
+      anyOf: [
+        {
+          type: "boolean",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Defaultenabled",
+      description:
+        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
+    },
+    toggleLabel: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglelabel",
+      description:
+        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
+    },
+    toggleHelp: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglehelp",
+      description:
+        "For a nullable element, the help text shown under its toggle.",
+    },
+    formkit: {
+      type: "string",
+      const: "columnSelect",
+      title: "Formkit",
+      description: "Column select element.",
+      default: "columnSelect",
+    },
+    name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Name",
+      description: "Name of this field",
+    },
+    label: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+      ],
+      title: "Label",
+      description: "Label of this field",
+    },
+    help: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Help",
+      description: "Help text of this field",
+    },
+    value: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "integer",
+        },
+        {
+          type: "number",
+        },
+        {
+          type: "boolean",
+        },
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          additionalProperties: {
+            type: "string",
+          },
+          type: "object",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Value",
+      description: "Default value for this field",
+    },
+    required: {
+      type: "boolean",
+      title: "Required",
+      description: "Whether this field is required",
+      default: false,
+    },
+    additional_validation_rules: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Additional Validation Rules",
+      description: "Validation expression",
+    },
+    typeRef: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Typeref",
+      description:
+        "Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.",
+    },
+    columnsByType: {
+      additionalProperties: {
+        items: {
+          anyOf: [
+            {
+              $ref: "#/components/schemas/LocaleString",
+            },
+            {
+              type: "string",
+            },
+          ],
+        },
+        type: "array",
+      },
+      type: "object",
+      title: "Columnsbytype",
+      description:
+        "The columns offered for each type, by the type's name, in table order.",
+      default: {},
+    },
+    placeholder: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Placeholder",
+      description: "Placeholder for the select",
+    },
+    validation: {
+      type: "string",
+      title: "Validation",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["label", "validation"],
+  title: "ColumnSelect",
+  description:
+    'A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another\nfield of the same form, plus any the admin types in.\n\nPicking a type fills in its columns while none are picked yet or the previous type\'s are still all there, so a\ntype change never throws away columns the admin chose. The value is the list of column names in the admin\'s\nlanguage, as a table\'s header shows them.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            columns=ColumnSelect(\n                label=LocaleString(en="Columns"),\n                type_ref="instruction.document_type",\n                columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},\n            ),\n        )\n```',
+} as const;
+
 export const CompleteConversationEventSchema = {
   properties: {
     event_id: {
@@ -9813,19 +10064,6 @@ export const DocumentTypeSelectSchema = {
       description:
         "Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.",
     },
-    columnsRef: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Columnsref",
-      description:
-        "Dot path, from the form root, of the text field a picked type pre-fills with its default columns while that field is empty or still holds the previous type's defaults.",
-    },
     placeholder: {
       anyOf: [
         {
@@ -9848,8 +10086,7 @@ export const DocumentTypeSelectSchema = {
       },
       type: "array",
       title: "Options",
-      description:
-        "Every offered type: `value` (its name), `label` and `columns` (its default columns).",
+      description: "Every offered type: `value` (its name) and `label`.",
       default: [],
     },
     validation: {
@@ -9863,7 +10100,7 @@ export const DocumentTypeSelectSchema = {
   required: ["label", "validation"],
   title: "DocumentTypeSelect",
   description:
-    'A FormKit element for picking one document type among those ingestion classified in the collections chosen\nelsewhere on the same form.\n\nThe options come from the documents rather than from the whole type catalogue, each with how many documents of\nthe chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a\ntype are counted apart. The value is the type\'s name, as `DocumentType` stores it.\n\n`options` name every type the blueprint offers, each with its label and default columns: the counts come from the\ndocuments at runtime, the words from the blueprint, so the platform needs no translation of either.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            document_type=DocumentTypeSelect(\n                label=LocaleString(en="Document type"),\n                options=[{"value": "invoice", "label": LocaleString(en="Invoice"),\n                          "columns": LocaleString(en="date, issuer, total amount")}],\n                collections_ref="knowledge_tool.sources",\n                columns_ref="instruction.columns",\n            ),\n        )\n```',
+    'A FormKit element for picking one document type among those ingestion classified in the collections chosen\nelsewhere on the same form.\n\nThe options come from the documents rather than from the whole type catalogue, each with how many documents of\nthe chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a\ntype are counted apart. The value is the type\'s name, as `DocumentType` stores it.\n\n`options` name every type the blueprint offers, each with its label: the counts come from the documents at\nruntime, the words from the blueprint, so the platform needs no translation of either.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            document_type=DocumentTypeSelect(\n                label=LocaleString(en="Document type"),\n                options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],\n                collections_ref="knowledge_tool.sources",\n            ),\n        )\n```',
 } as const;
 
 export const DocumentUploadRequestSchema = {
@@ -11509,6 +11746,9 @@ export const FullProcessInstanceDTOSchema = {
             $ref: "#/components/schemas/DocumentTypeSelect",
           },
           {
+            $ref: "#/components/schemas/ColumnSelect",
+          },
+          {
             $ref: "#/components/schemas/Group",
           },
           {
@@ -11849,6 +12089,9 @@ export const GroupSchema = {
           },
           {
             $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -12496,6 +12739,9 @@ export const HumanInDTOSchema = {
             $ref: "#/components/schemas/DocumentTypeSelect",
           },
           {
+            $ref: "#/components/schemas/ColumnSelect",
+          },
+          {
             $ref: "#/components/schemas/Group",
           },
           {
@@ -12655,6 +12901,9 @@ export const HumanInSpecsSchema = {
           },
           {
             $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -14989,6 +15238,9 @@ export const IncidentFormDTOSchema = {
             $ref: "#/components/schemas/DocumentTypeSelect",
           },
           {
+            $ref: "#/components/schemas/ColumnSelect",
+          },
+          {
             $ref: "#/components/schemas/Group",
           },
           {
@@ -15516,6 +15768,9 @@ export const IngestorDTOSchema = {
           },
           {
             $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -24525,6 +24780,9 @@ export const ProcessClassDTOSchema = {
             $ref: "#/components/schemas/DocumentTypeSelect",
           },
           {
+            $ref: "#/components/schemas/ColumnSelect",
+          },
+          {
             $ref: "#/components/schemas/Group",
           },
           {
@@ -26951,6 +27209,9 @@ export const RepeaterSchema = {
           },
           {
             $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -30250,6 +30511,9 @@ export const SourcePipelineDTOSchema = {
           },
           {
             $ref: "#/components/schemas/DocumentTypeSelect",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelect",
           },
           {
             $ref: "#/components/schemas/Group",
@@ -36190,6 +36454,9 @@ export const AgentClassDTOWritableSchema = {
             $ref: "#/components/schemas/DocumentTypeSelectWritable",
           },
           {
+            $ref: "#/components/schemas/ColumnSelectWritable",
+          },
+          {
             $ref: "#/components/schemas/GroupWritable",
           },
           {
@@ -36438,6 +36705,9 @@ export const AgentConfigDTOWritableSchema = {
               },
               {
                 $ref: "#/components/schemas/DocumentTypeSelectWritable",
+              },
+              {
+                $ref: "#/components/schemas/ColumnSelectWritable",
               },
               {
                 $ref: "#/components/schemas/GroupWritable",
@@ -38954,6 +39224,246 @@ export const ColorPickerWritableSchema = {
   description: "https://formkit-primevue.netlify.app/inputs/ColorPicker",
 } as const;
 
+export const ColumnSelectWritableSchema = {
+  properties: {
+    is_formkit_element: {
+      type: "boolean",
+      const: true,
+      title: "Is Formkit Element",
+      description: "Indicates that this element is a FormKit element",
+      default: true,
+    },
+    if: {
+      anyOf: [
+        {
+          type: "string",
+          pattern: "^\\$.+",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "If",
+      description: "Conditional expression to show this element",
+    },
+    id: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Id",
+      description: "Unique identifier for this element",
+    },
+    nullable: {
+      type: "boolean",
+      title: "Nullable",
+      description:
+        "Render with a sibling toggle that sets this field to null when off",
+      default: false,
+    },
+    defaultEnabled: {
+      anyOf: [
+        {
+          type: "boolean",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Defaultenabled",
+      description:
+        "For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.",
+    },
+    toggleLabel: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglelabel",
+      description:
+        "For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.",
+    },
+    toggleHelp: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Togglehelp",
+      description:
+        "For a nullable element, the help text shown under its toggle.",
+    },
+    formkit: {
+      type: "string",
+      const: "columnSelect",
+      title: "Formkit",
+      description: "Column select element.",
+      default: "columnSelect",
+    },
+    name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Name",
+      description: "Name of this field",
+    },
+    label: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+      ],
+      title: "Label",
+      description: "Label of this field",
+    },
+    help: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Help",
+      description: "Help text of this field",
+    },
+    value: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "integer",
+        },
+        {
+          type: "number",
+        },
+        {
+          type: "boolean",
+        },
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          additionalProperties: {
+            type: "string",
+          },
+          type: "object",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Value",
+      description: "Default value for this field",
+    },
+    required: {
+      type: "boolean",
+      title: "Required",
+      description: "Whether this field is required",
+      default: false,
+    },
+    additional_validation_rules: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Additional Validation Rules",
+      description: "Validation expression",
+    },
+    typeRef: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Typeref",
+      description:
+        "Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.",
+    },
+    columnsByType: {
+      additionalProperties: {
+        items: {
+          anyOf: [
+            {
+              $ref: "#/components/schemas/LocaleString",
+            },
+            {
+              type: "string",
+            },
+          ],
+        },
+        type: "array",
+      },
+      type: "object",
+      title: "Columnsbytype",
+      description:
+        "The columns offered for each type, by the type's name, in table order.",
+      default: {},
+    },
+    placeholder: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Placeholder",
+      description: "Placeholder for the select",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["label"],
+  title: "ColumnSelect",
+  description:
+    'A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another\nfield of the same form, plus any the admin types in.\n\nPicking a type fills in its columns while none are picked yet or the previous type\'s are still all there, so a\ntype change never throws away columns the admin chose. The value is the list of column names in the admin\'s\nlanguage, as a table\'s header shows them.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            columns=ColumnSelect(\n                label=LocaleString(en="Columns"),\n                type_ref="instruction.document_type",\n                columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},\n            ),\n        )\n```',
+} as const;
+
 export const CompleteConversationEventWritableSchema = {
   properties: {
     event_id: {
@@ -40621,19 +41131,6 @@ export const DocumentTypeSelectWritableSchema = {
       description:
         "Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.",
     },
-    columnsRef: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Columnsref",
-      description:
-        "Dot path, from the form root, of the text field a picked type pre-fills with its default columns while that field is empty or still holds the previous type's defaults.",
-    },
     placeholder: {
       anyOf: [
         {
@@ -40656,8 +41153,7 @@ export const DocumentTypeSelectWritableSchema = {
       },
       type: "array",
       title: "Options",
-      description:
-        "Every offered type: `value` (its name), `label` and `columns` (its default columns).",
+      description: "Every offered type: `value` (its name) and `label`.",
       default: [],
     },
   },
@@ -40666,7 +41162,7 @@ export const DocumentTypeSelectWritableSchema = {
   required: ["label"],
   title: "DocumentTypeSelect",
   description:
-    'A FormKit element for picking one document type among those ingestion classified in the collections chosen\nelsewhere on the same form.\n\nThe options come from the documents rather than from the whole type catalogue, each with how many documents of\nthe chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a\ntype are counted apart. The value is the type\'s name, as `DocumentType` stores it.\n\n`options` name every type the blueprint offers, each with its label and default columns: the counts come from the\ndocuments at runtime, the words from the blueprint, so the platform needs no translation of either.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            document_type=DocumentTypeSelect(\n                label=LocaleString(en="Document type"),\n                options=[{"value": "invoice", "label": LocaleString(en="Invoice"),\n                          "columns": LocaleString(en="date, issuer, total amount")}],\n                collections_ref="knowledge_tool.sources",\n                columns_ref="instruction.columns",\n            ),\n        )\n```',
+    'A FormKit element for picking one document type among those ingestion classified in the collections chosen\nelsewhere on the same form.\n\nThe options come from the documents rather than from the whole type catalogue, each with how many documents of\nthe chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a\ntype are counted apart. The value is the type\'s name, as `DocumentType` stores it.\n\n`options` name every type the blueprint offers, each with its label: the counts come from the documents at\nruntime, the words from the blueprint, so the platform needs no translation of either.\n\n### Form Duality\n\n```python\nclass MyConfig(Form):\n    document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None\n\n    @classmethod\n    def as_form(cls) -> "MyConfig":\n        return cls(\n            document_type=DocumentTypeSelect(\n                label=LocaleString(en="Document type"),\n                options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],\n                collections_ref="knowledge_tool.sources",\n            ),\n        )\n```',
 } as const;
 
 export const EmbeddingEventWritableSchema = {
@@ -41394,6 +41890,9 @@ export const FullProcessInstanceDTOWritableSchema = {
             $ref: "#/components/schemas/DocumentTypeSelectWritable",
           },
           {
+            $ref: "#/components/schemas/ColumnSelectWritable",
+          },
+          {
             $ref: "#/components/schemas/GroupWritable",
           },
           {
@@ -41664,6 +42163,9 @@ export const GroupWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -41980,6 +42482,9 @@ export const HumanInDTOWritableSchema = {
             $ref: "#/components/schemas/DocumentTypeSelectWritable",
           },
           {
+            $ref: "#/components/schemas/ColumnSelectWritable",
+          },
+          {
             $ref: "#/components/schemas/GroupWritable",
           },
           {
@@ -42139,6 +42644,9 @@ export const HumanInSpecsWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -43444,6 +43952,9 @@ export const IncidentFormDTOWritableSchema = {
             $ref: "#/components/schemas/DocumentTypeSelectWritable",
           },
           {
+            $ref: "#/components/schemas/ColumnSelectWritable",
+          },
+          {
             $ref: "#/components/schemas/GroupWritable",
           },
           {
@@ -43963,6 +44474,9 @@ export const IngestorDTOWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -49767,6 +50281,9 @@ export const ProcessClassDTOWritableSchema = {
             $ref: "#/components/schemas/DocumentTypeSelectWritable",
           },
           {
+            $ref: "#/components/schemas/ColumnSelectWritable",
+          },
+          {
             $ref: "#/components/schemas/GroupWritable",
           },
           {
@@ -51663,6 +52180,9 @@ export const RepeaterWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",
@@ -53950,6 +54470,9 @@ export const SourcePipelineDTOWritableSchema = {
           },
           {
             $ref: "#/components/schemas/DocumentTypeSelectWritable",
+          },
+          {
+            $ref: "#/components/schemas/ColumnSelectWritable",
           },
           {
             $ref: "#/components/schemas/GroupWritable",

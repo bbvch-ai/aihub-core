@@ -16,8 +16,8 @@ class DocumentTypeSelect(PrimeVueElement):
     the chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a
     type are counted apart. The value is the type's name, as `DocumentType` stores it.
 
-    `options` name every type the blueprint offers, each with its label and default columns: the counts come from the
-    documents at runtime, the words from the blueprint, so the platform needs no translation of either.
+    `options` name every type the blueprint offers, each with its label: the counts come from the documents at
+    runtime, the words from the blueprint, so the platform needs no translation of either.
 
     ### Form Duality
 
@@ -30,10 +30,8 @@ class DocumentTypeSelect(PrimeVueElement):
             return cls(
                 document_type=DocumentTypeSelect(
                     label=LocaleString(en="Document type"),
-                    options=[{"value": "invoice", "label": LocaleString(en="Invoice"),
-                              "columns": LocaleString(en="date, issuer, total amount")}],
+                    options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],
                     collections_ref="knowledge_tool.sources",
-                    columns_ref="instruction.columns",
                 ),
             )
     ```
@@ -54,15 +52,6 @@ class DocumentTypeSelect(PrimeVueElement):
         ),
     ] = None
 
-    columns_ref: Annotated[
-        str | None,
-        Field(
-            description="Dot path, from the form root, of the text field a picked type pre-fills with its default "
-            "columns while that field is empty or still holds the previous type's defaults.",
-            alias="columnsRef",
-        ),
-    ] = None
-
     placeholder: Annotated[
         LocaleString | str | None,
         Field(description="Placeholder for the select"),
@@ -70,7 +59,7 @@ class DocumentTypeSelect(PrimeVueElement):
 
     options: Annotated[
         list[dict[str, Any]],
-        Field(description="Every offered type: `value` (its name), `label` and `columns` (its default columns)."),
+        Field(description="Every offered type: `value` (its name) and `label`."),
     ] = []
 
     def renders_own_unset_state(self) -> bool:
@@ -81,10 +70,7 @@ class DocumentTypeSelect(PrimeVueElement):
         self_copy = super().in_locale(t)
         if isinstance(self_copy.placeholder, LocaleString):
             self_copy.placeholder = t.extract(self_copy.placeholder)
-        self_copy.options = [
-            {**option, "label": self._text(option.get("label"), t), "columns": self._text(option.get("columns"), t)}
-            for option in self_copy.options
-        ]
+        self_copy.options = [{**option, "label": self._text(option.get("label"), t)} for option in self_copy.options]
         return self_copy
 
     @staticmethod

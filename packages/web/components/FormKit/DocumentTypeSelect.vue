@@ -39,11 +39,10 @@ interface KnowledgeSource {
   }
 }
 
-/** A type the backend offers, already in the user's language, with the columns it fills in. */
+/** A type the backend offers, already in the user's language. */
 interface TypeChoice {
   value: string
   label: string
-  columns: string
 }
 
 interface TypeOption {
@@ -61,7 +60,6 @@ interface DocumentTypeSelectProps {
     value?: string | null
     id?: string
     collectionsRef?: string
-    columnsRef?: string
     options?: TypeChoice[]
     placeholder?: string
   }
@@ -103,11 +101,7 @@ const typeOptions = computed<TypeOption[]>(() => {
 
 const selectedType = computed({
   get: () => props.context.value ?? null,
-  set: (value: string | null) => {
-    const previous = props.context.value ?? null
-    props.context.node.input(value)
-    fillColumns(previous, value)
-  },
+  set: (value: string | null) => props.context.node.input(value),
 })
 
 const hint = computed(() => {
@@ -116,20 +110,6 @@ const hint = computed(() => {
   if (untypedCount.value > 0) return t('lib.documentTypes.untyped', { count: untypedCount.value })
   return t('lib.documentTypes.help')
 })
-
-/**
- * A new type brings its default columns, unless the admin already wrote their own: columns still empty or still
- * the previous type's defaults are replaced, anything else is kept.
- */
-function fillColumns(previous: string | null, next: string | null) {
-  if (!props.context.columnsRef || !next) return
-  const columnsNode = props.context.node.at(`$root.${props.context.columnsRef}`)
-  if (!columnsNode) return
-  const written = String(columnsNode.value ?? '').trim()
-  const previousDefaults = choices.value.find(choice => choice.value === previous)?.columns ?? ''
-  if (written && written !== previousDefaults) return
-  columnsNode.input(choices.value.find(choice => choice.value === next)?.columns ?? '')
-}
 
 function pairsOf(sources: KnowledgeSource[], databases: DatabaseDto[]): BucketNamespacePair[] {
   return sources.flatMap((source) => {

@@ -320,6 +320,8 @@ export {
   type ClientOptions,
   type ColorPicker,
   type ColorPickerWritable,
+  type ColumnSelect,
+  type ColumnSelectWritable,
   type CompleteConversationEvent,
   type CompleteConversationEventWritable,
   type CompletionTokensDetails,

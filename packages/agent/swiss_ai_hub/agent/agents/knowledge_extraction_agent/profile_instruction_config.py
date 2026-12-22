@@ -1,7 +1,7 @@
 from typing import Annotated, Any, Self
 
 from pydantic import Field
-from swiss_ai_hub.core.form import DocumentTypeSelect, InputText, LocaleInput
+from swiss_ai_hub.core.form import ColumnSelect, DocumentTypeSelect, LocaleInput
 from swiss_ai_hub.core.form.form import Form
 from swiss_ai_hub.core.generative_ai import DocumentType, DocumentTypeCatalog
 from swiss_ai_hub.core.i18n import LocaleString
@@ -28,9 +28,9 @@ class ProfileInstructionConfig(Form):
         Field(description="The one document type this profile reads; None until an admin picks one."),
     ] = None
     columns: Annotated[
-        str | InputText,
-        Field(description="Columns every table holds first, comma-separated; empty for the type's default set."),
-    ] = ""
+        list[str] | ColumnSelect,
+        Field(description="Columns every table holds first, in order; empty for the type's default set."),
+    ] = []
 
     @classmethod
     def as_form(cls) -> Self:
@@ -47,12 +47,14 @@ class ProfileInstructionConfig(Form):
                 placeholder=AgentLocaleString.from_i18n_path(f"{_TEXTS}.document_type.placeholder"),
                 options=cls.type_options(),
                 collections_ref="knowledge_tool.sources",
-                columns_ref="instruction.columns",
                 required=True,
             ),
-            columns=InputText(
+            columns=ColumnSelect(
                 label=AgentLocaleString.from_i18n_path(f"{_TEXTS}.columns.label"),
                 help=AgentLocaleString.from_i18n_path(f"{_TEXTS}.columns.help"),
+                placeholder=AgentLocaleString.from_i18n_path(f"{_TEXTS}.columns.placeholder"),
+                type_ref="instruction.document_type",
+                columns_by_type=cls.columns_by_type(),
             ),
         )
 
@@ -66,36 +68,44 @@ class ProfileInstructionConfig(Form):
 
     @property
     def table_columns(self) -> str | None:
-        """The columns as written, or the picked type's default set in English when the field was left empty."""
-        written = self.columns.strip() if isinstance(self.columns, str) else ""
-        if written or self.kind is None:
-            return written or None
-        return self.default_columns(self.kind).en
+        """The picked columns, comma-separated as the extraction reads them, or the picked type's default set in English
+        when none was picked."""
+        picked = [column.strip() for column in self.columns if column.strip()] if isinstance(self.columns, list) else []
+        if picked or self.kind is None:
+            return ", ".join(picked) or None
+        return ", ".join(column.en or "" for column in self.default_columns(self.kind))
 
     @staticmethod
     def type_options() -> list[dict[str, Any]]:
-        """Every catalog type but `OTHER`, which stands for none of them, with its name and default columns."""
+        """Every catalog type but `OTHER`, which stands for none of them, with its name."""
         return [
             {
                 "value": kind.value,
                 "label": AgentLocaleString.from_i18n_path(f"agent.knowledge_documents.document_types.{kind.value}"),
-                "columns": ProfileInstructionConfig.default_columns(kind),
             }
-            for kind in DocumentType
-            if kind is not DocumentType.OTHER
+            for kind in ProfileInstructionConfig._offered_types()
         ]
 
     @staticmethod
-    def default_columns(kind: DocumentType) -> LocaleString:
+    def columns_by_type() -> dict[str, list[LocaleString | str]]:
+        """The columns the column select offers once a type is picked."""
+        return {
+            kind.value: list(ProfileInstructionConfig.default_columns(kind))
+            for kind in ProfileInstructionConfig._offered_types()
+        }
+
+    @staticmethod
+    def default_columns(kind: DocumentType) -> list[LocaleString]:
         """The values ingestion records for the type, in the catalog's order; `parties` is derived from the issuer and
         recipient, so it is left out."""
-        names = [
+        return [
             AgentLocaleString.from_i18n_path(
                 f"agent.knowledge_documents.document_attributes.{definition.attribute.value.removeprefix('document_')}"
             )
             for definition in DocumentTypeCatalog.applicable(kind)
             if not definition.is_derived
         ]
-        return LocaleString(
-            **{locale: ", ".join(getattr(name, locale) or "" for name in names) for locale in ("de", "en", "fr", "it")}
-        )
+
+    @staticmethod
+    def _offered_types() -> list[DocumentType]:
+        return [kind for kind in DocumentType if kind is not DocumentType.OTHER]

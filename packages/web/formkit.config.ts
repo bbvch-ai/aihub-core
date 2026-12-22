@@ -1,6 +1,7 @@
 import AgentSelector from '@core/components/FormKit/AgentSelector.vue'
 import BoundedInputNumber from '@core/components/FormKit/BoundedInputNumber.vue'
 import ChipsInput from '@core/components/FormKit/ChipsInput.vue'
+import ColumnSelect from '@core/components/FormKit/ColumnSelect.vue'
 import DocumentTypeSelect from '@core/components/FormKit/DocumentTypeSelect.vue'
 import IconSelector from '@core/components/FormKit/IconSelector.vue'
 import KnowledgeCollectionSelector from '@core/components/FormKit/KnowledgeCollectionSelector.vue'
@@ -132,7 +133,10 @@ const config: DefaultConfigOptions = {
       props: ['agentRef', 'placeholder', 'filter'],
     }),
     documentTypeSelect: createInput(DocumentTypeSelect, {
-      props: ['collectionsRef', 'columnsRef', 'options', 'placeholder'],
+      props: ['collectionsRef', 'options', 'placeholder'],
+    }),
+    columnSelect: createInput(ColumnSelect, {
+      props: ['typeRef', 'columnsByType', 'placeholder'],
     }),
     knowledgeDatabaseSelector: createInput(KnowledgeDatabaseSelector, {
       props: ['placeholder', 'filter'],

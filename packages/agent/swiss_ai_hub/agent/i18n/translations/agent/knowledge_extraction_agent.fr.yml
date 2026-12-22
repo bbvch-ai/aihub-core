@@ -35,7 +35,8 @@ config:
       placeholder: 'Choisir le type que ce profil lit'
     columns:
       label: 'Colonnes'
-      help: 'Colonnes que contient chaque tableau de ce profil, séparées par des virgules. Choisir un type remplit ses colonnes par défaut ; modifiables librement. Une demande peut ajouter des colonnes après elles, jamais en retirer une.'
+      help: "Colonnes que contient chaque tableau de ce profil, dans cet ordre. Choisir un type sélectionne ses colonnes ; retirez-en, choisissez-en d'autres dans la liste ou saisissez un nom et appuyez sur Entrée pour ajouter la vôtre. Une demande peut ajouter des colonnes après elles, jamais en retirer une."
+      placeholder: 'Choisir ou saisir des colonnes'
 prompt:
   instructions: |-
     Tu trouves les documents de connaissances dont un tableau est extrait. L'utilisateur demande des enregistrements rassemblés sur plusieurs documents ; tu ne réponds pas toi-même à la demande, le tableau est extrait après toi des documents que tu sélectionnes.

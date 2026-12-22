@@ -35,7 +35,8 @@ config:
       placeholder: 'Choose the type this profile reads'
     columns:
       label: 'Columns'
-      help: 'Columns every table of this profile holds, comma-separated. Choosing a type fills in its default columns; edit them freely. A request can add columns after them, never drop one.'
+      help: "Columns every table of this profile holds, in this order. Choosing a type picks its columns; remove any, pick more from the list, or type a name and press Enter to add your own. A request can add columns after them, never drop one."
+      placeholder: 'Pick or type columns'
 prompt:
   instructions: |-
     You find the knowledge documents a table is extracted from. The user asks for records collected across documents; you do not answer the request yourself, the table is extracted from the documents you select after you are done.

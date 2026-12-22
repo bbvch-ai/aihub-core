@@ -582,6 +582,7 @@ export type AgentClassDto = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -726,6 +727,7 @@ export type AgentConfigDto = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -4301,6 +4303,154 @@ export type ColorPicker = {
 };
 
 /**
+ * ColumnSelect
+ *
+ * A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another
+ * field of the same form, plus any the admin types in.
+ *
+ * Picking a type fills in its columns while none are picked yet or the previous type's are still all there, so a
+ * type change never throws away columns the admin chose. The value is the list of column names in the admin's
+ * language, as a table's header shows them.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * columns=ColumnSelect(
+ * label=LocaleString(en="Columns"),
+ * type_ref="instruction.document_type",
+ * columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},
+ * ),
+ * )
+ * ```
+ */
+export type ColumnSelect = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Column select element.
+   */
+  formkit?: "columnSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Typeref
+   *
+   * Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.
+   */
+  typeRef?: string | null;
+  /**
+   * Columnsbytype
+   *
+   * The columns offered for each type, by the type's name, in table order.
+   */
+  columnsByType?: {
+    [key: string]: Array<LocaleString | string>;
+  };
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  /**
+   * Validation
+   */
+  readonly validation: string;
+  [key: string]: unknown;
+};
+
+/**
  * CompleteConversationEvent
  *
  * Asks the conversation capability to end the turn: generate the follow-up questions from the answer, then
@@ -6601,8 +6751,8 @@ export type DocumentTypeCountsRequest = {
  * the chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a
  * type are counted apart. The value is the type's name, as `DocumentType` stores it.
  *
- * `options` name every type the blueprint offers, each with its label and default columns: the counts come from the
- * documents at runtime, the words from the blueprint, so the platform needs no translation of either.
+ * `options` name every type the blueprint offers, each with its label: the counts come from the documents at
+ * runtime, the words from the blueprint, so the platform needs no translation of either.
  *
  * ### Form Duality
  *
@@ -6615,10 +6765,8 @@ export type DocumentTypeCountsRequest = {
  * return cls(
  * document_type=DocumentTypeSelect(
  * label=LocaleString(en="Document type"),
- * options=[{"value": "invoice", "label": LocaleString(en="Invoice"),
- * "columns": LocaleString(en="date, issuer, total amount")}],
+ * options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],
  * collections_ref="knowledge_tool.sources",
- * columns_ref="instruction.columns",
  * ),
  * )
  * ```
@@ -6724,12 +6872,6 @@ export type DocumentTypeSelect = {
    */
   collectionsRef?: string | null;
   /**
-   * Columnsref
-   *
-   * Dot path, from the form root, of the text field a picked type pre-fills with its default columns while that field is empty or still holds the previous type's defaults.
-   */
-  columnsRef?: string | null;
-  /**
    * Placeholder
    *
    * Placeholder for the select
@@ -6738,7 +6880,7 @@ export type DocumentTypeSelect = {
   /**
    * Options
    *
-   * Every offered type: `value` (its name), `label` and `columns` (its default columns).
+   * Every offered type: `value` (its name) and `label`.
    */
   options?: Array<{
     [key: string]: unknown;
@@ -7988,6 +8130,7 @@ export type FullProcessInstanceDto = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -8191,6 +8334,7 @@ export type Group = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -8657,6 +8801,7 @@ export type HumanInDto = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -8742,6 +8887,7 @@ export type HumanInSpecs = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -10210,6 +10356,7 @@ export type IncidentFormDto = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -10506,6 +10653,7 @@ export type IngestorDto = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -16428,6 +16576,7 @@ export type ProcessClassDto = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -17982,6 +18131,7 @@ export type Repeater = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -20223,6 +20373,7 @@ export type SourcePipelineDto = {
     | ColorPicker
     | DatePicker
     | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -24382,6 +24533,7 @@ export type AgentClassDtoWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -24526,6 +24678,7 @@ export type AgentConfigDtoWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -26135,6 +26288,150 @@ export type ColorPickerWritable = {
 };
 
 /**
+ * ColumnSelect
+ *
+ * A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another
+ * field of the same form, plus any the admin types in.
+ *
+ * Picking a type fills in its columns while none are picked yet or the previous type's are still all there, so a
+ * type change never throws away columns the admin chose. The value is the list of column names in the admin's
+ * language, as a table's header shows them.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * columns=ColumnSelect(
+ * label=LocaleString(en="Columns"),
+ * type_ref="instruction.document_type",
+ * columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},
+ * ),
+ * )
+ * ```
+ */
+export type ColumnSelectWritable = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Column select element.
+   */
+  formkit?: "columnSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Typeref
+   *
+   * Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.
+   */
+  typeRef?: string | null;
+  /**
+   * Columnsbytype
+   *
+   * The columns offered for each type, by the type's name, in table order.
+   */
+  columnsByType?: {
+    [key: string]: Array<LocaleString | string>;
+  };
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  [key: string]: unknown;
+};
+
+/**
  * CompleteConversationEvent
  *
  * Asks the conversation capability to end the turn: generate the follow-up questions from the answer, then
@@ -27095,8 +27392,8 @@ export type DisplayStatisticsWritable = {
  * the chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a
  * type are counted apart. The value is the type's name, as `DocumentType` stores it.
  *
- * `options` name every type the blueprint offers, each with its label and default columns: the counts come from the
- * documents at runtime, the words from the blueprint, so the platform needs no translation of either.
+ * `options` name every type the blueprint offers, each with its label: the counts come from the documents at
+ * runtime, the words from the blueprint, so the platform needs no translation of either.
  *
  * ### Form Duality
  *
@@ -27109,10 +27406,8 @@ export type DisplayStatisticsWritable = {
  * return cls(
  * document_type=DocumentTypeSelect(
  * label=LocaleString(en="Document type"),
- * options=[{"value": "invoice", "label": LocaleString(en="Invoice"),
- * "columns": LocaleString(en="date, issuer, total amount")}],
+ * options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],
  * collections_ref="knowledge_tool.sources",
- * columns_ref="instruction.columns",
  * ),
  * )
  * ```
@@ -27218,12 +27513,6 @@ export type DocumentTypeSelectWritable = {
    */
   collectionsRef?: string | null;
   /**
-   * Columnsref
-   *
-   * Dot path, from the form root, of the text field a picked type pre-fills with its default columns while that field is empty or still holds the previous type's defaults.
-   */
-  columnsRef?: string | null;
-  /**
    * Placeholder
    *
    * Placeholder for the select
@@ -27232,7 +27521,7 @@ export type DocumentTypeSelectWritable = {
   /**
    * Options
    *
-   * Every offered type: `value` (its name), `label` and `columns` (its default columns).
+   * Every offered type: `value` (its name) and `label`.
    */
   options?: Array<{
     [key: string]: unknown;
@@ -27755,6 +28044,7 @@ export type FullProcessInstanceDtoWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -27897,6 +28187,7 @@ export type GroupWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -28105,6 +28396,7 @@ export type HumanInDtoWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -28190,6 +28482,7 @@ export type HumanInSpecsWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -28987,6 +29280,7 @@ export type IncidentFormDtoWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -29277,6 +29571,7 @@ export type IngestorDtoWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -32830,6 +33125,7 @@ export type ProcessClassDtoWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -33958,6 +34254,7 @@ export type RepeaterWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -35375,6 +35672,7 @@ export type SourcePipelineDtoWritable = {
     | ColorPickerWritable
     | DatePickerWritable
     | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable

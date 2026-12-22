@@ -1133,6 +1133,9 @@ lib:
     empty: "L'ingestione non ha ancora classificato alcun documento in queste collezioni, quindi non c'è alcun tipo da scegliere."
     untyped: "{count} documenti in queste collezioni non hanno un tipo e non vengono letti."
     notFound: "{type} (non trovato in queste collezioni)"
+  columnSelect:
+    placeholder: "Scegliere o digitare colonne"
+    add: "Aggiungere «{column}»"
   knowledgeCollections:
     placeholder: Seleziona raccolte
     help: Vengono cercate solo le raccolte selezionate.

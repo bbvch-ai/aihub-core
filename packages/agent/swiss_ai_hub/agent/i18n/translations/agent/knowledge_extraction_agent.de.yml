@@ -35,7 +35,8 @@ config:
       placeholder: 'Typ wählen, den dieses Profil liest'
     columns:
       label: 'Spalten'
-      help: 'Spalten, die jede Tabelle dieses Profils enthält, durch Komma getrennt. Die Wahl eines Typs füllt seine Standardspalten ein; frei anpassbar. Eine Anfrage kann Spalten danach hinzufügen, nie eine weglassen.'
+      help: "Spalten, die jede Tabelle dieses Profils enthält, in dieser Reihenfolge. Die Wahl eines Typs wählt seine Spalten; entfernen Sie welche, wählen Sie weitere aus der Liste oder tippen Sie einen Namen und drücken Sie Enter, um eine eigene hinzuzufügen. Eine Anfrage kann Spalten danach hinzufügen, nie eine weglassen."
+      placeholder: 'Spalten wählen oder eintippen'
 prompt:
   instructions: |-
     Du findest die Wissensdokumente, aus denen eine Tabelle extrahiert wird. Der Benutzer verlangt Datensätze aus mehreren Dokumenten; du beantwortest die Anfrage nicht selbst, die Tabelle wird nach dir aus den Dokumenten extrahiert, die du auswählst.
