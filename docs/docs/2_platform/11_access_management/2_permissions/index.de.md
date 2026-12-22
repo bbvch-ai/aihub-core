@@ -115,7 +115,9 @@ Obergrenze des Mandanten und des Geltungsbereichs eines API-Tokens. Nur ein API-
 `aihub.user.service.myaccount` in seinem Geltungsbereich: Von den Rollen verlangt der Endpoint keine Service-Regel,
 daher erhält ein Benutzer ohne jeden Zugriff für jede Vorlage `none` statt eines Fehlers. Eine fehlerhafte Vorlage wird
 mit einem Fehler abgelehnt, der sie benennt, statt mit `none` beantwortet zu werden. Eine Route verlangt zusätzlich ihre
-Service-Regel (`aihub.user.service.<name>`); eine Seite, die eine ganze Route abbildet, sendet diese Vorlage mit.
+Service-Regel (`aihub.user.service.<name>`); eine Seite, die eine ganze Route abbildet, sendet diese Vorlage mit. Die
+Admin-Oberfläche stellt den Endpoint als `v-can`, `<CanAccess>` und `useCanAccess` bereit, die alle Prüfungen eines
+Renderdurchgangs in einer einzigen Anfrage senden (siehe README von `@swiss-ai-hub/web`).
 
 **Effiziente Berechtigungsabfragen**: Die Berechtigungsprüfung ist durch Caching-Strategien und effiziente
 Musterabgleichs-Algorithmen auf Performance optimiert. Wenn der Suite-Endpoint die Service-Sichtbarkeit für einen
