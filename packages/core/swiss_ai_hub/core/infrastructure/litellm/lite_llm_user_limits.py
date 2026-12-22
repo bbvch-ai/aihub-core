@@ -9,9 +9,9 @@ class LiteLLMUserLimits(BaseModel):
     """
     The limits the Hub keeps in step on a user's LiteLLM row.
 
-    Only fields LiteLLM v1.106.4 can both set and clear on an existing user belong here. It drops a null
-    `max_parallel_requests` from `/user/update` and has no `soft_budget` there at all, so those two are set when the
-    user is created and never changed.
+    Only fields LiteLLM v1.108.33 can both set and clear on an existing user belong here. It drops a null
+    `max_parallel_requests` from `/user/update`, so that one is set when the user is created and never changed. It
+    accepts a user's `soft_budget` without storing it, on create as well as on update.
     """
 
     max_budget: Annotated[float | None, Field(description="Spend allowed per budget period.")] = None

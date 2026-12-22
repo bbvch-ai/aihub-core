@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: 00355289a3a75409bacb27c6dfa2e83ca9cda16d58e6e21540450b44876aa904
+source_sha: f8ca224ebfa61f5b67f951d023aca7489f333e1e0994a02b6797ba674408979a
 ---
 
 # Updates und Wartung
@@ -306,40 +306,117 @@ startet wie zuvor. Ein Rollback bringt die Sicherheitslücken zurück.
 
 Nach dem Update:
 
-- Der Embedding-Cache startet leer und hält seine Einträge jetzt pro Aufrufer: Zwei Benutzer, die denselben Text
-  einbetten, rufen beide den Embedding-Anbieter auf. Rechnen Sie mit mehr Aufrufen beim Anbieter als bisher.
+- Der Embedding-Cache startet leer und hält seine Einträge jetzt pro LiteLLM-Schlüssel. Die Ingestion bettet mit einem
+  Schlüssel für alle Mandanten ein, und die eigene Dokumentsuche von OpenWebUI verwendet ebenfalls einen Schlüssel;
+  beide teilen sich also weiterhin Einträge. Die Wissenssuche durch Agents und über die API bettet mit dem eigenen
+  Schlüssel jedes Benutzers ein, daher treffen nur die wiederholten Anfragen desselben Benutzers den Cache. Rechnen Sie
+  mit mehr Aufrufen beim Embedding-Anbieter als bisher.
+- Wenn alle Deployments eines Modells in der Abkühlphase sind oder keines gesund ist, antwortet LiteLLM jetzt mit `429`
+  statt mit `500`.
+- `enforce_fallback_model_access` ist jetzt standardmässig aktiv: LiteLLM überspringt einen konfigurierten Fallback,
+  wenn der aufrufende Schlüssel das Fallback-Modell nicht direkt aufrufen dürfte, und der Aufrufer erhält den Fehler des
+  primären Modells. Schlüssel, die der Hub erstellt, haben keine Modellbeschränkung und sind nicht betroffen. Ein von
+  Hand erstellter Schlüssel mit eingeschränkter Modellliste kann seine Fallbacks verlieren.
 - LiteLLM protokolliert beim Start `trusted_proxy_ranges is not set`. Diese Warnung ist erwartet. Solange die Plattform
   den Wert nicht setzt, zählt LiteLLM fehlgeschlagene Anmeldungen an seiner Oberfläche nach der Adresse des
   vorgeschalteten Proxys statt nach der des Benutzers; den Wert zu setzen ist Folgearbeit.
-- Rotieren Sie die Anbieter-Schlüssel, die LiteLLM hält (`SWISS_LLM_CLOUD_*_API_KEY`, `STONEY_CLOUD_API_KEY`,
-  `GEMINI_API_KEY`, `HUGGINGFACE_API_KEY`, `LOCAL_LLM_TOKEN`) sowie jeden in der LiteLLM-Oberfläche eingetragenen
-  Anbieter-Schlüssel, und führen Sie danach erneut `docker compose up -d` aus. Unter 1.106.4 konnte jeder gültige
-  LiteLLM-Schlüssel LiteLLM dazu bringen, einen Anbieter-Schlüssel an einen anderen Host zu senden.
+
+#### Nach einer Übernahme suchen
+
+Unter 1.106.4 konnte eine präparierte Anfrage LiteLLM dazu bringen, einen Admin-Benutzer mit Schlüssel anzulegen, und
+ein Admin kann eine Guardrail hinzufügen, die Code im LiteLLM-Container ausführt (GHSA-w3rf-r5cc-8jcg). Das Update
+entfernt diese nicht. Prüfen Sie jedes Deployment, und zuerst jene, die ein Release vor 0.326.0 ausgeführt haben, in dem
+LiteLLM aus dem Internet erreichbar sein konnte. Listen Sie auf, was auf eine Übernahme hindeuten könnte:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm' <<'SQL'
+SELECT user_id, user_role, created_at FROM "LiteLLM_UserTable"
+  WHERE user_role IS DISTINCT FROM 'internal_user_viewer' ORDER BY created_at;
+SELECT t.token, t.key_alias, t.user_id, u.user_role, t.team_id, t.created_at
+  FROM "LiteLLM_VerificationToken" t LEFT JOIN "LiteLLM_UserTable" u ON u.user_id = t.user_id
+  WHERE u.user_role IS DISTINCT FROM 'internal_user_viewer' OR t.key_alias NOT LIKE '%- Auto Generated Key%'
+  ORDER BY t.created_at;
+SELECT guardrail_id, guardrail_name, litellm_params->>'guardrail' AS type, created_at FROM "LiteLLM_GuardrailsTable";
+SQL
+```
+
+Was normal ist:
+
+- **Benutzer**: nur `default_user_id` (`proxy_admin`), den LiteLLM bei der ersten Anmeldung an seiner Oberfläche anlegt.
+  Die Benutzer des Hubs werden ausgelassen.
+- **Schlüssel**: nur die Anmeldeschlüssel der Oberfläche: Benutzer `default_user_id`, Team `litellm-dashboard`, einen
+  Tag gültig. Die Schlüssel, die der Hub für seine Benutzer erstellt, werden ausgelassen.
+- **Guardrails**: keine. Die Guardrail `pii-anonymisation` des Hubs stammt aus der Konfigurationsdatei, nicht aus dieser
+  Tabelle.
+- Alles, was Sie selbst von Hand angelegt haben.
+
+Wenn Sie etwas finden, das niemand kennt, gehen Sie davon aus, dass LiteLLM übernommen wurde: Behandeln Sie das
+Deployment als kompromittiert und rotieren Sie alle unten genannten Geheimnisse. Ein unauffälliges Ergebnis ist kein
+Beweis, denn ein Angreifer mit diesem Zugriff könnte die Zeilen auch versteckt oder entfernt haben. Rotieren Sie die
+Geheimnisse daher in jedem Fall. Entfernen Sie, was Sie gefunden haben, aus dem LiteLLM-Container heraus mit dessen
+Master-Key, und führen Sie die Abfrage danach erneut aus:
+
+```bash
+litellm_api() {
+  docker compose exec -T litellm python3 -c 'import os, sys, urllib.request as u; print(u.urlopen(u.Request("http://localhost:4000" + sys.argv[1], data=sys.argv[2].encode() or None, method=sys.argv[3], headers={"Authorization": "Bearer " + os.environ["LITELLM_MASTER_KEY"], "Content-Type": "application/json"})).read().decode())' "$@"
+}
+litellm_api /user/delete '{"user_ids": ["<user_id>"]}' POST     # löscht auch die Schlüssel des Benutzers
+litellm_api /key/delete '{"keys": ["<token>"]}' POST            # ein Schlüssel, dessen Benutzer nicht gelöscht wird
+litellm_api /guardrails/<guardrail_id> '' DELETE
+```
+
+#### Geheimnisse rotieren
+
+Unter 1.106.4 konnte jeder gültige LiteLLM-Schlüssel LiteLLM dazu bringen, einen Anbieter-Schlüssel an einen anderen
+Host zu senden oder die Umgebung des Proxys zu lesen, die den Master-Key, die Datenbank-URL und die übrigen unten
+genannten Geheimnisse enthält. Tragen Sie in `.env` neue Werte ein für:
+
+- die Anbieter-Schlüssel (`SWISS_LLM_CLOUD_*_API_KEY`, `STONEY_CLOUD_API_KEY`, `GEMINI_API_KEY`, `HUGGINGFACE_API_KEY`,
+  `LOCAL_LLM_TOKEN`), und rotieren Sie jeden in der LiteLLM-Oberfläche eingetragenen Anbieter-Schlüssel beim Anbieter;
+- `LITELLM_UI_PASSWORD`, `REDIS_TOKEN` und `PRESIDIO_ANALYZER_API_KEY`;
+- `POSTGRES_PASSWORD`. Postgres behält das Passwort, mit dem sein Datenverzeichnis angelegt wurde. Setzen Sie das neue
+  daher vor dem Neustart auch in der Datenbank, sonst kann sich kein Dienst mehr verbinden:
+
+```bash
+(
+set -a; . ./.env; set +a
+docker compose exec -T -e NEW_POSTGRES_PASSWORD="$POSTGRES_PASSWORD" postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -v user="$POSTGRES_USER" -v pw="$NEW_POSTGRES_PASSWORD"' <<'SQL'
+ALTER ROLE :"user" PASSWORD :'pw';
+SQL
+)
+```
+
+Führen Sie danach `docker compose up -d` aus. Die übrigen Dienste verwenden dieselben Postgres- und Valkey-Geheimnisse
+und übernehmen die neuen Werte beim selben Neustart.
 
 ::: warning
-Rotieren Sie `LITELLM_MASTER_KEY` erst, wenn [aihub-core#2753](https://github.com/bbvch-ai/aihub-core/issues/2753)
-ausgeliefert ist. LiteLLM verschlüsselt, was es in seiner Datenbank speichert, mit `LITELLM_SALT_KEY` oder, wenn dieser
-nicht gesetzt ist, mit dem Master-Key, und die Plattform reicht `LITELLM_SALT_KEY` noch nicht an den Container weiter.
-Ein neuer Master-Key allein würde diese Werte unlesbar machen. Sobald ein Release mit dieser Korrektur installiert ist:
+Der Master-Key ist möglicherweise bereits offengelegt, aber rotieren Sie `LITELLM_MASTER_KEY` erst, wenn
+[aihub-core#2753](https://github.com/bbvch-ai/aihub-core/issues/2753) ausgeliefert ist. Bis dahin behält, wer ihn
+besitzt, innerhalb des Docker-Netzwerks vollen Zugriff auf LiteLLM. Betrachten Sie das Warten daher als vorübergehendes
+Risiko und rotieren Sie den Schlüssel, sobald dieses Release verfügbar ist. LiteLLM verschlüsselt, was es in seiner
+Datenbank speichert, mit `LITELLM_SALT_KEY` oder, wenn dieser nicht gesetzt ist, mit dem Master-Key, und die Plattform
+reicht `LITELLM_SALT_KEY` noch nicht an den Container weiter. Ein neuer Master-Key allein würde diese Werte unlesbar
+machen. Sobald ein Release mit dieser Korrektur installiert ist:
 
 1. Setzen Sie `LITELLM_SALT_KEY` auf den **alten** Master-Key.
 2. Setzen Sie den neuen `LITELLM_MASTER_KEY` und führen Sie `docker compose up -d` aus.
-3. Löschen Sie die alten LiteLLM-Schlüssel der Benutzer. Ein neuer Master-Key gibt jedem Benutzer einen neuen Schlüssel,
-   und die alten bleiben gültig, bis sie gelöscht werden (ADR
-   `2026_11_17_litellm_user_keys_derived_from_the_master_key`). Der Hub benennt den Schlüssel eines Benutzers
-   `<name> (<user id>) - Auto Generated Key <generation>`, und Schlüssel aus der Zeit vor den Schlüsselgenerationen
-   enden nur auf `- Auto Generated Key`. Sobald ein Benutzer nach dem Neustart ein Modell aufgerufen hat, öffnen Sie
-   seinen neuen Schlüssel auf der Seite **Virtual Keys** der LiteLLM-Oberfläche und notieren Sie die Generation am Ende
-   seines Alias (seine Metadaten enthalten sie als `swiss_ai_hub_key_generation`). Löschen Sie dann jeden Schlüssel,
-   dessen Alias auf `Auto Generated Key` endet, mit oder ohne Generation, ausser denen der neuen Generation. Mit dem
-   Master-Key listet
-   `GET /key/list?key_alias=Auto%20Generated%20Key&substring_matching=true&return_full_object=true&size=100` sie
-   seitenweise auf (`&page=2` und so weiter), und `POST /key/delete` mit `{"key_aliases": [...]}` löscht sie. Die Liste
-   enthält auch andere Schlüssel, deren Alias diese Wörter nur enthält; prüfen Sie daher vor dem Löschen, dass jeder
-   Alias auf `Auto Generated Key` endet, gefolgt höchstens von einer Generation. Die Antwort auf das Löschen belegt
-   keine Löschung; listen Sie die Schlüssel danach erneut auf, um zu bestätigen, dass sie entfernt sind. Ein Agent, der
-   auf einem Release aus der Zeit vor den Schlüsselgenerationen gebaut ist, legt seinen alten Schlüssel erneut an;
-   löschen Sie ihn noch einmal, nachdem dieser Agent aktualisiert wurde.
+3. Sperren Sie die alten LiteLLM-Schlüssel der Benutzer. Ein neuer Master-Key gibt jedem Benutzer einen neuen Schlüssel,
+   und die alten bleiben gültig, bis sie gesperrt werden. Sperren Sie sie, statt sie zu löschen, wie es ADR
+   `2026_11_17_litellm_user_keys_derived_from_the_master_key` vorsieht: Der Hub findet einen gesperrten Schlüssel und
+   legt ihn nicht erneut an. Der Preis dafür: Agents auf einem Release aus der Zeit vor den Schlüsselgenerationen
+   funktionieren nicht mehr, bis sie aktualisiert sind.
+   - Der Hub benennt den Schlüssel eines Benutzers `<name> (<user id>) - Auto Generated Key <generation>`; Schlüssel aus
+     der Zeit vor den Schlüsselgenerationen enden nur auf `- Auto Generated Key`. Die neue Generation ist für alle
+     Benutzer dieselbe, ein neuer Schlüssel zeigt sie also: Sobald irgendein Benutzer nach dem Neustart ein Modell
+     aufgerufen hat, öffnen Sie seinen neuen Schlüssel auf der Seite **Virtual Keys** der LiteLLM-Oberfläche und
+     notieren Sie die Generation am Ende seines Alias (seine Metadaten enthalten sie als `swiss_ai_hub_key_generation`).
+   - Mit dem Master-Key listet
+     `GET /key/list?key_alias=Auto%20Generated%20Key&substring_matching=true&return_full_object=true&size=100` die
+     Schlüssel seitenweise auf (`&page=2` und so weiter). Sperren Sie jeden Schlüssel, dessen Alias auf
+     `Auto Generated Key` endet, mit oder ohne Generation, ausser denen der neuen Generation, mit `POST /key/block` und
+     `{"key": "<token>"}`, wobei Sie das `token` aus der Liste verwenden. Die Liste enthält auch andere Schlüssel, deren
+     Alias diese Wörter nur enthält; prüfen Sie daher zuerst jeden Alias.
+   - Listen Sie die Schlüssel danach erneut auf: Jeder gesperrte Schlüssel zeigt `"blocked": true`.
 :::
 
 ### Kundenseitige Code-Updates

@@ -55,7 +55,7 @@ class LiteLLMUserAdminService:
     @staticmethod
     async def block_keys(user_row: dict[str, Any], keys: list[dict[str, Any]]) -> list[str]:
         """
-        LiteLLM cannot block a user (`blocked` on `/user/update` is not implemented in v1.106.4), so each of their keys
+        LiteLLM cannot block a user (`blocked` on `/user/update` is not implemented in v1.108.33), so each of their keys
         is blocked instead. The Hub keeps handing out a blocked key rather than minting a new one, so the user stays
         locked out until their keys are unblocked. Returns the tokens of the keys it blocked.
 

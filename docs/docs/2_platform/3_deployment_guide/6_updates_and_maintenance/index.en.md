@@ -286,37 +286,108 @@ Rolling back brings the advisories back.
 
 After the update:
 
-- The embedding cache starts empty and now keeps its entries per caller: two users who embed the same text each reach
-  the embedding provider. Expect more calls to the provider than before.
+- The embedding cache starts empty and now keeps its entries per LiteLLM key. Ingestion embeds with one key for all
+  tenants, and OpenWebUI's own document search uses one key too, so both still share entries. Knowledge search by agents
+  and through the API embeds with each user's own key, so only that user's repeated queries hit the cache. Expect more
+  calls to the embedding provider than before.
+- When every deployment of a model is cooling down or none is healthy, LiteLLM now answers `429` instead of `500`.
+- `enforce_fallback_model_access` is now on by default: LiteLLM skips a configured fallback when the calling key could
+  not call the fallback model directly, and the caller gets the primary model's error. Keys the Hub creates have no
+  model restriction and are not affected. A key made by hand with a restricted model list may lose its fallbacks.
 - LiteLLM logs `trusted_proxy_ranges is not set` at startup. The warning is expected. Until the platform sets it,
   LiteLLM counts failed sign-ins to its UI by the address of the proxy in front of it rather than by the user's; setting
   it is follow-up work.
-- Rotate the provider keys LiteLLM holds (`SWISS_LLM_CLOUD_*_API_KEY`, `STONEY_CLOUD_API_KEY`, `GEMINI_API_KEY`,
-  `HUGGINGFACE_API_KEY`, `LOCAL_LLM_TOKEN`) and any provider key entered in the LiteLLM UI, then run
-  `docker compose up -d` again. On 1.106.4, any valid LiteLLM key could make LiteLLM send a provider key to another
-  host.
+
+#### Look for a takeover
+
+On 1.106.4, a crafted request could make LiteLLM create an admin user with a key, and an admin can add a guardrail that
+runs code inside the LiteLLM container (GHSA-w3rf-r5cc-8jcg). The update does not remove them. Check every deployment,
+and first those that ran a release before 0.326.0, where LiteLLM could be reached from the internet. List what could be
+one:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm' <<'SQL'
+SELECT user_id, user_role, created_at FROM "LiteLLM_UserTable"
+  WHERE user_role IS DISTINCT FROM 'internal_user_viewer' ORDER BY created_at;
+SELECT t.token, t.key_alias, t.user_id, u.user_role, t.team_id, t.created_at
+  FROM "LiteLLM_VerificationToken" t LEFT JOIN "LiteLLM_UserTable" u ON u.user_id = t.user_id
+  WHERE u.user_role IS DISTINCT FROM 'internal_user_viewer' OR t.key_alias NOT LIKE '%- Auto Generated Key%'
+  ORDER BY t.created_at;
+SELECT guardrail_id, guardrail_name, litellm_params->>'guardrail' AS type, created_at FROM "LiteLLM_GuardrailsTable";
+SQL
+```
+
+What is normal:
+
+- **Users**: only `default_user_id` (`proxy_admin`), which LiteLLM creates at the first sign-in to its UI. The Hub's
+  users are left out.
+- **Keys**: only the UI's sign-in keys: user `default_user_id`, team `litellm-dashboard`, valid for a day. The keys the
+  Hub makes for its users are left out.
+- **Guardrails**: none. The Hub's `pii-anonymisation` guardrail comes from the configuration file, not from this table.
+- Anything you created by hand.
+
+If you find something nobody recognises, assume LiteLLM was taken over: treat the deployment as compromised, and rotate
+every secret below. A clean result is no proof, because an attacker with that access could also have hidden or removed
+the rows, so rotate the secrets either way. Remove what you found from inside the LiteLLM container, with its master
+key, then run the query again:
+
+```bash
+litellm_api() {
+  docker compose exec -T litellm python3 -c 'import os, sys, urllib.request as u; print(u.urlopen(u.Request("http://localhost:4000" + sys.argv[1], data=sys.argv[2].encode() or None, method=sys.argv[3], headers={"Authorization": "Bearer " + os.environ["LITELLM_MASTER_KEY"], "Content-Type": "application/json"})).read().decode())' "$@"
+}
+litellm_api /user/delete '{"user_ids": ["<user_id>"]}' POST     # deletes the user's keys too
+litellm_api /key/delete '{"keys": ["<token>"]}' POST            # a key whose user is not deleted
+litellm_api /guardrails/<guardrail_id> '' DELETE
+```
+
+#### Rotate secrets
+
+On 1.106.4, any valid LiteLLM key could make LiteLLM send a provider key to another host, or read the proxy's
+environment, which holds the master key, the database URL and the other secrets below. Put new values in `.env` for:
+
+- the provider keys (`SWISS_LLM_CLOUD_*_API_KEY`, `STONEY_CLOUD_API_KEY`, `GEMINI_API_KEY`, `HUGGINGFACE_API_KEY`,
+  `LOCAL_LLM_TOKEN`), and rotate any provider key entered in the LiteLLM UI at the provider;
+- `LITELLM_UI_PASSWORD`, `REDIS_TOKEN` and `PRESIDIO_ANALYZER_API_KEY`;
+- `POSTGRES_PASSWORD`. Postgres keeps the password its data directory was created with, so also set the new one in the
+  database before restarting, or no service can connect:
+
+```bash
+(
+set -a; . ./.env; set +a
+docker compose exec -T -e NEW_POSTGRES_PASSWORD="$POSTGRES_PASSWORD" postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -v user="$POSTGRES_USER" -v pw="$NEW_POSTGRES_PASSWORD"' <<'SQL'
+ALTER ROLE :"user" PASSWORD :'pw';
+SQL
+)
+```
+
+Then run `docker compose up -d`. The other services use the same Postgres and Valkey secrets and pick up the new values
+on the same restart.
 
 ::: warning
-Do not rotate `LITELLM_MASTER_KEY` until [aihub-core#2753](https://github.com/bbvch-ai/aihub-core/issues/2753) ships.
-LiteLLM encrypts what it stores in its database with `LITELLM_SALT_KEY`, or with the master key when that is not set,
-and the platform does not pass `LITELLM_SALT_KEY` to the container yet. A new master key alone would leave those values
-unreadable. Once a release with that fix is installed:
+The master key may already be exposed, but do not rotate `LITELLM_MASTER_KEY` until
+[aihub-core#2753](https://github.com/bbvch-ai/aihub-core/issues/2753) ships. Until then, whoever has it keeps full
+access to LiteLLM from inside the Docker network, so treat waiting as a temporary risk and rotate the key as soon as
+that release is out. LiteLLM encrypts what it stores in its database with `LITELLM_SALT_KEY`, or with the master key
+when that is not set, and the platform does not pass `LITELLM_SALT_KEY` to the container yet. A new master key alone
+would leave those values unreadable. Once a release with that fix is installed:
 
 1. Set `LITELLM_SALT_KEY` to the **old** master key.
 2. Set the new `LITELLM_MASTER_KEY` and run `docker compose up -d`.
-3. Delete the users' old LiteLLM keys. A new master key gives every user a new key, and the old keys stay valid until
-   they are deleted (ADR `2026_11_17_litellm_user_keys_derived_from_the_master_key`). The Hub names a user's key
-   `<name> (<user id>) - Auto Generated Key <generation>`, and keys from before key generations end in
-   `- Auto Generated Key` alone. Once a user has called a model after the restart, open their new key on the **Virtual
-   Keys** page of the LiteLLM UI and note the generation at the end of its alias (its metadata holds it as
-   `swiss_ai_hub_key_generation`). Then delete every key whose alias ends in `Auto Generated Key`, with or without a
-   generation, except those of the new generation. With the master key,
-   `GET /key/list?key_alias=Auto%20Generated%20Key&substring_matching=true&return_full_object=true&size=100` lists them
-   one page at a time (`&page=2` and so on), and `POST /key/delete` with `{"key_aliases": [...]}` deletes them. The list
-   also matches other keys whose alias merely contains these words, so check that each alias ends in
-   `Auto Generated Key`, optionally followed by a generation, before deleting it. The delete response does not prove a
-   deletion, so list the keys again afterwards to confirm they are gone. An agent built on a release from before key
-   generations creates its old key again; delete it once more after that agent is upgraded.
+3. Block the users' old LiteLLM keys. A new master key gives every user a new key, and the old keys stay valid until
+   they are blocked. Block rather than delete them, as ADR `2026_11_17_litellm_user_keys_derived_from_the_master_key`
+   says: the Hub finds a blocked key and does not create it again. The cost is that agents on a release from before key
+   generations stop working until they are upgraded.
+   - The Hub names a user's key `<name> (<user id>) - Auto Generated Key <generation>`; keys from before key generations
+     end in `- Auto Generated Key` alone. The new generation is the same for every user, so one new key shows it: once
+     any user has called a model after the restart, open their new key on the **Virtual Keys** page of the LiteLLM UI
+     and note the generation at the end of its alias (its metadata holds it as `swiss_ai_hub_key_generation`).
+   - With the master key,
+     `GET /key/list?key_alias=Auto%20Generated%20Key&substring_matching=true&return_full_object=true&size=100` lists the
+     keys one page at a time (`&page=2` and so on). Block each key whose alias ends in `Auto Generated Key`, with or
+     without a generation, except those of the new generation, with `POST /key/block` and `{"key": "<token>"}`, using
+     the `token` the list returns. The list also matches other keys whose alias merely contains these words, so check
+     each alias first.
+   - List the keys again afterwards: each blocked key shows `"blocked": true`.
 :::
 
 ### Customer code updates
