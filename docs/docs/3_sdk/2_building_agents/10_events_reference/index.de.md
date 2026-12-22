@@ -1,6 +1,6 @@
 ---
 title: Ereignisreferenz
-source_sha: fbe6d78b3308786c31067874b660004f3f0a01fb5b29549fddd2a1ae7b058f81
+source_sha: fa14a32603d95d916693f94bd68195ef9492819d171ffb42f076b00a1b8da47e
 ---
 
 # Ereignisreferenz
@@ -30,6 +30,15 @@ zu unnötigem Dispatcher-Overhead führen.
 **Kombinierte Ereignisse** (Combined events) benötigen beide Verhaltensweisen – sie beeinflussen den Workflow UND
 erscheinen in der UI. Die meisten semantischen Ereignisse (`LLMEvent`, `RetrieverEvent` usw.) erben von
 `ControlAndDisplayEvent`.
+
+**Protokollereignisse sind kombinierte Ereignisse.** Aufrufe zwischen Schritten und Capabilities, etwa die Anfrage an
+eine Capability und ihr Ergebnis oder eine Entscheidung der Tool-Schleife, gehören zum Protokoll, und wer als Admin
+einen Run liest, muss sie sehen. Der Ereignisverlauf listet nur Anzeigeereignisse, deshalb erben diese von
+`ControlAndDisplayEvent` und geben sich einen `_display_name` und eine `_display_description`. Die Beschreibung ist eine
+kurze Fortschrittsangabe ("Erinnerungen abrufen"), da Chat-Clients wie OpenWebUI sie als Live-Status zeigen, während der
+Agent arbeitet. Jedes hat ausserdem eine Komponente im Ereignisverlauf der Admin-UI. Verwenden Sie einfaches
+`ControlEvent` für interne Buchführung, die kein Leser braucht. Nur die JetStream-Kopie des Dispatchers löst Schritte
+aus; die Anzeigekopie geht über NATS Core hinaus und löst nie etwas erneut aus.
 
 ```python
 from swiss_ai_hub.core.events.control.control_event import ControlEvent
@@ -298,6 +307,47 @@ noch nicht gezeigt. Eine Antwort in einem Antwortschema gibt nur ihr JSON zurüc
 | `ContextInsufficientRejectEvent` | `guard`                     | Unzureichender Kontext                |
 | `SensitiveInfoAcceptEvent`       | `guard`                     | Keine sensiblen Informationen erkannt |
 | `SensitiveInfoRejectEvent`       | `guard`                     | Sensible Informationen erkannt        |
+
+### Capability-Ereignisse
+
+Anfragen und Ergebnisse der Capabilities, die jeder Chat-Blueprint aufruft (siehe die Capabilities des Agent-SDK). Alle
+sind `ControlAndDisplayEvent`s, sofern nicht anders vermerkt.
+
+| Ereignis                          | Modul                            | Zweck                                                                              |
+| --------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------- |
+| `ContextualizeConversationEvent`  | `conversation`                   | Fragt nach der Anfrage des Zuges, der Meta-Fragen-Prüfung und dem Titel            |
+| `ConversationContextualizedEvent` | `conversation`                   | Der gekürzte Verlauf und die Anfrage, für die der Zug beantwortet wird             |
+| `ComposeContextEvent`             | `conversation`                   | Fragt nach dem Prompt mit eingefügten Kontextblöcken                               |
+| `ContextComposedEvent`            | `conversation`                   | Der Verlauf, den das Modell erhält, innerhalb des Eingabebudgets                   |
+| `CompleteConversationEvent`       | `conversation`                   | Beendet den Zug: Folgefragen, dann das Stop-Ereignis                               |
+| `NotAMetaQuestionEvent`           | `self_awareness`                 | Die Nachricht ist eine normale Anfrage; gibt die Einstiegsschritte frei            |
+| `RecallMemoryEvent`               | `memory.recall`                  | Fragt nach den für eine Anfrage relevanten Benutzer- und Organisationserinnerungen |
+| `MemoryRecalledEvent`             | `memory.recall`                  | Ein Block pro Erinnerungsbereich                                                   |
+| `MemoryStorageRequestedEvent`     | `memory.request`                 | Startet den eigenen Run des Erinnerungsschreibers, ohne darauf zu warten           |
+| `SearchKnowledgeEvent`            | `knowledge`                      | Fragt nach den besten Abschnitten der referenzierten Sammlungen für eine Anfrage   |
+| `KnowledgeSearchedEvent`          | `knowledge`                      | Der gefundene Block und seine Abschnitte, als Quellen aufgeführt                   |
+| `ReadAttachedFilesEvent`          | `attached_file`                  | Fragt nach den Dateien der Nachricht, passend zum verbleibenden Platz              |
+| `AttachedFilesReadEvent`          | `attached_file`                  | Die Inhalte der Dateien als ein Kontextblock                                       |
+| `AttachedFileEvent`               | `attached_file` (`DisplayEvent`) | Eine Datei: der Text, den das Modell erhielt, ihr Status und ihre Zitations-ID     |
+| `KnowledgeDocumentReadEvent`      | `knowledge` (`DisplayEvent`)     | Ein Teil, den ein Dokument-Tool las, als Quelle mit seiner Zitations-ID aufgeführt |
+
+### Tool-Schleifen-Ereignisse
+
+Das Modell entscheidet, welche Tools es verwendet, bis es fertig ist. Alle sind `ControlAndDisplayEvent`s, sofern nicht
+anders vermerkt. Der Zustand der Schleife reist auf diesen Ereignissen mit, sodass der Verlauf jede Iteration zeigt.
+
+| Ereignis                    | Modul                        | Zweck                                                                                 |
+| --------------------------- | ---------------------------- | ------------------------------------------------------------------------------------- |
+| `RunToolLoopEvent`          | `tool_loop`                  | Lässt die Schleife ein Tool-Set ausführen, antwortend oder Kontext sammelnd           |
+| `ToolLoopIterationEvent`    | `tool_loop`                  | Das Modell ist mit Entscheiden an der Reihe, einmal pro Iteration                     |
+| `ToolCallsDecidedEvent`     | `tool_loop`                  | Die Tools, die das Modell in dieser Iteration gewählt hat                             |
+| `ToolCallApprovedEvent`     | `tool_loop`                  | Ein Aufruf, der nach einer allfälligen Freigabe ausgeführt werden darf                |
+| `ToolResultEvent`           | `tool_loop`                  | Das Ergebnis eines Aufrufs, im Block des Tools im Chat angezeigt                      |
+| `ToolLoopFinishedEvent`     | `tool_loop`                  | Die Antwort (antwortend) oder der gesammelte Kontext (sammelnd)                       |
+| `ToolLoopStatusEvent`       | `tool_loop` (`DisplayEvent`) | Was die Schleife tut, während sie im Hintergrund sammelt                              |
+| `ToolLoopCondensedEvent`    | `tool_loop` (`DisplayEvent`) | Frühere Ergebnisse oder Züge, verdichtet, damit sie in den Kontext des Modells passen |
+| `ToolApprovalRequestEvent`  | `tool_loop`                  | Eine Ja/Nein-Bestätigung, bevor ein Tool läuft (eine HITL-Anfrage)                    |
+| `ToolApprovalResponseEvent` | `tool_loop`                  | Die Antwort des Benutzers darauf                                                      |
 
 ### Dienstprogramme-Ereignisse
 
