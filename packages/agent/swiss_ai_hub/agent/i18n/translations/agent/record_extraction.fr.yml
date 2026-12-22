@@ -123,6 +123,9 @@ summary:
   metadata: "**Type et attributs :** %{matched} documents correspondent · %{excluded}\
     \ écartés · %{unknown} gardés, leur type ou leur valeur n'a pas été enregistré"
   metadata_excluded: '**Écartés selon leur type ou un attribut :** %{files}'
+  type_boundary: "**Pas le type de document de ce profil :** %{total} documents à ces emplacements\
+    \ ne sont jamais lus · %{unclassified} sans type enregistré · %{other_type} enregistrés\
+    \ comme un autre type"
   metadata_set_aside: '**Type et attributs :** les types et valeurs enregistrés auraient
     écarté les %{excluded} documents, chaque document a donc été lu et vérifié selon
     la condition'
@@ -256,7 +259,7 @@ prompt:
     {{ facets }}
     Types de document du périmètre, avec les attributs que chacun enregistre :
     {% if document_types %}{{ document_types }}{% else %}aucun enregistré : laisse document_types et attribute_conditions vides.{% endif %}
-    {% if profile_instructions %}Remarques sur ces documents : {{ profile_instructions }}{% endif %}
+    {% if profile_instructions %}Le profil de cet agent fixe ces instructions pour chaque demande : {{ profile_instructions }} Une condition qu'elles contiennent compte comme si l'utilisateur l'avait écrite dans le message : reporte-la dans document_condition, attribute_conditions ou instructions exactement comme une condition de l'utilisateur, avec toute condition que l'utilisateur ajoute. Une indication sur la façon de travailler n'est pas une condition.{% endif %}
     {% if profile_columns %}Les tableaux de cet agent contiennent toujours ces colonnes, fixées par son profil : {{ profile_columns }}. N'écris dans fields que les colonnes que l'utilisateur demande en plus, et laisse fields vide quand il n'en nomme aucune autre.{% endif %}
     {% endchat %}
     {% chat role="user" %}

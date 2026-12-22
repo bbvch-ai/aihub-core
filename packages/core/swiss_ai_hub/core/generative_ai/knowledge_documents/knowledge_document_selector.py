@@ -14,6 +14,7 @@ from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_sele
 )
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_summary import KnowledgeDocumentSummary
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_search_budget import KnowledgeSearchBudget
+from swiss_ai_hub.core.generative_ai.knowledge_documents.type_boundary_counts import TypeBoundaryCounts
 from swiss_ai_hub.core.generative_ai.retrievers.bucket_namespace_pair import BucketNamespacePair
 from swiss_ai_hub.core.infrastructure.opentelemetry.tracing.decorators.trace_fn import trace_fn
 
@@ -50,6 +51,7 @@ class KnowledgeDocumentSelector:
         listing = await KnowledgeDocumentReader.list_documents(collections, budget)
         if restricting_glob:
             listing = listing.matching_glob(restricting_glob)
+        within_glob = listing
         listing = listing.of_types(restricting_types or [], strict_types)
         selected: dict[_DocumentKey, KnowledgeDocumentSummary] = {}
         for criteria in selection.any_of:
@@ -72,8 +74,52 @@ class KnowledgeDocumentSelector:
             )
         ordered = listing.documents
         return KnowledgeDocumentSelectionResult(
-            documents=ordered[:limit], truncated=len(ordered) > limit, path_dates=path_dates, metadata=metadata
+            documents=ordered[:limit],
+            truncated=len(ordered) > limit,
+            path_dates=path_dates,
+            metadata=metadata,
+            type_boundary=KnowledgeDocumentSelector._type_boundary(within_glob, listing, selection)
+            if restricting_types
+            else None,
         )
+
+    @staticmethod
+    def _type_boundary(
+        within_glob: Annotated[KnowledgeDocumentListing, "The documents before the caller's types applied"],
+        allowed: Annotated[KnowledgeDocumentListing, "The documents the caller's types allow"],
+        selection: KnowledgeDocumentSelection,
+    ) -> TypeBoundaryCounts:
+        """The documents the types left out at the selection's locations. Matched by collection and path only: a
+        content query would cost a scan per collection for documents that are never read."""
+        allowed_keys = {KnowledgeDocumentSelector._key(document) for document in allowed.documents}
+        left_out = within_glob.model_copy(
+            update={
+                "documents": [
+                    document
+                    for document in within_glob.documents
+                    if KnowledgeDocumentSelector._key(document) not in allowed_keys
+                ]
+            }
+        )
+        located: dict[_DocumentKey, KnowledgeDocumentSummary] = {}
+        for criteria in selection.any_of:
+            at_location = left_out.in_collection(criteria.collection) if criteria.collection else left_out
+            for document in KnowledgeDocumentSelector._at_location(at_location, criteria):
+                located[KnowledgeDocumentSelector._key(document)] = document
+        return TypeBoundaryCounts.of(list(located.values()))
+
+    @staticmethod
+    def _at_location(
+        listing: KnowledgeDocumentListing, criteria: KnowledgeDocumentCriteria
+    ) -> list[KnowledgeDocumentSummary]:
+        if criteria.path_glob:
+            listing = listing.matching_glob(criteria.path_glob)
+        if criteria.path_regex:
+            listing = listing.matching_regex(criteria.path_regex)
+        if criteria.document_ids:
+            wanted = set(criteria.document_ids)
+            return [document for document in listing.documents if document.id in wanted]
+        return listing.documents
 
     @staticmethod
     async def _matching(
@@ -83,13 +129,7 @@ class KnowledgeDocumentSelector:
         restricting_glob: str | None,
         budget: KnowledgeSearchBudget,
     ) -> list[KnowledgeDocumentSummary]:
-        if criteria.path_glob:
-            listing = listing.matching_glob(criteria.path_glob)
-        if criteria.path_regex:
-            listing = listing.matching_regex(criteria.path_regex)
-        if criteria.document_ids:
-            wanted = set(criteria.document_ids)
-            listing = listing.model_copy(update={"documents": [doc for doc in listing.documents if doc.id in wanted]})
+        listing = listing.model_copy(update={"documents": KnowledgeDocumentSelector._at_location(listing, criteria)})
         if criteria.content_query is None or not listing.documents:
             return listing.documents
         globs = [glob for glob in (restricting_glob, criteria.path_glob) if glob]

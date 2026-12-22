@@ -7,6 +7,7 @@ from swiss_ai_hub.core.generative_ai import (
     DocumentMetadataFilter,
     PathDateCounts,
     PathDateRange,
+    TypeBoundaryCounts,
 )
 
 
@@ -64,4 +65,10 @@ class ExtractionRun(BaseModel):
     metadata: Annotated[
         DocumentMetadataCounts | None,
         Field(description="How the type and attribute filter sorted the selected documents, for the table's summary."),
+    ] = None
+    type_boundary: Annotated[
+        TypeBoundaryCounts | None,
+        Field(
+            description="Documents at the request's locations the profile's types left out, for the table's summary."
+        ),
     ] = None

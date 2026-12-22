@@ -116,6 +116,9 @@ summary:
   metadata: '**Type and attributes:** %{matched} documents match · %{excluded} left
     out · %{unknown} kept, their type or value was not recorded'
   metadata_excluded: '**Left out by type or attribute:** %{files}'
+  type_boundary: '**Not this profile''s document type:** %{total} documents at these locations
+    are never read · %{unclassified} without a recorded type · %{other_type} recorded as another
+    type'
   metadata_set_aside: '**Type and attributes:** the recorded types and values ruled
     out all %{excluded} documents, so every document was read and checked against
     the condition instead'
@@ -243,7 +246,7 @@ prompt:
     {{ facets }}
     Document types in scope, with the attributes each records:
     {% if document_types %}{{ document_types }}{% else %}none recorded: leave document_types and attribute_conditions empty.{% endif %}
-    {% if profile_instructions %}Notes on these documents: {{ profile_instructions }}{% endif %}
+    {% if profile_instructions %}This agent's profile sets these instructions for every request: {{ profile_instructions }} A condition in them counts as if the user had written it into the message: put it into document_condition, attribute_conditions or instructions exactly as you would the user's own, together with any condition the user adds. Guidance on how to work is not a condition.{% endif %}
     {% if profile_columns %}This agent's tables always hold these columns, set by its profile: {{ profile_columns }}. Write into fields only the columns the user asks for besides them, and leave fields empty when the user names no other column.{% endif %}
     {% endchat %}
     {% chat role="user" %}

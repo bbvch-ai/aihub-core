@@ -145,6 +145,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_parser import PathDateParser
     from swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_range import PathDateRange
     from swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_verdict import PathDateVerdict
+    from swiss_ai_hub.core.generative_ai.knowledge_documents.type_boundary_counts import TypeBoundaryCounts
     from swiss_ai_hub.core.generative_ai.memory.agent_memory import AgentMemory
     from swiss_ai_hub.core.generative_ai.memory.memory_settings import MemorySettings
     from swiss_ai_hub.core.generative_ai.memory.org_memory_namespace_resolver import OrgMemoryNamespaceResolver
@@ -258,6 +259,7 @@ __all__ = [
     "PathDateParser",
     "PathDateRange",
     "PathDateVerdict",
+    "TypeBoundaryCounts",
     "KnowledgeSemanticSearchUnavailableError",
     "DocumentExtractionResult",
     "DocumentMatch",
@@ -433,6 +435,7 @@ _LAZY_IMPORTS = {
     "PathDateParser": "swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_parser",
     "PathDateRange": "swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_range",
     "PathDateVerdict": "swiss_ai_hub.core.generative_ai.knowledge_documents.path_date_verdict",
+    "TypeBoundaryCounts": "swiss_ai_hub.core.generative_ai.knowledge_documents.type_boundary_counts",
     "DocumentExtractionResult": "swiss_ai_hub.core.generative_ai.structured_extraction.document_extraction_result",
     "DocumentMatch": "swiss_ai_hub.core.generative_ai.structured_extraction.document_match",
     "ExtractedRecord": "swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record",

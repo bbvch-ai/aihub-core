@@ -121,6 +121,9 @@ summary:
   metadata: '**Tipo e attributi:** %{matched} documenti corrispondono · %{excluded}
     esclusi · %{unknown} tenuti, il loro tipo o valore non è stato registrato'
   metadata_excluded: '**Esclusi per tipo o attributo:** %{files}'
+  type_boundary: '**Non il tipo di documento di questo profilo:** %{total} documenti in
+    queste posizioni non vengono mai letti · %{unclassified} senza tipo registrato · %{other_type}
+    registrati come un altro tipo'
   metadata_set_aside: '**Tipo e attributi:** i tipi e i valori registrati avrebbero
     escluso tutti i %{excluded} documenti, quindi ogni documento è stato letto e verificato
     secondo la condizione'
@@ -253,7 +256,7 @@ prompt:
     {{ facets }}
     Tipi di documento nell'ambito, con gli attributi che ciascuno registra:
     {% if document_types %}{{ document_types }}{% else %}nessuno registrato: lascia vuoti document_types e attribute_conditions.{% endif %}
-    {% if profile_instructions %}Note su questi documenti: {{ profile_instructions }}{% endif %}
+    {% if profile_instructions %}Il profilo di questo agente fissa queste istruzioni per ogni richiesta: {{ profile_instructions }} Una condizione in esse conta come se l'utente l'avesse scritta nel messaggio: riportala in document_condition, attribute_conditions o instructions esattamente come una condizione dell'utente, insieme a ogni condizione che l'utente aggiunge. Un'indicazione su come lavorare non è una condizione.{% endif %}
     {% if profile_columns %}Le tabelle di questo agente contengono sempre queste colonne, fissate dal suo profilo: {{ profile_columns }}. Scrivi in fields solo le colonne che l'utente chiede in più, e lascia fields vuoto quando non ne nomina altre.{% endif %}
     {% endchat %}
     {% chat role="user" %}

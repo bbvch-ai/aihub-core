@@ -123,6 +123,9 @@ summary:
   metadata: '**Typ und Attribute:** %{matched} Dokumente passen · %{excluded} ausgelassen
     · %{unknown} behalten, ihr Typ oder Wert wurde nicht erfasst'
   metadata_excluded: '**Wegen Typ oder Attribut ausgelassen:** %{files}'
+  type_boundary: '**Nicht der Dokumenttyp dieses Profils:** %{total} Dokumente an diesen
+    Orten werden nie gelesen · %{unclassified} ohne erfassten Typ · %{other_type} als anderer
+    Typ erfasst'
   metadata_set_aside: '**Typ und Attribute:** Die erfassten Typen und Werte hätten
     alle %{excluded} Dokumente ausgeschlossen, daher wurde jedes Dokument gelesen
     und stattdessen an der Bedingung geprüft'
@@ -253,7 +256,7 @@ prompt:
     {{ facets }}
     Dokumenttypen im Umfang, mit den Attributen, die jeder erfasst:
     {% if document_types %}{{ document_types }}{% else %}keine erfasst: Lass document_types und attribute_conditions leer.{% endif %}
-    {% if profile_instructions %}Hinweise zu diesen Dokumenten: {{ profile_instructions }}{% endif %}
+    {% if profile_instructions %}Das Profil dieses Agenten gibt für jede Anfrage diese Anweisungen vor: {{ profile_instructions }} Eine Bedingung darin zählt, als hätte der Benutzer sie in die Nachricht geschrieben: Übernimm sie in document_condition, attribute_conditions oder instructions genau wie eine eigene Bedingung des Benutzers, zusammen mit jeder Bedingung, die der Benutzer hinzufügt. Hinweise zur Arbeitsweise sind keine Bedingung.{% endif %}
     {% if profile_columns %}Die Tabellen dieses Agenten enthalten immer diese Spalten, festgelegt im Profil: {{ profile_columns }}. Schreib in fields nur die Spalten, die der Benutzer zusätzlich verlangt, und lass fields leer, wenn er keine weitere Spalte nennt.{% endif %}
     {% endchat %}
     {% chat role="user" %}
