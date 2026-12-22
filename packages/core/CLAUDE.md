@@ -137,7 +137,7 @@ packages/core/swiss_ai_hub/core/
 │   └── health/                      # HealthController, HealthServer, health checks
 ├── rpc/                             # AgentConfigClient, ProcessConfigClient (request-reply)
 ├── runners/                         # Execution runners
-├── scheduling/                      # Cron-scheduled agent runs: CronScheduler fires active ScheduleEntity records (claims per schedule, effective_since floor; personal ones as a UserMessageEvent in the owner's name after a per-tick ScheduleOwnerResolver rebuilds the owner once per tick and checks each schedule's agent), CronSchedule, calculator, admission, Redis state, settings
+├── scheduling/                      # Cron-scheduled agent runs: CronScheduler fires active ScheduleEntity records (claims per schedule, effective_since floor; personal ones as a UserMessageEvent in the owner's name after a per-tick ScheduleOwnerResolver rebuilds the owner once per tick, puts the schedule's stored `token_scope` on it and checks each schedule's agent), CronSchedule, calculator, admission, Redis state, settings
 ├── settings/                        # App-level configuration (EnvironmentSettings)
 ├── streams/                         # StreamManager (JetStream stream lifecycle)
 ├── subscribers/                     # JSSubscriber + NCSubscriber + agent/process specializations
@@ -568,10 +568,13 @@ no scope. The scope covers the service gate too. Checks that consult no roles us
 `ChatService.event_within_token_scope` filters a run's response per event. `ThreadEntity.within_token_scope` (async)
 applies the rule to a thread's stored agents and every agent with an event in it
 (`PersistedAgentEventEntity.agents_by_thread`, which leaves out the members' own messages, published as
-`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is excluded from serialization, so it does not ride into
-agent runs. `BearerToken.scope` stores it (default `AccessChecker.FULL_ACCESS_RULE`, which rows from before scopes load
-with); `TokenAuthHandler` passes it on for user-issued tokens and `None` for the static token. `scope_grants_full_access`
-decides who may create tokens. See ADR `2026_12_14_api_token_scope_as_third_access_ceiling.md`.
+`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is serialized with the identity, so it rides in
+`StartEvent.user` into agent runs, where every injected `AccessChecker` applies it; `scope_only()` is a checker of the
+scope alone, for a step that otherwise consults no rules (`UserScopedRetrievers.narrowing_checker`). `BearerToken.scope`
+stores it (default `AccessChecker.FULL_ACCESS_RULE`, which rows from before scopes load with); `TokenAuthHandler` passes
+it on for user-issued tokens, and `None` for the static token and for a scope that grants full access, so such runs look
+like a login's. `scope_grants_full_access` decides who may create tokens. See ADRs
+`2026_12_14_api_token_scope_as_third_access_ceiling.md` and `2026_12_15_token_scope_travels_into_agent_runs.md`.
 
 ## Internationalization (i18n)
 

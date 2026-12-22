@@ -22,6 +22,7 @@ def _schedule(
     schedule_id: str = "s-1",
     tenant_id: str = _TENANT_ID,
     agent_id: str = "helper",
+    token_scope: list[str] | None = None,
 ):
     return SimpleNamespace(
         id=schedule_id,
@@ -31,6 +32,7 @@ def _schedule(
         agent_class="ChatAgent",
         agent_id=agent_id,
         effective_since=datetime(2026, 1, 1, tzinfo=UTC),
+        token_scope=token_scope,
     )
 
 
@@ -115,6 +117,27 @@ class TestResolve:
         reason = await _resolve(tenant_rules=(_SCHEDULE_RULE,))
 
         assert reason == ScheduleBlockReason.OWNER_LOST_AGENT_ACCESS
+
+    @pytest.mark.asyncio
+    async def test_the_run_keeps_the_scope_its_message_was_saved_under(self) -> None:
+        """Keycloak knows nothing of the token that saved the schedule; without the stored scope the run would act
+        with everything the owner may use."""
+        scope = [_SCHEDULE_RULE, _AGENT_RULE]
+
+        owner = await _resolve(schedule=_schedule(token_scope=scope))
+
+        assert owner.token_scope == scope
+
+    @pytest.mark.asyncio
+    async def test_a_schedule_saved_without_a_scope_runs_without_one(self) -> None:
+        assert (await _resolve()).token_scope is None
+
+    @pytest.mark.asyncio
+    async def test_an_agent_outside_the_stored_scope_blocks_the_run(self) -> None:
+        """The owner's roles still grant the agent; the scope it was saved under does not."""
+        schedule = _schedule(token_scope=[_SCHEDULE_RULE, "aihub.user.agent.ChatAgent.other"])
+
+        assert await _resolve(schedule=schedule) == ScheduleBlockReason.OWNER_LOST_AGENT_ACCESS
 
     @pytest.mark.asyncio
     async def test_a_schedule_without_an_owner_is_a_programming_error(self) -> None:
@@ -257,3 +280,16 @@ class TestOneLookupPerOwnerPerTick:
         )
 
         assert (first.name, second.name) == ("Olga", "Olga M.")
+
+    @pytest.mark.asyncio
+    async def test_one_owners_schedules_each_keep_their_own_scope(self) -> None:
+        """The owner is looked up once and shared; a scope written onto the shared owner would reach the next one."""
+        world = _FakeTenantWorld()
+        scope = [_SCHEDULE_RULE, _AGENT_RULE]
+
+        scoped, unscoped = await _resolve_all(
+            world, [_schedule(schedule_id="s-1", token_scope=scope), _schedule(schedule_id="s-2")]
+        )
+
+        assert (scoped.token_scope, unscoped.token_scope) == (scope, None)
+        world.find_user_by_id.assert_awaited_once()
