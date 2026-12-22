@@ -13,6 +13,7 @@ import pytest
 import yaml
 from mongoengine import DoesNotExist
 from pydantic import ValidationError
+from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events.agent import NoticeKind, StopEvent
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.persistence import BucketEntity, NamespaceEntity
@@ -387,6 +388,10 @@ class _FakeAccess:
     def has_access_to_knowledge_namespace(self, database, namespace):
         return (database, namespace) in self.readable
 
+    def scope_only(self):
+        """A login, or a token limited to nothing: there is no scope to narrow an unrestricted profile by."""
+        return None
+
 
 class _FakeThreadContext(_FakeRunContext):
     async def delete(self, key):
@@ -505,6 +510,29 @@ class TestSelectionRevalidatedOnHandOver:
         assert _forwarded_pairs(result) == SELECTION
 
 
+def _token_scoped(*scope: str) -> AccessChecker:
+    """An owner who may read everything, behind an API token limited to the given rules (#2653)."""
+    return AccessChecker(["aihub.user.>"], tenant_access_rules=["aihub.user.>"], scope_access_rules=list(scope))
+
+
+class TestTokenScopeOnAnUnrestrictedProfile:
+    """The profile does not restrict retrieval to the user, but a token's scope caps every run it starts."""
+
+    @pytest.mark.asyncio
+    async def test_forward_hands_over_only_what_the_scope_reaches(self):
+        access = _token_scoped("aihub.user.knowledge.sharedknowledge.>")
+
+        result, _, _ = await _forward(access, restrict=False)
+
+        assert _forwarded_pairs(result) == {"sharedknowledge": "product-specs"}
+
+    @pytest.mark.asyncio
+    async def test_approval_of_nothing_in_the_scope_stops(self):
+        result, _, _ = await _approve(_token_scoped("aihub.user.agent.RAGAgent.rag-agent"), restrict=False)
+
+        assert isinstance(result, StopEvent)
+
+
 def _bucket(bucket_id: str, *, deleting: bool = False) -> MagicMock:
     return MagicMock(id=bucket_id, deleting=deleting)
 
@@ -513,7 +541,7 @@ def _namespace(namespace_name: str, *, deleting: bool = False) -> MagicMock:
     return MagicMock(namespace_name=namespace_name, deleting=deleting)
 
 
-async def _initialize(monkeypatch, buckets: dict, namespaces: dict) -> dict[str, list[str]]:
+async def _initialize(monkeypatch, buckets: dict, namespaces: dict, access=None) -> dict[str, list[str]]:
     def get_bucket(bucket_name):
         if bucket_name not in buckets:
             raise DoesNotExist
@@ -526,7 +554,13 @@ async def _initialize(monkeypatch, buckets: dict, namespaces: dict) -> dict[str,
     agent_config = MagicMock(bucket_names=list(buckets), restrict_to_user_access=False)
     run_context = _FakeRunContext({})
     await NamespaceSelectionAgent.initialize_determination_step(
-        agent, MagicMock(user_query="leave policy?"), agent_config, run_context, AsyncMock(), _FakeLocaleHandler()
+        agent,
+        MagicMock(user_query="leave policy?"),
+        agent_config,
+        run_context,
+        AsyncMock(),
+        _FakeLocaleHandler(),
+        access=access,
     )
     return run_context.data["available_namespaces"]
 
@@ -563,6 +597,19 @@ class TestKnowledgePendingDeletionIsNotOfferedToModel:
             monkeypatch,
             buckets={"kept": _bucket("kept"), "emptied": _bucket("emptied")},
             namespaces={"kept": [_namespace("hr")], "emptied": [_namespace("old", deleting=True)]},
+        )
+
+        assert available == {"kept": ["hr"]}
+
+
+class TestTokenScopeOnTheOfferedNamespaces:
+    @pytest.mark.asyncio
+    async def test_a_token_scope_leaves_out_what_it_does_not_name(self, monkeypatch):
+        available = await _initialize(
+            monkeypatch,
+            buckets={"kept": _bucket("kept"), "other": _bucket("other")},
+            namespaces={"kept": [_namespace("hr"), _namespace("finance")], "other": [_namespace("specs")]},
+            access=_token_scoped("aihub.user.knowledge.kept.hr"),
         )
 
         assert available == {"kept": ["hr"]}

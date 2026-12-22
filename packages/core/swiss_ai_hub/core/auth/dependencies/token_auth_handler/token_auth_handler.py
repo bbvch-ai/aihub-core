@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from fastapi import HTTPException, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.dependencies.bearer_auth_handler import BearerAuthHandler
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
@@ -65,8 +66,12 @@ class TokenAuthHandler(BearerAuthHandler):
 
     @staticmethod
     def _scope_of(access_token: BearerToken) -> list[str] | None:
-        """The static token keeps the reach internal services rely on, so only a user-issued token is limited."""
-        return None if access_token.is_static else list(access_token.scope)
+        """The static token keeps the reach internal services rely on, so only a user-issued token is limited. A
+        full-access scope limits nothing, so it becomes no scope: the runs such a token starts then carry none and
+        behave exactly like a login's."""
+        if access_token.is_static or AccessChecker.scope_grants_full_access(access_token.scope):
+            return None
+        return list(access_token.scope)
 
     @staticmethod
     def verify_token(token_str: str) -> BearerToken:

@@ -244,6 +244,8 @@ class AgentDispatcher(BaseDispatcher):
             # Before the config, so a run failing on its config still answers whoever delegated it.
             if (delegation := cast(StartEvent, event).delegated_by) is not None:
                 await run_context.set(self._DELEGATED_BY_KEY, delegation.model_dump(mode="json"))
+                if not await self._delegation_in_token_scope(cast(StartEvent, event), topic):
+                    return None
 
             submitted_config = await self._config_client.fetch_config(
                 agent_class=self.agent.__name__,
@@ -290,6 +292,31 @@ class AgentDispatcher(BaseDispatcher):
         if isinstance(value, list):
             return any(cls._holds_ciphertext(item) for item in value)
         return SecretEncryptionService.is_encrypted(value)
+
+    async def _delegation_in_token_scope(
+        self,
+        start: Annotated[StartEvent, "A start another run delegated, carrying that run's user."],
+        topic: Annotated[AgentClassTopic, "The parsed topic of the start."],
+    ) -> bool:
+        """
+        Whether the scope of the API token behind the delegating run reaches this agent. A run outside it fails
+        before its config is fetched, and the failure answers the delegating run like any other.
+
+        Only delegated starts are checked here: the API checks the starts a token makes itself, and the memory
+        writer, which a run hands its turn to without delegating, is not an agent the user chose.
+        """
+        token_scope = start.user.token_scope if start.user is not None else None
+        if AccessChecker.scope_permits_agent(token_scope, self.agent.__name__, topic.agent_id):
+            return True
+        logger.warning(f"Refused delegated run {topic.execution_context_id}: outside the API token's scope")
+        await self.publish_event(
+            ExceptionEvent(
+                message=f"{self.agent.__name__}/{topic.agent_id} is outside the scope of the API token that started "
+                "this run. Add the agent to the token's scope to let the run call it."
+            ),
+            AgentInstanceTopic.from_agent_class_topic(agent_class_topic=topic, agent_id=topic.agent_id),
+        )
+        return False
 
     async def _report_unusable_config(
         self,
@@ -935,6 +962,18 @@ class AgentDispatcher(BaseDispatcher):
             run_id=topic.run_id,
         )
 
+    @staticmethod
+    async def _carry_token_scope(
+        start_event: Annotated[StartEvent, "The start a step built for the agent it delegates to."],
+        run_context: Annotated[RunContext, "The delegating run's context, holding its user."],
+    ) -> None:
+        """A run started with a scoped API token hands its own user to every run it delegates to, whatever user the
+        step put on the start, so no step can drop the scope. A run without a scope leaves the start as the step
+        built it."""
+        run_user = await run_context.get("user")
+        if run_user and run_user.get("token_scope") is not None:
+            start_event.user = UserIdentity.model_validate(run_user)
+
     async def trigger_agent_in_the_loop(
         self,
         aitl_request_event: Annotated[AgentInTheLoopRequestEvent, "The delegation a step returned."],
@@ -959,6 +998,7 @@ class AgentDispatcher(BaseDispatcher):
         )
         aitl_request_event.other_agent_topic = target_topic
         start_event = aitl_request_event.start_event
+        await self._carry_token_scope(start_event, run_context)
         start_event.delegated_by = AgentDelegation(
             caller=topic,
             request_event_id=aitl_request_event.event_id,
