@@ -154,8 +154,11 @@ eng konfiguriertes Profil mit einer Sammlung, einem Pfadfilter und einem Typ eig
 unbeaufsichtigte Läufe; ein Profil mit ausgeschaltetem Abschnitt für die flexible Nutzung im Chat oder aus dem Universal
 Agent.
 
-Ein Profil, das gespeichert wurde, bevor es den Abschnitt gab, hat keinen Typ gewählt und arbeitet weiter wie
-gespeichert, mit allen Dokumenttypen, Spalten und Anweisungen, die es enthält, bis ein Admin einen Typ wählt.
+Ein Profil, das gespeichert wurde, bevor es den Abschnitt gab, hat keinen Typ gewählt und behält die Dokumenttypen und
+Spalten, die es enthält, bis ein Admin einen Typ wählt. Die Anweisungen im alten Feld **Anweisungen** werden nicht mehr
+gelesen: Der **Anweisungs-Prompt** des Abschnitts ist die einzige Anweisung eines Profils, und ein Profil mit
+ausgeschaltetem Abschnitt hat keine. Siehe
+[Updates und Wartung](../../3_deployment_guide/6_updates_and_maintenance/index.de.md#anweisungen-der-datenextraktions-profile).
 
 ### Vom Universal Agent gefragt
 

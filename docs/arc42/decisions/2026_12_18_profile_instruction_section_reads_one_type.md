@@ -16,7 +16,8 @@ let related and unclassified documents through, so a "contracts" profile read se
   mix-up let through.
 - *Only choices that can match*: the types offered are those ingestion found in the profile's collections.
 - *Per-request parts stay in the request*: period, Document Condition and Filter Condition.
-- *Existing profiles keep working* without a migration.
+- *Existing profiles keep their types and columns* without a migration.
+- *No hidden instructions*: what the model is told comes only from what the form shows.
 
 ## Decision
 
@@ -37,7 +38,10 @@ let related and unclassified documents through, so a "contracts" profile read se
   admin could break.
 - With discovery on, the semantic keyword (`document_kind`) is the type's description rather than words from the
   request.
-- A profile stored without a picked type keeps its stored instructions, types and columns; nothing is rewritten.
+- The section's prompt is a profile's only instructions, with or without a picked type; with the section off a profile
+  has none. The old `instructions` field is removed, and text stored in it is never read: it was hidden from the form,
+  so an admin could neither see nor change it.
+- A profile stored without a picked type keeps its stored types and columns; nothing is rewritten.
 
 ## Consequences
 
@@ -50,5 +54,7 @@ let related and unclassified documents through, so a "contracts" profile read se
 - Collections ingestion has not classified offer no type, so such a profile cannot be saved with the section on until
   classification or a backfill runs; switching the section off restores the request-chosen behaviour.
 - The behaviour of profiles saved before this change differs from new ones until an admin picks a type.
+- Profiles that relied on the old instructions answer without them until an admin writes them into the section's prompt;
+  the update notes say so.
 - This amends ADR `2026_12_17_profile_document_types_bound_table_extraction` for profiles with a picked type, and moves
   the columns of ADR `2026_12_18_profile_columns_lead_every_table` into the section.

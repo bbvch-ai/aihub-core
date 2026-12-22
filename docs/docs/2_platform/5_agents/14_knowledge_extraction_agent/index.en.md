@@ -139,8 +139,10 @@ closely related type and documents with no recorded type, judged on reading. A t
 collection, a path filter and one type, suits recurring runs nobody watches; a profile with the section off suits
 flexible use from the chat or from the Universal Agent.
 
-A profile saved before the section existed has no type picked in it and keeps working as it was saved, including any
-document types, columns and instructions it stored, until an admin picks a type.
+A profile saved before the section existed has no type picked in it and keeps the document types and columns it stored
+until an admin picks a type. The instructions it stored in the old **Instructions** field are no longer read: the
+section's **Instruction Prompt** is a profile's only instructions, and a profile with the section off has none. See
+[Updates and maintenance](../../3_deployment_guide/6_updates_and_maintenance/index.en.md#data-extraction-profile-instructions).
 
 ### Asked by the Universal Agent
 

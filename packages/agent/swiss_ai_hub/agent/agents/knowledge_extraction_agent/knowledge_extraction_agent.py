@@ -93,7 +93,7 @@ class KnowledgeExtractionAgent(Agent):
         scope = await asyncio.to_thread(
             KnowledgeDocumentScope.of, agent_config, event.knowledge_references, access, t.locale
         )
-        instructions = agent_config.instructions.in_locale(event.locale) if agent_config.instructions else None
+        instructions = agent_config.instructions_in(event.locale)
         history = DiscoveryPrompt.history(
             event.messages,
             scope,

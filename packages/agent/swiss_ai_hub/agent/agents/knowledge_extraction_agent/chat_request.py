@@ -62,7 +62,7 @@ class ChatRequest:
         widens_period_folders: bool = False,
     ) -> ExtractionRequestAnswer | None:
         """`WholeScopeRequest.read` with this profile's model, columns and instructions in the run's locale."""
-        instructions = agent_config.instructions.in_locale(locale) if agent_config.instructions else None
+        instructions = agent_config.instructions_in(locale)
         return await WholeScopeRequest.read(
             history,
             scope,

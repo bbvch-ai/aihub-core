@@ -1,6 +1,6 @@
 """The Instruction section states what a profile is for: its instructions, the one document type it reads and its
 table's columns (#573, step 7). A profile with a type reads only documents classified as it; a profile stored before
-the section existed keeps what it stored."""
+the section existed keeps its types and columns, but only the section's prompt is ever read as instructions."""
 
 from typing import Any
 
@@ -14,7 +14,7 @@ from swiss_ai_hub.core.form import (
     transform_formkit_arrays,
 )
 from swiss_ai_hub.core.generative_ai import DocumentType, DocumentTypeCatalog
-from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
+from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.knowledge_extraction_agent_config import (
     KnowledgeExtractionAgentConfig,
@@ -103,7 +103,7 @@ class TestForm:
 
     def test_the_old_places_no_longer_offer_types_instructions_or_columns(self):
         assert _FORM.knowledge_documents.document_types == []
-        assert _FORM.instructions is None
+        assert "instructions" not in KnowledgeExtractionAgentConfig.model_fields
         assert _FORM.record_extraction.columns == ""
 
 
@@ -126,7 +126,7 @@ class TestLoading:
         assert config.knowledge_documents.document_types == ["contract"]
         assert config.knowledge_documents.strict_types is True
         assert config.record_extraction.profile_columns == _CONTRACT_COLUMNS
-        assert config.instructions == LocaleString(en="Contracts are filed by year.")
+        assert config.instructions_in("en") == "Contracts are filed by year."
 
     def test_picked_columns_replace_the_default_set_in_their_order(self):
         config = _loaded(_stored(instruction={"document_type": "invoice", "columns": ["Total amount", "Line item"]}))
@@ -138,10 +138,9 @@ class TestLoading:
 
         assert config.record_extraction.profile_columns == _CONTRACT_COLUMNS
 
-    def test_a_profile_stored_before_the_section_keeps_its_types_columns_and_instructions(self):
+    def test_a_profile_stored_before_the_section_keeps_its_types_and_columns(self):
         config = _loaded(
             _stored(
-                instructions={"en": "Old notes."},
                 knowledge_documents={"document_types": ["contract", "invoice"]},
                 record_extraction={"extraction_model_name": "text-generation/dummy", "columns": "a, b"},
             )
@@ -150,7 +149,28 @@ class TestLoading:
         assert config.knowledge_documents.document_types == ["contract", "invoice"]
         assert config.knowledge_documents.strict_types is False
         assert config.record_extraction.profile_columns == "a, b"
-        assert config.instructions == LocaleString(en="Old notes.")
+
+    def test_old_stored_instructions_are_never_read_the_sections_default_prompt_is(self):
+        config = _loaded(_stored(instructions={"en": "Old notes."}))
+
+        assert config.instructions_in("en") == ProfileInstructionConfig().prompt.in_locale("en")
+        assert "Old notes." not in (config.instructions_in("en") or "")
+
+    def test_the_sections_prompt_applies_without_a_picked_type(self):
+        config = _loaded(_stored(instruction={"prompt": {"en": "Contracts are filed by year."}}))
+
+        assert config.instructions_in("en") == "Contracts are filed by year."
+        assert config.knowledge_documents.strict_types is False
+
+    def test_a_switched_off_section_gives_no_instructions(self):
+        config = _loaded(_stored(instructions={"en": "Old notes."}, instruction=None))
+
+        assert config.instructions_in("en") is None
+
+    def test_an_empty_prompt_gives_no_instructions(self):
+        config = _loaded(_stored(instruction={"prompt": {"en": ""}, "document_type": "contract"}))
+
+        assert config.instructions_in("en") is None
 
     def test_a_switched_off_section_changes_nothing(self):
         config = _loaded(_stored(instruction=None))

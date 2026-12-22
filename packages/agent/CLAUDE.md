@@ -496,9 +496,11 @@ the model:
   - **Instruction section reads one type** (#573 step 7). `ProfileInstructionConfig` (KEA folder; field `instruction`,
     on by default) holds the prompt, one `document_type` (core `DocumentTypeSelect`, required; the Admin UI lists only
     the types `POST /knowledge/document-types` counts in the form's collections) and `columns`. The KEA validator
-    `apply_the_instruction_section` maps a picked type onto `instructions`, `knowledge_documents.document_types` +
-    `strict_types=True` and `record_extraction.columns` (empty: the type's default set); without a picked type the
-    stored legacy fields stay. `strict_types` flows through `KnowledgeDocumentRunScope`,
+    `apply_the_instruction_section` maps a picked type onto `knowledge_documents.document_types` + `strict_types=True`
+    and `record_extraction.columns` (empty: the type's default set); without a picked type the stored legacy types and
+    columns stay. The section's prompt is the only profile instructions
+    (`KnowledgeExtractionAgentConfig.instructions_in(locale)`; section off: none); the old `instructions` field is gone
+    and a stored value is never read. `strict_types` flows through `KnowledgeDocumentRunScope`,
     `KnowledgeDocumentSelector.resolve(strict_types=)`, `ExtractionCallForm` and `TypeBoundary` into core's
     `DocumentMetadataFilter.strict` (no related or untyped document). `WholeScopeRequest._profile_kind` sets
     `document_kind` from the type's description. `KnowledgeDocumentSelector.resolve` returns `type_boundary`

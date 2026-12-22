@@ -25,15 +25,12 @@ class KnowledgeExtractionAgentConfig(RecordExtractionFields, ToolLoopFields, Age
     wording.
 
     The Instruction section states what the profile is for: its instructions, the one document type it reads and its
-    table's columns. Once a type is picked, the section is applied over the fields the capabilities read
-    (`instructions`, `knowledge_documents.document_types` with `strict_types`, `record_extraction.columns`); a profile
-    stored before the section existed has none picked and keeps those fields as it stored them.
+    table's columns. Its prompt is the profile's only instructions, whether or not a type is picked; switched off, the
+    profile has none. Once a type is picked, the section is applied over the fields the capabilities read
+    (`knowledge_documents.document_types` with `strict_types`, `record_extraction.columns`); a profile stored before the
+    section existed has none picked and keeps those fields as it stored them.
     """
 
-    instructions: Annotated[
-        LocaleString | None,
-        Field(description="Instructions for this profile, added after the agent's own on how to find documents."),
-    ] = None
     instruction: Annotated[
         ProfileInstructionConfig | None,
         Field(
@@ -61,13 +58,17 @@ class KnowledgeExtractionAgentConfig(RecordExtractionFields, ToolLoopFields, Age
         section = self.instruction
         if section is None or section.kind is None:
             return self
-        if isinstance(section.prompt, LocaleString):
-            self.instructions = section.prompt
         self.knowledge_documents = self.knowledge_documents.model_copy(
             update={"document_types": [section.kind.value], "strict_types": True}
         )
         self.record_extraction = self.record_extraction.model_copy(update={"columns": section.table_columns or ""})
         return self
+
+    def instructions_in(self, locale: str) -> str | None:
+        """The section's prompt in the locale. An instructions field stored before the section existed is never
+        read: it was hidden from the form, so an admin could neither see nor change what it told the model."""
+        prompt = self.instruction.prompt if self.instruction is not None else None
+        return (prompt.in_locale(locale) or None) if isinstance(prompt, LocaleString) else None
 
     @classmethod
     def as_form(cls) -> Self:
