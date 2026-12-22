@@ -233,31 +233,31 @@ empty when nothing readable is attached (images stay image content). Files are r
 (`AttachedFileReader.read_all`), since MinerU serves three conversions at once and a dozen PDFs sent together ran out of
 their 503 retries side by side. Each file is split with the ingestion pipeline's `MarkdownStructuralNodeParser`, so
 sections keep their headings and tables split between rows, and rendered with `combine_nodes_in_order` as a
-`REFERENCE_DOCUMENT`, exactly like retrieved knowledge; notes the model must know (a file cut down, or unreadable; an unreadable one is also shown to the user as a
-`NoticeEvent`)
-follow in a second message. The files share the room left after `history` and `reserve_tokens`; a file that fits goes in
-whole, one that does not keeps the sections most relevant to `query`, and its first sections when there is no query or
-the ranking fails; a failed embedding still reranks the sections sharing the query's words. Ranking
-(`AttachedFileSections.rank`) is hybrid: BM25 over all sections (`AttachedFileLexicalRanking`, substring counts and a
-non-negative IDF, no index), a dense ranking over at most `max_embedded_chars` of not yet embedded text (lexical hits
-first, then sections spread over the file), reciprocal rank fusion (`AttachedFileRankFusion`), the top `lexical_pinned`
-lexical hits kept whatever the fusion says, so an exact identifier is never ranked out, then core's `rerank_nodes`, back
-in document order. Embedding requests are bounded per process (`EMBEDDING_CONCURRENCY`, one semaphore per event loop)
-and cancelled together when one fails. `read(..., first_page=, last_page=)` (and the tool's `first_page`/`last_page`)
-reads those pages of a file that knows its pages (`ExtractedDocument.is_paged`: MinerU and Document Intelligence mark
-`PAGE_BREAK`s, and the node parser gives every chunk its `page`), in order up to the room, with a note naming the pages
-that fit; a file without page marks is read as usual and the model is told its pages are unknown. RAG reserves room for
-its retrieved nodes (`RAGAgentConfig.retrieved_context_reserve()`), because the files are read in parallel with
-retrieval and `compose` can only drop a whole block when they do not fit, and for the sufficiency guard's instructions
-and query (`context_sufficient_guard_reserve()`), which the guard sends next to the documents, so its prompt keeps the
-file block the answer's does. It emits an `AttachedFileEvent` per file, carrying the text the model received and its
-citation id, which chat clients show as a source. Blueprints call it from their `gather_context_step` next to
-`Memory.recall` and compose the block after the memories. Chat clients send every file of the current message branch on
-each turn, so a file is read again whenever it is asked about; `AttachedFileSectionCache` keeps its sections and
-embeddings in the `parse-cache` bucket, so a later read of the same upload needs no download, parse or split, and the
-same content uploaded again reuses them (a record per upload, keyed by its agent-scoped S3 location; sections and
-embeddings keyed by a hash of the extracted text and re-stamped with the current upload's ids on load; best-effort,
-expiring with the bucket). The query used for knowledge retrieval does not consider the files.
+`REFERENCE_DOCUMENT`, exactly like retrieved knowledge; notes the model must know (a file cut down, or unreadable; an
+unreadable one is also shown to the user as a `NoticeEvent`) follow in a second message. The files share the room left
+after `history` and `reserve_tokens`; a file that fits goes in whole, one that does not keeps the sections most relevant
+to `query`, and its first sections when there is no query or the ranking fails; a failed embedding still reranks the
+sections sharing the query's words. Ranking (`AttachedFileSections.rank`) is hybrid: BM25 over all sections
+(`AttachedFileLexicalRanking`, substring counts and a non-negative IDF, no index), a dense ranking over at most
+`max_embedded_chars` of not yet embedded text (lexical hits first, then sections spread over the file), reciprocal rank
+fusion (`AttachedFileRankFusion`), the top `lexical_pinned` lexical hits kept whatever the fusion says, so an exact
+identifier is never ranked out, then core's `rerank_nodes`, back in document order. Embedding requests are bounded per
+process (`EMBEDDING_CONCURRENCY`, one semaphore per event loop) and cancelled together when one fails.
+`read(..., first_page=, last_page=)` (and the tool's `first_page`/`last_page`) reads those pages of a file that knows
+its pages (`ExtractedDocument.is_paged`: MinerU and Document Intelligence mark `PAGE_BREAK`s, and the node parser gives
+every chunk its `page`), in order up to the room, with a note naming the pages that fit; a file without page marks is
+read as usual and the model is told its pages are unknown. RAG reserves room for its retrieved nodes
+(`RAGAgentConfig.retrieved_context_reserve()`), because the files are read in parallel with retrieval and `compose` can
+only drop a whole block when they do not fit, and for the sufficiency guard's instructions and query
+(`context_sufficient_guard_reserve()`), which the guard sends next to the documents, so its prompt keeps the file block
+the answer's does. It emits an `AttachedFileEvent` per file, carrying the text the model received and its citation id,
+which chat clients show as a source. Blueprints call it from their `gather_context_step` next to `Memory.recall` and
+compose the block after the memories. Chat clients send every file of the current message branch on each turn, so a file
+is read again whenever it is asked about; `AttachedFileSectionCache` keeps its sections and embeddings in the
+`parse-cache` bucket, so a later read of the same upload needs no download, parse or split, and the same content
+uploaded again reuses them (a record per upload, keyed by its agent-scoped S3 location; sections and embeddings keyed by
+a hash of the extracted text and re-stamped with the current upload's ids on load; best-effort, expiring with the
+bucket). The query used for knowledge retrieval does not consider the files.
 
 **`Knowledge`** (needs `KnowledgeFields`: a reranking model, preset to `reranker/bge`, `retrieve_k` (documents per
 database, each with up to the reranker's `top_n` sections) and the deployment-fixed `tokens_per_section`):
@@ -272,11 +272,10 @@ its template renders figures as images too: llama-index sends a system message a
 moves those images onto the question (`ContextFigures`). Only collections the injected `AccessChecker` lets the asking
 user read are searched; the rest, and collections that no longer exist, are named in the block so the answer does not
 read as complete. The user sees the unreadable ones as a `NoticeEvent` (`InaccessibleKnowledge.note_labels`), so the
-block tells the model not to list them again.
-The result is a `ControlAndDisplayEvent` whose `grounding_nodes` chat clients list as sources. Blueprints call it from
-`gather_context_step` and compose its block between the memories and the files, reserving
-`KnowledgeConfig.context_reserve()` for it in `AttachedFiles.read` when a reference is present. In RAG it adds to the
-configured retrieval rather than replacing it.
+block tells the model not to list them again. The result is a `ControlAndDisplayEvent` whose `grounding_nodes` chat
+clients list as sources. Blueprints call it from `gather_context_step` and compose its block between the memories and
+the files, reserving `KnowledgeConfig.context_reserve()` for it in `AttachedFiles.read` when a reference is present. In
+RAG it adds to the configured retrieval rather than replacing it.
 
 **`WebFetch`** (needs `WebFetchFields`: `web_fetch: WebFetchConfig | None`, off unless the profile turns it on, with
 `max_urls`, `timeout_seconds` and `max_page_characters`): `fetch(urls, cite_sources)` → `WebFetch.Fetched`
@@ -403,9 +402,15 @@ the model:
   agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call is an `AgentInTheLoop`
   delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`; the answer text (a
   typed stop event's own fields as JSON when it has none), a fixed failure sentence (the callee's error is logged, never
-  shown to the model) or the timeout is the tool result. A run that answered with an extracted table hands it back on its stop event (`StopEvent.handed_back_table`, the KEA's `ExtractionAnswer.table`), and `HandedBackTables` takes it as the caller's own extraction: only when core's `ExtractionFileStore.owned_by` finds it stored for the asking user and tenant (a table of another user leaves the answer text as the result, an expired one returns `result.table_expired`), kept for `aggregate_extracted_table` where the caller may call it (`AggregatableTables`), displayed as a `RecordsExtractedEvent` under the call's `tool_call_id` (preview and file in the caller's chat) and given to the model as `RecordsToolResult`: summary, sums and the first rows, never the whole table. A start event's `Nats-TTL` is dropped once for a stream an
-  older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the caller as
-  `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
+  shown to the model) or the timeout is the tool result. A run that answered with an extracted table hands it back on
+  its stop event (`StopEvent.handed_back_table`, the KEA's `ExtractionAnswer.table`), and `HandedBackTables` takes it as
+  the caller's own extraction: only when core's `ExtractionFileStore.owned_by` finds it stored for the asking user and
+  tenant (a table of another user leaves the answer text as the result, an expired one returns `result.table_expired`),
+  kept for `aggregate_extracted_table` where the caller may call it (`AggregatableTables`), displayed as a
+  `RecordsExtractedEvent` under the call's `tool_call_id` (preview and file in the caller's chat) and given to the model
+  as `RecordsToolResult`: summary, sums and the first rows, never the whole table. A start event's `Nats-TTL` is dropped
+  once for a stream an older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the
+  caller as `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
   `2026_11_27_agents_called_as_tools_through_tool_families`.
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
@@ -416,12 +421,13 @@ the model:
 - **`SandboxTools`** (`capabilities/sandbox/`) is such a spec: open-terminal's own operations (`run_command`,
   `read_file`, `write_file`, `display_file`, …) behind Code Interpreter, run in the user's sandbox home as their
   OpenWebUI account (`OpenWebuiAccountEntity`, recorded by the group sync) in `~/conversations/<thread>/`, which holds
-  the conversation's attached files and its extracted tables as CSV. `UserFilesTools.read_my_file` (My Files) reads by line through the sandbox, or by
-  page with `first_page`/`last_page`, which extracts the file's bytes with core's `DocumentExtractor` (`UserFilePages`)
-  because the sandbox's text has no pages. `display_file` copies the file to `agent-files` and emits
-  `SandboxFileDisplayedEvent`, which the pipe registers as an OpenWebUI file on the answer. `SandboxWorkspace.for_user`
-  serves steps that run code without a loop (`playground/minimal_workflow/code_execution_workflow`). Every write goes
-  through the sandbox API (issue #2031 mirrors the homes one way).
+  the conversation's attached files and its extracted tables as CSV. `UserFilesTools.read_my_file` (My Files) reads by
+  line through the sandbox, or by page with `first_page`/`last_page`, which extracts the file's bytes with core's
+  `DocumentExtractor` (`UserFilePages`) because the sandbox's text has no pages. `display_file` copies the file to
+  `agent-files` and emits `SandboxFileDisplayedEvent`, which the pipe registers as an OpenWebUI file on the answer.
+  `SandboxWorkspace.for_user` serves steps that run code without a loop
+  (`playground/minimal_workflow/code_execution_workflow`). Every write goes through the sandbox API (issue #2031 mirrors
+  the homes one way).
 
 **Knowledge documents and table extraction** (#1888) are two more tool sources, both off unless the profile's
 `KnowledgeDocumentFields.knowledge_documents.enabled` is set:
@@ -489,10 +495,10 @@ the model:
     line, at most 200 characters, `progress.skipped_unknown` when empty), no rows stored, a `progress.skipped` thought,
     and `RecordsExtractedEvent.skipped_count`; a skip is never a failure. An "unsure" document is read whole, every row
     is marked `record_match="unsure"` (`document_unsure`), so the Match column shows. The summary reads counts → sums →
-    preview → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped block →
-    no rows → unsure documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the end, and
-    the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst
-    case without notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through
+    preview → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped
+    block → no rows → unsure documents → unsure rows → partly read → failed block → notices; `capped()` cuts from the
+    end, and the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep
+    the worst case without notices well under `SUMMARY_BYTES`. Failure and skip reasons pass through
     `DocumentRecordExtraction._one_line`, so model output cannot break the summary's list. The Universal Agent's tool
     arguments carry no document condition (it stays in `instructions`).
   - **Period by path** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`). The selection's
@@ -522,9 +528,11 @@ the model:
     them, writes the CSV (`ExtractedTableCsv`) and puts a preview of at most 100 rows (cells cut there only) and the
     `ExtractedTableFile` on the event. The preview cuts cells at `CELL_CHARACTERS` (100) and leaves out columns empty in
     every row, which the summary names: chat clients squeeze a wide table into the answer's width, so a long cell or a
-    row of empty columns stretched every row many lines deep. A field named like a column the table adds itself (File, Match) or like another field gets a number (`File 2`), so figures and notes over the table never read the wrong column; the aggregation then refuses the field's own name (`file`), which could mean either. The CSV keeps every column and value whole, and is named
-    `ExtractionTable.filename` (the one filtered type and the period, e.g. `invoice_2026-10-10_to_2026-10-20.csv`). No
-    event grows with the rows, pinned by `test_event_sizes.py`.
+    row of empty columns stretched every row many lines deep. A field named like a column the table adds itself (File,
+    Match) or like another field gets a number (`File 2`), so figures and notes over the table never read the wrong
+    column; the aggregation then refuses the field's own name (`file`), which could mean either. The CSV keeps every
+    column and value whole, and is named `ExtractionTable.filename` (the one filtered type and the period, e.g.
+    `invoice_2026-10-10_to_2026-10-20.csv`). No event grows with the rows, pinned by `test_event_sizes.py`.
   - The join is per extraction: every per-document event carries its `ExtractionRun` (id, file count), and
     `assemble_table_step` is triggered by each result and fires once its extraction has a result per document. A failing
     document answers with its failure rather than raising, since the join waits for one result per document.
@@ -539,13 +547,42 @@ the model:
     location naming nothing in scope, returns `form.rewritten` and sets `REWRITTEN_KEY`, so the model's next call in the
     run runs unasked. `confirm_sample=true` skips the form. Then the same steps run; the user sees the preview from the
     result event itself (the pipe pins it as a block and attaches the CSV, the API's `ChatService` turns it into answer
-    text with a download link) and the model reads the summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all rows (`ExtractionColumnSums`), and the model is told to answer counts and totals from the summary and those sums, never from the first rows: those are all it sees of the table. The sums are the model's alone, never part of the summary a person reads, since a sum of a year or an id column reads as a figure there. A sample has no sums.
-    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools, `ExtractedTableTools.offered_for`) computes counts, sums,
-    minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
-    (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables
-    it reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest
-    five, added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by side), and only where the run may call the tool (`ToolAvailability`: declared, not disabled, toggle on), whose id the result then names. A kept table is marked a sample whenever it is one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where no one can confirm it. Each kept table records the locale it was written in, so its Match and File columns are found on a later turn in another language. A model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step`
-    passes the run context to spec tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `read_extracted_table_rows`, in the same spec, hands the model the rows of a kept table as numbered CSV pages (`TablePage`; only the columns and rows it asks for, row numbers as in the stored table) for questions about what the rows say, and every page names the rows it covers and where the next one starts, plus the starts of up to five following pages that fit the answer's budget, to be read side by side in one round. An aggregation result names the conditions it counted (values cut), so counts made one call per condition keep their labels. A page stays under `PAGE_SHARE_OF_RESULT` of the loop's `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget` (`TableReadingBudget`, counted in the run context in one step, since pages of one round are read side by side); past it the tool names the rows left, because more rows would make the loop condense earlier pages and the answer would no longer know what it covered. `AggregatableTables.keep` returns the tools the run may call on the table, each disabled on its own: the two table tools and the sandbox's `run_command` (Code Interpreter on), and `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places every kept table of the conversation in its sandbox folder as the stored CSV, beside the attached files, once each (recorded as `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. ADR `2026_12_17_table_content_read_in_pages_within_one_answers_budget`. `RecordSelectionTools`
+    text with a download link) and the model reads the summary and the first rows. The event's `sums` give the sum of
+    every column holding only numbers over all rows (`ExtractionColumnSums`), and the model is told to answer counts and
+    totals from the summary and those sums, never from the first rows: those are all it sees of the table. The sums are
+    the model's alone, never part of the summary a person reads, since a sum of a year or an id column reads as a figure
+    there. Where the rows hold several currencies or units (`TableUnitColumns`, by column name or values), the sums and
+    every figure of `aggregate_extracted_table` are given per currency or unit, never added up, each amount by its own
+    unit column (net, VAT and gross with a currency each come in a table each), a price also by the currency when its
+    own column holds units, and one whose name states its currency ("Betrag CHF") by none; the spellings of one (CHF,
+    Fr., Franken; Stk., Stück) count as one (`TableUnitColumns.canonical`), in groups and `equals` conditions on such a
+    column too, never on other text (the canton FR is no CHF). A sample has no sums. `ExtractedTableTools`
+    (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools,
+    `ExtractedTableTools.offered_for`) computes counts, sums, minimums, maximums and averages over the stored CSV,
+    filtered by conditions and per group, in code (`TableAggregation`), so a follow-up question needs no new extraction
+    and no figure comes from the model. The tables it reads are the ones `extract_tool_result_step` kept in the thread
+    (`ExtractedTables`, per profile, the newest five, added in one step with core's `BaseContext.update`, since several
+    extractions of one turn finish side by side), and only where the run may call the tool (`ToolAvailability`:
+    declared, not disabled, toggle on), whose id the result then names. A kept table is marked a sample whenever it is
+    one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where no one can confirm it. Each kept table
+    records the locale it was written in, so its Match and File columns are found on a later turn in another language. A
+    model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one
+    `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step` passes the run context to spec
+    tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `read_extracted_table_rows`, in the
+    same spec, hands the model the rows of a kept table as numbered CSV pages (`TablePage`; only the columns and rows it
+    asks for, row numbers as in the stored table) for questions about what the rows say, and every page names the rows
+    it covers and where the next one starts, plus the starts of up to five following pages that fit the answer's budget,
+    to be read side by side in one round. An aggregation result names the conditions it counted (values cut), so counts
+    made one call per condition keep their labels. A page stays under `PAGE_SHARE_OF_RESULT` of the loop's
+    `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget`
+    (`TableReadingBudget`, counted in the run context in one step, since pages of one round are read side by side); past
+    it the tool names the rows left, because more rows would make the loop condense earlier pages and the answer would
+    no longer know what it covered. `AggregatableTables.keep` returns the tools the run may call on the table, each
+    disabled on its own: the two table tools and the sandbox's `run_command` (Code Interpreter on), and
+    `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places every kept table of the
+    conversation in its sandbox folder as the stored CSV, beside the attached files, once each (recorded as
+    `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. ADR
+    `2026_12_17_table_content_read_in_pages_within_one_answers_budget`. `RecordSelectionTools`
     (`select_knowledge_documents`) previews a selection with its estimate; `KnowledgeExtractionAgent` re-resolves its
     last valid call. Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the
     pipe and the API on the way in) replaces earlier ones with a line.

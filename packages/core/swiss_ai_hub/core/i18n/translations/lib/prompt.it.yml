@@ -870,7 +870,7 @@ structured_extraction:
     Progetta i campi di una tabella che verrà compilata a partire da documenti, con una riga per ogni record trovato.
     </task>
     <rules>
-    1. Crea un campo per ogni informazione richiesta dalla domanda, e nessun altro. Mantieni l'ordine della domanda.
+    1. Crea un campo per ogni informazione richiesta dalla domanda, e nessun altro, con un'eccezione: un importo in denaro riceve subito dopo un campo string per il suo codice di valuta, a meno che la domanda nomini una sola valuta o chieda essa stessa la valuta, perché importi in valute diverse non vanno mai sommati. Mantieni l'ordine della domanda.
     2. name: un breve identificatore inglese in snake_case, ad es. invoice_number.
     3. type: uno tra string, number, integer, boolean. Usa number per gli importi in denaro come prezzi, totali, imposte e sconti; la loro descrizione dice che l'importo è scritto senza simbolo di valuta né separatore delle migliaia, e un campo che contiene solo uno sconto o una detrazione è il suo importo positivo, mentre importi di riga, subtotali e totali mantengono il segno stampato nel documento. Usa string per date, codici valuta, codici e identificatori.
     4. description: una frase che dica cosa contiene il campo e in quale formato, ad es. "Data della fattura nel formato AAAA-MM-GG".

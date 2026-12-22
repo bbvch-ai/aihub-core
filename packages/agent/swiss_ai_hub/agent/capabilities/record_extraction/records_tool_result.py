@@ -48,7 +48,8 @@ class RecordsToolResult:
         whole = (
             "A count of all its rows is the number the summary gives, and a total over all its rows a sum given after "
             "it, which the user does not see. A sum of a column that is no amount or quantity, such as a year or a "
-            "number, means nothing: never report it."
+            "number, means nothing: never report it. Where the sums are given per currency or unit, give one total "
+            "for each, never one adding them."
         )
         told = [whole]
         if AGGREGATE_EXTRACTED_TABLE_TOOL in table_tools:
