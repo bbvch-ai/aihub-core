@@ -1,6 +1,6 @@
 ---
 title: Ereignisreferenz
-source_sha: e3466aa2123cdff9af4b97eeb447239f74a4991f3ed480291a7869102f2b5c2d
+source_sha: f8e2935655ebbd9d734a62d065d5ca20feec1d10c330eff3d47808dff59c1d97
 ---
 
 # Ereignisreferenz
@@ -239,10 +239,10 @@ Chunk sich wie die Antwort des Modells liest. Siehe ADR `2026_12_18_notices_show
 
 Ein Agent, den ein aufrufender Agent fragen kann, behält auf seinem Stop-Ereignis, was seine Hinweise sagten:
 `LLMStopEvent.notes` (und damit `RefusalStopEvent.notes`) enthält die Sätze in der Sprache des Laufs. Clients zeigen sie
-nie, da die Karten das schon getan haben. `answer_text()` hängt sie ohne Kennzeichnung nach der Antwort an, eine Form
-für Code und nicht für ein Modell. Ein aufrufendes Modell erhält sie von `AgentTools` als sein Werkzeugergebnis,
-gekennzeichnet als seinem eigenen Benutzer noch nicht gezeigt. Eine Antwort in einem Antwortschema gibt nur ihr JSON
-zurück.
+nie, da die Karten das schon getan haben. `answer_text()` gibt nur die Antwort zurück, wie bei jedem anderen
+Stop-Ereignis; Code, der die Hinweise braucht, liest `notes`. Ein aufrufendes Modell erhält sie von `AgentTools` als
+sein Werkzeugergebnis, gekennzeichnet als seinem eigenen Benutzer noch nicht gezeigt, ausser nach einer Antwort in einem
+Antwortschema, die es nur als ihr JSON erhält.
 
 ### Semantische Ereignisse (OpenInference-kompatibel)
 

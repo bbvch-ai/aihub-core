@@ -263,10 +263,11 @@ class AgentTools(Capability):
     @staticmethod
     def _text_of(stop: StopEvent, t: LocaleHandler) -> str | None:
         """The answer, then the notes the agent showed its own user, labelled: the caller's user never saw those
-        cards, and the calling model must not take them for what its user already knows."""
+        cards, and the calling model must not take them for what its user already knows. An answer in a schema stays
+        its JSON alone, which the notes would break."""
+        said = stop.answer_text()
         if not isinstance(stop, LLMStopEvent) or not stop.notes or stop.structured_output is not None:
-            return stop.answer_text()
-        said = stop.output_messages[-1].content if stop.output_messages else None
+            return said
         notes = t("agent.agent_tools.result.notes") + "\n" + "\n".join(stop.notes)
         return f"{said}\n\n{notes}" if said else notes
 

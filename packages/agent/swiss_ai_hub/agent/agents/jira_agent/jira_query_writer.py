@@ -16,7 +16,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConf
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_issue_type_reading import JiraIssueTypeReading
 from swiss_ai_hub.agent.agents.jira_agent.jira_project_clause import JiraProjectClause
-from swiss_ai_hub.agent.agents.jira_agent.jira_query_correction import JiraQueryCorrection
+from swiss_ai_hub.agent.agents.jira_agent.jira_query_correction import CorrectionHeader, JiraQueryCorrection
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_rejected_value import JiraRejectedValue
@@ -28,7 +28,10 @@ logger = logging.getLogger(__name__)
 
 _KEY = "agent.jira_agent"
 # The retry thought says who sent the condition back: Jira, or the agent's own check of a condition Jira would run.
-_RETRY_THOUGHTS = {"correct_query_problems": "correcting_rejected", "correct_local_problems": "correcting_checked"}
+_RETRY_THOUGHTS: dict[CorrectionHeader, str] = {
+    "correct_query_problems": "correcting_rejected",
+    "correct_local_problems": "correcting_checked",
+}
 
 
 class JiraQueryWriter:
@@ -257,7 +260,7 @@ class JiraQueryWriter:
         )
 
     def _word_correction(
-        self, clauses: list[JiraProjectClause], header_key: str = "correct_local_problems"
+        self, clauses: list[JiraProjectClause], header_key: CorrectionHeader = "correct_local_problems"
     ) -> JiraQueryCorrection:
         everyone = {project.key for project in self._session.project_details}
         lines = []

@@ -1,5 +1,5 @@
-"""`LLMStopEvent.notes` keeps what the user saw as notices for a calling agent, which reads them after the answer;
-clients show the answer from `output_messages` and never read them."""
+"""`LLMStopEvent.notes` keeps what the user saw as notices for a calling agent, which reads them from `notes`; the
+answer text stays the answer alone, like every other stop event's, and clients never read the notes."""
 
 from swiss_ai_hub.core.events.agent.control.stop.refusal_reason import RefusalReason
 from swiss_ai_hub.core.events.agent.control.stop.refusal_stop_event import RefusalStopEvent
@@ -14,17 +14,18 @@ def _said(text: str) -> list[Message]:
     return [Message.from_string(role="assistant", content=text, name="m")]
 
 
-def test_a_calling_agent_reads_the_notes_after_the_answer():
+def test_the_answer_text_is_the_answer_alone_and_the_notes_stay_apart():
     stop = LLMStopEvent(output_messages=_said("Three bugs were fixed."), notes=NOTES)
 
-    assert stop.answer_text() == "\n\n".join(["Three bugs were fixed.", *NOTES])
-    assert stop.output_messages[-1].content == "Three bugs were fixed."
+    assert stop.answer_text() == "Three bugs were fixed."
+    assert stop.notes == NOTES
 
 
-def test_a_refusal_without_text_hands_over_its_notes_alone():
+def test_a_refusal_without_text_keeps_its_notes_apart():
     stop = RefusalStopEvent(reason=RefusalReason.NO_MATCHES, output_messages=_said(""), notes=NOTES)
 
-    assert stop.answer_text() == "\n\n".join(NOTES)
+    assert stop.answer_text() == ""
+    assert stop.notes == NOTES
 
 
 def test_an_answer_in_a_schema_stays_the_json_alone():

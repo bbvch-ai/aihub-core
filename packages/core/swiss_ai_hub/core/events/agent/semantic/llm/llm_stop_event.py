@@ -31,9 +31,4 @@ class LLMStopEvent(LLMEvent, StopEvent):
     ] = []
 
     def answer_text(self) -> str | None:
-        """The answer, then its notes unlabelled, a form for code rather than for a model (`AgentTools` labels its own
-        copy for a calling model); JSON alone when the run answered in a schema, so the notes never break it."""
-        text = self.output_messages[-1].content if self.output_messages else None
-        if self.structured_output is not None or not self.notes:
-            return text
-        return "\n\n".join([*([text] if text else []), *self.notes])
+        return self.output_messages[-1].content if self.output_messages else None
