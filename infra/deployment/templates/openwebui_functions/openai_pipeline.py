@@ -35,6 +35,9 @@ from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
+# The prompt variable Open WebUI sends the user's chosen interface language in, such as "de-DE"
+USER_LANGUAGE_VARIABLE = "{{USER_LANGUAGE}}"
+
 
 # ============================================================================
 # Authentication Service
@@ -84,16 +87,35 @@ class AuthenticationService:
         self,
         user_name: Annotated[str, "User's name"],
         user_email: Annotated[str, "User's email address"],
+        accept_language: Annotated[str | None, "Accept-Language header value"] = None,
     ) -> Annotated[dict[str, str], "HTTP headers naming the user, signed later by sign_request"]:
         """Prepare request headers that name the user"""
         clean_username = urllib.parse.quote(user_name, safe="") if user_name else ""
 
-        return {
+        headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
             "X-OpenWebUI-User-Name": clean_username,
             "X-OpenWebUI-User-Email": user_email,
         }
+        if accept_language:
+            headers["Accept-Language"] = accept_language
+        return headers
+
+    def prepare_turn_headers(
+        self,
+        user: Annotated[dict[str, str], "User information"],
+        metadata: Annotated[dict[str, Any], "Request metadata"],
+        request: Annotated[Any, "HTTP request object"],
+    ) -> Annotated[dict[str, str], "HTTP headers naming the user and their language, signed later by sign_request"]:
+        """Prepare the headers every API call of a turn carries, so its texts come in the user's language.
+
+        Open WebUI keeps the language a user chose in the browser's local storage and sends it only as a prompt
+        variable of a chat. ``Accept-Language`` stays the browser's own, so it is only the fallback.
+        """
+        chosen_language = (metadata.get("variables") or {}).get(USER_LANGUAGE_VARIABLE)
+        browser_language = request.headers.get("Accept-Language") if request else None
+        return self.prepare_headers(user["name"], user["email"], chosen_language or browser_language)
 
 
 # ============================================================================
@@ -211,7 +233,7 @@ class Pipe:
         This is an async generator function that yields lines of streaming output.
         """
         # Prepare headers and payload
-        headers = self._auth_service.prepare_headers(__user__["name"], __user__["email"])
+        headers = self._auth_service.prepare_turn_headers(__user__, __metadata__, __request__)
         model_id = self._extract_model_id(body["model"])
         thread_id = self._str_to_object_id(__metadata__.get("chat_id"), salt=model_id)
         display_id = self._str_to_object_id(__metadata__.get("message_id"))
@@ -295,7 +317,7 @@ class Pipe:
         Handle non-streaming requests, returning a dict with the completion response.
         This is a regular async function that returns a dictionary.
         """
-        headers = self._auth_service.prepare_headers(__user__["name"], __user__["email"])
+        headers = self._auth_service.prepare_turn_headers(__user__, __metadata__, __request__)
         model_id = self._extract_model_id(body["model"])
         thread_id = self._str_to_object_id(__metadata__.get("chat_id"), salt=model_id)
         display_id = self._str_to_object_id(__metadata__.get("message_id"))

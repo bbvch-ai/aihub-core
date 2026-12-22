@@ -62,6 +62,9 @@ REQUESTED_FEATURES_METADATA_KEY = "aihub_requested_features"
 # of our collections, which the agent searches itself.
 KNOWLEDGE_COLLECTION_TYPE = "collection"
 
+# The prompt variable Open WebUI sends the user's chosen interface language in, such as "de-DE"
+USER_LANGUAGE_VARIABLE = "{{USER_LANGUAGE}}"
+
 # OpenWebUI file meta key under which the pipe remembers each agent's upload of that file, keyed "{class}/{id}", so
 # a file forwarded again on a later turn is not copied into the agent bucket a second time.
 AGENT_UPLOADS_FILE_META_KEY = "aihub_agent_uploads"
@@ -405,6 +408,22 @@ class AuthenticationService:
         if accept_language:
             headers["Accept-Language"] = accept_language
         return headers
+
+    def prepare_turn_headers(
+        self,
+        user: Annotated[dict[str, str], "User information"],
+        metadata: Annotated[dict[str, Any], "Request metadata"],
+        request: Annotated[Any, "HTTP request object"],
+    ) -> Annotated[dict[str, str], "HTTP headers naming the user and their language, signed later by sign_request"]:
+        """Prepare the headers every API call of a turn carries, so its texts come in the user's language.
+
+        Open WebUI keeps the language a user chose in the browser's local storage and sends it only as a prompt
+        variable of a chat. ``Accept-Language`` stays the browser's own, so it is only the fallback, as for a
+        "Merge Responses" request, which carries no variables.
+        """
+        chosen_language = (metadata.get("variables") or {}).get(USER_LANGUAGE_VARIABLE)
+        browser_language = request.headers.get("Accept-Language") if request else None
+        return self.prepare_headers(user["name"], user["email"], chosen_language or browser_language)
 
 
 # ============================================================================
@@ -3401,8 +3420,7 @@ class ResponseMergeService:
         OpenWebUI has already merged the *agent* workspace model's params into the body, so splatting it
         would let an agent's ``max_tokens`` silently truncate the merge.
         """
-        accept_language = request.headers.get("Accept-Language") if request else None
-        headers = self._auth_service.prepare_headers(user["name"], user["email"], accept_language)
+        headers = self._auth_service.prepare_turn_headers(user, metadata, request)
         inject(headers)
 
         payload = {
@@ -3784,9 +3802,7 @@ class Pipe:
                 logger.debug(f"Processing request for {agent_class}.{agent_id}")
                 logger.debug(f"Thread ID: {thread_id}, Display ID: {display_id}")
 
-                # Prepare authentication (forward Accept-Language for localized error messages)
-                accept_language = __request__.headers.get("Accept-Language") if __request__ else None
-                headers = self._auth_service.prepare_headers(__user__["name"], __user__["email"], accept_language)
+                headers = self._auth_service.prepare_turn_headers(__user__, __metadata__, __request__)
                 inject(headers)
 
                 # Convert messages
