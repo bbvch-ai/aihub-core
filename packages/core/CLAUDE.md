@@ -968,12 +968,13 @@ agent configuration: the agent embeds the group and passes it in.
   Jira on each non-empty clause, then Jira on the composed query. `JiraInvalidQueryError.clause_index` is the first
   failing clause in the caller's order at the first stage that failed, `None` when only the combination fails; pass an
   admin's filter first and a model's condition second to tell them apart.
-- **`JiraClient.jql_problems(queries) -> list[list[str]]`** answers per query, in order. Cloud sends all queries in one
-  `jql/parse?validation=strict` and matches the results **by position**: the spec requires only `query` in each, so a
-  missing `errors` means valid, a present one must be a list of strings, and a differing echoed `query` only logs a
-  warning. Data Center counts each with `search?maxResults=0`: 400 gives the problems, a 200 must carry an int `total`.
-  Anything else raises `JiraMalformedAnswerError`, as do HTML instead of JSON (with the URL / sign-in / proxy hint) and
-  a ticket outside the configured projects. Blank queries are never sent.
+- **`JiraClient.jql_problems(queries) -> list[list[str]]`** answers per query, in order. Cloud sends **one query per**
+  `jql/parse?validation=strict` request, since Jira promises neither the order of its results nor an unchanged echo, so
+  results of several in one request could be read as another query's: the spec requires only `query` in each, so a
+  missing `errors` means valid, a present one must be a list of strings, the answer must hold exactly one result, and a
+  differing echoed `query` only logs a warning. Data Center counts each with `search?maxResults=0`: 400 gives the
+  problems, a 200 must carry an int `total`. Anything else raises `JiraMalformedAnswerError`, as do HTML instead of JSON
+  (with the URL / sign-in / proxy hint) and a ticket outside the configured projects. Blank queries are never sent.
 - **Errors are typed and English**, so the agent words them in the user's language. `JiraConfigurationError` (a missing
   value, an internal host, a URL without Jira's REST API behind it), `JiraAuthenticationError`,
   `JiraProjectNotFoundError` (unknown, invisible or renamed), `JiraInvalidQueryError` (Jira's own text, e.g. an unknown

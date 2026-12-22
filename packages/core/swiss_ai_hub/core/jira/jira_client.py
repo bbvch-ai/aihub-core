@@ -115,38 +115,39 @@ class JiraClient:
         """What is wrong with each query, checked before it is used: one list per query, in the order given.
 
         Cloud search answers an invalid clause with no issues instead of an error, which would look like an empty
-        result; its parse endpoint still names the problem, for every query of one request, matched to them by
-        position. Data Center search validates a query and answers 400. An answer in another shape raises
-        `JiraMalformedAnswerError`, since read leniently it would pass for a valid query.
+        result; its parse endpoint still names the problem, asked one query per request, since Jira promises neither
+        the order of its results nor that they repeat the query unchanged. Data Center search validates a query and
+        answers 400. An answer in another shape raises `JiraMalformedAnswerError`, since read leniently it would pass
+        for a valid query.
         """
         if any(not query.strip() for query in queries):
             raise ValueError("A blank query cannot be validated; Jira's parse endpoint refuses it.")
-        if not queries:
-            return []
         if self.deployment == "cloud":
-            return await self._cloud_jql_problems(list(queries))
+            return [await self._cloud_jql_problems(query) for query in queries]
         return [await self._data_center_jql_problems(query) for query in queries]
 
-    async def _cloud_jql_problems(self, queries: list[str]) -> list[list[str]]:
-        """Only ``query`` is required in each parsed entry; ``errors`` is left out for a valid one."""
+    async def _cloud_jql_problems(self, query: str) -> list[str]:
+        """Only ``query`` is required in the parsed entry; ``errors`` is left out for a valid one."""
         path = "rest/api/3/jql/parse"
-        answer = await self._send("POST", path, params={"validation": "strict"}, json={"queries": queries})
+        answer = await self._send("POST", path, params={"validation": "strict"}, json={"queries": [query]})
         parsed = answer.get("queries") if isinstance(answer, dict) else None
-        if not isinstance(parsed, list) or len(parsed) != len(queries):
+        if not isinstance(parsed, list) or len(parsed) != 1:
             raise JiraMalformedAnswerError(
-                f"Jira answered POST /{path} for {len(queries)} queries without one parse result per query; {_URL_HINT}"
+                f"Jira answered POST /{path} for one query without exactly one parse result; {_URL_HINT}"
             )
-        return [self._parse_result(entry, query, path) for entry, query in zip(parsed, queries, strict=True)]
+        return self._parse_result(parsed[0], query, path)
 
     @staticmethod
     def _parse_result(entry: Any, query: str, path: str) -> list[str]:
+        """A result repeating another text only warns: Jira may normalise the query it repeats, and raising would
+        refuse every valid query of that form."""
         if not isinstance(entry, dict):
             raise JiraMalformedAnswerError(f"Jira answered POST /{path} with a parse result that is not an object.")
         errors = entry.get("errors", [])
         if not isinstance(errors, list) or not all(isinstance(error, str) for error in errors):
             raise JiraMalformedAnswerError(f"Jira answered POST /{path} with errors that are not a list of texts.")
         if " ".join(str(entry.get("query", "")).split()) != " ".join(query.split()):
-            logger.warning("Jira's parse result does not repeat the query it was matched to by position.")
+            logger.warning("Jira's parse result does not repeat the query it was asked about.")
         return errors
 
     async def _data_center_jql_problems(self, query: str) -> list[str]:

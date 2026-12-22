@@ -195,10 +195,11 @@ async def test_the_injection_in_the_condition_never_searches(
 
 
 @pytest.mark.asyncio
-async def test_cloud_answers_each_query_by_position(connection: JiraConnectionConfig):
-    """Matched by position only: Jira may normalise the text it repeats, here a line break and double spaces."""
+async def test_cloud_answers_each_query_asked_on_its_own(connection: JiraConnectionConfig):
+    """One query per request, so no result can be read as another query's; Jira may still normalise the text it
+    repeats, here a line break and double spaces, which only warns."""
     if connection.deployment != "cloud":
-        pytest.skip("Data Center validates one query per request")
+        pytest.skip("Data Center validates through its search endpoint")
     async with JiraClient.connect(connection) as client:
         problems = await client.jql_problems(['issuetype = Bug\n  AND  labels = "aihub-seed"', "statuz = Done"])
 

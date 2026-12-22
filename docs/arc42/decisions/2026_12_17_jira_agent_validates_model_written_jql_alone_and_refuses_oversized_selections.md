@@ -34,8 +34,11 @@ clause, checks its structure locally (`JiraJql.structure_problems`: balanced par
 quotes, no `ORDER BY`), asks Jira about each non-empty clause on its own, and then about the composed query.
 `JiraInvalidQueryError.clause_index` names the first failing clause, `None` when only the combination fails, so the
 agent tells a broken admin filter (a configuration problem) from a broken condition (corrected by the model). Cloud's
-strict parse answer is matched by position and refused when malformed (`JiraMalformedAnswerError`), as is a ticket
-outside the configured projects.
+strict parse answer is refused when malformed (`JiraMalformedAnswerError`), as is a ticket outside the configured
+projects. *Amended 2026-12-22 (PR #2793 review):* Cloud is asked one query per parse request, as Data Center is, since
+Jira documents neither the order of the results nor an unchanged echoed query; a differing echo still only warns, since
+raising would refuse every valid query of a form Jira normalises. It costs one more request per answer when a fixed
+filter is set.
 
 **2 — The model corrects its own query, within limits.** The model writes a `JqlReading` (condition and whether it was
 copied from the user). Jira's reason goes back to the model, up to `max_query_attempts` (3). A version or project the
