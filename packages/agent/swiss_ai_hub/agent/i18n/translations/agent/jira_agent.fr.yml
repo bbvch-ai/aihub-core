@@ -184,6 +184,8 @@ prompt:
     le message. Recopie exactement le JQL du message, ou marque la condition "generated".
   combination_invalid: La condition est valide seule, mais plus une fois combinée
     avec la restriction de projet. Écris-la comme une seule condition autonome.
+  version_missing: |-
+    La condition nomme des versions qu'aucun des projets autorisés n'a : %{versions}. Utilise uniquement des versions que les projets ont, comme listé ci-dessus.
   project_outside: |-
     La condition nomme un projet que cet assistant ne peut pas lire. Seuls ces projets peuvent être lus : %{projects}.
   project_word_only: |-

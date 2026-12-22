@@ -416,20 +416,43 @@ class JiraUnknownValue(BaseModel):
         cls,
         unknown: Annotated[Sequence[Self], "Values a condition names that do not exist"],
         asked: Annotated[Sequence[str], "What the user wrote"],
+        versions: Annotated[Sequence[str], "The names of the permitted projects' versions"] = (),
     ) -> Self | None:
         """The first the user named: one the model added may be corrected, but a correction prompted by it could
         also drop or swap one the user named next to it."""
-        return next((value for value in unknown if value.named_in(asked)), None)
+        return next((value for value in unknown if value.named_in(asked, versions)), None)
 
-    def named_in(self, texts: Annotated[Sequence[str], "What the user wrote"]) -> bool:
-        """A ticket key counts only whole: GHC-26 is not named by a message about GHC-264."""
+    def named_in(
+        self,
+        texts: Annotated[Sequence[str], "What the user wrote"],
+        versions: Annotated[Sequence[str], "The names of the permitted projects' versions"] = (),
+    ) -> bool:
+        """A ticket key counts only whole: GHC-26 is not named by a message about GHC-264. A version does not count
+        where it lies only inside a longer version of the permitted projects written whole ("1.0" in "1.0.3"): that is
+        the model's slip, which a correction may fix. Anywhere else, inside a longer version that does not exist too,
+        the user may have meant it, and a correction could swap it. Projects keep the plain substring test: a
+        word-boundary rule would miss "Kundenportal" for Portal and drop the clause, reading every project."""
         wanted = self.value.casefold()
         if not wanted:
             return False
         if self.kind == "ticket":
             whole = re.compile(rf"(?<![\w-]){re.escape(wanted)}(?!\d)", re.IGNORECASE)
             return any(whole.search(text) for text in texts)
+        if self.kind == "version":
+            texts = self._without_longer_versions(texts, versions)
         return any(wanted in text.casefold() for text in texts)
+
+    def _without_longer_versions(self, texts: Sequence[str], versions: Sequence[str]) -> list[str]:
+        """The texts with every existing version that contains this one taken out where it stands alone, with an
+        optional `v` before it; "1.0.30" or "1.0.3-beta" stay, since the user may mean a version that does not exist."""
+        wanted = self.value.casefold()
+        longer = sorted(
+            {name for name in versions if len(name) > len(wanted) and wanted in name.casefold()}, key=len, reverse=True
+        )
+        if not longer:
+            return list(texts)
+        alone = re.compile(r"(?<![\w.+-])v?(?:" + "|".join(map(re.escape, longer)) + r")(?![\w+-]|\.\w)", re.IGNORECASE)
+        return [alone.sub(" ", text) for text in texts]
 
     @classmethod
     def _ticket_keys(cls, condition: str) -> list[re.Match[str]]:

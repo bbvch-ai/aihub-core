@@ -59,7 +59,10 @@ The query that ran and the number of tickets read are shown as thoughts of the r
 
 Every request that cannot be answered gets one sentence in the user's language that says what to change, or who can fix
 it. A version the user named is never swapped for another or dropped, nor is a ticket key the user named with its
-project prefix (GHC-12) when the query asks for it by key: it is looked up and never replaced.
+project prefix (GHC-12) when the query asks for it by key: it is looked up and never replaced. A version counts as named
+when the request contains it, except inside a longer version that exists (*"1.0"* in *"what changed in 1.0.3?"*): there
+the model's slip is corrected. A version the model made up that the projects do not have is corrected even when Jira
+accepts it, which it does when another project the account sees has that version.
 
 Projects, issue types and rejected values are handled as follows:
 

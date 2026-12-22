@@ -192,6 +192,8 @@ prompt:
   combination_invalid: Die Bedingung ist für sich gültig, aber nicht mehr, wenn sie
     mit der Projektbeschränkung verbunden wird. Schreibe sie als eine in sich geschlossene
     Bedingung.
+  version_missing: |-
+    Die Bedingung nennt Versionen, die keines der erlaubten Projekte hat: %{versions}. Verwende nur Versionen, die die Projekte haben, wie oben aufgeführt.
   project_outside: |-
     Die Bedingung nennt ein Projekt, das dieser Assistent nicht lesen darf. Nur diese Projekte dürfen gelesen werden: %{projects}.
   project_word_only: |-

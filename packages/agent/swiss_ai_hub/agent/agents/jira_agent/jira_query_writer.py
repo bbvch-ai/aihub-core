@@ -160,7 +160,8 @@ class JiraQueryWriter:
             return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.not_verbatim"))
         outside = JiraUnknownValue.outside_projects(condition, self._session.project_details)
         missing = JiraUnknownValue.missing_versions(condition, versions)
-        named = JiraUnknownValue.first_named([*outside, *missing], asked)
+        names = [version.name for version in versions]
+        named = JiraUnknownValue.first_named([*outside, *missing], asked, names)
         if named is not None:
             return self._unknown(named, versions, f"The condition names {named.kind} {named.value}.")
         corrected = None if by_user else self._project_outcome(condition, asked[0])
@@ -179,6 +180,8 @@ class JiraQueryWriter:
             if invalid.clause_index == 0:
                 raise
             return self._rejected(invalid, condition, by_user, asked, versions)
+        if missing and not by_user:
+            return self._versions_missing(missing)
         await self._show(condition)
         notes = [] if by_user else self._notes(condition, asked)
         return JiraQueryWrittenEvent(condition=condition, source=source, attempts=attempt, notes=notes)
@@ -303,7 +306,7 @@ class JiraQueryWriter:
         if word is not None:
             logger.info("Jira knows no project %r, a word of a permitted project's name: %s", unknown, detail)
             return self._word_correction([word], "correct_query_problems")
-        if unknown is not None and unknown.named_in(asked):
+        if unknown is not None and unknown.named_in(asked, [version.name for version in versions]):
             return self._unknown(unknown, versions, detail)
         if by_user:
             return JiraErrorReply.of(
@@ -316,6 +319,14 @@ class JiraQueryWriter:
             )
         logger.info("Jira rejected the condition %r: %s", condition, detail)
         return JiraQueryCorrection(problems="\n".join(invalid.problems), header_key="correct_query_problems")
+
+    def _versions_missing(self, missing: list[JiraUnknownValue]) -> JiraQueryCorrection:
+        """Versions the model wrote that the permitted projects do not have, sent back once Jira accepted them: Jira
+        accepts a version any project the account sees has, and the permitted projects would then show no tickets.
+        Asked after Jira, so a version Jira rejects is corrected with Jira's own words, as before."""
+        versions = ", ".join(f'"{value}"' for value in dict.fromkeys(value.value for value in missing))
+        logger.info("The condition names versions the permitted projects do not have: %s", versions)
+        return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.version_missing", versions=versions))
 
     def _jira_named_word(self, unknown: JiraUnknownValue | None, condition: str) -> JiraProjectClause | None:
         """A project Jira says does not exist that is a word of a permitted project's name, read the way a clause
