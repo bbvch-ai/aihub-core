@@ -114,6 +114,9 @@ summary:
   sums: '**Sommes sur les %{rows} lignes :** %{sums}'
   sums_with_unsure: '**Sommes sur les %{rows} lignes, y compris les %{unsure} marquées
     incertaines :** %{sums}'
+  sums_per_unit: 'Les lignes contiennent plusieurs devises ou unités (%{units}), chaque
+    somme est donc donnée par devise ou unité : donnez un total pour chacune, jamais
+    un total additionné.'
   empty_columns: '**Aucune valeur trouvée pour :** %{columns}. Ces colonnes sont omises
     ici ; le fichier les contient.'
   every_row: chaque ligne
