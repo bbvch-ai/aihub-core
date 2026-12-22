@@ -4,7 +4,7 @@ from typing import Annotated
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from llama_index.core.llms import LLM
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import LLMEvent, Message, RefusalReason, ResponseSchema
+from swiss_ai_hub.core.events.agent import LLMEvent, Message, RefusalReason, ResponseSchema, ResponseSchemaViolation
 from swiss_ai_hub.core.generative_ai import estimate_prompt_tokens, merge_consecutive_messages
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.jira import JiraTicket
@@ -112,8 +112,9 @@ class JiraAnswerWriter:
         a request about fields the agent never reads says that it did not read them, in the chat and in the stored
         answer alike, unless a caller asked for JSON, which a sentence would break. JSON the limit cut short is
         refused instead: the correction that would make it valid may close it early and leave tickets out, which the
-        caller could not tell from a complete answer. With no text yet, the limit went to thinking, and the correction,
-        which runs with thinking off, may still answer. An empty answer that was not cut short is a failure."""
+        caller could not tell from a complete answer. JSON that is whole and only padded up to the limit is handed on.
+        With no text yet, the limit went to thinking, and the correction, which runs with thinking off, may still
+        answer. An empty answer that was not cut short is a failure."""
         llm.max_tokens = self.answer_cap(llm.max_tokens)
         answer = await self._displayer.display_llm_stream(
             self._config.llm, llm, prompt, response_schema=response_schema
@@ -123,7 +124,7 @@ class JiraAnswerWriter:
         if not cut_short and not text.strip():
             raise JiraEmptyAnswerError(f"{self._config.llm.model_name} stopped ({answer.finish_reason}) without text.")
         if response_schema is not None:
-            if cut_short and text.strip():
+            if cut_short and text.strip() and not self._matches(response_schema, text):
                 return JiraErrorReply.of(
                     "json_cut_short",
                     RefusalReason.SELECTION_TOO_LARGE,
@@ -139,6 +140,14 @@ class JiraAnswerWriter:
         for sentence in sentences:
             text = await self._append_notice(answer, text, sentence)
         return answer
+
+    @staticmethod
+    def _matches(response_schema: ResponseSchema, text: str) -> bool:
+        try:
+            response_schema.validated(text)
+        except ResponseSchemaViolation:
+            return False
+        return True
 
     def answer_cap(self, model_limit: Annotated[int | None, "The model's own output limit, if known"]) -> int:
         if model_limit is None:

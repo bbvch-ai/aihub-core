@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import ChunkEvent, RefusalReason, ResponseSchema
+from swiss_ai_hub.core.events.agent import ChunkEvent, LLMEvent, RefusalReason, ResponseSchema
 from swiss_ai_hub.core.generative_ai import LLMConfig
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
 from swiss_ai_hub.core.jira import JiraConnectionConfig, JiraTicket
@@ -281,18 +281,37 @@ async def test_an_answer_that_is_only_cut_off_thinking_says_so_too():
     assert answer.output_messages[-1].content == stream.shown == INCOMPLETE
 
 
+NOTES_SCHEMA = ResponseSchema(
+    name="notes",
+    json_schema={"type": "object", "properties": {"notes": {"type": "array"}}, "required": ["notes"]},
+)
+
+
 @pytest.mark.asyncio
-async def test_a_cut_off_json_answer_ends_as_a_refusal_instead_of_a_correction_that_could_drop_tickets():
+@pytest.mark.parametrize("cut_off", ['{"notes": ["a', '{"summary": "a"}'])
+async def test_a_cut_off_json_answer_ends_as_a_refusal_instead_of_a_correction_that_could_drop_tickets(cut_off: str):
     """A correction asked only to make the cut-off JSON valid may close the brackets and leave tickets out."""
     stream = _Stream()
-    schema = ResponseSchema(name="notes", json_schema={"type": "object"})
 
-    reply = await _writer(stream).stream(RecordingAnswerModel(['{"notes": ["a'], "length"), QUESTION, schema, REQUEST)
+    reply = await _writer(stream).stream(RecordingAnswerModel([cut_off], "length"), QUESTION, NOTES_SCHEMA, REQUEST)
 
     assert isinstance(reply, JiraErrorReply)
     assert reply.reason == RefusalReason.SELECTION_TOO_LARGE
     assert reply.message == T("agent.jira_agent.messages.json_cut_short")
-    assert stream.shown == '{"notes": ["a'
+    assert stream.shown == cut_off
+
+
+@pytest.mark.asyncio
+async def test_complete_json_the_limit_cut_off_in_trailing_whitespace_is_handed_on_unchanged():
+    """Some models pad a finished answer with blank lines until the limit; the JSON itself is whole."""
+    stream = _Stream()
+    deltas = ['{"notes": ["ALPHA-101 fixed"]}', "\n   \n  "]
+
+    answer = await _writer(stream).stream(RecordingAnswerModel(deltas, "length"), QUESTION, NOTES_SCHEMA, REQUEST)
+
+    assert isinstance(answer, LLMEvent), answer
+    assert answer.output_messages[-1].content == stream.shown == "".join(deltas)
+    assert answer.finish_reason == "length"
 
 
 @pytest.mark.asyncio

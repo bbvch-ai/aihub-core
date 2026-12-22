@@ -12,6 +12,7 @@ from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     ConversationContextualizedEvent,
     LLMEvent,
+    LLMStopEvent,
     NotAMetaQuestionEvent,
     RefusalReason,
     RefusalStopEvent,
@@ -309,6 +310,40 @@ async def test_a_json_answer_cut_off_at_the_output_limit_ends_the_run_as_a_refus
     follow_ups.assert_not_awaited()
     assert chunks.await_args_list[-1].args[0] == f"\n\n{sentence}"
     run_context.set.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_whole_json_padded_up_to_the_output_limit_reaches_the_caller_once_and_unchanged(
+    platform: dict[str, Any],
+):
+    """Some models pad a finished answer with blank lines until the limit; refusing it would refuse a whole answer."""
+    platform["jira"] = _Jira(FakeJiraSession(tickets=TICKETS))
+    platform["model"] = RecordingAnswerModel(['{"notes": ["ALPHA-101 fixed"]}', "\n   \n  "], "length")
+    schema = {
+        "name": "notes",
+        "json_schema": {"type": "object", "properties": {"notes": {"type": "array"}}, "required": ["notes"]},
+    }
+    run_context = MagicMock(get=AsyncMock(return_value=schema), set=AsyncMock())
+    displayer = _displayer()
+    chunks = AsyncMock()
+    displayer.display_chunk = chunks
+    query = JiraQueryWrittenEvent(condition='fixVersion = "2.0"', source=JqlSource.GENERATED, attempts=1)
+
+    completion = await JiraAgent().answer_step(
+        query, _contextualized(), _config(), run_context, displayer, T, user=fake_user()
+    )
+    corrections = AsyncMock()
+    platform["model"] = Mock(achat=corrections, astructured_predict=corrections)
+    with patch(f"{CONVERSATION_MODULE}.generate_follow_up_questions", new=AsyncMock()) as follow_ups:
+        stop = await Conversation.complete_conversation_step(
+            JiraAgent(), completion, _config(), run_context, AsyncMock(), T
+        )
+
+    assert type(stop) is LLMStopEvent
+    assert stop.structured_output == {"notes": ["ALPHA-101 fixed"]}
+    corrections.assert_not_awaited()
+    follow_ups.assert_not_awaited()
+    assert "".join(call.args[0] for call in chunks.await_args_list) == '{"notes": ["ALPHA-101 fixed"]}\n   \n  '
 
 
 NARROWED = JiraQueryNote(kind="narrowed", field="issuetype", values=["Feature"], used=["Bug"])

@@ -122,11 +122,12 @@ sentence is streamed and stored as the answer; Jira's text goes to the log only.
 `Conversation.complete(answer, stop)`, a refusal reaches a JSON-schema caller unchanged. `AgentTools` hands a refusal
 with text back to the calling model as `{"reason": …, "answer": …}`, for every blueprint, so the model can act on it.
 The OpenAI-compatible API carries neither the reason nor `finish_reason = "length"`; that gap is documented, not closed
-here. *Amended 2026-12-22 (PR #2793 review):* with a response schema, an answer the output limit cut short with text is
-refused as `selection_too_large` (`json_cut_short`), after the partial JSON already streamed, and is never handed to the
-schema correction: asked only to make the JSON valid, it could close it early with tickets left out, and the API sends
-the validated JSON with `finish_reason: "stop"`. An answer with no text (the limit spent on thinking) still goes to the
-correction, which runs with thinking off.
+here. *Amended 2026-12-22 (PR #2793 review):* with a response schema, an answer the output limit cut short with text
+that does not validate against the schema is refused as `selection_too_large` (`json_cut_short`), after the partial JSON
+already streamed, and is never handed to the schema correction: asked only to make the JSON valid, it could close it
+early with tickets left out, and the API sends the validated JSON with `finish_reason: "stop"`. JSON that validates,
+only padded with blank space up to the limit, is handed on as the answer. An answer with no text (the limit spent on
+thinking) still goes to the correction, which runs with thinking off.
 
 Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum adds no tag to the WebSocket's
 `DisplayEvents` union and no SDK type, and every existing `isinstance(…, RefusalStopEvent)` consumer keeps working.

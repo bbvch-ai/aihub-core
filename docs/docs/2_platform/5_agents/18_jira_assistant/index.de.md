@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 9b233d89a56d43f65e01a2d5517cc42338600a7a23a924ea9e226d8176a07f1e
+source_sha: 9791a945a03b817f7613331a2cf3289a5afcd2d785ac1adbac3919a3a37ce578
 ---
 
 # Jira-Assistent
@@ -249,8 +249,9 @@ Ob ein Aufrufer den Grund sieht und dass eine Antwort an der Ausgabegrenze abges
 Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält eine Ablehnung unverändert, nie in das Schema gezwungen. Eine
 an der Ausgabegrenze abgeschnittene Antwort wird dann abgelehnt, als `selection_too_large`: Ein Hinweis würde das JSON
 zerstören, und die Korrektur, die das JSON gültig macht, könnte es zu früh schliessen und unbemerkt Tickets weglassen.
-Fragen Sie nach weniger Tickets, z. B. nach einer Version oder einem Vorgangstyp auf einmal. Ging die Grenze an das
-Nachdenken des Modells und kam kein Antworttext, läuft die Korrektur weiterhin, ohne Nachdenken.
+Fragen Sie nach weniger Tickets, z. B. nach einer Version oder einem Vorgangstyp auf einmal. Vollständiges JSON, das nur
+bis zur Grenze mit Leerraum aufgefüllt ist, wird als Antwort weitergegeben. Ging die Grenze an das Nachdenken des
+Modells und kam kein Antworttext, läuft die Korrektur weiterhin, ohne Nachdenken.
 
 ## Konfigurationsreferenz
 
