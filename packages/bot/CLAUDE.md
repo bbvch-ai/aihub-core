@@ -80,7 +80,9 @@ passes them on once the run has stopped and drained.
 message text plus an Adaptive Card attachment (`TeamsNoticeCard`, one `warning`/`emphasis` container per notice), Slack
 gets blocks (`SlackNoticeBlocks`: the answer in mrkdwn sections, one `context` block per notice, the answer as `text`
 fallback). Block text escapes `&`, `<` and `>` and converts bold, italics, headings and links; past Slack's 50 blocks the
-notices become one last section. A streamed answer is followed by a separate notices-only message.
+notices become one last section. A notice's items past Slack's 3000 characters per text end with the number left out
+(`… +57`), since Slack refuses the whole message otherwise. A streamed answer is followed by a separate notices-only
+message.
 
 ## PathEntity (Per-Endpoint Configuration)
 
