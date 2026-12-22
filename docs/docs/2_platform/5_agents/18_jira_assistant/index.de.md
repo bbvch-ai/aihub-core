@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: bcfbd95a4ad1e13188c2faf678c211155343eb94d8bbefc6f3d8dd3dd59c4e97
+source_sha: fdc7d30f684640b3f59143dc75311f84b59748b540fe371c6d6e433a2c6f1b34
 ---
 
 # Jira-Assistent
@@ -70,6 +70,7 @@ ihm als Schlüssel fragt: Er wird nachgeschlagen und nie ersetzt. Eine Version g
 enthält, ausser innerhalb einer längeren Version, die existiert (*„1.0"* in *„was hat sich in 1.0.3 geändert?"*): Dort
 wird der Fehler des Modells korrigiert. Eine vom Modell erfundene Version, die die Projekte nicht haben, wird
 korrigiert, auch wenn Jira sie annimmt, was geschieht, wenn ein anderes Projekt, das das Konto sieht, diese Version hat.
+Schreibt das Modell sie weiterhin, sagt die Antwort, dass es diese Version nicht gibt, und nennt die bekannten.
 
 Projekte, Vorgangstypen und abgelehnte Werte werden so behandelt:
 

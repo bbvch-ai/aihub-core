@@ -53,16 +53,17 @@ of the permitted projects written whole, with an optional `v` ("1.0" in "1.0.3")
 corrected; inside a longer version that does not exist ("1.0.30", "0.327-rc1") it still counts, since a correction could
 swap it. A token boundary was rejected: it no longer finds "v2.12" or "aihub-0.326". Projects keep the substring test,
 since a word boundary misses "Kundenportal" for Portal. A version the model wrote that the permitted projects do not
-have is sent back after Jira accepted the condition, which it does when a project outside the scope has that version; a
-version Jira rejects is still corrected with Jira's own words. A condition marked as the user's must appear in the
-message verbatim; an empty one counts as the model's, since it is in every message (PR #2793 review). The same holds for
-a ticket key the user named with its project prefix that a `key`, `issue`, `issueKey` or `id` clause asks for: it is
-looked up (`GET issue`, decided by the status alone, 403 and 404 both meaning missing or not readable) before Jira
-validates the condition, and a missing one ends the turn with `unknown_value`, because a correction rewrote `GHC-2646`
-into `2646` and could land on another existing ticket. Keys the model added are left to Jira and the correction. The
-first missing key in the user's order ends the turn; keys are asked five at a time, asking stops at the first group with
-a missing one, and answers are cached for the session (PR #2793 review: 150 pasted keys cost 150 sequential requests on
-every attempt).
+have is sent back after Jira accepted the condition, which it does when a project outside the scope has that version,
+and when the model keeps writing it the turn ends as `unknown_value` with the known versions, since "no query Jira
+accepts" would be untrue; a version Jira rejects is still corrected with Jira's own words. A condition marked as the
+user's must appear in the message verbatim; an empty one counts as the model's, since it is in every message (PR #2793
+review). The same holds for a ticket key the user named with its project prefix that a `key`, `issue`, `issueKey` or
+`id` clause asks for: it is looked up (`GET issue`, decided by the status alone, 403 and 404 both meaning missing or not
+readable) before Jira validates the condition, and a missing one ends the turn with `unknown_value`, because a
+correction rewrote `GHC-2646` into `2646` and could land on another existing ticket. Keys the model added are left to
+Jira and the correction. The first missing key in the user's order ends the turn; keys are asked five at a time, asking
+stops at the first group with a missing one, and answers are cached for the session (PR #2793 review: 150 pasted keys
+cost 150 sequential requests on every attempt).
 
 *Amended 2026-12-21 (igs#28 Major fixes): projects, issue types and rejected clauses.* "Never drop or swap a value the
 user named" now holds for versions and ticket keys only; the rest is narrowed as follows.

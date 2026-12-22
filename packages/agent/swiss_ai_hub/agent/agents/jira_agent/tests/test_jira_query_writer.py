@@ -511,6 +511,20 @@ async def test_a_made_up_version_jira_accepts_is_corrected_after_jira_accepted_i
 
 
 @pytest.mark.asyncio
+async def test_a_made_up_version_the_model_keeps_writing_ends_with_the_known_versions():
+    """Jira accepted the query, so "no query Jira accepts" would be untrue, and a caller would rephrase instead of
+    picking another version."""
+    run = _Run(FakeJiraSession(versions=VERSIONS), ScriptedQueryModel(*[_generated('fixVersion = "9.9"')] * 3))
+
+    reply = await run.write("What is in the June release?")
+
+    assert isinstance(reply, JiraErrorReply), reply
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert reply.message == "Version 9.9 does not exist in ALPHA. Known versions: 3.0, 2.0."
+    assert len(run.model.prompts) == 3
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "reading",
     [_generated("project = BETA AND type = Bug"), _pasted("project = BETA")],
