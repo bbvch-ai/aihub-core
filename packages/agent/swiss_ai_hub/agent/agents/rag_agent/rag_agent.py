@@ -203,7 +203,7 @@ class RAGAgent(Agent):
         if narrowing is not None and runtime_configs:
             runtime_configs, refused = await UserScopedRetrievers.split_by_access(runtime_configs, narrowing)
             if not runtime_configs:
-                return await InaccessibleKnowledge.answer(agent_config.llm.model_name, displayer, t)
+                return await InaccessibleKnowledge.answer(refused, agent_config.llm.model_name, displayer, t)
             if refused:
                 await InaccessibleKnowledge.note_skipped(refused, displayer, t)
         return await do_retrieve(event, runtime_configs, t, user)
