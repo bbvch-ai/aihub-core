@@ -76,11 +76,22 @@ class SlackNoticeBlocks:
         icon = ":warning:" if notice.severity == NoticeSeverity.WARNING else ":information_source:"
         elements = [{"type": "mrkdwn", "text": f"{icon} *{SlackNoticeBlocks.escaped(notice.message)}*"}]
         if notice.items:
-            items = "\n".join(f"• {SlackNoticeBlocks.escaped(item)}" for item in notice.items)
-            elements.append({"type": "mrkdwn", "text": items})
+            elements.append({"type": "mrkdwn", "text": SlackNoticeBlocks._item_list(notice.items)})
         if notice.hint:
             elements.append({"type": "mrkdwn", "text": f"_{SlackNoticeBlocks.escaped(notice.hint)}_"})
         return {"type": "context", "elements": elements}
+
+    @staticmethod
+    def _item_list(items: list[str]) -> str:
+        """Slack refuses the whole message when one text is over 3000 characters, so a longer list ends with the number
+        of items left out, written without words because the notice's language is not known here."""
+        lines = [f"• {SlackNoticeBlocks.escaped(item)}" for item in items]
+        text = "\n".join(lines)
+        shown = len(lines)
+        while len(text) > SLACK_SECTION_TEXT_LIMIT:
+            shown -= 1
+            text = "\n".join([*lines[:shown], f"… +{len(lines) - shown}"])
+        return text
 
     @staticmethod
     def _as_text(notice: NoticeEvent) -> str:

@@ -59,9 +59,9 @@ The clients differ in what they can show. Each was checked before deciding:
   the only change a new kind of notice needs.
 - `aihub_notices` is an extension of the OpenAI response format. OpenAI SDKs ignore it; the platform's own clients read
   it. Renaming or reshaping it is a breaking API change.
-- A RAG run without any accessible knowledge answers with an empty text and a notice. Its stop event still carries the
-  reason as `answer`, so a delegating agent learns why; the OpenWebUI pipe recognises the stop's
-  `no_accessible_knowledge` reason and does not put that text back into the answer.
+- A RAG run without any accessible knowledge answers with an empty text and a notice naming the collections. Its stop
+  event still carries the reason and those names as `answer`, so a delegating agent learns why; the OpenWebUI pipe
+  recognises the stop's `no_accessible_knowledge` reason and does not put that text back into the answer.
 - The tool loop's "stopped early" note no longer reaches the next turn's history. Chat clients send back the answer
   text they showed, so a note kept in the answer would have to be shown as answer text again; the calls behind the
   answer are still put back on the next turn (`EarlierToolTurns`), so the model still sees how far it got.

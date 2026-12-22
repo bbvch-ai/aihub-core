@@ -4666,7 +4666,7 @@ export type ContextualizeConversationEvent = {
   /**
    * User Query
    *
-   * The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.
+   * The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.
    */
   user_query?: string | null;
   /**
@@ -11881,6 +11881,12 @@ export type LlmEvent = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -12059,6 +12065,12 @@ export type LlmStopEvent = {
    * The total number of tokens, including both prompt and completion.
    */
   token_count_total?: number | null;
+  /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
   /**
    * Tools
    *
@@ -16651,7 +16663,8 @@ export type PromptTokensDetails = {
 /**
  * RAGFailureReason
  *
- * Why a RAG run failed to produce a useful answer. Input refusals live on `RefusalStopEvent`.
+ * Why a RAG run failed to produce a useful answer. Refusals because of the input or a live source's answer live
+ * on `RefusalStopEvent`.
  */
 export const RagFailureReason = {
   CONTEXT_INSUFFICIENT: "context_insufficient",
@@ -16664,7 +16677,8 @@ export const RagFailureReason = {
 /**
  * RAGFailureReason
  *
- * Why a RAG run failed to produce a useful answer. Input refusals live on `RefusalStopEvent`.
+ * Why a RAG run failed to produce a useful answer. Refusals because of the input or a live source's answer live
+ * on `RefusalStopEvent`.
  */
 export type RagFailureReason =
   (typeof RagFailureReason)[keyof typeof RagFailureReason];
@@ -17464,7 +17478,9 @@ export type RecordsExtractedEvent = {
 /**
  * RefusalReason
  *
- * Why a conversational turn was refused before any answer was attempted.
+ * Why a conversational turn ended without an answer: because of its input, or because of what a live source it
+ * reads answered. Named for the outcome, not the source, so a caller can act on it whichever blueprint it called.
+ * RAG's retrieval outcomes stay on `RAGFailureStopEvent`.
  */
 export const RefusalReason = {
   CONDENSATION_EMPTY: "condensation_empty",
@@ -17472,23 +17488,36 @@ export const RefusalReason = {
   INPUT_TOO_LARGE: "input_too_large",
   OUT_OF_SCOPE: "out_of_scope",
   TOO_MANY_IMAGES: "too_many_images",
+  INVALID_CONFIGURATION: "invalid_configuration",
+  ACCESS_DENIED: "access_denied",
+  INVALID_QUERY: "invalid_query",
+  UNKNOWN_VALUE: "unknown_value",
+  SOURCE_ANSWER_MALFORMED: "source_answer_malformed",
+  SOURCE_UNAVAILABLE: "source_unavailable",
+  NO_MATCHES: "no_matches",
+  TOO_MANY_RESULTS: "too_many_results",
+  SELECTION_TOO_LARGE: "selection_too_large",
+  ITEM_TOO_LARGE: "item_too_large",
 } as const;
 
 /**
  * RefusalReason
  *
- * Why a conversational turn was refused before any answer was attempted.
+ * Why a conversational turn ended without an answer: because of its input, or because of what a live source it
+ * reads answered. Named for the outcome, not the source, so a caller can act on it whichever blueprint it called.
+ * RAG's retrieval outcomes stay on `RAGFailureStopEvent`.
  */
 export type RefusalReason = (typeof RefusalReason)[keyof typeof RefusalReason];
 
 /**
  * RefusalStopEvent
  *
- * Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.
+ * Stop event for a turn that ended without an answer because of its input or because of what a live source
+ * answered, not because of what RAG retrieved.
  *
  * Shaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through
- * `output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The
- * retrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
+ * `output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes
+ * stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
  */
 export type RefusalStopEvent = {
   /**
@@ -17590,6 +17619,12 @@ export type RefusalStopEvent = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -17606,7 +17641,7 @@ export type RefusalStopEvent = {
     [key: string]: unknown;
   } | null;
   /**
-   * What about the input made the turn unanswerable.
+   * Why the turn has no answer: its input, or what a live source answered.
    */
   reason: RefusalReason;
   /**
@@ -23146,6 +23181,12 @@ export type UserIdentity = {
    * Whether the user has the AIHubSysAdmin realm role but arrived through OpenWebUI's signed headers. Grants user access in the acting tenant instead of the sysadmin bypass.
    */
   openwebui_sys_admin?: boolean;
+  /**
+   * Token Scope
+   *
+   * The access rules the authenticating API token is limited to, or None when the credential is not limited. Serialized with the identity, so the agent runs a token starts, and every run they delegate to, stay within it.
+   */
+  token_scope?: Array<string> | null;
 };
 
 /**
@@ -26153,7 +26194,7 @@ export type ContextualizeConversationEventWritable = {
   /**
    * User Query
    *
-   * The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.
+   * The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.
    */
   user_query?: string | null;
   /**
@@ -30294,6 +30335,12 @@ export type LlmEventWritable = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -30406,6 +30453,12 @@ export type LlmStopEventWritable = {
    * The total number of tokens, including both prompt and completion.
    */
   token_count_total?: number | null;
+  /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
   /**
    * Tools
    *
@@ -33307,11 +33360,12 @@ export type RecordsExtractedEventWritable = {
 /**
  * RefusalStopEvent
  *
- * Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.
+ * Stop event for a turn that ended without an answer because of its input or because of what a live source
+ * answered, not because of what RAG retrieved.
  *
  * Shaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through
- * `output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The
- * retrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
+ * `output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes
+ * stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
  */
 export type RefusalStopEventWritable = {
   /**
@@ -33413,6 +33467,12 @@ export type RefusalStopEventWritable = {
    */
   token_count_total?: number | null;
   /**
+   * Finish Reason
+   *
+   * Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.
+   */
+  finish_reason?: string | null;
+  /**
    * Tools
    *
    * List of tools that are advertised to the LLM to be able to call.
@@ -33429,7 +33489,7 @@ export type RefusalStopEventWritable = {
     [key: string]: unknown;
   } | null;
   /**
-   * What about the input made the turn unanswerable.
+   * Why the turn has no answer: its input, or what a live source answered.
    */
   reason: RefusalReason;
   [key: string]: unknown;

@@ -5,6 +5,9 @@ write_answer_based_on_few_shot_examples: Scrivi una risposta basata su esempi pr
 searching_knowledge: Ricerca di conoscenze
 retrieving_from: Recupero da %{source}
 preparing_knowledge: Elaborazione delle conoscenze
+knowledge_outside_token_scope: Nessuna delle conoscenze di questo agente rientra nell'ambito
+  del token API che ha avviato questa esecuzione, quindi non è stato cercato nulla.
+  Aggiungi le conoscenze all'ambito del token per poterle cercare.
 test: Test
 no_context_sufficiency_check: Non è stato configurato ed eseguito alcun controllo
   di sufficienza del contesto.

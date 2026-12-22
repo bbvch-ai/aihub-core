@@ -233,10 +233,12 @@ class NamespaceSelectionAgent(Agent):
 
             available_namespaces[bucket_name] = namespaces_names
 
-        if agent_config.restrict_to_user_access and access is not None and available_namespaces:
-            available_namespaces = UserScopedRetrievers.readable_namespaces(access, available_namespaces)
-            if not available_namespaces:
-                return await ReadableSelection.refuse(displayer, t)
+        narrowing = UserScopedRetrievers.narrowing_checker(access, agent_config.restrict_to_user_access)
+        if narrowing is not None and available_namespaces:
+            readable_namespaces = UserScopedRetrievers.readable_namespaces(narrowing, available_namespaces)
+            if not readable_namespaces:
+                return await ReadableSelection.refuse(available_namespaces, displayer, t)
+            available_namespaces = readable_namespaces
 
         # Store in RunContext
         logger.debug("Available namespaces fetched: %s", available_namespaces)
@@ -392,7 +394,7 @@ class NamespaceSelectionAgent(Agent):
         selected = ReadableSelection.narrow(proposed, agent_config, access)
         if proposed and not selected:
             await thread_context.delete(NAMESPACE_SELECTION_KEY)
-            return await ReadableSelection.refuse(displayer, t)
+            return await ReadableSelection.refuse(ReadableSelection.by_bucket(proposed), displayer, t)
         await thread_context.set(NAMESPACE_SELECTION_KEY, selected)
 
         namespace_pairs = [
@@ -510,7 +512,7 @@ class NamespaceSelectionAgent(Agent):
         selected = ReadableSelection.narrow(stored, agent_config, access)
         if stored and not selected:
             await thread_context.delete(NAMESPACE_SELECTION_KEY)
-            return await ReadableSelection.refuse(displayer, t)
+            return await ReadableSelection.refuse(ReadableSelection.by_bucket(stored), displayer, t)
 
         await displayer.display_thought(t("agent.namespace_selection_agent.thoughts.forwarding_to_rag"))
 

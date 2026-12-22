@@ -8,11 +8,12 @@ from swiss_ai_hub.core.i18n.locale_string import LocaleString
 
 
 class RefusalStopEvent(LLMStopEvent):
-    """Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.
+    """Stop event for a turn that ended without an answer because of its input or because of what a live source
+    answered, not because of what RAG retrieved.
 
     Shaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through
-    `output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The
-    retrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
+    `output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes
+    stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.
     """
 
     _display_name: ClassVar[LocaleString] = LocaleString.from_i18n_path("lib.events.refusal_stop_event.name")
@@ -20,4 +21,6 @@ class RefusalStopEvent(LLMStopEvent):
         "lib.events.refusal_stop_event.description"
     )
 
-    reason: Annotated[RefusalReason, Field(description="What about the input made the turn unanswerable.")]
+    reason: Annotated[
+        RefusalReason, Field(description="Why the turn has no answer: its input, or what a live source answered.")
+    ]

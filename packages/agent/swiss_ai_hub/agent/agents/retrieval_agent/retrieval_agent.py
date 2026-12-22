@@ -1,9 +1,14 @@
 from typing import ClassVar
 
-from swiss_ai_hub.core.auth import UserIdentity
+from swiss_ai_hub.core.auth import AccessChecker, UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import RetrieverEvent
-from swiss_ai_hub.core.generative_ai import combine_nodes_in_order, retrieve_nodes, retrieve_prev_next_nodes
+from swiss_ai_hub.core.generative_ai import (
+    UserScopedRetrievers,
+    combine_nodes_in_order,
+    retrieve_nodes,
+    retrieve_prev_next_nodes,
+)
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.infrastructure import LiteLLMCredentials
 
@@ -44,12 +49,18 @@ class RetrievalAgent(Agent):
         # Populated when the run is started through the API, which passes the authenticated caller.
         # Optional because the other two entry paths — process delegation and scheduling — supply no identity.
         user: UserIdentity | None = None,
+        access: AccessChecker | None = None,
     ) -> RetrieverEvent:
         """
-        Retrieves relevant nodes from the knowledge base.
+        Retrieves relevant nodes from the knowledge base, within the scope of the API token that started the run.
+        Nothing the scope leaves out is searched, so a run whose scope reaches none of it finds nothing, and says why,
+        since its caller cannot tell an empty result from one that matched nothing.
         """
         await displayer.display_thought(t("agent.thought.searching_knowledge"))
-        retriever = agent_config.retriever
+        retriever = await UserScopedRetrievers.narrow_to_token_scope(agent_config.retriever, access)
+        if retriever is None:
+            await displayer.display_thought(t("agent.thought.knowledge_outside_token_scope"))
+            return RetrieverEvent.from_nodes([])
         credentials = await LiteLLMCredentials.for_user(user)
         embedding, _ = retriever.embed_model.to_llama_index(
             extra_headers=credentials.headers, api_key=credentials.api_key

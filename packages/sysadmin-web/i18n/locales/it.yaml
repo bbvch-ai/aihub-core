@@ -71,6 +71,39 @@ openwebui_mods:
   installed: '{name} installato'
   replace_help: 'Questo sostituisce la versione {version} ovunque questo mod sia attivo. Le impostazioni salvate vengono mantenute. Gli utenti attivi potrebbero dover ricaricare la pagina.'
 tenant_admin:
+  access_rules_transfer:
+    title: 'File delle regole di accesso'
+    export: 'Esporta regole di accesso'
+    import: 'Importa regole di accesso'
+    export_error: 'Non è stato possibile esportare le regole di accesso.'
+    preview_title: 'Importa {file}'
+    preview_error: 'Non è stato possibile leggere il file.'
+    import_error: 'L''importazione non è riuscita. L''anteprima è stata aggiornata; controllala prima di importare di nuovo.'
+    summary: '{total} voci: {new} nuove, {exists} diverse, {same} già uguali'
+    changes_only: 'Solo modifiche'
+    search: 'Cerca'
+    tenant_rules: 'Regole del tenant'
+    action: 'Azione'
+    matches_file: 'Uguale al file'
+    now: 'Attuale'
+    after_import: 'Dopo l''importazione'
+    no_rules: 'Nessuna regola'
+    unchanged_rules: '{count} regole invariate'
+    description: 'Descrizione: {description}'
+    no_changes: 'Questo file non cambia nulla nel tenant.'
+    cancel: 'Annulla'
+    apply: 'Applica'
+    apply_count: 'Applica {count} modifiche'
+    imported: 'Regole di accesso importate.'
+    status:
+      new: 'Nuovo'
+      exists: 'Diverso'
+      same: 'Uguale'
+    actions:
+      create: 'Crea ruolo'
+      add: 'Aggiungi nuove regole'
+      replace: 'Allinea al file'
+      skip: 'Salta'
   title: Amministrazione di sistema
   exit: Esci
   tenants_title: Tenant

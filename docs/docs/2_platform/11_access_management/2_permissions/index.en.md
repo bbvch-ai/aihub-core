@@ -103,7 +103,8 @@ exactly as the route guards do, tenant ceiling and the scope of an API token inc
 `aihub.user.service.myaccount` in its scope: the endpoint requires no service rule from roles, so a user without any
 access gets `none` for every template instead of an error. A malformed template is refused with an error naming it
 rather than answered `none`. A route also requires its service rule (`aihub.user.service.<name>`), so a page mirroring a
-whole route sends that template too.
+whole route sends that template too. The admin UI wraps the endpoint as `v-can`, `<CanAccess>` and `useCanAccess`, which
+send every check of one render in a single request (see the `@swiss-ai-hub/web` README).
 
 **Efficient Permission Queries**: Permission evaluation is optimized for performance through caching strategies and
 efficient pattern matching algorithms. When the suite endpoint evaluates service visibility for a user, it performs

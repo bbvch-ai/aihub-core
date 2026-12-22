@@ -13,7 +13,9 @@ import pytest
 import yaml
 from mongoengine import DoesNotExist
 from pydantic import ValidationError
+from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events.agent import NoticeKind, StopEvent
+from swiss_ai_hub.core.generative_ai import KnowledgeCollectionLabel
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.persistence import BucketEntity, NamespaceEntity
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
@@ -191,6 +193,8 @@ class _FakeRunContext:
 
 class _FakeLocaleHandler:
     """Returns the i18n key itself, so assertions can name the key the step is expected to use."""
+
+    locale = "en"
 
     def __call__(self, key, **_kwargs):
         return key
@@ -387,12 +391,26 @@ class _FakeAccess:
     def has_access_to_knowledge_namespace(self, database, namespace):
         return (database, namespace) in self.readable
 
+    def scope_only(self):
+        """A login, or a token limited to nothing: there is no scope to narrow an unrestricted profile by."""
+        return None
+
 
 class _FakeThreadContext(_FakeRunContext):
     async def delete(self, key):
         self.data.pop(key, None)
 
 
+@pytest.fixture
+def collection_labels(monkeypatch) -> None:
+    monkeypatch.setattr(
+        KnowledgeCollectionLabel,
+        "of_reference",
+        lambda reference, _locale: f"{reference.database.title()} / {reference.namespace.title()}",
+    )
+
+
+SELECTION_LABELS = ["Defaultknowledge / Hr-Policies", "Sharedknowledge / Product-Specs"]
 SELECTION = {"defaultknowledge": "hr-policies", "sharedknowledge": "product-specs"}
 
 
@@ -447,6 +465,7 @@ async def _forward(access, *, restrict=True):
     return result, displayer, thread_context
 
 
+@pytest.mark.usefixtures("collection_labels")
 class TestSelectionRevalidatedOnHandOver:
     """An approved selection outlives its turn, so access revoked since then must hold on every hand-over to RAG."""
 
@@ -470,6 +489,7 @@ class TestSelectionRevalidatedOnHandOver:
             NoticeKind.NO_ACCESSIBLE_KNOWLEDGE,
             "agent.namespace_selection_agent.messages.no_accessible_knowledge",
         )
+        assert displayer.display_notice.await_args.kwargs["items"] == SELECTION_LABELS
 
     @pytest.mark.asyncio
     async def test_forward_drops_namespaces_revoked_since_approval(self):
@@ -491,6 +511,7 @@ class TestSelectionRevalidatedOnHandOver:
             NoticeKind.NO_ACCESSIBLE_KNOWLEDGE,
             "agent.namespace_selection_agent.messages.no_accessible_knowledge",
         )
+        assert displayer.display_notice.await_args.kwargs["items"] == SELECTION_LABELS
 
     @pytest.mark.asyncio
     async def test_without_the_setting_the_stored_selection_is_forwarded_unchanged(self):
@@ -505,6 +526,31 @@ class TestSelectionRevalidatedOnHandOver:
         assert _forwarded_pairs(result) == SELECTION
 
 
+def _token_scoped(*scope: str) -> AccessChecker:
+    """An owner who may read everything, behind an API token limited to the given rules (#2653)."""
+    return AccessChecker(["aihub.user.>"], tenant_access_rules=["aihub.user.>"], scope_access_rules=list(scope))
+
+
+@pytest.mark.usefixtures("collection_labels")
+class TestTokenScopeOnAnUnrestrictedProfile:
+    """The profile does not restrict retrieval to the user, but a token's scope caps every run it starts."""
+
+    @pytest.mark.asyncio
+    async def test_forward_hands_over_only_what_the_scope_reaches(self):
+        access = _token_scoped("aihub.user.knowledge.sharedknowledge.>")
+
+        result, _, _ = await _forward(access, restrict=False)
+
+        assert _forwarded_pairs(result) == {"sharedknowledge": "product-specs"}
+
+    @pytest.mark.asyncio
+    async def test_approval_of_nothing_in_the_scope_stops(self):
+        result, displayer, _ = await _approve(_token_scoped("aihub.user.agent.RAGAgent.rag-agent"), restrict=False)
+
+        assert isinstance(result, StopEvent)
+        assert displayer.display_notice.await_args.kwargs["items"] == SELECTION_LABELS
+
+
 def _bucket(bucket_id: str, *, deleting: bool = False) -> MagicMock:
     return MagicMock(id=bucket_id, deleting=deleting)
 
@@ -513,7 +559,7 @@ def _namespace(namespace_name: str, *, deleting: bool = False) -> MagicMock:
     return MagicMock(namespace_name=namespace_name, deleting=deleting)
 
 
-async def _initialize(monkeypatch, buckets: dict, namespaces: dict) -> dict[str, list[str]]:
+async def _run_initialization(monkeypatch, buckets: dict, namespaces: dict, access=None, *, restrict=False):
     def get_bucket(bucket_name):
         if bucket_name not in buckets:
             raise DoesNotExist
@@ -523,11 +569,23 @@ async def _initialize(monkeypatch, buckets: dict, namespaces: dict) -> dict[str,
     monkeypatch.setattr(NamespaceEntity, "get_namespaces_by_bucket", lambda bucket_id: namespaces[bucket_id])
 
     agent = NamespaceSelectionAgent.__new__(NamespaceSelectionAgent)
-    agent_config = MagicMock(bucket_names=list(buckets), restrict_to_user_access=False)
+    agent_config = MagicMock(bucket_names=list(buckets), restrict_to_user_access=restrict)
     run_context = _FakeRunContext({})
-    await NamespaceSelectionAgent.initialize_determination_step(
-        agent, MagicMock(user_query="leave policy?"), agent_config, run_context, AsyncMock(), _FakeLocaleHandler()
+    displayer = AsyncMock()
+    result = await NamespaceSelectionAgent.initialize_determination_step(
+        agent,
+        MagicMock(user_query="leave policy?"),
+        agent_config,
+        run_context,
+        displayer,
+        _FakeLocaleHandler(),
+        access=access,
     )
+    return result, displayer, run_context
+
+
+async def _initialize(monkeypatch, buckets: dict, namespaces: dict, access=None) -> dict[str, list[str]]:
+    _, _, run_context = await _run_initialization(monkeypatch, buckets, namespaces, access)
     return run_context.data["available_namespaces"]
 
 
@@ -566,3 +624,45 @@ class TestKnowledgePendingDeletionIsNotOfferedToModel:
         )
 
         assert available == {"kept": ["hr"]}
+
+
+class TestTokenScopeOnTheOfferedNamespaces:
+    @pytest.mark.asyncio
+    async def test_a_token_scope_leaves_out_what_it_does_not_name(self, monkeypatch):
+        available = await _initialize(
+            monkeypatch,
+            buckets={"kept": _bucket("kept"), "other": _bucket("other")},
+            namespaces={"kept": [_namespace("hr"), _namespace("finance")], "other": [_namespace("specs")]},
+            access=_token_scoped("aihub.user.knowledge.kept.hr"),
+        )
+
+        assert available == {"kept": ["hr"]}
+
+
+@pytest.mark.usefixtures("collection_labels")
+class TestNothingToOffer:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("restrict", "access"),
+        [(True, _FakeAccess(set())), (False, _token_scoped("aihub.user.agent.RAGAgent.rag-agent"))],
+    )
+    async def test_every_live_namespace_is_named_when_none_is_readable(self, monkeypatch, restrict, access):
+        result, displayer, run_context = await _run_initialization(
+            monkeypatch,
+            buckets={"first": _bucket("first"), "second": _bucket("second")},
+            namespaces={
+                "first": [_namespace("hr"), _namespace("finance"), _namespace("old", deleting=True)],
+                "second": [_namespace("specs")],
+            },
+            access=access,
+            restrict=restrict,
+        )
+
+        assert isinstance(result, StopEvent)
+        assert "available_namespaces" not in run_context.data
+        assert displayer.display_notice.await_args.args[0] == NoticeKind.NO_ACCESSIBLE_KNOWLEDGE
+        assert displayer.display_notice.await_args.kwargs["items"] == [
+            "First / Hr",
+            "First / Finance",
+            "Second / Specs",
+        ]

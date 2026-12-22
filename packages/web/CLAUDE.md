@@ -39,11 +39,12 @@ packages/web/
 ├── pages/                   # File-based routing
 │   ├── [tenant]/service/    # Tenant-scoped admin pages (regular users + tenant admins)
 │   └── sysadmin/            # Sysadmin tenant management (requires AIHubSysAdmin realm role)
-├── plugins/                 # 0.runtime-config.client.ts (config), api-client.client.ts (SDK), oidc-client.ts, apexcharts.client.ts
+├── plugins/                 # 0.runtime-config.client.ts (config), api-client.client.ts (SDK), oidc-client.ts, apexcharts.client.ts, can-directive.client.ts (v-can)
 ├── sdk/client/              # Auto-generated HeyAPI TypeScript client (NEVER edit)
+├── tests/                   # node:test suites (`make test`) for plain TS modules and the v-can plugin, with Nuxt globals stubbed; not shipped
 ├── themes/                  # aihub-theme.ts (PrimeVue Aura preset customization)
 ├── types/                   # Shared TypeScript types (NavItem, DashboardWidget, etc.)
-└── utils/                   # Plain helpers with no Vue/Nuxt context (apiResponseGuard — SDK onResponse hook; ssoSessionCheck — once-per-session SSO probe flag; httpError — status and fatal error for a middleware's refusal; markdownSanitizeSchema — MDC allowlist; accessRuleMatcher + accessCapabilityDraft — in-browser preview of capability edits)
+└── utils/                   # Plain helpers with no Vue/Nuxt context (apiResponseGuard — SDK onResponse hook; ssoSessionCheck — once-per-session SSO probe flag; httpError — status and fatal error for a middleware's refusal; markdownSanitizeSchema — MDC allowlist; accessRuleMatcher + accessCapabilityDraft — in-browser preview of capability edits; accessLevelBatcher — collects the access checks of one render into one request)
 ```
 
 ## Auth and locale
@@ -218,6 +219,24 @@ is not supported inside `<FormKitSchema>`. A repeater inside a nullable group is
 `RepeaterConfig.enabledBy` lists the "Enable X" toggles of the groups around it and `isRepeaterEnabled` hides it (and
 its wizard step) while any of them is off.
 
+## Access-Aware UI
+
+`v-can` (`plugins/can-directive.client.ts`), `<CanAccess>` and `useCanAccess` (`composables/access/`) ask
+`POST /{tenant_id}/my-account/access-levels` for the user's level on a permission template and hide or disable what the
+answer rules out. The README's "Show only what the user may do" is the usage doc. Never decide access in the browser
+from rules: `accessRuleMatcher` previews a role editor's draft and knows nothing of the tenant ceiling, the sysadmin
+bypass or a token's scope.
+
+- Each template is its own query (`['tenant', id, 'access-level', template]`, 5 min). `AccessLevelBatcher` sends the
+  templates asked for within one task as one request, so a check per component is cheap. Tenant switches and role
+  mutations already invalidate the whole cache.
+- Gate background calls (pollers, intervals) on `useCanAccess` and call its `recheckAccess()` on a 403: Pinia Colada's
+  `refetch()` ignores `enabled`, so an interval must check the flag itself (`useNotificationPoller` is the example).
+- Use the template the backend route guards with, placeholders filled. A malformed one fails only its own check.
+- `v-can` hides like `v-show`, so what it hides still mounts and fetches. Use `<CanAccess>` (v-if semantics, `#fallback`
+  slot) when hidden content would call an API the user cannot reach.
+- Checks are false until answered: pass `undefined` as the template while its parts are unknown.
+
 ## Real-Time Events (WebSocket)
 
 Uses **VueUse `useWebSocket`** — NOT Socket.IO:
@@ -363,7 +382,8 @@ The UI strictly separates blueprint from profile:
 | `pnpm generate-sdk` | Regenerate TypeScript SDK from API OpenAPI spec          |
 | `pnpm build`        | Production build (static generation)                     |
 
-`make test` is a no-op — no frontend tests are configured.
+`make test` runs `node --test tests/*.test.mjs`: plain TS modules transpiled with `typescript.transpileModule`, as in
+sysadmin-web. There is no Vitest.
 
 ## Development Workflow (New Feature)
 

@@ -339,6 +339,50 @@ user's access" reads them without checking any folder rule. A folder cell marked
 cannot open the folder directly (browse, search, source documents), not that no agent reads it.
 :::
 
+## Copying access rules between tenants (sysadmin)
+
+A tenant's overview page in the sysadmin UI has **Export access rules** and **Import access rules**. Export downloads
+`<tenant-id>-access-rules.yaml`: the tenant-level rules and every role with its name, description and rules. Members,
+role assignments and usage limits are not part of the file.
+
+```yaml
+tenant_rules:
+- aihub.user.agent.>
+roles:
+- name: Finance
+  description: Finance team
+  rules:
+  - aihub.user.knowledge.finance.>
+```
+
+Import reads such a file into a tenant (another one, or the same tenant on another instance) and opens it next to the
+tenant, like a diff viewer. On the left is every record of the file: the tenant-level rules (when the file has a
+`tenant_rules` section) and each role, marked **New**, **Differs** or **Same**, with how many rules it gains or loses.
+On the right, the selected record shows its rules **Now** and **After import**, with long runs of unchanged rules
+folded. **Changes only** (on by default) hides records that already match, and the search box finds a role by name.
+
+Each record gets its own action:
+
+| Status  | Actions                                       | Starts as     |
+| ------- | --------------------------------------------- | ------------- |
+| New     | **Create role**, **Skip**                     | Create role   |
+| Differs | **Add new rules**, **Match the file**, **Skip** | Add new rules |
+| Same    | none                                          |               |
+
+**Add new rules** keeps the record's current rules and description and adds the file's. **Match the file** gives it
+exactly the file's rules and description, so it removes rules the file does not have. Left as they start, the actions
+never remove a rule. Nothing is written until **Apply**, and **Cancel** leaves the tenant as it was. No action deletes a
+role: roles missing from the file stay as they are, a file without `tenant_rules` leaves the tenant-level rules alone,
+and `tenant_rules: []` with **Match the file** clears them.
+
+The rules that grant a tenant its own default assistant name an agent profile created for that tenant only. Export
+leaves them out, and import keeps the target tenant's own whatever the action.
+
+A file with a rule that breaks the rules below, a reserved or repeated role name, or invalid YAML is rejected as a
+whole, and the message names the line, for example `Line 14: invalid access rule 'aihub.foo bar'.` So is an import
+whose action does not fit a record, such as **Match the file** for a new role. Only sysadmins can
+export or import, because only they may change a tenant's tenant-level rules.
+
 ## Validation rules
 
 ::: warning Access Rule Format Requirements

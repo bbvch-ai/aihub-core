@@ -5,6 +5,7 @@ from mongoengine import DoesNotExist
 
 from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.events.agent.user.knowledge_reference import KnowledgeReference
+from swiss_ai_hub.core.generative_ai.retrievers.knowledge_retriever_config import KnowledgeRetrieverConfig
 from swiss_ai_hub.core.generative_ai.retrievers.retrieval_runtime_config import RetrievalRuntimeConfig
 from swiss_ai_hub.core.persistence.rag.datalake.entities.bucket_entity import BucketEntity
 from swiss_ai_hub.core.persistence.rag.datalake.entities.namespace_entity import NamespaceEntity
@@ -16,8 +17,29 @@ class UserScopedRetrievers:
     A profile is checked once, against whoever saved it, so a user with narrower access would otherwise get
     answers from collections they cannot open. A retriever reading a whole database stays whole only for a user
     who may read all of it; for anyone else it falls back to the namespaces they may read, which is why the
-    database's current namespaces are looked up.
+    database's current namespaces are looked up. A run started with a scoped API token is narrowed to that scope
+    even when the profile does not restrict retrieval to the user (`narrowing_checker`).
     """
+
+    @staticmethod
+    def narrowing_checker(access: AccessChecker | None, restrict_to_user_access: bool) -> AccessChecker | None:
+        """The rules a profile's retrieval is narrowed by: the user's whole access when the profile restricts
+        retrieval to it, otherwise only the scope of the API token that started the run. None narrows nothing."""
+        if access is None:
+            return None
+        return access if restrict_to_user_access else access.scope_only()
+
+    @staticmethod
+    async def narrow_to_token_scope(
+        retriever: KnowledgeRetrieverConfig, access: AccessChecker | None
+    ) -> KnowledgeRetrieverConfig | None:
+        """A single retriever narrowed to the scope of the API token that started the run, not to the user's own
+        access; None when the scope reaches none of its knowledge."""
+        scope = UserScopedRetrievers.narrowing_checker(access, restrict_to_user_access=False)
+        if scope is None:
+            return retriever
+        narrowed, _ = await UserScopedRetrievers.split_by_access([RetrievalRuntimeConfig.from_config(retriever)], scope)
+        return narrowed[0].config if narrowed else None
 
     @staticmethod
     async def split_by_access(
