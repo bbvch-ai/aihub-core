@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: d64f7453a35e3600de1edd549e367180a20c02ae88bb9d01997a3d2b0033b97a
+source_sha: f0d5d47f7ee77e86f75a1291224a654ea3bb23b0e42279d1ff2afdf51ebeace9
 ---
 
 # Updates und Wartung
@@ -333,7 +333,8 @@ SELECT user_id, user_role, created_at FROM "LiteLLM_UserTable"
   WHERE user_role IS DISTINCT FROM 'internal_user_viewer' ORDER BY created_at;
 SELECT t.token, t.key_alias, t.user_id, u.user_role, t.team_id, t.created_at
   FROM "LiteLLM_VerificationToken" t LEFT JOIN "LiteLLM_UserTable" u ON u.user_id = t.user_id
-  WHERE u.user_role IS DISTINCT FROM 'internal_user_viewer' OR t.key_alias NOT LIKE '%- Auto Generated Key%'
+  WHERE u.user_role IS DISTINCT FROM 'internal_user_viewer'
+    OR t.key_alias IS NULL OR t.key_alias NOT LIKE '%- Auto Generated Key%'
   ORDER BY t.created_at;
 SELECT guardrail_id, guardrail_name, litellm_params->>'guardrail' AS type, created_at FROM "LiteLLM_GuardrailsTable";
 SELECT param_name FROM "LiteLLM_Config";
