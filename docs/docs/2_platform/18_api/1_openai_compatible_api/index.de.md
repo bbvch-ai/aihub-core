@@ -63,6 +63,10 @@ Die API bietet eine umfassende KI-Funktionalität, die mit modernen LLM-Anwendun
 interaktive Anwendungen und progressive UI-Updates ermöglichen. Die Schnittstelle unterstützt Multi-Turn-Konversationen,
 Function Calling und multimodale Eingaben (Text und Bilder) für visuell-fähige Modelle.
 
+Die Sprache einer Anfrage ergibt sich aus dem Header `Accept-Language`. Ein Client, der diesen Header nicht setzen kann,
+kann die Sprache im gleichen Format als `locale` im Request-Body senden; diese Angabe hat Vorrang. Sie wird nicht an das
+Modell weitergegeben.
+
 **Semantische Suche**: Embedding-Generierung wandelt Text in Vektordarstellungen für semantische Suche,
 Ähnlichkeitsabgleich und Retrieval-Augmented Generation-Workflows um. Diese Funktion unterstützt Batch-Verarbeitung und
 mehrere Embedding-Modellkonfigurationen.

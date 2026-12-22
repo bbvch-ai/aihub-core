@@ -66,6 +66,9 @@ model uses the whole limit on thinking and produces no answer to a plain chat re
 `response_format`, no tools), the response ends with `finish_reason: "length"` and a short message saying so, in the
 request's language.
 
+The request's language comes from the `Accept-Language` header. A client that cannot set that header can send the
+language in the request body as `locale`, in the same format, and it takes precedence. It is not passed on to the model.
+
 **Semantic Search**: Embedding generation converts text into vector representations for semantic search, similarity
 matching, and retrieval-augmented generation workflows. This capability supports batch processing and multiple embedding
 model configurations.
