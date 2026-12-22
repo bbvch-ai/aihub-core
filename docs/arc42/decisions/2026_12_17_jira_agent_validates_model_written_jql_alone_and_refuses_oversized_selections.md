@@ -175,8 +175,10 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   alone. A next turn's answer model no longer reads the earlier turn's notes, since clients send back the text they
   showed.
 - **Negative (2026-12-22):** the agent gives the model every ticket the query selects but does not check that the answer
-  names each one: in release notes for 55 tickets with `gemma-4-31B-it`, 14 of 30 answers left out 1 to 4 tickets
-  without saying so. The Jira page documents the limit; its cause is not yet known.
+  names each one: in release notes for 55 tickets with `gemma-4-31B-it`, 14 of 30 answers through the agent left out 1
+  to 4 tickets without saying so, and 27 of 30 with the same prompt sent directly to the model left out 1 to 5. The Jira
+  page documents the limit; a replay indicates a limit of the model, since the same few tickets are left out again and
+  again, and their order in the prompt and one label changed how often.
 - **Operational:** the blueprint is renamed (`ReleaseNotesAgent` → `JiraAgent`, container `jira_agent`). Sysadmins grant
   it per tenant; old profiles show as offline and are not migrated.
 - Amends `2026_09_28_capabilities_and_the_conversational_spine` (decisions 3 and 5) and, by note,

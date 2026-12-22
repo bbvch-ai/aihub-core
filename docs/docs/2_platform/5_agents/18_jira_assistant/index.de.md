@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: fbceff77ff5bb6e4285d8d71ff9b54adc618ed04493f1fe57f337065f80f1569
+source_sha: 99b1920ec43fb267ca1188b195de3e708826a1af5b00e9cb95544128756a85c1
 ---
 
 # Jira-Assistent
@@ -148,7 +148,7 @@ Grenzen:
   die Sprache des Jira-Kontos des Profils auf Englisch; in einer anderen Sprache wird kein Hinweis gezeigt, und die
   Antwort verlässt sich allein auf das Modell.
 - **Aufrufer mit JSON.** Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält die Hinweise ebenfalls als Hinweise,
-  nie im JSON. Ein aufrufender Agent, der JSON verlangt, erhält nur das JSON.
+  nie im JSON. Ein aufrufender Agent, der JSON verlangt, erhält nur das JSON, ohne die Hinweise.
 - **Clients, die nur den Text der Antwort lesen.** Ein einfacher OpenAI-Client, der `aihub_notices` übergeht (ein
   Skript, n8n), die Prozess-Engine, die die Antwort aus `output_messages` liest, und der Gesprächsverlauf
   (`/thread/{id}/history`) sehen die Hinweise nicht. Die Prozess-Engine findet sie in `notes` des Stop-Events.
@@ -240,7 +240,7 @@ oder ein Prozessschritt.
   Stop-Event als `notes` (`LLMStopEvent.notes`). Über die Agenten-Werkzeuge erhält das aufrufende Modell sie nach der
   Antwort, unter *„Hinweise dazu, wie diese Antwort zustande kam, dem Benutzer noch nicht angezeigt:"*, da ein als
   Werkzeug aufgerufener Assistent in einem eigenen Gespräch läuft und seine Karten den Benutzer des aufrufenden Agenten
-  nie erreichen. Ein Aufrufer, der JSON verlangt hat, erhält nur das JSON.
+  nie erreichen. Ein Aufrufer, der JSON verlangt hat, erhält nur das JSON, ohne die Hinweise.
 - **Auf den Grund reagieren.** Eine Runde ohne Antwort endet mit einem `RefusalStopEvent`, dessen `reason` sagt, warum,
   neben dem Satz, den der Benutzer lesen würde:
 
@@ -328,5 +328,13 @@ In Versionshinweisen für eine Version mit 55 Tickets auf Jira Cloud, mit `gemma
 Versionshinweis-Profil, las der Assistent in jeder von 30 Antworten alle 55 Tickets, und jede Antwort endete regulär,
 nicht an der Ausgabegrenze. 16 Antworten nannten jedes Ticket; die übrigen 14 liessen 1 bis 4 aus, im Mittel 0,83 pro
 Antwort (25 von 1650 Ticket-Nennungen). Die Antworten verwendeten den ausgelieferten Prompt und zwei Formulierungen der
-Anfrage (*„Release notes for v2.12"* und *„Write the release notes for v2.12"*, je 15), gemessen am 22.12.2026. Gemessen
-wurden eine Version und ein Modell; andere Versionen, Modelle und Anweisungen können mehr oder weniger auslassen.
+Anfrage (*„Release notes for v2.12"* und *„Write the release notes for v2.12"*, je 15), gemessen am 22.12.2026.
+
+Am selben Tag wurde derselbe Antwort-Prompt für *„Release notes for v2.12"* 30-mal direkt an das Modell geschickt, ohne
+den Agenten: 3 Antworten waren vollständig, und 27 liessen 1 bis 5 Tickets aus, im Mittel 1,63. Die Rate unterscheidet
+sich von Sitzung zu Sitzung.
+
+Diese Läufe deuten, ohne es zu beweisen, auf eine Grenze des Modells hin: Dieselben wenigen Tickets fehlen immer wieder,
+und sowohl die Reihenfolge der Tickets im Prompt als auch ein Label (`deferred`) an einem von ihnen änderten, wie oft.
+Gemessen wurden eine Version und ein Modell; andere Versionen, Modelle und Anweisungen können mehr oder weniger
+auslassen.

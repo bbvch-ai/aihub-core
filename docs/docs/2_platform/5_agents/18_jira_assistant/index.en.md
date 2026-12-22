@@ -135,7 +135,7 @@ Limits:
 - **English Jira messages only.** The notes are read from Jira's English error messages. Set the language of the
   profile's Jira account to English; in another language no note is shown, and the answer relies on the model alone.
 - **JSON callers.** A caller that asks for a JSON response schema gets the notes as notices too, never inside the JSON.
-  A calling agent that asks for JSON gets the JSON alone.
+  A calling agent that asks for JSON gets the JSON alone, without the notes.
 - **Clients that read only the answer text.** A plain OpenAI client that ignores `aihub_notices` (a script, n8n), the
   process engine reading the answer from `output_messages`, and the thread history (`/thread/{id}/history`) do not see
   the notes. The process engine finds them in the stop event's `notes`.
@@ -216,7 +216,8 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
 - **Read the notes.** The notes the user sees beside an answer or a refusal are on the stop event as `notes`
   (`LLMStopEvent.notes`). Through the agent tools, the calling model gets them after the answer, under *"Notes on how
   this answer came about, not yet shown to the user:"*, since a tool-called assistant runs in a conversation of its own
-  and its cards never reach the calling agent's user. A caller that asked for JSON gets the JSON alone.
+  and its cards never reach the calling agent's user. A caller that asked for JSON gets the JSON alone, without the
+  notes.
 - **Act on the reason.** A turn that is not answered ends with a `RefusalStopEvent` whose `reason` says why, next to the
   sentence the user would read:
 
@@ -299,5 +300,12 @@ In release notes for one version with 55 tickets on Jira Cloud, with `gemma-4-31
 assistant read all 55 tickets in each of 30 answers, and every answer ended normally, not at the output limit. 16
 answers named every ticket; the other 14 left out 1 to 4, on average 0.83 per answer (25 of 1,650 ticket mentions). The
 answers used the prompt as shipped and two wordings of the request (*"Release notes for v2.12"* and *"Write the release
-notes for v2.12"*, 15 each), measured on 2026-12-22. This was one release and one model; other releases, models and
-instructions may leave out more or fewer.
+notes for v2.12"*, 15 each), measured on 2026-12-22.
+
+The same day, the same answer prompt for *"Release notes for v2.12"* was sent 30 times directly to the model, without
+the agent: 3 answers were complete, and 27 left out 1 to 5 tickets, 1.63 on average. The rate differs from session to
+session.
+
+These runs indicate, without proving it, a limit of the model: the same few tickets are left out again and again, and
+both the order of the tickets in the prompt and one label (`deferred`) on one of them changed how often. This was one
+release and one model; other releases, models and instructions may leave out more or fewer.
