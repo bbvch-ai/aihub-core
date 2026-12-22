@@ -74,7 +74,9 @@ async def test_the_field_is_not_forwarded_to_the_model_provider() -> None:
     assert "locale" not in sent["extra_body"]
 
 
-@pytest.mark.parametrize(("locale", "expected"), [("fr", "fr"), ("en-US,en;q=0.9", "en"), (None, "it")])
+@pytest.mark.parametrize(
+    ("locale", "expected"), [("fr", "fr"), ("es-ES, en-US", "en"), ("en-US,en;q=0.9", "en"), (None, "it")]
+)
 def test_error_texts_use_the_language_in_the_body(locale: str | None, expected: str) -> None:
     request = ChatCompletionRequest(model=_MODEL, messages=[], locale=locale)
 
