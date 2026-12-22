@@ -351,6 +351,30 @@ NARROWED_SENTENCE = "*Jira does not know the issuetype Feature, so the query kep
 
 
 @pytest.mark.asyncio
+async def test_a_json_answer_cut_off_at_the_output_limit_keeps_the_query_notes_in_its_refusal(platform: dict[str, Any]):
+    """Without the notes, a refusal asking for fewer tickets would read as covering every issue type the user named."""
+    platform["jira"] = _Jira(FakeJiraSession(tickets=TICKETS))
+    platform["model"] = RecordingAnswerModel(['{"notes": ["ALPHA-101 fixed", "ALPHA-10'], "length")
+    run_context = MagicMock(get=AsyncMock(return_value={"name": "notes", "json_schema": {"type": "object"}}))
+    displayer = _displayer()
+    chunks = AsyncMock()
+    displayer.display_chunk = chunks
+    query = JiraQueryWrittenEvent(
+        condition='fixVersion = "2.0"', source=JqlSource.GENERATED, attempts=1, notes=[NARROWED]
+    )
+
+    completion = await JiraAgent().answer_step(
+        query, _contextualized(), _config(), run_context, displayer, T, user=fake_user()
+    )
+
+    refusal = _refusal(completion)
+    message = f"{T('agent.jira_agent.messages.json_cut_short')}\n\n{NARROWED_SENTENCE}"
+    assert refusal.reason == RefusalReason.SELECTION_TOO_LARGE
+    assert refusal.output_messages[0].content == message
+    assert "".join(call.args[0] for call in chunks.await_args_list).endswith(f"\n\n{message}")
+
+
+@pytest.mark.asyncio
 async def test_the_notes_travel_from_the_query_to_the_answer(platform: dict[str, Any]):
     platform["jira"] = _Jira(
         FakeJiraSession(
