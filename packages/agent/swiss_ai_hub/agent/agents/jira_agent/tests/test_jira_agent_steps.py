@@ -400,6 +400,34 @@ async def test_a_json_answer_cut_off_at_the_output_limit_shows_the_query_notes_b
 
 
 @pytest.mark.asyncio
+async def test_a_plain_answer_with_no_text_at_the_output_limit_is_refused_with_the_query_notes_beside_it(
+    platform: dict[str, Any],
+):
+    """A reasoning model can use the whole limit thinking. A blank answer would reach every client that reads only
+    the text as a successful empty reply, so the turn ends as a refusal whose sentence is the stored answer; the
+    query's note stays a notice, and no `answer_cut_short` notice calls a missing answer incomplete."""
+    platform["jira"] = _Jira(FakeJiraSession(tickets=TICKETS))
+    platform["model"] = RecordingAnswerModel([], "length")
+    run_context = MagicMock(get=AsyncMock(return_value=None))
+    displayer = _displayer()
+    query = JiraQueryWrittenEvent(
+        condition='fixVersion = "2.0"', source=JqlSource.GENERATED, attempts=1, notes=[NARROWED]
+    )
+
+    completion = await JiraAgent().answer_step(
+        query, _contextualized(), _config(), run_context, displayer, T, user=fake_user()
+    )
+
+    refusal = _refusal(completion)
+    sentence = T("agent.jira_agent.messages.answer_cut_short_empty")
+    assert refusal.reason == RefusalReason.SELECTION_TOO_LARGE
+    assert [message.content for message in refusal.output_messages] == [sentence]
+    assert refusal.notes == [NARROWED_SENTENCE]
+    assert NARROWED_SENTENCE not in _chunks(displayer)
+    assert _notices(displayer) == [(NoticeKind.QUERY_READING, NARROWED_SENTENCE)]
+
+
+@pytest.mark.asyncio
 async def test_the_notes_travel_from_the_query_to_the_answer(platform: dict[str, Any]):
     platform["jira"] = _Jira(
         FakeJiraSession(

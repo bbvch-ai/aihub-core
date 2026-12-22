@@ -120,7 +120,9 @@ the largest tickets), as is a single ticket that does not fit alone (`item_too_l
 way first (`NewestTurns`), never the tickets; an invariant checks the block is in the prompt sent. The answer is held to
 `min(max_answer_tokens, the model's own limit)`; on a `length` stop a localised notice says it is incomplete (amended
 2026-12-22: beside the answer, no longer in it; never on a JSON answer, which is whole, refused, or written by the
-correction, see 5), and `LLMEvent.finish_reason` carries `length`.
+correction, see 5; a plain answer with no text at the limit is refused as `selection_too_large`
+(`answer_cut_short_empty`), since a blank reply would look like a successful one), and `LLMEvent.finish_reason` carries
+`length`.
 
 **4 — No meta-question gate (D15).** `contextualize_step` calls `Conversation.contextualize(history)` without the
 message. Every message is a request about tickets: with the gate, "What changed in 2.0?" read as a question about the
@@ -138,9 +140,10 @@ that does not validate against the schema is refused as `selection_too_large` (`
 already streamed, and is never handed to the schema correction: asked only to make the JSON valid, it could close it
 early with tickets left out, and the API sends the validated JSON with `finish_reason: "stop"`. JSON that validates,
 only padded with blank space up to the limit, is handed on as the answer. An answer with no text (the limit spent on
-thinking) still goes to the correction, which runs with thinking off. With notices, the refusal's query notes are shown
-beside its sentence as on any noted refusal, and no `answer_cut_short` notice is shown for a JSON answer: the one handed
-on is whole, or comes from the correction.
+thinking) still goes to the correction, which runs with thinking off; without a schema, such an answer is refused as
+`selection_too_large` too (`answer_cut_short_empty`, amended in PR #2799's review), with its query notes beside the
+sentence. With notices, the refusal's query notes are shown beside its sentence as on any noted refusal, and no
+`answer_cut_short` notice is shown for a JSON answer: the one handed on is whole, or comes from the correction.
 
 Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum adds no tag to the WebSocket's
 `DisplayEvents` union and no SDK type, and every existing `isinstance(…, RefusalStopEvent)` consumer keeps working.

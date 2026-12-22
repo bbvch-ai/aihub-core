@@ -106,6 +106,9 @@ messages:
   budget_misconfigured: Le istruzioni di questo assistente non lasciano spazio ai
     ticket nell'input del modello (%{room} token). Chiedete a un amministratore di
     accorciarle o di aumentare il limite di input.
+  answer_cut_short_empty: 'La risposta non rientrava nel limite di output: il modello
+    lo ha usato tutto prima di scrivere qualsiasi testo. Chiedete meno ticket, ad
+    es. per versione, tipo di ticket o stato.'
   json_cut_short: La risposta non rientrava nel limite di output, quindi il JSON richiesto
     sarebbe incompleto. Chiedete meno ticket, ad es. per versione, tipo di ticket
     o stato.

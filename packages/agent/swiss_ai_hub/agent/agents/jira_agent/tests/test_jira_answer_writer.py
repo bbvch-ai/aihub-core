@@ -270,13 +270,14 @@ async def test_an_answer_cut_off_at_the_output_limit_streams_and_stores_only_the
 
 
 @pytest.mark.asyncio
-async def test_an_answer_cut_off_while_thinking_ends_empty_rather_than_failing():
-    stream = _Stream()
+@pytest.mark.parametrize("chunks", [[], ["\n\n   \n"]], ids=["empty", "blank space"])
+async def test_an_answer_with_no_text_at_the_limit_is_refused_rather_than_handed_on_blank(chunks: list[str]):
+    """A reasoning model can use the whole limit thinking; a blank reply would look like a successful answer."""
+    reply = await _writer(_Stream()).stream(RecordingAnswerModel(chunks, "length"), QUESTION, None)
 
-    answer = await _writer(stream).stream(RecordingAnswerModel([], "length"), QUESTION, None)
-
-    assert answer.output_messages[-1].content == stream.shown == ""
-    assert answer.finish_reason == "length"
+    assert isinstance(reply, JiraErrorReply), reply
+    assert reply.reason == RefusalReason.SELECTION_TOO_LARGE
+    assert reply.message == T("agent.jira_agent.messages.answer_cut_short_empty")
 
 
 NOTES_SCHEMA = ResponseSchema(

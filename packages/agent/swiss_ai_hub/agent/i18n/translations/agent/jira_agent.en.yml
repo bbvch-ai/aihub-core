@@ -102,6 +102,9 @@ messages:
   budget_misconfigured: This assistant's instructions leave no room for tickets in
     the model's input (%{room} tokens). Please ask an administrator to shorten them
     or raise the input limit.
+  answer_cut_short_empty: 'The answer did not fit within the output limit: the model
+    used all of it before writing any text. Please ask for fewer tickets, e.g. by
+    version, issue type or status.'
   json_cut_short: The answer did not fit within the output limit, so the JSON you
     asked for would be incomplete. Please ask for fewer tickets, e.g. by version,
     issue type or status.

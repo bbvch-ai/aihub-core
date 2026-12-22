@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 99b1920ec43fb267ca1188b195de3e708826a1af5b00e9cb95544128756a85c1
+source_sha: 60f1757141e0bd87bdc517fad62fdde6a2959f0776826cafe618c4d66829ae3a
 ---
 
 # Jira-Assistent
@@ -158,7 +158,9 @@ Grenzen:
 Eine Antwort, die länger ist, als das Modell auf einmal schreiben darf, wird dort abgeschnitten. Ein Hinweis daneben
 sagt dann, dass sie unvollständig ist und wie man nach einem Teil fragt, z. B. nach einem Vorgangstyp, Projekt oder
 einer Version auf einmal. Eine JSON-Antwort wird nie abgeschnitten weitergegeben, sondern stattdessen abgelehnt (siehe
-*Aufruf aus einem Agenten oder einem Ablauf*).
+*Aufruf aus einem Agenten oder einem Ablauf*). Hat das Modell die ganze Grenze verbraucht, bevor es Text geschrieben
+hat, wie es ein Reasoning-Modell kann, wird die Runde als `selection_too_large` abgelehnt, mit den Hinweisen zur Abfrage
+neben dem Satz, statt mit einer leeren Antwort zu enden.
 
 Eine Anfrage zu Kommentaren, Anhängen, dem Änderungsverlauf, dem Autor oder dem Bearbeiter erhält neben der Antwort
 einen Hinweis, dass der Assistent sie nicht liest, damit ein fehlender Kommentar nie als *„es gibt keinen"* gelesen
@@ -244,18 +246,18 @@ oder ein Prozessschritt.
 - **Auf den Grund reagieren.** Eine Runde ohne Antwort endet mit einem `RefusalStopEvent`, dessen `reason` sagt, warum,
   neben dem Satz, den der Benutzer lesen würde:
 
-| `reason`                  | Bedeutung                                                                                                                                   | Was ein Aufrufer tun kann                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `no_matches`              | Kein Ticket passt                                                                                                                           | Melden; die Anfrage erweitern                              |
-| `unknown_value`           | Die genannte Version, das Projekt oder Ticket gibt es nicht oder es darf nicht gelesen werden                                               | Einen der Werte wählen, die die Antwort aufführt           |
-| `invalid_query`           | Keine Abfrage, die Jira akzeptiert, JQL in der Anfrage, das Jira ablehnt, oder eine Projektbedingung, die das Modell nicht schreiben konnte | Die Anfrage umformulieren oder den Projektschlüssel nennen |
-| `too_many_results`        | Mehr Tickets passen, als das Profil lesen darf                                                                                              | Die Anfrage eingrenzen                                     |
-| `selection_too_large`     | Die Tickets passen nicht in die Eingabe des Modells, oder die JSON-Antwort passt nicht in seine Ausgabegrenze                               | Die Anfrage eingrenzen, z. B. ein Typ auf einmal           |
-| `item_too_large`          | Ein einzelnes Ticket passt allein nicht                                                                                                     | Dieses Ticket weglassen                                    |
-| `invalid_configuration`   | Das Profil ist falsch eingerichtet (Verbindung, Projekte, fester Filter, Anweisungen)                                                       | Die Administration informieren; Wiederholen hilft nicht    |
-| `access_denied`           | Jira hat die Zugangsdaten abgelehnt                                                                                                         | Die Administration informieren                             |
-| `source_answer_malformed` | Auf Jiras Antwort ist kein Verlass (z. B. eine Anmeldeseite)                                                                                | Die Administration informieren                             |
-| `source_unavailable`      | Jira war nicht erreichbar                                                                                                                   | Später erneut versuchen                                    |
+| `reason`                  | Bedeutung                                                                                                                                                                                       | Was ein Aufrufer tun kann                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `no_matches`              | Kein Ticket passt                                                                                                                                                                               | Melden; die Anfrage erweitern                              |
+| `unknown_value`           | Die genannte Version, das Projekt oder Ticket gibt es nicht oder es darf nicht gelesen werden                                                                                                   | Einen der Werte wählen, die die Antwort aufführt           |
+| `invalid_query`           | Keine Abfrage, die Jira akzeptiert, JQL in der Anfrage, das Jira ablehnt, oder eine Projektbedingung, die das Modell nicht schreiben konnte                                                     | Die Anfrage umformulieren oder den Projektschlüssel nennen |
+| `too_many_results`        | Mehr Tickets passen, als das Profil lesen darf                                                                                                                                                  | Die Anfrage eingrenzen                                     |
+| `selection_too_large`     | Die Tickets passen nicht in die Eingabe des Modells, die JSON-Antwort passt nicht in seine Ausgabegrenze, oder das Modell hat die ganze Ausgabegrenze verbraucht, bevor es Text geschrieben hat | Die Anfrage eingrenzen, z. B. ein Typ auf einmal           |
+| `item_too_large`          | Ein einzelnes Ticket passt allein nicht                                                                                                                                                         | Dieses Ticket weglassen                                    |
+| `invalid_configuration`   | Das Profil ist falsch eingerichtet (Verbindung, Projekte, fester Filter, Anweisungen)                                                                                                           | Die Administration informieren; Wiederholen hilft nicht    |
+| `access_denied`           | Jira hat die Zugangsdaten abgelehnt                                                                                                                                                             | Die Administration informieren                             |
+| `source_answer_malformed` | Auf Jiras Antwort ist kein Verlass (z. B. eine Anmeldeseite)                                                                                                                                    | Die Administration informieren                             |
+| `source_unavailable`      | Jira war nicht erreichbar                                                                                                                                                                       | Später erneut versuchen                                    |
 
 Ob ein Aufrufer den Grund sieht, dass eine Antwort an der Ausgabegrenze abgeschnitten wurde
 (`finish_reason = "length"`), und die Hinweise, hängt davon ab, wie er aufruft:

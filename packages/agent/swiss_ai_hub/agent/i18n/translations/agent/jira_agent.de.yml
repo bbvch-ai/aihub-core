@@ -115,6 +115,9 @@ messages:
   budget_misconfigured: Die Anweisungen dieses Assistenten lassen in der Eingabe des
     Modells (%{room} Tokens) keinen Platz für Tickets. Bitte lassen Sie sie von einer
     Administratorin oder einem Administrator kürzen oder das Eingabelimit erhöhen.
+  answer_cut_short_empty: 'Die Antwort passte nicht in die Ausgabegrenze: Das Modell
+    hat sie ganz verbraucht, bevor es Text geschrieben hat. Bitte fragen Sie nach
+    weniger Tickets, z. B. nach Version, Vorgangstyp oder Status.'
   json_cut_short: Die Antwort passte nicht in die Ausgabegrenze, daher wäre das angeforderte
     JSON unvollständig. Bitte fragen Sie nach weniger Tickets, z. B. nach Version,
     Vorgangstyp oder Status.

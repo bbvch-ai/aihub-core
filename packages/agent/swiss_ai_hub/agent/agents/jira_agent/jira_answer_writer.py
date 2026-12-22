@@ -112,7 +112,9 @@ class JiraAnswerWriter:
         (`JiraNotices`). JSON the limit cut short is refused instead: the correction that would make it valid may close
         it early and leave tickets out, which the caller could not tell from a complete answer. JSON that is whole and
         only padded up to the limit is handed on; with no text yet, the limit went to thinking, and the correction,
-        which runs with thinking off, may still answer. An empty answer that was not cut short is a failure."""
+        which runs with thinking off, may still answer. A plain answer with no text at the limit is refused, since there
+        is nothing to hand on and a blank reply would look like a successful one. An empty answer that was not cut
+        short is a failure."""
         llm.max_tokens = self.answer_cap(llm.max_tokens)
         answer = await self._displayer.display_llm_stream(
             self._config.llm, llm, prompt, response_schema=response_schema
@@ -121,6 +123,13 @@ class JiraAnswerWriter:
         cut_short = answer.finish_reason == LENGTH_STOP
         if not cut_short and not text.strip():
             raise JiraEmptyAnswerError(f"{self._config.llm.model_name} stopped ({answer.finish_reason}) without text.")
+        if response_schema is None and cut_short and not text.strip():
+            return JiraErrorReply.of(
+                "answer_cut_short_empty",
+                RefusalReason.SELECTION_TOO_LARGE,
+                self._t,
+                f"No answer text before the output limit of {llm.max_tokens} tokens.",
+            )
         if response_schema is not None and cut_short and text.strip() and not self._matches(response_schema, text):
             return JiraErrorReply.of(
                 "json_cut_short",

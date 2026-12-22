@@ -144,7 +144,9 @@ Limits:
 
 An answer longer than the model may write in one go is cut off there. A note beside it then says it is incomplete and
 how to ask for part of it, e.g. one issue type, project or version at a time. A JSON answer is never handed on cut off:
-it is refused instead (see *Calling it from an agent or a flow*).
+it is refused instead (see *Calling it from an agent or a flow*). When the model used the whole limit before writing any
+text, as a reasoning model can, the turn is refused as `selection_too_large`, with the query's notes beside the
+sentence, instead of ending with a blank answer.
 
 A request about comments, attachments, the change history, the reporter or the assignee gets a note beside the answer
 saying the assistant does not read them, so a missing comment is never read as *"there is none"*. The note follows words
@@ -221,18 +223,18 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
 - **Act on the reason.** A turn that is not answered ends with a `RefusalStopEvent` whose `reason` says why, next to the
   sentence the user would read:
 
-| `reason`                  | Meaning                                                                                                               | What a caller can do                          |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `no_matches`              | No ticket matches                                                                                                     | Report it; widen the request                  |
-| `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                      | Pick one of the values the answer lists       |
-| `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, or a project condition the model did not manage to write | Rephrase the request, or name the project key |
-| `too_many_results`        | More tickets match than the profile may read                                                                          | Narrow the request                            |
-| `selection_too_large`     | The tickets do not fit the model's input, or the JSON answer does not fit its output limit                            | Narrow the request, e.g. one type at a time   |
-| `item_too_large`          | One ticket alone does not fit                                                                                         | Leave that ticket out                         |
-| `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                      | Tell an administrator; retrying will not help |
-| `access_denied`           | Jira rejected the credentials                                                                                         | Tell an administrator                         |
-| `source_answer_malformed` | Jira's answer cannot be relied on (e.g. a sign-in page)                                                               | Tell an administrator                         |
-| `source_unavailable`      | Jira could not be reached                                                                                             | Retry later                                   |
+| `reason`                  | Meaning                                                                                                                                                   | What a caller can do                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `no_matches`              | No ticket matches                                                                                                                                         | Report it; widen the request                  |
+| `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                                                          | Pick one of the values the answer lists       |
+| `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, or a project condition the model did not manage to write                                     | Rephrase the request, or name the project key |
+| `too_many_results`        | More tickets match than the profile may read                                                                                                              | Narrow the request                            |
+| `selection_too_large`     | The tickets do not fit the model's input, the JSON answer does not fit its output limit, or the model used the whole output limit before writing any text | Narrow the request, e.g. one type at a time   |
+| `item_too_large`          | One ticket alone does not fit                                                                                                                             | Leave that ticket out                         |
+| `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                                                          | Tell an administrator; retrying will not help |
+| `access_denied`           | Jira rejected the credentials                                                                                                                             | Tell an administrator                         |
+| `source_answer_malformed` | Jira's answer cannot be relied on (e.g. a sign-in page)                                                                                                   | Tell an administrator                         |
+| `source_unavailable`      | Jira could not be reached                                                                                                                                 | Retry later                                   |
 
 Whether a caller sees the reason, that an answer was cut off at the output limit (`finish_reason = "length"`), and the
 notes depends on how it calls:
