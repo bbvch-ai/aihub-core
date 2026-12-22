@@ -52,7 +52,14 @@ class Recorder:
         return AsyncMock(side_effect=record)
 
 
-async def _run_turn(pipe: Any, recorder: Recorder, *, files: list[dict[str, Any]] | None, language: str | None) -> None:
+async def _run_turn(
+    pipe: Any,
+    recorder: Recorder,
+    *,
+    files: list[dict[str, Any]] | None,
+    language: str | None,
+    chosen_language: str | None = None,
+) -> None:
     instance = pipe.Pipe()
     instance._file_service.prepare_files_for_event = recorder.call("upload_files", ([], {}))
     instance._knowledge_reference_service.references_for_event = recorder.call("knowledge_references", [])
@@ -63,7 +70,12 @@ async def _run_turn(pipe: Any, recorder: Recorder, *, files: list[dict[str, Any]
     await instance.pipe(
         body={"model": "aihub.RAGAgent.research", "messages": [{"role": "user", "content": "Compare these offers"}]},
         __user__={"id": "u1", "name": "Anna Muster", "email": "anna@example.com"},
-        __metadata__={"chat_id": "local:abc", "message_id": "m1", "model": MODEL},
+        __metadata__={
+            "chat_id": "local:abc",
+            "message_id": "m1",
+            "model": MODEL,
+            "variables": {"{{USER_LANGUAGE}}": chosen_language},
+        },
         __event_emitter__=recorder.emit,
         __event_call__=AsyncMock(),
         __request__=request,
@@ -110,6 +122,15 @@ async def test_should_use_the_browser_language_when_it_is_supported(pipe: Any) -
     recorder = Recorder()
 
     await _run_turn(pipe, recorder, files=None, language="de-CH,de;q=0.9,en;q=0.8")
+
+    assert recorder.steps[0] == "status:Research Assistant wird gestartet …"
+
+
+@pytest.mark.asyncio
+async def test_should_use_the_language_chosen_in_open_webui_when_the_browser_has_another(pipe: Any) -> None:
+    recorder = Recorder()
+
+    await _run_turn(pipe, recorder, files=None, language="en-US,en;q=0.9", chosen_language="de-DE")
 
     assert recorder.steps[0] == "status:Research Assistant wird gestartet …"
 

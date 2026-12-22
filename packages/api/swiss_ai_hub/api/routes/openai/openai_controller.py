@@ -200,7 +200,7 @@ class OpenaiController(TenantScopedController):
                 model_name=completion_request.model,
                 chat_completion_request=completion_request,
                 user=user,
-                t=t,
+                t=completion_request.localized(t),
             )
 
         return self
@@ -241,7 +241,7 @@ class OpenaiController(TenantScopedController):
                 nc=nc,
                 usage_limits=usage_limits,
                 external_agent_event_distributor=external_agent_event_distributor,
-                t=t,
+                t=completion_request.localized(t),
                 s3_client=s3_client,
                 aihub_headers=aihub_headers,
             )
