@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: f8ca224ebfa61f5b67f951d023aca7489f333e1e0994a02b6797ba674408979a
+source_sha: d64f7453a35e3600de1edd549e367180a20c02ae88bb9d01997a3d2b0033b97a
 ---
 
 # Updates und Wartung
@@ -311,8 +311,6 @@ Nach dem Update:
   beide teilen sich also weiterhin Einträge. Die Wissenssuche durch Agents und über die API bettet mit dem eigenen
   Schlüssel jedes Benutzers ein, daher treffen nur die wiederholten Anfragen desselben Benutzers den Cache. Rechnen Sie
   mit mehr Aufrufen beim Embedding-Anbieter als bisher.
-- Wenn alle Deployments eines Modells in der Abkühlphase sind oder keines gesund ist, antwortet LiteLLM jetzt mit `429`
-  statt mit `500`.
 - `enforce_fallback_model_access` ist jetzt standardmässig aktiv: LiteLLM überspringt einen konfigurierten Fallback,
   wenn der aufrufende Schlüssel das Fallback-Modell nicht direkt aufrufen dürfte, und der Aufrufer erhält den Fehler des
   primären Modells. Schlüssel, die der Hub erstellt, haben keine Modellbeschränkung und sind nicht betroffen. Ein von
@@ -324,9 +322,10 @@ Nach dem Update:
 #### Nach einer Übernahme suchen
 
 Unter 1.106.4 konnte eine präparierte Anfrage LiteLLM dazu bringen, einen Admin-Benutzer mit Schlüssel anzulegen, und
-ein Admin kann eine Guardrail hinzufügen, die Code im LiteLLM-Container ausführt (GHSA-w3rf-r5cc-8jcg). Das Update
-entfernt diese nicht. Prüfen Sie jedes Deployment, und zuerst jene, die ein Release vor 0.326.0 ausgeführt haben, in dem
-LiteLLM aus dem Internet erreichbar sein konnte. Listen Sie auf, was auf eine Übernahme hindeuten könnte:
+ein Admin kann eine Guardrail hinzufügen, die Code im LiteLLM-Container ausführt (GHSA-w3rf-r5cc-8jcg), oder ein Modell
+oder einen MCP-Server, der auf einen anderen Host zeigt. Das Update entfernt nichts davon. Prüfen Sie jedes Deployment,
+und zuerst jene, die ein Release vor 0.326.0 ausgeführt haben, in dem LiteLLM aus dem Internet erreichbar sein konnte.
+Listen Sie auf, was auf eine Übernahme hindeuten könnte:
 
 ```bash
 docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm' <<'SQL'
@@ -337,6 +336,13 @@ SELECT t.token, t.key_alias, t.user_id, u.user_role, t.team_id, t.created_at
   WHERE u.user_role IS DISTINCT FROM 'internal_user_viewer' OR t.key_alias NOT LIKE '%- Auto Generated Key%'
   ORDER BY t.created_at;
 SELECT guardrail_id, guardrail_name, litellm_params->>'guardrail' AS type, created_at FROM "LiteLLM_GuardrailsTable";
+SELECT param_name FROM "LiteLLM_Config";
+SELECT rolname, rolsuper, rolcreaterole FROM pg_roles WHERE rolsuper OR rolcreaterole;
+SELECT string_agg(format('SELECT %L AS "table", count(*) FROM %I HAVING count(*) > 0', tablename, tablename), ' UNION ALL ')
+  FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('LiteLLM_MCPServerTable', 'LiteLLM_ProxyModelTable',
+    'LiteLLM_CredentialsTable', 'LiteLLM_SearchToolsTable', 'LiteLLM_ConfigOverrides', 'LiteLLM_SSOConfig',
+    'LiteLLM_CacheConfig', 'LiteLLM_AgentsTable', 'LiteLLM_PolicyTable', 'LiteLLM_PolicyAttachmentTable',
+    'LiteLLM_PromptTable', 'LiteLLM_ManagedVectorStoresTable', 'LiteLLM_JWTKeyMapping', 'LiteLLM_InvitationLink') \gexec
 SQL
 ```
 
@@ -348,6 +354,13 @@ Was normal ist:
   Tag gültig. Die Schlüssel, die der Hub für seine Benutzer erstellt, werden ausgelassen.
 - **Guardrails**: keine. Die Guardrail `pii-anonymisation` des Hubs stammt aus der Konfigurationsdatei, nicht aus dieser
   Tabelle.
+- **`LiteLLM_Config`**: `auto_router_tuning_baseline_v3` und `mcp_catalog`, die LiteLLM selbst schreibt, sowie
+  Einstellungen, die Sie in seiner Oberfläche gespeichert haben. Lesen Sie jede andere Zeile: `general_settings` kann
+  eine Route zu einem anderen Host enthalten.
+- **Postgres-Rollen**: nur Ihr `POSTGRES_USER`. Eine weitere Rolle behält ihren Zugriff, auch nachdem Sie
+  `POSTGRES_PASSWORD` geändert haben.
+- **Die letzte Liste** mit weiteren Konfigurationstabellen, die nicht leer sind: nur, was Sie in der LiteLLM-Oberfläche
+  hinzugefügt haben, etwa Modelle und Zugangsdaten. Sehen Sie sich die Zeilen jeder genannten Tabelle an.
 - Alles, was Sie selbst von Hand angelegt haben.
 
 Wenn Sie etwas finden, das niemand kennt, gehen Sie davon aus, dass LiteLLM übernommen wurde: Behandeln Sie das
@@ -364,6 +377,8 @@ litellm_api /user/delete '{"user_ids": ["<user_id>"]}' POST     # löscht auch d
 litellm_api /key/delete '{"keys": ["<token>"]}' POST            # ein Schlüssel, dessen Benutzer nicht gelöscht wird
 litellm_api /guardrails/<guardrail_id> '' DELETE
 ```
+
+Löschen Sie alles andere als Zeile mit `psql` und führen Sie `docker compose restart litellm` aus.
 
 #### Geheimnisse rotieren
 
@@ -388,6 +403,10 @@ SQL
 
 Führen Sie danach `docker compose up -d` aus. Die übrigen Dienste verwenden dieselben Postgres- und Valkey-Geheimnisse
 und übernehmen die neuen Werte beim selben Neustart.
+
+Sobald die Modelle mit den neuen Anbieter-Schlüsseln funktionieren, widerrufen Sie die alten beim Anbieter. Bis dahin
+funktioniert ein offengelegter Schlüssel weiterhin. Prüfen Sie zuerst, dass kein anderes Deployment denselben Schlüssel
+verwendet.
 
 ::: warning
 Der Master-Key ist möglicherweise bereits offengelegt, aber rotieren Sie `LITELLM_MASTER_KEY` erst, wenn

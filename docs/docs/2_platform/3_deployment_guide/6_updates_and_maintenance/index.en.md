@@ -290,7 +290,6 @@ After the update:
   tenants, and OpenWebUI's own document search uses one key too, so both still share entries. Knowledge search by agents
   and through the API embeds with each user's own key, so only that user's repeated queries hit the cache. Expect more
   calls to the embedding provider than before.
-- When every deployment of a model is cooling down or none is healthy, LiteLLM now answers `429` instead of `500`.
 - `enforce_fallback_model_access` is now on by default: LiteLLM skips a configured fallback when the calling key could
   not call the fallback model directly, and the caller gets the primary model's error. Keys the Hub creates have no
   model restriction and are not affected. A key made by hand with a restricted model list may lose its fallbacks.
@@ -301,9 +300,9 @@ After the update:
 #### Look for a takeover
 
 On 1.106.4, a crafted request could make LiteLLM create an admin user with a key, and an admin can add a guardrail that
-runs code inside the LiteLLM container (GHSA-w3rf-r5cc-8jcg). The update does not remove them. Check every deployment,
-and first those that ran a release before 0.326.0, where LiteLLM could be reached from the internet. List what could be
-one:
+runs code inside the LiteLLM container (GHSA-w3rf-r5cc-8jcg), or a model or MCP server that points to another host. The
+update removes none of this. Check every deployment, and first those that ran a release before 0.326.0, where LiteLLM
+could be reached from the internet. List what could be one:
 
 ```bash
 docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d litellm' <<'SQL'
@@ -314,6 +313,13 @@ SELECT t.token, t.key_alias, t.user_id, u.user_role, t.team_id, t.created_at
   WHERE u.user_role IS DISTINCT FROM 'internal_user_viewer' OR t.key_alias NOT LIKE '%- Auto Generated Key%'
   ORDER BY t.created_at;
 SELECT guardrail_id, guardrail_name, litellm_params->>'guardrail' AS type, created_at FROM "LiteLLM_GuardrailsTable";
+SELECT param_name FROM "LiteLLM_Config";
+SELECT rolname, rolsuper, rolcreaterole FROM pg_roles WHERE rolsuper OR rolcreaterole;
+SELECT string_agg(format('SELECT %L AS "table", count(*) FROM %I HAVING count(*) > 0', tablename, tablename), ' UNION ALL ')
+  FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('LiteLLM_MCPServerTable', 'LiteLLM_ProxyModelTable',
+    'LiteLLM_CredentialsTable', 'LiteLLM_SearchToolsTable', 'LiteLLM_ConfigOverrides', 'LiteLLM_SSOConfig',
+    'LiteLLM_CacheConfig', 'LiteLLM_AgentsTable', 'LiteLLM_PolicyTable', 'LiteLLM_PolicyAttachmentTable',
+    'LiteLLM_PromptTable', 'LiteLLM_ManagedVectorStoresTable', 'LiteLLM_JWTKeyMapping', 'LiteLLM_InvitationLink') \gexec
 SQL
 ```
 
@@ -324,6 +330,11 @@ What is normal:
 - **Keys**: only the UI's sign-in keys: user `default_user_id`, team `litellm-dashboard`, valid for a day. The keys the
   Hub makes for its users are left out.
 - **Guardrails**: none. The Hub's `pii-anonymisation` guardrail comes from the configuration file, not from this table.
+- **`LiteLLM_Config`**: `auto_router_tuning_baseline_v3` and `mcp_catalog`, which LiteLLM writes itself, and settings
+  you saved in its UI. Read any other row: `general_settings` can hold a route to another host.
+- **Postgres roles**: only your `POSTGRES_USER`. Another one keeps its access after you change `POSTGRES_PASSWORD`.
+- **The last list**, of other configuration tables that are not empty: only what you added in the LiteLLM UI, such as
+  models and credentials. Look at the rows of every table it names.
 - Anything you created by hand.
 
 If you find something nobody recognises, assume LiteLLM was taken over: treat the deployment as compromised, and rotate
@@ -339,6 +350,8 @@ litellm_api /user/delete '{"user_ids": ["<user_id>"]}' POST     # deletes the us
 litellm_api /key/delete '{"keys": ["<token>"]}' POST            # a key whose user is not deleted
 litellm_api /guardrails/<guardrail_id> '' DELETE
 ```
+
+For anything else, delete the row with `psql` and run `docker compose restart litellm`.
 
 #### Rotate secrets
 
@@ -362,6 +375,9 @@ SQL
 
 Then run `docker compose up -d`. The other services use the same Postgres and Valkey secrets and pick up the new values
 on the same restart.
+
+Once the models work with the new provider keys, revoke the old ones at the provider. Until then, a leaked key still
+works. Check first that no other deployment uses the same key.
 
 ::: warning
 The master key may already be exposed, but do not rotate `LITELLM_MASTER_KEY` until
