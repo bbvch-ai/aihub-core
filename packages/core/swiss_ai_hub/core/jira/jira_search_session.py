@@ -47,7 +47,7 @@ class JiraSearchSession:
         ]
 
     async def first_missing_ticket(
-        self, keys: Annotated[Sequence[str], "Ticket keys, e.g. ALPHA-12, in the order the user named them"]
+        self, keys: Annotated[Sequence[str], "Ticket keys, e.g. ALPHA-12, in the order the condition names them"]
     ) -> str | None:
         """The first key, in the given order, that names no ticket the account may read, or None. Jira's validation
         would say so too, but only in words of the account's language.

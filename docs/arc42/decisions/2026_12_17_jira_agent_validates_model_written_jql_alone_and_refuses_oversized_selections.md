@@ -58,14 +58,15 @@ that version, and when the model keeps writing it the turn ends as `unknown_valu
 query Jira accepts" would be untrue. One a clause excludes goes to Jira as written, as negated project clauses do: told
 to correct it, the model could only exclude a real version, which hides its tickets; a user-named one still ends the
 turn. A version Jira rejects is still corrected with Jira's own words. A condition marked as the user's must appear in
-the message verbatim; an empty one counts as the model's, since it is in every message (PR #2793 review). The same holds
-for a ticket key the user named with its project prefix that a `key`, `issue`, `issueKey` or `id` clause asks for: it is
-looked up (`GET issue`, decided by the status alone, 403 and 404 both meaning missing or not readable) before Jira
-validates the condition, and a missing one ends the turn with `unknown_value`, because a correction rewrote `GHC-2646`
-into `2646` and could land on another existing ticket. Keys the model added are left to Jira and the correction. The
-first missing key in the user's order ends the turn; keys are asked five at a time, asking stops at the first group with
-a missing one, and answers are cached for the session (PR #2793 review: 150 pasted keys cost 150 sequential requests on
-every attempt).
+the message verbatim; an empty one counts as the model's, since it is in every message (PR #2793 review).
+
+A ticket key the user named is handled the same way, when it carries its project prefix and a `key`, `issue`, `issueKey`
+or `id` clause asks for it: it is looked up (`GET issue`, decided by the status alone, 403 and 404 both meaning missing
+or not readable) before Jira validates the condition, and a missing one ends the turn with `unknown_value`, because a
+correction rewrote `GHC-2646` into `2646` and could land on another existing ticket. Keys the model added are left to
+Jira and the correction. The first missing key in the condition's order ends the turn; keys are asked five at a time,
+asking stops at the first group with a missing one, and answers are cached for the session (PR #2793 review: 150 pasted
+keys cost 150 sequential requests on every attempt).
 
 *Amended 2026-12-21 (igs#28 Major fixes): projects, issue types and rejected clauses.* "Never drop or swap a value the
 user named" now holds for versions and ticket keys only; the rest is narrowed as follows.

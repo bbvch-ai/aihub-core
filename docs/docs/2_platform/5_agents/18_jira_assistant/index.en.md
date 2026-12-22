@@ -206,7 +206,7 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
 | `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                      | Pick one of the values the answer lists       |
 | `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, or a project condition the model did not manage to write | Rephrase the request, or name the project key |
 | `too_many_results`        | More tickets match than the profile may read                                                                          | Narrow the request                            |
-| `selection_too_large`     | The tickets do not fit the model's input                                                                              | Narrow the request, e.g. one type at a time   |
+| `selection_too_large`     | The tickets do not fit the model's input, or the JSON answer does not fit its output limit                            | Narrow the request, e.g. one type at a time   |
 | `item_too_large`          | One ticket alone does not fit                                                                                         | Leave that ticket out                         |
 | `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                      | Tell an administrator; retrying will not help |
 | `access_denied`           | Jira rejected the credentials                                                                                         | Tell an administrator                         |

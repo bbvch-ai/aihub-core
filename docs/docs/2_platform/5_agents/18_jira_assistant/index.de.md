@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 9791a945a03b817f7613331a2cf3289a5afcd2d785ac1adbac3919a3a37ce578
+source_sha: b652d55520b62bfc2d8d4df476bbc20a572c4bc94c8f24267c9990922659bdfb
 ---
 
 # Jira-Assistent
@@ -228,7 +228,7 @@ oder ein Prozessschritt.
 | `unknown_value`           | Die genannte Version, das Projekt oder Ticket gibt es nicht oder es darf nicht gelesen werden                                               | Einen der Werte wählen, die die Antwort aufführt           |
 | `invalid_query`           | Keine Abfrage, die Jira akzeptiert, JQL in der Anfrage, das Jira ablehnt, oder eine Projektbedingung, die das Modell nicht schreiben konnte | Die Anfrage umformulieren oder den Projektschlüssel nennen |
 | `too_many_results`        | Mehr Tickets passen, als das Profil lesen darf                                                                                              | Die Anfrage eingrenzen                                     |
-| `selection_too_large`     | Die Tickets passen nicht in die Eingabe des Modells                                                                                         | Die Anfrage eingrenzen, z. B. ein Typ auf einmal           |
+| `selection_too_large`     | Die Tickets passen nicht in die Eingabe des Modells, oder die JSON-Antwort passt nicht in seine Ausgabegrenze                               | Die Anfrage eingrenzen, z. B. ein Typ auf einmal           |
 | `item_too_large`          | Ein einzelnes Ticket passt allein nicht                                                                                                     | Dieses Ticket weglassen                                    |
 | `invalid_configuration`   | Das Profil ist falsch eingerichtet (Verbindung, Projekte, fester Filter, Anweisungen)                                                       | Die Administration informieren; Wiederholen hilft nicht    |
 | `access_denied`           | Jira hat die Zugangsdaten abgelehnt                                                                                                         | Die Administration informieren                             |
