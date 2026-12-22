@@ -503,12 +503,10 @@ the model:
     and a stored value is never read. `strict_types` flows through `KnowledgeDocumentRunScope`,
     `KnowledgeDocumentSelector.resolve(strict_types=)`, `ExtractionCallForm` and `TypeBoundary` into core's
     `DocumentMetadataFilter.strict` (no related or untyped document). `WholeScopeRequest._profile_kind` sets
-    `document_kind` from the type's description. `KnowledgeDocumentSelector.resolve` returns `type_boundary`
-    (`TypeBoundaryCounts`: unclassified / other type at the request's locations, by path only), carried on
-    `ExtractionRun.type_boundary` into the summary line `summary.type_boundary`. The request reading presents the
-    profile prompt as instructions for every request whose conditions count like the user's
-    (`extraction_request_reading` prompt, `profile_instructions`). ADR
-    `2026_12_18_profile_instruction_section_reads_one_type`.
+    `document_kind` from the type's description. What the type leaves out is not counted in the answer; unclassified
+    documents wait for the classification backfill. The request reading presents the profile prompt as instructions for
+    every request whose conditions count like the user's (`extraction_request_reading` prompt, `profile_instructions`).
+    ADR `2026_12_18_profile_instruction_section_reads_one_type`.
   - **Asking is a profile switch** (#573). `RecordExtractionConfig.confirm_request` (off by default) turns on the
     request forms and the sample below; `ExtractionConfirmation.asks(config, run_context)` is false without it and
     always in a run called as a tool (`ToolApprovals.nobody_to_ask`), since the dispatcher fails such a run when it

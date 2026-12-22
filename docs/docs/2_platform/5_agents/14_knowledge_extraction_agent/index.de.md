@@ -124,9 +124,11 @@ Der Typ ist strikt. Gelesen werden nur Dokumente, die als dieser Typ klassifizie
 Service Level Agreement und keine Police, ein Rechnungsprofil keine Gutschrift, und Dokumente, die die Ingestion nicht
 klassifiziert hat, werden gar nicht gelesen. Der Code setzt dies in den Werkzeugen zum Auflisten, Suchen, Ordnen und
 Lesen, in der Anfrage und in der Extraktion durch. Eine Anfrage grenzt innerhalb davon ein, erweitert aber nie: In einem
-Vertragsprofil liest *«alle Rechnungen»* nichts, und die Antwort sagt, dass dieser Agent nur Verträge liest. Die Antwort
-sagt auch, wie viele Dokumente an den Orten der Anfrage der Typ auslässt und wie viele davon keinen erfassten Typ haben
-oder als anderer Typ erfasst sind, damit fehlende Dokumente nicht unbemerkt bleiben.
+Vertragsprofil liest *«alle Rechnungen»* nichts, und die Antwort sagt, dass dieser Agent nur Verträge liest. Zeigt die
+Typauswahl Dokumente ohne Typ, lassen Sie die Klassifizierung für die Wissensdatenbank laufen (**Bestehende Dokumente
+klassifizieren** auf der Seite Wissen, siehe
+[Wann Dokumente klassifiziert werden](../../8_knowledges/3_document_types/index.de.md#wann-dokumente-klassifiziert-werden)),
+damit das Profil sie lesen kann.
 
 Die Spalten sind auf dieselbe Weise fest. Jede Tabelle beginnt mit ihnen, was immer die Anfrage verlangt: Eine Anfrage
 kann danach Spalten hinzufügen (*«Verträge mit Hooli, mit dem Ort der Unterzeichnung»* fügt *Ort der Unterzeichnung*

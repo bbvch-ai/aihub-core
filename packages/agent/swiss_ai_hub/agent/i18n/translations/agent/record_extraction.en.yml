@@ -116,9 +116,6 @@ summary:
   metadata: '**Type and attributes:** %{matched} documents match · %{excluded} left
     out · %{unknown} kept, their type or value was not recorded'
   metadata_excluded: '**Left out by type or attribute:** %{files}'
-  type_boundary: '**Not this profile''s document type:** %{total} documents at these locations
-    are never read · %{unclassified} without a recorded type · %{other_type} recorded as another
-    type'
   metadata_set_aside: '**Type and attributes:** the recorded types and values ruled
     out all %{excluded} documents, so every document was read and checked against
     the condition instead'

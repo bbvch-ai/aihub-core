@@ -6,12 +6,14 @@ from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import ExtractRecordsEvent, RecordsExtractedEvent
 from swiss_ai_hub.core.generative_ai import (
+    DocumentMetadataCounts,
     DocumentMetadataFilter,
     KnowledgeContentSearchTimeoutError,
     KnowledgeDocumentCriteria,
     KnowledgeDocumentSelectionResult,
     KnowledgeDocumentSelector,
     KnowledgeDocumentSummary,
+    PathDateCounts,
     PathDateVerdict,
     RecordSchema,
     RecordSchemaBuilder,
@@ -109,7 +111,6 @@ class ExtractionPlanner:
             lines.extend(ExtractionTable.path_date_lines(selected.path_dates, t))
         if selected.metadata is not None and selected.metadata.total > 0:
             lines.extend(ExtractionTable.metadata_lines(selected.metadata, t))
-        lines.extend(ExtractionTable.type_boundary_lines(selected.type_boundary, t))
         return "\n\n".join([*lines, *SelectionFacets.lines(selected.documents, t), t(f"{_SUMMARY}.options_narrow")])
 
     @staticmethod
@@ -125,7 +126,6 @@ class ExtractionPlanner:
                 lines.append(t(f"{_SUMMARY}.path_dates_years", years=years))
         if selected.metadata is not None and selected.metadata.total > 0:
             lines.extend(ExtractionTable.metadata_lines(selected.metadata, t))
-        lines.extend(ExtractionTable.type_boundary_lines(selected.type_boundary, t))
         return "\n\n".join(lines)
 
     @staticmethod
@@ -179,7 +179,7 @@ class ExtractionPlanner:
                 user=user,
                 path_glob=config.knowledge_documents.path_glob or None,
             )
-        run = ExtractionPlanner._run(request, documents, schema, selected)
+        run = ExtractionPlanner._run(request, documents, schema, selected.path_dates, selected.metadata)
         minutes = ExtractionEstimate.minutes(documents, config.record_extraction.max_parallel_extractions)
         await displayer.display_thought(
             t(
@@ -219,7 +219,7 @@ class ExtractionPlanner:
         notices = ExtractionPlanner._sample_notices(request, selected, schema, config, t)
         if not selected.truncated:
             await SampleAwaitingConfirmation.of(request, schema, len(documents)).save(thread, config.agent_id)
-        run = ExtractionPlanner._run(request, sample, schema, selected).model_copy(
+        run = ExtractionPlanner._run(request, sample, schema, selected.path_dates, selected.metadata).model_copy(
             update={
                 "notices": [*notices, *request.notices],
                 "sample": True,
@@ -313,7 +313,8 @@ class ExtractionPlanner:
         request: ExtractRecordsEvent,
         documents: list[KnowledgeDocumentSummary],
         schema: RecordSchema,
-        selected: KnowledgeDocumentSelectionResult,
+        path_dates: PathDateCounts | None = None,
+        metadata: DocumentMetadataCounts | None = None,
     ) -> ExtractionRun:
         return ExtractionRun(
             extraction_id=request.event_id,
@@ -328,9 +329,8 @@ class ExtractionPlanner:
             document_condition=request.document_condition,
             metadata_filter=request.selection.metadata_filter if request.selection else None,
             period=request.selection.path_date_range if request.selection else None,
-            path_dates=selected.path_dates,
-            metadata=selected.metadata,
-            type_boundary=selected.type_boundary,
+            path_dates=path_dates,
+            metadata=metadata,
         )
 
     @staticmethod

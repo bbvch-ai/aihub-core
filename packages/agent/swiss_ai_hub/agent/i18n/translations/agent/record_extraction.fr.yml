@@ -123,9 +123,6 @@ summary:
   metadata: "**Type et attributs :** %{matched} documents correspondent · %{excluded}\
     \ écartés · %{unknown} gardés, leur type ou leur valeur n'a pas été enregistré"
   metadata_excluded: '**Écartés selon leur type ou un attribut :** %{files}'
-  type_boundary: "**Pas le type de document de ce profil :** %{total} documents à ces emplacements\
-    \ ne sont jamais lus · %{unclassified} sans type enregistré · %{other_type} enregistrés\
-    \ comme un autre type"
   metadata_set_aside: '**Type et attributs :** les types et valeurs enregistrés auraient
     écarté les %{excluded} documents, chaque document a donc été lu et vérifié selon
     la condition'

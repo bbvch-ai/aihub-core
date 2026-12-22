@@ -13,7 +13,6 @@ from swiss_ai_hub.core.generative_ai import (
     DocumentMetadataFilter,
     DocumentType,
     KnowledgeDocumentSummary,
-    TypeBoundaryCounts,
 )
 
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answers import ExtractionRequestAnswers
@@ -188,27 +187,3 @@ def test_a_range_reads_as_its_bounds(condition: DocumentAttributeCondition, desc
     assert readable is not None
 
     assert ExtractionPlanner.describe_metadata(DocumentMetadataFilter(conditions=[readable])).endswith(described)
-
-
-def test_the_summary_says_how_many_documents_the_profiles_type_never_reads():
-    lines = ExtractionTable.type_boundary_lines(TypeBoundaryCounts(unclassified=1, other_type=2), T)
-
-    assert lines == [
-        "**Not this profile's document type:** 3 documents at these locations are never read · 1 without a recorded"
-        " type · 2 recorded as another type"
-    ]
-
-
-@pytest.mark.parametrize("counts", [None, TypeBoundaryCounts()])
-def test_nothing_is_said_when_the_profiles_type_left_nothing_out(counts: TypeBoundaryCounts | None):
-    assert ExtractionTable.type_boundary_lines(counts, T) == []
-
-
-@pytest.mark.parametrize("locale", ["de", "fr", "it"])
-def test_the_type_boundary_line_is_translated(locale: str):
-    line = ExtractionTable.type_boundary_lines(
-        TypeBoundaryCounts(unclassified=1, other_type=2), AgentLocaleHandler(locale)
-    )[0]
-
-    assert "3" in line and "1" in line and "2" in line
-    assert "type_boundary" not in line

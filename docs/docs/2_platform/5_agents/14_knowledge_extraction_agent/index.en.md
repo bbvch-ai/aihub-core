@@ -112,8 +112,10 @@ The type is strict. Only documents classified as it are read: a contract profile
 policy, an invoice profile no credit note, and documents ingestion did not classify are not read at all. Code enforces
 this in the listing, search, ranking and reading tools, the request and the extraction. A request narrows within it and
 never widens it: in a contract profile, *"all invoices"* reads nothing, and the answer says that this agent reads only
-contracts. The answer says how many documents at the request's locations the type leaves out, and how many of them have
-no recorded type or are recorded as another type, so documents missing from the table do not go unnoticed.
+contracts. If the type picker shows documents without a type, run classification for the knowledge database (**Classify
+existing documents** on the Knowledge page, see
+[When documents are classified](../../8_knowledges/3_document_types/index.en.md#when-documents-are-classified)) so the
+profile can read them.
 
 The columns are fixed in the same way. Every table starts with them, whatever the request asks: a request can add
 columns after them (*"contracts with Hooli, with the signing city"* adds *signing city*), never drop one, and a request

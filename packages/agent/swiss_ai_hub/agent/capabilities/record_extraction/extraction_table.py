@@ -11,7 +11,6 @@ from swiss_ai_hub.core.generative_ai import (
     PathDateCounts,
     RecordSchema,
     RecordValue,
-    TypeBoundaryCounts,
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 
@@ -342,22 +341,7 @@ class ExtractionTable:
             lines.extend(ExtractionTable.path_date_lines(run.path_dates, t))
         if run.metadata is not None:
             lines.extend(ExtractionTable.metadata_lines(run.metadata, t))
-        lines.extend(ExtractionTable.type_boundary_lines(run.type_boundary, t))
         return lines
-
-    @staticmethod
-    def type_boundary_lines(counts: TypeBoundaryCounts | None, t: LocaleHandler) -> list[str]:
-        """How many documents at the request's locations the profile's document types never read, and why."""
-        if counts is None or counts.total == 0:
-            return []
-        return [
-            t(
-                f"{SUMMARY_KEY}.type_boundary",
-                total=counts.total,
-                unclassified=counts.unclassified,
-                other_type=counts.other_type,
-            )
-        ]
 
     @staticmethod
     def metadata_lines(counts: DocumentMetadataCounts, t: LocaleHandler) -> list[str]:
