@@ -9,6 +9,7 @@ from openinference.semconv.trace import OpenInferenceSpanKindValues, SpanAttribu
 from opentelemetry import trace
 from opentelemetry.trace import NonRecordingSpan, SpanContext, StatusCode, TraceFlags
 from pydantic import BaseModel
+from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.dispatcher import TraceStore
 from swiss_ai_hub.core.events.agent import StartEvent
 from swiss_ai_hub.core.secrets import SecretRedactor
@@ -262,6 +263,36 @@ class TestTraceStepStop:
 
         attrs = mock_span2.set_attributes.call_args_list[-1][0][0]
         assert attrs["langfuse.trace.output"] == "final answer"
+
+
+class TestTokenScopeOnTheTrace:
+    """A run started with a scoped API token shows the scope on its trace, as metadata and a filterable tag (#2653)."""
+
+    SCOPE = ["aihub.user.service.agent", "aihub.user.agent.TestAgent.test-1"]
+
+    @staticmethod
+    async def _trace_attributes(tracer: AgentRunTracer, topic: AgentInstanceTopic, token_scope: list[str] | None):
+        user = UserIdentity(id="user-42", name="Alice", email="alice@example.com", roles=[], token_scope=token_scope)
+        await tracer.trace_run_start(topic, StartEvent(user=user))
+        span = MagicMock()
+
+        await tracer.trace_step_stop(span, None, topic, SecretRedactor.none())
+
+        return span.set_attributes.call_args[0][0]
+
+    @pytest.mark.asyncio
+    async def test_a_scoped_run_shows_its_scope(self, tracer: AgentRunTracer, topic: AgentInstanceTopic) -> None:
+        attrs = await self._trace_attributes(tracer, topic, self.SCOPE)
+
+        assert attrs["langfuse.trace.metadata.token_scope"] == self.SCOPE
+        assert AgentRunTracer.TOKEN_SCOPED_TAG in attrs["langfuse.trace.tags"]
+
+    @pytest.mark.asyncio
+    async def test_an_unscoped_run_shows_none(self, tracer: AgentRunTracer, topic: AgentInstanceTopic) -> None:
+        attrs = await self._trace_attributes(tracer, topic, None)
+
+        assert "langfuse.trace.metadata.token_scope" not in attrs
+        assert attrs["langfuse.trace.tags"] == [topic.agent_class, topic.agent_id]
 
 
 class TestTraceStepError:

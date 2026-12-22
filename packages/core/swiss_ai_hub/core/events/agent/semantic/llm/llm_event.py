@@ -55,6 +55,13 @@ class LLMEvent(SemanticEvent):
             description="The total number of tokens, including both prompt and completion.",
         ),
     ] = None
+    finish_reason: Annotated[
+        str | None,
+        Field(
+            description="Why the model stopped, as the provider reported it: `stop`, or `length` when the output "
+            "limit cut the answer short. None when no chunk reported it."
+        ),
+    ] = None
     tools: Annotated[
         list[dict[str, Any]] | None,
         Field(

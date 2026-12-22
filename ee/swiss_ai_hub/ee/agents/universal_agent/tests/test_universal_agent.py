@@ -89,6 +89,7 @@ def test_the_blueprint_offers_knowledge_files_memory_web_pages_web_search_the_sa
         "rank_knowledge_documents",
         "select_knowledge_documents",
         "aggregate_extracted_table",
+        "read_extracted_table_rows",
     ]
 
 
@@ -107,6 +108,59 @@ async def test_the_agents_instructions_lead_one_system_message_ahead_of_the_clie
     assert [message.role for message in request.history] == [MessageRole.SYSTEM, MessageRole.USER]
     assert head.content.startswith(T("agent.universal_agent.prompt.instructions"))
     assert head.content.index("Answer briefly.") < head.content.index("Client prompt.")
+
+
+@pytest.mark.asyncio
+async def test_with_agent_tools_on_the_section_covers_own_and_agent_lists_and_the_field_rule():
+    """A follow-up such as "only the bugs" was answered from the agent's earlier list by wording ("Fixed …"), which
+    shows no issue type, and "not available" was passed on as "there are none"."""
+    from swiss_ai_hub.agent.capabilities import AgentToolsConfig
+
+    event = _message(ChatMessage(role=MessageRole.USER, content="Only the bugs"))
+
+    request = await UniversalAgent().contextualize_step(
+        event, agent_config=_config(agent_tools=AgentToolsConfig()), t=T
+    )
+
+    head = request.history[0].content
+    section = T("agent.universal_agent.prompt.agent_answers")
+    assert section in head
+    assert "yours or an agent's" in section
+    assert "ask the agent that holds those items again with the narrower request" in section
+    assert "as a field such as 'Type: Bug'; wording such as 'Fixed …' does not show it" in section
+    assert "say it is not available, never that there is none" in section
+    assert head.index(T("agent.universal_agent.prompt.instructions")) < head.index(section)
+
+
+@pytest.mark.asyncio
+async def test_without_agent_tools_the_section_is_left_out():
+    event = _message(ChatMessage(role=MessageRole.USER, content="Only the bugs"))
+
+    request = await UniversalAgent().contextualize_step(event, agent_config=_config(), t=T)
+
+    assert "ask the agent that holds those items again" not in request.history[0].content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+async def test_every_profile_gets_the_partial_search_result_line(locale: str):
+    """A search hit holding part of a ticket's discussion was presented as all of it, and its author guessed."""
+    t = EnterpriseLocaleHandler(locale)
+    event = _message(ChatMessage(role=MessageRole.USER, content="Hi"))
+
+    request = await UniversalAgent().contextualize_step(event, agent_config=_config(), t=t)
+
+    instructions = t("agent.universal_agent.prompt.instructions")
+    assert instructions in request.history[0].content
+    line = {
+        "en": "- A search result can hold only part of a document or its discussion: never present what it shows as "
+        "all there is, and name who wrote something as the source writes it.",
+        "de": "- Ein Suchergebnis kann nur einen Teil eines Dokuments oder seiner Diskussion enthalten",
+        "fr": "- Un résultat de recherche peut ne contenir qu'une partie d'un document ou de sa discussion",
+        "it": "- Un risultato di ricerca può contenere solo una parte di un documento o della sua discussione",
+    }[locale]
+    assert line in instructions
+    assert t("agent.universal_agent.prompt.agent_answers") != "agent.universal_agent.prompt.agent_answers"
 
 
 @pytest.mark.asyncio

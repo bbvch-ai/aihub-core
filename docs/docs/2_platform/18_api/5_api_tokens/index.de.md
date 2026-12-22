@@ -1,7 +1,7 @@
 ---
 title: API-Token
 description: Generieren, beschränken, prüfen und widerrufen Sie persönliche API-Token, um REST API-Anfragen zu authentifizieren.
-source_sha: 76509cec3716e2005fba8738999bc853a4b8d75ec0b723b826947a3fd5732dc6
+source_sha: 02e9791c4f0d62ec832743d5136f0b1ece7bed169d579606ece68a3cbbe08364
 ---
 
 # API-Token
@@ -158,13 +158,13 @@ Ressource nennt.
 
 ### Beispiele
 
-| Geltungsbereich                                                  | Erreicht                                                                                        |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `aihub.user.service.openai`, `aihub.user.agent.RAGAgent.hr-bot`  | Chats mit der Instanz `hr-bot` von `RAGAgent` über die OpenAI-kompatible API.                   |
-| `aihub.user.service.agent`, `aihub.user.agent.RAGAgent.hr-bot`   | Die Agenten-Endpunkte dieser einen Instanz.                                                     |
-| `aihub.user.service.knowledge`, `aihub.user.knowledge.manuals.>` | Auflisten und Durchsuchen der Wissensdatenbank `manuals`, und keiner anderen.                   |
-| `aihub.user.>`                                                   | Alles, was Sie nutzen können, aber keine Administration, auch wenn Sie den Mandanten verwalten. |
-| `aihub.admin.>`                                                  | Alles, was Sie erreichen, wie wenn Sie angemeldet sind.                                         |
+| Geltungsbereich                                                  | Erreicht                                                                                                                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `aihub.user.service.openai`, `aihub.user.agent.RAGAgent.hr-bot`  | Chats mit der Instanz `hr-bot` von `RAGAgent` über die OpenAI-kompatible API, ohne ihr Wissen: siehe [Agenten-Läufe](#agenten-l%C3%A4ufe). |
+| `aihub.user.service.agent`, `aihub.user.agent.RAGAgent.hr-bot`   | Die Agenten-Endpunkte dieser einen Instanz.                                                                                                |
+| `aihub.user.service.knowledge`, `aihub.user.knowledge.manuals.>` | Auflisten und Durchsuchen der Wissensdatenbank `manuals`, und keiner anderen.                                                              |
+| `aihub.user.>`                                                   | Alles, was Sie nutzen können, aber keine Administration, auch wenn Sie den Mandanten verwalten.                                            |
+| `aihub.admin.>`                                                  | Alles, was Sie erreichen, wie wenn Sie angemeldet sind.                                                                                    |
 
 ### Threads und Live-Events
 
@@ -177,11 +177,40 @@ in seinem Geltungsbereich.
 Der Live-Event-Stream unter `/events/ws` braucht `aihub.user.service.event` und sendet einem beschränkten Token nur die
 Events der Threads, die es lesen könnte.
 
-::: warning Agenten-Läufe sind noch nicht beschränkt
-Der Geltungsbereich bestimmt, welche Agenten ein Token aufrufen kann, nicht was ein Agent tut, sobald er läuft. Ein
-Agent, den das Token aufrufen darf, durchsucht das Wissen, das seine Konfiguration nennt, und ruft die Agenten auf, für
-die er konfiguriert ist, ob der Geltungsbereich sie einschliesst oder nicht.
-:::
+### Agenten-Läufe
+
+Ein Lauf, den ein beschränktes Token startet, bleibt im Geltungsbereich, ebenso jeder Lauf, an den er Arbeit abgibt:
+
+- Er durchsucht nur das Wissen, das der Geltungsbereich nennt, auch wenn der Agent mit mehr konfiguriert ist. Ein Agent,
+  dessen Wissen ganz ausserhalb des Geltungsbereichs liegt, teilt mit, dass kein Wissen verfügbar ist.
+- Er ruft nur die Agenten auf, die der Geltungsbereich nennt. Ein Aufruf eines anderen Agenten schlägt mit einer Meldung
+  fehl, die diesen Agenten nennt, und einem Modell, das Agenten als Tools wählt, werden nur jene im Geltungsbereich
+  angeboten.
+- Er liest und speichert Ihr Gedächtnis nur, wenn der Geltungsbereich `aihub.user.memory.user` enthält, und liest das
+  Gedächtnis der Organisation nur, wenn er `aihub.user.memory.organization` enthält.
+
+Ein Token für den Chat mit einem Agenten nennt daher neben dem Agenten selbst das Wissen, das der Agent durchsuchen
+soll, und das Gedächtnis, das er nutzen soll:
+
+```text
+aihub.user.service.openai
+aihub.user.agent.RAGAgent.hr-bot
+aihub.user.knowledge.policies.>
+aihub.user.memory.user
+```
+
+Der Geltungsbereich beschränkt nicht das Modell, mit dem der Agent konfiguriert ist, die Websuche und das Abrufen von
+Webseiten, die Code-Sandbox oder Tools, die sich mit eigenen Zugangsdaten bei einem anderen Service anmelden. Eine
+Folgefrage in einem Thread, der unter einem anderen Geltungsbereich beantwortet wurde, verwendet die für die vorherige
+Antwort gefundenen Quellen nicht wieder.
+
+Ein persönlicher [Zeitplan](../../5_agents/17_schedules/), den ein beschränktes Token speichert, behält den
+Geltungsbereich: Jeder seiner Läufe bleibt darin, auch nachdem das Token widerrufen wurde oder abgelaufen ist. Wird der
+Zeitplan erneut gespeichert, über die API oder auf der Seite **Zeitpläne**, erhält er stattdessen den Geltungsbereich
+dieser Speicherung, und eine Anmeldung hat keinen.
+
+Der Trace des Laufs in Langfuse trägt das Tag `token-scoped` und den Geltungsbereich als Metadaten `token_scope`. Ein
+Token mit vollem Zugriff (`aihub.admin.>`) startet Läufe genau wie eine Anmeldung.
 
 Das Superuser-Token, das Betreiber für interne Services konfigurieren (`SUPERUSER_TOKEN`), hat keinen Geltungsbereich
 und ist nicht betroffen.

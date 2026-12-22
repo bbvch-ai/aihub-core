@@ -69,6 +69,7 @@ def _tracer(spans: list[Span]) -> AgentRunTracer:
         get_user_input=AsyncMock(return_value=""),
         get_user_id=AsyncMock(return_value=""),
         get_tenant_id=AsyncMock(return_value=""),
+        get_token_scope=AsyncMock(return_value=None),
         get_output=AsyncMock(return_value=""),
         get_aitl_parent_context=AsyncMock(return_value=None),
     )

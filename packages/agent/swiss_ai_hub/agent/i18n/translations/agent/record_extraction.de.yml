@@ -49,6 +49,9 @@ tools:
   aggregate:
     label: Über eine Tabelle rechnen
     approval: Kennzahlen über die extrahierte Tabelle berechnen
+  read_rows:
+    label: Zeilen einer Tabelle lesen
+    approval: Die Zeilen der extrahierten Tabelle lesen
   select:
     label: Dokumente auswählen
     approval: 'Wissensdokumente für eine Tabelle mit diesen Spalten auswählen: {fields}'
@@ -100,6 +103,9 @@ summary:
   sums: '**Summen über alle %{rows} Zeilen:** %{sums}'
   sums_with_unsure: '**Summen über alle %{rows} Zeilen, die %{unsure} als unsicher
     markierten eingeschlossen:** %{sums}'
+  sums_per_unit: 'Die Zeilen enthalten mehrere Währungen oder Einheiten (%{units}),
+    darum steht jede Summe je Währung oder Einheit: Nenne je eine Summe, nie eine
+    zusammengezählte.'
   empty_columns: '**Keine Werte gefunden für:** %{columns}. Diese Spalten sind hier
     weggelassen; die Datei enthält sie.'
   every_row: jede Zeile

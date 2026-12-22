@@ -71,6 +71,39 @@ openwebui_mods:
   installed: '{name} installé'
   replace_help: 'Ceci remplace la version {version} partout où ce mod est activé. Les paramètres enregistrés sont conservés. Les utilisateurs actifs devront peut-être recharger la page.'
 tenant_admin:
+  access_rules_transfer:
+    title: 'Fichier des règles d''accès'
+    export: 'Exporter les règles d''accès'
+    import: 'Importer des règles d''accès'
+    export_error: 'Les règles d''accès n''ont pas pu être exportées.'
+    preview_title: 'Importer {file}'
+    preview_error: 'Le fichier n''a pas pu être lu.'
+    import_error: 'L''importation a échoué. L''aperçu a été actualisé ; vérifiez-le avant de réimporter.'
+    summary: '{total} entrées : {new} nouvelles, {exists} différentes, {same} déjà identiques'
+    changes_only: 'Modifications seulement'
+    search: 'Rechercher'
+    tenant_rules: 'Règles du locataire'
+    action: 'Action'
+    matches_file: 'Identique au fichier'
+    now: 'Actuel'
+    after_import: 'Après l''import'
+    no_rules: 'Aucune règle'
+    unchanged_rules: '{count} règles inchangées'
+    description: 'Description : {description}'
+    no_changes: 'Ce fichier ne change rien au locataire.'
+    cancel: 'Annuler'
+    apply: 'Appliquer'
+    apply_count: 'Appliquer {count} modifications'
+    imported: 'Règles d''accès importées.'
+    status:
+      new: 'Nouveau'
+      exists: 'Différent'
+      same: 'Identique'
+    actions:
+      create: 'Créer le rôle'
+      add: 'Ajouter les nouvelles règles'
+      replace: 'Aligner sur le fichier'
+      skip: 'Ignorer'
   title: Administration système
   exit: Quitter
   tenants_title: Tenants

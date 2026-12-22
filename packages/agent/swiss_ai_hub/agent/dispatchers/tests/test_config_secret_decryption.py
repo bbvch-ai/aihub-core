@@ -26,7 +26,7 @@ from swiss_ai_hub.core.testing import async_test
 from swiss_ai_hub.agent.agents.imap_agent.configs.imap_agent_config import ImapAgentConfig
 from swiss_ai_hub.agent.agents.imap_agent.events.read_mail_start_event import ReadMailStartEvent
 from swiss_ai_hub.agent.agents.imap_agent.imap_agent import ImapAgent
-from swiss_ai_hub.agent.agents.release_notes_agent.release_notes_agent_config import ReleaseNotesAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.dispatchers.agent_dispatcher import AgentDispatcher
 from swiss_ai_hub.agent.imap.tests.mail_doubles import infrastructure_patches, make_client
@@ -195,7 +195,7 @@ async def test_spans_of_a_run_on_encrypted_secrets_carry_no_plaintext(key: str):
     ("config_type", "paths"),
     [
         (ImapAgentConfig, {"imap.password", "imap.client_secret"}),
-        (ReleaseNotesAgentConfig, {"jira.api_token"}),
+        (JiraAgentConfig, {"jira.api_token"}),
     ],
 )
 def test_secret_field_paths_are_read_off_the_class_form(config_type: type, paths: set[str]):

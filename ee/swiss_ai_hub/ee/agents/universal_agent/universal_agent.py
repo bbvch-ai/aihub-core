@@ -73,12 +73,15 @@ class UniversalAgent(Agent):
     ) -> Conversation.ContextualizeRequest:
         """The agent's instructions and the profile's lead a single system message, ahead of the client's own,
         followed by what it should know about the pages the message links. With the document tools on, the
-        instructions say when to search by keyword and when to rank by meaning."""
+        instructions say when to search by keyword and when to rank by meaning; with other agents to ask, that a
+        follow-up narrowing an agent's list goes back to that agent, and that what it cannot read is not "none"."""
         links_note = WebFetch.links_note(event, agent_config, t)
         documents = agent_config.knowledge_documents.enabled is True
+        agents = agent_config.agent_tools is not None
         instructions = [
             t("agent.universal_agent.prompt.instructions"),
             *([t("agent.universal_agent.prompt.document_search")] if documents else []),
+            *([t("agent.universal_agent.prompt.agent_answers")] if agents else []),
             *([agent_config.instructions.in_locale(event.locale)] if agent_config.instructions else []),
             *([links_note] if links_note else []),
         ]

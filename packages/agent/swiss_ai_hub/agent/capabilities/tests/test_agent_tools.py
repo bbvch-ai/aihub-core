@@ -1,6 +1,7 @@
 """Agents as tools: the model is offered exactly the agents its user may use, calls one with a request, and gets its
 answer, failure or silence back as the tool result."""
 
+import json
 import re
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -8,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from swiss_ai_hub.core.agents import AgentConfig, AgentRef
+from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events import EventSpecs
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
@@ -207,6 +209,20 @@ class TestOffered:
         assert re.fullmatch(r"ask_agent__law_[0-9a-f]{8}", LAW_TOOL)
         assert "law agent" in definitions[0].description
         assert definitions[0].parameters["required"] == ["message"]
+
+    @pytest.mark.asyncio
+    async def test_a_token_scope_withholds_the_agents_it_does_not_name(self):
+        """The offer is narrowed by the injected checker, which holds the scope of the API token behind the run, so
+        the model of a scoped run is never offered an agent its delegation would be refused (#2653)."""
+        access = AccessChecker(
+            ["aihub.user.>"],
+            tenant_access_rules=["aihub.user.>"],
+            scope_access_rules=["aihub.user.agent.UniversalAgent.assistant", "aihub.user.agent.RAGAgent.law"],
+        )
+
+        definitions = await AgentTools.tool_definitions(_tool_context(_config(), access, _Context(), LAW, HR))
+
+        assert [definition.name for definition in definitions] == [LAW_TOOL]
 
     @pytest.mark.asyncio
     async def test_a_profile_listing_its_agents_offers_only_those(self):
@@ -586,6 +602,24 @@ class TestAnswer:
             False,
             f'{{"structured_output": null, "reason": "{RefusalReason.INPUT_TOO_LARGE.value}"}}',
         )
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_with_text_hands_back_its_reason_and_its_answer(self):
+        run_context, request_event_id = await self._pending()
+        sentence = "Aucun ticket de ALPHA ne correspond à votre demande."
+        refusal = RefusalStopEvent(
+            reason=RefusalReason.NO_MATCHES,
+            input_messages=[Message.from_string(role="system", content="SECRET-SYSTEM-PROMPT")],
+            output_messages=[Message.from_string(role="assistant", content=sentence)],
+        )
+        answer = AgentInTheLoop.response(stop_event=refusal, request_event_id=request_event_id)
+
+        result = await _answered(answer, run_context)
+
+        assert result.is_error is False
+        assert json.loads(result.content) == {"reason": "no_matches", "answer": sentence}
+        assert "à votre demande" in result.content
+        assert "SECRET" not in result.content
 
 
 class TableCallerConfig(ToolLoopFields, AgentToolFields, AgentConfig):

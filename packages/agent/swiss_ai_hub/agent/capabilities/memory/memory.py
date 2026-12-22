@@ -4,7 +4,7 @@ from typing import ClassVar
 
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.agents import AgentConfig
-from swiss_ai_hub.core.auth import UserIdentity
+from swiss_ai_hub.core.auth import AccessChecker, UserIdentity
 from swiss_ai_hub.core.events.agent import (
     LLMEvent,
     MemoryRecalledEvent,
@@ -64,7 +64,13 @@ class Memory(Capability):
 
     In a tool set, the model recalls what it needs when it needs it, through the same search, instead of every turn
     starting with what memory holds for the question.
+
+    A run started with a scoped API token reads and stores only the memory its scope names, by the rules the memory
+    routes are guarded with, so a token refused the user's memory through the API cannot reach it through a run.
     """
+
+    USER_MEMORY_RULE: ClassVar[str] = f"{AccessChecker.USER_PREFIX}memory.user"
+    ORGANIZATION_MEMORY_RULE: ClassVar[str] = f"{AccessChecker.USER_PREFIX}memory.organization"
 
     calls: ClassVar[dict] = {RecallMemoryEvent: (MemoryRecalledEvent,)}
     required_config: ClassVar[type[MemoryFields]] = MemoryFields
@@ -84,8 +90,8 @@ class Memory(Capability):
         config = context.agent_config
         if not isinstance(config, MemoryFields):
             return None
-        reads_user = context.user is not None and config.user_memory.enable_user_memory_retrieval
-        if not reads_user and config.org_memory is None:
+        reads_user = Memory._reads_user_memory(config, context.user)
+        if not reads_user and not Memory._reads_organization_memory(config, context.user):
             return None
         t = context.t
         return ToolDefinition(
@@ -112,13 +118,15 @@ class Memory(Capability):
         memory: MemoryFields,
         locale: str,
     ) -> MemoryStorageRequestedEvent | None:
-        """The delegation that persists this turn, or None when the profile does not store memory or the run has
-        no identity to attribute it to.
+        """The delegation that persists this turn, or None when the profile does not store memory, the run has no
+        identity to attribute it to, or the API token that started it has a scope without user memory.
 
         The payload is the query plus the answer — never the final LLM input, whose context blocks and
         client-augmented message would feed document text into fact extraction (#1753).
         """
         if user is None or not query.strip() or not memory.user_memory.enable_user_memory_storage:
+            return None
+        if not AccessChecker.scope_permits(user.token_scope, Memory.USER_MEMORY_RULE):
             return None
         conversation = [
             ChatMessage(role=MessageRole.USER, content=query),
@@ -217,7 +225,7 @@ class Memory(Capability):
         t: LocaleHandler,
         user: UserIdentity | None,
     ) -> RetrieveUserMemoryEvent | None:
-        if user is None or not memory.user_memory.enable_user_memory_retrieval:
+        if not Memory._reads_user_memory(memory, user):
             return None
         return await do_retrieve_user_memory(
             query=request.query,
@@ -235,7 +243,7 @@ class Memory(Capability):
         t: LocaleHandler,
         user: UserIdentity | None,
     ) -> RetrieveOrganizationMemoryEvent | None:
-        if memory.org_memory is None:
+        if not Memory._reads_organization_memory(memory, user):
             return None
         return await do_retrieve_organization_memory(
             query=request.query,
@@ -243,4 +251,21 @@ class Memory(Capability):
             user_id=user.id if user else None,
             org_memory=memory.org_memory,
             memory=build_agent_memory(agent, agent_config, memory, t),
+        )
+
+    @staticmethod
+    def _reads_user_memory(memory: MemoryFields, user: UserIdentity | None) -> bool:
+        """The user's memory needs a user to read for, and a token scope naming it."""
+        return (
+            user is not None
+            and memory.user_memory.enable_user_memory_retrieval
+            and AccessChecker.scope_permits(user.token_scope, Memory.USER_MEMORY_RULE)
+        )
+
+    @staticmethod
+    def _reads_organization_memory(memory: MemoryFields, user: UserIdentity | None) -> bool:
+        """Organization memory needs no user, but a run started with a scoped token reads it only when the scope
+        names it."""
+        return memory.org_memory is not None and AccessChecker.scope_permits(
+            user.token_scope if user is not None else None, Memory.ORGANIZATION_MEMORY_RULE
         )

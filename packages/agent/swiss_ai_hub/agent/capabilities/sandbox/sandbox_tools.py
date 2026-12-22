@@ -5,12 +5,15 @@ from typing import Annotated, Any
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from swiss_ai_hub.core.events.agent import ChatFeature
 
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
 from swiss_ai_hub.agent.capabilities.structured_file import StructuredFile
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
+
+RUN_COMMAND_TOOL = "run_command"
 
 
 def _options(tool: str, default_approval: ToolApprovalPolicy = ToolApprovalPolicy.NEVER) -> dict[str, Any]:
@@ -26,13 +29,13 @@ class SandboxTools(BaseToolSpec):
     """The user's code sandbox as tools: the operations OpenWebUI's own terminal integration offers, run by the agent.
 
     Each runs in the asking user's sandbox home, in this conversation's folder, which holds the conversation's
-    attached files. Offered only while the user has Code Interpreter switched on. Running a command, typing into one,
-    writing a file and editing one ask the user on every call unless the profile relaxes it, since a document the
-    model read can ask for them.
+    attached files and its extracted tables as CSV. Offered only while the user has Code Interpreter switched on.
+    Running a command, typing into one, writing a file and editing one ask the user on every call unless the profile
+    relaxes it, since a document the model read can ask for them.
     """
 
     spec_functions = [
-        "run_command",
+        RUN_COMMAND_TOOL,
         "get_process_status",
         "send_process_input",
         "kill_process",
@@ -211,7 +214,9 @@ class SandboxTools(BaseToolSpec):
         )
 
     async def _workspace(self) -> SandboxWorkspace:
-        workspace = SandboxWorkspace.of(self.context)
+        context = self.context
+        tables = await ExtractedTables.of_run(context.run_context, context.topic, context.agent_config.agent_id)
+        workspace = SandboxWorkspace.of(context, tables)
         await workspace.prepare()
         return workspace
 

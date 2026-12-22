@@ -48,6 +48,9 @@ tools:
   aggregate:
     label: Calcolare su una tabella
     approval: Calcolare cifre sulla tabella estratta
+  read_rows:
+    label: Leggere le righe di una tabella
+    approval: Leggere le righe della tabella estratta
   select:
     label: Seleziona documenti
     approval: 'Selezionare documenti di conoscenza per una tabella con queste colonne:
@@ -100,6 +103,8 @@ summary:
   sums: '**Somme su tutte le %{rows} righe:** %{sums}'
   sums_with_unsure: '**Somme su tutte le %{rows} righe, incluse le %{unsure} segnate
     come incerte:** %{sums}'
+  sums_per_unit: 'Le righe contengono più valute o unità (%{units}), quindi ogni somma
+    è data per valuta o unità: indica un totale per ciascuna, mai uno sommato.'
   empty_columns: '**Nessun valore trovato per:** %{columns}. Queste colonne sono omesse
     qui; il file le contiene.'
   every_row: ogni riga

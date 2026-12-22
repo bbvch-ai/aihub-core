@@ -46,6 +46,9 @@ tools:
   aggregate:
     label: Compute over a Table
     approval: Compute figures over the extracted table
+  read_rows:
+    label: Read the Rows of a Table
+    approval: Read the rows of the extracted table
   select:
     label: Select Documents
     approval: 'Select knowledge documents for a table with these columns: {fields}'
@@ -96,6 +99,8 @@ summary:
   sums: '**Sums over all %{rows} rows:** %{sums}'
   sums_with_unsure: '**Sums over all %{rows} rows, the %{unsure} rows marked unsure
     included:** %{sums}'
+  sums_per_unit: 'The rows hold several currencies or units (%{units}), so each sum
+    is given per currency or unit: give one total for each, never one added up.'
   empty_columns: '**No values found for:** %{columns}. These columns are left out
     here; the file still has them.'
   every_row: every row

@@ -137,7 +137,7 @@ packages/core/swiss_ai_hub/core/
 │   └── health/                      # HealthController, HealthServer, health checks
 ├── rpc/                             # AgentConfigClient, ProcessConfigClient (request-reply)
 ├── runners/                         # Execution runners
-├── scheduling/                      # Cron-scheduled agent runs: CronScheduler fires active ScheduleEntity records (claims per schedule, effective_since floor; personal ones as a UserMessageEvent in the owner's name after a per-tick ScheduleOwnerResolver rebuilds the owner once per tick and checks each schedule's agent), CronSchedule, calculator, admission, Redis state, settings
+├── scheduling/                      # Cron-scheduled agent runs: CronScheduler fires active ScheduleEntity records (claims per schedule, effective_since floor; personal ones as a UserMessageEvent in the owner's name after a per-tick ScheduleOwnerResolver rebuilds the owner once per tick, puts the schedule's stored `token_scope` on it and checks each schedule's agent), CronSchedule, calculator, admission, Redis state, settings
 ├── settings/                        # App-level configuration (EnvironmentSettings)
 ├── streams/                         # StreamManager (JetStream stream lifecycle)
 ├── subscribers/                     # JSSubscriber + NCSubscriber + agent/process specializations
@@ -513,8 +513,8 @@ handler. They use `Security(self.sys_admin_user())` from the `Controller` base c
 and gates on `UserIdentity.is_sys_admin`. The flag itself is populated by the regular auth handlers from the JWT roles
 claim (or, for the static superuser token only, via `KeycloakAdminService.get_user_realm_roles`). `TokenAuthHandler`
 never sets it for a token a user issued, even a sysadmin's: such a token is held to its owner's tenant roles (ADR
-`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`). `OpenWebuiAuthHandler` never sets it either: it
-runs first on every route, and its signed headers prove only who the user is. A sysadmin arriving that way is marked
+`2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`). `OpenWebuiAuthHandler` never sets it either: it runs
+first on every route, and its signed headers prove only who the user is. A sysadmin arriving that way is marked
 `openwebui_sys_admin` instead, which `AccessChecker.from_user` turns into `SYS_ADMIN_OPENWEBUI_ACCESS_RULES`
 (`aihub.user.>`) under the tenant ceiling, the same rule the OpenWebUI sysadmin group carries.
 
@@ -568,10 +568,13 @@ no scope. The scope covers the service gate too. Checks that consult no roles us
 `ChatService.event_within_token_scope` filters a run's response per event. `ThreadEntity.within_token_scope` (async)
 applies the rule to a thread's stored agents and every agent with an event in it
 (`PersistedAgentEventEntity.agents_by_thread`, which leaves out the members' own messages, published as
-`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is excluded from serialization, so it does not ride into
-agent runs. `BearerToken.scope` stores it (default `AccessChecker.FULL_ACCESS_RULE`, which rows from before scopes load
-with); `TokenAuthHandler` passes it on for user-issued tokens and `None` for the static token. `scope_grants_full_access`
-decides who may create tokens. See ADR `2026_12_14_api_token_scope_as_third_access_ceiling.md`.
+`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is serialized with the identity, so it rides in
+`StartEvent.user` into agent runs, where every injected `AccessChecker` applies it; `scope_only()` is a checker of the
+scope alone, for a step that otherwise consults no rules (`UserScopedRetrievers.narrowing_checker`). `BearerToken.scope`
+stores it (default `AccessChecker.FULL_ACCESS_RULE`, which rows from before scopes load with); `TokenAuthHandler` passes
+it on for user-issued tokens, and `None` for the static token and for a scope that grants full access, so such runs look
+like a login's. `scope_grants_full_access` decides who may create tokens. See ADRs
+`2026_12_14_api_token_scope_as_third_access_ceiling.md` and `2026_12_15_token_scope_travels_into_agent_runs.md`.
 
 ## Internationalization (i18n)
 
@@ -670,11 +673,16 @@ OpenTelemetry: `SmartTracer` for span creation, `@trace_fn` decorator for automa
 Real-time event emission for streaming LLM output to the UI:
 
 - **EventDisplayer**: Core class. `display_chunk(text)` → `ChunkEvent`, `display_thought(text)` → `ThoughtEvent`,
-  `display_llm_stream(stream)` → full streaming with token counting, `display_llm_costs()` → cost events.
+  `display_llm_stream(stream)` → full streaming with token counting, `display_llm_costs()` → cost events. The returned
+  `LLMEvent.finish_reason` is the last stop reason a chunk reported (`raw.choices[0].finish_reason`), so a blueprint can
+  mark an answer the output limit cut short (`length`); nothing in the platform marks it on its own.
 - **StreamProcessor**: Buffers and flushes output by `ContentType` (REGULAR vs THINKING). Call `process_chunk(delta)`
   for each streaming chunk, then `finalize()` to get the aggregate response.
 - **TagParser**: Parses `<think>...</think>` tags from LLM reasoning output, splitting into thinking vs regular content.
 - **StreamBuffer**: Auto-flush buffer with configurable thresholds (sentence boundaries, character count).
+- **StreamedToolCalls**: Puts a streamed answer's tool calls together from every delta of the raw chunks. llama-index's
+  `update_tool_calls` keeps only a chunk's first delta, and Kimi-K2.6 through LiteLLM streams parallel calls in one
+  chunk, so every call but the first was dropped and no model ever ran two tools in one decision.
 
 ## Generative AI Utilities
 
@@ -945,12 +953,39 @@ agent configuration: the agent embeds the group and passes it in.
   archived, release date) after the same checks. Versions belong to a project, so one name can be two versions; search a
   release with `JiraJql.fix_version_clause(versions)`, which matches by id (`fixVersion in (10200, 10305)`), rather than
   by a quoted name.
+- **`JiraTicketSearch.session(connection, project_keys)`** is the async context both wrap: one `JiraSearchSession`
+  signed in and with its projects checked once, for `versions()`, `check(clauses)` (validates, never searches; returns
+  the composed JQL) and `tickets(clauses)`. Use it when a clause is corrected in a loop: clauses Jira accepted are
+  cached by their stripped text, so a correction asks only about what changed. `projects` holds the keys;
+  `project_details` holds each project as a `JiraProject` (key, Jira name, listed issue types, empty when Jira lists
+  none), taken from the visibility check at no extra request. `first_missing_ticket(keys)` returns the first key, in the
+  caller's order, that names no ticket the account may read, or `None`: one `GET issue` per key, decided by the status
+  alone (403 and 404 alike), since Jira's validation words it in the account's language. Keys are asked
+  `TICKETS_ASKED_AT_ONCE` (5) at a time, asking stops at the first group with a missing key, and every answer is cached
+  for the session, so a correction naming the same keys asks nothing again; a failing request is raised as itself, not
+  as an `ExceptionGroup`.
+- **Each clause is validated alone, then combined** (igs#28). Parentheses do not stop a clause that closes them itself:
+  `issuetype = Bug) OR (labels = internal` combined is valid JQL that reads every project and skips every other clause.
+  `check` strips each clause once (that text is checked, sent, cached and composed), runs `JiraJql.structure_problems`
+  (quote-aware, `\` escapes everywhere: balanced parentheses, closed strings, no `ORDER BY` across any whitespace), then
+  Jira on each non-empty clause, then Jira on the composed query. `JiraInvalidQueryError.clause_index` is the first
+  failing clause in the caller's order at the first stage that failed, `None` when only the combination fails; pass an
+  admin's filter first and a model's condition second to tell them apart.
+- **`JiraClient.jql_problems(queries) -> list[list[str]]`** answers per query, in order. Cloud sends **one query per**
+  `jql/parse?validation=strict` request, since Jira promises neither the order of its results nor an unchanged echo, so
+  results of several in one request could be read as another query's: the spec requires only `query` in each, so a
+  missing `errors` means valid, a present one must be a list of strings, the answer must hold exactly one result, and a
+  differing echoed `query` only logs a warning. Data Center counts each with `search?maxResults=0`: 400 gives the
+  problems, a 200 must carry an int `total`. Anything else raises `JiraMalformedAnswerError`, as do HTML instead of JSON
+  (with the URL / sign-in / proxy hint) and a ticket outside the configured projects. Blank queries are never sent.
 - **Errors are typed and English**, so the agent words them in the user's language. `JiraConfigurationError` (a missing
   value, an internal host, a URL without Jira's REST API behind it), `JiraAuthenticationError`,
   `JiraProjectNotFoundError` (unknown, invisible or renamed), `JiraInvalidQueryError` (Jira's own text, e.g. an unknown
-  fix version), `JiraTooManyTicketsError` and `JiraRequestError` all derive from `JiraError`. None of their messages
-  carries the token or the query string. The checks run in that order (configuration, host, `/myself`, each project, the
-  query), so each mistake surfaces as itself.
+  fix version), `JiraMalformedAnswerError`, `JiraTooManyTicketsError` and `JiraRequestError` all derive from
+  `JiraError`. None of their messages carries the token or the query string. The checks run in that order
+  (configuration, host, `/myself`, each project, each clause, the query), so each mistake surfaces as itself. Jira's
+  text in `problems` can reveal values from any project the account sees: show it to a model or the log, never the chat,
+  and give an agent a dedicated Jira account that sees only its projects.
 
 Rules, each guarding a failure that would otherwise be silent:
 
@@ -966,8 +1001,8 @@ Rules, each guarding a failure that would otherwise be silent:
 - **Retries are bounded**: 429, 502, 503, 504 and refused connections, at most four attempts, honouring `Retry-After`
   (seconds or a date). A wait over 30 s fails at once instead of stalling the chat; read timeouts are not retried.
 - **No redirects, and only public hosts.** `PublicHostGuard` (`network/`) runs before the first request; an operator
-  allows an internal Jira with `JIRA_ALLOWED_PRIVATE_HOSTS` (`JiraSettings`), which the `release_notes_agent` container
-  receives (`.env.dev`: `localhost`, `.env.prod`: empty).
+  allows an internal Jira with `JIRA_ALLOWED_PRIVATE_HOSTS` (`JiraSettings`), which the `jira_agent` container receives
+  (`.env.dev`: `localhost`, `.env.prod`: empty).
 - **Classic API tokens only on Cloud.** Scoped tokens and service accounts answer only at
   `api.atlassian.com/ex/jira/{cloudId}`, which the ticket links would then point at too.
 
