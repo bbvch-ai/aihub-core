@@ -471,14 +471,17 @@ class JiraUnknownValue(BaseModel):
 
     def _without_longer_versions(self, texts: Sequence[str], versions: Sequence[str]) -> list[str]:
         """The texts with every existing version that contains this one taken out where it stands alone, with an
-        optional `v` before it; "1.0.30" or "1.0.3-beta" stay, since the user may mean a version that does not exist."""
+        optional `v` before it; "1.0.30", "1.0.3-beta" or "1.0.3~rc1" stay, since the user may mean a version that
+        does not exist. Pasted text often carries a Unicode dash (U+2010 to U+2015) for the hyphen."""
         wanted = self.value.casefold()
         longer = sorted(
             {name for name in versions if len(name) > len(wanted) and wanted in name.casefold()}, key=len, reverse=True
         )
         if not longer:
             return list(texts)
-        alone = re.compile(r"(?<![\w.+-])v?(?:" + "|".join(map(re.escape, longer)) + r")(?![\w+-]|\.\w)", re.IGNORECASE)
+        alone = re.compile(
+            r"(?<![\w.+-])v?(?:" + "|".join(map(re.escape, longer)) + r")(?![\w+~*\u2010-\u2015-]|\.\w)", re.IGNORECASE
+        )
         return [alone.sub(" ", text) for text in texts]
 
     @classmethod

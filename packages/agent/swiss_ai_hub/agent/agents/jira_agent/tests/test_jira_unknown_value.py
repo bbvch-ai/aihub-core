@@ -140,6 +140,16 @@ def test_a_value_is_named_by_the_user_only_when_it_is_in_what_they_wrote():
         ("2.1", "in 2.1er Release", ["2.0"], True),
         ("2.1", "2.1's bugs", ["2.0"], True),
         ("1.0", "what changed in v1.0.3?", ["1.0.3"], False),
+        ("1.0", "what changed in 1.0.3\u2011rc1?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3\u2010rc1?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3\u2013rc1?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3\u2014rc1?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3\u2015rc1?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3~rc1?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3*?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3 beta?", ["1.0.3"], False),
+        ("1.0", "1.0.3\u20131.0.5", ["1.0.3", "1.0.5"], True),
+        ("1.0", "1.0.3-1.0.5", ["1.0.3", "1.0.5"], True),
     ],
 )
 def test_a_version_counts_as_named_unless_it_lies_only_inside_a_longer_version_that_exists(
