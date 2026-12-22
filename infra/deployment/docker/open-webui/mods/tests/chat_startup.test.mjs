@@ -25,10 +25,21 @@ function fakeTimers() {
   };
 }
 
-function harness({ models = [], withDesktopEvent = true } = {}) {
+function fakeSocket(connected) {
+  const listeners = new Set();
+  return {
+    connected,
+    on(event, listener) { assert.equal(event, 'connect'); listeners.add(listener); },
+    off(event, listener) { listeners.delete(listener); },
+    connect() { this.connected = true; [...listeners].forEach(listener => listener()); },
+    get listenerCount() { return listeners.size; }
+  };
+}
+
+function harness({ models = [], withDesktopEvent = true, socket = fakeSocket(true) } = {}) {
   const posted = [];
   const timers = fakeTimers();
-  const stores = { models: store(models) };
+  const stores = { models: store(models), socket: store(socket) };
   if (withDesktopEvent) stores.desktopEvent = store(null);
   const bridge = new ChatStartupBridge({ stores, timers, post: message => posted.push(message) });
   const sentEvents = () => (stores.desktopEvent?.values ?? []).filter(event => event !== null);
@@ -124,4 +135,70 @@ test('reports the models once and stops listening', () => {
   assert.equal(h.posted.length, 2);
   assert.equal(h.stores.models.listenerCount, 0);
   assert.deepEqual(h.sentEvents(), [opened]);
+});
+
+test('reports the models only once the socket has connected', () => {
+  const socket = fakeSocket(false);
+  const h = harness({ socket });
+  h.bridge.start();
+  h.stores.models.set(twoModels);
+  openChat(h);
+  assert.equal(h.posted.length, 1);
+  socket.connect();
+  assert.deepEqual(h.posted[1], { type: 'aihub:chat:models', version: 1, count: 2 });
+  assert.equal(socket.listenerCount, 0);
+  assert.equal(h.stores.socket.listenerCount, 0);
+});
+
+test('keeps waiting for the chat when the socket connects first', () => {
+  const h = harness();
+  h.bridge.start();
+  h.stores.models.set(twoModels);
+  assert.equal(h.stores.socket.listenerCount, 0);
+  assert.equal(h.posted.length, 1);
+});
+
+test('never reports without a connection, also after the wait for the chat ended', () => {
+  const h = harness({ socket: fakeSocket(false) });
+  h.bridge.start();
+  h.stores.models.set(twoModels);
+  h.timers.fire();
+  assert.equal(h.posted.length, 1);
+});
+
+test('follows the socket Open WebUI creates later and leaves the old one', () => {
+  const first = fakeSocket(false);
+  const second = fakeSocket(false);
+  const h = harness({ socket: null });
+  h.bridge.start();
+  h.stores.models.set(twoModels);
+  openChat(h);
+  h.stores.socket.set(first);
+  h.stores.socket.set(second);
+  assert.equal(first.listenerCount, 0);
+  assert.equal(h.posted.length, 1);
+  second.connect();
+  assert.equal(h.posted.length, 2);
+});
+
+test('stops waiting for the connection once disposed', () => {
+  const socket = fakeSocket(false);
+  const h = harness({ socket });
+  h.bridge.start();
+  h.stores.models.set(twoModels);
+  openChat(h);
+  h.bridge.dispose();
+  socket.connect();
+  assert.equal(h.posted.length, 1);
+  assert.equal(socket.listenerCount, 0);
+  assert.equal(h.stores.socket.listenerCount, 0);
+});
+
+test('does not wait for a connection when Open WebUI has no socket store', () => {
+  const h = harness();
+  delete h.stores.socket;
+  h.bridge.start();
+  h.stores.models.set(twoModels);
+  openChat(h);
+  assert.equal(h.posted.length, 2);
 });

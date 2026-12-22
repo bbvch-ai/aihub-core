@@ -45,7 +45,7 @@ protocol is `aihub:chat`, version 1, posted only to the bridge's parent origin:
 | Message | Meaning |
 | --- | --- |
 | `aihub:chat:started` | The host script runs, so the user is signed in to Open WebUI |
-| `aihub:chat:models` `{count}` | The model list loaded and the new chat opened |
+| `aihub:chat:models` `{count}` | The model list loaded, the new chat opened and the socket is connected |
 
 The `(app)` layout sets the `models` store before it mounts the chat page, which on a slow start is seconds before that
 page is usable. The bridge therefore sets a desktop event of its own type, `aihub:chat:opened`, once the models are
@@ -53,6 +53,10 @@ loaded. The new chat ignores the type, but `initNewChat` empties `desktopEvent` 
 bridge post `models`. If that has not happened within 10 s, as on another page, it posts anyway. On every Open WebUI
 upgrade check that `initNewChat` still empties `desktopEvent` whatever its type, and that the layout still sets the models
 before the chat mounts.
+
+Answers arrive over Open WebUI's socket, and a message sent without it fails. The bridge therefore also waits until the
+socket in the `socket` store is connected. This wait has no time limit: a connection that stays blocked ends in the
+embedding page's error.
 
 `context.onRequest(handler)` registers middleware on the existing native API bridge. Each handler receives a
 standard `Request` and `next`, and returns a `Response`. Registration order follows the tenant's mod list; disposal

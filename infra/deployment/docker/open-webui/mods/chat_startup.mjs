@@ -14,7 +14,8 @@ export class ChatStartupBridge {
   #timers;
   #loaded = false;
   #unsubscribeModels = null;
-  #stopWaiting = null;
+  #stopWaitingForChat = null;
+  #stopWaitingForConnection = null;
 
   constructor({ stores, post, timers = globalThis }) {
     this.#stores = stores;
@@ -40,7 +41,8 @@ export class ChatStartupBridge {
   dispose() {
     this.#unsubscribeModels?.();
     this.#unsubscribeModels = null;
-    this.#stopWaiting?.();
+    this.#stopWaitingForChat?.();
+    this.#stopWaitingForConnection?.();
   }
 
   #modelsLoaded(models) {
@@ -48,7 +50,13 @@ export class ChatStartupBridge {
     this.#unsubscribeModels?.();
     this.#unsubscribeModels = null;
     const count = Array.isArray(models) ? models.length : 0;
-    this.#onceChatOpens(() => this.#post({ type: `${chatMessageType}:models`, version: 1, count }));
+    const pending = new Set(['chat', 'connection']);
+    const settle = part => {
+      pending.delete(part);
+      if (pending.size === 0) this.#post({ type: `${chatMessageType}:models`, version: 1, count });
+    };
+    this.#onceChatOpens(() => settle('chat'));
+    this.#onceConnected(() => settle('connection'));
   }
 
   // The models arrive seconds before the chat page is ready; reporting then uncovered an unfinished chat. Open WebUI
@@ -64,16 +72,48 @@ export class ChatStartupBridge {
     const stop = () => {
       this.#timers.clearTimeout(timer);
       unsubscribe?.();
-      this.#stopWaiting = null;
+      this.#stopWaitingForChat = null;
     };
     const finish = () => {
       stop();
       report();
     };
     const timer = this.#timers.setTimeout(finish, chatOpenedTimeoutMs);
-    this.#stopWaiting = stop;
+    this.#stopWaitingForChat = stop;
     unsubscribe = store.subscribe(event => {
       if (event === null) finish();
     });
+  }
+
+  // Answers arrive over the socket and a message sent without it fails, so there is no time limit: the embedding page
+  // turns a wait that never ends into its error.
+  #onceConnected(report) {
+    const store = this.#stores.socket;
+    if (typeof store?.subscribe !== 'function') {
+      report();
+      return;
+    }
+    let socket = null;
+    let unsubscribe = null;
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      socket?.off('connect', finish);
+      unsubscribe?.();
+      this.#stopWaitingForConnection = null;
+    };
+    const finish = () => {
+      stop();
+      report();
+    };
+    this.#stopWaitingForConnection = stop;
+    unsubscribe = store.subscribe(next => {
+      if (stopped) return;
+      socket?.off('connect', finish);
+      socket = next;
+      if (socket?.connected) finish();
+      else socket?.on('connect', finish);
+    });
+    if (stopped) unsubscribe();
   }
 }
