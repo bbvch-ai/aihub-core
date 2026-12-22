@@ -12,7 +12,7 @@
     filter
     auto-option-focus
     reset-filter-on-hide
-    class="w-full"
+    class="w-full min-w-0 max-w-full"
     @filter="typed = $event.value"
   />
 </template>
@@ -124,3 +124,16 @@ onUnmounted(() => {
   if (receipt) rootNode?.off(receipt)
 })
 </script>
+
+<style scoped>
+/* PrimeVue keeps the chips on one line and the field grows past the form; a profile holds a dozen columns, so they
+   wrap onto new lines inside the field instead. */
+:deep(.p-multiselect-label-container) {
+  min-width: 0;
+}
+
+:deep(.p-multiselect-label) {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+</style>
