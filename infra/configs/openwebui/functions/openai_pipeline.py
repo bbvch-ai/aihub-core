@@ -104,14 +104,15 @@ class AuthenticationService:
 
     def prepare_turn_headers(
         self,
-        user: Annotated[dict[str, str], "User information"],
+        user: Annotated[dict[str, Any], "User information"],
         metadata: Annotated[dict[str, Any], "Request metadata"],
         request: Annotated[Any, "HTTP request object"],
     ) -> Annotated[dict[str, str], "HTTP headers naming the user and their language, signed later by sign_request"]:
         """Prepare the headers every API call of a turn carries, so its texts come in the user's language.
 
         Open WebUI keeps the language a user chose in the browser's local storage and sends it only as a prompt
-        variable of a chat. ``Accept-Language`` stays the browser's own, so it is only the fallback.
+        variable of a chat. ``Accept-Language`` stays the browser's own, so it is only the fallback for a request that
+        carries no variables.
         """
         chosen_language = (metadata.get("variables") or {}).get(USER_LANGUAGE_VARIABLE)
         browser_language = request.headers.get("Accept-Language") if request else None
