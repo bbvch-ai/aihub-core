@@ -137,7 +137,7 @@ packages/core/swiss_ai_hub/core/
 │   └── health/                      # HealthController, HealthServer, health checks
 ├── rpc/                             # AgentConfigClient, ProcessConfigClient (request-reply)
 ├── runners/                         # Execution runners
-├── scheduling/                      # Cron-scheduled agent runs: CronScheduler fires active ScheduleEntity records (claims per schedule, effective_since floor; personal ones as a UserMessageEvent in the owner's name after a per-tick ScheduleOwnerResolver rebuilds the owner once per tick and checks each schedule's agent), CronSchedule, calculator, admission, Redis state, settings
+├── scheduling/                      # Cron-scheduled agent runs: CronScheduler fires active ScheduleEntity records (claims per schedule, effective_since floor; personal ones as a UserMessageEvent in the owner's name after a per-tick ScheduleOwnerResolver rebuilds the owner once per tick, puts the schedule's stored `token_scope` on it and checks each schedule's agent), CronSchedule, calculator, admission, Redis state, settings
 ├── settings/                        # App-level configuration (EnvironmentSettings)
 ├── streams/                         # StreamManager (JetStream stream lifecycle)
 ├── subscribers/                     # JSSubscriber + NCSubscriber + agent/process specializations
@@ -568,11 +568,13 @@ no scope. The scope covers the service gate too. Checks that consult no roles us
 `ChatService.event_within_token_scope` filters a run's response per event. `ThreadEntity.within_token_scope` (async)
 applies the rule to a thread's stored agents and every agent with an event in it
 (`PersistedAgentEventEntity.agents_by_thread`, which leaves out the members' own messages, published as
-`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is excluded from serialization, so it does not ride into
-agent runs. `BearerToken.scope` stores it (default `AccessChecker.FULL_ACCESS_RULE`, which rows from before scopes load
-with); `TokenAuthHandler` passes it on for user-issued tokens and `None` for the static token.
-`scope_grants_full_access` decides who may create tokens. See ADR
-`2026_12_14_api_token_scope_as_third_access_ceiling.md`.
+`PersistedAgentEventEntity.USER_AGENT_CLASS`). `token_scope` is serialized with the identity, so it rides in
+`StartEvent.user` into agent runs, where every injected `AccessChecker` applies it; `scope_only()` is a checker of the
+scope alone, for a step that otherwise consults no rules (`UserScopedRetrievers.narrowing_checker`). `BearerToken.scope`
+stores it (default `AccessChecker.FULL_ACCESS_RULE`, which rows from before scopes load with); `TokenAuthHandler` passes
+it on for user-issued tokens, and `None` for the static token and for a scope that grants full access, so such runs look
+like a login's. `scope_grants_full_access` decides who may create tokens. See ADRs
+`2026_12_14_api_token_scope_as_third_access_ceiling.md` and `2026_12_15_token_scope_travels_into_agent_runs.md`.
 
 ## Internationalization (i18n)
 
@@ -956,9 +958,12 @@ agent configuration: the agent embeds the group and passes it in.
   the composed JQL) and `tickets(clauses)`. Use it when a clause is corrected in a loop: clauses Jira accepted are
   cached by their stripped text, so a correction asks only about what changed. `projects` holds the keys;
   `project_details` holds each project as a `JiraProject` (key, Jira name, listed issue types, empty when Jira lists
-  none), taken from the visibility check at no extra request. `missing_tickets(keys)` returns the keys that name no
-  ticket the account may read, one `GET issue` each, decided by the status alone (403 and 404 alike), since Jira's
-  validation words it in the account's language.
+  none), taken from the visibility check at no extra request. `first_missing_ticket(keys)` returns the first key, in the
+  caller's order, that names no ticket the account may read, or `None`: one `GET issue` per key, decided by the status
+  alone (403 and 404 alike), since Jira's validation words it in the account's language. Keys are asked
+  `TICKETS_ASKED_AT_ONCE` (5) at a time, asking stops at the first group with a missing key, and every answer is cached
+  for the session, so a correction naming the same keys asks nothing again; a failing request is raised as itself, not
+  as an `ExceptionGroup`.
 - **Each clause is validated alone, then combined** (igs#28). Parentheses do not stop a clause that closes them itself:
   `issuetype = Bug) OR (labels = internal` combined is valid JQL that reads every project and skips every other clause.
   `check` strips each clause once (that text is checked, sent, cached and composed), runs `JiraJql.structure_problems`
@@ -966,12 +971,13 @@ agent configuration: the agent embeds the group and passes it in.
   Jira on each non-empty clause, then Jira on the composed query. `JiraInvalidQueryError.clause_index` is the first
   failing clause in the caller's order at the first stage that failed, `None` when only the combination fails; pass an
   admin's filter first and a model's condition second to tell them apart.
-- **`JiraClient.jql_problems(queries) -> list[list[str]]`** answers per query, in order. Cloud sends all queries in one
-  `jql/parse?validation=strict` and matches the results **by position**: the spec requires only `query` in each, so a
-  missing `errors` means valid, a present one must be a list of strings, and a differing echoed `query` only logs a
-  warning. Data Center counts each with `search?maxResults=0`: 400 gives the problems, a 200 must carry an int `total`.
-  Anything else raises `JiraMalformedAnswerError`, as do HTML instead of JSON (with the URL / sign-in / proxy hint) and
-  a ticket outside the configured projects. Blank queries are never sent.
+- **`JiraClient.jql_problems(queries) -> list[list[str]]`** answers per query, in order. Cloud sends **one query per**
+  `jql/parse?validation=strict` request, since Jira promises neither the order of its results nor an unchanged echo, so
+  results of several in one request could be read as another query's: the spec requires only `query` in each, so a
+  missing `errors` means valid, a present one must be a list of strings, the answer must hold exactly one result, and a
+  differing echoed `query` only logs a warning. Data Center counts each with `search?maxResults=0`: 400 gives the
+  problems, a 200 must carry an int `total`. Anything else raises `JiraMalformedAnswerError`, as do HTML instead of JSON
+  (with the URL / sign-in / proxy hint) and a ticket outside the configured projects. Blank queries are never sent.
 - **Errors are typed and English**, so the agent words them in the user's language. `JiraConfigurationError` (a missing
   value, an internal host, a URL without Jira's REST API behind it), `JiraAuthenticationError`,
   `JiraProjectNotFoundError` (unknown, invisible or renamed), `JiraInvalidQueryError` (Jira's own text, e.g. an unknown

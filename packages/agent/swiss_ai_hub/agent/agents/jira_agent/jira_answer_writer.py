@@ -4,7 +4,7 @@ from typing import Annotated
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from llama_index.core.llms import LLM
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import LLMEvent, RefusalReason, ResponseSchema
+from swiss_ai_hub.core.events.agent import LLMEvent, RefusalReason, ResponseSchema, ResponseSchemaViolation
 from swiss_ai_hub.core.generative_ai import estimate_prompt_tokens, merge_consecutive_messages
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.jira import JiraTicket
@@ -104,17 +104,36 @@ class JiraAnswerWriter:
         llm: Annotated[LLM, "The answer model"],
         prompt: Annotated[list[ChatMessage], "The messages `prompt` built"],
         response_schema: Annotated[ResponseSchema | None, "The JSON shape a caller asked for, if any"],
-    ) -> LLMEvent:
+    ) -> LLMEvent | JiraErrorReply:
         """The model's answer as it streamed; what the user must know about how it came about is shown beside it
-        (`JiraNotices`). An empty answer that was not cut short is a failure."""
+        (`JiraNotices`). JSON the limit cut short is refused instead: the correction that would make it valid may close
+        it early and leave tickets out, which the caller could not tell from a complete answer. JSON that is whole and
+        only padded up to the limit is handed on; with no text yet, the limit went to thinking, and the correction,
+        which runs with thinking off, may still answer. An empty answer that was not cut short is a failure."""
         llm.max_tokens = self.answer_cap(llm.max_tokens)
         answer = await self._displayer.display_llm_stream(
             self._config.llm, llm, prompt, response_schema=response_schema
         )
-        text = answer.output_messages[-1].content if answer.output_messages else ""
-        if answer.finish_reason != LENGTH_STOP and not (text or "").strip():
+        text = (answer.output_messages[-1].content if answer.output_messages else "") or ""
+        cut_short = answer.finish_reason == LENGTH_STOP
+        if not cut_short and not text.strip():
             raise JiraEmptyAnswerError(f"{self._config.llm.model_name} stopped ({answer.finish_reason}) without text.")
+        if response_schema is not None and cut_short and text.strip() and not self._matches(response_schema, text):
+            return JiraErrorReply.of(
+                "json_cut_short",
+                RefusalReason.SELECTION_TOO_LARGE,
+                self._t,
+                f"The JSON answer reached the output limit of {llm.max_tokens} tokens.",
+            )
         return answer
+
+    @staticmethod
+    def _matches(response_schema: ResponseSchema, text: str) -> bool:
+        try:
+            response_schema.validated(text)
+        except ResponseSchemaViolation:
+            return False
+        return True
 
     def answer_cap(self, model_limit: Annotated[int | None, "The model's own output limit, if known"]) -> int:
         if model_limit is None:

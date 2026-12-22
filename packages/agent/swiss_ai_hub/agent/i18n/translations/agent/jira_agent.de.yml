@@ -111,6 +111,9 @@ messages:
   budget_misconfigured: Die Anweisungen dieses Assistenten lassen in der Eingabe des
     Modells (%{room} Tokens) keinen Platz für Tickets. Bitte lassen Sie sie von einer
     Administratorin oder einem Administrator kürzen oder das Eingabelimit erhöhen.
+  json_cut_short: Die Antwort passte nicht in die Ausgabegrenze, daher wäre das angeforderte
+    JSON unvollständig. Bitte fragen Sie nach weniger Tickets, z. B. nach Version,
+    Vorgangstyp oder Status.
   incomplete: Diese Antwort wurde an der Ausgabegrenze abgeschnitten und ist unvollständig.
   incomplete_hint: Fragen Sie nach einem Teil davon, z. B. nach einem Vorgangstyp,
     Projekt oder einer Version nach der anderen.
@@ -189,6 +192,8 @@ prompt:
   combination_invalid: Die Bedingung ist für sich gültig, aber nicht mehr, wenn sie
     mit der Projektbeschränkung verbunden wird. Schreibe sie als eine in sich geschlossene
     Bedingung.
+  version_missing: |-
+    Die Bedingung nennt Versionen, die keines der erlaubten Projekte hat: %{versions}. Verwende nur Versionen, die die Projekte haben, wie oben aufgeführt.
   project_outside: |-
     Die Bedingung nennt ein Projekt, das dieser Assistent nicht lesen darf. Nur diese Projekte dürfen gelesen werden: %{projects}.
   project_word_only: |-

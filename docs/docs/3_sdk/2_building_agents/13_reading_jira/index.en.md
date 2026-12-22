@@ -68,9 +68,9 @@ its own before the clauses are validated combined:
 1. `JiraJql.structure_problems` checks each clause locally, outside its quoted strings (`\` escapes the next character
    everywhere): parentheses must balance, every string must close, and `ORDER BY` is refused, because the search sets
    the order itself.
-2. Jira validates each clause alone. Cloud answers every query of one `POST /rest/api/3/jql/parse?validation=strict`
-   request, matched to them by position. Data Center counts each query with `search?maxResults=0` and answers 400 for an
-   invalid one.
+2. Jira validates each clause alone. Cloud is asked one query per `POST /rest/api/3/jql/parse?validation=strict`
+   request, since Jira documents neither the order of its answers nor that it echoes a query unchanged. Data Center
+   counts each query with `search?maxResults=0` and answers 400 for an invalid one.
 3. Jira validates the combined query.
 
 `JiraInvalidQueryError.clause_index` names the first clause that failed, by its index in the `clauses` you passed, at

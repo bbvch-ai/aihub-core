@@ -81,11 +81,12 @@ class ExtractedTableTools(BaseToolSpec):
     ) -> str:
         """Counts, sums, minimums, maximums and averages over every row of a table extract_records made in this
         conversation, or that an agent asked as a tool handed back, optionally per group and only for rows meeting
-        conditions. Use it for any count or total over
-        part of a table (one product, a size, a period) or per group, instead of extracting again or adding up rows
-        yourself. Add up amounts per unit or currency when the table has such a column. To count several conditions
-        (topics, kinds, periods), call it once per condition, all calls side by side in one round, and give each count
-        with the condition its result names. Conditions and groups ignore case, accents and repeated spaces."""
+        conditions. Use it for any count or total over part of a table (one product, a size, a period) or per group,
+        instead of extracting again or adding up rows yourself. Add up amounts per unit or currency when the table has
+        such a column; where the rows hold several, the result gives every figure per currency or unit, and the answer
+        gives one total for each, never one added up. To count several conditions (topics, kinds, periods), call it
+        once per condition, all calls side by side in one round, and give each count with the condition its result
+        names. Conditions and groups ignore case, accents and repeated spaces."""
         entry, columns, rows = await self._stored(table)
         conditions = _CONDITIONS.validate_python(where or [])
         figures = _MEASURES.validate_python(measures)

@@ -123,6 +123,11 @@ class JiraAgent(Agent):
         response_schema = await RequestedResponseSchema.of(run_context, type(self))
         async with config.llm.cost_reporting_llm(displayer, user=user) as llm:
             answer = await writer.stream(llm, prompt, response_schema)
-        notes = await JiraNotices.answer(answer, ctx.history[-1].content or "", query.notes, displayer, t)
+        if isinstance(answer, JiraErrorReply):
+            refusal = answer.with_notes(query.notes)
+            return await JiraAgentReply.refuse(refusal, ctx.history, displayer, speaker, t, after_streamed_text=True)
+        notes = await JiraNotices.answer(
+            answer, ctx.history[-1].content or "", query.notes, displayer, t, json_answer=response_schema is not None
+        )
         await StructuredAnswer.keep_prompt(run_context, answer, response_schema)
         return JiraAgentReply.answered(answer, notes)

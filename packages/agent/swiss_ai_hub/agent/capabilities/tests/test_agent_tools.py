@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from swiss_ai_hub.core.agents import AgentConfig, AgentRef
+from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events import EventSpecs
 from swiss_ai_hub.core.events.agent import (
     AgentInTheLoop,
@@ -208,6 +209,20 @@ class TestOffered:
         assert re.fullmatch(r"ask_agent__law_[0-9a-f]{8}", LAW_TOOL)
         assert "law agent" in definitions[0].description
         assert definitions[0].parameters["required"] == ["message"]
+
+    @pytest.mark.asyncio
+    async def test_a_token_scope_withholds_the_agents_it_does_not_name(self):
+        """The offer is narrowed by the injected checker, which holds the scope of the API token behind the run, so
+        the model of a scoped run is never offered an agent its delegation would be refused (#2653)."""
+        access = AccessChecker(
+            ["aihub.user.>"],
+            tenant_access_rules=["aihub.user.>"],
+            scope_access_rules=["aihub.user.agent.UniversalAgent.assistant", "aihub.user.agent.RAGAgent.law"],
+        )
+
+        definitions = await AgentTools.tool_definitions(_tool_context(_config(), access, _Context(), LAW, HR))
+
+        assert [definition.name for definition in definitions] == [LAW_TOOL]
 
     @pytest.mark.asyncio
     async def test_a_profile_listing_its_agents_offers_only_those(self):

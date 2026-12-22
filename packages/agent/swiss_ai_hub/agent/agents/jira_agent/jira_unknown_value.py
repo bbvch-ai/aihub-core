@@ -25,7 +25,7 @@ _ITEM = re.compile(rf"(?P<call>{_CALL})|(?P<quoted>{_DOUBLE}|{_SINGLE})|(?P<bare
 _ESCAPED = re.compile(r"\\(.)")
 _VERSION_CLAUSE = re.compile(
     r"(?<![\w.])(?:fixVersions?|affectedVersion|affectsVersion|[\"'](?:fix|affects) versions?(?:/s)?[\"'])"
-    r"\s*(?:!=|=|\bnot\s+in\b|\bin\b)\s*" + _VALUES,
+    r"\s*(?P<operator>!=|=|\bnot\s+in\b|\bin\b)\s*" + _VALUES,
     re.IGNORECASE,
 )
 _NO_VALUE = {"empty", "null"}
@@ -71,13 +71,40 @@ class JiraUnknownValue(BaseModel):
         is asked. Jira's own answer cannot be relied on for it: it words the problem in the account's language, and it
         accepts a version that only a project outside the permitted ones has. Functions such as `releasedVersions()`,
         `EMPTY` and text inside quoted strings are not values."""
+        return cls._missing(cls._clause_values(_VERSION_CLAUSE, condition), versions)
+
+    @classmethod
+    def missing_selected_versions(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        versions: Annotated[Sequence[JiraVersion], "Every version of the permitted projects"],
+    ) -> list[Self]:
+        """The missing versions of clauses that select tickets by them. One a clause excludes is left to Jira: told to
+        correct it, the model could only exclude a real version instead, which hides that version's tickets."""
+        inside = cls._inside_strings(condition)
+        selected = [
+            value
+            for clause in _VERSION_CLAUSE.finditer(condition)
+            if not inside[clause.start()] and not cls._excludes(clause, condition, inside)
+            for value in cls._values(clause["values"])
+        ]
+        return cls._missing(selected, versions)
+
+    @classmethod
+    def _missing(cls, values: list[str], versions: Sequence[JiraVersion]) -> list[Self]:
         names = {version.name.casefold() for version in versions}
         ids = {version.id for version in versions}
         return [
             cls(kind="version", value=value)
-            for value in cls._clause_values(_VERSION_CLAUSE, condition)
+            for value in values
             if value.casefold() not in _NO_VALUE and value.casefold() not in names and value not in ids
         ]
+
+    @classmethod
+    def _excludes(cls, clause: re.Match[str], condition: str, inside: list[bool]) -> bool:
+        """`!=` and `not in` exclude, and so do `=` and `in` under a `NOT` or `!`, while `!=` under one includes."""
+        negated_operator = clause["operator"].casefold().startswith(("!", "not"))
+        return negated_operator != cls._under_negation(condition, clause.start(), inside)
 
     @classmethod
     def named_versions(cls, condition: Annotated[str, "A JQL condition"]) -> list[str]:
@@ -416,20 +443,47 @@ class JiraUnknownValue(BaseModel):
         cls,
         unknown: Annotated[Sequence[Self], "Values a condition names that do not exist"],
         asked: Annotated[Sequence[str], "What the user wrote"],
+        versions: Annotated[Sequence[str], "The names of the permitted projects' versions"] = (),
     ) -> Self | None:
         """The first the user named: one the model added may be corrected, but a correction prompted by it could
         also drop or swap one the user named next to it."""
-        return next((value for value in unknown if value.named_in(asked)), None)
+        return next((value for value in unknown if value.named_in(asked, versions)), None)
 
-    def named_in(self, texts: Annotated[Sequence[str], "What the user wrote"]) -> bool:
-        """A ticket key counts only whole: GHC-26 is not named by a message about GHC-264."""
+    def named_in(
+        self,
+        texts: Annotated[Sequence[str], "What the user wrote"],
+        versions: Annotated[Sequence[str], "The names of the permitted projects' versions"] = (),
+    ) -> bool:
+        """A ticket key counts only whole: GHC-26 is not named by a message about GHC-264. A version does not count
+        where it lies only inside a longer version of the permitted projects written whole ("1.0" in "1.0.3"): that is
+        the model's slip, which a correction may fix. Anywhere else, inside a longer version that does not exist too,
+        the user may have meant it, and a correction could swap it. Projects keep the plain substring test: a
+        word-boundary rule would miss "Kundenportal" for Portal and drop the clause, reading every project."""
         wanted = self.value.casefold()
         if not wanted:
             return False
         if self.kind == "ticket":
             whole = re.compile(rf"(?<![\w-]){re.escape(wanted)}(?!\d)", re.IGNORECASE)
             return any(whole.search(text) for text in texts)
+        if self.kind == "version":
+            texts = self._without_longer_versions(texts, versions)
         return any(wanted in text.casefold() for text in texts)
+
+    def _without_longer_versions(self, texts: Sequence[str], versions: Sequence[str]) -> list[str]:
+        """The texts with every existing version that contains this one taken out where it stands alone, with an
+        optional `v` before it; "1.0.30", "1.0.3-beta" or "1.0.3~rc1" stay, since the user may mean a version that
+        does not exist. Pasted text often carries a Unicode hyphen or an en dash (U+2010 to U+2013) for the hyphen;
+        an em dash or Markdown's `*` ends a version in a sentence ("**1.0.3**", "1.0.3—and why?")."""
+        wanted = self.value.casefold()
+        longer = sorted(
+            {name for name in versions if len(name) > len(wanted) and wanted in name.casefold()}, key=len, reverse=True
+        )
+        if not longer:
+            return list(texts)
+        alone = re.compile(
+            r"(?<![\w.+-])v?(?:" + "|".join(map(re.escape, longer)) + r")(?![\w+~\u2010-\u2013-]|\.\w)", re.IGNORECASE
+        )
+        return [alone.sub(" ", text) for text in texts]
 
     @classmethod
     def _ticket_keys(cls, condition: str) -> list[re.Match[str]]:

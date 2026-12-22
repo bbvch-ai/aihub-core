@@ -59,7 +59,12 @@ The query that ran and the number of tickets read are shown as thoughts of the r
 
 Every request that cannot be answered gets one sentence in the user's language that says what to change, or who can fix
 it. A version the user named is never swapped for another or dropped, nor is a ticket key the user named with its
-project prefix (GHC-12) when the query asks for it by key: it is looked up and never replaced.
+project prefix (GHC-12) when the query asks for it by key: it is looked up and never replaced. A version counts as named
+when the request contains it, except inside a longer version that exists (*"1.0"* in *"what changed in 1.0.3?"*): there
+the model's slip is corrected. A version the model made up that the projects do not have is corrected when the query
+selects tickets by it, even when Jira accepts it, which it does when another project the account sees has that version.
+Should the model keep writing it, the answer says that version does not exist and lists the known ones. One the query
+excludes goes to Jira as written: the only correction would exclude a real version instead and hide its tickets.
 
 Projects, issue types and rejected values are handled as follows:
 
@@ -134,7 +139,8 @@ Limits:
   follows for them.
 
 An answer longer than the model may write in one go is cut off there. A note beside it then says it is incomplete and
-how to ask for part of it, e.g. one issue type, project or version at a time.
+how to ask for part of it, e.g. one issue type, project or version at a time. A JSON answer is never handed on cut off:
+it is refused instead (see *Calling it from an agent or a flow*).
 
 A request about comments, attachments, the change history, the reporter or the assignee gets a note beside the answer
 saying the assistant does not read them, so a missing comment is never read as *"there is none"*. The note follows words
@@ -212,7 +218,7 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
 | `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                      | Pick one of the values the answer lists       |
 | `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, or a project condition the model did not manage to write | Rephrase the request, or name the project key |
 | `too_many_results`        | More tickets match than the profile may read                                                                          | Narrow the request                            |
-| `selection_too_large`     | The tickets do not fit the model's input                                                                              | Narrow the request, e.g. one type at a time   |
+| `selection_too_large`     | The tickets do not fit the model's input, or the JSON answer does not fit its output limit                            | Narrow the request, e.g. one type at a time   |
 | `item_too_large`          | One ticket alone does not fit                                                                                         | Leave that ticket out                         |
 | `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                      | Tell an administrator; retrying will not help |
 | `access_denied`           | Jira rejected the credentials                                                                                         | Tell an administrator                         |
@@ -231,7 +237,11 @@ notes depends on how it calls:
 | OpenAI-compatible API, with a response schema                     | No; the sentence in `message.refusal`                  | No                                    | `aihub_notices`                               |
 
 A caller that asks for a JSON response schema gets a refusal unchanged, never forced into the schema. An answer cut off
-at the output limit keeps its note, beside the JSON.
+at the output limit is refused then, as `selection_too_large`, with the query's notes beside the sentence as on any
+noted refusal: the correction that makes JSON valid could close it early and leave tickets out without anyone noticing.
+Ask for fewer tickets, e.g. one version or issue type at a time. JSON that is whole and only padded with blank space up
+to the limit is passed on as an answer, without a note that it is incomplete. When the limit went to the model's
+thinking and no answer text came, the correction still runs, with thinking off, and no such note appears either.
 
 ## Configuration reference
 

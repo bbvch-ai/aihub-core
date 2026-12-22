@@ -114,6 +114,57 @@ def test_a_value_is_named_by_the_user_only_when_it_is_in_what_they_wrote():
     assert not unknown.named_in(["Release notes for the June release"])
 
 
+@pytest.mark.parametrize(
+    ("value", "request_text", "known", "named"),
+    [
+        ("1.0", "what changed in 1.0.3?", ["1.0.3"], False),
+        ("1.0", "what changed in 1.0.3?", ["1.1"], True),
+        ("1.0", "what changed in 1.0.30?", ["1.0.3"], True),
+        ("1.0", "what changed in 11.0?", ["11.0"], False),
+        ("2.12", "notes for v2.12", ["2.11"], True),
+        ("2.12", "what is in 2.12.", ["2.11"], True),
+        ("0.327", "the release (0.327)", ["0.326"], True),
+        ("0.327", "what is in 0.327-rc1", ["0.327-rc1"], False),
+        ("0.327", "what is in 0.327-rc1", ["0.326"], True),
+        ("2.6", "2.6.25 and 2.6.27", ["2.6.25", "2.6.27"], False),
+        ("2.6", "2.6.25 and 2.6.27", ["2.6.25"], True),
+        ("2.6.27", "2.6.25 and 2.6.27", ["2.6.25"], True),
+        ("0.326", "release/0.326", ["0.325"], True),
+        ("0.326", "aihub-0.326", ["0.325"], True),
+        ("0.326", "aihub_0.326 / R0.326", ["0.325"], True),
+        ("Frühling 2026", "was kam im Frühling 2026?", ["Herbst 2026"], True),
+        ("Frühling", "was kam im Frühling 2026?", ["Frühling 2026"], False),
+        ("2.0 LTS", 'what is in "2.0 LTS"?', ["2.0"], True),
+        ("2.0", 'what is in "2.0 LTS"?', ["2.0 LTS"], False),
+        ("1.0", "1.0.3 compared with 1.0", ["1.0.3"], True),
+        ("2.1", "in 2.1er Release", ["2.0"], True),
+        ("2.1", "2.1's bugs", ["2.0"], True),
+        ("1.0", "what changed in v1.0.3?", ["1.0.3"], False),
+        ("1.0", "what changed in 1.0.3\u2011rc1?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3\u2010rc1?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3\u2013rc1?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3~rc1?", ["1.0.3"], True),
+        ("1.0", "what changed in 1.0.3 beta?", ["1.0.3"], False),
+        ("1.0", "what changed in **1.0.3**?", ["1.0.3"], False),
+        ("1.0", "what changed in 1.0.3\u2014and why?", ["1.0.3"], False),
+        ("1.0", "1.0.3\u20131.0.5", ["1.0.3", "1.0.5"], True),
+        ("1.0", "1.0.3-1.0.5", ["1.0.3", "1.0.5"], True),
+    ],
+)
+def test_a_version_counts_as_named_unless_it_lies_only_inside_a_longer_version_that_exists(
+    value: str, request_text: str, known: list[str], named: bool
+):
+    """Inside a longer version that exists it is the model's slip and may be corrected; anywhere else, including
+    inside a longer version that does not exist, the user may have meant it and the turn must not swap it."""
+    assert JiraUnknownValue(kind="version", value=value).named_in([request_text], known) is named
+
+
+def test_a_project_value_still_counts_as_named_inside_a_longer_word():
+    """A word-start rule would miss "Kundenportal" for Portal and drop the project clause, reading every project."""
+    assert JiraUnknownValue(kind="project", value="Portal").named_in(["Bugs im Kundenportal"], ["Portal 2.0"])
+    assert JiraUnknownValue(kind="project", value="core").named_in(["which bugs affect the score?"])
+
+
 _VERSIONS = [
     JiraVersion(id="10010", name="2.0", project="ALPHA"),
     JiraVersion(id="10020", name="Release 3", project="ALPHA"),

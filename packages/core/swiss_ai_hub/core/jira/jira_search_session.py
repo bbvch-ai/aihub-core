@@ -1,5 +1,6 @@
+import asyncio
 from collections.abc import Sequence
-from typing import Annotated, Any
+from typing import Annotated, Any, ClassVar
 
 from swiss_ai_hub.core.jira.jira_client import JiraClient
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
@@ -22,6 +23,8 @@ class JiraSearchSession:
     session was opened, its name and issue types, at no extra request.
     """
 
+    TICKETS_ASKED_AT_ONCE: ClassVar[int] = 5
+
     def __init__(
         self,
         client: Annotated[JiraClient, "A client whose host, credentials and projects have been checked"],
@@ -33,6 +36,7 @@ class JiraSearchSession:
         self.projects = [project.key for project in projects]
         self.project_details = list(projects)
         self._problems_of: dict[str, list[str]] = {}
+        self._exists_of: dict[str, bool] = {}
 
     async def versions(self) -> list[JiraVersion]:
         """Every version of the projects, archived ones included, project by project in Jira's own order."""
@@ -42,10 +46,34 @@ class JiraSearchSession:
             for answer in await self._client.project_versions(project)
         ]
 
-    async def missing_tickets(self, keys: Annotated[Sequence[str], "Ticket keys, e.g. ALPHA-12"]) -> list[str]:
-        """The keys, in their order, that name no ticket the account may read, one request each. Jira's validation
-        would say so too, but only in words of the account's language."""
-        return [key for key in dict.fromkeys(keys) if not await self._client.issue_exists(key)]
+    async def first_missing_ticket(
+        self, keys: Annotated[Sequence[str], "Ticket keys, e.g. ALPHA-12, in the order the condition names them"]
+    ) -> str | None:
+        """The first key, in the given order, that names no ticket the account may read, or None. Jira's validation
+        would say so too, but only in words of the account's language.
+
+        Keys are asked a few at a time, and asking stops at the first group with a missing key; every answer is kept
+        for the session, so a correction naming the same keys asks nothing again. A pasted list of 150 keys otherwise
+        cost 150 requests one after another on every query attempt.
+        """
+        distinct = list(dict.fromkeys(keys))
+        for start in range(0, len(distinct), self.TICKETS_ASKED_AT_ONCE):
+            group = distinct[start : start + self.TICKETS_ASKED_AT_ONCE]
+            await self._look_up([key for key in group if key not in self._exists_of])
+            missing = next((key for key in group if not self._exists_of[key]), None)
+            if missing is not None:
+                return missing
+        return None
+
+    async def _look_up(self, keys: list[str]) -> None:
+        """A failing request ends the others and is raised as itself, since callers handle `JiraError`, not a group
+        of errors."""
+        try:
+            async with asyncio.TaskGroup() as group:
+                asked = {key: group.create_task(self._client.issue_exists(key)) for key in keys}
+        except ExceptionGroup as failed:
+            raise failed.exceptions[0] from failed
+        self._exists_of.update({key: task.result() for key, task in asked.items()})
 
     async def check(
         self, clauses: Annotated[Sequence[str], "JQL conditions every ticket must match; empty ones are skipped"]

@@ -39,9 +39,9 @@ class FakeJiraSession:
     async def versions(self) -> list[JiraVersion]:
         return list(self._versions)
 
-    async def missing_tickets(self, keys: Sequence[str]) -> list[str]:
+    async def first_missing_ticket(self, keys: Sequence[str]) -> str | None:
         self.looked_up.extend(keys)
-        return [key for key in dict.fromkeys(keys) if key not in self._existing_keys]
+        return next((key for key in dict.fromkeys(keys) if key not in self._existing_keys), None)
 
     async def check(self, clauses: Sequence[str]) -> str:
         stripped = [clause.strip() for clause in clauses]

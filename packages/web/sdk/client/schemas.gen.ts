@@ -34534,6 +34534,22 @@ export const UserIdentitySchema = {
         "Whether the user has the AIHubSysAdmin realm role but arrived through OpenWebUI's signed headers. Grants user access in the acting tenant instead of the sysadmin bypass.",
       default: false,
     },
+    token_scope: {
+      anyOf: [
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Token Scope",
+      description:
+        "The access rules the authenticating API token is limited to, or None when the credential is not limited. Serialized with the identity, so the agent runs a token starts, and every run they delegate to, stay within it.",
+    },
   },
   type: "object",
   required: ["id", "name", "email", "roles"],

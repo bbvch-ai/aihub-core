@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: a53ef8a3a0a904451d4f9b04f5f2e14ee3bd68e224c9861f06c8e0885974f03d
+source_sha: 9d1f51523987e1600b42dd4bc93aa26561c5b50e6853270ec67b13022d19a29d
 ---
 
 # Jira-Assistent
@@ -66,7 +66,13 @@ Die ausgeführte Abfrage und die Anzahl gelesener Tickets erscheinen als Gedanke
 Jede Anfrage, die sich nicht beantworten lässt, erhält einen Satz in der Sprache des Benutzers, der sagt, was zu ändern
 ist oder wer es beheben kann. Eine Version, die der Benutzer genannt hat, wird nie durch eine andere ersetzt oder
 weggelassen, ebenso wenig ein Ticketschlüssel, den der Benutzer mit Projektpräfix nennt (GHC-12), wenn die Abfrage nach
-ihm als Schlüssel fragt: Er wird nachgeschlagen und nie ersetzt.
+ihm als Schlüssel fragt: Er wird nachgeschlagen und nie ersetzt. Eine Version gilt als genannt, wenn die Anfrage sie
+enthält, ausser innerhalb einer längeren Version, die existiert (*„1.0"* in *„was hat sich in 1.0.3 geändert?"*): Dort
+wird der Fehler des Modells korrigiert. Eine vom Modell erfundene Version, die die Projekte nicht haben, wird
+korrigiert, wenn die Abfrage Tickets nach ihr auswählt, auch wenn Jira sie annimmt, was geschieht, wenn ein anderes
+Projekt, das das Konto sieht, diese Version hat. Schreibt das Modell sie weiterhin, sagt die Antwort, dass es diese
+Version nicht gibt, und nennt die bekannten. Eine, die die Abfrage ausschliesst, geht unverändert an Jira: Die einzige
+Korrektur würde stattdessen eine echte Version ausschliessen und deren Tickets verbergen.
 
 Projekte, Vorgangstypen und abgelehnte Werte werden so behandelt:
 
@@ -148,7 +154,8 @@ Grenzen:
 
 Eine Antwort, die länger ist, als das Modell auf einmal schreiben darf, wird dort abgeschnitten. Ein Hinweis daneben
 sagt dann, dass sie unvollständig ist und wie man nach einem Teil fragt, z. B. nach einem Vorgangstyp, Projekt oder
-einer Version auf einmal.
+einer Version auf einmal. Eine JSON-Antwort wird nie abgeschnitten weitergegeben: Sie wird stattdessen abgelehnt (siehe
+*Aufruf aus einem Agenten oder einem Ablauf*).
 
 Eine Anfrage zu Kommentaren, Anhängen, dem Änderungsverlauf, dem Autor oder dem Bearbeiter erhält neben der Antwort
 einen Hinweis, dass der Assistent sie nicht liest, damit ein fehlender Kommentar nie als *„es gibt keinen"* gelesen
@@ -235,7 +242,7 @@ oder ein Prozessschritt.
 | `unknown_value`           | Die genannte Version, das Projekt oder Ticket gibt es nicht oder es darf nicht gelesen werden                                               | Einen der Werte wählen, die die Antwort aufführt           |
 | `invalid_query`           | Keine Abfrage, die Jira akzeptiert, JQL in der Anfrage, das Jira ablehnt, oder eine Projektbedingung, die das Modell nicht schreiben konnte | Die Anfrage umformulieren oder den Projektschlüssel nennen |
 | `too_many_results`        | Mehr Tickets passen, als das Profil lesen darf                                                                                              | Die Anfrage eingrenzen                                     |
-| `selection_too_large`     | Die Tickets passen nicht in die Eingabe des Modells                                                                                         | Die Anfrage eingrenzen, z. B. ein Typ auf einmal           |
+| `selection_too_large`     | Die Tickets passen nicht in die Eingabe des Modells, oder die JSON-Antwort passt nicht in seine Ausgabegrenze                               | Die Anfrage eingrenzen, z. B. ein Typ auf einmal           |
 | `item_too_large`          | Ein einzelnes Ticket passt allein nicht                                                                                                     | Dieses Ticket weglassen                                    |
 | `invalid_configuration`   | Das Profil ist falsch eingerichtet (Verbindung, Projekte, fester Filter, Anweisungen)                                                       | Die Administration informieren; Wiederholen hilft nicht    |
 | `access_denied`           | Jira hat die Zugangsdaten abgelehnt                                                                                                         | Die Administration informieren                             |
@@ -254,7 +261,12 @@ Ob ein Aufrufer den Grund sieht, dass eine Antwort an der Ausgabegrenze abgeschn
 | OpenAI-kompatible API, mit Antwortschema                            | Nein; der Satz in `message.refusal`                   | Nein                                                  | `aihub_notices`                                           |
 
 Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält eine Ablehnung unverändert, nie in das Schema gezwungen. Eine
-an der Ausgabegrenze abgeschnittene Antwort behält ihren Hinweis, neben dem JSON.
+an der Ausgabegrenze abgeschnittene Antwort wird dann abgelehnt, als `selection_too_large`, mit den Hinweisen zur
+Abfrage neben dem Satz wie bei jeder Ablehnung mit Hinweisen: Die Korrektur, die das JSON gültig macht, könnte es zu
+früh schliessen und unbemerkt Tickets weglassen. Fragen Sie nach weniger Tickets, z. B. nach einer Version oder einem
+Vorgangstyp auf einmal. Vollständiges JSON, das nur bis zur Grenze mit Leerraum aufgefüllt ist, wird als Antwort
+weitergegeben, ohne Hinweis, dass es unvollständig sei. Ging die Grenze an das Nachdenken des Modells und kam kein
+Antworttext, läuft die Korrektur weiterhin, ohne Nachdenken, und auch dann erscheint kein solcher Hinweis.
 
 ## Konfigurationsreferenz
 

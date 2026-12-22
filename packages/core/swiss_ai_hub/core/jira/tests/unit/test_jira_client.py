@@ -367,13 +367,31 @@ class TestJqlProblems:
         assert problems == [[], ["Field 'statuz' does not exist or you do not have permission to view it."], []]
 
     @pytest.mark.asyncio
-    async def test_cloud_asks_about_every_query_in_one_request(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_cloud_asks_about_each_query_in_a_request_of_its_own(self, monkeypatch: pytest.MonkeyPatch):
+        """Jira promises neither the order of the parse results nor that they repeat the query unchanged, so a
+        rejected clause's problems could otherwise be read as another's."""
         jira = _jira(monkeypatch, "cloud", issues=1)
 
         await _jql_problems("cloud", ["status = Done", "labels = x"])
 
-        assert len(jira.requests) == 1
+        assert len(jira.requests) == 2
         assert jira.validated == ["status = Done", "labels = x"]
+
+    @pytest.mark.asyncio
+    async def test_cloud_problems_stay_with_their_query_whatever_order_jira_answers_in(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        jira = _jira(monkeypatch, "cloud", issues=1)
+        unknown = "Field 'statuz' does not exist or you do not have permission to view it."
+        jira.parse_answer_override = lambda queries: {
+            "queries": [
+                {"query": query} | ({"errors": [unknown]} if "statuz" in query else {}) for query in reversed(queries)
+            ]
+        }
+
+        problems = await _jql_problems("cloud", ["statuz = Done", "labels = x"])
+
+        assert problems == [[unknown], []]
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("deployment", ["cloud", "data_center"])
@@ -422,7 +440,7 @@ class TestStrictValidationAnswers:
     async def test_a_cloud_result_repeating_another_query_only_warns(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ):
-        """Results are matched by position; Jira may normalise the text it repeats."""
+        """Each result belongs to the one query asked; Jira may normalise the text it repeats."""
         jira = _jira(monkeypatch, "cloud", issues=1)
         jira.parse_answer_override = lambda queries: {"queries": [{"query": "status = Closed"} for _ in queries]}
 

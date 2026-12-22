@@ -258,6 +258,60 @@ async def test_a_condition_marked_as_the_users_that_is_not_in_the_message_is_cor
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("empty", ["", "  \n "])
+async def test_an_empty_condition_marked_as_the_users_still_restricts_to_the_project_named(empty: str):
+    """An empty string is in every message, so it cannot be a copy of the user's JQL; read as the model's own, it gets
+    the project check a generated condition gets."""
+    run = _Run(
+        FakeJiraSession(projects=["ALPHA", "BETA"]),
+        ScriptedQueryModel(_pasted(empty), _generated('project in ("ALPHA") AND type = Bug')),
+        project_keys=["ALPHA", "BETA"],
+    )
+
+    written = await run.write("Which bugs are open in ALPHA?")
+
+    assert (written.condition, written.attempts) == ('project in ("ALPHA") AND type = Bug', 2)
+    assert (run.model.prompts[1][-1].content or "").startswith(
+        "The condition needs a change:\nThe request names ALPHA."
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_empty_condition_marked_as_the_users_is_written_as_the_models_own():
+    run = _Run(FakeJiraSession(), ScriptedQueryModel(_pasted("")))
+
+    written = await run.write("list every ticket")
+
+    assert (written.condition, written.source, written.attempts) == ("", JqlSource.GENERATED, 1)
+
+
+@pytest.mark.asyncio
+async def test_an_empty_condition_marked_as_the_users_cannot_lose_an_exclusion():
+    run = _words_run(THREE, _generated('NOT project = "aihub-core" AND type = Bug'), *[_pasted("")] * 2)
+
+    reply = await run.write("Bugs that are not in aihub-core")
+
+    assert reply.reason == RefusalReason.INVALID_QUERY
+    assert reply.message == UNRESOLVED_AIHUB_CORE
+
+
+@pytest.mark.asyncio
+async def test_an_empty_condition_marked_as_the_users_says_which_clause_jira_rejected():
+    condition = 'type = Bug AND component = "aihub-core"'
+    run = _words_run(
+        [MIL_PROJECT],
+        _generated(condition),
+        _pasted(""),
+        rejected={condition: [_unknown("component", "aihub-core")]},
+    )
+
+    written = await run.write("List the open bugs in aihub-core")
+
+    assert (written.condition, written.source) == ("", JqlSource.GENERATED)
+    assert written.notes == [_note("clause_dropped", "component", ["aihub-core"])]
+
+
+@pytest.mark.asyncio
 async def test_a_users_own_jql_jira_rejects_is_refused_without_rewriting_it():
     session = FakeJiraSession(rejected={"statuz = Done": ["Field 'statuz' does not exist."]})
     run = _Run(session, ScriptedQueryModel(_pasted("statuz = Done")))
@@ -404,6 +458,122 @@ async def test_a_version_the_model_made_up_is_corrected():
 
     assert written.condition == 'fixVersion = "2.0"'
     assert UNKNOWN_21 in (run.model.prompts[1][-1].content or "")
+
+
+VERSIONS_103 = [
+    JiraVersion(id="10103", name="1.0.3", project="ALPHA"),
+    JiraVersion(id="10110", name="1.1", project="ALPHA"),
+]
+UNKNOWN_10 = "The value '1.0' does not exist for the field 'fixVersion'."
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("rejected", [{}, {'fixVersion = "1.0"': [UNKNOWN_10]}], ids=["jira accepts", "jira rejects"])
+async def test_a_version_the_model_cut_from_a_longer_one_the_user_named_is_corrected(rejected: dict[str, list[str]]):
+    """The user's 1.0.3 exists, so the model's 1.0 inside it is a slip, not a version the user named."""
+    session = FakeJiraSession(versions=VERSIONS_103, rejected=rejected)
+    run = _Run(session, ScriptedQueryModel(_generated('fixVersion = "1.0"'), _generated('fixVersion = "1.0.3"')))
+
+    written = await run.write("what changed in 1.0.3?")
+
+    assert isinstance(written, JiraQueryWrittenEvent), written
+    assert (written.condition, written.attempts) == ('fixVersion = "1.0.3"', 2)
+
+
+@pytest.mark.asyncio
+async def test_a_version_inside_a_longer_one_that_does_not_exist_still_ends_the_turn():
+    """The user's 1.0.3 does not exist, so a correction could only swap it: the turn ends as before."""
+    session = FakeJiraSession(versions=VERSIONS_103[1:])
+    run = _Run(session, ScriptedQueryModel(_generated('fixVersion = "1.0"'), _generated('fixVersion = "1.1"')))
+
+    reply = await run.write("what changed in 1.0.3?")
+
+    assert isinstance(reply, JiraErrorReply)
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert len(run.model.prompts) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_made_up_version_jira_accepts_is_corrected_after_jira_accepted_it():
+    """Jira accepts a version any project the account sees has; the permitted projects would then show no tickets."""
+    session = FakeJiraSession(versions=VERSIONS)
+    run = _Run(session, ScriptedQueryModel(_generated('fixVersion = "9.9"'), _generated('fixVersion = "2.0"')))
+
+    written = await run.write("What is in the June release?")
+
+    assert isinstance(written, JiraQueryWrittenEvent), written
+    assert (written.condition, written.attempts) == ('fixVersion = "2.0"', 2)
+    assert session.checked == [[FILTER], [FILTER, 'fixVersion = "9.9"'], [FILTER, 'fixVersion = "2.0"']]
+    correction = run.model.prompts[1][-1].content or ""
+    assert correction.startswith(
+        'The condition needs a change:\nThe condition names versions none of the permitted projects has: "9.9".'
+    )
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        'fixVersion != "9.9" AND type = Bug',
+        'fixVersion not in ("9.9") AND type = Bug',
+        'NOT fixVersion = "9.9"',
+        'fixVersion = "2.0" AND !(fixVersion = "9.9")',
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_made_up_version_a_clause_excludes_goes_to_jira_as_written(condition: str):
+    """Asked to correct it, the model could only exclude a real version instead, which hides that version's tickets."""
+    session = FakeJiraSession(versions=VERSIONS)
+    run = _Run(session, ScriptedQueryModel(_generated(condition)))
+
+    written = await run.write("Bugs that are not in the old release")
+
+    assert isinstance(written, JiraQueryWrittenEvent), written
+    assert (written.condition, written.attempts) == (condition, 1)
+    assert session.checked == [[FILTER], [FILTER, condition]]
+
+
+@pytest.mark.asyncio
+async def test_a_made_up_version_the_user_excludes_still_ends_the_turn():
+    run = _Run(FakeJiraSession(versions=VERSIONS), ScriptedQueryModel(_generated('fixVersion != "9.9"')))
+
+    reply = await run.write("Everything except 9.9")
+
+    assert isinstance(reply, JiraErrorReply), reply
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert reply.message == "Version 9.9 does not exist in ALPHA. Known versions: 3.0, 2.0."
+
+
+@pytest.mark.asyncio
+async def test_only_the_made_up_version_a_clause_selects_by_is_sent_back_when_another_is_excluded():
+    session = FakeJiraSession(versions=VERSIONS)
+    model = ScriptedQueryModel(
+        _generated('fixVersion = "8.8" AND fixVersion != "9.9"'),
+        _generated('fixVersion = "2.0" AND fixVersion != "9.9"'),
+    )
+    run = _Run(session, model)
+
+    written = await run.write("What is in the June release, without the hotfixes?")
+
+    assert isinstance(written, JiraQueryWrittenEvent), written
+    assert (written.condition, written.attempts) == ('fixVersion = "2.0" AND fixVersion != "9.9"', 2)
+    correction = model.prompts[1][-1].content or ""
+    assert correction.startswith(
+        'The condition needs a change:\nThe condition names versions none of the permitted projects has: "8.8".'
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_made_up_version_the_model_keeps_writing_ends_with_the_known_versions():
+    """Jira accepted the query, so "no query Jira accepts" would be untrue, and a caller would rephrase instead of
+    picking another version."""
+    run = _Run(FakeJiraSession(versions=VERSIONS), ScriptedQueryModel(*[_generated('fixVersion = "9.9"')] * 3))
+
+    reply = await run.write("What is in the June release?")
+
+    assert isinstance(reply, JiraErrorReply), reply
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert reply.message == "Version 9.9 does not exist in ALPHA. Known versions: 3.0, 2.0."
+    assert len(run.model.prompts) == 3
 
 
 @pytest.mark.asyncio

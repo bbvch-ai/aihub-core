@@ -91,6 +91,20 @@ async def test_an_empty_answer_cut_short_shows_only_that_it_was_cut_short():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("text", ['{"notes": ["ALPHA-101 fixed"]}\n\n  ', ""])
+async def test_a_json_answer_at_the_output_limit_is_not_called_incomplete(text: str):
+    """The writer refuses JSON the limit cut off, so one handed on is whole, or empty and left to the correction."""
+    display = _Display()
+
+    sentences = await JiraNotices.answer(
+        _answer(text, "length"), "Release notes for 2.0", [DROPPED], display.displayer, T, json_answer=True
+    )
+
+    assert [notice.kind for notice in display.notices] == [NoticeKind.QUERY_READING]
+    assert sentences == [DROPPED.sentence(T)]
+
+
+@pytest.mark.asyncio
 async def test_a_complete_answer_to_a_plain_request_shows_no_notice():
     display = _Display()
 

@@ -24,10 +24,13 @@ class JiraNotices:
         notes: Annotated[Sequence[JiraQueryNote], "How the query read the request"],
         displayer: Annotated[EventDisplayer, "Where the notices are shown"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
+        json_answer: Annotated[bool, "Whether a caller asked for the answer as JSON"] = False,
     ) -> list[str]:
-        """An answer the output limit cut short, then each note on the query, then fields the agent never reads."""
+        """An answer the output limit cut short, then each note on the query, then fields the agent never reads. A
+        JSON answer is never handed on cut short: the writer refuses one the limit cut off, passes on one that is
+        whole and only padded up to the limit, and leaves one with no text to the schema correction."""
         sentences: list[str] = []
-        if answer.finish_reason == LENGTH_STOP:
+        if answer.finish_reason == LENGTH_STOP and not json_answer:
             message = t(f"{_KEY}.incomplete")
             hint = t(f"{_KEY}.incomplete_hint")
             await displayer.display_notice(

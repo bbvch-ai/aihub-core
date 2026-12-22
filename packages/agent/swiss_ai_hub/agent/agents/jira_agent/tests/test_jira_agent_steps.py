@@ -293,8 +293,110 @@ async def test_a_json_caller_gets_the_refusal_unchanged_with_its_reason():
     follow_ups.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_a_json_answer_cut_off_at_the_output_limit_ends_the_run_as_a_refusal_without_a_correction(
+    platform: dict[str, Any],
+):
+    """A correction asked to make the cut-off JSON valid could return it with tickets left out, which a caller cannot
+    tell from a complete answer: the OpenAI-compatible API sends only the validated JSON, with finish_reason stop."""
+    platform["jira"] = _Jira(FakeJiraSession(tickets=TICKETS))
+    platform["model"] = RecordingAnswerModel(['{"notes": ["ALPHA-101 fixed", "ALPHA-10'], "length")
+    schema = {"name": "notes", "json_schema": {"type": "object"}}
+    run_context = MagicMock(get=AsyncMock(return_value=schema), set=AsyncMock())
+    displayer = _displayer()
+    query = JiraQueryWrittenEvent(condition='fixVersion = "2.0"', source=JqlSource.GENERATED, attempts=1)
+
+    completion = await JiraAgent().answer_step(
+        query, _contextualized(), _config(), run_context, displayer, T, user=fake_user()
+    )
+    corrections = AsyncMock()
+    platform["model"] = Mock(achat=corrections)
+    with patch(f"{CONVERSATION_MODULE}.generate_follow_up_questions", new=AsyncMock()) as follow_ups:
+        stop = await Conversation.complete_conversation_step(
+            JiraAgent(), completion, _config(), run_context, AsyncMock(), T
+        )
+
+    sentence = T("agent.jira_agent.messages.json_cut_short")
+    assert isinstance(stop, RefusalStopEvent)
+    assert stop.reason == RefusalReason.SELECTION_TOO_LARGE
+    assert stop.output_messages[0].content == sentence
+    assert stop.structured_output is None
+    assert stop.notes == []
+    corrections.assert_not_awaited()
+    follow_ups.assert_not_awaited()
+    assert _chunks(displayer) == f'{{"notes": ["ALPHA-101 fixed", "ALPHA-10\n\n{sentence}'
+    assert _notices(displayer) == []
+    run_context.set.assert_not_awaited()
+
+
 NARROWED = JiraQueryNote(kind="narrowed", field="issuetype", values=["Feature"], used=["Bug"])
 NARROWED_SENTENCE = "Jira does not know the issuetype Feature, so the query kept only Bug: it does not cover Feature."
+
+
+@pytest.mark.asyncio
+async def test_whole_json_padded_up_to_the_output_limit_reaches_the_caller_once_and_unchanged(
+    platform: dict[str, Any],
+):
+    """Some models pad a finished answer with blank lines until the limit; refusing it would refuse a whole answer,
+    and an `answer_cut_short` notice would call a whole answer incomplete. Only the query's note is shown."""
+    platform["jira"] = _Jira(FakeJiraSession(tickets=TICKETS))
+    platform["model"] = RecordingAnswerModel(['{"notes": ["ALPHA-101 fixed"]}', "\n   \n  "], "length")
+    schema = {
+        "name": "notes",
+        "json_schema": {"type": "object", "properties": {"notes": {"type": "array"}}, "required": ["notes"]},
+    }
+    run_context = MagicMock(get=AsyncMock(return_value=schema), set=AsyncMock())
+    displayer = _displayer()
+    query = JiraQueryWrittenEvent(
+        condition='fixVersion = "2.0"', source=JqlSource.GENERATED, attempts=1, notes=[NARROWED]
+    )
+
+    completion = await JiraAgent().answer_step(
+        query, _contextualized(), _config(), run_context, displayer, T, user=fake_user()
+    )
+    corrections = AsyncMock()
+    platform["model"] = Mock(achat=corrections, astructured_predict=corrections)
+    with patch(f"{CONVERSATION_MODULE}.generate_follow_up_questions", new=AsyncMock()) as follow_ups:
+        stop = await Conversation.complete_conversation_step(
+            JiraAgent(), completion, _config(), run_context, AsyncMock(), T
+        )
+
+    assert type(stop) is LLMStopEvent
+    assert stop.structured_output == {"notes": ["ALPHA-101 fixed"]}
+    assert stop.notes == [NARROWED_SENTENCE]
+    assert stop.answer_text() == '{"notes": ["ALPHA-101 fixed"]}'
+    corrections.assert_not_awaited()
+    follow_ups.assert_not_awaited()
+    assert _chunks(displayer) == '{"notes": ["ALPHA-101 fixed"]}\n   \n  '
+    assert _notices(displayer) == [(NoticeKind.QUERY_READING, NARROWED_SENTENCE)]
+
+
+@pytest.mark.asyncio
+async def test_a_json_answer_cut_off_at_the_output_limit_shows_the_query_notes_beside_its_refusal(
+    platform: dict[str, Any],
+):
+    """Without the notes, a refusal asking for fewer tickets would read as covering every issue type the user named.
+    As on every noted refusal, the sentence is the answer and the notes are notices, kept on the stop for a caller."""
+    platform["jira"] = _Jira(FakeJiraSession(tickets=TICKETS))
+    platform["model"] = RecordingAnswerModel(['{"notes": ["ALPHA-101 fixed", "ALPHA-10'], "length")
+    run_context = MagicMock(get=AsyncMock(return_value={"name": "notes", "json_schema": {"type": "object"}}))
+    displayer = _displayer()
+    query = JiraQueryWrittenEvent(
+        condition='fixVersion = "2.0"', source=JqlSource.GENERATED, attempts=1, notes=[NARROWED]
+    )
+
+    completion = await JiraAgent().answer_step(
+        query, _contextualized(), _config(), run_context, displayer, T, user=fake_user()
+    )
+
+    refusal = _refusal(completion)
+    sentence = T("agent.jira_agent.messages.json_cut_short")
+    assert refusal.reason == RefusalReason.SELECTION_TOO_LARGE
+    assert refusal.output_messages[0].content == sentence
+    assert refusal.notes == [NARROWED_SENTENCE]
+    assert _chunks(displayer).endswith(f"\n\n{sentence}")
+    assert NARROWED_SENTENCE not in _chunks(displayer)
+    assert _notices(displayer) == [(NoticeKind.QUERY_READING, NARROWED_SENTENCE)]
 
 
 @pytest.mark.asyncio

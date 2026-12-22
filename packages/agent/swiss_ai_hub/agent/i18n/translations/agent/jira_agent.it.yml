@@ -102,6 +102,9 @@ messages:
   budget_misconfigured: Le istruzioni di questo assistente non lasciano spazio ai
     ticket nell'input del modello (%{room} token). Chiedete a un amministratore di
     accorciarle o di aumentare il limite di input.
+  json_cut_short: La risposta non rientrava nel limite di output, quindi il JSON richiesto
+    sarebbe incompleto. Chiedete meno ticket, ad es. per versione, tipo di ticket
+    o stato.
   incomplete: Questa risposta è stata interrotta al limite di output ed è incompleta.
   incomplete_hint: Chiedetene una parte, ad es. un tipo di ticket, un progetto o una
     versione alla volta.
@@ -179,6 +182,8 @@ prompt:
     Copia esattamente il JQL del messaggio, oppure marca la condizione "generated".
   combination_invalid: La condizione è valida da sola, ma non più una volta combinata
     con la restrizione di progetto. Scrivila come un'unica condizione autonoma.
+  version_missing: |-
+    La condizione nomina versioni che nessuno dei progetti consentiti ha: %{versions}. Usa solo versioni che i progetti hanno, come elencato sopra.
   project_outside: |-
     La condizione nomina un progetto che questo assistente non può leggere. Si possono leggere solo questi progetti: %{projects}.
   project_word_only: |-

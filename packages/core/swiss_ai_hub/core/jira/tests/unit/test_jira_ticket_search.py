@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from swiss_ai_hub.core.jira.jira_authentication_error import JiraAuthenticationError
@@ -9,6 +11,7 @@ from swiss_ai_hub.core.jira.jira_jql import JiraJql
 from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_project import JiraProject
 from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
+from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
 from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
 from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
 from swiss_ai_hub.core.jira.tests.unit.fake_jira import FakeJira
@@ -506,15 +509,15 @@ class TestSession:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("deployment", _EDITIONS)
-    async def test_missing_tickets_are_told_by_the_status_alone(self, monkeypatch: pytest.MonkeyPatch, deployment: str):
+    async def test_a_missing_ticket_is_told_by_the_status_alone(self, monkeypatch: pytest.MonkeyPatch, deployment: str):
         jira = _jira(monkeypatch, deployment, ("AAA-1", "AAA-2"))
 
         async with JiraTicketSearch.session(_connection(deployment), ["AAA"]) as session:
-            missing = await session.missing_tickets(["AAA-2", "AAA-404", "AAA-2"])
+            missing = await session.first_missing_ticket(["AAA-2", "AAA-404", "AAA-2"])
 
-        assert missing == ["AAA-404"]
+        assert missing == "AAA-404"
         asked = [request for request in jira.requests if "/issue/" in request.url.path]
-        assert [request.url.path.rsplit("/", 1)[1] for request in asked] == ["AAA-2", "AAA-404"]
+        assert sorted(request.url.path.rsplit("/", 1)[1] for request in asked) == ["AAA-2", "AAA-404"]
         assert all(request.url.params["fields"] == "none" for request in asked)
 
     @pytest.mark.asyncio
@@ -524,9 +527,9 @@ class TestSession:
 
         async with JiraTicketSearch.session(_connection(), ["AAA"]) as session:
             jira.fail_next(403, {"errorMessages": ["You do not have the permission to see the specified issue."]})
-            missing = await session.missing_tickets(["AAA-1"])
+            missing = await session.first_missing_ticket(["AAA-1"])
 
-        assert missing == ["AAA-1"]
+        assert missing == "AAA-1"
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("deployment", _EDITIONS)
@@ -571,7 +574,7 @@ class TestSession:
         async with JiraTicketSearch.session(_connection(), ["AAA"]) as session:
             jira.fail_next(500)
             with pytest.raises(JiraError):
-                await session.missing_tickets(["AAA-1"])
+                await session.first_missing_ticket(["AAA-1"])
 
     @pytest.mark.asyncio
     async def test_a_malformed_validation_answer_fails_the_check(self, monkeypatch: pytest.MonkeyPatch):
@@ -583,3 +586,81 @@ class TestSession:
             await JiraTicketSearch.find_tickets(connection, ["AAA"], ["status = Done"])
 
         assert jira.sent_jql() == []
+
+
+class _CountingClient:
+    """Answers `issue_exists` from a set, counting the requests and how many are in flight at once."""
+
+    def __init__(self, missing: set[str], failing: set[str] | None = None):
+        self.missing = missing
+        self.failing = failing or set()
+        self.asked: list[str] = []
+        self.in_flight = 0
+        self.most_in_flight = 0
+
+    async def issue_exists(self, key: str) -> bool:
+        self.asked.append(key)
+        self.in_flight += 1
+        self.most_in_flight = max(self.most_in_flight, self.in_flight)
+        await asyncio.sleep(0)
+        self.in_flight -= 1
+        if key in self.failing:
+            raise JiraError(f"Jira answered 500 for {key}.")
+        return key not in self.missing
+
+
+_KEYS = [f"AAA-{number}" for number in range(1, 151)]
+
+
+def _counting_session(missing: set[str], failing: set[str] | None = None) -> tuple[JiraSearchSession, _CountingClient]:
+    client = _CountingClient(missing, failing)
+    session = JiraSearchSession(client, _connection(), [JiraProject(key="AAA", name="Project AAA")])  # type: ignore[arg-type]
+    return session, client
+
+
+class TestFirstMissingTicket:
+    """A pasted list of 150 keys cost 150 sequential requests on every query attempt, before Jira validated anything:
+    enough to pass the Universal Agent's 180 s tool timeout, and one read timeout among them failed the turn."""
+
+    @pytest.mark.asyncio
+    async def test_150_existing_keys_are_asked_once_each_five_at_a_time(self):
+        session, client = _counting_session(missing=set())
+
+        assert await session.first_missing_ticket(_KEYS) is None
+
+        assert sorted(client.asked) == sorted(_KEYS)
+        assert client.most_in_flight == 5
+
+    @pytest.mark.asyncio
+    async def test_a_second_call_asks_nothing_again(self):
+        session, client = _counting_session(missing=set())
+        await session.first_missing_ticket(_KEYS)
+
+        assert await session.first_missing_ticket(list(reversed(_KEYS))) is None
+
+        assert len(client.asked) == 150
+
+    @pytest.mark.asyncio
+    async def test_a_missing_first_key_stops_after_its_batch(self):
+        session, client = _counting_session(missing={"AAA-1"})
+
+        assert await session.first_missing_ticket(_KEYS) == "AAA-1"
+
+        assert sorted(client.asked) == sorted(_KEYS[:5])
+
+    @pytest.mark.asyncio
+    async def test_the_first_missing_key_is_the_first_in_the_callers_order(self):
+        session, client = _counting_session(missing={"AAA-8", "AAA-9", "AAA-3"})
+
+        assert await session.first_missing_ticket(_KEYS) == "AAA-3"
+        assert await session.first_missing_ticket(["AAA-9", "AAA-1", "AAA-8"]) == "AAA-9"
+
+        assert len(client.asked) == 5 + 2, "the second call asks only AAA-8 and AAA-9, the rest are known"
+
+    @pytest.mark.asyncio
+    async def test_a_failing_request_is_raised_as_itself(self):
+        """Callers handle `JiraError`; a group of errors would escape them."""
+        session, _ = _counting_session(missing=set(), failing={"AAA-3"})
+
+        with pytest.raises(JiraError, match="AAA-3"):
+            await session.first_missing_ticket(_KEYS)
