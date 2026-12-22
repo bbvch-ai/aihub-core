@@ -106,9 +106,12 @@ matches, more tickets match than the profile may read, and the tickets do not fi
 how the query selected, never what the tickets are.
 
 The notes are shown apart from the answer text, as every client shows a notice: a card under the answer in OpenWebUI, a
-container in Teams, a context block in Slack, and `aihub_notices` on the OpenAI-compatible API. A note is a warning when
-the query selected other tickets than the words asked for, and information when it read a word as a project or had
-nothing to leave out. A calling agent reads them after the answer (see *Calling it from an agent or a flow*).
+container in Teams, a context block in Slack, and `aihub_notices` on the OpenAI-compatible API. A note on the query
+(`query_reading`) is a warning when the query selected other tickets than the words asked for, and information when it
+read a word as a project or had nothing to leave out. The note that an answer was cut off (`answer_cut_short`) is a
+warning; the note that the assistant does not read comments and similar fields (`fields_not_read`) is information, since
+a product feature named like such a field adds it too. A calling agent reads them after the answer (see *Calling it from
+an agent or a flow*).
 
 | What happened                                                                       | The note, e.g.                                                                                                               |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |

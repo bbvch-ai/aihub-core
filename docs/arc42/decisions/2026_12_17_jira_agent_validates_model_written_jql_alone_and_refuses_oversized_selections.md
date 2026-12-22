@@ -116,8 +116,8 @@ block against 85 % of the model's input window: a selection that does not fit is
 the largest tickets), as is a single ticket that does not fit alone (`item_too_large`). The conversation history gives
 way first (`NewestTurns`), never the tickets; an invariant checks the block is in the prompt sent. The answer is held to
 `min(max_answer_tokens, the model's own limit)`; on a `length` stop a localised notice says it is incomplete (amended
-2026-12-22: beside the answer, no longer in it; never on a JSON answer, which is whole or refused, see 5), and
-`LLMEvent.finish_reason` carries `length`.
+2026-12-22: beside the answer, no longer in it; never on a JSON answer, which is whole, refused, or written by the
+correction, see 5), and `LLMEvent.finish_reason` carries `length`.
 
 **4 — No meta-question gate (D15).** `contextualize_step` calls `Conversation.contextualize(history)` without the
 message. Every message is a request about tickets: with the gate, "What changed in 2.0?" read as a question about the
@@ -160,9 +160,9 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
 - **Negative (fix round 2026-12-21):** the notes read Jira's English sentences; on an account in another language no
   note is made and the answer relies on the prompt alone, so the docs advise an English account. A caller asking for a
   JSON response schema gets no sentence, which would break the JSON, only the facts in the prompt (an answer cut off
-  with a schema is refused, see 5); notes on the stop event are a follow-up. Everyday "task" and "story" count as naming
-  those types, so no sentence follows for them. A value the user named now reaches the chat in a fixed localized
-  sentence, next to the field Jira named; Jira's own text still does not.
+  with a schema is refused, see 5); notes on the stop event are a follow-up (done 2026-12-22, see the next bullet).
+  Everyday "task" and "story" count as naming those types, so no sentence follows for them. A value the user named now
+  reaches the chat in a fixed localized sentence, next to the field Jira named; Jira's own text still does not.
 - **Negative (notices 2026-12-22):** a client that reads only the answer text no longer sees the notes: a plain OpenAI
   client ignoring `aihub_notices` (scripts, n8n), the process engine reading `output_messages` (the notes are in
   `agent_stop_event.notes`), and the thread history. A Universal Agent user sees no card for a tool-called Jira

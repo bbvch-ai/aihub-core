@@ -231,8 +231,9 @@ answer. See ADR `2026_12_18_notices_shown_apart_from_the_answer`.
 
 An agent that a calling agent may ask keeps what its notices said on its stop event: `LLMStopEvent.notes` (and so
 `RefusalStopEvent.notes`) holds the sentences in the run's locale. Clients never show them, since the cards already did.
-`answer_text()` adds them after the answer for a reader that is not a chat client, and a calling model receives them as
-its tool result, labelled as not yet shown to its own user. An answer given in a response schema returns its JSON alone.
+`answer_text()` appends them unlabelled after the answer, a form for code rather than for a model. A calling model
+receives them from `AgentTools` as its tool result, labelled as not yet shown to its own user. An answer given in a
+response schema returns its JSON alone.
 
 ### Semantic events (OpenInference compatible)
 

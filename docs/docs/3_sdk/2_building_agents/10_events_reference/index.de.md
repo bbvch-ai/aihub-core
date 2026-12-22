@@ -1,6 +1,6 @@
 ---
 title: Ereignisreferenz
-source_sha: fa14a32603d95d916693f94bd68195ef9492819d171ffb42f076b00a1b8da47e
+source_sha: e3466aa2123cdff9af4b97eeb447239f74a4991f3ed480291a7869102f2b5c2d
 ---
 
 # Ereignisreferenz
@@ -232,16 +232,17 @@ class MyRetrieveEvent(ControlAndDisplayEvent):
 Ein Hinweis, den der Benutzer dazu lesen muss, wie eine Antwort zustande kam (Wissen, das mangels Zugriff ausgelassen
 wurde, ein unlesbarer Anhang oder eine unlesbare Seite, Anonymisierung, eine Werkzeugschleife, die an ihrer Grenze
 stoppte), ist ein `NoticeEvent`, gesendet mit
-`EventDisplayer.display_notice(kind, message, items=..., severity=..., hint=...)`. Schreibe ihn nie als `ChunkEvent`:
-Jeder Chat-Client zeigt einen Hinweis getrennt von der Antwort (eine Karte unter der Antwort in OpenWebUI, ein
-Warnungs-Container in Teams, ein Kontextblock in Slack, `aihub_notices` in der OpenAI-kompatiblen API), während ein
+`EventDisplayer.display_notice(kind, message, items=..., severity=..., hint=...)`. Schreiben Sie ihn nie als
+`ChunkEvent`: Jeder Chat-Client zeigt einen Hinweis getrennt von der Antwort (eine Karte unter der Antwort in OpenWebUI,
+ein Warnungs-Container in Teams, ein Kontextblock in Slack, `aihub_notices` in der OpenAI-kompatiblen API), während ein
 Chunk sich wie die Antwort des Modells liest. Siehe ADR `2026_12_18_notices_shown_apart_from_the_answer`.
 
 Ein Agent, den ein aufrufender Agent fragen kann, behält auf seinem Stop-Ereignis, was seine Hinweise sagten:
 `LLMStopEvent.notes` (und damit `RefusalStopEvent.notes`) enthält die Sätze in der Sprache des Laufs. Clients zeigen sie
-nie, da die Karten das schon getan haben. `answer_text()` hängt sie für einen Leser, der kein Chat-Client ist, nach der
-Antwort an, und ein aufrufendes Modell erhält sie als sein Werkzeugergebnis, gekennzeichnet als seinem eigenen Benutzer
-noch nicht gezeigt. Eine Antwort in einem Antwortschema gibt nur ihr JSON zurück.
+nie, da die Karten das schon getan haben. `answer_text()` hängt sie ohne Kennzeichnung nach der Antwort an, eine Form
+für Code und nicht für ein Modell. Ein aufrufendes Modell erhält sie von `AgentTools` als sein Werkzeugergebnis,
+gekennzeichnet als seinem eigenen Benutzer noch nicht gezeigt. Eine Antwort in einem Antwortschema gibt nur ihr JSON
+zurück.
 
 ### Semantische Ereignisse (OpenInference-kompatibel)
 

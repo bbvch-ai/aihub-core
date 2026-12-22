@@ -75,10 +75,11 @@ The clients differ in what they can show. Each was checked before deciding:
 - **Amended 2026-12-22 (the Jira Assistant's notes):** an agent another agent may ask keeps what its notices said on its
   stop event, in `LLMStopEvent.notes` (and so `RefusalStopEvent.notes`), in the run's locale. A tool-called agent runs
   on its own thread, so its cards never reach the calling agent's user, and without a copy the calling model would lose
-  what the user of the called agent was told. Clients show the answer from `output_messages` and never read `notes`;
-  `answer_text()` adds them after the answer for a reader that is not a chat client, except for an answer given in a
-  response schema, which stays its JSON alone. `AgentTools` hands them to the calling model after the answer under the
-  line "Notes on how this answer came about, not yet shown to the user:" (`agent.agent_tools.result.notes`), so it does
-  not take them for what its own user already knows; a refusal keeps its `{"reason", "answer"}` shape with the labelled
-  notes inside `answer`. Three kinds were added for the Jira Assistant: `answer_cut_short`, `fields_not_read` and
-  `query_reading`. Forwarding a tool-called agent's notices to the calling agent's user is a separate change.
+  what the user of the called agent was told. Clients show the answer from `output_messages` and never read `notes`.
+  `answer_text()` appends them unlabelled after the answer, a form for code rather than for a model, which no production
+  code reads today; an answer given in a response schema stays its JSON alone. `AgentTools`, the reader the notes are
+  kept for, builds its own copy: it hands them to the calling model after the answer under the line "Notes on how this
+  answer came about, not yet shown to the user:" (`agent.agent_tools.result.notes`), so it does not take them for what
+  its own user already knows; a refusal keeps its `{"reason", "answer"}` shape with the labelled notes inside `answer`.
+  Three kinds were added for the Jira Assistant: `answer_cut_short`, `fields_not_read` and `query_reading`. Forwarding a
+  tool-called agent's notices to the calling agent's user is a separate change.

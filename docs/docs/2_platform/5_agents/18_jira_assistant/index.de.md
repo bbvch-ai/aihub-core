@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 9d1f51523987e1600b42dd4bc93aa26561c5b50e6853270ec67b13022d19a29d
+source_sha: 4f54e9289908755b22ae7ace085a6f783f839353f1f16438eb33620407194636
 ---
 
 # Jira-Assistent
@@ -118,9 +118,12 @@ die Abfrage ausgewählt hat, nie, was die Tickets sind.
 
 Die Hinweise erscheinen getrennt vom Text der Antwort, so wie jeder Client einen Hinweis zeigt: als Karte unter der
 Antwort in OpenWebUI, als Container in Teams, als Kontextblock in Slack und als `aihub_notices` in der
-OpenAI-kompatiblen API. Ein Hinweis ist eine Warnung, wenn die Abfrage andere Tickets ausgewählt hat, als die Wörter
-verlangten, und eine Information, wenn sie ein Wort als Projekt gelesen hat oder nichts auszuschliessen war. Ein
-aufrufender Agent liest sie nach der Antwort (siehe *Aufruf aus einem Agenten oder einem Ablauf*).
+OpenAI-kompatiblen API. Ein Hinweis zur Abfrage (`query_reading`) ist eine Warnung, wenn die Abfrage andere Tickets
+ausgewählt hat, als die Wörter verlangten, und eine Information, wenn sie ein Wort als Projekt gelesen hat oder nichts
+auszuschliessen war. Der Hinweis, dass eine Antwort abgeschnitten wurde (`answer_cut_short`), ist eine Warnung; der
+Hinweis, dass der Assistent Kommentare und ähnliche Felder nicht liest (`fields_not_read`), ist eine Information, da ihn
+auch eine so benannte Produktfunktion auslöst. Ein aufrufender Agent liest sie nach der Antwort (siehe *Aufruf aus einem
+Agenten oder einem Ablauf*).
 
 | Was geschah                                                                                           | Der Hinweis, z. B.                                                                                                                    |
 | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -154,7 +157,7 @@ Grenzen:
 
 Eine Antwort, die länger ist, als das Modell auf einmal schreiben darf, wird dort abgeschnitten. Ein Hinweis daneben
 sagt dann, dass sie unvollständig ist und wie man nach einem Teil fragt, z. B. nach einem Vorgangstyp, Projekt oder
-einer Version auf einmal. Eine JSON-Antwort wird nie abgeschnitten weitergegeben: Sie wird stattdessen abgelehnt (siehe
+einer Version auf einmal. Eine JSON-Antwort wird nie abgeschnitten weitergegeben, sondern stattdessen abgelehnt (siehe
 *Aufruf aus einem Agenten oder einem Ablauf*).
 
 Eine Anfrage zu Kommentaren, Anhängen, dem Änderungsverlauf, dem Autor oder dem Bearbeiter erhält neben der Antwort
