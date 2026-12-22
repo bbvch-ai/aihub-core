@@ -31,8 +31,8 @@ from swiss_ai_hub.core.topics import AgentInstanceTopic
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.agents.imap_agent.configs.imap_agent_config import ImapAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig
 from swiss_ai_hub.agent.agents.mcp_react_agent import McpReactAgentConfig
-from swiss_ai_hub.agent.agents.release_notes_agent import ReleaseNotesAgentConfig
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
 from swiss_ai_hub.agent.dispatchers.agent_dispatcher import AgentDispatcher
@@ -77,7 +77,7 @@ def _mcp() -> tuple[AgentConfig, str]:
 
 def _jira() -> tuple[AgentConfig, str]:
     jira = JiraConnectionConfig(base_url="https://jira.example.com", deployment="data_center", api_token=_SECRET)
-    return ReleaseNotesAgentConfig(**_IDENTITY, llm=_LLM, jira=jira, project_keys=["ENG"]), "jira"
+    return JiraAgentConfig(**_IDENTITY, llm=_LLM, jira=jira, project_keys=["ENG"]), "jira"
 
 
 TOPIC = AgentInstanceTopic(

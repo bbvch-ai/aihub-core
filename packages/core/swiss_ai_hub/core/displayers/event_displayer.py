@@ -179,6 +179,8 @@ class EventDisplayer:
           or when buffer exceeds `max_buffer_length`.
         - Content within <think>...</think> tags is streamed live as ThoughtEvents.
         - After streaming all chunks, retrieves token usage from `TokenCountingHandler`.
+        - Keeps the last stop reason a chunk reported as `finish_reason`, so a caller can tell an answer the output
+          limit cut short (`length`) from a complete one.
         - Returns an LLMEvent summarizing the entire conversation (inputs + full output).
 
         ### Example
@@ -188,10 +190,12 @@ class EventDisplayer:
         """
         processor = StreamProcessor(self, llm_config.model_name)
         streamed_calls = StreamedToolCalls()
+        finish_reason = None
 
         stream = await llm.astream_chat(messages, **EventDisplayer._answer_kwargs(llm, tools, response_schema))
         async for chunk in stream:
             await processor.process_chunk(chunk.delta)
+            finish_reason = EventDisplayer._finish_reason_of(chunk) or finish_reason
             if tools:
                 streamed_calls.add(chunk)
 
@@ -205,6 +209,7 @@ class EventDisplayer:
             llm_config=llm_config,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
+            finish_reason=finish_reason,
         )
         if tool_calls:
             llm_event.output_messages = [
@@ -233,6 +238,17 @@ class EventDisplayer:
         return kwargs
 
     @staticmethod
+    def _finish_reason_of(chunk: Any) -> str | None:
+        """The provider's stop reason on an OpenAI-shaped chunk. Only the last content chunk carries it; a usage-only
+        chunk after it has no choices, and a fake or non-OpenAI stream has no raw chunk at all."""
+        raw = getattr(chunk, "raw", None)
+        choices = raw.get("choices") if isinstance(raw, dict) else getattr(raw, "choices", None)
+        if not choices:
+            return None
+        first = choices[0]
+        return first.get("finish_reason") if isinstance(first, dict) else getattr(first, "finish_reason", None)
+
+    @staticmethod
     def _extract_token_counts(llm: LLM) -> tuple[int, int]:
         """Extract token counts from LLM handlers."""
         handlers = llm.callback_manager.handlers
@@ -249,6 +265,7 @@ class EventDisplayer:
         llm_config: LLMConfig,
         prompt_tokens: int,
         completion_tokens: int,
+        finish_reason: str | None = None,
     ) -> LLMEvent:
         """Create an LLMEvent with the provided information."""
         return LLMEvent(
@@ -262,4 +279,5 @@ class EventDisplayer:
             token_count_prompt=prompt_tokens,
             token_count_completion=completion_tokens,
             token_count_total=prompt_tokens + completion_tokens,
+            finish_reason=finish_reason,
         )

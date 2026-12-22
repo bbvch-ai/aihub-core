@@ -27,8 +27,8 @@ class ContextualizeConversationEvent(ControlAndDisplayEvent):
     user_query: Annotated[
         str | None,
         Field(
-            description="The raw text of the user's message, inspected for a meta question. None for a "
-            "programmatic start, which skips inspection."
+            description="The raw text of the user's message, inspected for a meta question. None skips inspection: a "
+            "programmatic start, or a blueprint without the meta-question check."
         ),
     ] = None
     attached_file_names: Annotated[

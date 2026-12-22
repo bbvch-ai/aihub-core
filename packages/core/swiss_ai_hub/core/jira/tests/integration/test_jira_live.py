@@ -26,6 +26,8 @@ from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFo
 from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
 from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
 
+_INJECTION = "issuetype = Bug) OR (labels = internal"
+
 _DEFAULT_ENV_FILES = "~/.jira-seed/cloud.env,~/.jira-seed/dc11.env"
 _PROJECTS = ["ENG", "SD"]
 _SEEDED = 'labels = "aihub-seed"'
@@ -49,6 +51,17 @@ def connection(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) 
         email=env.get("JIRA_EMAIL") or "",
         api_token=env["JIRA_TOKEN"],
     )
+
+
+async def _jira_project(connection: JiraConnectionConfig, key: str) -> dict:
+    """Jira's own project answer, asked outside the client under test."""
+    cloud = connection.deployment == "cloud"
+    async with httpx.AsyncClient(
+        base_url=f"{connection.base_url.rstrip('/')}/",
+        auth=httpx.BasicAuth(connection.email, connection.api_token) if cloud else None,
+        headers={} if cloud else {"Authorization": f"Bearer {connection.api_token}"},
+    ) as http:
+        return (await http.get(f"rest/api/2/project/{key}")).json()
 
 
 async def _jira_count(connection: JiraConnectionConfig, jql: str) -> int:
@@ -119,6 +132,7 @@ async def test_wrong_credentials_unknown_project_and_invalid_jql_each_say_what_t
 
     assert unknown_project.value.project_key == "ZZZ"
     assert invalid_jql.value.problems == ["Field 'statuz' does not exist or you do not have permission to view it."]
+    assert invalid_jql.value.clause_index == 0
     assert len({str(wrong_credentials.value), str(unknown_project.value), str(invalid_jql.value)}) == 3
     assert connection.api_token not in str(wrong_credentials.value)
 
@@ -129,6 +143,19 @@ async def test_the_versions_of_both_projects_are_listed(connection: JiraConnecti
 
     assert {version.project for version in versions} == {"ENG", "SD"}
     assert {"1.0", "2.0"} <= {version.name for version in versions if version.project == "ENG"}
+
+
+@pytest.mark.asyncio
+async def test_each_project_carries_its_name_and_the_issue_types_its_tickets_use(connection: JiraConnectionConfig):
+    async with JiraTicketSearch.session(connection, _PROJECTS) as session:
+        details = {project.key: project for project in session.project_details}
+        tickets = await session.tickets([_SEEDED])
+
+    for key in _PROJECTS:
+        answer = await _jira_project(connection, key)
+        assert details[key].name == answer["name"]
+        assert set(details[key].issue_types) == {issue_type["name"] for issue_type in answer["issueTypes"]}
+    assert all(ticket.issue_type in details[ticket.project].issue_types for ticket in tickets)
 
 
 @pytest.mark.asyncio
@@ -144,3 +171,68 @@ async def test_a_release_found_by_its_version_id_returns_every_ticket(connection
 
     assert len(tickets) == 120
     assert {ticket.issue_type for ticket in tickets} >= {"Bug", "Story", "Task"}
+
+
+@pytest.mark.asyncio
+async def test_jira_itself_refuses_the_injection_alone(connection: JiraConnectionConfig):
+    """The local check refuses it first; this proves Jira would too, so the protection does not rest on it alone."""
+    async with JiraClient.connect(connection) as client:
+        [problems] = await client.jql_problems([_INJECTION])
+
+    assert problems
+
+
+@pytest.mark.asyncio
+async def test_the_injection_in_the_condition_never_searches(
+    connection: JiraConnectionConfig, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(JiraJql, "structure_problems", classmethod(lambda cls, clause: []))
+
+    with pytest.raises(JiraInvalidQueryError) as refused:
+        await JiraTicketSearch.find_tickets(connection, _PROJECTS, [_SEEDED, _INJECTION])
+
+    assert refused.value.clause_index == 1
+
+
+@pytest.mark.asyncio
+async def test_cloud_answers_each_query_asked_on_its_own(connection: JiraConnectionConfig):
+    """One query per request, so no result can be read as another query's; Jira may still normalise the text it
+    repeats, here a line break and double spaces, which only warns."""
+    if connection.deployment != "cloud":
+        pytest.skip("Data Center validates through its search endpoint")
+    async with JiraClient.connect(connection) as client:
+        problems = await client.jql_problems(['issuetype = Bug\n  AND  labels = "aihub-seed"', "statuz = Done"])
+
+    assert len(problems) == 2
+    assert problems[0] == []
+    assert problems[1]
+
+
+@pytest.mark.asyncio
+async def test_a_nested_quoted_function_condition_searches(connection: JiraConnectionConfig):
+    condition = '(issuetype = Bug OR issuetype = Story) AND summary !~ "zzz (never)" AND created <= endOfDay()'
+
+    tickets = await JiraTicketSearch.find_tickets(connection, _PROJECTS, [_SEEDED, condition])
+
+    assert tickets
+    assert {ticket.issue_type for ticket in tickets} <= {"Bug", "Story"}
+
+
+@pytest.mark.asyncio
+async def test_the_filter_holds_against_a_top_level_or_in_the_condition(connection: JiraConnectionConfig):
+    """ENG has Bugs and Stories of other cases (second-bug, metadata), and SD has its own rich-formatting Bug; only
+    the one ENG ticket matching the filter may come back."""
+    tickets = await JiraTicketSearch.find_tickets(
+        connection, ["ENG"], ['labels = "aihub-case-rich-formatting"', "issuetype = Bug OR issuetype = Story"]
+    )
+
+    assert [ticket.project for ticket in tickets] == ["ENG"]
+    assert all("aihub-case-rich-formatting" in ticket.labels for ticket in tickets)
+
+
+@pytest.mark.asyncio
+async def test_an_invalid_filter_is_named_as_the_first_clause(connection: JiraConnectionConfig):
+    with pytest.raises(JiraInvalidQueryError) as refused:
+        await JiraTicketSearch.find_tickets(connection, _PROJECTS, ["statuz = Done", "issuetype = Bug"])
+
+    assert refused.value.clause_index == 0

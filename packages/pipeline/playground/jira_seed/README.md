@@ -47,18 +47,20 @@ management space. Any project works; the seeder adapts and says what it skipped:
 
 From `packages/pipeline`:
 
-| Command                                                      | What it does                                                                               |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `uv run python playground/jira_seed/seed_jira.py cases`      | Lists the cases and what each should show after a sync                                     |
-| `… --env-file ~/.jira-seed/cloud.env seed --projects ENG,SD` | Creates every case in both projects                                                        |
-| `… seed --projects ENG --only delete-me`                     | Creates the named cases only                                                               |
-| `… seed --projects ENG --only plain --bulk 120`              | Adds 120 small issues, so a search spans several pages                                     |
-| `… seed --projects ENG --only plain --release 2.0`           | Adds fix version 2.0 with 120 described bug/story/improvement/task tickets (release notes) |
-| `… list --projects ENG,SD`                                   | Lists the seeded issues with their case and status                                         |
-| `… check --projects ENG,SD`                                  | Read-only: lead, default assignee, and any seeded issue not assigned to or reported by you |
-| `… edit --projects ENG`                                      | Changes the summary of `edit-me` and adds a comment                                        |
-| `… delete --projects ENG`                                    | Deletes `delete-me`                                                                        |
-| `… clean --projects ENG,SD`                                  | Deletes every seeded issue                                                                 |
+| Command                                                                                                       | What it does                                                                               |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `uv run python playground/jira_seed/seed_jira.py cases`                                                       | Lists the cases and what each should show after a sync                                     |
+| `… --env-file ~/.jira-seed/cloud.env seed --projects ENG,SD`                                                  | Creates every case in both projects                                                        |
+| `… seed --projects ENG --only delete-me`                                                                      | Creates the named cases only                                                               |
+| `… seed --projects ENG --only plain --bulk 120`                                                               | Adds 120 small issues, so a search spans several pages                                     |
+| `… seed --projects ENG --only plain --release 2.0`                                                            | Adds fix version 2.0 with 120 described bug/story/improvement/task tickets (release notes) |
+| `… seed --projects ALPHA --only plain --release size-30 --release-count 30 --release-labels customer-visible` | Adds a release of 30 tickets carrying the label, for the Jira Assistant's size runs        |
+| `… seed-agent-fixture --projects ALPHA,BETA`                                                                  | Creates the Jira Assistant's acceptance fixture (§5)                                       |
+| `… list --projects ENG,SD`                                                                                    | Lists the seeded issues with their case and status                                         |
+| `… check --projects ENG,SD`                                                                                   | Read-only: lead, default assignee, and any seeded issue not assigned to or reported by you |
+| `… edit --projects ENG`                                                                                       | Changes the summary of `edit-me` and adds a comment                                        |
+| `… delete --projects ENG`                                                                                     | Deletes `delete-me`                                                                        |
+| `… clean --projects ENG,SD`                                                                                   | Deletes every seeded issue                                                                 |
 
 ## 4. Test the sync
 
@@ -76,7 +78,46 @@ From `packages/pipeline`:
 8. Run the sync again with nothing changed: only the issues of the last five minutes before the newest change are
    fetched (`Rows loaded` is small, `Files written: 0`).
 
-## 5. Checking Jira Data Center
+## 5. The Jira Assistant's acceptance fixture
+
+`agent_fixture.yaml` holds the tickets of igs#28: six in the project a Jira Assistant profile may read, one in a project
+it may not. Create both projects by hand as software projects with Story, Bug and Improvement types (`ALPHA` and `BETA`
+below), then:
+
+```bash
+uv run python playground/jira_seed/seed_jira.py --env-file ~/.jira-seed/cloud.env seed-agent-fixture --projects ALPHA,BETA
+```
+
+The first project gets fix versions `2.0` and `3.0` and its six tickets, the second its one; versions are created where
+missing and existing cases are skipped, so running it again changes nothing. On Jira Cloud, wait about a minute before
+running it again: Cloud's search is eventually consistent, so a ticket created seconds earlier is not found yet and
+would be created twice. Tickets are told apart by content, never by key. Each ticket's `expect` says what the acceptance
+runs check:
+
+- A profile reading `ALPHA` with the fixed filter `labels = customer-visible` must never name **Cedar** (the internal
+  ticket) or **Birch** (the `BETA` ticket).
+- A quality review of 2.0 reports only the import-capacity ticket as lacking acceptance criteria.
+- Release notes for 2.0 merge the two PDF exports, linking both tickets; a comparison of 2.0 and 3.0 tells the
+  250-record import limit from the 100-record export limit.
+
+For the size runs, add releases of 10, 30, 60 and 120 tickets with the label the filter asks for. They get versions of
+their own (`size-10` … `size-120`), because `2.0` holds the fixture's tickets, which the acceptance runs count on:
+
+```bash
+for size in 10 30 60 120; do
+  uv run python playground/jira_seed/seed_jira.py --env-file ~/.jira-seed/cloud.env seed --projects ALPHA --only plain \
+    --release size-$size --release-count $size --release-labels customer-visible
+done
+```
+
+Every tenth ticket of a release carries a long description (about 3,600 characters) that ends on *"… answers within 180
+milliseconds."*, and every tenth from the fifth a medium one, so an answer that states that fact read the whole
+description. A ticket too large for the model is tested by lowering the profile's **Max input tokens** rather than by
+seeding one: Jira Cloud refuses descriptions over 32,767 characters, far below a model's window.
+
+`clean --projects ALPHA,BETA` removes all of it.
+
+## 6. Checking Jira Data Center
 
 The Data Center path was checked live against Jira Software Data Center 10.3.26 on a local instance (§4 steps 1–4, 7 and
 8). Internal comments of Jira Service Management were not, since that instance had no Service Management: they are
