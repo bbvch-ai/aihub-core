@@ -181,6 +181,12 @@ transcript.
 `contains_speech` stays as a pre-filter rather than the whole answer: it detects sound at -40 dB, where the provider
 detects speech, so tone and noise pass it and are rejected upstream.
 
+## Language of Plain Model Chats
+
+OpenWebUI's own OpenAI connection forwards no language header, so its filter `aihub_language_filter.py` puts the user's
+language into the body as `locale`. `ChatCompletionRequest.localized` applies it over the header's locale, for the
+model-identity prompt and the API's own texts. It is never sent to LiteLLM.
+
 ## Plain-Model Output Limit
 
 `OpenaiService.chat_completion` (direct calls to a model, not an agent: OpenWebUI's own OpenAI connection, add-ins, API

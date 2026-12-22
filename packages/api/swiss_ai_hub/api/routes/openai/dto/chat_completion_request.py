@@ -19,6 +19,9 @@ from openai.types.chat import (
 )
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
 from swiss_ai_hub.core.events.agent import ChatFeature, InlineFile, UserUploadedFile
+from swiss_ai_hub.core.i18n import LocaleHandler
+
+from swiss_ai_hub.api.i18n.middleware.i18n_middleware import I18nMiddleware
 
 
 def _resolve_dict_part(part: dict[str, Any]) -> dict[str, Any] | None:
@@ -136,6 +139,13 @@ class ChatCompletionRequest(BaseModel):
     stream: Annotated[bool, Field(description="Enable streaming response.")] = False
 
     user: str | None = None
+    locale: Annotated[
+        str | None,
+        Field(
+            description="Language of the texts AI Hub adds to the answer, in the format of `Accept-Language`. For "
+            "clients that cannot send that header; it takes precedence over it."
+        ),
+    ] = None
 
     audio: ChatCompletionAudioParam | None = None
     frequency_penalty: float | None = None
@@ -165,6 +175,10 @@ class ChatCompletionRequest(BaseModel):
     top_p: float | None = None
 
     _message_dicts: list[dict[str, Any]] | None = PrivateAttr(None)
+
+    def localized(self, t: LocaleHandler) -> LocaleHandler:
+        """OpenWebUI's own OpenAI connection forwards no language header, so its chats name their language here."""
+        return t.in_locale(I18nMiddleware.get_preferred_locale(self.locale)) if self.locale else t
 
     def message_dicts(self) -> list[dict[str, Any]]:
         """The messages with every content read once and kept: pydantic hands list contents over as one-shot
