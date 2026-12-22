@@ -20,12 +20,15 @@ class JiraAgentReply:
         history: Annotated[list[ChatMessage], "The conversation the turn continues"],
         displayer: Annotated[EventDisplayer, "Where the sentence is shown"],
         model_name: Annotated[str, "Who the sentence is attributed to"],
+        after_streamed_text: Annotated[bool, "Whether part of an answer was already streamed"] = False,
     ) -> Conversation.CompleteRequest:
-        """A bare stop event reaches chat clients as an empty message, so the sentence is streamed first. Jira's own
-        words go to the log only: every chat user can open a run's thoughts."""
+        """A bare stop event reaches chat clients as an empty message, so the sentence is streamed first, set apart
+        from any text already streamed, which the stop event does not keep. Jira's own words go to the log only: every
+        chat user can open a run's thoughts."""
         if reply.detail:
             logger.warning("The Jira read ended without an answer (%s): %s", reply.reason, reply.detail)
-        await displayer.display_chunk(reply.message, model_name=model_name)
+        shown = f"\n\n{reply.message}" if after_streamed_text else reply.message
+        await displayer.display_chunk(shown, model_name=model_name)
         output_messages = [Message.from_string(role="assistant", content=reply.message, name=model_name)]
         answer = LLMEvent(
             input_messages=[Message.from_llama_index(message) for message in history],

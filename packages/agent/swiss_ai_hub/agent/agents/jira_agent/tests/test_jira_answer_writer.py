@@ -282,13 +282,28 @@ async def test_an_answer_that_is_only_cut_off_thinking_says_so_too():
 
 
 @pytest.mark.asyncio
-async def test_a_cut_off_json_answer_gets_no_sentence_that_would_break_it():
+async def test_a_cut_off_json_answer_ends_as_a_refusal_instead_of_a_correction_that_could_drop_tickets():
+    """A correction asked only to make the cut-off JSON valid may close the brackets and leave tickets out."""
     stream = _Stream()
     schema = ResponseSchema(name="notes", json_schema={"type": "object"})
 
-    answer = await _writer(stream).stream(RecordingAnswerModel(['{"notes": ["a'], "length"), QUESTION, schema, REQUEST)
+    reply = await _writer(stream).stream(RecordingAnswerModel(['{"notes": ["a'], "length"), QUESTION, schema, REQUEST)
 
-    assert answer.output_messages[-1].content == stream.shown == '{"notes": ["a'
+    assert isinstance(reply, JiraErrorReply)
+    assert reply.reason == RefusalReason.SELECTION_TOO_LARGE
+    assert reply.message == T("agent.jira_agent.messages.json_cut_short")
+    assert stream.shown == '{"notes": ["a'
+
+
+@pytest.mark.asyncio
+async def test_a_json_answer_cut_off_while_thinking_is_left_to_the_correction():
+    """With no text there is nothing partial to keep: the correction runs with thinking off and may still answer."""
+    stream = _Stream()
+    schema = ResponseSchema(name="notes", json_schema={"type": "object"})
+
+    answer = await _writer(stream).stream(RecordingAnswerModel([], "length"), QUESTION, schema, REQUEST)
+
+    assert answer.output_messages[-1].content == stream.shown == ""
     assert answer.finish_reason == "length"
 
 

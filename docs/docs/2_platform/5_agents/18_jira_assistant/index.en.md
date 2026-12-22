@@ -220,7 +220,10 @@ depends on how it calls:
 | OpenAI-compatible API, with a response schema                     | No; the sentence in `message.refusal`                  | No                                   |
 
 A caller that asks for a JSON response schema gets a refusal unchanged, never forced into the schema. An answer cut off
-at the output limit gets no note then, since it would break the JSON.
+at the output limit is refused then, as `selection_too_large`: a note would break the JSON, and the correction that
+makes JSON valid could close it early and leave tickets out without anyone noticing. Ask for fewer tickets, e.g. one
+version or issue type at a time. When the limit went to the model's thinking and no answer text came, the correction
+still runs, with thinking off.
 
 ## Configuration reference
 

@@ -102,6 +102,9 @@ messages:
   budget_misconfigured: Les instructions de cet assistant ne laissent aucune place
     aux tickets dans l'entrée du modèle (%{room} tokens). Veuillez demander à un administrateur
     de les raccourcir ou d'augmenter la limite d'entrée.
+  json_cut_short: La réponse ne tenait pas dans la limite de sortie, le JSON demandé
+    serait donc incomplet. Veuillez demander moins de tickets, p. ex. par version,
+    type de ticket ou statut.
   incomplete: '*Cette réponse a été coupée à la limite de sortie et est incomplète.
     Demandez-en une partie, p. ex. un type de ticket, un projet ou une version à la
     fois.*'

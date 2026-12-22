@@ -107,11 +107,13 @@ class JiraAnswerWriter:
         response_schema: Annotated[ResponseSchema | None, "The JSON shape a caller asked for, if any"],
         request: Annotated[str, "The user's message"],
         notes: Annotated[Sequence[JiraQueryNote], "How the query read the request"] = (),
-    ) -> LLMEvent:
+    ) -> LLMEvent | JiraErrorReply:
         """An answer the output limit cut short says so, each note on the query becomes a sentence, and an answer to
         a request about fields the agent never reads says that it did not read them, in the chat and in the stored
-        answer alike, unless a caller asked for JSON, which a sentence would break. An empty answer that was not cut
-        short is a failure."""
+        answer alike, unless a caller asked for JSON, which a sentence would break. JSON the limit cut short is
+        refused instead: the correction that would make it valid may close it early and leave tickets out, which the
+        caller could not tell from a complete answer. With no text yet, the limit went to thinking, and the correction,
+        which runs with thinking off, may still answer. An empty answer that was not cut short is a failure."""
         llm.max_tokens = self.answer_cap(llm.max_tokens)
         answer = await self._displayer.display_llm_stream(
             self._config.llm, llm, prompt, response_schema=response_schema
@@ -121,6 +123,13 @@ class JiraAnswerWriter:
         if not cut_short and not text.strip():
             raise JiraEmptyAnswerError(f"{self._config.llm.model_name} stopped ({answer.finish_reason}) without text.")
         if response_schema is not None:
+            if cut_short and text.strip():
+                return JiraErrorReply.of(
+                    "json_cut_short",
+                    RefusalReason.SELECTION_TOO_LARGE,
+                    self._t,
+                    f"The JSON answer reached the output limit of {llm.max_tokens} tokens.",
+                )
             return answer
         sentences = [
             *([self._t(f"{_KEY}.messages.incomplete")] if cut_short else []),

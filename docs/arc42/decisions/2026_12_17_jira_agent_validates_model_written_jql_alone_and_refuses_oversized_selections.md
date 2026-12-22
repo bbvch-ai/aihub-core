@@ -46,11 +46,11 @@ Jira's answer cannot decide it: it is worded in the account's language, so a cor
 nicht" and the list of versions was free to answer about 2.0, and it accepts a version only a project outside the scope
 has. Jira's English sentence stays as a second net for forms the condition reading misses. A condition marked as the
 user's must appear in the message verbatim; an empty one counts as the model's, since it is in every message (PR #2793
-review). The same holds for a ticket key the user named with its project prefix that
-a `key`, `issue`, `issueKey` or `id` clause asks for: it is looked up (`GET issue`, decided by the status alone, 403 and
-404 both meaning missing or not readable) before Jira validates the condition, and a missing one ends the turn with
-`unknown_value`, because a correction rewrote `GHC-2646` into `2646` and could land on another existing ticket. Keys the
-model added are left to Jira and the correction.
+review). The same holds for a ticket key the user named with its project prefix that a `key`, `issue`, `issueKey` or
+`id` clause asks for: it is looked up (`GET issue`, decided by the status alone, 403 and 404 both meaning missing or not
+readable) before Jira validates the condition, and a missing one ends the turn with `unknown_value`, because a
+correction rewrote `GHC-2646` into `2646` and could land on another existing ticket. Keys the model added are left to
+Jira and the correction.
 
 *Amended 2026-12-21 (igs#28 Major fixes): projects, issue types and rejected clauses.* "Never drop or swap a value the
 user named" now holds for versions and ticket keys only; the rest is narrowed as follows.
@@ -107,7 +107,11 @@ sentence is streamed and stored as the answer; Jira's text goes to the log only.
 `Conversation.complete(answer, stop)`, a refusal reaches a JSON-schema caller unchanged. `AgentTools` hands a refusal
 with text back to the calling model as `{"reason": …, "answer": …}`, for every blueprint, so the model can act on it.
 The OpenAI-compatible API carries neither the reason nor `finish_reason = "length"`; that gap is documented, not closed
-here.
+here. *Amended 2026-12-22 (PR #2793 review):* with a response schema, an answer the output limit cut short with text is
+refused as `selection_too_large` (`json_cut_short`), after the partial JSON already streamed, and is never handed to the
+schema correction: asked only to make the JSON valid, it could close it early with tickets left out, and the API sends
+the validated JSON with `finish_reason: "stop"`. An answer with no text (the limit spent on thinking) still goes to the
+correction, which runs with thinking off.
 
 Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum adds no tag to the WebSocket's
 `DisplayEvents` union and no SDK type, and every existing `isinstance(…, RefusalStopEvent)` consumer keeps working.
@@ -129,10 +133,10 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   such as "reporter dashboard".
 - **Negative (fix round 2026-12-21):** the notes read Jira's English sentences; on an account in another language no
   note is made and the answer relies on the prompt alone, so the docs advise an English account. A caller asking for a
-  JSON response schema gets no sentence, which would break the JSON, only the facts in the prompt; notes on the stop
-  event are a follow-up. Everyday "task" and "story" count as naming those types, so no sentence follows for them. A
-  value the user named now reaches the chat in a fixed localized sentence, next to the field Jira named; Jira's own text
-  still does not.
+  JSON response schema gets no sentence, which would break the JSON, only the facts in the prompt (an answer cut off
+  with a schema is refused, see 5); notes on the stop event are a follow-up. Everyday "task" and "story" count as naming
+  those types, so no sentence follows for them. A value the user named now reaches the chat in a fixed localized
+  sentence, next to the field Jira named; Jira's own text still does not.
 - **Operational:** the blueprint is renamed (`ReleaseNotesAgent` → `JiraAgent`, container `jira_agent`). Sysadmins grant
   it per tenant; old profiles show as offline and are not migrated.
 - Amends `2026_09_28_capabilities_and_the_conversational_spine` (decisions 3 and 5) and, by note,
