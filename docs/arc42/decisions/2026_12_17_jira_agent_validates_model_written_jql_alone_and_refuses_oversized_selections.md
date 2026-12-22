@@ -108,7 +108,10 @@ user named" now holds for versions and ticket keys only; the rest is narrowed as
   requires; a note is a warning when the query selects other tickets than the words asked for. The stored and streamed
   answer is the model's text, or the refusal sentence. A copy of the sentences stays on the stop event
   (`LLMStopEvent.notes`, `RefusalStopEvent.notes`), which a calling agent reads after the answer and no client shows. A
-  JSON-schema caller now gets the notices too.
+  JSON-schema caller now gets the notices too. As a deliberate exception to decision 2 of that ADR, the answer prompt
+  does not say the user already sees the notes: it states them as facts, word for word as before, since rewording the
+  neighbouring disclosure sentence made the model leave tickets out of long release notes (measured, 3.7 against 0.7 of
+  55), so the Jira prompts stay as they were; the wording of the facts sentence itself was not measured.
 
 **3 — Every ticket goes to the model whole, or the turn is refused.** The tickets are rendered into the leading system
 message (`JiraTicketBlock`, tag-like text in tickets neutralised). `JiraTicketBudget` measures the fixed prompt and the

@@ -428,7 +428,7 @@ def test_the_facts_about_the_query_follow_the_disclosure_rule_only_when_there_ar
         leading = _writer(_Stream()).prompt('fixVersion = "2.0"', TICKETS, QUESTION, notes)[0].content or ""
 
     facts = (
-        "Facts about the query, which the user sees as notes beside your answer: "
+        "Facts about the query: "
         "the query was not filtered by the component 'aihub-core'; do not say it was; "
         "the query read 'aihub-core' as project GHC, not as a component, so it did not filter by component; "
         "Jira does not know the field 'components'; the query ran without it; "

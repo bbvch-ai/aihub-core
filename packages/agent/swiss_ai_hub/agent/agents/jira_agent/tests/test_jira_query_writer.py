@@ -1138,8 +1138,7 @@ async def test_a_scripted_removed_type_clause_reaches_an_answer_prompt_with_the_
     assert "when the query selects more or less than the request asks for, say so;" in leading
     assert "answer only about the tickets whose fields match the request, and say which field you used" in leading
     assert (
-        "Facts about the query, which the user sees as notes beside your answer: the query was not filtered by the "
-        "issuetype 'Regression'; do not say it was." in leading
+        "Facts about the query: the query was not filtered by the issuetype 'Regression'; do not say it was." in leading
     )
 
 

@@ -36,7 +36,7 @@ _ANSWER_FRAMING = (
 # The notes cover what the agent knows the corrections did; this covers what only the model can see, such as a
 # status word or a date read as something else. Rewording this sentence ("covers it" for "already says so") made the
 # model leave tickets out of long release notes, 3.7 against 0.7 of 55 on average (r9, 20 runs): measure again before
-# changing it.
+# changing it. `_FACTS` keeps its wording for the same reason, though that one was not measured.
 _DISCLOSURE = (
     "Unless a fact below already says so: when the query selects more or less than the request asks for, say so; "
     "when it selects more, answer only about the tickets whose fields match the request, and say which field you "
@@ -45,7 +45,7 @@ _DISCLOSURE = (
 _GROUPED = (
     "The tickets are grouped under headings by fix version and type; place each ticket where its heading puts it."
 )
-_FACTS = "Facts about the query, which the user sees as notes beside your answer: {facts}."
+_FACTS = "Facts about the query: {facts}."
 _LANGUAGE = "Answer in the language of the user's message, unless the instructions above name the language."
 _EVERY_TICKET = "every ticket in the permitted projects"
 
