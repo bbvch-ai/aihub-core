@@ -41,19 +41,21 @@ test.describe('Knowledge Extraction Agent over seeded invoices', () => {
     expect(listed).not.toContain('contracts/')
   })
 
-  test('K3 @llm a request too large for one answer shows a sample, and a yes extracts every document at once', async ({ chat }) => {
+  test('K3 @llm a request larger than one answer shows is read at once, without a sample or a question', async ({ chat }) => {
     await chat.open(profile().modelId)
 
-    const broad = await chat.ask(`Find all hardware positions on the bills from ${DOCUMENT_BULK_SUPPLIER}. Columns: invoice number, item, amount.`)
+    const answer = await chat.ask(`Find all hardware positions on the bills from ${DOCUMENT_BULK_SUPPLIER}. Columns: invoice number, item, amount.`)
 
-    expect(broad.answer, 'a sample, not a cut table').toMatch(/Sample:\*\* \d+ of \d+ matching documents/)
-    expect(broad.answer, 'how the documents break down').toContain('By folder:')
-    expect(broad.answer, 'the offer to extract them all').toMatch(/Reply \*yes\*/)
-
-    const whole = await chat.ask('yes')
-
-    expect(whole.answer, 'one answer, no parts').not.toMatch(/Part \d+ of \d+/)
-    expect(DocumentProfile.tableRows(whole.answer).length, 'more rows than the sample showed')
-      .toBeGreaterThan(DocumentProfile.tableRows(broad.answer).length)
+    expect(answer.answer, 'no sample without Confirm the Request Before Reading').not.toMatch(/\*\*Sample:\*\*/)
+    expect(answer.answer, 'nothing is asked back').not.toMatch(/Reply \*yes\*/)
+    expect(answer.answer, 'one answer, no parts').not.toMatch(/Part \d+ of \d+/)
+    const counts = answer.answer.match(/\*\*Files:\*\* (\d+) · \*\*Rows found:\*\* (\d+)/)
+    expect(counts, 'the counts of the whole selection').not.toBeNull()
+    const [files, rowsFound] = [Number(counts?.[1]), Number(counts?.[2])]
+    expect(files, 'every matching document is read').toBeGreaterThan(100)
+    const shown = DocumentProfile.tableRows(answer.answer).length
+    expect(shown).toBeGreaterThan(0)
+    expect(rowsFound, 'the file holds more rows than the answer shows').toBeGreaterThan(shown)
+    expect(answer.answer, 'the preview says the file holds all rows').toMatch(/\*\*Shown here:\*\* the first \d+ of \d+ rows/)
   })
 })
