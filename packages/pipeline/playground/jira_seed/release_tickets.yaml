@@ -74,3 +74,31 @@ kinds:
       description:
         - The new {area} has been on for everyone for a month, so the flag and the
           old code path are removed.
+lengths:
+  medium:
+    - h3. Background
+    - Support tickets about the {area} have doubled since spring. Most of them come
+      from customers who use it every day and run into the same few problems, which
+      this change addresses together rather than one by one.
+    - h3. Scope
+    - '* The {area} itself and its settings page'
+    - '* The help texts that describe the {area}'
+    - '* The e-mails the {area} sends'
+  long:
+    - h3. Analysis
+    - We reviewed every support ticket about the {area} from the last two quarters
+      and grouped them by the step at which the customer got stuck. Three steps account
+      for most of them, and all three depend on the same piece of code, which was
+      written before the {area} had to handle accounts of today's size.
+    - The analysis also showed that customers who get stuck rarely report it right
+      away. They try again, often several times, and only write to support once they
+      have lost work. That makes each of these problems more expensive than the ticket
+      count suggests.
+    - h3. Approach
+    - The code behind the {area} is split into a part that reads data and a part that
+      shows it, so each can be changed and measured on its own. The reading part is
+      moved to the background, and the page shows what it already has while the rest
+      arrives.
+  long_repeats: 4
+  final_fact: Measured on the reference tenant after the change, the {area} answers
+    within 180 milliseconds.

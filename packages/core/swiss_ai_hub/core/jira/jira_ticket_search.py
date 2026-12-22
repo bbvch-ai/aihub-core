@@ -1,17 +1,18 @@
 import re
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
-from typing import Annotated, Any
+from typing import Annotated
 
 from swiss_ai_hub.core.infrastructure.jira.jira_settings import JiraSettings
 from swiss_ai_hub.core.jira.jira_authentication_error import JiraAuthenticationError
 from swiss_ai_hub.core.jira.jira_client import JiraClient
 from swiss_ai_hub.core.jira.jira_configuration_error import JiraConfigurationError
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
-from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
+from swiss_ai_hub.core.jira.jira_project import JiraProject
 from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
 from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
+from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
 from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
 from swiss_ai_hub.core.jira.jira_version import JiraVersion
 from swiss_ai_hub.core.network.public_host_guard import PublicHostGuard
@@ -38,18 +39,12 @@ class JiraTicketSearch:
         ] = (),
     ) -> list[JiraTicket]:
         """Ordered by project and number. Checks, in this order: the configuration, the query's form, the host, the
-        credentials, each project, the query itself; so a mistake is reported as what it is, not as the next check
-        failing."""
+        credentials, each project, each clause alone, the query itself; so a mistake is reported as what it is, not
+        as the next check failing."""
         projects = cls._configured_projects(connection, project_keys)
-        jql = JiraJql.compose(projects, clauses)
-        async with cls._checked_client(connection, projects) as client:
-            await cls._require_valid(client, jql)
-            tickets = [
-                cls._own_ticket(hit, projects)
-                async for page in client.search(jql, JiraTicket.FIELDS, rendered=True, limit=connection.max_tickets)
-                for hit in page
-            ]
-        return sorted(tickets, key=lambda ticket: (ticket.project, ticket.number))
+        JiraJql.compose(projects, clauses)
+        async with cls.session(connection, projects) as session:
+            return await session.tickets(clauses)
 
     @classmethod
     async def find_versions(
@@ -62,13 +57,21 @@ class JiraTicketSearch:
         The same checks as a ticket search run first, so a version list that comes back empty means the projects have
         no versions, not that the account cannot see them.
         """
+        async with cls.session(connection, project_keys) as session:
+            return await session.versions()
+
+    @classmethod
+    @asynccontextmanager
+    async def session(
+        cls,
+        connection: Annotated[JiraConnectionConfig, "Where Jira is and how to sign in"],
+        project_keys: Annotated[list[str], "Keys of the projects to read from; case and order do not matter"],
+    ) -> AsyncIterator[JiraSearchSession]:
+        """One signed-in Jira for several reads, e.g. the versions, then a query validated and corrected in a loop.
+        The configuration, host, credentials and each project are checked once, on entry."""
         projects = cls._configured_projects(connection, project_keys)
-        async with cls._checked_client(connection, projects) as client:
-            return [
-                JiraVersion.from_answer(answer, project)
-                for project in projects
-                for answer in await client.project_versions(project)
-            ]
+        async with cls._checked_client(connection, projects) as (client, details):
+            yield JiraSearchSession(client, connection, details)
 
     @classmethod
     def _configured_projects(cls, connection: JiraConnectionConfig, project_keys: list[str]) -> list[str]:
@@ -82,14 +85,14 @@ class JiraTicketSearch:
 
     @classmethod
     @asynccontextmanager
-    async def _checked_client(cls, connection: JiraConnectionConfig, projects: list[str]) -> AsyncIterator[JiraClient]:
-        """A client whose host, credentials and projects have been checked."""
+    async def _checked_client(
+        cls, connection: JiraConnectionConfig, projects: list[str]
+    ) -> AsyncIterator[tuple[JiraClient, list[JiraProject]]]:
+        """A client whose host, credentials and projects have been checked, with what Jira said of each project."""
         await cls._require_public_host(connection.base_url)
         async with JiraClient.connect(connection) as client:
             account = await cls._signed_in_account(client, connection.base_url)
-            for project in projects:
-                await cls._require_visible(client, project, account)
-            yield client
+            yield client, [await cls._require_visible(client, project, account) for project in projects]
 
     @staticmethod
     def _key_problems(projects: list[str]) -> list[str]:
@@ -132,7 +135,7 @@ class JiraTicketSearch:
         return account.get("displayName") or "this account"
 
     @staticmethod
-    async def _require_visible(client: JiraClient, project: str, account: str) -> None:
+    async def _require_visible(client: JiraClient, project: str, account: str) -> JiraProject:
         """Jira keeps answering a renamed project's old key, but its tickets carry the new one."""
         try:
             answer = await client.project(project)
@@ -142,20 +145,4 @@ class JiraTicketSearch:
             raise JiraProjectNotFoundError(project, account) from refused
         if answer.get("key", project) != project:
             raise JiraProjectNotFoundError(project, account, renamed_to=answer["key"])
-
-    @staticmethod
-    async def _require_valid(client: JiraClient, jql: str) -> None:
-        problems = await client.jql_problems(jql)
-        if problems:
-            raise JiraInvalidQueryError(problems)
-
-    @staticmethod
-    def _own_ticket(hit: dict[str, Any], projects: list[str]) -> JiraTicket:
-        """The clauses are parenthesised, but a crafted one could still reach past them; a ticket of a project
-        nobody configured must not reach an agent's answer."""
-        ticket = JiraTicket.from_search_hit(hit)
-        if ticket.project not in projects:
-            raise JiraInvalidQueryError(
-                [f"Jira returned {ticket.key}, which is outside the configured projects; check the JQL clauses"]
-            )
-        return ticket
+        return JiraProject.from_answer(answer, project)

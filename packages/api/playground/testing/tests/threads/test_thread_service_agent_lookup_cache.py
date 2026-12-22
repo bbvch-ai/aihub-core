@@ -55,11 +55,11 @@ async def test_each_distinct_agent_is_looked_up_once(empty_cache: None) -> None:
     answers = {
         ("RAGAgent", "hr"): object(),
         ("LLMWrappingAgent", "minutes"): object(),
-        ("ReleaseNotesAgent", "demo"): object(),
+        ("JiraAgent", "demo"): object(),
     }
     lookup = _CountingAgentLookup(answers)
     t = ApiLocaleHandler(locale="en")
-    page = [*[("RAGAgent", "hr")] * 5, *[("LLMWrappingAgent", "minutes")] * 3, *[("ReleaseNotesAgent", "demo")] * 2]
+    page = [*[("RAGAgent", "hr")] * 5, *[("LLMWrappingAgent", "minutes")] * 3, *[("JiraAgent", "demo")] * 2]
 
     with patch.object(AgentService, "get_minimal_agent_instance", new=lookup):
         results = await asyncio.gather(*(ThreadService._fetch_minimal_agent_dto(c, i, t) for c, i in page))

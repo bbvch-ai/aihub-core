@@ -16,6 +16,7 @@ import pytest
 from bson import ObjectId
 from mongoengine import connect, disconnect
 
+from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.dependencies.token_auth_handler.token_auth_handler import TokenAuthHandler
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.auth.realm_roles import SYS_ADMIN_ROLE
@@ -192,10 +193,27 @@ async def test_an_issued_token_carries_the_scope_on_its_row(token_owner: str) ->
 
 
 @pytest.mark.asyncio
-async def test_an_issued_token_created_without_a_scope_has_full_access(issued_token: str) -> None:
+async def test_an_issued_token_created_without_a_scope_carries_none(issued_token: str) -> None:
+    """Its row holds the full-access rule; the identity holds no scope, so its runs look exactly like a login's."""
     identity = await TokenAuthHandler().authenticate_token(issued_token)
 
-    assert identity.token_scope == ["aihub.admin.>"]
+    assert identity.token_scope is None
+
+
+@pytest.mark.asyncio
+async def test_a_scope_holding_the_full_access_rule_among_others_carries_none(token_owner: str) -> None:
+    token_doc = BearerToken.create_new_token(
+        name="full",
+        expiry_date=datetime.now(UTC) + timedelta(hours=1),
+        user_oid=token_owner,
+        scope=[*HR_BOT_SCOPE, AccessChecker.FULL_ACCESS_RULE],
+    )
+    try:
+        identity = await TokenAuthHandler().authenticate_token(token_doc.token)
+    finally:
+        token_doc.delete()
+
+    assert identity.token_scope is None
 
 
 @pytest.mark.asyncio

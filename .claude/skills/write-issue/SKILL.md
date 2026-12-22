@@ -16,7 +16,7 @@ Read two recent issues to anchor on the house style — the body convention is t
 
 ```bash
 gh issue view 1452 -R bbvch-ai/aihub-core --json title,body   # Feature: In/Out/Accepted-when + "Blocked by"
-gh issue view 1412 -R bbvch-ai/aihub-core --json title,labels # Bug: type(scope) title + area: label
+gh issue view 1412 -R bbvch-ai/aihub-core --json title,labels # Bug: area: label (its title predates the [Bug] form)
 ```
 
 ## Step 0: Research the Subject and Clarify
@@ -45,19 +45,33 @@ style and body shape. The old board "Item Type" field no longer exists; "Story" 
   `gh issue list -R bbvch-ai/aihub-core --state open --search "in:title Epic:" --json number,title`. Only file an epic
   yourself if the user explicitly asks to create a new epic.
 - **Feature** — one user-facing unit of work (e.g. #1452 "Per-user overall LLM spend limits"). Plain descriptive title.
-- **Task** / **Bug** — a technical/chore/bug unit. Title uses the `<type>(<scope>): <Subject>` form.
+- **Bug** — something broken today. Title uses the `[Bug] <Subject>` form.
+- **Task** — a technical/chore unit. Title uses the `<type>(<scope>): <Subject>` form, unless the work fixes something
+  broken: then the title is `[Bug] <Subject>` (see Step 2). Every upgrade (a component, image, or dependency moved to a
+  newer version) is a Task, even when it closes an advisory or a bug upstream fixed.
 
 ## Step 2: Write the Title
 
 - **Epic / Feature:** plain sentence-case description. No prefix.
   - `Per-user overall LLM spend limits`, `LLM models as an access-controlled resource`
-- **Task / bug / chore:** `<type>(<scope>): <Subject starting uppercase>` — same grammar as PR titles (CI-enforced via
-  `semantic-pr`).
-  - Types: `fix`, `feat`, `doc`, `test`, `chore`.
+- **Anything that fixes something broken:** `[Bug] <Subject starting uppercase>`, whatever the issue type (Bug, Task,
+  Tech Debt). The rule is the work, not the type: if the issue exists to repair a defect, a regression, a security hole,
+  a wrong number, or a broken doc or config, the title starts with `[Bug]`. The subject names the broken behaviour, not
+  the fix. The incident watchers in `bbvch-ai/aihub-incidents` file their error findings with the same prefix, so every
+  bug reads the same on the board. Never `fix(<scope>):` or a leading "Fix" on an issue: that prefix belongs to the
+  closing PR's title.
+  - Examples: `[Bug] RAG agent crashes on image nodes`, `[Bug] Speech-to-text calls are booked at zero cost`.
+- **Upgrade:** issue type Task, title `chore(<scope>): Upgrade <component> to <version> <why>`, never `[Bug]`, also when
+  the upgrade closes a security advisory or pulls in an upstream bug fix. Put the advisories or the upstream bug in the
+  subject or the body. Usually scope `deploy` for images and services, `swiss-ai-hub` for Python or JS dependencies.
+  - Examples: `chore(deploy): Upgrade Keycloak to 26.8.3 for the identity-brokering account takeover`,
+    `chore(swiss-ai-hub): Upgrade fastmcp to 3.4.16 for the advisories that affect 3.4.11`.
+- **Task / chore (nothing broken):** `<type>(<scope>): <Subject starting uppercase>` — same grammar as PR titles
+  (CI-enforced via `semantic-pr`).
+  - Types: `feat`, `doc`, `test`, `chore`.
   - Scopes: `swiss-ai-hub`, `iac`, `ci-cd`, `bots`, `dagster`, `deploy`, `ui`, `guards`, `rag`, `tracing`, `workflows`,
     `backup`, `sysadmin`.
-  - Examples: `fix(rag): RAG agent crashes on image nodes`,
-    `feat(guards): Add retry and config to context sufficient guard`,
+  - Examples: `feat(guards): Add retry and config to context sufficient guard`,
     `chore(ci-cd): Update SonarQube Scanner action to v6`.
 
 ## Step 3: Write the Body
@@ -290,8 +304,9 @@ type set. Report any gap and fix it before declaring done.
 
 ## Common Mistakes
 
-1. **Conventional-commit prefix on an Epic/Feature.** Only Tasks/bugs use `type(scope):`. Epics and Features get plain
-   descriptive titles (#1452, #1449).
+1. **Wrong title prefix.** Any issue that fixes something broken uses `[Bug] <Subject>`, whatever its type, never
+   `fix(scope):`. Upgrades are the exception: type Task, title `chore(<scope>): Upgrade ...`, even for an advisory.
+   Other Tasks use `type(scope):`. Epics and Features get plain descriptive titles (#1452, #1449).
 2. **Implementation detail in Accepted when.** Criteria describe behavior, not class names or endpoint paths — those
    churn and rot the issue. Put mechanics in the context paragraph.
 3. **Out of scope without a pointer.** Every excluded item names the sibling/parent issue that owns it (`— see #786`). A
