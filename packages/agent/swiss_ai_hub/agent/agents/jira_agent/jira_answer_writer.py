@@ -35,7 +35,8 @@ _ANSWER_FRAMING = (
 )
 # The notes cover what the agent knows the corrections did; this covers what only the model can see, such as a
 # status word or a date read as something else. Rewording this sentence ("covers it" for "already says so") made the
-# model leave tickets out of long release notes, 3.7 against 0.7 of 55 on average (r9, 20 runs): measure again before
+# model leave tickets out of long release notes, 3.7 against 0.7 of 55 on average (measured 2026-12-22, see ADR
+# 2026_12_17_jira_agent_validates_model_written_jql_alone_and_refuses_oversized_selections): measure again before
 # changing it. `_FACTS` keeps its wording for the same reason, though that one was not measured.
 _DISCLOSURE = (
     "Unless a fact below already says so: when the query selects more or less than the request asks for, say so; "

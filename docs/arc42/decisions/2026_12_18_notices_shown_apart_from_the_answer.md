@@ -37,7 +37,9 @@ The clients differ in what they can show. Each was checked before deciding:
    API's `DisplayEvents` union. Steps a model may run many times in one answer show each distinct notice once per run
    (`RunNotice.show_once` in `packages/agent`).
 2. **Agents send notices, never notice chunks.** The texts the model reads keep saying what was not searched or read,
-   but no longer ask it to tell the user, and say the user already sees it.
+   but no longer ask it to tell the user, and say the user already sees it. The Jira Assistant's answer prompt is an
+   exception, stating its notes as facts only; see ADR
+   `2026_12_17_jira_agent_validates_model_written_jql_alone_and_refuses_oversized_selections`.
 3. **Each client renders it apart from the answer:**
    - OpenWebUI pipe: one card per notice in the message's `embeds` (amber for warnings, lock icon for access, items as a
      list, hint under a divider, dark mode through `prefers-color-scheme`). Agent failures and refused requests are sent

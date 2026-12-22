@@ -147,8 +147,9 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
 
 ## Consequences
 
-- **Positive:** the projects and the fixed filter hold against any condition; an answer is complete, refused, or marked
-  incomplete, never silently partial; callers branch on a reason instead of parsing text.
+- **Positive:** the projects and the fixed filter hold against any condition; an answer the output limit cuts off is
+  refused or marked incomplete, never silently partial (the model may still leave tickets out, see below); callers
+  branch on a reason instead of parsing text.
 - **Negative:** a request larger than the model's window or output limit is refused or cut off rather than answered in
   parts; batching is a follow-up. Each check costs one Jira round trip per clause plus one for the combination (cached
   per session for accepted clauses).
@@ -173,6 +174,9 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   user, and forwarding the notices themselves is a follow-up. A delegating model that asked for JSON gets the JSON
   alone. A next turn's answer model no longer reads the earlier turn's notes, since clients send back the text they
   showed.
+- **Negative (2026-12-22):** the agent gives the model every ticket the query selects but does not check that the answer
+  names each one: in release notes for 55 tickets with `gemma-4-31B-it`, 14 of 30 answers left out 1 to 4 tickets
+  without saying so. The Jira page documents the limit; its cause is not yet known.
 - **Operational:** the blueprint is renamed (`ReleaseNotesAgent` → `JiraAgent`, container `jira_agent`). Sysadmins grant
   it per tenant; old profiles show as offline and are not migrated.
 - Amends `2026_09_28_capabilities_and_the_conversational_spine` (decisions 3 and 5) and, by note,

@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 4f54e9289908755b22ae7ace085a6f783f839353f1f16438eb33620407194636
+source_sha: fbceff77ff5bb6e4285d8d71ff9b54adc618ed04493f1fe57f337065f80f1569
 ---
 
 # Jira-Assistent
@@ -9,7 +9,7 @@ source_sha: 4f54e9289908755b22ae7ace085a6f783f839353f1f16438eb33620407194636
 Der **Jira-Assistent** beantwortet eine Anfrage aus den Tickets in Jira, so wie sie gerade sind. Fragen Sie ihn
 *„Versionshinweise für 2.0"*, *„Prüfe die offenen Bugs des nächsten Release"* oder *„Was unterscheidet 2.0 von 3.0?"*:
 Er macht aus der Anfrage eine JQL-Abfrage, liest jedes Ticket, das diese Abfrage in seinen konfigurierten Projekten
-auswählt, und antwortet aus allen.
+auswählt, und gibt sie alle dem Modell, das daraus antwortet.
 
 Was er antwortet, bestimmt die Administration. Ein Blueprint deckt viele Verwendungen ab, jede ein Profil mit eigenen
 Anweisungen: Versionshinweise für Kunden, eine Qualitätsprüfung vor der Sprintplanung, Fragen zu einem Release. Drei
@@ -29,7 +29,7 @@ flowchart TD
     C -- Ja --> E[Jedes passende Ticket lesen]
     E --> F{Passen alle in die<br/>Eingabe des Modells?}
     F -- Nein --> R
-    F -- Ja --> H[Aus jedem Ticket antworten,<br/>wie die Anweisungen sagen]
+    F -- Ja --> H[Aus den gelesenen Tickets antworten,<br/>wie die Anweisungen sagen]
     H --> J[Folgefragen vorschlagen]
 ```
 
@@ -178,6 +178,11 @@ Autor (Reporter).
   keine verlinkten Seiten.**
 - **Er teilt eine grosse Anfrage nicht in Portionen auf.** Eine Antwort pro Anfrage: Fragen Sie nach einem Teil eines
   Release, wenn es nicht passt.
+- **Er prüft nicht, ob die Antwort jedes Ticket nennt.** Er liest jedes Ticket, das die Abfrage auswählt, und gibt sie
+  alle dem Modell, doch in einer langen Antwort kann das Modell einige auslassen, ohne dass etwas darauf hinweist (siehe
+  *Getestete Grössen und Modelleinstellungen*). Wenn jedes Ticket zählt, vergleichen Sie die Antwort mit der Anzahl
+  gelesener Tickets, die als Gedanke des Laufs erscheint, oder mit der Liste in Jira, oder fragen Sie nach einem
+  kleineren Teil, etwa nach einem Vorgangstyp nach dem anderen.
 - **Er beantwortet keine Fragen über sich selbst.** Jede Nachricht gilt als Anfrage zu Tickets; *„Was hat sich in 2.0
   geändert?"* liest die Tickets von 2.0.
 - **Ein Jira pro Profil.** Ein Profil liest eine Jira-Site und die dort aufgeführten Projekte.
@@ -316,3 +321,12 @@ Warten auf den nächsten Teil des Modells begrenzt, nicht die ganze Antwort.
 Bei 120 Tickets brauchen die beiden Sprachen fast alle 8192 Ausgabe-Tokens des Modells; eine grössere Version oder eine
 dritte Sprache wird abgeschnitten, und ein Hinweis sagt, dass sie unvollständig ist. Fragen Sie nach einer Sprache oder
 nach einem Vorgangstyp nach dem anderen.
+
+### Tickets, die in einer langen Antwort fehlen
+
+In Versionshinweisen für eine Version mit 55 Tickets auf Jira Cloud, mit `gemma-4-31B-it` und einem
+Versionshinweis-Profil, las der Assistent in jeder von 30 Antworten alle 55 Tickets, und jede Antwort endete regulär,
+nicht an der Ausgabegrenze. 16 Antworten nannten jedes Ticket; die übrigen 14 liessen 1 bis 4 aus, im Mittel 0,83 pro
+Antwort (25 von 1650 Ticket-Nennungen). Die Antworten verwendeten den ausgelieferten Prompt und zwei Formulierungen der
+Anfrage (*„Release notes for v2.12"* und *„Write the release notes for v2.12"*, je 15), gemessen am 22.12.2026. Gemessen
+wurden eine Version und ein Modell; andere Versionen, Modelle und Anweisungen können mehr oder weniger auslassen.

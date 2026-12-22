@@ -7,7 +7,8 @@ description: A chat assistant that answers a request from the live tickets of it
 
 The **Jira Assistant** answers a request from the tickets in Jira as they are right now. Ask it *"Release notes for
 2.0"*, *"Review the open bugs of the next release"* or *"What differs between 2.0 and 3.0?"*: it turns the request into
-a JQL query, reads every ticket that query selects in its configured projects, and answers from all of them.
+a JQL query, reads every ticket that query selects in its configured projects, and gives all of them to the model to
+answer from.
 
 What it answers is up to the administrator. One blueprint covers many uses, each a profile with its own instructions:
 release notes for customers, a quality review before sprint planning, questions about a release. Three templates ship
@@ -26,7 +27,7 @@ flowchart TD
     C -- Yes --> E[Read every matching ticket]
     E --> F{Do they all fit<br/>the model's input?}
     F -- No --> R
-    F -- Yes --> H[Answer from every ticket,<br/>as the instructions say]
+    F -- Yes --> H[Answer from the tickets read,<br/>as the instructions say]
     H --> J[Suggest follow-up questions]
 ```
 
@@ -160,6 +161,10 @@ the answer can name it next to the note, since it is the description's text, not
 - **It does not read comments, attachments, worklogs, the change history, the reporter, the assignee or linked pages.**
 - **It does not split a large request into batches.** One answer per request: ask for part of a release when it does not
   fit.
+- **It does not check that the answer names every ticket.** It reads every ticket the query selects and gives all of
+  them to the model, but in a long answer the model may leave a few out, and nothing says so (see *Tested sizes and
+  model settings*). When every ticket counts, compare the answer with the number of tickets read, shown as a thought of
+  the run, or with the list in Jira, or ask for a smaller part, such as one issue type at a time.
 - **It does not answer questions about itself.** Every message is taken as a request about tickets; *"What changed in
   2.0?"* reads the tickets of 2.0.
 - **One Jira per profile.** A profile reads one Jira site and the projects listed on it.
@@ -287,3 +292,12 @@ run did not fail, because the 300 s timeout bounds each wait for the model's nex
 
 At 120 tickets the two languages take nearly all of the model's 8,192 output tokens; a larger release, or a third
 language, is cut off, and a note says it is incomplete. Ask for one language, or one issue type at a time.
+
+### Tickets left out of a long answer
+
+In release notes for one version with 55 tickets on Jira Cloud, with `gemma-4-31B-it` and a release-notes profile, the
+assistant read all 55 tickets in each of 30 answers, and every answer ended normally, not at the output limit. 16
+answers named every ticket; the other 14 left out 1 to 4, on average 0.83 per answer (25 of 1,650 ticket mentions). The
+answers used the prompt as shipped and two wordings of the request (*"Release notes for v2.12"* and *"Write the release
+notes for v2.12"*, 15 each), measured on 2026-12-22. This was one release and one model; other releases, models and
+instructions may leave out more or fewer.
