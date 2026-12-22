@@ -26,7 +26,7 @@ function loadUseCanAccess() {
   }
   const imports = {
     '@core/sdk/client': { resolveMyAccessLevels: async () => ({ levels: {} }) },
-    '@core/utils/accessLevelBatcher': { AccessLevelBatcher: class {} },
+    '@core/utils/accessLevelBatcher': { AccessLevelBatcher: class { async resolve() { return 'none' } } },
     'date-fns': { minutesToMilliseconds: minutes => minutes * 60_000 },
   }
   const module = { exports: {} }
