@@ -419,3 +419,67 @@ def test_groups_of_one_currency_are_named_by_its_code_whatever_their_first_row_w
         "| All 2 CHF rows |  | 150 |",
         "| All 1 EUR rows |  | 30 |",
     ]
+
+
+def _sum(column: str) -> list[TableMeasure]:
+    return [TableMeasure(function="sum", column=column)]
+
+
+@pytest.mark.parametrize(
+    ("column", "values"), [("Kanton", ["FR", "ZH"]), ("Sprache", ["FR", "FR"]), ("Abteilung", ["HR", "H"])]
+)
+def test_text_that_only_looks_like_a_currency_or_unit_groups_as_written(column: str, values: list[str]):
+    rows = [[value, "10"] for value in values]
+
+    report = TableAggregation.report([column, "Betrag"], rows, _sum("Betrag"), [column], [])
+
+    groups = [line.split(" | ")[0].removeprefix("| ") for line in report.splitlines()[3:-1]]
+    assert groups == list(dict.fromkeys(values))
+    assert report.splitlines()[-1] == "| All 2 rows | 20 |"
+
+
+def test_equals_on_a_text_column_does_not_read_a_department_as_a_unit():
+    columns, rows = ["Abteilung", "Betrag"], [["HR", "10"], ["H", "20"], ["IT", "5"]]
+
+    assert TableAggregation.matching(columns, rows, [_when("Abteilung", "equals", "H")]) == [["H", "20"]]
+
+
+def test_a_filter_leaving_one_canton_still_shows_it_as_the_table_does():
+    columns, rows = ["Kanton", "Betrag"], [["FR", "10"], ["ZH", "20"]]
+
+    report = TableAggregation.report(columns, rows, _sum("Betrag"), ["Kanton"], [_when("Kanton", "equals", "FR")])
+
+    assert "| FR | 10 |" in report.splitlines()
+
+
+@pytest.mark.parametrize(
+    ("units", "lines"),
+    [
+        (["Stk", "Stk", "Stk"], ["| CHF | 107 |", "| EUR | 50 |"]),
+        (["kg", "kg", "t"], ["| kg | CHF | 100 |", "| kg | EUR | 50 |", "| t | CHF | 7 |"]),
+    ],
+)
+def test_a_price_before_its_unit_is_still_split_by_the_currency(units: list[str], lines: list[str]):
+    amounts = [("100", "CHF"), ("50", "EUR"), ("7", "CHF")]
+    rows = [["1", price, unit, currency] for (price, currency), unit in zip(amounts, units, strict=True)]
+
+    report = TableAggregation.report(["Menge", "Preis", "Einheit", "Währung"], rows, _sum("Preis"), [], [])
+
+    assert report.splitlines()[3:-1] == lines
+
+
+def test_a_cell_that_is_no_currency_is_its_own_group_and_the_currencies_stay_apart():
+    rows = [["100", "CHF"]] * 192 + [["100", "EUR"]] * 47 + [["100", "CHF 5.00"]]
+
+    report = TableAggregation.report(["Betrag", "Währung"], rows, _sum("Betrag"), [], [])
+
+    assert report.splitlines()[3:6] == ["| CHF | 19200 |", "| EUR | 4700 |", "| (CHF 5.00) | 100 |"]
+    assert "24000" not in report
+
+
+def test_an_amount_converted_to_one_currency_keeps_one_total():
+    columns, rows = ["Betrag", "Währung", "Betrag CHF"], [["100", "CHF", "100"], ["50", "EUR", "47"]]
+
+    report = TableAggregation.report(columns, rows, _sum("Betrag CHF"), [], [])
+
+    assert report.splitlines()[-1] == "| 147 |"

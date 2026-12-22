@@ -1,9 +1,12 @@
+from collections import Counter
+
 from swiss_ai_hub.core.generative_ai import RecordValue
 
 from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
 from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import TableUnitColumns
 
-_EMPTY = "(empty)"
+# A remark in the currency column is a group of its own; many of them would push the figures out of the summary.
+MAX_UNITS_SHOWN = 30
 
 
 class ExtractionColumnSums:
@@ -39,17 +42,22 @@ class ExtractionColumnSums:
     @staticmethod
     def _written(rows: list[list[RecordValue]], texts: list[list[str]], index: int, units: list[int]) -> str:
         totals: dict[tuple[str, ...], tuple[str, float]] = {}
+        counts: Counter[tuple[str, ...]] = Counter()
         for row, text in zip(rows, texts, strict=True):
             value = row[index]
             if not isinstance(value, int | float) or isinstance(value, bool):
                 continue
             key = tuple(TableUnitColumns.canonical(text[unit]) for unit in units)
-            label = " · ".join(TableUnitColumns.shown(text[unit]) or _EMPTY for unit in units)
+            label = " · ".join(TableUnitColumns.label(text[unit]) for unit in units)
             label, total = totals.get(key, (label, 0.0))
             totals[key] = (label, total + value)
+            counts[key] += 1
         if not units:
             return TableNumber.written(sum(total for _, total in totals.values()))
-        return ", ".join(f"{TableNumber.written(total)} {label}" for label, total in totals.values())
+        listed = {key for key, _ in counts.most_common(MAX_UNITS_SHOWN)}
+        written = [f"{TableNumber.written(total)} {label}" for key, (label, total) in totals.items() if key in listed]
+        more = len(totals) - len(listed)
+        return ", ".join([*written, *([f"{more} more not listed"] if more else [])])
 
     @staticmethod
     def _texts(rows: list[list[RecordValue]]) -> list[list[str]]:

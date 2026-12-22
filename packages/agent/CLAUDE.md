@@ -553,9 +553,11 @@ the model:
     the model's alone, never part of the summary a person reads, since a sum of a year or an id column reads as a figure
     there. Where the rows hold several currencies or units (`TableUnitColumns`, by column name or values), the sums and
     every figure of `aggregate_extracted_table` are given per currency or unit, never added up, each amount by its own
-    unit column (net, VAT and gross with a currency each come in a table each); the spellings of one (CHF, Fr., Franken;
-    Stk., Stück) count as one (`TableUnitColumns.canonical`), in groups and `equals` conditions too. A sample has no
-    sums. `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools,
+    unit column (net, VAT and gross with a currency each come in a table each), a price also by the currency when its
+    own column holds units, and one whose name states its currency ("Betrag CHF") by none; the spellings of one (CHF,
+    Fr., Franken; Stk., Stück) count as one (`TableUnitColumns.canonical`), in groups and `equals` conditions on such a
+    column too, never on other text (the canton FR is no CHF). A sample has no sums. `ExtractedTableTools`
+    (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools,
     `ExtractedTableTools.offered_for`) computes counts, sums, minimums, maximums and averages over the stored CSV,
     filtered by conditions and per group, in code (`TableAggregation`), so a follow-up question needs no new extraction
     and no figure comes from the model. The tables it reads are the ones `extract_tool_result_step` kept in the thread

@@ -79,3 +79,12 @@ def test_quantities_in_swiss_abbreviated_units_are_summed_per_unit():
     rows = [[3, "Stk."], [2, "Std."], [4, "Stück"], [1, "Pauschal"]]
 
     assert ExtractionColumnSums.of(["Menge", "ME"], rows) == ([("Menge", "7 Stk., 2 Std., 1 Pauschal")], ["ME"])
+
+
+def test_many_remarks_in_the_currency_column_are_counted_not_listed():
+    rows = [[10, "CHF"]] * 60 + [[1, f"Beleg {number}"] for number in range(50)]
+
+    sums, _ = ExtractionColumnSums.of(["Betrag", "Währung"], rows)
+
+    assert sums[0][1].startswith("600 CHF, 1 (Beleg 0), ")
+    assert sums[0][1].endswith(", 21 more not listed")

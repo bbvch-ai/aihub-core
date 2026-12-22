@@ -46,8 +46,8 @@ def test_a_column_of_currency_codes_signs_or_units_holds_units_whatever_its_name
     [
         ("Business unit", ["Sales", "IT"]),
         ("Category", ["Catering", "Cleaning", "IT"]),
-        ("Currency", ["CHF 1200", "EUR"]),
         ("Currency", ["12.5", "8"]),
+        ("Currency", ["12.5", "8", "n/a"]),
         ("Supplier", ["Alpenlink AG", "Edelweiss Catering GmbH"]),
         ("Status", ["open", "paid"]),
     ],
@@ -56,7 +56,18 @@ def test_names_words_numbers_and_long_text_are_no_units(name: str, values: list[
     assert TableUnitColumns.of([name], _column(values)) == []
 
 
-@pytest.mark.parametrize("values", [["S", "M", "L", "XL"], ["M", "L"], ["try", "pen", "mad"]])
+@pytest.mark.parametrize(
+    "values",
+    [
+        ["S", "M", "L", "XL"],
+        ["M", "L"],
+        ["try", "pen", "mad"],
+        ["FR", "FR"],
+        ["HR", "H"],
+        ["Fr.", "Hr."],
+        ["St", "Fr"],
+    ],
+)
 def test_sizes_and_words_that_only_look_like_units_or_codes_are_no_unit_column(values: list[str]):
     assert TableUnitColumns.of(["Code"], _column(values)) == []
 
@@ -77,6 +88,12 @@ def test_square_and_cubic_metres_are_units_in_a_unit_column():
         (["Total quantity", "Total quantity unit", "Total", "Currency"], 0, [1]),
         (["Total quantity", "Total quantity unit", "Total", "Currency"], 2, [3]),
         (["total", "total_currency_code", "Currency"], 0, [1]),
+        (["Menge", "Preis", "Unit", "Currency"], 0, [2]),
+        (["Menge", "Preis", "Unit", "Currency"], 1, [2, 3]),
+        (["Preis", "Unit", "Amount", "Currency"], 0, [1, 3]),
+        (["Preis pro Menge", "Unit", "Amount", "Currency"], 0, [1, 3]),
+        (["Liefermenge", "Currency", "Preis", "Unit"], 0, [3]),
+        (["Anzahl", "Amount", "Currency"], 0, []),
     ],
 )
 def test_an_amount_is_given_per_its_own_unit_column_and_per_all_when_none_is_its_own(
@@ -84,7 +101,60 @@ def test_an_amount_is_given_per_its_own_unit_column_and_per_all_when_none_is_its
 ):
     units = [index for index, name in enumerate(columns) if "currency" in name.casefold() or name.endswith("nit")]
 
-    assert TableUnitColumns.of_amount(columns, units, amount) == expected
+    currencies = [index for index in units if "currency" in columns[index].casefold()]
+
+    assert TableUnitColumns.of_amount(columns, units, currencies, amount) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Betrag CHF", []),
+        ("Betrag chf", []),
+        ("Total (EUR)", []),
+        ("Betrag in Franken", []),
+        ("Preis Fr.", []),
+        ("Amount SEK", []),
+        ("Kurs EUR/CHF", [1]),
+        ("Umsatz FR", [1]),
+        ("Betrag try", [1]),
+        ("Betrag", [1]),
+    ],
+)
+def test_an_amount_whose_name_states_its_one_currency_is_not_split(name: str, expected: list[int]):
+    assert TableUnitColumns.of_amount([name, "Währung"], [1], [1], 0) == expected
+
+
+def test_a_currency_column_named_after_an_amount_wins_over_the_currency_in_its_name():
+    assert TableUnitColumns.of_amount(["Total EUR", "Vendor", "Total EUR currency"], [2], [2], 0) == [2]
+
+
+@pytest.mark.parametrize("odd", ["CHF 5.00", "siehe Beilage zur Rechnung Nr."])
+@pytest.mark.parametrize("name", ["Währung", "Code"])
+def test_one_odd_cell_does_not_turn_a_currency_column_off(name: str, odd: str):
+    assert TableUnitColumns.mixed([name], _column(["CHF"] * 192 + ["EUR"] * 47 + [odd])) == [0]
+
+
+def test_currency_columns_are_told_from_unit_columns_by_name_or_values():
+    columns = ["Einheit", "Währung", "Code", "Unit"]
+    rows = [["kg", "CHF", "€", "CHF"], ["t", "CHF", "$", "EUR"]]
+
+    assert TableUnitColumns.currencies(columns, rows, [0, 1, 2, 3]) == [1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    ("cell", "label"),
+    [
+        ("Fr.", "CHF"),
+        ("Stk.", "Stk."),
+        ("m2", "m2"),
+        (" ", "(empty)"),
+        ("CHF 5.00", "(CHF 5.00)"),
+        ("siehe Beilage zur Rechnung Nr.", "(siehe Beilage zur Rechn…)"),
+    ],
+)
+def test_a_cell_holding_no_unit_names_its_group_in_brackets(cell: str, label: str):
+    assert TableUnitColumns.label(cell) == label
 
 
 def test_only_a_unit_column_with_two_units_in_the_rows_is_mixed():

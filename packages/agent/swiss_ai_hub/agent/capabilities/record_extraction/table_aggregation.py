@@ -7,7 +7,7 @@ import regex
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
-from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import TableUnitColumns
+from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import EMPTY, TableUnitColumns
 
 # The model reads the result whole: more groups than this still count in the last line, but are not listed.
 MAX_GROUPS = 50
@@ -23,11 +23,11 @@ MAX_PATTERN_LENGTH = 500
 # topic. Values are cut, so a long pattern cannot push the figures out of a result the loop caps.
 CONDITION_VALUE_SHOWN = 100
 CONDITIONS_SHOWN = 400
-_EMPTY = "(empty)"
 
 type Row = list[str]
 type Figure = tuple[TableMeasure, int | None]
 _NUMBER_OPERATORS = ("above", "at_least", "below", "at_most")
+_EQUALITY_OPERATORS = ("equals", "not_equals")
 
 
 class TableAggregation:
@@ -54,22 +54,25 @@ class TableAggregation:
         lines = [f"{len(rows)} rows in the table{met}"]
         if not matching:
             return "\n".join([*lines, *TableAggregation._spellings(columns, rows, where)])
-        splits = TableAggregation._splits(columns, matching, figures)
+        splits = TableAggregation._splits(columns, rows, matching, figures)
+        spelled = {key for key in keys if TableUnitColumns.holds(columns, rows, key)}
         for number, (units, part) in enumerate(splits.items()):
             lines.extend([""] if number else [])
-            lines.extend(TableAggregation._table(columns, matching, keys, part, list(units)))
+            lines.extend(TableAggregation._table(columns, matching, keys, part, list(units), spelled))
         lines.extend(TableAggregation._left_out(columns, matching, figures))
         lines.extend(TableAggregation._per_unit(columns, list(splits)))
         return "\n".join(lines)
 
     @staticmethod
-    def _splits(columns: list[str], rows: list[Row], figures: list[Figure]) -> dict[tuple[int, ...], list[Figure]]:
-        """The figures by the currency or unit columns these rows hold several values of and that each is split by:
+    def _splits(
+        columns: list[str], rows: list[Row], matching: list[Row], figures: list[Figure]
+    ) -> dict[tuple[int, ...], list[Figure]]:
+        """The figures by the currency or unit columns the matching rows hold several values of and each is split by:
         its own only, so net, VAT and gross with a currency each are given in a table each. Grouped by every one of
         them together, a VAT left without a currency split the net amounts in CHF into two lines the model had to add
         up. A count adds rows, never amounts, and goes with the first amount's table."""
         amounts = list(dict.fromkeys(index for _, index in figures if index is not None))
-        split = TableUnitColumns.per_amount(columns, rows, amounts) if amounts else {}
+        split = TableUnitColumns.per_amount(columns, rows, amounts, matching) if amounts else {}
         first = tuple(split[amounts[0]]) if amounts else ()
         splits: dict[tuple[int, ...], list[Figure]] = {}
         for measure, index in figures:
@@ -121,11 +124,19 @@ class TableAggregation:
             (TableAggregation.column_index(columns, condition.column), condition, TableAggregation._pattern(condition))
             for condition in where
         ]
+        units = {
+            index
+            for index, condition, _ in conditions
+            if condition.operator in _EQUALITY_OPERATORS and TableUnitColumns.holds(columns, rows, index)
+        }
         deadline = time.monotonic() + PATTERN_SECONDS
         return [
             (number, row)
             for number, row in enumerate(rows, start=1)
-            if all(TableAggregation._meets(row[index], c, pattern, deadline) for index, c, pattern in conditions)
+            if all(
+                TableAggregation._meets(row[index], c, pattern, deadline, index in units)
+                for index, c, pattern in conditions
+            )
         ]
 
     @staticmethod
@@ -185,7 +196,13 @@ class TableAggregation:
             ) from timeout_error
 
     @staticmethod
-    def _meets(cell: str, condition: TableCondition, pattern: regex.Pattern[str] | None, deadline: float) -> bool:
+    def _meets(
+        cell: str,
+        condition: TableCondition,
+        pattern: regex.Pattern[str] | None,
+        deadline: float,
+        unit: Annotated[bool, "Whether the cell is of a currency or unit column"],
+    ) -> bool:
         operator = condition.operator
         if operator in _NUMBER_OPERATORS:
             return TableAggregation._compares(cell, condition)
@@ -200,19 +217,19 @@ class TableAggregation:
             case "not_contains":
                 return value not in text
             case "equals":
-                return TableAggregation._same(text, value)
+                return TableAggregation._same(text, value, unit)
             case _:
-                return not TableAggregation._same(text, value)
+                return not TableAggregation._same(text, value, unit)
 
     @staticmethod
-    def _same(text: str, value: str) -> bool:
+    def _same(text: str, value: str, unit: bool) -> bool:
         """Numbers by value: a number field is stored as a float, so a quantity of 2 reads "2.0" and `equals 2` meant
         it; a currency or unit in any of its spellings, so `equals CHF` also meets the rows written "Fr."; other text
-        as written."""
+        as written, so the department H is not HR."""
         number, wanted = TableNumber.parse(text), TableNumber.parse(value)
         if number is not None and wanted is not None:
             return number == wanted
-        return TableUnitColumns.canonical(text) == TableUnitColumns.canonical(value)
+        return TableUnitColumns.canonical(text) == TableUnitColumns.canonical(value) if unit else text == value
 
     @staticmethod
     def _compares(cell: str, condition: TableCondition) -> bool:
@@ -239,13 +256,14 @@ class TableAggregation:
         asked: list[int],
         figures: list[Figure],
         units: Annotated[list[int], "Currency or unit columns the rows hold several values of: grouped by too"],
+        spelled: Annotated[set[int], "Those of the asked columns that hold currencies or units"],
     ) -> list[str]:
         keys = [*asked, *(index for index in units if index not in asked)]
         header = [*(columns[index] for index in keys), *(TableAggregation._label(columns, f) for f in figures)]
         lines = [TableAggregation._line(header), TableAggregation._line(["---"] * len(header))]
         if not keys:
             return [*lines, TableAggregation._line(TableAggregation._written(rows, figures))]
-        groups = TableAggregation._groups(rows, keys)
+        groups = TableAggregation._groups(rows, keys, spelled.union(units))
         groups.sort(key=lambda group: TableAggregation._first_value(group[1], figures), reverse=True)
         for names, members in groups[:MAX_GROUPS]:
             lines.append(TableAggregation._line([*names, *TableAggregation._written(members, figures)]))
@@ -271,19 +289,25 @@ class TableAggregation:
                 TableAggregation._line([f"All {len(rows)} rows", *padding, *TableAggregation._written(rows, figures)])
             ]
         lines = []
-        for names, members in TableAggregation._groups(rows, units):
+        for names, members in TableAggregation._groups(rows, units, set(units)):
             label = f"All {len(members)} {' · '.join(names)} rows"
             lines.append(TableAggregation._line([label, *padding, *TableAggregation._written(members, figures)]))
         return lines
 
     @staticmethod
-    def _groups(rows: list[Row], keys: list[int]) -> list[tuple[list[str], list[Row]]]:
-        """Rows grouped by their folded values, a currency or unit by its one name for all its spellings, each group
-        named as its first row spells it, a currency by its code."""
+    def _groups(rows: list[Row], keys: list[int], units: set[int]) -> list[tuple[list[str], list[Row]]]:
+        """Rows grouped by their folded values, each group named as its first row spells it. Only in a currency or
+        unit column are the spellings of one currency or unit a group, named by its code: read so in any column, the
+        canton FR was shown as CHF and the departments HR and H were one."""
         groups: dict[tuple[str, ...], tuple[list[str], list[Row]]] = {}
         for row in rows:
-            key = tuple(TableUnitColumns.canonical(row[index]) for index in keys)
-            names = [TableUnitColumns.shown(row[index]) or _EMPTY for index in keys]
+            key = tuple(
+                TableUnitColumns.canonical(row[index]) if index in units else TableAggregation.folded(row[index])
+                for index in keys
+            )
+            names = [
+                TableUnitColumns.label(row[index]) if index in units else row[index].strip() or EMPTY for index in keys
+            ]
             groups.setdefault(key, (names, []))[1].append(row)
         return list(groups.values())
 
