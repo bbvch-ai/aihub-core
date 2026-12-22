@@ -197,6 +197,10 @@ async def test_an_unreadable_whole_database_is_named_by_its_live_collections(
     retrieve.assert_not_awaited()
     assert result.stop.reason == RAGFailureReason.NO_ACCESSIBLE_KNOWLEDGE
     assert displayer.display_notice.await_args.kwargs["items"] == named
+    reason, *listed, hint = result.stop.answer.split("\n")
+    assert "not available to you" in reason
+    assert listed == [f"- {label}" for label in named]
+    assert "administrator" in hint
 
 
 @pytest.mark.asyncio

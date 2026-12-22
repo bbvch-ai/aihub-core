@@ -37,7 +37,7 @@ class InaccessibleKnowledge:
         await displayer.display_notice(
             NoticeKind.NO_ACCESSIBLE_KNOWLEDGE, reason, items=labels, severity=NoticeSeverity.WARNING, hint=hint
         )
-        said = "\n".join([reason, *(f"- {label}" for label in labels), "", hint])
+        said = "\n".join([reason, *(f"- {label}" for label in labels), hint])
         answer = LLMEvent(output_messages=[Message.from_string(role="assistant", content=said, name=model_name)])
         stop = RAGFailureStopEvent(reason=RAGFailureReason.NO_ACCESSIBLE_KNOWLEDGE, answer=said)
         return Conversation.complete(answer=answer, stop=stop)
