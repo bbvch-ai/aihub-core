@@ -239,6 +239,41 @@ async def test_an_unreadable_answer_is_asked_again_and_then_refused():
 
 
 @pytest.mark.asyncio
+async def test_each_retry_thought_says_who_sent_the_condition_back():
+    session = FakeJiraSession(versions=VERSIONS, rejected={"statuz = Done": ["Field 'statuz' does not exist."]})
+    model = ScriptedQueryModel(
+        _generated('fixVersion = "9.9"'),
+        ValueError("not JSON"),
+        _generated("statuz = Done"),
+        _generated("status = Done"),
+    )
+    run = _Run(session, model, max_query_attempts=4)
+
+    written = await run.write("What is done?")
+
+    assert isinstance(written, JiraQueryWrittenEvent), written
+    assert run.thoughts[:3] == [
+        "The query failed the agent's own check, writing it again (attempt 2 of 4).",
+        "The query model's answer could not be read, asking again (attempt 3 of 4).",
+        "Jira rejected the query, writing it again (attempt 4 of 4).",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_last_answer_keeps_the_version_jira_accepted_from_being_called_rejected():
+    """Jira accepted `9.9`; "no query Jira accepts" would be untrue, and the user would rephrase instead of picking
+    another version."""
+    model = ScriptedQueryModel(*[_generated('fixVersion = "9.9"')] * 2, ValueError("not JSON"))
+    run = _Run(FakeJiraSession(versions=VERSIONS), model)
+
+    reply = await run.write("What is in the June release?")
+
+    assert isinstance(reply, JiraErrorReply), reply
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert reply.message == "Version 9.9 does not exist in ALPHA. Known versions: 3.0, 2.0."
+
+
+@pytest.mark.asyncio
 async def test_a_users_own_jql_is_run_as_written():
     run = _Run(FakeJiraSession(), ScriptedQueryModel(_pasted('status = "In Review"')))
 
@@ -794,6 +829,16 @@ async def test_a_repeated_project_word_ends_with_the_unresolved_sentence(project
     assert reply.message == UNRESOLVED_AIHUB_CORE
     assert len(run.model.prompts) == 3
     assert run.session.checked == [[FILTER]]
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_last_answer_keeps_the_unresolved_project_sentence():
+    run = _words_run(THREE, *[_generated('project = "aihub-core"')] * 2, ValueError("not JSON"))
+
+    reply = await run.write("bugs and aihub-core")
+
+    assert reply.reason == RefusalReason.INVALID_QUERY
+    assert reply.message == UNRESOLVED_AIHUB_CORE
 
 
 @pytest.mark.asyncio

@@ -42,8 +42,12 @@ steps:
 thoughts:
   condition: 'Abfrage: %{condition}'
   condition_empty: 'Abfrage: alle Tickets in %{projects}'
-  correcting: Jira hat die Abfrage abgelehnt, sie wird neu geschrieben (Versuch %{attempt}
-    von %{attempts}).
+  correcting_checked: Die Abfrage hat die eigene Prüfung des Agenten nicht bestanden,
+    sie wird neu geschrieben (Versuch %{attempt} von %{attempts}).
+  correcting_rejected: Jira hat die Abfrage abgelehnt, sie wird neu geschrieben (Versuch
+    %{attempt} von %{attempts}).
+  correcting_unreadable: Die Antwort des Abfragemodells war nicht lesbar, es wird
+    erneut gefragt (Versuch %{attempt} von %{attempts}).
   tickets_found: '%{count} Tickets aus Jira gelesen.'
 messages:
   invalid_configuration: Die Jira-Verbindung dieses Assistenten ist nicht richtig

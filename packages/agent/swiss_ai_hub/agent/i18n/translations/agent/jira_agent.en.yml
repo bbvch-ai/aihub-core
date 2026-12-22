@@ -41,7 +41,12 @@ steps:
 thoughts:
   condition: 'Query: %{condition}'
   condition_empty: 'Query: every ticket in %{projects}'
-  correcting: Jira rejected the query, writing it again (attempt %{attempt} of %{attempts}).
+  correcting_checked: The query failed the agent's own check, writing it again (attempt
+    %{attempt} of %{attempts}).
+  correcting_rejected: Jira rejected the query, writing it again (attempt %{attempt}
+    of %{attempts}).
+  correcting_unreadable: The query model's answer could not be read, asking again
+    (attempt %{attempt} of %{attempts}).
   tickets_found: Read %{count} tickets from Jira.
 messages:
   invalid_configuration: This assistant's Jira connection is not set up correctly.

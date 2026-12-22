@@ -27,6 +27,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jql_source import JqlSource
 logger = logging.getLogger(__name__)
 
 _KEY = "agent.jira_agent"
+# The retry thought says who sent the condition back: Jira, or the agent's own check of a condition Jira would run.
+_RETRY_THOUGHTS = {"correct_query_problems": "correcting_rejected", "correct_local_problems": "correcting_checked"}
 
 
 class JiraQueryWriter:
@@ -89,23 +91,27 @@ class JiraQueryWriter:
         attempts = self._config.max_query_attempts
         last_condition: str | None = None
         unresolved: JiraErrorReply | None = None
+        retry_thought = "correcting_checked"
         for attempt in range(1, attempts + 1):
             if attempt > 1:
                 await self._displayer.display_thought(
-                    self._t(f"{_KEY}.thoughts.correcting", attempt=attempt, attempts=attempts)
+                    self._t(f"{_KEY}.thoughts.{retry_thought}", attempt=attempt, attempts=attempts)
                 )
             try:
                 reading = await self._llm.astructured_predict(JqlReading, ChatPromptTemplate(messages))
             except ValueError as unreadable:
                 logger.info("The query model's answer was unreadable (attempt %d): %s", attempt, unreadable)
                 messages = [*messages, self._user(self._t(f"{_KEY}.prompt.correct_format"))]
-                unresolved = None
+                # `unresolved` stays the last readable condition's: it is the one the refusal names, so a version Jira
+                # accepted is not reported as a query Jira rejected.
+                retry_thought = "correcting_unreadable"
                 continue
             last_condition = reading.condition.strip()
             outcome = await self._checked(reading, attempt, [request, *earlier], versions)
             if not isinstance(outcome, JiraQueryCorrection):
                 return outcome
             unresolved = outcome.unresolved
+            retry_thought = _RETRY_THOUGHTS[outcome.header_key]
             messages = [*messages, *self._correction(reading, outcome.problems, outcome.header_key)]
         return unresolved or self._gave_up(last_condition, attempts)
 

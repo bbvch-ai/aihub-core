@@ -40,8 +40,12 @@ steps:
 thoughts:
   condition: 'Requête : %{condition}'
   condition_empty: 'Requête : tous les tickets de %{projects}'
-  correcting: Jira a refusé la requête, elle est réécrite (tentative %{attempt} sur
-    %{attempts}).
+  correcting_checked: La requête n'a pas passé la vérification de l'agent, elle est
+    réécrite (tentative %{attempt} sur %{attempts}).
+  correcting_rejected: Jira a refusé la requête, elle est réécrite (tentative %{attempt}
+    sur %{attempts}).
+  correcting_unreadable: La réponse du modèle de requête était illisible, la question
+    lui est reposée (tentative %{attempt} sur %{attempts}).
   tickets_found: '%{count} tickets lus dans Jira.'
 messages:
   invalid_configuration: La connexion Jira de cet assistant n'est pas correctement

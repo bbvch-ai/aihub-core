@@ -42,8 +42,12 @@ steps:
 thoughts:
   condition: 'Interrogazione: %{condition}'
   condition_empty: 'Interrogazione: tutti i ticket di %{projects}'
-  correcting: Jira ha rifiutato l'interrogazione, viene riscritta (tentativo %{attempt}
-    di %{attempts}).
+  correcting_checked: L'interrogazione non ha superato il controllo dell'agente, viene
+    riscritta (tentativo %{attempt} di %{attempts}).
+  correcting_rejected: Jira ha rifiutato l'interrogazione, viene riscritta (tentativo
+    %{attempt} di %{attempts}).
+  correcting_unreadable: La risposta del modello di interrogazione non era leggibile,
+    la domanda viene ripetuta (tentativo %{attempt} di %{attempts}).
   tickets_found: '%{count} ticket letti da Jira.'
 messages:
   invalid_configuration: La connessione Jira di questo assistente non è configurata
