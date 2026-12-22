@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from fastapi import HTTPException, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.dependencies.bearer_auth_handler import BearerAuthHandler
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
@@ -23,6 +24,7 @@ class TokenAuthHandler(BearerAuthHandler):
     services call the API with, derives ``is_sys_admin`` from its owner's realm
     roles. A token a user issued for a script never carries the sysadmin bypass,
     so a leaked one cannot reach the sysadmin plane even when its owner could.
+    A user-issued token is also held to its scope; the static token has none.
     """
 
     async def __call__(
@@ -50,6 +52,7 @@ class TokenAuthHandler(BearerAuthHandler):
             email=keycloak_user.email,
             request=request,
             is_sys_admin=is_sys_admin,
+            token_scope=self._scope_of(access_token),
         )
         access_token.record_use(datetime.now(UTC))
         return identity
@@ -60,6 +63,15 @@ class TokenAuthHandler(BearerAuthHandler):
         if not access_token.is_static:
             return False
         return SYS_ADMIN_ROLE in await KeycloakAdminService.get_user_realm_roles(access_token.user_oid)
+
+    @staticmethod
+    def _scope_of(access_token: BearerToken) -> list[str] | None:
+        """The static token keeps the reach internal services rely on, so only a user-issued token is limited. A
+        full-access scope limits nothing, so it becomes no scope: the runs such a token starts then carry none and
+        behave exactly like a login's."""
+        if access_token.is_static or AccessChecker.scope_grants_full_access(access_token.scope):
+            return None
+        return list(access_token.scope)
 
     @staticmethod
     def verify_token(token_str: str) -> BearerToken:

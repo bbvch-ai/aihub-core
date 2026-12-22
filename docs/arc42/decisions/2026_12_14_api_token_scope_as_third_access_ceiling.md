@@ -8,8 +8,7 @@ tenant's own access rules (ADR `2025_12_25_local_role_management`). The result i
 An API token a user issues acts with all of its owner's access. Issue #2651 lets the owner limit a token to chosen
 agents and knowledge, so a script for one chatbot cannot read the owner's other agents, knowledge or chats. ADR
 `2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass` already took the sysadmin bypass away from such tokens.
-This ADR decides how the limit is expressed and where it is enforced. Storing it on the token, and letting a token
-create tokens, follow in a separate change.
+This ADR decides how the limit is expressed, where it is enforced, how it is stored and who may create tokens.
 
 Most routes ask `Controller.user_with_permission`, which builds an `AccessChecker` from the identity. Some reach data in
 other ways:
@@ -29,7 +28,8 @@ other ways:
 - **Full access is today's behaviour.** A token limited to `aihub.admin.>` must behave as an unlimited one, so existing
   tokens can be given that scope without any visible change.
 - **No side door.** A route that skips the role check must not let a scoped token past its scope.
-- **Agent runs are out of scope.** Applying a token's scope inside a run is a separate issue (#2653).
+- **Agent runs are out of scope.** Applying a token's scope inside a run is a separate issue (#2653), decided in ADR
+  `2026_12_15_token_scope_travels_into_agent_runs`.
 
 ## Decision
 
@@ -61,11 +61,20 @@ not limited, which is the case for logins, OpenWebUI's signed headers and the st
   thread's later events as well as its own.
 - **A run's response checks each event too.** The agent routes' stream and JSON answers and the chat completions drop an
   event whose agent lies outside the scope, as the WebSocket does; the members' own messages pass. The run itself goes
-  on: keeping an agent outside the scope from running at all is for #2653.
+  on: keeping an agent outside the scope from running at all is for #2653, decided in ADR
+  `2026_12_15_token_scope_travels_into_agent_runs`.
 - **A scoped token cannot bring an agent outside its scope into a thread**, neither by creating the thread nor by adding
   the agent.
 - **The scope stays in the API.** `token_scope` is excluded from serialization, so the identity that rides into a run's
-  `StartEvent` carries no scope until #2653 decides how runs apply it.
+  `StartEvent` carries no scope until #2653 decides how runs apply it. Superseded by ADR
+  `2026_12_15_token_scope_travels_into_agent_runs`: the scope now rides into runs.
+- **The scope is stored on the token.** `BearerToken.scope` defaults to `["aihub.admin.>"]`, and a row from before
+  scopes loads with that default, so existing tokens keep working without a migration and are listed with full access.
+  Model rules are normalized on creation as role rules are. The static superuser token ignores any scope on its row.
+- **Only an unlimited credential creates tokens.** A login or a full-access token may create a token of any scope. A
+  scoped token is refused with `403`: the new token would be held only to its owner, so a leaked narrow token could
+  otherwise create a wider one. A scoped token whose scope holds `aihub.user.service.token` may still list and revoke
+  its owner's tokens.
 
 ## Considered Alternatives
 
@@ -80,6 +89,12 @@ exists to close.
 
 A dedicated list of agent and database ids would need its own matcher, its own checks at every route and its own editor,
 and could not express what roles already can, such as all instances of one agent class.
+
+### Rejected: letting a scoped token create tokens within its own scope
+
+The new token's scope would have to be proven no wider than the creating token's. Deciding whether one set of wildcard
+rules contains another is not something the matcher does, and an error there would let a leaked token widen itself.
+Creating tokens is rare enough to require a login or a full-access token.
 
 ### Rejected: a thread within scope when any of its agents is
 
@@ -99,6 +114,9 @@ for the first.
   to add them.
 - Services that hold only the user's own data, such as notifications, incidents, my tenants and my account, are reached
   as a whole once their service rule is in the scope.
+- A token whose scope holds `aihub.user.service.token` can revoke every token of its owner, full-access ones included,
+  so if it leaks it can cut off the owner's other scripts. A scope without that rule keeps the token off the token
+  routes altogether.
 - A narrow scope costs an aggregation over a thread's events on every thread read, over the events of all the owner's
   threads on every listing, and, while a narrowly scoped WebSocket is open, over each active thread's events once a
   minute. A scope that reaches every agent, such as full access, skips all three. The lookups run in a worker thread, as
@@ -121,4 +139,5 @@ for the first.
 - `2025_12_25_local_role_management`: the role and tenant tiers this ADR adds a third to.
 - `2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass`: user-issued tokens are already held to their owner's
   tenant roles.
-- `2026_04_14_opaque_api_token_format`: the tokens that will carry a scope.
+- `2026_04_14_opaque_api_token_format`: the tokens that carry a scope.
+- `2026_12_15_token_scope_travels_into_agent_runs`: carries the scope into the agent runs a token starts.

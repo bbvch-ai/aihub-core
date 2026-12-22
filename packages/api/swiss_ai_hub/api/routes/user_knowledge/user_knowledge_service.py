@@ -17,6 +17,7 @@ from swiss_ai_hub.core.infrastructure import (
 )
 from swiss_ai_hub.core.persistence import OpenWebuiAccountEntity, ThreadEntity
 
+from swiss_ai_hub.api.request_limits.api_request_limit_settings import ApiRequestLimitSettings
 from swiss_ai_hub.api.routes.user_knowledge.dto.file_entry_dto import FileEntryDTO
 from swiss_ai_hub.api.routes.user_knowledge.dto.file_path_dto import FilePathDTO
 from swiss_ai_hub.api.routes.user_knowledge.dto.file_preview_dto import FilePreviewDTO
@@ -30,7 +31,6 @@ class UserKnowledgeService:
     """
 
     CONVERSATIONS_FOLDER = "conversations"
-    MAX_UPLOAD_BYTES = 100 * 1024 * 1024
     SHOWN_IN_PLACE = frozenset(
         {"application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "text/plain", "text/csv"}
     )
@@ -78,6 +78,7 @@ class UserKnowledgeService:
             folder=relative,
             entries=sorted(dtos, key=lambda dto: (dto.kind != "folder", dto.name)),
             folder_title=folder_title,
+            max_upload_bytes=ApiRequestLimitSettings().my_files_max_upload_bytes,
         )
 
     @staticmethod
@@ -183,10 +184,11 @@ class UserKnowledgeService:
     async def _read_bounded(file: UploadFile) -> bytes:
         """The upload's bytes, refused once past the limit, so an oversized body is never held in memory whole."""
         too_large = HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="The file is too large.")
-        if file.size is not None and file.size > UserKnowledgeService.MAX_UPLOAD_BYTES:
+        limit = ApiRequestLimitSettings().my_files_max_upload_bytes
+        if file.size is not None and file.size > limit:
             raise too_large
-        content = await file.read(UserKnowledgeService.MAX_UPLOAD_BYTES + 1)
-        if len(content) > UserKnowledgeService.MAX_UPLOAD_BYTES:
+        content = await file.read(limit + 1)
+        if len(content) > limit:
             raise too_large
         return content
 

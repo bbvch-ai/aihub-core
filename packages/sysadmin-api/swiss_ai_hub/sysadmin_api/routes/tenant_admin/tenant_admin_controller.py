@@ -10,9 +10,14 @@ from swiss_ai_hub.core.routes import Controller
 
 from swiss_ai_hub.sysadmin_api.i18n import SysadminApiLocaleString
 from swiss_ai_hub.sysadmin_api.routes.access.platform_access_proxy import PlatformAccessProxy
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_export_response import AccessRulesExportResponse
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_import_preview import AccessRulesImportPreview
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_import_request import AccessRulesImportRequest
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_preview_request import AccessRulesPreviewRequest
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.create_tenant_metadata_request import CreateTenantMetadataRequest
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.tenant_response import TenantResponse
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.update_tenant_metadata_request import UpdateTenantMetadataRequest
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_access_rules_service import TenantAccessRulesService
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_admin_service import TenantAdminService
 
 logger = logging.getLogger(__name__)
@@ -149,6 +154,43 @@ class TenantAdminController(Controller):
                 return await TenantAdminService.update_tenant_metadata(tenant_id, data)
             except NotUniqueError:
                 raise HTTPException(status_code=409, detail=f"Tenant with name '{data.name}' already exists.")
+
+        return self
+
+    def export_access_rules(self, route: str = f"{_TENANT_ROUTE}/access-rules/export") -> Self:
+        @self.router.get(route, tags=self.tags)
+        async def export_access_rules(
+            tenant_id: str,
+            _: Annotated[UserIdentity, Security(self.sys_admin_user())],
+        ) -> AccessRulesExportResponse:
+            """Returns the tenant-level rules and every role with its rules as an editable YAML file."""
+            return TenantAccessRulesService.export_file(tenant_id)
+
+        return self
+
+    def preview_access_rules_import(self, route: str = f"{_TENANT_ROUTE}/access-rules/preview") -> Self:
+        @self.router.post(route, tags=self.tags)
+        async def preview_access_rules_import(
+            tenant_id: str,
+            data: AccessRulesPreviewRequest,
+            _: Annotated[UserIdentity, Security(self.sys_admin_user())],
+        ) -> AccessRulesImportPreview:
+            """Lists each record of the file with its outcome for every action the admin may pick, without changing
+            anything."""
+            return await TenantAccessRulesService.preview_import(tenant_id, data.content)
+
+        return self
+
+    def import_access_rules(self, route: str = f"{_TENANT_ROUTE}/access-rules/import") -> Self:
+        @self.router.post(route, tags=self.tags)
+        async def import_access_rules(
+            tenant_id: str,
+            data: AccessRulesImportRequest,
+            _: Annotated[UserIdentity, Security(self.sys_admin_user())],
+        ) -> AccessRulesImportPreview:
+            """Imports the file with the action picked for each record. A file with an invalid line, or an action
+            that does not fit its record, is rejected whole (422) and nothing is written."""
+            return await TenantAccessRulesService.import_file(tenant_id, data)
 
         return self
 

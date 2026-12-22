@@ -78,10 +78,10 @@ class HandedBackTables:
             )
             return None
         extracted = handed.to_extracted(call.tool_call_id)
-        aggregatable = await AggregatableTables.keep(extracted, agent, agent_config, run_context, thread, t.locale)
+        table_tools = await AggregatableTables.keep(extracted, agent, agent_config, run_context, thread, t.locale)
         await displayer.display_event(extracted, content=extracted.summary)
         return ToolResultEvent(
             tool_call_id=call.tool_call_id,
             name=call.tool_name,
-            content=RecordsToolResult.content(extracted, aggregatable),
+            content=RecordsToolResult.content(extracted, table_tools),
         )

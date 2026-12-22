@@ -75,7 +75,10 @@ test('checks for two tenants go out as one request each', async () => {
     batcher.resolve('tenant-b', 'aihub.user.service.knowledge'),
   ])
 
-  assert.deepEqual(api.calls.map(call => call.tenantId).sort(), ['tenant-a', 'tenant-b'])
+  assert.deepEqual(
+    api.calls.map(call => call.tenantId).sort((left, right) => left.localeCompare(right)),
+    ['tenant-a', 'tenant-b'],
+  )
 })
 
 test('more templates than the API accepts at once are split into requests of at most 100', async () => {

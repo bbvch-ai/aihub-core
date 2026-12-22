@@ -189,7 +189,8 @@ class RAGAgent(Agent):
         access: AccessChecker | None = None,
     ) -> RetrieverEvent | Conversation.CompleteRequest:
         """Retrieves relevant nodes from multiple knowledge sources in parallel, from what the asking user may read
-        when the profile restricts retrieval to it. A run without a user keeps the profile's scope."""
+        when the profile restricts retrieval to it, and always within the scope of the API token that started the
+        run. A run without a user keeps the profile's knowledge."""
         if isinstance(start_event, RAGStartEvent):
             runtime_configs = narrow_retrievers(
                 agent_config.retrievers,
@@ -198,10 +199,13 @@ class RAGAgent(Agent):
             )
         else:
             runtime_configs = [RetrievalRuntimeConfig.from_config(r) for r in agent_config.retrievers]
-        if agent_config.restrict_to_user_access and access is not None and runtime_configs:
-            runtime_configs = await UserScopedRetrievers.narrow(runtime_configs, access)
+        narrowing = UserScopedRetrievers.narrowing_checker(access, agent_config.restrict_to_user_access)
+        if narrowing is not None and runtime_configs:
+            runtime_configs, refused = await UserScopedRetrievers.split_by_access(runtime_configs, narrowing)
             if not runtime_configs:
                 return await InaccessibleKnowledge.answer(agent_config.llm.model_name, displayer, t)
+            if refused:
+                await InaccessibleKnowledge.note_skipped(refused, displayer, t)
         return await do_retrieve(event, runtime_configs, t, user)
 
     @step(
@@ -241,8 +245,9 @@ class RAGAgent(Agent):
         agent_config: RAGAgentConfig,
         displayer: EventDisplayer,
         thread_context: ThreadContext,
+        user: UserIdentity | None = None,
     ) -> InOrderNodeCombinerEvent:
-        carried_nodes = await do_read_carried_grounding_nodes(thread_context)
+        carried_nodes = await do_read_carried_grounding_nodes(thread_context, user.token_scope if user else None)
         return await do_order_nodes_by_documents(
             event, t, agent_config.context_prompt, displayer, carried_nodes=carried_nodes
         )
@@ -294,6 +299,7 @@ class RAGAgent(Agent):
         _: ContextSufficientAcceptEvent,
         event: RerankerEvent | RetrieverEvent,
         thread_context: ThreadContext,
+        user: UserIdentity | None = None,
     ) -> None:
         """Persist this turn's top grounding nodes so a follow-up turn can carry them forward.
 
@@ -301,7 +307,7 @@ class RAGAgent(Agent):
         run the dispatcher injects the latest (approved) RerankerEvent/RetrieverEvent.
         """
         nodes = event.output_nodes if isinstance(event, RerankerEvent) else event.nodes
-        await do_persist_grounding_nodes(thread_context, nodes or [])
+        await do_persist_grounding_nodes(thread_context, nodes or [], user.token_scope if user else None)
 
     @step(
         name=AgentLocaleString.from_i18n_path("agent.conversation.steps.assemble_prompt.name"),

@@ -21,8 +21,7 @@ prompt:
   missing: '%{collections} could not be searched, because these collections no longer
     exist; they were deleted after the user referenced them. Tell the user that you
     could not use them and that they should reference an existing collection.'
-  refused: '%{collections} could not be searched, because the user has no access to
-    these collections. Tell the user that you could not use them.'
+  refused: "%{collections} could not be searched, because the user has no access to these collections. The user is already shown which ones, so do not list them again; but do not present your answer as complete either."
   nothing_found: Nothing in the searched knowledge collections matched the question.
     Tell the user so if the question depended on them.
 tool:

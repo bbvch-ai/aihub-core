@@ -34,6 +34,9 @@ tool_loop_condensed_event:
 conversation_title_event:
   name: Gesprächstitel
   description: Der Agent hat einen Titel erstellt, der das Thema des Gesprächs zusammenfasst.
+notice_event:
+  name: Hinweis
+  description: "Dem Benutzer wurde ein Hinweis zum Zustandekommen der Antwort angezeigt."
 follow_up_questions_event:
   name: Folgefragen
   description: Der Agent hat Folgefragen vorgeschlagen, die der Benutzer als Nächstes
@@ -290,9 +293,10 @@ context_composed_event:
   name: Angereicherter Kontext
   description: Der Chat-Verlauf, den das Modell erhält, mit allen abgerufenen Kontextblöcken
 refusal_stop_event:
-  name: Zug abgelehnt
-  description: Der Assistent hat diesen Zug wegen der Eingabe abgelehnt und dem Benutzer
-    den Grund genannt.
+  name: Zug nicht beantwortet
+  description: Der Assistent hat diesen Zug ohne Antwort beendet, wegen der Eingabe
+    oder wegen der Antwort einer Quelle, die er liest, und dem Benutzer den Grund
+    genannt.
 contextualize_conversation_event:
   name: Konversation einordnen
   description: Frage wird verstanden

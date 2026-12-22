@@ -3,7 +3,8 @@
 Only the static superuser token, which internal services call the API with, derives ``is_sys_admin`` from its
 owner's ``AIHubSysAdmin`` realm role (ADR ``2026_04_14_superuser_via_keycloak_realm_role``). A token a user issued
 never carries the sysadmin bypass, even when its owner holds the role (ADR
-``2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass``).
+``2026_12_14_user_issued_api_tokens_carry_no_sysadmin_bypass``). Likewise only a user-issued token carries a scope
+(ADR ``2026_12_14_api_token_scope_as_third_access_ceiling``).
 """
 
 import secrets
@@ -15,6 +16,7 @@ import pytest
 from bson import ObjectId
 from mongoengine import connect, disconnect
 
+from swiss_ai_hub.core.auth.access.access_checker import AccessChecker
 from swiss_ai_hub.core.auth.dependencies.token_auth_handler.token_auth_handler import TokenAuthHandler
 from swiss_ai_hub.core.auth.keycloak.keycloak_admin_service import KeycloakAdminService
 from swiss_ai_hub.core.auth.realm_roles import SYS_ADMIN_ROLE
@@ -172,3 +174,56 @@ async def test_issued_token_of_a_sys_admin_is_not_sys_admin(
     assert identity.acting_within_tenant.id == StartupTenantSettings().ID
     assert identity.roles == ["AIHubUser"]
     realm_roles.assert_not_awaited()
+
+
+HR_BOT_SCOPE = ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"]
+
+
+@pytest.mark.asyncio
+async def test_an_issued_token_carries_the_scope_on_its_row(token_owner: str) -> None:
+    token_doc = BearerToken.create_new_token(
+        name="scoped", expiry_date=datetime.now(UTC) + timedelta(hours=1), user_oid=token_owner, scope=HR_BOT_SCOPE
+    )
+    try:
+        identity = await TokenAuthHandler().authenticate_token(token_doc.token)
+    finally:
+        token_doc.delete()
+
+    assert identity.token_scope == HR_BOT_SCOPE
+
+
+@pytest.mark.asyncio
+async def test_an_issued_token_created_without_a_scope_carries_none(issued_token: str) -> None:
+    """Its row holds the full-access rule; the identity holds no scope, so its runs look exactly like a login's."""
+    identity = await TokenAuthHandler().authenticate_token(issued_token)
+
+    assert identity.token_scope is None
+
+
+@pytest.mark.asyncio
+async def test_a_scope_holding_the_full_access_rule_among_others_carries_none(token_owner: str) -> None:
+    token_doc = BearerToken.create_new_token(
+        name="full",
+        expiry_date=datetime.now(UTC) + timedelta(hours=1),
+        user_oid=token_owner,
+        scope=[*HR_BOT_SCOPE, AccessChecker.FULL_ACCESS_RULE],
+    )
+    try:
+        identity = await TokenAuthHandler().authenticate_token(token_doc.token)
+    finally:
+        token_doc.delete()
+
+    assert identity.token_scope is None
+
+
+@pytest.mark.asyncio
+async def test_the_static_token_carries_no_scope_even_with_one_on_its_row(
+    monkeypatch: pytest.MonkeyPatch, static_token: str
+) -> None:
+    """Internal services call with it and must keep its reach whatever its row holds."""
+    monkeypatch.setattr(KeycloakAdminService, "get_user_realm_roles", AsyncMock(return_value=[]))
+    BearerToken.objects(token=static_token).update(set__scope=HR_BOT_SCOPE)
+
+    identity = await TokenAuthHandler().authenticate_token(static_token)
+
+    assert identity.token_scope is None

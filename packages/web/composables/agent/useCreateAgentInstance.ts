@@ -11,6 +11,7 @@ export const useCreateAgentInstance = defineMutation(() => {
     mutation: async ({ agentClass, request, tenantId }: { agentClass: string, request: CreateAgentInstanceRequest, tenantId: string }) => {
       const result = await createAgentInstance({
         composable: '$fetch',
+        ...CALLER_SHOWS_ERRORS,
         path: {
           tenant_id: tenantId,
           agent_class: agentClass,

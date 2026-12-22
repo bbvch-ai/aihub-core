@@ -3097,7 +3097,7 @@ export const listTokensEndpoint = <
 /**
  * Create API Token
  *
- * Creates a new API token.
+ * Creates a new API token limited to the given scope, full access by default. Only a login or a full-access API token can create one.
  */
 export const createTokenEndpoint = <
   TComposable extends Composable = "$fetch",

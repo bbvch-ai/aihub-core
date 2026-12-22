@@ -6908,7 +6908,7 @@ export const ContextualizeConversationEventSchema = {
       ],
       title: "User Query",
       description:
-        "The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.",
+        "The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.",
     },
     attached_file_names: {
       items: {
@@ -7192,6 +7192,9 @@ export const ContextualizedAgentEventSchema = {
         },
         {
           $ref: "#/components/schemas/FollowUpQuestionsEvent",
+        },
+        {
+          $ref: "#/components/schemas/NoticeEvent",
         },
         {
           $ref: "#/components/schemas/GuardEvent",
@@ -7761,13 +7764,28 @@ export const CreateTokenRequestSchema = {
       description: "Expiry date in ISO format (must be in the future)",
       example: "2025-12-31T23:59:59Z",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      minItems: 1,
+      title: "Scope",
+      description:
+        "Access rules the token is limited to, written like a role's rules. A request is allowed only where the owner's roles, the tenant and this scope all allow it. Include the service rule of every API the token calls, such as aihub.user.service.agent. Defaults to full access, aihub.admin.>.",
+      default: ["aihub.admin.>"],
+      examples: [
+        ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"],
+      ],
+    },
   },
   type: "object",
   required: ["name", "expiry_date"],
   title: "CreateTokenRequest",
   example: {
     expiry_date: "2027-12-31T23:59:59Z",
-    name: "My API Token",
+    name: "HR bot script",
+    scope: ["aihub.user.service.agent", "aihub.user.agent.RAGAgent.hr-bot"],
   },
 } as const;
 
@@ -7791,6 +7809,15 @@ export const CreateTokenResponseSchema = {
       title: "Expiry Date",
       description: "Expiry date",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Scope",
+      description:
+        "Access rules the token is limited to; aihub.admin.> is full access",
+    },
     token: {
       type: "string",
       title: "Token",
@@ -7798,7 +7825,7 @@ export const CreateTokenResponseSchema = {
     },
   },
   type: "object",
-  required: ["id", "name", "expiry_date", "token"],
+  required: ["id", "name", "expiry_date", "scope", "token"],
   title: "CreateTokenResponse",
 } as const;
 
@@ -10891,9 +10918,14 @@ export const FolderListingDTOSchema = {
       description:
         "The title of the chat, when the folder is a conversation's own.",
     },
+    max_upload_bytes: {
+      type: "integer",
+      title: "Max Upload Bytes",
+      description: "Largest file an upload to this file space takes, in bytes.",
+    },
   },
   type: "object",
-  required: ["folder", "entries"],
+  required: ["folder", "entries", "max_upload_bytes"],
   title: "FolderListingDTO",
 } as const;
 
@@ -17838,6 +17870,19 @@ export const LLMEventSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -18142,6 +18187,19 @@ export const LLMStopEventSchema = {
       title: "Token Count Total",
       description:
         "The total number of tokens, including both prompt and completion.",
+    },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
     },
     tools: {
       anyOf: [
@@ -23070,6 +23128,125 @@ export const NotAMetaQuestionEventSchema = {
     "Internal \"all-clear\" gate signal: the user's message is a normal task, not a meta\nquestion about the agent. It releases the agent's normal entry steps, which depend\non it so they cannot start until meta-question detection has cleared the message.",
 } as const;
 
+export const NoticeEventSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    kind: {
+      $ref: "#/components/schemas/NoticeKind",
+      description: "What the notice is about.",
+    },
+    severity: {
+      $ref: "#/components/schemas/NoticeSeverity",
+      description: "How a client styles the notice.",
+      default: "info",
+    },
+    message: {
+      type: "string",
+      title: "Message",
+      description: "One line in the run's locale saying what happened.",
+    },
+    items: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Items",
+      description:
+        "The resources concerned, by the names the user knows them by.",
+      default: [],
+    },
+    hint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Hint",
+      description: "What the user can do about it, in the run's locale.",
+    },
+    _event_name: {
+      type: "string",
+      title: "Event Name",
+      description:
+        "The event type name, usually the class name. If unknown, uses _unknown_event_name.\nUsed during deserialization to decide which subclass to instantiate.",
+      readOnly: true,
+    },
+    _parent_event_names: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Parent Event Names",
+      description:
+        "Contains the names of all parent classes up until BaseEvent, ordered from deepest to least deep inheritance.",
+      readOnly: true,
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["kind", "message", "_event_name", "_parent_event_names"],
+  title: "NoticeEvent",
+  description:
+    "Something the user must know about how an answer came about, such as knowledge left out for lack of access.\n\nChat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the\nmodel said, and the answer then repeated it in other words.",
+} as const;
+
+export const NoticeKindSchema = {
+  type: "string",
+  enum: [
+    "anonymised",
+    "no_accessible_knowledge",
+    "skipped_knowledge",
+    "stopped_early",
+    "unreadable_files",
+    "unreadable_web_pages",
+  ],
+  title: "NoticeKind",
+  description:
+    "What a notice is about, so a client can pick its icon and a test can tell notices apart without reading text.",
+} as const;
+
+export const NoticeSeveritySchema = {
+  type: "string",
+  enum: ["info", "warning"],
+  title: "NoticeSeverity",
+  description:
+    "How a client styles a notice. A failure is never a notice: it ends the run as an `ExceptionEvent`.",
+} as const;
+
 export const NotificationDTOSchema = {
   properties: {
     id: {
@@ -24684,7 +24861,7 @@ export const RAGFailureReasonSchema = {
   ],
   title: "RAGFailureReason",
   description:
-    "Why a RAG run failed to produce a useful answer. Input refusals live on `RefusalStopEvent`.",
+    "Why a RAG run failed to produce a useful answer. Refusals because of the input or a live source's answer live\non `RefusalStopEvent`.",
 } as const;
 
 export const RAGFailureStopEventSchema = {
@@ -25960,10 +26137,20 @@ export const RefusalReasonSchema = {
     "input_too_large",
     "out_of_scope",
     "too_many_images",
+    "invalid_configuration",
+    "access_denied",
+    "invalid_query",
+    "unknown_value",
+    "source_answer_malformed",
+    "source_unavailable",
+    "no_matches",
+    "too_many_results",
+    "selection_too_large",
+    "item_too_large",
   ],
   title: "RefusalReason",
   description:
-    "Why a conversational turn was refused before any answer was attempted.",
+    "Why a conversational turn ended without an answer: because of its input, or because of what a live source it\nreads answered. Named for the outcome, not the source, so a caller can act on it whichever blueprint it called.\nRAG's retrieval outcomes stay on `RAGFailureStopEvent`.",
 } as const;
 
 export const RefusalStopEventSchema = {
@@ -26167,6 +26354,19 @@ export const RefusalStopEventSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -26200,7 +26400,8 @@ export const RefusalStopEventSchema = {
     },
     reason: {
       $ref: "#/components/schemas/RefusalReason",
-      description: "What about the input made the turn unanswerable.",
+      description:
+        "Why the turn has no answer: its input, or what a live source answered.",
     },
     _event_name: {
       type: "string",
@@ -26225,7 +26426,7 @@ export const RefusalStopEventSchema = {
   required: ["reason", "_event_name", "_parent_event_names"],
   title: "RefusalStopEvent",
   description:
-    "Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The\nretrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
+    "Stop event for a turn that ended without an answer because of its input or because of what a live source\nanswered, not because of what RAG retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes\nstay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
 } as const;
 
 export const RepeaterSchema = {
@@ -32176,9 +32377,25 @@ export const TokenResponseSchema = {
       description:
         "When the token last authenticated a request, to within five minutes; null if never",
     },
+    scope: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Scope",
+      description:
+        "Access rules the token is limited to; aihub.admin.> is full access",
+    },
   },
   type: "object",
-  required: ["id", "name", "created_at", "expiry_date", "last_used_at"],
+  required: [
+    "id",
+    "name",
+    "created_at",
+    "expiry_date",
+    "last_used_at",
+    "scope",
+  ],
   title: "TokenResponse",
 } as const;
 
@@ -34293,6 +34510,22 @@ export const UserIdentitySchema = {
       description:
         "Whether the user has the AIHubSysAdmin realm role but arrived through OpenWebUI's signed headers. Grants user access in the acting tenant instead of the sysadmin bypass.",
       default: false,
+    },
+    token_scope: {
+      anyOf: [
+        {
+          items: {
+            type: "string",
+          },
+          type: "array",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Token Scope",
+      description:
+        "The access rules the authenticating API token is limited to, or None when the credential is not limited. Serialized with the identity, so the agent runs a token starts, and every run they delegate to, stay within it.",
     },
   },
   type: "object",
@@ -38772,7 +39005,7 @@ export const ContextualizeConversationEventWritableSchema = {
       ],
       title: "User Query",
       description:
-        "The raw text of the user's message, inspected for a meta question. None for a programmatic start, which skips inspection.",
+        "The raw text of the user's message, inspected for a meta question. None skips inspection: a programmatic start, or a blueprint without the meta-question check.",
     },
     attached_file_names: {
       items: {
@@ -39039,6 +39272,9 @@ export const ContextualizedAgentEventWritableSchema = {
         },
         {
           $ref: "#/components/schemas/FollowUpQuestionsEventWritable",
+        },
+        {
+          $ref: "#/components/schemas/NoticeEventWritable",
         },
         {
           $ref: "#/components/schemas/GuardEventWritable",
@@ -45601,6 +45837,19 @@ export const LLMEventWritableSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -45824,6 +46073,19 @@ export const LLMStopEventWritableSchema = {
       title: "Token Count Total",
       description:
         "The total number of tokens, including both prompt and completion.",
+    },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
     },
     tools: {
       anyOf: [
@@ -48452,6 +48714,85 @@ export const NotAMetaQuestionEventWritableSchema = {
     "Internal \"all-clear\" gate signal: the user's message is a normal task, not a meta\nquestion about the agent. It releases the agent's normal entry steps, which depend\non it so they cannot start until meta-question detection has cleared the message.",
 } as const;
 
+export const NoticeEventWritableSchema = {
+  properties: {
+    event_id: {
+      type: "string",
+      title: "Event Id",
+    },
+    created_at: {
+      type: "integer",
+      title: "Created At",
+      description:
+        "The time (in ns since epoch) the event was stored in the event store",
+    },
+    display_name: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display name for the event",
+    },
+    display_description: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/LocaleString",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description: "Display description for the event",
+    },
+    kind: {
+      $ref: "#/components/schemas/NoticeKind",
+      description: "What the notice is about.",
+    },
+    severity: {
+      $ref: "#/components/schemas/NoticeSeverity",
+      description: "How a client styles the notice.",
+      default: "info",
+    },
+    message: {
+      type: "string",
+      title: "Message",
+      description: "One line in the run's locale saying what happened.",
+    },
+    items: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Items",
+      description:
+        "The resources concerned, by the names the user knows them by.",
+      default: [],
+    },
+    hint: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Hint",
+      description: "What the user can do about it, in the run's locale.",
+    },
+  },
+  additionalProperties: true,
+  type: "object",
+  required: ["kind", "message"],
+  title: "NoticeEvent",
+  description:
+    "Something the user must know about how an answer came about, such as knowledge left out for lack of access.\n\nChat clients show it apart from the answer text: written into the answer as a chunk, people read it as what the\nmodel said, and the answer then repeated it in other words.",
+} as const;
+
 export const OpenChatHitlResponseWritableSchema = {
   properties: {
     has_open_chat_hitl: {
@@ -50521,6 +50862,19 @@ export const RefusalStopEventWritableSchema = {
       description:
         "The total number of tokens, including both prompt and completion.",
     },
+    finish_reason: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Finish Reason",
+      description:
+        "Why the model stopped, as the provider reported it: `stop`, or `length` when the output limit cut the answer short. None when no chunk reported it.",
+    },
     tools: {
       anyOf: [
         {
@@ -50554,7 +50908,8 @@ export const RefusalStopEventWritableSchema = {
     },
     reason: {
       $ref: "#/components/schemas/RefusalReason",
-      description: "What about the input made the turn unanswerable.",
+      description:
+        "Why the turn has no answer: its input, or what a live source answered.",
     },
   },
   additionalProperties: true,
@@ -50562,7 +50917,7 @@ export const RefusalStopEventWritableSchema = {
   required: ["reason"],
   title: "RefusalStopEvent",
   description:
-    "Stop event for a turn the blueprint refused because of its input, not because of what it retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller what was wrong with the input. The\nretrieval outcomes stay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
+    "Stop event for a turn that ended without an answer because of its input or because of what a live source\nanswered, not because of what RAG retrieved.\n\nShaped as an `LLMStopEvent` so the refusal text reaches every consumer the way an answer does, through\n`output_messages`, while `reason` tells a programmatic caller why there is no answer. RAG's retrieval outcomes\nstay on `RAGFailureStopEvent`; this one is shared by every conversational blueprint.",
 } as const;
 
 export const RepeaterWritableSchema = {

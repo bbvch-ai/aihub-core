@@ -22,8 +22,7 @@ prompt:
     \ plus ; elles ont été supprimées après que l'utilisateur les a référencées. Dis\
     \ à l'utilisateur que tu n'as pas pu les utiliser et qu'il doit référencer une\
     \ collection existante."
-  refused: "%{collections} n'ont pas pu être consultées, car l'utilisateur n'a pas\
-    \ accès à ces collections. Dis à l'utilisateur que tu n'as pas pu les utiliser."
+  refused: "%{collections} n'ont pas pu être consultées, car l'utilisateur n'a pas accès à ces collections. L'utilisateur voit déjà lesquelles, ne les énumère donc pas à nouveau ; mais ne présente pas non plus ta réponse comme complète."
   nothing_found: Rien dans les collections consultées ne correspondait à la question.
     Dis-le à l'utilisateur si la question en dépendait.
 tool:

@@ -27,7 +27,6 @@ from swiss_ai_hub.core.generative_ai import (
     LLMConfig,
     condense_standalone_question,
     estimate_prompt_tokens,
-    limit_chat_history,
     merge_consecutive_messages,
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
@@ -37,6 +36,7 @@ from swiss_ai_hub.agent.capabilities.capability import Capability
 from swiss_ai_hub.agent.capabilities.conversation.context_figures import ContextFigures
 from swiss_ai_hub.agent.capabilities.conversation.conversation_fields import ConversationFields
 from swiss_ai_hub.agent.capabilities.conversation.image_admission import ImageAdmission
+from swiss_ai_hub.agent.capabilities.conversation.newest_turns import NewestTurns
 from swiss_ai_hub.agent.capabilities.conversation.structured_answer import StructuredAnswer
 from swiss_ai_hub.agent.capabilities.requested_response_schema import RequestedResponseSchema
 from swiss_ai_hub.agent.context.run.run_context import RunContext
@@ -53,15 +53,14 @@ from swiss_ai_hub.agent.self_awareness.self_awareness_step_functions import (
 )
 from swiss_ai_hub.agent.workflow.decorators.step import step
 
-_ROLES_THAT_CANNOT_LEAD = (MessageRole.ASSISTANT, MessageRole.TOOL)
-
 
 class Conversation(Capability):
     """
     What every chat blueprint hands over to a capability rather than writing itself, as three calls:
 
     - `contextualize(history, message)` inspects the message for a meta question and answers it if it is one,
-      derives the query the turn is answered for, and titles the thread. Answered with
+      derives the query the turn is answered for, and titles the thread. Without a message nothing is inspected:
+      a programmatic start, or a blueprint that answers every message itself (the Jira Assistant). Answered with
       `ConversationContextualizedEvent`, or with a stop event when the turn ended in there.
     - `compose(history, blocks)` merges context blocks into the history, in the given order, within the input
       budget. Answered with `ContextComposedEvent`, which the chat displays as what the model saw.
@@ -70,7 +69,7 @@ class Conversation(Capability):
 
     The meta-question gate lives inside `contextualize` on purpose: a blueprint that had to gate its own steps
     could forget to, and detection would race its pipeline. Here nothing downstream exists until the message
-    is cleared.
+    is cleared. A blueprint opts out only by not handing the message over, which a reader sees in its own step.
     """
 
     calls: ClassVar[dict] = {
@@ -90,7 +89,8 @@ class Conversation(Capability):
     def contextualize(
         history: list[ChatMessage], message: UserMessageEvent | None = None
     ) -> ContextualizeConversationEvent:
-        """Hand the limited history over; pass the user's message so it is inspected for a meta question."""
+        """Hand the limited history over; pass the user's message so it is inspected for a meta question, or leave
+        it out to skip the inspection."""
         if message is None:
             return ContextualizeConversationEvent(history=history)
         return ContextualizeConversationEvent(
@@ -129,13 +129,14 @@ class Conversation(Capability):
         t: LocaleHandler,
         user: UserIdentity | None = None,
     ) -> MetaQuestionDetectedEvent | NotAMetaQuestionEvent:
-        """Classify the message as a meta question or clear it; a programmatic start has no message to inspect.
+        """Classify the message as a meta question or clear it; a request without a message (a programmatic start, or
+        a blueprint without the meta-question check) is cleared unread.
 
         A message asking for a JSON shape is cleared unread: the meta answer is prose that ends the run before the
         completion could put it into the shape, and such a caller is a program, not someone asking about the agent.
         """
         if request.user_query is None:
-            return NotAMetaQuestionEvent(reasoning="Programmatic start: no user message to inspect.")
+            return NotAMetaQuestionEvent(reasoning="No message handed over for inspection.")
         if await RequestedResponseSchema.of(run_context, type(agent)) is not None:
             return NotAMetaQuestionEvent(reasoning="The message asks for a JSON shape: not inspected.")
         return await do_detect_meta_question(
@@ -314,7 +315,7 @@ class Conversation(Capability):
         earlier, question = turns[:-1], turns[-1:]
         room = conversation.input_budget - reserve_tokens - estimate_prompt_tokens([*system_head, *question], counter)
         fitted_blocks = _fit_whole_blocks(blocks, room, counter)
-        kept = _fit_newest_turns(earlier, room - estimate_prompt_tokens(fitted_blocks, counter), counter)
+        kept = NewestTurns.within(earlier, room - estimate_prompt_tokens(fitted_blocks, counter), counter)
         merged = merge_consecutive_messages([*system_head, *fitted_blocks, *kept, *question])
         return ContextFigures.on_question(merged, conversation.llm, t)
 
@@ -377,23 +378,6 @@ def _fit_whole_blocks(
             kept.insert(0, block)
             room -= cost
     return [message for block in kept for message in block]
-
-
-def _fit_newest_turns(turns: list[ChatMessage], room: int, counter: Callable[[str], list[int]]) -> list[ChatMessage]:
-    """The newest turns that fit `room` by the model's own count. `limit_chat_history` counts with another tokenizer
-    and keeps its newest message even when that alone is too long, so its result is cut again here."""
-    if room <= 0:
-        return []
-    kept = limit_chat_history(chat_history=turns, number_of_input_tokens=room)
-    costs = [estimate_prompt_tokens([message], counter) for message in kept]
-    total, start = sum(costs), 0
-    while total > room and start < len(kept):
-        total -= costs[start]
-        start += 1
-        while start < len(kept) and kept[start].role in _ROLES_THAT_CANNOT_LEAD:
-            total -= costs[start]
-            start += 1
-    return kept[start:]
 
 
 async def _refuse_empty_condensation(

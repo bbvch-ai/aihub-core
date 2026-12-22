@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable, Iterable
+from typing import Self
 
 from swiss_ai_hub.core.auth.access.access_level import AccessLevel
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
@@ -55,6 +56,8 @@ class AccessChecker:
     # rules (e.g. the access-capability catalog) reuse the grammar instead of restating literals.
     USER_PREFIX = _USER_PREFIX
     ADMIN_PREFIX = _ADMIN_PREFIX
+    # The scope of an API token limited by nothing beyond its owner's roles and tenant.
+    FULL_ACCESS_RULE = f"{_ADMIN_PREFIX}>"
 
     def __init__(
         self,
@@ -134,9 +137,19 @@ class AccessChecker:
         rules, such as routes open to anyone signed in. No scope permits everything."""
         if scope_access_rules is None:
             return True
-        return cls(user_access_rules=scope_access_rules, tenant_access_rules=scope_access_rules).has_access(
-            permission_template
-        )
+        return cls._of_scope(scope_access_rules).has_access(permission_template)
+
+    def scope_only(self) -> Self | None:
+        """A checker holding this one's scope alone, or None without a scope. For a step that otherwise consults no
+        rules, such as retrieval from a profile not restricted to the user's access: the scope still limits it."""
+        if self.scope_valid_access_rules is None:
+            return None
+        return self._of_scope(list(self.scope_valid_access_rules))
+
+    @classmethod
+    def _of_scope(cls, scope_access_rules: list[str]) -> Self:
+        """The scope standing in for the tenant and the user tiers, so it alone decides."""
+        return cls(user_access_rules=scope_access_rules, tenant_access_rules=scope_access_rules)
 
     @classmethod
     def scope_permits_agent(cls, scope_access_rules: list[str] | None, agent_class: str, agent_id: str) -> bool:
@@ -160,7 +173,7 @@ class AccessChecker:
         distinct = set(agents)
         if scope_access_rules is None:
             return distinct
-        checker = cls(user_access_rules=scope_access_rules, tenant_access_rules=scope_access_rules)
+        checker = cls._of_scope(scope_access_rules)
         return {
             (agent_class, agent_id)
             for agent_class, agent_id in distinct
@@ -168,6 +181,12 @@ class AccessChecker:
             and cls.is_concrete_identifier(agent_id)
             and checker.has_access(cls.agent_instance_user_rule(agent_class, agent_id))
         }
+
+    @classmethod
+    def scope_grants_full_access(cls, scope_access_rules: list[str] | None) -> bool:
+        """Whether a credential is limited by nothing beyond its owner's roles and tenant: no scope, or one holding
+        ``aihub.admin.>``."""
+        return scope_access_rules is None or cls.FULL_ACCESS_RULE in scope_access_rules
 
     @classmethod
     def scope_permits_every_agent(cls, scope_access_rules: list[str] | None) -> bool:

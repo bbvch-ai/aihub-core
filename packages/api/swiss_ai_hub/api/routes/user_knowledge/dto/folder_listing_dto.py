@@ -11,3 +11,4 @@ class FolderListingDTO(BaseModel):
     folder_title: Annotated[
         str | None, Field(description="The title of the chat, when the folder is a conversation's own.")
     ] = None
+    max_upload_bytes: Annotated[int, Field(description="Largest file an upload to this file space takes, in bytes.")]

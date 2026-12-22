@@ -23,7 +23,7 @@
     <template #content>
       <Panel
         toggleable
-        collapsed
+        :collapsed="!isExpanded"
         class="border-none bg-transparent"
       >
         <template #header>
@@ -82,11 +82,13 @@ const props = withDefaults(defineProps<{
   isEmpty?: boolean
   isWarning?: boolean
   isError?: boolean
+  isExpanded?: boolean
 }>(), {
   isExternal: false,
   isEmpty: false,
   isWarning: false,
   isError: false,
+  isExpanded: false,
 })
 
 const { t } = useI18n()

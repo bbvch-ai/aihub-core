@@ -32,6 +32,9 @@ tool_loop_condensed_event:
 conversation_title_event:
   name: Titolo della Conversazione
   description: L'agente ha generato un titolo che riassume l'argomento della conversazione.
+notice_event:
+  name: Avviso
+  description: "All'utente è stato mostrato un avviso su come è nata la risposta."
 follow_up_questions_event:
   name: Domande di Approfondimento
   description: L'agente ha suggerito domande di approfondimento che l'utente potrebbe
@@ -287,9 +290,9 @@ context_composed_event:
   description: La cronologia della chat che il modello riceve, con tutti i blocchi
     di contesto recuperati
 refusal_stop_event:
-  name: Turno rifiutato
-  description: L'assistente ha rifiutato questo turno a causa dell'input e ne ha spiegato
-    il motivo all'utente.
+  name: Turno senza risposta
+  description: L'assistente ha concluso questo turno senza risposta, a causa dell'input
+    o della risposta di una fonte che legge, e ne ha spiegato il motivo all'utente.
 contextualize_conversation_event:
   name: Contestualizzare la conversazione
   description: Comprensione della domanda

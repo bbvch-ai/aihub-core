@@ -3,5 +3,11 @@ metadata:
   name: Agent
   description: ''
 notice:
+  skipped_knowledge: "Nicht durchsucht, weil Sie keinen Zugriff haben:"
+  access_hint: "Bitten Sie bei Bedarf eine Administratorin oder einen Administrator um Zugriff."
+  unreadable_files: "Diese angehängten Dateien konnten nicht gelesen werden:"
+  unreadable_files_hint: "Hängen Sie sie in einem anderen Format an oder fügen Sie ihren Text in den Chat ein."
+  unreadable_web_pages: "Diese Links konnten nicht gelesen werden:"
+  unreadable_web_pages_hint: "Fügen Sie stattdessen den Text der Seite in den Chat ein."
   anonymised: Personendaten wurden durch Platzhalter ersetzt, bevor diese Anfrage
     das Sprachmodell erreichte.

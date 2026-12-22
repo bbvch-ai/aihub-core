@@ -9,8 +9,11 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.jira.jira_html import JiraHtml
     from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
     from swiss_ai_hub.core.jira.jira_jql import JiraJql
+    from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
+    from swiss_ai_hub.core.jira.jira_project import JiraProject
     from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
     from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
+    from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
     from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
     from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
     from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
@@ -26,8 +29,11 @@ __all__ = [
     "JiraHtml",
     "JiraInvalidQueryError",
     "JiraJql",
+    "JiraMalformedAnswerError",
+    "JiraProject",
     "JiraProjectNotFoundError",
     "JiraRequestError",
+    "JiraSearchSession",
     "JiraTicket",
     "JiraTicketSearch",
     "JiraTooManyTicketsError",
@@ -46,8 +52,11 @@ _LAZY_IMPORTS = {
     "JiraHtml": "swiss_ai_hub.core.jira.jira_html",
     "JiraInvalidQueryError": "swiss_ai_hub.core.jira.jira_invalid_query_error",
     "JiraJql": "swiss_ai_hub.core.jira.jira_jql",
+    "JiraMalformedAnswerError": "swiss_ai_hub.core.jira.jira_malformed_answer_error",
+    "JiraProject": "swiss_ai_hub.core.jira.jira_project",
     "JiraProjectNotFoundError": "swiss_ai_hub.core.jira.jira_project_not_found_error",
     "JiraRequestError": "swiss_ai_hub.core.jira.jira_request_error",
+    "JiraSearchSession": "swiss_ai_hub.core.jira.jira_search_session",
     "JiraTicket": "swiss_ai_hub.core.jira.jira_ticket",
     "JiraTicketSearch": "swiss_ai_hub.core.jira.jira_ticket_search",
     "JiraTooManyTicketsError": "swiss_ai_hub.core.jira.jira_too_many_tickets_error",

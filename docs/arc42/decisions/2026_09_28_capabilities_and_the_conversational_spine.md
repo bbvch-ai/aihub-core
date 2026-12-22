@@ -205,3 +205,14 @@ reading a RAG answer's trace saw the memories and files, not the knowledge the m
 
 **Rejected:** placing the documents beside the question in a slot of their own (it kept RAG's previous prompt shape, but
 made RAG the only blueprint whose context sits outside the system head); dropping the file reserve (see above).
+
+## Amendment 2026-12-17: blueprints may skip the gate, and refusals cover a live source
+
+ADR `2026_12_17_jira_agent_validates_model_written_jql_alone_and_refuses_oversized_selections` amends two decisions.
+
+- **Decision 3:** a blueprint that answers every message as a request, not a conversation about itself, may call
+  `Conversation.contextualize(history)` without the message and so skip the gate. The Jira Assistant does: "What changed
+  in 2.0?" read as a question about the assistant. The gate still cannot race the pipeline, since there is none.
+- **Decision 5:** `RefusalStopEvent` also covers a turn a live source could not answer: a misconfigured or unreachable
+  source, an invalid query, no matches, or a selection too large for the model. `RefusalReason` names each, and
+  `AgentTools` hands a refusal's reason to the calling model with its text.

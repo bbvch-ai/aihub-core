@@ -9,12 +9,14 @@ import pytest
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import ChatFeature, SandboxFileDisplayedEvent, UserUploadedFile
-from swiss_ai_hub.core.generative_ai import ExtractedDocument
+from swiss_ai_hub.core.generative_ai import ExtractedDocument, ExtractedTableFile
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.infrastructure import ConversationAttachments, OpenTerminalError
 from swiss_ai_hub.core.testing.auth_utils import fake_user
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
 from swiss_ai_hub.agent.capabilities.sandbox import sandbox_workspace
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import SandboxTools
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
@@ -30,6 +32,13 @@ from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 THREAD = "65f1c0ffee00000000000001"
 USER_FILE_PAGES = "swiss_ai_hub.agent.capabilities.sandbox.user_file_pages"
 REPORT = UserUploadedFile(filename="sales.csv", file_type="text/csv", file_id="0f8fad5b-d9cb-469f-a165-70867728950e")
+TABLE = ExtractedTableEntry(
+    extraction_id="x1",
+    file=ExtractedTableFile(
+        bucket="agent-files", key="record-extraction/x1/t.csv", filename="invoice_2026.csv", size=9, row_count=1
+    ),
+    locale="en",
+)
 
 
 def _topic() -> AgentInstanceTopic:
@@ -108,7 +117,7 @@ def sandbox() -> Any:
 
 
 class TestPaths:
-    workspace = SandboxWorkspace(_client(), _topic(), [])
+    workspace = SandboxWorkspace(_client(), fake_user(), _topic(), [])
 
     def test_a_relative_path_lies_in_the_conversation_folder(self) -> None:
         assert self.workspace.path("out/chart.png") == f"conversations/{THREAD}/out/chart.png"
@@ -128,7 +137,7 @@ class TestAttachedFiles:
     async def test_attached_files_are_placed_in_the_conversation_folder(self, s3: Any) -> None:
         client = _client()
 
-        await SandboxWorkspace(client, _topic(), [REPORT]).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), [REPORT]).prepare()
 
         s3.get_object.assert_called_once_with(
             Bucket="agent-files", Key=f"UniversalAgent/assistant/{REPORT.file_id}/sales.csv"
@@ -142,7 +151,7 @@ class TestAttachedFiles:
     async def test_a_staged_file_is_not_placed_again_even_after_the_code_deleted_it(self, s3: Any) -> None:
         client = _client(present=[], staged={REPORT.file_id: "sales.csv"})
 
-        await SandboxWorkspace(client, _topic(), [REPORT]).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), [REPORT]).prepare()
 
         client.upload.assert_not_awaited()
 
@@ -151,7 +160,7 @@ class TestAttachedFiles:
         newer = REPORT.model_copy(update={"file_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"})
         client = _client(present=["sales.csv"], staged={REPORT.file_id: "sales.csv"})
 
-        await SandboxWorkspace(client, _topic(), [REPORT, newer]).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), [REPORT, newer]).prepare()
 
         client.upload.assert_awaited_once_with(f"conversations/{THREAD}", "sales (2).csv", b"a,b\n1,2")
 
@@ -160,7 +169,7 @@ class TestAttachedFiles:
         other = REPORT.model_copy(update={"file_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"})
         client = _client()
 
-        await SandboxWorkspace(client, _topic(), [REPORT, other]).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), [REPORT, other]).prepare()
 
         assert [call.args[1] for call in client.upload.await_args_list] == ["sales.csv", "sales (2).csv"]
 
@@ -168,7 +177,7 @@ class TestAttachedFiles:
     async def test_a_message_without_files_only_creates_the_folder_commands_run_in(self) -> None:
         client = _client()
 
-        await SandboxWorkspace(client, _topic(), []).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), []).prepare()
 
         client.mkdir.assert_awaited_once_with(f"conversations/{THREAD}")
         client.view.assert_not_awaited()
@@ -179,9 +188,82 @@ class TestAttachedFiles:
         client = _client()
         client.list_files = AsyncMock(side_effect=OpenTerminalError("404: Directory not found", 404))
 
-        await SandboxWorkspace(client, _topic(), [REPORT]).prepare()
+        await SandboxWorkspace(client, fake_user(), _topic(), [REPORT]).prepare()
 
         client.upload.assert_awaited_once()
+
+
+class TestExtractedTables:
+    @pytest.mark.asyncio
+    async def test_an_extracted_table_is_placed_beside_the_attached_files(self, s3: Any) -> None:
+        client = _client()
+
+        with patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=True)):
+            await SandboxWorkspace(client, fake_user(), _topic(), [REPORT], [TABLE]).prepare()
+
+        assert [call.args[1] for call in client.upload.await_args_list] == ["sales.csv", "invoice_2026_x1.csv"]
+        s3.get_object.assert_any_call(Bucket="agent-files", Key="record-extraction/x1/t.csv")
+        record = json.loads(client.write_file.await_args.args[1])
+        assert record == {REPORT.file_id: "sales.csv", "extracted-table:x1": "invoice_2026_x1.csv"}
+
+    @pytest.mark.asyncio
+    async def test_a_table_placed_once_is_neither_placed_again_nor_looked_up_in_storage(self, s3: Any) -> None:
+        client = _client(present=[], staged={"extracted-table:x1": "invoice_2026_x1.csv"})
+        exists = AsyncMock(side_effect=ConnectionError("storage unreachable"))
+
+        with patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", exists):
+            await SandboxWorkspace(client, fake_user(), _topic(), [], [TABLE]).prepare()
+
+        client.upload.assert_not_awaited()
+        exists.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_tables_sharing_a_filename_are_placed_under_the_names_the_results_give(self, s3: Any) -> None:
+        later = TABLE.model_copy(update={"extraction_id": "65f1c0ffee0000000000abcd"})
+        client = _client()
+
+        with patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=True)):
+            await SandboxWorkspace(client, fake_user(), _topic(), [], [TABLE, later]).prepare()
+
+        names = [call.args[1] for call in client.upload.await_args_list]
+        assert names == ["invoice_2026_x1.csv", "invoice_2026_00abcd.csv"]
+        assert names == [SandboxWorkspace.table_filename(t.extraction_id, t.file.filename) for t in (TABLE, later)]
+
+    @pytest.mark.asyncio
+    async def test_an_expired_table_is_left_out_without_failing_the_call(self, s3: Any) -> None:
+        client = _client()
+
+        with patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=None)):
+            await SandboxWorkspace(client, fake_user(), _topic(), [REPORT], [TABLE]).prepare()
+
+        assert [call.args[1] for call in client.upload.await_args_list] == ["sales.csv"]
+
+    @pytest.mark.asyncio
+    async def test_a_table_extracted_for_another_person_in_the_conversation_is_not_placed(self, s3: Any) -> None:
+        client = _client()
+
+        with patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=False)):
+            await SandboxWorkspace(client, fake_user(), _topic(), [REPORT], [TABLE]).prepare()
+
+        assert [call.args[1] for call in client.upload.await_args_list] == ["sales.csv"]
+
+    @pytest.mark.asyncio
+    async def test_the_tools_place_the_tables_kept_in_the_conversation(self, sandbox: Any, s3: Any) -> None:
+        context = _context()
+        context.run_context = MagicMock()
+
+        with (
+            patch.object(ExtractedTables, "load", AsyncMock(return_value=[TABLE])) as load,
+            patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=True)),
+        ):
+            await SandboxTools(context).run_command("ls")
+
+        assert load.await_args.args[1] == "sandbox-test"
+        sandbox.upload.assert_awaited_once_with(f"conversations/{THREAD}", "invoice_2026_x1.csv", b"a,b\n1,2")
+
+    @pytest.mark.asyncio
+    async def test_a_run_outside_a_conversation_places_no_table(self) -> None:
+        assert await ExtractedTables.of_run(None, _topic(), "sandbox-test") == []
 
 
 class TestTools:

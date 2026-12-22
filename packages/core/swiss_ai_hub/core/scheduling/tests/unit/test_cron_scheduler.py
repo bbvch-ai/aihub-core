@@ -934,6 +934,7 @@ def _personal_schedule(schedule_id: str = "s-personal", owner_id: str = "owner-1
             "owner": ScheduleActor(user_id=owner_id, display_name="Olga"),
             "message": "Summarise yesterday's tickets",
             "locale": "de",
+            "token_scope": None,
         }
     )
 
@@ -959,6 +960,19 @@ class TestPersonalSchedules:
         assert external_event.event.locale == "de"
         assert [m.content for m in external_event.event.messages] == ["Summarise yesterday's tickets"]
         assert distributor.distribute_event.call_args.kwargs["user"] == owner
+
+    @pytest.mark.asyncio
+    async def test_the_scope_the_schedule_was_saved_under_reaches_the_run(
+        self, service: CronScheduler, distributor: MagicMock
+    ) -> None:
+        """The agent's dispatcher reads the scope from the start event it receives, so it must survive the wire."""
+        scope = ["aihub.user.service.schedule", "aihub.user.agent.ChatAgent.helper"]
+        owner = fake_user().model_copy(update={"token_scope": scope})
+        with patch(f"{_MODULE}.ScheduleOwnerResolver.resolve", new=AsyncMock(return_value=owner)):
+            await _run_tick(service, schedules=[_personal_schedule()], agent_classes=[_chat_agent_class()])
+
+        event = distributor.distribute_event.call_args[0][0].event
+        assert UserMessageEvent.model_validate_json(event.model_dump_json()).user.token_scope == scope
 
     @pytest.mark.asyncio
     async def test_the_owner_is_a_member_of_the_runs_thread(self, service: CronScheduler) -> None:

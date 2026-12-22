@@ -40,6 +40,9 @@ import type {
   DeleteTenantMetadataData,
   DeleteTenantMetadataError,
   DeleteTenantMetadataResponse,
+  ExportAccessRulesData,
+  ExportAccessRulesError,
+  ExportAccessRulesResponse,
   GetAccessCapabilitiesData,
   GetAccessCapabilitiesError,
   GetAccessCapabilitiesResponse,
@@ -91,6 +94,9 @@ import type {
   GetUsersData,
   GetUsersError,
   GetUsersResponse,
+  ImportAccessRulesData,
+  ImportAccessRulesError,
+  ImportAccessRulesResponse,
   InspectOpenwebuiModData,
   InspectOpenwebuiModResponse,
   InstallOpenwebuiBuiltinModData,
@@ -106,6 +112,9 @@ import type {
   ListTenantsResponse,
   ListUnconfiguredTenantsData,
   ListUnconfiguredTenantsResponse,
+  PreviewAccessRulesImportData,
+  PreviewAccessRulesImportError,
+  PreviewAccessRulesImportResponse,
   ProvisionTenantData,
   ProvisionTenantError,
   ProvisionTenantResponse,
@@ -1063,6 +1072,135 @@ export const provisionTenant = <
       },
     ],
     url: "/admin/tenants/provision",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Export Access Rules
+ *
+ * Returns the tenant-level rules and every role with its rules as an editable YAML file.
+ */
+export const exportAccessRules = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends ExportAccessRulesResponse = ExportAccessRulesResponse,
+>(
+  options: Options<
+    TComposable,
+    ExportAccessRulesData,
+    ExportAccessRulesResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, ExportAccessRulesResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).get<
+    TComposable,
+    ExportAccessRulesResponse | DefaultT,
+    ExportAccessRulesError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/admin/tenants/{tenant_id}/access-rules/export",
+    ...options,
+  });
+
+/**
+ * Preview Access Rules Import
+ *
+ * Lists each record of the file with its outcome for every action the admin may pick, without changing
+ * anything.
+ */
+export const previewAccessRulesImport = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends PreviewAccessRulesImportResponse =
+    PreviewAccessRulesImportResponse,
+>(
+  options: Options<
+    TComposable,
+    PreviewAccessRulesImportData,
+    PreviewAccessRulesImportResponse,
+    DefaultT
+  >,
+): RequestResult<
+  TComposable,
+  PreviewAccessRulesImportResponse | DefaultT,
+  DefaultT
+> =>
+  (options.client ?? client).post<
+    TComposable,
+    PreviewAccessRulesImportResponse | DefaultT,
+    PreviewAccessRulesImportError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/admin/tenants/{tenant_id}/access-rules/preview",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Import Access Rules
+ *
+ * Imports the file with the action picked for each record. A file with an invalid line, or an action
+ * that does not fit its record, is rejected whole (422) and nothing is written.
+ */
+export const importAccessRules = <
+  TComposable extends Composable = "$fetch",
+  DefaultT extends ImportAccessRulesResponse = ImportAccessRulesResponse,
+>(
+  options: Options<
+    TComposable,
+    ImportAccessRulesData,
+    ImportAccessRulesResponse,
+    DefaultT
+  >,
+): RequestResult<TComposable, ImportAccessRulesResponse | DefaultT, DefaultT> =>
+  (options.client ?? client).post<
+    TComposable,
+    ImportAccessRulesResponse | DefaultT,
+    ImportAccessRulesError,
+    DefaultT
+  >({
+    security: [
+      {
+        key: "HTTPBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+      {
+        key: "OAuth2AuthorizationCodeBearer",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/admin/tenants/{tenant_id}/access-rules/import",
     ...options,
     headers: {
       "Content-Type": "application/json",

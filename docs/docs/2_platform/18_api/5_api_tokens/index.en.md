@@ -1,6 +1,6 @@
 ---
 title: API Tokens
-description: Generate, review and revoke personal API tokens to authenticate REST API requests.
+description: Generate, scope, review and revoke personal API tokens to authenticate REST API requests.
 ---
 
 # API Tokens
@@ -8,7 +8,7 @@ description: Generate, review and revoke personal API tokens to authenticate RES
 Calling the REST API from a script, integration, or command line requires a bearer token. Rather than reusing the
 short-lived JWT from your browser session, you create a long-lived personal token (prefixed `sk-`) that authenticates as
 your own user, with your own permissions. A token works in every tenant you belong to, until it expires or you revoke
-it.
+it. A [scope](#limit-what-a-token-reaches) can narrow it to particular agents, knowledge databases or services.
 
 ::: info System administrators
 A token never carries the `AIHubSysAdmin` role. If you are a system administrator, your token has only the roles you
@@ -34,6 +34,9 @@ expired ones:
 2. Enter a name that tells you later what uses the token, for example the script or integration.
 3. Choose how long the token stays valid: 30 days, 90 days, 6 months, 1 year, or a custom date.
 4. Click **Generate**.
+
+A token generated here has full access: it reaches everything you can. To limit a token to particular agents or
+knowledge, create it [through the API](#manage-tokens-through-the-api) with a scope.
 
 ::: danger Copy the token immediately
 The token value is shown only once, in the dialog that opens after generating it, and no page or endpoint returns it
@@ -67,12 +70,14 @@ needs a credential to begin with, so the first one is easiest to generate in the
 | List      | `GET /api/v1/{tenant_id}/tokens/`              |
 | Revoke    | `DELETE /api/v1/{tenant_id}/tokens/{token_id}` |
 
-The create endpoint takes a name of 1 to 100 characters and an expiry date that must be a future ISO-8601 datetime:
+The create endpoint takes a name of 1 to 100 characters, an expiry date that must be a future ISO-8601 datetime, and
+optionally a [scope](#limit-what-a-token-reaches), which defaults to full access (`["aihub.admin.>"]`):
 
 ```json
 {
-  "name": "my-api-token",
-  "expiry_date": "2027-12-31T23:59:59Z"
+  "name": "hr-bot-script",
+  "expiry_date": "2027-12-31T23:59:59Z",
+  "scope": ["aihub.user.service.openai", "aihub.user.agent.RAGAgent.hr-bot"]
 }
 ```
 
@@ -81,14 +86,19 @@ A `201` response contains the token value, the only response that ever does:
 ```json
 {
   "id": "...",
-  "name": "my-api-token",
+  "name": "hr-bot-script",
   "expiry_date": "2027-12-31T23:59:59Z",
+  "scope": ["aihub.user.service.openai", "aihub.user.agent.RAGAgent.hr-bot"],
   "token": "sk-..."
 }
 ```
 
-The list endpoint returns each token's `id`, `name`, `created_at`, `expiry_date` and `last_used_at`, but never the token
-value. Revoking a token that does not exist or belongs to someone else answers `404`.
+The list endpoint returns each token's `id`, `name`, `created_at`, `expiry_date`, `last_used_at` and `scope`, but never
+the token value. Revoking a token that does not exist or belongs to someone else answers `404`.
+
+Only your login or a token with full access can create tokens. A scoped token is refused with `403`, so a leaked narrow
+token cannot create a wider one for itself. A scoped token whose scope includes `aihub.user.service.token` can still
+list and revoke your tokens.
 
 ::: details Create a token from the Swagger UI without the admin interface
 The Swagger UI at `https://<your-deployment>/api/v1/docs` accepts the access token your browser holds after you log in.
@@ -103,3 +113,83 @@ The Swagger UI at `https://<your-deployment>/api/v1/docs` accepts the access tok
 Copy the access token, not the id token. The API validates the `account` audience, which only the access token carries;
 an id token (for example from the `oidc.user:...` entry in local storage) fails with `401 ... Invalid token`.
 :::
+
+## Limit what a token reaches
+
+A token's scope is a list of access rules, written in the same
+[format as a role's rules](../../16_multi_tenancy/4_access_control/#access-rule-format). A request is allowed only where
+your roles, the tenant and the scope all allow it. A scope can therefore narrow what a token reaches but never widen it:
+the token never reaches more than you can, and it loses access to an agent or database on its next request once you do.
+
+The scope `aihub.admin.>` is full access, so the token reaches everything you can. Tokens generated in the admin
+interface, tokens created through the API without a scope, and tokens created before scopes existed have full access.
+
+### Include the services the token calls
+
+Every endpoint belongs to a [service](../../16_multi_tenancy/4_access_control/#service-level-permissions), and a request
+needs the service's rule in the scope as well as a rule for the resource it reaches:
+
+| Service rule                   | Endpoints                                     |
+| ------------------------------ | --------------------------------------------- |
+| `aihub.user.service.openai`    | The OpenAI-compatible API under `/openai`     |
+| `aihub.user.service.agent`     | Agent endpoints under `/agents`               |
+| `aihub.user.service.knowledge` | Knowledge databases under `/knowledge`        |
+| `aihub.user.service.thread`    | Threads under `/threads`                      |
+| `aihub.user.service.event`     | The live event stream at `/events/ws`         |
+| `aihub.user.service.token`     | Listing and revoking your tokens at `/tokens` |
+
+A request that leaves its service out of the scope is refused with `403`, even when the scope names the resource.
+
+### Examples
+
+| Scope                                                            | Reaches                                                                                                                                 |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `aihub.user.service.openai`, `aihub.user.agent.RAGAgent.hr-bot`  | Chats with the `hr-bot` instance of `RAGAgent` through the OpenAI-compatible API, without its knowledge: see [Agent runs](#agent-runs). |
+| `aihub.user.service.agent`, `aihub.user.agent.RAGAgent.hr-bot`   | The agent endpoints of that one instance.                                                                                               |
+| `aihub.user.service.knowledge`, `aihub.user.knowledge.manuals.>` | Lists and browses the `manuals` knowledge database, and no other.                                                                       |
+| `aihub.user.>`                                                   | Everything you can use, but no administration, even if you administer the tenant.                                                       |
+| `aihub.admin.>`                                                  | Everything you can reach, as when you are logged in.                                                                                    |
+
+### Threads and live events
+
+A scoped token reads, continues and changes a thread only when every agent in it lies within the scope: the agents added
+to the thread and those that answered in it, such as an agent you switched to mid-chat or a sub-agent another agent
+called. Thread lists leave the other threads out. A token scoped to an agent that delegates to sub-agents therefore
+needs the sub-agents in its scope as well.
+
+The live event stream at `/events/ws` needs `aihub.user.service.event` and sends a scoped token only the events of the
+threads it could read.
+
+### Agent runs
+
+A run that a scoped token starts stays within the scope, and so does every run it hands work to:
+
+- It searches only the knowledge the scope names, even when the agent is configured with more. An agent whose knowledge
+  lies entirely outside the scope says that no knowledge is available.
+- It calls only the agents the scope names. A call to any other agent fails with a message naming that agent, and a
+  model that picks agents as tools is offered only those in the scope.
+- It reads and stores your memory only when the scope holds `aihub.user.memory.user`, and reads the organization's
+  memory only when it holds `aihub.user.memory.organization`.
+
+A token for chatting with an agent therefore names the knowledge the agent should search, and the memory it should use,
+next to the agent itself:
+
+```text
+aihub.user.service.openai
+aihub.user.agent.RAGAgent.hr-bot
+aihub.user.knowledge.policies.>
+aihub.user.memory.user
+```
+
+The scope does not limit the model the agent is configured with, web search and web fetch, the code sandbox, or tools
+that sign in to another service with credentials of their own. A follow-up in a thread that was answered under a
+different scope does not reuse the sources found for the previous answer.
+
+A personal [schedule](../../5_agents/17_schedules/) that a scoped token saves keeps the scope: every one of its runs
+stays within it, also after the token is revoked or expires. Saving the schedule again, through the API or on the
+Schedules page, gives it the scope of that save instead, and a login has none.
+
+The run's trace in Langfuse carries the tag `token-scoped` and the scope as `token_scope` metadata. A token with full
+access (`aihub.admin.>`) starts runs exactly as a login does.
+
+The superuser token that operators configure for internal services (`SUPERUSER_TOKEN`) has no scope and is not affected.

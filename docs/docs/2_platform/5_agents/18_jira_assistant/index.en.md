@@ -1,0 +1,274 @@
+---
+title: Jira Assistant
+description: A chat assistant that answers a request from the live tickets of its Jira projects — release notes, a ticket review or a question about tickets, as its instructions say.
+---
+
+# Jira Assistant
+
+The **Jira Assistant** answers a request from the tickets in Jira as they are right now. Ask it *"Release notes for
+2.0"*, *"Review the open bugs of the next release"* or *"What differs between 2.0 and 3.0?"*: it turns the request into
+a JQL query, reads every ticket that query selects in its configured projects, and answers from all of them.
+
+What it answers is up to the administrator. One blueprint covers many uses, each a profile with its own instructions:
+release notes for customers, a quality review before sprint planning, questions about a release. Three templates ship
+with it.
+
+It works with **Jira Cloud** and **Jira Data Center** alike, and it only reads: nothing is ever written to Jira.
+
+## What it does
+
+```mermaid
+flowchart TD
+    A[User message] --> B[Write a JQL condition<br/>for the request]
+    B --> C{Jira accepts it,<br/>within the projects<br/>and the fixed filter?}
+    C -- No, Jira says why --> B
+    C -- Still no --> R[Say why, in one sentence]
+    C -- Yes --> E[Read every matching ticket]
+    E --> F{Do they all fit<br/>the model's input?}
+    F -- No --> R
+    F -- Yes --> H[Answer from every ticket,<br/>as the instructions say]
+    H --> J[Suggest follow-up questions]
+```
+
+1. **Write the query.** The model writes a JQL condition from the request, the **query instructions**, the projects with
+   their Jira names, the issue types each project lists, their versions (newest first) and today's date. Earlier
+   requests in the conversation count: after *"What's in 2.0?"*, *"only the bugs"* selects the bugs of 2.0. JQL in the
+   message is used as it is.
+2. **Check it.** The assistant first checks the projects the condition names itself (see below), then Jira checks the
+   condition on its own and together with the project restriction and the profile's **fixed JQL filter**. When either
+   rejects it, the model is told why and writes it again, up to three attempts. Jira's own text reaches only the model
+   and the assistant's log, never the chat.
+3. **Read the tickets.** Every ticket the query selects is read: key, link, type, status, summary, fix versions, labels,
+   components and the whole description. Comments, attachments, the change history, the reporter and the assignee are
+   not read; asked about them, the assistant says they are not available to it, never that there are none.
+4. **Answer.** Every ticket goes to the model in full, with the **response instructions**, how many tickets matched, how
+   many of each issue type and status, and the query that selected them. Nothing is summarised or left out on the way:
+   when the tickets do not fit the model's input, the assistant says so instead of answering from part of them. When the
+   query selects more or less than the request asks for, or reads a word of the request as another value (*"defects"* as
+   issue type Bug, *"aihub-core"* as project GHC), the answer says so: what the assistant knows itself ends the answer
+   in a fixed sentence (see *What the answer says about the query*), and the model is told to say the rest, such as a
+   status word or a date read as something else. When the query selects two or more fix versions, the tickets reach the
+   model grouped by fix version, then issue type, so a comparison places each ticket under its own release and type.
+5. **Follow-ups.** As in every chat assistant, a title is set for the conversation and follow-up questions are
+   suggested.
+
+The query that ran and the number of tickets read are shown as thoughts of the run (*"Query: fixVersion = "2.0""*,
+*"Read 42 tickets from Jira."*), so a user can see what was selected.
+
+### When it does not answer
+
+Every request that cannot be answered gets one sentence in the user's language that says what to change, or who can fix
+it. A version the user named is never swapped for another or dropped, nor is a ticket key the user named with its
+project prefix (GHC-12) when the query asks for it by key: it is looked up and never replaced. A version counts as named
+when the request contains it, except inside a longer version that exists (*"1.0"* in *"what changed in 1.0.3?"*): there
+the model's slip is corrected. A version the model made up that the projects do not have is corrected when the query
+selects tickets by it, even when Jira accepts it, which it does when another project the account sees has that version.
+Should the model keep writing it, the answer says that version does not exist and lists the known ones. One the query
+excludes goes to Jira as written: the only correction would exclude a real version instead and hide its tickets.
+
+Projects, issue types and rejected values are handled as follows:
+
+- **A word of a project's Jira name is that project.** *"aihub-core"* in a profile reading GHC *"GitHub aihub-core
+  (import)"* is read as GHC: the words must appear in that order in the project's key and name. Jira knows no project
+  called *"aihub-core"*, so the model is told to write the key instead, or to leave the project out when the profile
+  reads only that one. An excluded project (*"not aihub-core"*) stays excluded. A word that names none of the profile's
+  projects ends the turn with the projects it reads; an unknown word after *"not"* is left to Jira.
+- **A request that names some of the projects is restricted to them.** In a profile reading several projects, a request
+  that names some of them, by key or by such a word, must be answered with one `project in (…)` clause joined to the
+  rest by `AND`. A key that appears only in a ticket key (GHC-49) does not count. The assistant checks this itself and
+  corrects the query when it is missing. A key that is also an everyday word (*API*, *WEB*) can trigger it too; the
+  answer then says how it read the word.
+- **Issue types are written as Jira lists them.** *"defects"* becomes the listed type *Bug*. When Jira rejects a value
+  in an issue-type clause, the model replaces it with a listed type or removes the clause. A rejected status, label or
+  component is never replaced by a guess: its clause is removed, and the answer ends with a sentence saying the query
+  did not select by it.
+
+| Situation                                                           | What the user reads                                                           |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| A version that does not exist                                       | That it does not exist, with up to ten known versions                         |
+| A project the profile may not read, or a word naming none of them   | Which projects it reads, with their names                                     |
+| A project condition the model does not manage to write as asked     | The word and the project it was read as, and to name the key or leave it out  |
+| A ticket key that does not exist or may not be read                 | That it does not exist in the projects the profile reads                      |
+| JQL in the message that Jira rejects, or that sorts (`ORDER BY`)    | The JQL, and to check it or describe the request in words                     |
+| No query Jira accepts after three attempts                          | The last attempt, and to name the field and value ("bugs in fix version 2.0") |
+| No ticket matches                                                   | That none matches in the projects, and with the fixed filter when one is set  |
+| More tickets match than the profile may read (300)                  | To narrow the request, e.g. by version, issue type or status                  |
+| The tickets do not fit the model's input                            | Their size against the room, the three largest, and to narrow the request     |
+| One ticket alone does not fit                                       | Its key, and to leave it out                                                  |
+| Credentials rejected, project gone or renamed, fixed filter invalid | That an administrator has to fix it                                           |
+| Jira unreachable, or answering with a sign-in page                  | To try again later, or that an administrator should check the URL             |
+
+### What the answer says about the query
+
+When a correction changed a value the user named, the answer ends with one fixed sentence per value, in the user's
+language, saying what the query did instead. The same sentences follow the three refusals about what the query selected:
+no ticket matches, more tickets match than the profile may read, and the tickets do not fit the model's input. Each
+sentence says only how the query selected, never what the tickets are.
+
+| What happened                                                                       | The sentence, e.g.                                                                                                           |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Jira does not know a component, status or other value, and the query left it out    | *Jira does not know the component "aihub-core", so the query ran without it: it did not select tickets by the component …*   |
+| The value is a word of one of the profile's projects                                | *The query read "aihub-core" as project GHC, not as a component, so it did not filter by component.*                         |
+| Jira does not know the field itself                                                 | *Jira does not know the field "components", so the query ran without it.*                                                    |
+| A value Jira does not know was to be excluded                                       | *… so no ticket has it and there was nothing to leave out.*                                                                  |
+| Some values of a list were rejected and the rest kept                               | *Jira does not know the issuetype Feature, Enhancement, so the query kept only Bug: it does not cover Feature, Enhancement.* |
+| A rejected value was replaced by another                                            | *… the query selected tickets by Bug instead, not by "Defect".*                                                              |
+| A rejected value became a text search                                               | *… the query looked for it with a summary ~ search instead.*                                                                 |
+| A word of a project's name was read as the project                                  | *The query read "aihub-core" as project GHC.*                                                                                |
+| The query chose issue types the request does not name (*"features"* as Story, Epic) | *The query chose the issue types Story, Epic, which the request does not name; it selected only Story, Epic. …*              |
+
+An issue type counts as named when the request writes it in the singular or a plural (*bugs*, *stories*, *sub-tasks*),
+or gives the German, French or Italian name of one of Jira's default types (*Fehler*, *tâches*, *Aufgaben*). *Defects*,
+*features* and *enhancements* name none. A follow-up that names no type keeps the types the earlier request named.
+
+Limits:
+
+- **English Jira messages only.** The sentences are read from Jira's English error messages. Set the language of the
+  profile's Jira account to English; in another language no sentence is added, and the answer relies on the model alone.
+- **No sentence for JSON.** A caller that asks for a JSON response schema gets no sentence, since it would break the
+  JSON; the model is still told the facts.
+- **Everyday words.** *Task* and *story* in their everyday sense count as naming the types Task and Story, so no
+  sentence follows for them.
+
+An answer longer than the model may write in one go is cut off there. It then ends with a note saying it is incomplete
+and how to ask for part of it, e.g. one issue type, project or version at a time.
+
+A request about comments, attachments, the change history, the reporter or the assignee gets a note at the end of the
+answer saying the assistant does not read them, so a missing comment is never read as *"there is none"*. The note
+follows words such as *comments*, *who reported*, *author*, *assignee*, *attachments* or *what was discussed* in
+English, German, French and Italian, and no note is added when a caller asks for JSON. A product feature named like such
+a field adds the note too (*"reporter dashboard"*, *"authors page"*, *"attachments upload"*, *"comment rendering bug"*,
+*"change history feature"*, *"discussed in the 0.327 planning"*, *"for authors of plugins"*); the note is still true,
+but a release-notes profile reads better when requests avoid those words. Tickets imported from another tracker may name
+their author in the description, e.g. a GitHub @login: the answer can name it next to the note, since it is the
+description's text, not Jira's reporter field.
+
+## What it does *not* do
+
+- **It never writes to Jira.** It reads versions and tickets, nothing else.
+- **It does not read comments, attachments, worklogs, the change history, the reporter, the assignee or linked pages.**
+- **It does not split a large request into batches.** One answer per request: ask for part of a release when it does not
+  fit.
+- **It does not answer questions about itself.** Every message is taken as a request about tickets; *"What changed in
+  2.0?"* reads the tickets of 2.0.
+- **One Jira per profile.** A profile reads one Jira site and the projects listed on it.
+
+## Setting it up
+
+1. **Grant the blueprint.** The Jira Assistant is not part of a new tenant's default set; a sysadmin grants it (see
+   [Access control](../../16_multi_tenancy/4_access_control/)).
+2. **Create a profile.** On the Admin UI's **Agents** page, start from a template or from the **Jira Assistant**
+   blueprint:
+   - **Release Notes:** customer release notes of a fix version, in English and German. Related tickets share one
+     bullet, and every bullet ends with links to the tickets it covers. Sub-tasks are left out by the fixed filter.
+   - **Ticket Quality Review:** what is missing or unclear in tickets before they are planned, with a suggestion each.
+   - **Ticket Questions:** answers about tickets, such as what changed in a release or how two releases differ.
+3. **Connect Jira.** Under **Jira**, enter the URL, the edition and the token:
+   - **Jira Cloud:** the site URL (`https://acme.atlassian.net`), the e-mail of the account and a classic **API token
+     without scopes**, created at *id.atlassian.com → Security → API tokens*. Scoped tokens are not supported.
+   - **Jira Data Center:** the base URL including any context path (`https://jira.acme.ch/jira`) and a **personal access
+     token**.
+   - Use an account that sees the profile's projects and nothing more. The assistant reads with its permissions, and
+     Jira's error messages can name values from any project the account sees.
+4. **List the projects** and, if needed, a **fixed JQL filter** every ticket must match, e.g.
+   `labels = customer-visible` or `issuetype not in subTaskIssueTypes()`. The model writing the query never sees the
+   filter and cannot remove it.
+5. **Write the instructions.** The **query instructions** say how a request becomes JQL: which fields to use, or an
+   exact JQL to fill in. Name the product when its name is not a word of the project's Jira name, e.g. *"aihub-core is
+   project GHC"*: the assistant recognises words of the Jira name only, and refuses a product word it cannot match. The
+   **response instructions** say what to answer: the format, the audience, the language.
+6. **Choose the model** and save. Ask the profile something you know the answer to, to check the connection: every
+   connection problem is answered in the chat.
+
+::: warning A Jira on your company network
+The platform refuses to connect to internal addresses — Docker service names, `localhost`, private IP ranges — so that a
+profile cannot be pointed at the platform's own services. To allow a Jira Data Center reachable only internally, an
+operator adds its host name to **`JIRA_ALLOWED_PRIVATE_HOSTS`** in the deployment's environment (comma-separated), and
+the agent container needs outbound network access to it.
+:::
+
+## Calling it from an agent or a flow
+
+Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through its agent tools, or a process step.
+
+- **Name the product and the projects in the profile's description.** A calling agent chooses a profile by its
+  description alone, so two profiles that keep the template's text look alike: write e.g. *"Answers questions about
+  aihub-core tickets (Jira project GHC) …"*. Name the product in the query instructions too, when it is not a word of
+  the project's Jira name (see *Setting it up*).
+- **Send one complete request per call.** Every delegated call starts a new conversation with a single message, so
+  *"only the bugs"* means nothing to it. Write *"the bugs of fix version 2.0"*.
+- **Act on the reason.** A turn that is not answered ends with a `RefusalStopEvent` whose `reason` says why, next to the
+  sentence the user would read:
+
+| `reason`                  | Meaning                                                                                                               | What a caller can do                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `no_matches`              | No ticket matches                                                                                                     | Report it; widen the request                  |
+| `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                      | Pick one of the values the answer lists       |
+| `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, or a project condition the model did not manage to write | Rephrase the request, or name the project key |
+| `too_many_results`        | More tickets match than the profile may read                                                                          | Narrow the request                            |
+| `selection_too_large`     | The tickets do not fit the model's input, or the JSON answer does not fit its output limit                            | Narrow the request, e.g. one type at a time   |
+| `item_too_large`          | One ticket alone does not fit                                                                                         | Leave that ticket out                         |
+| `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                      | Tell an administrator; retrying will not help |
+| `access_denied`           | Jira rejected the credentials                                                                                         | Tell an administrator                         |
+| `source_answer_malformed` | Jira's answer cannot be relied on (e.g. a sign-in page)                                                               | Tell an administrator                         |
+| `source_unavailable`      | Jira could not be reached                                                                                             | Retry later                                   |
+
+Whether a caller sees the reason, and that an answer was cut off at the output limit (`finish_reason = "length"`),
+depends on how it calls:
+
+| Channel                                                           | Refusal `reason`                                       | `finish_reason = "length"`           |
+| ----------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------ |
+| Agent tools (the calling model)                                   | Yes, as `{"reason": …, "answer": …}`                   | No; only the incomplete note in text |
+| Stop event over NATS or the WebSocket (`AgentInTheLoop`, clients) | Yes, `RefusalStopEvent.reason`                         | Yes, on the `LLMStopEvent`           |
+| Process engine (`agent_stop_event`)                               | Yes                                                    | Yes                                  |
+| OpenAI-compatible API, no response schema                         | No; the sentence as `content`, `finish_reason: "stop"` | No; always `"stop"`                  |
+| OpenAI-compatible API, with a response schema                     | No; the sentence in `message.refusal`                  | No                                   |
+
+A caller that asks for a JSON response schema gets a refusal unchanged, never forced into the schema. An answer cut off
+at the output limit is refused then, as `selection_too_large`: a note would break the JSON, and the correction that
+makes JSON valid could close it early and leave tickets out without anyone noticing. Ask for fewer tickets, e.g. one
+version or issue type at a time. JSON that is whole and only padded with blank space up to the limit is passed on as an
+answer. When the limit went to the model's thinking and no answer text came, the correction still runs, with thinking
+off.
+
+## Configuration reference
+
+| Field                     | Default                 | Description                                                                                                                            |
+| ------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Jira URL**              | —                       | Jira's base URL. Redirects are not followed, so enter the address Jira answers at.                                                     |
+| **Jira edition**          | Jira Cloud              | Jira Cloud or Jira Data Center.                                                                                                        |
+| **Account e-mail**        | —                       | Jira Cloud only: the e-mail of the account the API token belongs to.                                                                   |
+| **Token**                 | —                       | API token without scopes (Cloud) or personal access token (Data Center). Stored encrypted and shown masked; leave the mask to keep it. |
+| **Jira projects**         | —                       | Keys of the projects the assistant may read. Every query is restricted to them.                                                        |
+| **Fixed JQL filter**      | *(empty)*               | JQL every ticket must also match, whatever the request. The model never sees it.                                                       |
+| **Query instructions**    | Fields and examples     | How a request becomes a JQL condition. At most 8,000 characters.                                                                       |
+| **Response instructions** | Answer from the tickets | How the selected tickets are answered. At most 8,000 characters.                                                                       |
+| **Max input tokens**      | *(the model's window)*  | The model input the history and the tickets share. Unset, 85% of the model's input window.                                             |
+
+The model settings and the **Task LLM** (titles and follow-up questions) are the same as on the other chat assistants.
+
+Fixed by the deployment, not by the profile: at most **300 tickets** per request, **16,384 tokens** per answer (or the
+model's own limit, if lower), and **3** attempts to write a query Jira accepts. The query is written with at most
+**1,024** output tokens.
+
+## Tested sizes and model settings
+
+Release notes in English and German from the **Release Notes** template, with `gemma-4-31B-it` (91,824 input and 8,192
+output tokens; temperature 0.2, timeout 300 s, which bounds each wait for the model's next part, not the whole answer;
+input budget 78,050). Every ticket was linked once in each language, and a question over the 120 tickets found the fact
+at the end of each of the 12 longest descriptions. Input and output tokens are those of the answer, as LiteLLM counted
+them; the duration runs from sending the request to the last word. The Jira Data Center rows are still to come.
+
+| Tickets | Model          | Edition    | Input tokens | Answer complete    | Duration |
+| ------- | -------------- | ---------- | ------------ | ------------------ | -------- |
+| 10      | gemma-4-31B-it | Jira Cloud | 2,432        | yes (776 tokens)   | 29 s     |
+| 30      | gemma-4-31B-it | Jira Cloud | 6,548        | yes (1,968 tokens) | 45 s     |
+| 60      | gemma-4-31B-it | Jira Cloud | 12,657       | yes (3,939 tokens) | 67 s     |
+| 120     | gemma-4-31B-it | Jira Cloud | 24,962       | yes (7,845 tokens) | 302 s    |
+
+The duration most likely depends on the provider's load more than on the release: the same 120-ticket answer took 99 s
+in an earlier run and 302 s and 354 s in two later ones, which spent most of that time waiting between chunks. The 354 s
+run did not fail, because the 300 s timeout bounds each wait for the model's next part, not the whole answer.
+
+At 120 tickets the two languages take nearly all of the model's 8,192 output tokens; a larger release, or a third
+language, is cut off and marked incomplete. Ask for one language, or one issue type at a time.
