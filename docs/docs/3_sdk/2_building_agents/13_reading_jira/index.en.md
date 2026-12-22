@@ -6,8 +6,8 @@ description: Let an agent query Jira Cloud or Jira Data Center for tickets with 
 # Reading Jira from an Agent
 
 An agent that acts on live Jira data, such as one answering questions about a fix version, queries Jira directly. Core
-ships a read-only Jira client for this. It works the same against Jira Cloud and Jira Data Center 11.3, and it reads no
-agent configuration itself: your agent embeds a connection config and passes it in.
+ships a read-only Jira client for this. It works the same against Jira Cloud and Jira Data Center 10.3 and 11.3, and it
+reads no agent configuration itself: your agent embeds a connection config and passes it in.
 
 ## The connection config
 
@@ -93,6 +93,8 @@ describes it as `session.project_details`: a `JiraProject` with `key`, `name` (e
 `issue_types`, the issue type names the project lists. A project answer without issue types, as an older Data Center may
 give, lists none. Both come from the visibility check the session makes anyway, so they cost no request. Give a model
 the names to recognise a project the user names by a word of it, and the issue types to write a type as Jira lists it.
+The issue type names come in the language of the Jira account behind the token: Data Center's JQL refuses a translated
+name (*Aufgabe*) and takes the type's id or its original name (*Task*), so use an account set to English.
 
 A `JiraTicket` carries `key`, `url`, `project`, `issue_type`, `status`, `summary`, `description`, `labels`, `components`
 and `fix_versions`. The description is markdown converted from the HTML Jira renders, so headings, lists, tables and

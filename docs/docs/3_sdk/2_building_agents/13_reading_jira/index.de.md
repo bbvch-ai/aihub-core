@@ -1,15 +1,15 @@
 ---
 title: Jira aus einem Agent lesen
 description: Lassen Sie einen Agent Tickets aus Jira Cloud oder Jira Data Center per JQL abfragen, mit Beschreibungen als lesbarem Text.
-source_sha: 9a8d5d14944cb9888de9948c0ce8112d9dee067a159295140aeb7253f998111f
+source_sha: b005c8d99064adf736bdca995fd79abf29fe597bf211789db8abb47e05622ff3
 ---
 
 # Jira aus einem Agent lesen
 
 Ein Agent, der mit aktuellen Jira-Daten arbeitet, etwa einer, der Fragen zu einer Fix-Version beantwortet, fragt Jira
 direkt ab. Core enthält dafür einen Jira-Client, der nur liest. Er funktioniert gleich gegen Jira Cloud und Jira Data
-Center 11.3 und liest selbst keine Agent-Konfiguration: Ihr Agent bindet eine Verbindungskonfiguration ein und übergibt
-sie.
+Center 10.3 und 11.3 und liest selbst keine Agent-Konfiguration: Ihr Agent bindet eine Verbindungskonfiguration ein und
+übergibt sie.
 
 ## Die Verbindungskonfiguration
 
@@ -102,7 +102,9 @@ so, wie Jira es beschreibt, als `session.project_details`: ein `JiraProject` mit
 Vorgangstypen, wie sie ein älteres Data Center geben kann, führt keine auf. Beides stammt aus der Sichtbarkeitsprüfung,
 die die Session ohnehin macht, und kostet daher keine Anfrage. Geben Sie einem Modell die Namen, damit es ein Projekt
 erkennt, das der Benutzer mit einem Wort daraus nennt, und die Vorgangstypen, damit es einen Typ so schreibt, wie Jira
-ihn aufführt.
+ihn aufführt. Die Namen der Vorgangstypen kommen in der Sprache des Jira-Kontos hinter dem Token: Data Center lehnt in
+JQL einen übersetzten Namen (*Aufgabe*) ab und nimmt die ID des Typs oder seinen ursprünglichen Namen (*Task*);
+verwenden Sie daher ein auf Englisch gestelltes Konto.
 
 Ein `JiraTicket` enthält `key`, `url`, `project`, `issue_type`, `status`, `summary`, `description`, `labels`,
 `components` und `fix_versions`. Die Beschreibung ist Markdown, umgewandelt aus dem HTML, das Jira rendert.
