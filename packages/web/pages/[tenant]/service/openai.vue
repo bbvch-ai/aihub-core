@@ -18,7 +18,6 @@
       >
         <ChatStartupOverlay
           v-if="startup.visible.value"
-          v-model:draft="startup.draft.value"
           :step="startup.step.value"
           :show-text="startup.showText.value"
           :slow="startup.slow.value"
@@ -26,10 +25,6 @@
           :can-open-anyway="startup.sessionChecked.value"
           :first-login="firstLogin"
           :first-name="firstName"
-          :shown="rememberedChat.shown.value"
-          :queued="startup.queued.value"
-          @queue="startup.queue"
-          @cancel="startup.cancel"
           @retry="retryChat"
           @open-anyway="startup.dismiss"
         />
@@ -65,7 +60,6 @@
 import { resolveThreadForDisplay } from '@core/sdk/client'
 import { onBeforeUnmount, onMounted } from 'vue'
 
-import type { ChatModelsMessage, ChatShown } from '@core/composables/chat/useChatStartup'
 import type { TenantMembershipDto } from '@core/sdk/client'
 
 // The OpenWebUI iframe signs in through Keycloak's SSO cookie, see middleware/auth.global.ts.
@@ -95,7 +89,6 @@ const firstLogin = ref(false)
 const firstName = ref<string | null>(null)
 const userSub = ref<string | null>(null)
 const startup = useChatStartup(chatIframe, runtimeConfig.public.webui.url, firstLogin)
-const rememberedChat = useRememberedNewChat(userSub, tenantId)
 
 // Marks the first time the chat came up with assistants for this user in this browser; until then the user's
 // Open WebUI account and access may still be in the making, which the overlay says.
@@ -108,21 +101,12 @@ void useAuth().getUser().then((user) => {
   firstLogin.value = localStorage.getItem(chatSeenKey(user.profile.sub)) === null
 })
 
-watch(startup.models, (models: ChatModelsMessage | null) => {
-  if (!models) return
-  // The overlay had the focus; the chat input inside the frame takes it back once the frame does.
-  chatIframe.value?.focus()
-  if (models.count > 0 && userSub.value) localStorage.setItem(chatSeenKey(userSub.value), '1')
-  if (models.count === 0 && firstLogin.value) {
+watch(startup.assistantCount, (count: number | null) => {
+  if (count === null) return
+  if (count > 0 && userSub.value) localStorage.setItem(chatSeenKey(userSub.value), '1')
+  if (count === 0 && firstLogin.value) {
     toast.add({ severity: 'info', summary: t('chat.startup.no_assistants'), life: 10_000 })
   }
-  if (startup.queued.value && models.taken && !models.taken.sent) {
-    toast.add({ severity: 'info', summary: t('chat.startup.queued_not_sent'), life: 8_000 })
-  }
-})
-
-watch(startup.shown, (shown: ChatShown | null) => {
-  if (shown) rememberedChat.remember(shown)
 })
 
 // Open WebUI's iframe goes to OpenWebUI first and to Keycloak next, so both connections are opened early.
@@ -145,7 +129,6 @@ function reloadChat() {
   iframeKey.value++
 }
 
-// The typed draft is kept: it is handed to the new chat like the first time.
 function retryChat() {
   reloadChat()
   startup.restart()
@@ -169,6 +152,10 @@ const handleIframeLoad = () => {
     initialLoadDone = true
     return
   }
+
+  // While the session is still being checked, a load may be Keycloak's login form. The check itself then sends the user
+  // to a login that returns here; going home first would make the login return there instead.
+  if (!startup.sessionChecked.value) return
 
   // Subsequent loads mean the iframe navigated (e.g. Keycloak logout redirect).
   // Redirect to home without destroying the parent session — the local JWT

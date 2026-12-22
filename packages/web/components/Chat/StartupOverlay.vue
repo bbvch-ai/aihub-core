@@ -1,7 +1,7 @@
 <template>
   <!--
     Laid out like Open WebUI's empty chat (collapsed sidebar, centred column, 752px input box), with its colours rather
-    than the brand's, so the switch to the real chat changes the content but moves nothing.
+    than the brand's, so the switch to the real chat fills the placeholders but moves nothing.
   -->
   <div
     class="absolute inset-0 z-10 flex bg-white text-[#262626] [container-type:inline-size] dark:bg-[#171717] dark:text-[#ececec]"
@@ -51,100 +51,53 @@
             <div class="flex w-full flex-col items-center">
               <div class="flex w-fit max-w-[576px] flex-row justify-center gap-[12px] px-[20px]">
                 <img
-                  v-if="shownAssistant?.icon"
-                  :src="shownAssistant.icon"
+                  :src="openWebuiLogo"
                   class="mb-[2px] size-[40px] shrink-0 rounded-[16px]"
                   alt=""
                   aria-hidden="true"
                   draggable="false"
                 >
-                <span
-                  v-else
-                  :class="['mb-[2px] size-[40px] shrink-0 rounded-[16px]', SKELETON]"
-                  aria-hidden="true"
-                />
                 <h1 class="m-0 flex items-center text-[24px] font-normal leading-[32px]">
                   <span
-                    v-if="!showText && !shownAssistant"
-                    :class="['h-[24px] w-[224px] rounded-[8px]', SKELETON]"
-                  />
+                    v-if="welcome"
+                    class="line-clamp-1"
+                  >{{ welcome }}</span>
                   <span
                     v-else
-                    class="line-clamp-1"
-                  >{{ shownAssistant?.name ?? greeting }}</span>
+                    :class="['h-[24px] w-[224px] rounded-[8px]', SKELETON]"
+                    aria-hidden="true"
+                  />
                 </h1>
               </div>
 
-              <div class="mb-[8px] mt-[4px] flex min-h-[22px]">
+              <div class="mb-[8px] mt-[4px] flex">
                 <p
-                  v-if="subtitle"
+                  v-if="welcome"
                   class="m-0 mt-[2px] line-clamp-2 max-w-[576px] px-[8px] text-[14px] leading-[20px] text-[#9b9b9b] dark:text-[#b4b4b4]"
                 >
-                  {{ subtitle }}
+                  {{ t('chat.startup.first_login_note') }}
                 </p>
               </div>
 
               <div class="w-full max-w-screen-md py-[12px]">
                 <div class="px-[8px]">
-                  <div class="flex flex-col rounded-[24px] border border-[#ececec]/50 bg-white shadow-lg dark:border-[#262626]/50 dark:bg-[#9b9b9b]/5 dark:shadow-none">
-                    <label
-                      for="chat-startup-draft"
-                      class="sr-only"
-                    >{{ t('chat.startup.message_label') }}</label>
-                    <textarea
-                      id="chat-startup-draft"
-                      ref="draftInput"
-                      v-model="draft"
-                      rows="1"
-                      :maxlength="CHAT_DRAFT_MAX_LENGTH"
-                      :readonly="queued"
-                      :placeholder="t('chat.startup.placeholder')"
-                      class="mx-[14px] mt-[12px] block max-h-[210px] min-h-[26px] resize-none border-0 bg-transparent p-0 text-left text-[15px] leading-[26px] text-[#364153] outline-none [field-sizing:content] placeholder:text-[#676767] dark:text-[#d1d5dc] dark:placeholder:text-[#757575]"
-                      @keydown.enter.exact="onEnter"
-                    />
-                    <div class="my-[8px] flex h-[30px] items-center justify-between gap-[12px] px-[8px]">
-                      <div class="flex min-w-0 items-center gap-[8px]">
-                        <span
-                          class="flex size-[30px] shrink-0 items-center justify-center text-[#4e4e4e] dark:text-white"
-                          aria-hidden="true"
-                        >
-                          <i class="pi pi-plus text-[16px]" />
+                  <div
+                    class="flex flex-col rounded-[24px] border border-[#ececec]/50 bg-white shadow-lg dark:border-[#262626]/50 dark:bg-[#9b9b9b]/5 dark:shadow-none"
+                    aria-hidden="true"
+                  >
+                    <span class="mx-[14px] mt-[12px] flex h-[26px] items-center">
+                      <span :class="['h-[12px] w-[200px] rounded-[4px]', SKELETON]" />
+                    </span>
+                    <div class="my-[8px] flex h-[30px] items-center justify-between px-[8px]">
+                      <span class="flex size-[30px] items-center justify-center">
+                        <span :class="['size-[16px] rounded-[4px]', SKELETON]" />
+                      </span>
+                      <div class="flex items-center gap-[6px]">
+                        <span :class="['mr-[4px] h-[12px] w-[112px] rounded-[4px]', SKELETON]" />
+                        <span class="flex size-[30px] items-center justify-center">
+                          <span :class="['size-[16px] rounded-[4px]', SKELETON]" />
                         </span>
-                      </div>
-                      <div class="flex shrink-0 items-center gap-[6px]">
-                        <span
-                          v-if="shownAssistant"
-                          class="flex h-[28px] min-w-0 items-center gap-[10px] px-[8px] text-[13px] leading-[19.5px] text-[#676767] dark:text-[#cdcdcd]"
-                          aria-hidden="true"
-                        >
-                          <span class="max-w-[174px] truncate">{{ shownAssistant.name }}</span>
-                          <i class="pi pi-chevron-down shrink-0 !text-[9px]" />
-                        </span>
-                        <span
-                          v-else
-                          :class="['mr-[4px] h-[12px] w-[112px] rounded-[4px]', SKELETON]"
-                          aria-hidden="true"
-                        />
-                        <span
-                          class="flex size-[30px] items-center justify-center text-[#676767] dark:text-[#cdcdcd]"
-                          aria-hidden="true"
-                        >
-                          <i class="pi pi-microphone text-[14px]" />
-                        </span>
-                        <button
-                          type="button"
-                          class="flex size-[30px] cursor-pointer items-center justify-center rounded-full disabled:cursor-default"
-                          :class="sendButtonClasses"
-                          :aria-label="queued ? t('chat.startup.cancel') : t('chat.startup.send_when_ready')"
-                          :disabled="!queued && !draft.trim()"
-                          @click="queued ? emit('cancel') : emit('queue')"
-                        >
-                          <i
-                            class="pi text-[14px] font-bold"
-                            :class="sendIcon"
-                            aria-hidden="true"
-                          />
-                        </button>
+                        <span :class="['size-[30px] rounded-full', SKELETON]" />
                       </div>
                     </div>
                   </div>
@@ -170,15 +123,11 @@
                       <span :class="index === stepIndex ? 'font-medium' : 'text-[#676767] dark:text-[#9b9b9b]'">{{ label }}</span>
                     </li>
                   </ol>
-                  <span
-                    role="status"
-                    class="sr-only"
-                  >{{ slow ? t('chat.startup.slow') : '' }}</span>
                 </div>
               </div>
             </div>
 
-            <!-- Open WebUI's suggestions, or its footer line once the input holds text: a header and a 144px list. -->
+            <!-- Open WebUI's suggestions: a header and a 144px list. A slow start is explained where the header goes. -->
             <div class="mx-auto mt-[8px] w-full max-w-[672px] text-left">
               <div class="mx-[20px]">
                 <div
@@ -214,39 +163,34 @@
                   </div>
                 </div>
                 <template v-else>
-                  <div
-                    class="mb-[4px] flex h-[16px] items-center gap-[4px] text-[12px] leading-[16px] text-[#676767] dark:text-[#b4b4b4]"
-                    aria-hidden="true"
-                  >
-                    <template v-if="hasDraft">
+                  <div class="mb-[4px] flex h-[16px] items-center gap-[4px] text-[12px] leading-[16px] text-[#676767] dark:text-[#b4b4b4]">
+                    <template v-if="!slow">
                       <span
-                        v-if="footer"
-                        class="w-full text-center"
-                      >{{ footer }}</span>
+                        :class="['size-[12px] rounded-[3px]', SKELETON]"
+                        aria-hidden="true"
+                      />
                       <span
-                        v-else
-                        :class="['mx-auto h-[10px] w-[160px] rounded-[4px]', SKELETON]"
+                        :class="['h-[10px] w-[61px] rounded-[4px]', SKELETON]"
+                        aria-hidden="true"
                       />
                     </template>
-                    <template v-else>
-                      <span :class="['size-[12px] rounded-[3px]', SKELETON]" />
-                      <span :class="['h-[10px] w-[61px] rounded-[4px]', SKELETON]" />
-                    </template>
+                    <span
+                      role="status"
+                      :class="{ 'w-full text-center': slow }"
+                    >{{ slow ? t('chat.startup.slow') : '' }}</span>
                   </div>
                   <div
                     class="h-[144px]"
                     aria-hidden="true"
                   >
-                    <template v-if="!hasDraft">
-                      <div
-                        v-for="(widths, index) in SUGGESTION_WIDTHS"
-                        :key="index"
-                        class="flex h-[48px] flex-col gap-[10px] px-[10px] pt-[10px]"
-                      >
-                        <span :class="['h-[12px] rounded-[4px]', widths[0], SKELETON]" />
-                        <span :class="['h-[10px] rounded-[4px]', widths[1], SKELETON]" />
-                      </div>
-                    </template>
+                    <div
+                      v-for="(widths, index) in SUGGESTION_WIDTHS"
+                      :key="index"
+                      class="flex h-[48px] flex-col gap-[10px] px-[10px] pt-[10px]"
+                    >
+                      <span :class="['h-[12px] rounded-[4px]', widths[0], SKELETON]" />
+                      <span :class="['h-[10px] rounded-[4px]', widths[1], SKELETON]" />
+                    </div>
                   </div>
                 </template>
               </div>
@@ -259,9 +203,12 @@
 </template>
 
 <script setup lang="ts">
-import { CHAT_DRAFT_MAX_LENGTH, CHAT_STARTUP_STEPS } from '@core/composables/chat/useChatStartup'
+// Open WebUI's empty chat shows its logo for an assistant without an icon. Bundled, and small enough to be inlined, because
+// the overlay is up while Open WebUI is slow to answer and the page's CSP allows no images from it.
+import openWebuiLogo from '@core/assets/images/open-webui-logo.png'
+import { CHAT_STARTUP_STEPS } from '@core/composables/chat/useChatStartup'
 
-import type { ChatShown, ChatStartupStep } from '@core/composables/chat/useChatStartup'
+import type { ChatStartupStep } from '@core/composables/chat/useChatStartup'
 
 const SKELETON = 'bg-black/[0.07] dark:bg-white/[0.08]'
 const RAIL_ICONS = 4
@@ -277,48 +224,22 @@ const props = defineProps<{
   canOpenAnyway: boolean
   firstLogin: boolean
   firstName: string | null
-  /** What the user's last new chat showed, which the chat will most likely show again. */
-  shown: ChatShown | null
-  queued: boolean
 }>()
 
 const emit = defineEmits<{
-  queue: []
-  cancel: []
   retry: []
   openAnyway: []
 }>()
 
-const draft = defineModel<string>('draft', { required: true })
-
 const { t } = useI18n()
-const draftInput = ref<HTMLTextAreaElement | null>(null)
 
 const stepIndex = computed(() => CHAT_STARTUP_STEPS.indexOf(props.step))
 const stepLabels = computed(() => [t('chat.startup.step_session'), t('chat.startup.step_chat'), t('chat.startup.step_assistants')])
 
-const greeting = computed(() => {
-  if (props.firstLogin) {
-    return props.firstName ? t('chat.startup.welcome_named', { name: props.firstName }) : t('chat.startup.welcome')
-  }
-  return props.firstName ? t('chat.startup.greeting_named', { name: props.firstName }) : t('chat.startup.greeting')
-})
-
-// Open WebUI names the assistant where the greeting is; showing it here leaves nothing to change at the hand-over.
-const shownAssistant = computed(() => props.firstLogin ? null : props.shown?.assistant ?? null)
-const footer = computed(() => props.shown?.footer ?? null)
-// Open WebUI swaps its suggestions for its footer line once the input holds text.
-const hasDraft = computed(() => draft.value.trim() !== '')
-const subtitle = computed(() => {
-  if (props.firstLogin) return props.showText ? t('chat.startup.first_login_note') : null
-  return shownAssistant.value?.description ?? null
-})
-
-// Black like Open WebUI's send and voice mode buttons, which take this place.
-const sendButtonClasses = 'bg-black text-white dark:bg-white dark:text-black'
-const sendIcon = computed(() => {
-  if (props.queued) return 'pi-spinner pi-spin'
-  return hasDraft.value ? 'pi-arrow-up' : 'pi-wave-pulse'
+// Only a first login has a heading of its own; otherwise the chat's assistant goes there, which is not known yet.
+const welcome = computed(() => {
+  if (!props.firstLogin || !props.showText) return null
+  return props.firstName ? t('chat.startup.welcome_named', { name: props.firstName }) : t('chat.startup.welcome')
 })
 
 const stepIconClasses = (index: number) => {
@@ -326,13 +247,4 @@ const stepIconClasses = (index: number) => {
   if (index === stepIndex.value) return 'pi-spinner pi-spin'
   return 'pi-circle text-[#b4b4b4] dark:text-[#676767]'
 }
-
-// Enter while an input method composes a word confirms the word, not the message.
-const onEnter = (event: KeyboardEvent) => {
-  if (event.isComposing) return
-  event.preventDefault()
-  emit('queue')
-}
-
-onMounted(() => draftInput.value?.focus())
 </script>

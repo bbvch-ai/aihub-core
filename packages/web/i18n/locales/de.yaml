@@ -92,7 +92,8 @@ http_error:
     502: Ein Serverfehler ist aufgetreten. Bitte versuchen Sie es erneut.
     503: Unser Dienst ist vorübergehend nicht verfügbar.
     504: Ein Server antwortet nicht. Bitte versuchen Sie es erneut.
-  access_refused_hint: Wählen Sie Ressourcen, auf die Sie Zugriff haben, oder bitten Sie eine Administratorin oder einen Administrator um Zugriff.
+  access_refused_hint: Wählen Sie Ressourcen, auf die Sie Zugriff haben, oder bitten
+    Sie eine Administratorin oder einen Administrator um Zugriff.
   unknown: Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.
   back_to_start: Zurück zur Startseite
 user:
@@ -196,29 +197,24 @@ chat:
   document: Dokument
   image: Bild
   startup:
-    greeting: 'Hallo'
-    greeting_named: 'Hallo, {name}'
-    welcome: 'Willkommen bei AI Hub'
-    welcome_named: 'Willkommen bei AI Hub, {name}'
-    first_login_note: 'Die erste Anmeldung kann bis zu einer Minute dauern, während wir Ihren Zugang einrichten.'
-    message_label: 'Nachricht'
-    placeholder: 'Wie kann ich Ihnen heute helfen?'
-    cancel: 'Abbrechen'
-    send_when_ready: 'Senden, sobald der Chat bereit ist'
-    progress_label: 'Fortschritt beim Starten des Chats'
-    step_session: 'Angemeldet'
-    step_chat: 'Chat wird gestartet'
-    step_assistants: 'Ihre Assistenten werden geladen'
-    slow: 'Das dauert länger als üblich. Wir arbeiten noch daran.'
-    failed_title: 'Der Chat ist nicht gestartet'
-    failed_description: 'Er ist noch immer nicht bereit. Ihr Text bleibt erhalten.'
-    retry: 'Erneut versuchen'
-    open_anyway: 'Chat trotzdem öffnen'
-    no_assistants: 'Ihnen stehen noch keine Assistenten zur Verfügung. Bitten Sie Ihre Administration um Zugriff.'
-    queued_not_sent: 'Ihre Nachricht steht im Eingabefeld. Drücken Sie Enter, um sie zu senden.'
+    welcome: Willkommen bei AI Hub
+    welcome_named: Willkommen bei AI Hub, {name}
+    first_login_note: Die erste Anmeldung kann bis zu einer Minute dauern, während
+      wir Ihren Zugang einrichten.
+    progress_label: Fortschritt beim Starten des Chats
+    step_session: Angemeldet
+    step_chat: Chat wird gestartet
+    step_assistants: Ihre Assistenten werden geladen
+    slow: Das dauert länger als üblich. Wir arbeiten noch daran.
+    failed_title: Der Chat ist nicht gestartet
+    failed_description: Er ist noch immer nicht bereit.
+    retry: Erneut versuchen
+    open_anyway: Chat trotzdem öffnen
+    no_assistants: Ihnen stehen noch keine Assistenten zur Verfügung. Bitten Sie Ihre
+      Administration um Zugriff.
 event:
   delegatedProgress:
-    summary: "{agent} hat begonnen: {step}"
+    summary: '{agent} hat begonnen: {step}'
   inTheLoopTimeout:
     summary: Keine Antwort innerhalb von {seconds} s, der Lauf ging ohne sie weiter.
   list:
@@ -664,8 +660,12 @@ knowledge:
             existiert und nicht in einer anderen Anwendung geöffnet ist, und wählen
             Sie sie erneut aus.
         password_protected:
-          summary: "Datei ist passwortgeschützt"
-          detail: "«{name}» ist passwortgeschützt, daher kann ihr Inhalt nicht gelesen werden. Öffnen Sie die Datei in der Anwendung, aus der sie stammt, entfernen Sie das Passwort (in Microsoft Office: Datei › Informationen › Schützen › Mit Kennwort verschlüsseln, dann das Kennwort löschen), speichern Sie sie und laden Sie sie erneut hoch."
+          summary: Datei ist passwortgeschützt
+          detail: '«{name}» ist passwortgeschützt, daher kann ihr Inhalt nicht gelesen
+            werden. Öffnen Sie die Datei in der Anwendung, aus der sie stammt, entfernen
+            Sie das Passwort (in Microsoft Office: Datei › Informationen › Schützen
+            › Mit Kennwort verschlüsseln, dann das Kennwort löschen), speichern Sie
+            sie und laden Sie sie erneut hoch.'
       file_kinds:
         pdf: PDF
         word: Word-Dokument
@@ -1239,9 +1239,14 @@ memory:
 openwebui:
   mods:
     changed_title: Chat-Anpassungen wurden geändert
-    changed_detail: Laden Sie die Seite im Browser neu, wenn Sie die aktualisierte Oberfläche verwenden möchten. Dabei können ungesendete Eingaben oder nicht gespeicherte Änderungen verloren gehen.
+    changed_detail: Laden Sie die Seite im Browser neu, wenn Sie die aktualisierte
+      Oberfläche verwenden möchten. Dabei können ungesendete Eingaben oder nicht gespeicherte
+      Änderungen verloren gehen.
     failed_title: Einige Chat-Anpassungen konnten nicht geladen werden
-    failed_detail: Laden Sie die Seite im Browser neu, um es erneut zu versuchen. Falls das Problem weiterhin besteht, wenden Sie sich bitte an Ihren Administrator. Dabei können ungesendete Eingaben oder nicht gespeicherte Änderungen verloren gehen.
+    failed_detail: Laden Sie die Seite im Browser neu, um es erneut zu versuchen.
+      Falls das Problem weiterhin besteht, wenden Sie sich bitte an Ihren Administrator.
+      Dabei können ungesendete Eingaben oder nicht gespeicherte Änderungen verloren
+      gehen.
   memories:
     title: Agent-Erinnerungen
     select_agent: Agent auswählen
@@ -1385,7 +1390,9 @@ schedules:
   title: Zeitpläne
   create: Neuer Zeitplan
   empty: Noch keine Zeitpläne.
-  intro: "Ein Zeitplan startet einen Agenten automatisch zu den festgelegten Zeiten. Planen Sie eine eigene Nachricht an einen Chat-Agenten: Sie wird jeweils in Ihrem Namen gesendet."
+  intro: 'Ein Zeitplan startet einen Agenten automatisch zu den festgelegten Zeiten.
+    Planen Sie eine eigene Nachricht an einen Chat-Agenten: Sie wird jeweils in Ihrem
+    Namen gesendet.'
   editor:
     repeat: Wiederholen
     weekday: Tag
@@ -1403,9 +1410,11 @@ schedules:
     title_create: Neuer Zeitplan
     title_edit: Zeitplan bearbeiten
     kind:
-      label: "Art"
-      help_personal: "Sendet Ihre Nachricht in Ihrem Namen an einen Chat-Agenten. Nur Sie können ihn ändern."
-      help_system: "Startet einen Agenten, der ohne Nachricht läuft. Er gehört der Organisation, nicht Ihnen."
+      label: Art
+      help_personal: Sendet Ihre Nachricht in Ihrem Namen an einen Chat-Agenten. Nur
+        Sie können ihn ändern.
+      help_system: Startet einen Agenten, der ohne Nachricht läuft. Er gehört der
+        Organisation, nicht Ihnen.
     name:
       label: Name
       placeholder: z. B. Posteingang am Morgen sortieren
@@ -1413,27 +1422,32 @@ schedules:
       label: Agent
       placeholder: Agent auswählen
       empty: Es ist kein Agent verfügbar, den Sie planen können.
-      help_personal: "Nur Chat-Agenten, die Sie nutzen dürfen, werden angezeigt."
-      help_system: "Nur Agenten, die nach Zeitplan laufen können, werden angezeigt. Sie müssen den Agenten verwalten dürfen."
-      fixed: Der Agent eines Zeitplans lässt sich nicht ändern. Erstellen Sie einen neuen Zeitplan für einen anderen Agenten.
+      help_personal: Nur Chat-Agenten, die Sie nutzen dürfen, werden angezeigt.
+      help_system: Nur Agenten, die nach Zeitplan laufen können, werden angezeigt.
+        Sie müssen den Agenten verwalten dürfen.
+      fixed: Der Agent eines Zeitplans lässt sich nicht ändern. Erstellen Sie einen
+        neuen Zeitplan für einen anderen Agenten.
     message:
-      label: "Nachricht"
-      placeholder: "z. B. Fasse die Tickets von gestern zusammen"
-      help: "Wird jeweils an den Agenten gesendet, als hätten Sie sie eingegeben."
-    scope_not_applied: "Vorerst können die Läufe alles nutzen, was Sie selbst nutzen dürfen. Einen Zeitplan auf bestimmte Agenten und Wissen zu beschränken, ist noch nicht möglich."
+      label: Nachricht
+      placeholder: z. B. Fasse die Tickets von gestern zusammen
+      help: Wird jeweils an den Agenten gesendet, als hätten Sie sie eingegeben.
+    scope_not_applied: Vorerst können die Läufe alles nutzen, was Sie selbst nutzen
+      dürfen. Einen Zeitplan auf bestimmte Agenten und Wissen zu beschränken, ist
+      noch nicht möglich.
     preview:
       title: Nächste Läufe
       invalid: 'Dieser Zeitplan ist ungültig: {reason}'
       no_backfill: Läufe, die vor dem Speichern fällig waren, werden nicht gestartet.
       rejected: 'Dieser Zeitplan kann nicht gespeichert werden: {reason}'
-      rejected_paused: 'Pausiert lässt sich dieser Zeitplan speichern, aber erst fortsetzen, wenn dies behoben ist: {reason}'
+      rejected_paused: 'Pausiert lässt sich dieser Zeitplan speichern, aber erst fortsetzen,
+        wenn dies behoben ist: {reason}'
     cancel: Abbrechen
     save: Speichern
     saved: Zeitplan gespeichert
     error: Der Zeitplan konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.
   list:
     name: Name
-    owner: "Besitzer"
+    owner: Besitzer
     agent: Agent
     when: Wann
     next_run: Nächster Lauf
@@ -1451,7 +1465,7 @@ schedules:
   outcome:
     started: Gestartet
     failed_to_start: Start fehlgeschlagen
-    blocked: "Nicht gestartet"
+    blocked: Nicht gestartet
   status:
     ok: Aktiv
     paused: Pausiert
@@ -1460,32 +1474,41 @@ schedules:
     invalid_schedule: Ungültiger Zeitplan
     profile_missing: Agent gelöscht
     over_limit: Über dem Laufzeitlimit
-    blocked: "Gestoppt"
+    blocked: Gestoppt
   status_help:
     ok: Läuft zum nächsten angezeigten Zeitpunkt.
-    paused: Läuft erst wieder nach dem Fortsetzen. In der Pause verpasste Läufe werden nicht gestartet.
-    agent_offline: Der Agent läuft nicht, daher werden fällige Läufe übersprungen, bis er wieder da ist.
-    agent_not_schedulable: Der Agent unterstützt keine Zeitpläne mehr, daher läuft nichts.
-    invalid_schedule: Der gespeicherte Zeitplan ist ungültig und läuft nie. Bearbeiten Sie ihn, um ihn zu korrigieren.
-    profile_missing: Das Agentenprofil existiert nicht mehr, daher läuft nichts. Löschen Sie diesen Zeitplan.
-    over_limit: Läuft häufiger, als dieses Deployment für einen Zeitplan erlaubt, daher läuft nichts. Bearbeiten Sie ihn, damit er seltener läuft.
-    blocked: "Der Besitzer darf diesen Zeitplan nicht mehr ausführen, daher läuft nichts, bis sich das ändert."
+    paused: Läuft erst wieder nach dem Fortsetzen. In der Pause verpasste Läufe werden
+      nicht gestartet.
+    agent_offline: Der Agent läuft nicht, daher werden fällige Läufe übersprungen,
+      bis er wieder da ist.
+    agent_not_schedulable: Der Agent unterstützt keine Zeitpläne mehr, daher läuft
+      nichts.
+    invalid_schedule: Der gespeicherte Zeitplan ist ungültig und läuft nie. Bearbeiten
+      Sie ihn, um ihn zu korrigieren.
+    profile_missing: Das Agentenprofil existiert nicht mehr, daher läuft nichts. Löschen
+      Sie diesen Zeitplan.
+    over_limit: Läuft häufiger, als dieses Deployment für einen Zeitplan erlaubt,
+      daher läuft nichts. Bearbeiten Sie ihn, damit er seltener läuft.
+    blocked: Der Besitzer darf diesen Zeitplan nicht mehr ausführen, daher läuft nichts,
+      bis sich das ändert.
   kind:
-    personal: "Persönlich"
-    system: "System"
+    personal: Persönlich
+    system: System
   blocked_reason:
-    owner_deleted: "Das Konto des Besitzers existiert nicht mehr."
-    owner_left_tenant: "Der Besitzer ist nicht mehr Mitglied dieser Organisation."
-    owner_disabled: "Das Konto des Besitzers ist deaktiviert."
-    owner_lost_schedule_access: "Der Besitzer darf keine Nachrichten mehr planen."
-    owner_lost_agent_access: "Der Besitzer darf diesen Agenten nicht mehr nutzen."
+    owner_deleted: Das Konto des Besitzers existiert nicht mehr.
+    owner_left_tenant: Der Besitzer ist nicht mehr Mitglied dieser Organisation.
+    owner_disabled: Das Konto des Besitzers ist deaktiviert.
+    owner_lost_schedule_access: Der Besitzer darf keine Nachrichten mehr planen.
+    owner_lost_agent_access: Der Besitzer darf diesen Agenten nicht mehr nutzen.
   delete:
     confirm: Diesen Zeitplan löschen?
-    explanation: «{name}» startet keine Läufe mehr. Frühere Läufe bleiben im Verlauf erhalten.
+    explanation: «{name}» startet keine Läufe mehr. Frühere Läufe bleiben im Verlauf
+      erhalten.
     cancel: Abbrechen
     proceed: Löschen
     success: Zeitplan gelöscht
     failed: Zeitplan konnte nicht gelöscht werden
   agent_link:
-    some: Dieser Agent läuft nach {count} Zeitplan | Dieser Agent läuft nach {count} Zeitplänen
+    some: Dieser Agent läuft nach {count} Zeitplan | Dieser Agent läuft nach {count}
+      Zeitplänen
     manage: Zeitpläne verwalten
