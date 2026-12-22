@@ -94,7 +94,8 @@ const startup = useChatStartup(chatIframe, runtimeConfig.public.webui.url, first
 // Open WebUI account and access may still be in the making, which the overlay says.
 const chatSeenKey = (sub: string) => `aihub_chat_seen:${sub}`
 
-void useAuth().getUser().then((user) => {
+onMounted(async () => {
+  const user = await useAuth().getUser()
   if (!user) return
   userSub.value = user.profile.sub
   firstName.value = user.profile.given_name ?? user.profile.name?.split(' ')[0] ?? null
