@@ -1,7 +1,7 @@
 ---
 title: Jira aus einem Agent lesen
 description: Lassen Sie einen Agent Tickets aus Jira Cloud oder Jira Data Center per JQL abfragen, mit Beschreibungen als lesbarem Text.
-source_sha: d53dc99c920ede14301df2c73b62aa2be4d7adf320a5c1d6789e05416db051ab
+source_sha: 9a8d5d14944cb9888de9948c0ce8112d9dee067a159295140aeb7253f998111f
 ---
 
 # Jira aus einem Agent lesen
@@ -74,9 +74,9 @@ liest. Deshalb wird jede Klausel für sich geprüft, bevor die Klauseln kombinie
 1. `JiraJql.structure_problems` prüft jede Klausel lokal, ausserhalb ihrer Zeichenketten in Anführungszeichen (`\`
    maskiert überall das nächste Zeichen): Klammern müssen aufgehen, jede Zeichenkette muss geschlossen sein, und
    `ORDER BY` wird abgelehnt, weil die Suche die Reihenfolge selbst festlegt.
-2. Jira prüft jede Klausel für sich. Cloud beantwortet alle Abfragen einer Anfrage
-   `POST /rest/api/3/jql/parse?validation=strict`, nach ihrer Position zugeordnet. Data Center zählt jede Abfrage mit
-   `search?maxResults=0` und antwortet bei einer ungültigen mit 400.
+2. Jira prüft jede Klausel für sich. Cloud wird pro Anfrage `POST /rest/api/3/jql/parse?validation=strict` eine Abfrage
+   gestellt, weil Jira weder die Reihenfolge seiner Antworten dokumentiert noch, dass es eine Abfrage unverändert
+   zurückgibt. Data Center zählt jede Abfrage mit `search?maxResults=0` und antwortet bei einer ungültigen mit 400.
 3. Jira prüft die kombinierte Abfrage.
 
 `JiraInvalidQueryError.clause_index` nennt die erste Klausel, die fehlschlug, mit ihrem Index in den übergebenen
