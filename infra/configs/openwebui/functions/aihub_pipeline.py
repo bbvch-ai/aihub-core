@@ -2893,6 +2893,67 @@ class WebReferenceService:
         return file.get("type") == "text" and file.get("content") is None and bool(file.get("url"))
 
 
+class PipeStatusTexts(BaseModel):
+    """The status a turn shows before the agent's own steps, in the language the turn is answered in.
+
+    Without it the answer stays blank while files upload and the API is asked about open questions, which on a slow
+    turn reads as if nothing happened.
+    """
+
+    SUPPORTED_LOCALES: ClassVar[tuple[str, ...]] = ("de", "en", "fr", "it")
+    DEFAULT_LOCALE: ClassVar[str] = "en"
+    TEXTS: ClassVar[dict[str, dict[str, str]]] = {
+        "starting": {
+            "de": "{agent} wird gestartet …",
+            "en": "Starting {agent}…",
+            "fr": "Démarrage de {agent}…",
+            "it": "Avvio di {agent}…",
+        },
+        "preparing_files": {
+            "de": "Dateien werden vorbereitet …",
+            "en": "Preparing your files…",
+            "fr": "Préparation de vos fichiers…",
+            "it": "Preparazione dei file…",
+        },
+        "waiting": {
+            "de": "Warten auf {agent} …",
+            "en": "Waiting for {agent}…",
+            "fr": "En attente de {agent}…",
+            "it": "In attesa di {agent}…",
+        },
+    }
+
+    locale: Annotated[str, Field(description="One of the supported locales")] = DEFAULT_LOCALE
+    agent_name: Annotated[str, Field(description="The agent's name as the model picker shows it")]
+
+    @classmethod
+    def for_request(
+        cls,
+        accept_language: Annotated[str | None, "The Accept-Language header the turn's API calls carry"],
+        model: Annotated[dict[str, Any] | None, "The model Open WebUI resolved for this turn"],
+        agent_id: Annotated[str, "Fallback name when the model has none"],
+    ) -> Self:
+        return cls(locale=cls._locale_of(accept_language), agent_name=str((model or {}).get("name") or agent_id))
+
+    @classmethod
+    def _locale_of(cls, accept_language: Annotated[str | None, "Accept-Language header"]) -> Annotated[str, "Locale"]:
+        """The first language the browser asks for, so de-CH reads German; quality values are ignored because browsers
+        list languages in the user's order."""
+        first = (accept_language or "").split(",")[0].split(";")[0].strip().lower()
+        primary = first.split("-")[0]
+        return primary if primary in cls.SUPPORTED_LOCALES else cls.DEFAULT_LOCALE
+
+    def text(self, key: Annotated[str, "One of TEXTS"]) -> Annotated[str, "The status in this locale"]:
+        return self.TEXTS[key][self.locale].format(agent=self.agent_name)
+
+    async def emit(
+        self,
+        emitter: Annotated[Any, "Open WebUI's event emitter"],
+        key: Annotated[str, "One of TEXTS"],
+    ) -> None:
+        await emitter({"type": "status", "data": {"action": None, "description": self.text(key), "done": False}})
+
+
 class TemporaryUploadScope(BaseModel):
     """Where uploads of items without an Open WebUI file are remembered, a temporary chat's text and notes: without
     this each turn would upload them again. Redis only saves that copy, so a Redis error never costs the turn its file."""
@@ -3800,10 +3861,15 @@ class Pipe:
         ) as span:
             state_manager = StreamingStateManager()
             try:
+                headers = self._auth_service.prepare_turn_headers(__user__, __metadata__, __request__)
+                status = PipeStatusTexts.for_request(
+                    headers.get("Accept-Language"), __metadata__.get("model"), agent_id
+                )
+                # First, before any call that can take seconds, so the answer never sits blank.
+                await status.emit(__event_emitter__, "starting")
                 logger.debug(f"Processing request for {agent_class}.{agent_id}")
                 logger.debug(f"Thread ID: {thread_id}, Display ID: {display_id}")
 
-                headers = self._auth_service.prepare_turn_headers(__user__, __metadata__, __request__)
                 inject(headers)
 
                 # Convert messages
@@ -3811,6 +3877,8 @@ class Pipe:
 
                 redis = getattr(getattr(getattr(__request__, "app", None), "state", None), "redis", None)
 
+                if __files__:
+                    await status.emit(__event_emitter__, "preparing_files")
                 # Process files — upload to agent's dedicated bucket
                 files, owui_file_ids = await self._file_service.prepare_files_for_event(
                     __files__, agent_class, agent_id, headers, thread_id, __user__["id"], redis
@@ -3856,17 +3924,7 @@ class Pipe:
                     if web_references:
                         event_payload["web_references"] = web_references
 
-                # Emit initial status
-                await __event_emitter__(
-                    {
-                        "type": "status",
-                        "data": {
-                            "action": None,
-                            "description": f"Connecting to agent {agent_class}.{agent_id}...",
-                            "done": False,
-                        },
-                    }
-                )
+                await status.emit(__event_emitter__, "waiting")
 
                 # Layer 1 (tags): deterministic, owned by the pipeline — not LLM-generated and not a
                 # protocol event. Tag the conversation with the agent class that handled it, merged into

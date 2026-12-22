@@ -193,6 +193,21 @@ chat:
   assistant: Assistente
   document: Documento
   image: Immagine
+  startup:
+    welcome: Benvenuto in AI Hub
+    welcome_named: Benvenuto in AI Hub, {name}
+    first_login_note: Il primo accesso può richiedere fino a un minuto, mentre configuriamo
+      il tuo accesso.
+    progress_label: Avanzamento dell'avvio della chat
+    step_chat: Preparazione della tua chat
+    step_assistants: Caricamento dei tuoi assistenti
+    slow: Ci vuole più tempo del solito. Ci stiamo ancora lavorando.
+    failed_title: La chat non si è avviata
+    failed_description: Non è ancora pronta.
+    retry: Riprova
+    open_anyway: Apri comunque la chat
+    no_assistants: Non hai ancora accesso ad alcun assistente. Chiedi l'accesso al
+      tuo amministratore.
 event:
   delegatedProgress:
     summary: '{agent} ha iniziato: {step}'
