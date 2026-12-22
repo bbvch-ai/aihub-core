@@ -170,9 +170,9 @@ class JiraQueryWriter:
         if outside:
             projects = JiraQueryPrompt.named_projects(self._session.project_details)
             return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.project_outside", projects=projects))
-        missing_tickets = await self._session.missing_tickets(JiraUnknownValue.named_tickets(condition, asked))
-        if missing_tickets:
-            ticket = JiraUnknownValue(kind="ticket", value=missing_tickets[0])
+        missing_ticket = await self._session.first_missing_ticket(JiraUnknownValue.named_tickets(condition, asked))
+        if missing_ticket is not None:
+            ticket = JiraUnknownValue(kind="ticket", value=missing_ticket)
             return self._unknown(ticket, versions, f"Jira knows no ticket {ticket.value} the account may read.")
         try:
             await self._session.check([self._config.mandatory_filter, condition])

@@ -958,9 +958,12 @@ agent configuration: the agent embeds the group and passes it in.
   the composed JQL) and `tickets(clauses)`. Use it when a clause is corrected in a loop: clauses Jira accepted are
   cached by their stripped text, so a correction asks only about what changed. `projects` holds the keys;
   `project_details` holds each project as a `JiraProject` (key, Jira name, listed issue types, empty when Jira lists
-  none), taken from the visibility check at no extra request. `missing_tickets(keys)` returns the keys that name no
-  ticket the account may read, one `GET issue` each, decided by the status alone (403 and 404 alike), since Jira's
-  validation words it in the account's language.
+  none), taken from the visibility check at no extra request. `first_missing_ticket(keys)` returns the first key, in the
+  caller's order, that names no ticket the account may read, or `None`: one `GET issue` per key, decided by the status
+  alone (403 and 404 alike), since Jira's validation words it in the account's language. Keys are asked
+  `TICKETS_ASKED_AT_ONCE` (5) at a time, asking stops at the first group with a missing key, and every answer is cached
+  for the session, so a correction naming the same keys asks nothing again; a failing request is raised as itself, not
+  as an `ExceptionGroup`.
 - **Each clause is validated alone, then combined** (igs#28). Parentheses do not stop a clause that closes them itself:
   `issuetype = Bug) OR (labels = internal` combined is valid JQL that reads every project and skips every other clause.
   `check` strips each clause once (that text is checked, sent, cached and composed), runs `JiraJql.structure_problems`

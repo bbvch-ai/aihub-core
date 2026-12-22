@@ -59,7 +59,10 @@ message verbatim; an empty one counts as the model's, since it is in every messa
 a ticket key the user named with its project prefix that a `key`, `issue`, `issueKey` or `id` clause asks for: it is
 looked up (`GET issue`, decided by the status alone, 403 and 404 both meaning missing or not readable) before Jira
 validates the condition, and a missing one ends the turn with `unknown_value`, because a correction rewrote `GHC-2646`
-into `2646` and could land on another existing ticket. Keys the model added are left to Jira and the correction.
+into `2646` and could land on another existing ticket. Keys the model added are left to Jira and the correction. The
+first missing key in the user's order ends the turn; keys are asked five at a time, asking stops at the first group with
+a missing one, and answers are cached for the session (PR #2793 review: 150 pasted keys cost 150 sequential requests on
+every attempt).
 
 *Amended 2026-12-21 (igs#28 Major fixes): projects, issue types and rejected clauses.* "Never drop or swap a value the
 user named" now holds for versions and ticket keys only; the rest is narrowed as follows.
