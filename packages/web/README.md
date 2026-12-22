@@ -311,6 +311,9 @@ const { canAccess: canCreate } = useCanAccess('aihub.admin.knowledge')
 
 - **One request per render.** Every check made while a page renders goes out in a single request. Each template's answer
   is cached for five minutes and dropped when the tenant changes or a role is edited.
+- **Ask again when the API refuses.** A role revoked in another session goes unnoticed while the answer is cached. Code
+  that keeps calling an API on its own, such as the notification poller, calls `recheckAccess()` from `useCanAccess`
+  when the API answers 403, so it stops instead of failing on every call.
 - **Nothing is shown before the answer arrives.** A check is false until then, and while its template is `undefined`, so
   pass `undefined` until the parts it is built from, such as a route parameter, are known. `<CanAccess>` renders neither
   slot meanwhile, so no fallback flashes before the real content.
