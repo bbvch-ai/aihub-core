@@ -6,8 +6,7 @@ The Knowledge Extraction Agent and the Universal Agent's `extract_records` asked
 request form, and asked again with a sample when more than 100 documents matched (ADR
 `2026_10_26_whole_scope_extraction_and_tables_by_reference`). A run nobody watches cannot answer: when another agent
 asks the extraction agent as a tool, the dispatcher fails the run as soon as it asks, and a later scheduled run would
-have no one to answer either. A customer asked for an agent that collects data from many files without asking back
-(bbvch-ai/aihub-core-private#573).
+have no one to answer either. A customer asked for an agent that collects data from many files without asking back.
 
 ## Decision Drivers
 

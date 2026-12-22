@@ -2,9 +2,9 @@
 
 ## Context
 
-After bbvch-ai/aihub-core-private#573 a Data Extraction profile bounded its tables by collections, path glob and a list
-of document types (ADR `2026_12_17_profile_document_types_bound_table_extraction`), with columns fixed separately (ADR
-`2026_12_18_profile_columns_lead_every_table`) and free-text instructions in a third place. Reviewing the form, the
+After the change to unattended extraction, a Data Extraction profile bounded its tables by collections, path glob and a
+list of document types (ADR `2026_12_17_profile_document_types_bound_table_extraction`), with columns fixed separately
+(ADR `2026_12_18_profile_columns_lead_every_table`) and free-text instructions in a third place. Reviewing the form, the
 product owner found that it did not state what a profile is for. The settings that define a profile's purpose were
 spread across three sections, the type list offered every catalog type whatever the collections held, and a type also
 let related and unclassified documents through, so a "contracts" profile read service level agreements.

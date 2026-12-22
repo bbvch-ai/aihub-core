@@ -2,9 +2,9 @@
 
 ## Context
 
-After bbvch-ai/aihub-core-private#573 a Data Extraction profile bounds where a table is read from (collections, path
-glob, document types, ADR `2026_12_17_profile_document_types_bound_table_extraction`), and everything else comes from
-the request. Reviewing the profile form, the product owner found that a profile made for one purpose (invoices,
+Since the change to unattended extraction, a Data Extraction profile bounds where a table is read from (collections,
+path glob, document types, ADR `2026_12_17_profile_document_types_bound_table_extraction`), and everything else comes
+from the request. Reviewing the profile form, the product owner found that a profile made for one purpose (invoices,
 contracts, SLAs) still had no way to fix what its table holds: the columns came from each request, or from free-text
 instructions a model may read differently each time. The period and the conditions were judged to belong to each
 request, so only the columns need a field.

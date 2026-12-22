@@ -2,12 +2,12 @@
 
 ## Context
 
-Without the request form (ADR `2026_12_17_table_extraction_asks_back_only_where_the_profile_says`), nobody confirms
-how a request was read before documents are read. bbvch-ai/aihub-core-private#573 asks that a Data Extraction profile can
-be configured tightly for runs nobody watches, with the configuration as the outer boundary and the prompt only
-narrowing it, as `#` collections already narrow a profile's collections. Document types were only a request filter
-(ADR `2026_11_26_documents_selected_by_ingested_type_and_attributes`), which is set aside when it would leave nothing,
-so it could not serve as a boundary.
+Without the request form (ADR `2026_12_17_table_extraction_asks_back_only_where_the_profile_says`), nobody confirms how
+a request was read before documents are read. The customer requirement is that a Data Extraction profile can be
+configured tightly for runs nobody watches, with the configuration as the outer boundary and the prompt only narrowing
+it, as `#` collections already narrow a profile's collections. Document types were only a request filter (ADR
+`2026_11_26_documents_selected_by_ingested_type_and_attributes`), which is set aside when it would leave nothing, so it
+could not serve as a boundary.
 
 ## Decision Drivers
 
