@@ -1142,6 +1142,7 @@ lib:
   columnSelect:
     placeholder: "Spalten wählen oder eintippen"
     add: "„{column}“ hinzufügen"
+    filter: "Suchen oder neue Spalte eintippen"
   knowledgeCollections:
     placeholder: Sammlungen auswählen
     help: Nur die ausgewählten Sammlungen werden durchsucht.

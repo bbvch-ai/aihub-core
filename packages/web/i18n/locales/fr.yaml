@@ -1137,6 +1137,7 @@ lib:
   columnSelect:
     placeholder: "Choisir ou saisir des colonnes"
     add: "Ajouter « {column} »"
+    filter: "Rechercher ou saisir une nouvelle colonne"
   knowledgeCollections:
     placeholder: Sélectionner des collections
     help: Seules les collections sélectionnées sont recherchées.

@@ -34,7 +34,7 @@ config:
       placeholder: 'Scegli il tipo che questo profilo legge'
     columns:
       label: 'Colonne'
-      help: "Colonne che ogni tabella di questo profilo contiene, in questo ordine. Scegliere un tipo seleziona le sue colonne; toglietene, sceglietene altre dall'elenco o digitate un nome e premete Invio per aggiungerne una vostra. Una richiesta può aggiungere colonne dopo di esse, mai toglierne una."
+      help: "Colonne che ogni tabella di questo profilo contiene, in questo ordine. Scegliere un tipo seleziona tutte le sue colonne. Spuntatele o toglietele nell'elenco, usate la casella in alto per selezionarle o toglierle tutte, o digitate un nome nella ricerca e premete Invio per aggiungerne una vostra. Una richiesta può aggiungere colonne dopo di esse, mai toglierne una."
       placeholder: 'Scegliere o digitare colonne'
 prompt:
   instructions: |-

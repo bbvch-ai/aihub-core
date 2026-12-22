@@ -1,24 +1,26 @@
 <template>
-  <AutoComplete
-    v-model="pickedOptions"
+  <MultiSelect
+    v-model="pickedColumns"
     :input-id="inputId"
     :aria-label="placeholder ?? t('lib.columnSelect.placeholder')"
-    :suggestions="suggestions"
+    :options="options"
     option-label="label"
+    option-value="value"
     :placeholder="placeholder ?? t('lib.columnSelect.placeholder')"
-    multiple
-    dropdown
+    :filter-placeholder="t('lib.columnSelect.filter')"
+    display="chip"
+    filter
     auto-option-focus
-    force-selection
+    reset-filter-on-hide
     class="w-full"
-    @complete="suggest($event.query)"
+    @filter="typed = $event.value"
   />
 </template>
 
 <script setup lang="ts">
 import type { FormKitNode } from '@formkit/core'
 
-/** A column as the select lists it: `label` is what the list shows, `value` the column name stored. */
+/** A column as the list shows it: `label` is what is shown, `value` the column name stored. */
 interface ColumnOption {
   label: string
   value: string
@@ -42,51 +44,56 @@ const props = defineProps<ColumnSelectProps>()
 const { t } = useI18n()
 
 const placeholder = computed(() => props.context.placeholder)
-// FormKit's label targets the node id, so the input takes that id to be the labelled field.
+// FormKit's label targets the node id, so the select takes that id to be the labelled field.
 const inputId = computed(() => props.context.id ?? 'column-select')
 const picked = computed<string[]>(() => props.context.value ?? [])
 const pickedType = ref<string | null>(null)
-const suggestions = ref<ColumnOption[]>([])
+const typed = ref('')
 
 const typeColumns = computed<string[]>(() =>
   pickedType.value ? (props.context.columnsByType?.[pickedType.value] ?? []) : [],
 )
 
-const pickedOptions = computed<ColumnOption[]>({
-  get: () => picked.value.map(column => ({ label: column, value: column })),
-  set: (options: ColumnOption[]) => props.context.node.input(unique(options.map(option => option.value.trim()))),
-})
-
-function unique(columns: string[]): string[] {
-  const seen = new Set<string>()
-  return columns.filter((column) => {
-    const key = column.toLocaleLowerCase()
-    if (!column || seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+function keyOf(column: string): string {
+  return column.trim().toLocaleLowerCase()
 }
 
 /**
- * The type's columns not yet picked that contain the typed text, and the typed text itself as a column of the
- * admin's own when no column has that name, so Enter always adds what was typed.
+ * The type's columns, then the admin's own already picked, then what is typed in the search box as a column to add
+ * when no column has that name. Its label contains the typed text, so the search keeps it listed and focused, and
+ * Enter adds it.
  */
-function suggest(query: string) {
-  const typed = query.trim()
-  const needle = typed.toLocaleLowerCase()
-  const taken = new Set(picked.value.map(column => column.toLocaleLowerCase()))
-  const offered = typeColumns.value
-    .filter(column => !taken.has(column.toLocaleLowerCase()) && column.toLocaleLowerCase().includes(needle))
-    .map(column => ({ label: column, value: column }))
-  const known = taken.has(needle) || typeColumns.value.some(column => column.toLocaleLowerCase() === needle)
-  suggestions.value = typed && !known
-    ? [...offered, { label: t('lib.columnSelect.add', { column: typed }), value: typed }]
-    : offered
-}
+const options = computed<ColumnOption[]>(() => {
+  const listed = new Map<string, ColumnOption>()
+  for (const column of [...typeColumns.value, ...picked.value]) {
+    if (!listed.has(keyOf(column))) listed.set(keyOf(column), { label: column, value: column })
+  }
+  const name = typed.value.trim()
+  if (name && !listed.has(keyOf(name)))
+    listed.set(keyOf(name), { label: t('lib.columnSelect.add', { column: name }), value: name })
+  return [...listed.values()]
+})
+
+const pickedColumns = computed<string[]>({
+  get: () => picked.value,
+  set: (columns: string[]) => {
+    const seen = new Set<string>()
+    props.context.node.input(columns.map(column => column.trim()).filter((column) => {
+      if (!column || seen.has(keyOf(column))) return false
+      seen.add(keyOf(column))
+      return true
+    }))
+  },
+})
 
 function sameColumns(first: string[], second: string[]): boolean {
-  const key = (columns: string[]) => columns.map(column => column.toLocaleLowerCase()).sort().join('\n')
+  const key = (columns: string[]) => columns.map(keyOf).sort().join('\n')
   return key(first) === key(second)
+}
+
+function readType(): string | null {
+  const value = props.context.typeRef ? props.context.node.at(`$root.${props.context.typeRef}`)?.value : null
+  return typeof value === 'string' && value ? value : null
 }
 
 /**
@@ -94,9 +101,7 @@ function sameColumns(first: string[], second: string[]): boolean {
  * the previous type's are replaced, anything else is kept.
  */
 function followType() {
-  if (!props.context.typeRef) return
-  const value = props.context.node.at(`$root.${props.context.typeRef}`)?.value
-  const next = typeof value === 'string' && value ? value : null
+  const next = readType()
   if (next === pickedType.value) return
   const previousColumns = typeColumns.value
   pickedType.value = next
@@ -110,8 +115,7 @@ function followType() {
 let rootNode: FormKitNode | null | undefined
 let receipt: string | undefined
 onMounted(() => {
-  const value = props.context.typeRef ? props.context.node.at(`$root.${props.context.typeRef}`)?.value : null
-  pickedType.value = typeof value === 'string' && value ? value : null
+  pickedType.value = readType()
   rootNode = props.context.node.at('$root')
   receipt = rootNode?.on('commit', followType)
 })

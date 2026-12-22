@@ -1,7 +1,7 @@
 ---
 title: Wissensextraktions-Agent
 description: Sammelt Datensätze aus vielen Wissensdokumenten in einer Tabelle, etwa jede Hardware-Position auf den Rechnungen 2025 eines Lieferanten, jede Zeile mit der Datei, aus der sie stammt.
-source_sha: c3c56ecff528749200f8e40fc5725cf94a5aa775f8af5862577d56c74c76d6d2
+source_sha: 11f05f433865ac6d5d9fd88723e85d0dd9d1feedbb74b496a8e2d22c0307335c
 ---
 
 # Wissensextraktions-Agent
@@ -114,9 +114,9 @@ enthält drei Felder:
 - **Spalten**: die Spalten, die jede Tabelle des Profils enthält, in ihrer Reihenfolge, aus einer Liste gewählt. Die
   Wahl eines Typs wählt seinen Standardsatz, die Werte, die die Ingestion für diesen Typ erfasst (bei einem Vertrag:
   Datum, Referenznummer, Aussteller, Empfänger, Gesamtbetrag, Währung, Zeitraum, Bezugsnummern, Kündigungsfrist,
-  Gerichtsstand). Entfernen Sie welche, wählen Sie weitere aus der Liste des Typs oder tippen Sie einen eigenen Namen
-  (etwa *Position*) und drücken Sie Enter. Bleibt das Feld leer, gilt der Standardsatz des Typs. Ein Typwechsel ersetzt
-  die Spalten nur, solange sie noch der Satz des vorherigen Typs sind.
+  Gerichtsstand). Haken Sie sie in der Liste an oder ab, wählen oder leeren Sie mit dem Kästchen oben alle, oder tippen
+  Sie einen eigenen Namen (etwa *Position*) ins Suchfeld und drücken Sie Enter. Bleibt das Feld leer, gilt der
+  Standardsatz des Typs. Ein Typwechsel ersetzt die Spalten nur, solange sie noch der Satz des vorherigen Typs sind.
 
 Der Typ ist strikt. Gelesen werden nur Dokumente, die als dieser Typ klassifiziert sind: Ein Vertragsprofil liest kein
 Service Level Agreement und keine Police, ein Rechnungsprofil keine Gutschrift, und Dokumente, die die Ingestion nicht

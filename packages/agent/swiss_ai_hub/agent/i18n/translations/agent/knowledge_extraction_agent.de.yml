@@ -35,7 +35,7 @@ config:
       placeholder: 'Typ wählen, den dieses Profil liest'
     columns:
       label: 'Spalten'
-      help: "Spalten, die jede Tabelle dieses Profils enthält, in dieser Reihenfolge. Die Wahl eines Typs wählt seine Spalten; entfernen Sie welche, wählen Sie weitere aus der Liste oder tippen Sie einen Namen und drücken Sie Enter, um eine eigene hinzuzufügen. Eine Anfrage kann Spalten danach hinzufügen, nie eine weglassen."
+      help: "Spalten, die jede Tabelle dieses Profils enthält, in dieser Reihenfolge. Die Wahl eines Typs wählt alle seine Spalten. Haken Sie sie in der Liste an oder ab, wählen oder leeren Sie mit dem Kästchen oben alle, oder tippen Sie einen Namen ins Suchfeld und drücken Sie Enter, um eine eigene hinzuzufügen. Eine Anfrage kann Spalten danach hinzufügen, nie eine weglassen."
       placeholder: 'Spalten wählen oder eintippen'
 prompt:
   instructions: |-

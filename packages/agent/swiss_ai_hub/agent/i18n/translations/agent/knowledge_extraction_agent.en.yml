@@ -35,7 +35,7 @@ config:
       placeholder: 'Choose the type this profile reads'
     columns:
       label: 'Columns'
-      help: "Columns every table of this profile holds, in this order. Choosing a type picks its columns; remove any, pick more from the list, or type a name and press Enter to add your own. A request can add columns after them, never drop one."
+      help: "Columns every table of this profile holds, in this order. Choosing a type picks all its columns. Tick or untick them in the list, use the box at its top to pick or clear them all, or type a name in its search box and press Enter to add your own. A request can add columns after them, never drop one."
       placeholder: 'Pick or type columns'
 prompt:
   instructions: |-

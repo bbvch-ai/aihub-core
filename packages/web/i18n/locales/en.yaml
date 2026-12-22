@@ -1116,6 +1116,7 @@ lib:
   columnSelect:
     placeholder: "Pick or type columns"
     add: "Add “{column}”"
+    filter: "Search or type a new column"
   knowledgeCollections:
     placeholder: Select collections
     help: Only the selected collections are searched.

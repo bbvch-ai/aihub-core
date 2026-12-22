@@ -102,9 +102,10 @@ fields:
   collections, with how many documents each holds, and how many documents have no type. Pick exactly one.
 - **Columns**: the columns every table of the profile holds, in their order, picked from a list. Picking a type picks
   its default set, the values ingestion records for that type (for a contract: date, reference number, issuer,
-  recipient, total amount, currency, period, related references, notice period, jurisdiction). Remove any, pick others
-  from the type's list, or type a name of your own (such as *line item*) and press Enter. Left empty, the type's default
-  set applies. Changing the type replaces the columns only while they are still the previous type's set.
+  recipient, total amount, currency, period, related references, notice period, jurisdiction). Tick or untick them in
+  the list, pick or clear them all with the box at its top, or type a name of your own (such as *line item*) in its
+  search box and press Enter. Left empty, the type's default set applies. Changing the type replaces the columns only
+  while they are still the previous type's set.
 
 The type is strict. Only documents classified as it are read: a contract profile reads no service level agreement or
 policy, an invoice profile no credit note, and documents ingestion did not classify are not read at all. Code enforces
