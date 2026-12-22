@@ -3471,6 +3471,12 @@ export type ChatCompletionRequest = {
    * User
    */
   user?: string | null;
+  /**
+   * Locale
+   *
+   * Language of the texts AI Hub adds to the answer, in the format of `Accept-Language`. For clients that cannot send that header; it takes precedence over it.
+   */
+  locale?: string | null;
   audio?: ChatCompletionAudioParam | null;
   /**
    * Frequency Penalty

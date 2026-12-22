@@ -46,6 +46,7 @@ deployment/
     ├── aihub_pipeline.py               # Agent connector pipe (relays title/follow-ups, tags conversations)
     ├── aihub_feature_filter.py         # Inlet filter (agent models only): chat toggles → requested features for the pipe
     ├── aihub_title_filter.py           # Outlet filter (agent models only): restores agent title after OpenWebUI's first-turn fallback
+    ├── aihub_language_filter.py        # Inlet filter (AI Hub's plain models only): adds the user's language to the request body
     ├── openai_pipeline.py
     ├── memory_action.py
     ├── source_action.py

@@ -83,8 +83,9 @@ Translation files are YAML-based, organized by scope and topic: `lib/agents.de.y
 exists in all four locale variants.
 
 Locale resolution in the API follows a priority order. The `I18nMiddleware` checks the `lang` header, then the `locale`
-header, then `Accept-Language`, then path parameters, then query parameters, and finally falls back to German. The
-resolved locale is stored in `request.state.locale` and injected into endpoints via `Depends(use_locale)`.
+header, then `Accept-Language`, then path parameters, then query parameters. It takes the first supported language of
+the value it finds and falls back to German when there is none. The resolved locale is stored in `request.state.locale`
+and injected into endpoints via `Depends(use_locale)`.
 
 Display events carry localized display names and descriptions as `ClassVar[LocaleString]` on the event class. The
 `WebSocketSender` resolves these to the user's locale when wrapping events in `ContextualizedAgentEvent` for WebSocket
