@@ -97,7 +97,8 @@ fields:
 
 - **Instruction Prompt**: added after the agent's own instructions for every request of the profile, pre-filled with a
   default that tells the model to copy values exactly as printed and never to guess one. Add how documents are named,
-  which folders hold what, or how to read a value.
+  which folders hold what, or how to read a value. A condition written here, such as *only the contracts with Hooli*,
+  applies to every request of the profile as if the user had written it, together with any condition the request adds.
 - **Document Type**: the one type the profile reads. The list shows only the types ingestion classified in the profile's
   collections, with how many documents each holds, and how many documents have no type. Pick exactly one.
 - **Columns**: the columns every table of the profile holds, in their order, picked from a list. Picking a type picks
@@ -111,7 +112,8 @@ The type is strict. Only documents classified as it are read: a contract profile
 policy, an invoice profile no credit note, and documents ingestion did not classify are not read at all. Code enforces
 this in the listing, search, ranking and reading tools, the request and the extraction. A request narrows within it and
 never widens it: in a contract profile, *"all invoices"* reads nothing, and the answer says that this agent reads only
-contracts.
+contracts. The answer says how many documents at the request's locations the type leaves out, and how many of them have
+no recorded type or are recorded as another type, so documents missing from the table do not go unnoticed.
 
 The columns are fixed in the same way. Every table starts with them, whatever the request asks: a request can add
 columns after them (*"contracts with Hooli, with the signing city"* adds *signing city*), never drop one, and a request
@@ -385,7 +387,7 @@ so; ask again to extract from what is available.
 | Field                                                     | Default     | Description                                                                                                                           |
 | --------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **Instruction**                                           | on          | Off: each request chooses its types and columns, as described in [The Instruction section](#the-instruction-section).                 |
-| **Instruction > Instruction Prompt**                      | a default   | Added to the agent's instructions, e.g. how documents are named or how to read a value; not the period or conditions.                 |
+| **Instruction > Instruction Prompt**                      | a default   | Added to the agent's instructions, e.g. how to read a value, or a condition every request shares; not the period.                     |
 | **Instruction > Document Type**                           | —           | The one type the profile reads, among those classified in its collections. Strict: no related type, no unclassified document.         |
 | **Instruction > Columns**                                 | type's set  | Columns every table holds first; a request adds columns after them, never drops one.                                                  |
 | **Knowledge Tool > Collections**                          | —           | The databases and collections the agent works on.                                                                                     |

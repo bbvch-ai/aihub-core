@@ -107,7 +107,9 @@ enthält drei Felder:
 
 - **Anweisungs-Prompt**: wird bei jeder Anfrage des Profils nach den eigenen Anweisungen des Agenten angefügt,
   vorausgefüllt mit einem Standard, der das Modell anweist, Werte genau wie gedruckt zu übernehmen und nie einen zu
-  raten. Ergänzen Sie, wie Dokumente benannt sind, welche Ordner was enthalten oder wie ein Wert zu lesen ist.
+  raten. Ergänzen Sie, wie Dokumente benannt sind, welche Ordner was enthalten oder wie ein Wert zu lesen ist. Eine
+  Bedingung hier, etwa *nur die Verträge mit Hooli*, gilt für jede Anfrage des Profils, als hätte der Benutzer sie
+  geschrieben, zusammen mit jeder Bedingung, die die Anfrage hinzufügt.
 - **Dokumenttyp**: der eine Typ, den das Profil liest. Die Liste zeigt nur die Typen, die die Ingestion in den
   Sammlungen des Profils klassifiziert hat, mit der Anzahl Dokumente je Typ, und wie viele Dokumente keinen Typ haben.
   Wählen Sie genau einen.
@@ -122,7 +124,9 @@ Der Typ ist strikt. Gelesen werden nur Dokumente, die als dieser Typ klassifizie
 Service Level Agreement und keine Police, ein Rechnungsprofil keine Gutschrift, und Dokumente, die die Ingestion nicht
 klassifiziert hat, werden gar nicht gelesen. Der Code setzt dies in den Werkzeugen zum Auflisten, Suchen, Ordnen und
 Lesen, in der Anfrage und in der Extraktion durch. Eine Anfrage grenzt innerhalb davon ein, erweitert aber nie: In einem
-Vertragsprofil liest *«alle Rechnungen»* nichts, und die Antwort sagt, dass dieser Agent nur Verträge liest.
+Vertragsprofil liest *«alle Rechnungen»* nichts, und die Antwort sagt, dass dieser Agent nur Verträge liest. Die Antwort
+sagt auch, wie viele Dokumente an den Orten der Anfrage der Typ auslässt und wie viele davon keinen erfassten Typ haben
+oder als anderer Typ erfasst sind, damit fehlende Dokumente nicht unbemerkt bleiben.
 
 Die Spalten sind auf dieselbe Weise fest. Jede Tabelle beginnt mit ihnen, was immer die Anfrage verlangt: Eine Anfrage
 kann danach Spalten hinzufügen (*«Verträge mit Hooli, mit dem Ort der Unterzeichnung»* fügt *Ort der Unterzeichnung*
@@ -419,7 +423,7 @@ Antwort sagt es; fragen Sie erneut, um aus dem Verfügbaren zu extrahieren.
 | Feld                                                           | Standard      | Beschreibung                                                                                                                                            |
 | -------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Instruction**                                                | ein           | Aus: Jede Anfrage wählt ihre Typen und Spalten, wie unter [Der Abschnitt Instruction](#der-abschnitt-instruction) beschrieben.                          |
-| **Instruction > Anweisungs-Prompt**                            | ein Standard  | Wird den Anweisungen des Agenten angefügt, z. B. wie Dokumente benannt sind oder wie ein Wert zu lesen ist; nicht Zeitraum oder Bedingungen.            |
+| **Instruction > Anweisungs-Prompt**                            | ein Standard  | Wird den Anweisungen des Agenten angefügt, z. B. wie ein Wert zu lesen ist, oder eine Bedingung für jede Anfrage; nicht der Zeitraum.                   |
 | **Instruction > Dokumenttyp**                                  | —             | Der eine Typ, den das Profil liest, unter den in seinen Sammlungen klassifizierten. Strikt: kein verwandter Typ, kein unklassifiziertes Dokument.       |
 | **Instruction > Spalten**                                      | Satz des Typs | Spalten, die jede Tabelle zuerst enthält; eine Anfrage fügt danach Spalten hinzu, lässt aber keine weg.                                                 |
 | **Knowledge Tool > Sammlungen**                                | —             | Die Datenbanken und Sammlungen, mit denen der Agent arbeitet.                                                                                           |

@@ -42,7 +42,11 @@ let related and unclassified documents through, so a "contracts" profile read se
 ## Consequences
 
 - A typed profile can miss documents that are of its type but classified as another or not yet classified. The type
-  picker shows the untyped count so an admin sees what is left out; the answer does not list them.
+  picker shows the untyped count so an admin sees what is left out, and every answer counts the documents at the
+  request's locations that the type left out, split into those without a recorded type and those of another type
+  (`TypeBoundaryCounts`, matched by collection and path only, without a content scan).
+- A condition in the instruction prompt is read as part of every request (*only the contracts with Hooli*), next to the
+  request's own conditions, rather than as a note the reading step may ignore.
 - Collections ingestion has not classified offer no type, so such a profile cannot be saved with the section on until
   classification or a backfill runs; switching the section off restores the request-chosen behaviour.
 - The behaviour of profiles saved before this change differs from new ones until an admin picks a type.
