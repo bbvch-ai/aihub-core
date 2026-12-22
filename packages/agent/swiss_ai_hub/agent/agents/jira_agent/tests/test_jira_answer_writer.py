@@ -25,7 +25,7 @@ T = LocaleHandler("en")
 WRITER_MODULE = "swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer"
 LAST_FACT = "The export now keeps the time zone of every timestamp."
 DISCLOSURE = (
-    "Unless a fact below covers it: when the query selects more or less than the request asks for, say so; "
+    "Unless a fact below already says so: when the query selects more or less than the request asks for, say so; "
     "when it selects more, answer only about the tickets whose fields match the request, and say which field you "
     "used; when it reads a word of the request as a different value, say which."
 )

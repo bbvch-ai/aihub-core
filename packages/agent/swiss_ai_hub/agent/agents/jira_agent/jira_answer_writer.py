@@ -34,9 +34,11 @@ _ANSWER_FRAMING = (
     "that the tickets 'contain no' comments: they were not read."
 )
 # The notes cover what the agent knows the corrections did; this covers what only the model can see, such as a
-# status word or a date read as something else.
+# status word or a date read as something else. Rewording this sentence ("covers it" for "already says so") made the
+# model leave tickets out of long release notes, 3.7 against 0.7 of 55 on average (r9, 20 runs): measure again before
+# changing it.
 _DISCLOSURE = (
-    "Unless a fact below covers it: when the query selects more or less than the request asks for, say so; "
+    "Unless a fact below already says so: when the query selects more or less than the request asks for, say so; "
     "when it selects more, answer only about the tickets whose fields match the request, and say which field you "
     "used; when it reads a word of the request as a different value, say which."
 )
