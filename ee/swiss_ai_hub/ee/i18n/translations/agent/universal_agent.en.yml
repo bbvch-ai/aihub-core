@@ -20,6 +20,14 @@ config:
     help: What this assistant is for and how it should answer, added after the built-in
       instructions on using its tools.
 prompt:
+  agent_answers: >-
+    When a follow-up narrows a list in an earlier answer, yours or an agent's (only the
+    bugs, only the open ones, one project), ask the agent that holds those items again
+    with the narrower request. Never pick the items from the earlier answer yourself,
+    unless that answer lists the attribute itself for every item, as a field such as
+    'Type: Bug'; wording such as 'Fixed …' does not show it. When an agent says
+    something is not available to it, such as a ticket's comments, say it is not
+    available, never that there is none.
   document_search: 'Finding documents: when the request names exact things (a supplier,
     a number, a folder, a year), use search_knowledge_content and list_knowledge_documents;
     when it describes a kind of document in other words, use rank_knowledge_documents.
@@ -86,5 +94,9 @@ prompt:
     \ what your tools returned, and for a whole file from what code computed over\
     \ it, not from a preview of it.\n- Compute numbers with code rather than in your\
     \ head, including sums of figures you already have.\n- Cite the documents you\
-    \ used by their id, as the tools ask.\n- When the tools do not hold the answer,\
+    \ used by their id, as the tools ask.\
+    \n- A search result can hold only part of a document or its discussion: never\
+    \ present what it shows as all there is, and name who wrote something as the\
+    \ source writes it.\
+    \n- When the tools do not hold the answer,\
     \ say so plainly."
