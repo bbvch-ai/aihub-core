@@ -25,7 +25,7 @@ _ITEM = re.compile(rf"(?P<call>{_CALL})|(?P<quoted>{_DOUBLE}|{_SINGLE})|(?P<bare
 _ESCAPED = re.compile(r"\\(.)")
 _VERSION_CLAUSE = re.compile(
     r"(?<![\w.])(?:fixVersions?|affectedVersion|affectsVersion|[\"'](?:fix|affects) versions?(?:/s)?[\"'])"
-    r"\s*(?:!=|=|\bnot\s+in\b|\bin\b)\s*" + _VALUES,
+    r"\s*(?P<operator>!=|=|\bnot\s+in\b|\bin\b)\s*" + _VALUES,
     re.IGNORECASE,
 )
 _NO_VALUE = {"empty", "null"}
@@ -71,13 +71,40 @@ class JiraUnknownValue(BaseModel):
         is asked. Jira's own answer cannot be relied on for it: it words the problem in the account's language, and it
         accepts a version that only a project outside the permitted ones has. Functions such as `releasedVersions()`,
         `EMPTY` and text inside quoted strings are not values."""
+        return cls._missing(cls._clause_values(_VERSION_CLAUSE, condition), versions)
+
+    @classmethod
+    def missing_selected_versions(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        versions: Annotated[Sequence[JiraVersion], "Every version of the permitted projects"],
+    ) -> list[Self]:
+        """The missing versions of clauses that select tickets by them. One a clause excludes is left to Jira: told to
+        correct it, the model could only exclude a real version instead, which hides that version's tickets."""
+        inside = cls._inside_strings(condition)
+        selected = [
+            value
+            for clause in _VERSION_CLAUSE.finditer(condition)
+            if not inside[clause.start()] and not cls._excludes(clause, condition, inside)
+            for value in cls._values(clause["values"])
+        ]
+        return cls._missing(selected, versions)
+
+    @classmethod
+    def _missing(cls, values: list[str], versions: Sequence[JiraVersion]) -> list[Self]:
         names = {version.name.casefold() for version in versions}
         ids = {version.id for version in versions}
         return [
             cls(kind="version", value=value)
-            for value in cls._clause_values(_VERSION_CLAUSE, condition)
+            for value in values
             if value.casefold() not in _NO_VALUE and value.casefold() not in names and value not in ids
         ]
+
+    @classmethod
+    def _excludes(cls, clause: re.Match[str], condition: str, inside: list[bool]) -> bool:
+        """`!=` and `not in` exclude, and so do `=` and `in` under a `NOT` or `!`, while `!=` under one includes."""
+        negated_operator = clause["operator"].casefold().startswith(("!", "not"))
+        return negated_operator != cls._under_negation(condition, clause.start(), inside)
 
     @classmethod
     def named_versions(cls, condition: Annotated[str, "A JQL condition"]) -> list[str]:

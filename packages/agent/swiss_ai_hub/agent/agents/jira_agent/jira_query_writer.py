@@ -180,8 +180,9 @@ class JiraQueryWriter:
             if invalid.clause_index == 0:
                 raise
             return self._rejected(invalid, condition, by_user, asked, versions)
-        if missing and not by_user:
-            return self._versions_missing(missing, versions)
+        selected = [] if by_user else JiraUnknownValue.missing_selected_versions(condition, versions)
+        if selected:
+            return self._versions_missing(selected, versions)
         await self._show(condition)
         notes = [] if by_user else self._notes(condition, asked)
         return JiraQueryWrittenEvent(condition=condition, source=source, attempts=attempt, notes=notes)

@@ -510,6 +510,58 @@ async def test_a_made_up_version_jira_accepts_is_corrected_after_jira_accepted_i
     )
 
 
+@pytest.mark.parametrize(
+    "condition",
+    [
+        'fixVersion != "9.9" AND type = Bug',
+        'fixVersion not in ("9.9") AND type = Bug',
+        'NOT fixVersion = "9.9"',
+        'fixVersion = "2.0" AND !(fixVersion = "9.9")',
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_made_up_version_a_clause_excludes_goes_to_jira_as_written(condition: str):
+    """Asked to correct it, the model could only exclude a real version instead, which hides that version's tickets."""
+    session = FakeJiraSession(versions=VERSIONS)
+    run = _Run(session, ScriptedQueryModel(_generated(condition)))
+
+    written = await run.write("Bugs that are not in the old release")
+
+    assert isinstance(written, JiraQueryWrittenEvent), written
+    assert (written.condition, written.attempts) == (condition, 1)
+    assert session.checked == [[FILTER], [FILTER, condition]]
+
+
+@pytest.mark.asyncio
+async def test_a_made_up_version_the_user_excludes_still_ends_the_turn():
+    run = _Run(FakeJiraSession(versions=VERSIONS), ScriptedQueryModel(_generated('fixVersion != "9.9"')))
+
+    reply = await run.write("Everything except 9.9")
+
+    assert isinstance(reply, JiraErrorReply), reply
+    assert reply.reason == RefusalReason.UNKNOWN_VALUE
+    assert reply.message == "Version 9.9 does not exist in ALPHA. Known versions: 3.0, 2.0."
+
+
+@pytest.mark.asyncio
+async def test_only_the_made_up_version_a_clause_selects_by_is_sent_back_when_another_is_excluded():
+    session = FakeJiraSession(versions=VERSIONS)
+    model = ScriptedQueryModel(
+        _generated('fixVersion = "8.8" AND fixVersion != "9.9"'),
+        _generated('fixVersion = "2.0" AND fixVersion != "9.9"'),
+    )
+    run = _Run(session, model)
+
+    written = await run.write("What is in the June release, without the hotfixes?")
+
+    assert isinstance(written, JiraQueryWrittenEvent), written
+    assert (written.condition, written.attempts) == ('fixVersion = "2.0" AND fixVersion != "9.9"', 2)
+    correction = model.prompts[1][-1].content or ""
+    assert correction.startswith(
+        'The condition needs a change:\nThe condition names versions none of the permitted projects has: "8.8".'
+    )
+
+
 @pytest.mark.asyncio
 async def test_a_made_up_version_the_model_keeps_writing_ends_with_the_known_versions():
     """Jira accepted the query, so "no query Jira accepts" would be untrue, and a caller would rephrase instead of
