@@ -143,3 +143,22 @@ def test_slack_answer_keeps_code_as_written_apart_from_escaping() -> None:
         "Run *this*:\n```python\n# load the config\nf(**a, **b)\nif x &lt; 1: [x](y)\n```\n"
         "and call `g(**kw)` with _care_."
     )
+
+
+def test_slack_notice_with_a_long_item_list_stays_within_the_text_limit() -> None:
+    labels = [f"Knowledge database / R&D collection {number:03}" for number in range(100)]
+    notice = NoticeEvent(
+        kind=NoticeKind.NO_ACCESSIBLE_KNOWLEDGE,
+        message="You have no access to this knowledge.",
+        items=labels,
+        hint="Ask an administrator for access.",
+    )
+
+    blocks = BotReply(text="", notices=[notice]).activity_for(Channels.slack).channel_data["blocks"]
+
+    _, items, hint = blocks[0]["elements"]
+    *shown, left_out = items["text"].split("\n")
+    assert len(items["text"]) <= SLACK_SECTION_TEXT_LIMIT
+    assert shown == [f"• {label.replace('&', '&amp;')}" for label in labels[: len(shown)]]
+    assert left_out == f"… +{len(labels) - len(shown)}"
+    assert hint["text"] == "_Ask an administrator for access._"
