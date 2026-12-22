@@ -76,7 +76,7 @@ export const useChatStartup = (iframe: Ref<HTMLIFrameElement | null>, webuiOrigi
   }
 
   useEventListener(globalThis, 'message', (event: MessageEvent) => {
-    if (event.origin !== webuiOrigin || !iframe.value || event.source !== iframe.value.contentWindow) return
+    if (event.origin !== webuiOrigin || event.source !== iframe.value?.contentWindow) return
     const data = event.data
     if (data?.version !== 1) return
     if (data.type === `${CHAT_MESSAGE_TYPE}:started`) {

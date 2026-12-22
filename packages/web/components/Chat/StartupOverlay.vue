@@ -174,10 +174,7 @@
                         aria-hidden="true"
                       />
                     </template>
-                    <span
-                      role="status"
-                      :class="{ 'w-full text-center': slow }"
-                    >{{ slow ? t('chat.startup.slow') : '' }}</span>
+                    <output :class="{ 'w-full text-center': slow }">{{ slow ? t('chat.startup.slow') : '' }}</output>
                   </div>
                   <div
                     class="h-[144px]"
