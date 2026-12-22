@@ -418,12 +418,13 @@ class AuthenticationService:
         """Prepare the headers every API call of a turn carries, so its texts come in the user's language.
 
         Open WebUI keeps the language a user chose in the browser's local storage and sends it only as a prompt
-        variable of a chat. ``Accept-Language`` stays the browser's own, so it is only the fallback for a request that
-        carries no variables.
+        variable of a chat. ``Accept-Language`` stays the browser's own, so it only comes second, for a request that
+        carries no variables and for a chosen language the API has no texts in.
         """
         chosen_language = (metadata.get("variables") or {}).get(USER_LANGUAGE_VARIABLE)
         browser_language = request.headers.get("Accept-Language") if request else None
-        return self.prepare_headers(user["name"], user["email"], chosen_language or browser_language)
+        languages = ", ".join(language for language in (chosen_language, browser_language) if language)
+        return self.prepare_headers(user["name"], user["email"], languages)
 
 
 # ============================================================================

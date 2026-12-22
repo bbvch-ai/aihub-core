@@ -42,9 +42,9 @@ CONFIRMATION_REQUEST = {
 }
 
 EXPECTED_LANGUAGE = [
-    pytest.param({"variables": {"{{USER_LANGUAGE}}": "de-DE"}}, "de-DE", id="german chosen"),
-    pytest.param({"variables": {"{{USER_LANGUAGE}}": "fr-FR"}}, "fr-FR", id="french chosen"),
-    pytest.param({"variables": {"{{USER_LANGUAGE}}": "it-IT"}}, "it-IT", id="italian chosen"),
+    pytest.param({"variables": {"{{USER_LANGUAGE}}": "de-DE"}}, f"de-DE, {ENGLISH_BROWSER}", id="german chosen"),
+    pytest.param({"variables": {"{{USER_LANGUAGE}}": "fr-FR"}}, f"fr-FR, {ENGLISH_BROWSER}", id="french chosen"),
+    pytest.param({"variables": {"{{USER_LANGUAGE}}": "it-IT"}}, f"it-IT, {ENGLISH_BROWSER}", id="italian chosen"),
     pytest.param({"variables": {"{{USER_LANGUAGE}}": ""}}, ENGLISH_BROWSER, id="empty language"),
     pytest.param({"variables": {"{{USER_NAME}}": "Zoë"}}, ENGLISH_BROWSER, id="no language among the variables"),
     pytest.param({"variables": None}, ENGLISH_BROWSER, id="null variables"),
