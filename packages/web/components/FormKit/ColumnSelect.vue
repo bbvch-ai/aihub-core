@@ -87,7 +87,7 @@ const pickedColumns = computed<string[]>({
 })
 
 function sameColumns(first: string[], second: string[]): boolean {
-  const key = (columns: string[]) => columns.map(keyOf).sort().join('\n')
+  const key = (columns: string[]) => columns.map(keyOf).sort((left, right) => left.localeCompare(right)).join('\n')
   return key(first) === key(second)
 }
 
