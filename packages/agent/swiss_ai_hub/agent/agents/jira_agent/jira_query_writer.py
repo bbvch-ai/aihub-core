@@ -151,9 +151,11 @@ class JiraQueryWriter:
     async def _checked(
         self, reading: JqlReading, attempt: int, asked: list[str], versions: list[JiraVersion]
     ) -> JiraQueryWrittenEvent | JiraErrorReply | JiraQueryCorrection:
-        """The written condition, a reply ending the turn, or what the model is told to correct."""
+        """The written condition, a reply ending the turn, or what the model is told to correct. An empty condition
+        is the model's own whatever it is marked: it is in every message, so it cannot be a copy of the user's JQL."""
         condition = reading.condition.strip()
-        by_user = reading.source == JqlSource.USER
+        source = reading.source if condition else JqlSource.GENERATED
+        by_user = source == JqlSource.USER
         if by_user and not self._verbatim(condition, asked[0]):
             return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.not_verbatim"))
         outside = JiraUnknownValue.outside_projects(condition, self._session.project_details)
@@ -179,7 +181,7 @@ class JiraQueryWriter:
             return self._rejected(invalid, condition, by_user, asked, versions)
         await self._show(condition)
         notes = [] if by_user else self._notes(condition, asked)
-        return JiraQueryWrittenEvent(condition=condition, source=reading.source, attempts=attempt, notes=notes)
+        return JiraQueryWrittenEvent(condition=condition, source=source, attempts=attempt, notes=notes)
 
     def _notes(self, condition: str, asked: list[str]) -> list[JiraQueryNote]:
         """The issue types a rejection's note already names are not named again."""

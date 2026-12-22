@@ -45,7 +45,8 @@ clauses against the permitted keys, its version clauses against the names and id
 Jira's answer cannot decide it: it is worded in the account's language, so a correction shown "Der Wert '2.1' existiert
 nicht" and the list of versions was free to answer about 2.0, and it accepts a version only a project outside the scope
 has. Jira's English sentence stays as a second net for forms the condition reading misses. A condition marked as the
-user's must appear in the message verbatim. The same holds for a ticket key the user named with its project prefix that
+user's must appear in the message verbatim; an empty one counts as the model's, since it is in every message (PR #2793
+review). The same holds for a ticket key the user named with its project prefix that
 a `key`, `issue`, `issueKey` or `id` clause asks for: it is looked up (`GET issue`, decided by the status alone, 403 and
 404 both meaning missing or not readable) before Jira validates the condition, and a missing one ends the turn with
 `unknown_value`, because a correction rewrote `GHC-2646` into `2646` and could land on another existing ticket. Keys the

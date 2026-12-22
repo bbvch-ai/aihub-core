@@ -258,6 +258,58 @@ async def test_a_condition_marked_as_the_users_that_is_not_in_the_message_is_cor
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("empty", ["", "  \n "])
+async def test_an_empty_condition_marked_as_the_users_still_restricts_to_the_project_named(empty: str):
+    """An empty string is in every message, so it cannot be a copy of the user's JQL; read as the model's own, it gets
+    the project check a generated condition gets."""
+    run = _Run(
+        FakeJiraSession(projects=["ALPHA", "BETA"]),
+        ScriptedQueryModel(_pasted(empty), _generated('project in ("ALPHA") AND type = Bug')),
+        project_keys=["ALPHA", "BETA"],
+    )
+
+    written = await run.write("Which bugs are open in ALPHA?")
+
+    assert (written.condition, written.attempts) == ('project in ("ALPHA") AND type = Bug', 2)
+    assert (run.model.prompts[1][-1].content or "").startswith("The condition needs a change:\nThe request names ALPHA.")
+
+
+@pytest.mark.asyncio
+async def test_an_empty_condition_marked_as_the_users_is_written_as_the_models_own():
+    run = _Run(FakeJiraSession(), ScriptedQueryModel(_pasted("")))
+
+    written = await run.write("list every ticket")
+
+    assert (written.condition, written.source, written.attempts) == ("", JqlSource.GENERATED, 1)
+
+
+@pytest.mark.asyncio
+async def test_an_empty_condition_marked_as_the_users_cannot_lose_an_exclusion():
+    run = _words_run(THREE, _generated('NOT project = "aihub-core" AND type = Bug'), *[_pasted("")] * 2)
+
+    reply = await run.write("Bugs that are not in aihub-core")
+
+    assert reply.reason == RefusalReason.INVALID_QUERY
+    assert reply.message == UNRESOLVED_AIHUB_CORE
+
+
+@pytest.mark.asyncio
+async def test_an_empty_condition_marked_as_the_users_says_which_clause_jira_rejected():
+    condition = 'type = Bug AND component = "aihub-core"'
+    run = _words_run(
+        [MIL_PROJECT],
+        _generated(condition),
+        _pasted(""),
+        rejected={condition: [_unknown("component", "aihub-core")]},
+    )
+
+    written = await run.write("List the open bugs in aihub-core")
+
+    assert (written.condition, written.source) == ("", JqlSource.GENERATED)
+    assert written.notes == [_note("clause_dropped", "component", ["aihub-core"])]
+
+
+@pytest.mark.asyncio
 async def test_a_users_own_jql_jira_rejects_is_refused_without_rewriting_it():
     session = FakeJiraSession(rejected={"statuz = Done": ["Field 'statuz' does not exist."]})
     run = _Run(session, ScriptedQueryModel(_pasted("statuz = Done")))
