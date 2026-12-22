@@ -102,15 +102,27 @@ user named" now holds for versions and ticket keys only; the rest is narrowed as
   it can see, such as a status word or a date read as something else. When the condition selects two or more fix
   versions the tickets carry, the ticket block is grouped by fix version, then type, so a comparison places each ticket
   under its own release and type. The counts by type and status, and the note for a request about fields the agent does
-  not read (`JiraUnreadFields`), stay.
+  not read (`JiraUnreadFields`), stay. *Amended 2026-12-22 (notices):* the notes, the incomplete note and the
+  unread-fields note are no longer sentences after the answer or the refusal but notices beside it (`JiraNotices`, kinds
+  `query_reading`, `answer_cut_short`, `fields_not_read`), as ADR `2026_12_18_notices_shown_apart_from_the_answer`
+  requires; a note is a warning when the query selects other tickets than the words asked for. The stored and streamed
+  answer is the model's text, or the refusal sentence. A copy of the sentences stays on the stop event
+  (`LLMStopEvent.notes`, `RefusalStopEvent.notes`), which a calling agent reads after the answer and no client shows. A
+  JSON-schema caller now gets the notices too. As a deliberate exception to decision 2 of that ADR, the answer prompt
+  does not say the user already sees the notes: it states them as facts, word for word as before, since rewording the
+  neighbouring disclosure sentence made the model leave tickets out of long release notes (measured, 3.7 against 0.7 of
+  55), so the Jira prompts stay as they were; the wording of the facts sentence itself was not measured.
 
 **3 — Every ticket goes to the model whole, or the turn is refused.** The tickets are rendered into the leading system
 message (`JiraTicketBlock`, tag-like text in tickets neutralised). `JiraTicketBudget` measures the fixed prompt and the
 block against 85 % of the model's input window: a selection that does not fit is refused (`selection_too_large`, naming
 the largest tickets), as is a single ticket that does not fit alone (`item_too_large`). The conversation history gives
 way first (`NewestTurns`), never the tickets; an invariant checks the block is in the prompt sent. The answer is held to
-`min(max_answer_tokens, the model's own limit)`; on a `length` stop it ends with a localised note that it is incomplete,
-in the stream and the stored answer alike, and `LLMEvent.finish_reason` carries `length`.
+`min(max_answer_tokens, the model's own limit)`; on a `length` stop a localised notice says it is incomplete (amended
+2026-12-22: beside the answer, no longer in it; never on a JSON answer, which is whole, refused, or written by the
+correction, see 5; a plain answer with no text at the limit is refused as `selection_too_large`
+(`answer_cut_short_empty`), since a blank reply would look like a successful one), and `LLMEvent.finish_reason` carries
+`length`.
 
 **4 — No meta-question gate (D15).** `contextualize_step` calls `Conversation.contextualize(history)` without the
 message. Every message is a request about tickets: with the gate, "What changed in 2.0?" read as a question about the
@@ -128,15 +140,19 @@ that does not validate against the schema is refused as `selection_too_large` (`
 already streamed, and is never handed to the schema correction: asked only to make the JSON valid, it could close it
 early with tickets left out, and the API sends the validated JSON with `finish_reason: "stop"`. JSON that validates,
 only padded with blank space up to the limit, is handed on as the answer. An answer with no text (the limit spent on
-thinking) still goes to the correction, which runs with thinking off.
+thinking) still goes to the correction, which runs with thinking off; without a schema, such an answer is refused as
+`selection_too_large` too (`answer_cut_short_empty`, amended in PR #2799's review), with its query notes beside the
+sentence. With notices, the refusal's query notes are shown beside its sentence as on any noted refusal, and no
+`answer_cut_short` notice is shown for a JSON answer: the one handed on is whole, or comes from the correction.
 
 Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum adds no tag to the WebSocket's
 `DisplayEvents` union and no SDK type, and every existing `isinstance(…, RefusalStopEvent)` consumer keeps working.
 
 ## Consequences
 
-- **Positive:** the projects and the fixed filter hold against any condition; an answer is complete, refused, or marked
-  incomplete, never silently partial; callers branch on a reason instead of parsing text.
+- **Positive:** the projects and the fixed filter hold against any condition; an answer the output limit cuts off is
+  refused or marked incomplete, never silently partial (the model may still leave tickets out, see below); callers
+  branch on a reason instead of parsing text.
 - **Negative:** a request larger than the model's window or output limit is refused or cut off rather than answered in
   parts; batching is a follow-up. Each check costs one Jira round trip per clause plus one for the combination (cached
   per session for accepted clauses).
@@ -151,9 +167,21 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
 - **Negative (fix round 2026-12-21):** the notes read Jira's English sentences; on an account in another language no
   note is made and the answer relies on the prompt alone, so the docs advise an English account. A caller asking for a
   JSON response schema gets no sentence, which would break the JSON, only the facts in the prompt (an answer cut off
-  with a schema is refused, see 5); notes on the stop event are a follow-up. Everyday "task" and "story" count as naming
-  those types, so no sentence follows for them. A value the user named now reaches the chat in a fixed localized
-  sentence, next to the field Jira named; Jira's own text still does not.
+  with a schema is refused, see 5); notes on the stop event are a follow-up (done 2026-12-22, see the next bullet).
+  Everyday "task" and "story" count as naming those types, so no sentence follows for them. A value the user named now
+  reaches the chat in a fixed localized sentence, next to the field Jira named; Jira's own text still does not.
+- **Negative (notices 2026-12-22):** a client that reads only the answer text no longer sees the notes: a plain OpenAI
+  client ignoring `aihub_notices` (scripts, n8n), the process engine reading `output_messages` (the notes are in
+  `agent_stop_event.notes`), and the thread history. A Universal Agent user sees no card for a tool-called Jira
+  Assistant, whose notices stay on its own thread; the calling model gets the notes, labelled as not yet shown to its
+  user, and forwarding the notices themselves is a follow-up. A delegating model that asked for JSON gets the JSON
+  alone. A next turn's answer model no longer reads the earlier turn's notes, since clients send back the text they
+  showed.
+- **Negative (2026-12-22):** the agent gives the model every ticket the query selects but does not check that the answer
+  names each one: in release notes for 55 tickets with `gemma-4-31B-it`, 14 of 30 answers through the agent left out 1
+  to 4 tickets without saying so, and 27 of 30 with the same prompt sent directly to the model left out 1 to 5. The Jira
+  page documents the limit; a replay indicates a limit of the model, since the same few tickets are left out again and
+  again, and their order in the prompt and one label changed how often.
 - **Operational:** the blueprint is renamed (`ReleaseNotesAgent` → `JiraAgent`, container `jira_agent`). Sysadmins grant
   it per tenant; old profiles show as offline and are not migrated.
 - Amends `2026_09_28_capabilities_and_the_conversational_spine` (decisions 3 and 5) and, by note,

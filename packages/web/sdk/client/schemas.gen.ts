@@ -18245,6 +18245,16 @@ export const LLMStopEventSchema = {
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
     },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -23241,7 +23251,10 @@ export const NoticeKindSchema = {
   type: "string",
   enum: [
     "anonymised",
+    "answer_cut_short",
+    "fields_not_read",
     "no_accessible_knowledge",
+    "query_reading",
     "skipped_knowledge",
     "stopped_early",
     "unreadable_files",
@@ -26410,6 +26423,16 @@ export const RefusalStopEventSchema = {
       title: "Structured Output",
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
+    },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
     },
     reason: {
       $ref: "#/components/schemas/RefusalReason",
@@ -46131,6 +46154,16 @@ export const LLMStopEventWritableSchema = {
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
     },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
+    },
   },
   additionalProperties: true,
   type: "object",
@@ -50918,6 +50951,16 @@ export const RefusalStopEventWritableSchema = {
       title: "Structured Output",
       description:
         "The answer parsed and validated against the `response_schema` the run was started with. The answer text holds the same JSON, so clients that read text only keep working.",
+    },
+    notes: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Notes",
+      description:
+        "What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.",
+      default: [],
     },
     reason: {
       $ref: "#/components/schemas/RefusalReason",

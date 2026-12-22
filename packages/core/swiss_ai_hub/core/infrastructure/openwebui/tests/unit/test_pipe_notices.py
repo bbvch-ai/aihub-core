@@ -172,6 +172,48 @@ async def test_a_run_answering_only_with_a_notices_words_leaves_the_answer_empty
     assert len(emitter.of_type("embeds")[-1]["embeds"]) == 1
 
 
+JIRA_NOTE = "The query read “defects” as the issue type Bug."
+CUT_SHORT = "This answer was cut off at the output limit and is incomplete."
+
+
+def _llm_stop(text: str, notes: list[str]) -> dict[str, Any]:
+    return {
+        "_event_name": "LLMStopEvent",
+        "_parent_event_names": ["LLMStopEvent", "LLMEvent", "StopEvent", "DisplayEvent"],
+        "output_messages": [{"role": "assistant", "content": text}],
+        "notes": notes,
+    }
+
+
+@pytest.mark.asyncio
+async def test_the_notes_a_stop_keeps_for_a_calling_agent_are_never_put_into_the_answer(
+    pipe: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notice = _notice(JIRA_NOTE, kind="query_reading", hint=None)
+    _api_streaming(
+        monkeypatch, _chunk("Three bugs were fixed."), notice, _llm_stop("Three bugs were fixed.", [JIRA_NOTE])
+    )
+    state_manager, emitter = pipe.StreamingStateManager(), _Recorder()
+
+    assert await _stream(pipe, emitter, state_manager)
+
+    assert state_manager.serialize_to_html() == "Three bugs were fixed."
+    assert len(emitter.of_type("embeds")[-1]["embeds"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_an_empty_answer_cut_short_shows_only_its_card(pipe: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    notice = _notice(CUT_SHORT, kind="answer_cut_short", hint="Ask for a part of it.")
+    _api_streaming(monkeypatch, notice, _llm_stop("", [CUT_SHORT]))
+    state_manager, emitter = pipe.StreamingStateManager(), _Recorder()
+
+    assert await _stream(pipe, emitter, state_manager)
+
+    assert state_manager.serialize_to_html() == ""
+    [card] = emitter.of_type("embeds")[-1]["embeds"]
+    assert CUT_SHORT in card
+
+
 @pytest.mark.asyncio
 async def test_a_notice_a_delegated_run_repeats_is_shown_once(pipe: Any) -> None:
     emitter = _Recorder()

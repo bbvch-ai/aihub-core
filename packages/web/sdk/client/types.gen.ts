@@ -12094,6 +12094,12 @@ export type LlmStopEvent = {
     [key: string]: unknown;
   } | null;
   /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -15495,7 +15501,10 @@ export type NoticeEvent = {
  */
 export const NoticeKind = {
   ANONYMISED: "anonymised",
+  ANSWER_CUT_SHORT: "answer_cut_short",
+  FIELDS_NOT_READ: "fields_not_read",
   NO_ACCESSIBLE_KNOWLEDGE: "no_accessible_knowledge",
+  QUERY_READING: "query_reading",
   SKIPPED_KNOWLEDGE: "skipped_knowledge",
   STOPPED_EARLY: "stopped_early",
   UNREADABLE_FILES: "unreadable_files",
@@ -17646,6 +17655,12 @@ export type RefusalStopEvent = {
   structured_output?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
   /**
    * Why the turn has no answer: its input, or what a live source answered.
    */
@@ -30481,6 +30496,12 @@ export type LlmStopEventWritable = {
   structured_output?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
   [key: string]: unknown;
 };
 
@@ -33494,6 +33515,12 @@ export type RefusalStopEventWritable = {
   structured_output?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
   /**
    * Why the turn has no answer: its input, or what a live source answered.
    */

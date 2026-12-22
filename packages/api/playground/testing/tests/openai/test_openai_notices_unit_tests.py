@@ -4,7 +4,16 @@
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
-from swiss_ai_hub.core.events.agent import ChunkEvent, NoticeEvent, NoticeKind, NoticeSeverity, StopEvent
+from swiss_ai_hub.core.events.agent import (
+    ChunkEvent,
+    Message,
+    NoticeEvent,
+    NoticeKind,
+    NoticeSeverity,
+    RefusalReason,
+    RefusalStopEvent,
+    StopEvent,
+)
 from swiss_ai_hub.core.generative_ai import LLMCosts
 from swiss_ai_hub.core.routes import JsonResources
 from swiss_ai_hub.core.testing.auth_utils import fake_user
@@ -22,14 +31,16 @@ UNREADABLE = NoticeEvent(
 )
 
 
-async def _json_answer(notices: list[NoticeEvent]) -> dict:
+async def _json_answer(
+    notices: list[NoticeEvent], text: str = "Here is what I found.", stop_event: StopEvent | None = None
+) -> dict:
     resources = JsonResources(
         stop_signal=Mock(),
         subscriber=Mock(),
-        chunk_events=[ChunkEvent(content="Here is what I found.", model_name="m")],
+        chunk_events=[ChunkEvent(content=text, model_name="m")],
         costs=LLMCosts.from_zero(),
         model_name="RAGAgent/hr",
-        stop_event=StopEvent(),
+        stop_event=stop_event or StopEvent(),
         notices=notices,
     )
     request = Mock(stream=False, metadata=None)
@@ -74,3 +85,20 @@ async def test_an_answer_without_notices_carries_no_extension_field():
     body = await _json_answer([])
 
     assert "aihub_notices" not in body
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_with_notes_answers_with_its_sentence_and_lists_the_notes_as_notices():
+    sentence = "No ALPHA ticket matches the request."
+    note = "The query read “defects” as the issue type Bug."
+    refusal = RefusalStopEvent(
+        reason=RefusalReason.NO_MATCHES,
+        output_messages=[Message.from_string(role="assistant", content=sentence)],
+        notes=[note],
+    )
+    notice = NoticeEvent(kind=NoticeKind.QUERY_READING, severity=NoticeSeverity.WARNING, message=note)
+
+    body = await _json_answer([notice], text=sentence, stop_event=refusal)
+
+    assert body["choices"][0]["message"]["content"] == sentence
+    assert [(item["kind"], item["message"]) for item in body["aihub_notices"]] == [("query_reading", note)]

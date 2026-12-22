@@ -1,8 +1,10 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+
+CorrectionHeader = Literal["correct_local_problems", "correct_query_problems"]
 
 
 class JiraQueryCorrection(BaseModel):
@@ -11,7 +13,7 @@ class JiraQueryCorrection(BaseModel):
 
     problems: Annotated[str, Field(description="What to change, in the run's language or as Jira wrote it.")]
     header_key: Annotated[
-        str,
+        CorrectionHeader,
         Field(
             description="The prompt key introducing it: correct_local_problems for the agent's own checks, "
             "correct_query_problems for Jira's rejection."

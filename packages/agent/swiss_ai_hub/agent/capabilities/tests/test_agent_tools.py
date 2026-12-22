@@ -621,6 +621,61 @@ class TestAnswer:
         assert "à votre demande" in result.content
         assert "SECRET" not in result.content
 
+    @pytest.mark.asyncio
+    async def test_an_answer_with_notes_hands_them_back_labelled_as_not_yet_shown(self):
+        run_context, request_event_id = await self._pending()
+        stop = LLMStopEvent(output_messages=[Message.from_string(role="assistant", content="Yes.")], notes=NOTES)
+        answer = AgentInTheLoop.response(stop_event=stop, request_event_id=request_event_id)
+
+        result = await _answered(answer, run_context)
+
+        assert result.content == "Yes.\n\n" + T("agent.agent_tools.result.notes") + "\n" + "\n".join(NOTES)
+
+    @pytest.mark.asyncio
+    async def test_an_answer_in_a_schema_with_notes_hands_back_the_json_alone(self):
+        run_context, request_event_id = await self._pending()
+        stop = LLMStopEvent(
+            output_messages=[Message.from_string(role="assistant", content='{"count": 3}')],
+            structured_output={"count": 3},
+            notes=NOTES,
+        )
+        answer = AgentInTheLoop.response(stop_event=stop, request_event_id=request_event_id)
+
+        result = await _answered(answer, run_context)
+
+        assert result.content == '{"count": 3}'
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_with_notes_hands_back_its_reason_and_its_sentence_then_the_notes(self):
+        run_context, request_event_id = await self._pending()
+        sentence = "No ALPHA ticket matches the request."
+        refusal = RefusalStopEvent(
+            reason=RefusalReason.NO_MATCHES,
+            output_messages=[Message.from_string(role="assistant", content=sentence)],
+            notes=NOTES,
+        )
+        answer = AgentInTheLoop.response(stop_event=refusal, request_event_id=request_event_id)
+
+        result = await _answered(answer, run_context)
+
+        labelled = T("agent.agent_tools.result.notes") + "\n" + "\n".join(NOTES)
+        assert json.loads(result.content) == {"reason": "no_matches", "answer": f"{sentence}\n\n{labelled}"}
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_with_notes_and_no_text_hands_back_the_labelled_notes_alone(self):
+        run_context, request_event_id = await self._pending()
+        refusal = RefusalStopEvent(reason=RefusalReason.NO_MATCHES, notes=NOTES)
+        answer = AgentInTheLoop.response(stop_event=refusal, request_event_id=request_event_id)
+
+        result = await _answered(answer, run_context)
+
+        labelled = T("agent.agent_tools.result.notes") + "\n" + "\n".join(NOTES)
+        assert json.loads(result.content) == {"reason": "no_matches", "answer": labelled}
+        assert "notes" not in AgentTools._typed_result(refusal)
+
+
+NOTES = ["The query read “defects” as the issue type Bug.", "This answer did not read the tickets' comments."]
+
 
 class TableCallerConfig(ToolLoopFields, AgentToolFields, AgentConfig):
     pass

@@ -3,7 +3,7 @@ from typing import ClassVar
 
 from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import RefusalStopEvent, StopEvent, UserMessageEvent
+from swiss_ai_hub.core.events.agent import LLMStopEvent, RefusalStopEvent, StopEvent, UserMessageEvent
 from swiss_ai_hub.core.generative_ai import limit_chat_history
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.jira import JiraError, JiraTicketSearch
@@ -14,6 +14,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConf
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_reply import JiraAgentReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_notices import JiraNotices
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
@@ -40,7 +41,7 @@ class JiraAgent(Agent):
     name: ClassVar[AgentLocaleString] = AgentLocaleString.from_i18n_path(f"{_KEY}.metadata.name")
     description: ClassVar[AgentLocaleString] = AgentLocaleString.from_i18n_path(f"{_KEY}.metadata.description")
     icon: ClassVar[str] = "mdi:jira"
-    completion_stops: ClassVar[tuple[type[StopEvent], ...]] = (RefusalStopEvent,)
+    completion_stops: ClassVar[tuple[type[StopEvent], ...]] = (LLMStopEvent, RefusalStopEvent)
 
     @step(
         name=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.contextualize.name"),
@@ -83,7 +84,7 @@ class JiraAgent(Agent):
         except JiraError as failure:
             written = JiraErrorReply.from_error(failure, t)
         if isinstance(written, JiraErrorReply):
-            return await JiraAgentReply.refuse(written, ctx.history, displayer, JiraAgent.__name__)
+            return await JiraAgentReply.refuse(written, ctx.history, displayer, JiraAgent.__name__, t)
         return written
 
     @step(
@@ -105,26 +106,28 @@ class JiraAgent(Agent):
         run on another replica, and the condition is checked again before anything is searched. A refusal about how
         many tickets the query selected says how it read the request too, as an answer would."""
         speaker = JiraAgent.__name__
-        sentences = [note.sentence(t) for note in query.notes]
         try:
             async with JiraTicketSearch.session(config.capped_jira(), config.projects()) as session:
                 tickets = await session.tickets([config.mandatory_filter, query.condition])
         except JiraError as failure:
-            refusal = JiraErrorReply.from_error(failure, t).with_notes(sentences)
-            return await JiraAgentReply.refuse(refusal, ctx.history, displayer, speaker)
+            refusal = JiraErrorReply.from_error(failure, t).with_notes(query.notes)
+            return await JiraAgentReply.refuse(refusal, ctx.history, displayer, speaker, t)
         if not tickets:
             no_matches = JiraErrorReply.no_matches(config.mandatory_filter, config.projects(), t)
-            return await JiraAgentReply.refuse(no_matches.with_notes(sentences), ctx.history, displayer, speaker)
+            return await JiraAgentReply.refuse(no_matches.with_notes(query.notes), ctx.history, displayer, speaker, t)
         await displayer.display_thought(t(f"{_KEY}.thoughts.tickets_found", count=len(tickets)))
         writer = JiraAnswerWriter(config, displayer, t)
         prompt = writer.prompt(query.condition, tickets, ctx.history, query.notes)
         if isinstance(prompt, JiraErrorReply):
-            return await JiraAgentReply.refuse(prompt.with_notes(sentences), ctx.history, displayer, speaker)
+            return await JiraAgentReply.refuse(prompt.with_notes(query.notes), ctx.history, displayer, speaker, t)
         response_schema = await RequestedResponseSchema.of(run_context, type(self))
         async with config.llm.cost_reporting_llm(displayer, user=user) as llm:
-            answer = await writer.stream(llm, prompt, response_schema, ctx.history[-1].content or "", query.notes)
+            answer = await writer.stream(llm, prompt, response_schema)
         if isinstance(answer, JiraErrorReply):
-            refusal = answer.with_notes(sentences)
-            return await JiraAgentReply.refuse(refusal, ctx.history, displayer, speaker, after_streamed_text=True)
+            refusal = answer.with_notes(query.notes)
+            return await JiraAgentReply.refuse(refusal, ctx.history, displayer, speaker, t, after_streamed_text=True)
+        notes = await JiraNotices.answer(
+            answer, ctx.history[-1].content or "", query.notes, displayer, t, json_answer=response_schema is not None
+        )
         await StructuredAnswer.keep_prompt(run_context, answer, response_schema)
-        return Conversation.complete(answer=answer)
+        return JiraAgentReply.answered(answer, notes)

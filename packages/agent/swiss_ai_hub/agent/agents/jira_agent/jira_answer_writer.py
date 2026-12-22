@@ -4,7 +4,7 @@ from typing import Annotated
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from llama_index.core.llms import LLM
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import LLMEvent, Message, RefusalReason, ResponseSchema, ResponseSchemaViolation
+from swiss_ai_hub.core.events.agent import LLMEvent, RefusalReason, ResponseSchema, ResponseSchemaViolation
 from swiss_ai_hub.core.generative_ai import estimate_prompt_tokens, merge_consecutive_messages
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.jira import JiraTicket
@@ -16,7 +16,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_block import JiraTicketBlock
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_budget import JiraTicketBudget
 from swiss_ai_hub.agent.agents.jira_agent.jira_unknown_value import JiraUnknownValue
-from swiss_ai_hub.agent.agents.jira_agent.jira_unread_fields import JiraUnreadFields
 from swiss_ai_hub.agent.agents.jira_agent.ticket_budget_outcome import TicketBudgetOutcome
 from swiss_ai_hub.agent.agents.jira_agent.ticket_budget_verdict import TicketBudgetVerdict
 from swiss_ai_hub.agent.capabilities.conversation.newest_turns import NewestTurns
@@ -34,8 +33,11 @@ _ANSWER_FRAMING = (
     "included. When asked about any of them, say that they are not available to you, never that there are none, nor "
     "that the tickets 'contain no' comments: they were not read."
 )
-# The fixed sentences cover what the agent knows the corrections did; this covers what only the model can see, such
-# as a status word or a date read as something else.
+# The notes cover what the agent knows the corrections did; this covers what only the model can see, such as a
+# status word or a date read as something else. Rewording this sentence ("covers it" for "already says so") made the
+# model leave tickets out of long release notes, 3.7 against 0.7 of 55 on average (measured 2026-12-22, see ADR
+# 2026_12_17_jira_agent_validates_model_written_jql_alone_and_refuses_oversized_selections): measure again before
+# changing it. `_FACTS` keeps its wording for the same reason, though that one was not measured.
 _DISCLOSURE = (
     "Unless a fact below already says so: when the query selects more or less than the request asks for, say so; "
     "when it selects more, answer only about the tickets whose fields match the request, and say which field you "
@@ -105,40 +107,36 @@ class JiraAnswerWriter:
         llm: Annotated[LLM, "The answer model"],
         prompt: Annotated[list[ChatMessage], "The messages `prompt` built"],
         response_schema: Annotated[ResponseSchema | None, "The JSON shape a caller asked for, if any"],
-        request: Annotated[str, "The user's message"],
-        notes: Annotated[Sequence[JiraQueryNote], "How the query read the request"] = (),
     ) -> LLMEvent | JiraErrorReply:
-        """An answer the output limit cut short says so, each note on the query becomes a sentence, and an answer to
-        a request about fields the agent never reads says that it did not read them, in the chat and in the stored
-        answer alike, unless a caller asked for JSON, which a sentence would break. JSON the limit cut short is
-        refused instead: the correction that would make it valid may close it early and leave tickets out, which the
-        caller could not tell from a complete answer. JSON that is whole and only padded up to the limit is handed on.
-        With no text yet, the limit went to thinking, and the correction, which runs with thinking off, may still
-        answer. An empty answer that was not cut short is a failure."""
+        """The model's answer as it streamed; what the user must know about how it came about is shown beside it
+        (`JiraNotices`). JSON the limit cut short is refused instead: the correction that would make it valid may close
+        it early and leave tickets out, which the caller could not tell from a complete answer. JSON that is whole and
+        only padded up to the limit is handed on; with no text yet, the limit went to thinking, and the correction,
+        which runs with thinking off, may still answer. A plain answer with no text at the limit is refused, since there
+        is nothing to hand on and a blank reply would look like a successful one. An empty answer that was not cut
+        short is a failure."""
         llm.max_tokens = self.answer_cap(llm.max_tokens)
         answer = await self._displayer.display_llm_stream(
             self._config.llm, llm, prompt, response_schema=response_schema
         )
-        text = answer.output_messages[-1].content if answer.output_messages else ""
+        text = (answer.output_messages[-1].content if answer.output_messages else "") or ""
         cut_short = answer.finish_reason == LENGTH_STOP
         if not cut_short and not text.strip():
             raise JiraEmptyAnswerError(f"{self._config.llm.model_name} stopped ({answer.finish_reason}) without text.")
-        if response_schema is not None:
-            if cut_short and text.strip() and not self._matches(response_schema, text):
-                return JiraErrorReply.of(
-                    "json_cut_short",
-                    RefusalReason.SELECTION_TOO_LARGE,
-                    self._t,
-                    f"The JSON answer reached the output limit of {llm.max_tokens} tokens.",
-                )
-            return answer
-        sentences = [
-            *([self._t(f"{_KEY}.messages.incomplete")] if cut_short else []),
-            *(note.sentence(self._t) for note in notes),
-            *([self._t(f"{_KEY}.messages.unread_fields")] if JiraUnreadFields.asked_in(request) else []),
-        ]
-        for sentence in sentences:
-            text = await self._append_notice(answer, text, sentence)
+        if response_schema is None and cut_short and not text.strip():
+            return JiraErrorReply.of(
+                "answer_cut_short_empty",
+                RefusalReason.SELECTION_TOO_LARGE,
+                self._t,
+                f"No answer text before the output limit of {llm.max_tokens} tokens.",
+            )
+        if response_schema is not None and cut_short and text.strip() and not self._matches(response_schema, text):
+            return JiraErrorReply.of(
+                "json_cut_short",
+                RefusalReason.SELECTION_TOO_LARGE,
+                self._t,
+                f"The JSON answer reached the output limit of {llm.max_tokens} tokens.",
+            )
         return answer
 
     @staticmethod
@@ -153,19 +151,6 @@ class JiraAnswerWriter:
         if model_limit is None:
             return self._config.max_answer_tokens
         return min(self._config.max_answer_tokens, model_limit)
-
-    async def _append_notice(self, answer: LLMEvent, text: str, sentence: str) -> str:
-        """Streams the sentence after the answer and puts it into the stored answer too; returns the answer's text."""
-        separator = "\n\n" if text.strip() else ""
-        notice = separator + sentence
-        model_name = self._config.llm.model_name
-        await self._displayer.display_chunk(notice, model_name=model_name)
-        written = answer.output_messages[-1] if answer.output_messages else None
-        marked = Message.from_string(
-            role="assistant", content=text + notice, name=written.name if written else model_name
-        )
-        answer.output_messages = [*answer.output_messages[:-1], marked] if written else [marked]
-        return text + notice
 
     def _instructions(self, condition: str, block: JiraTicketBlock, notes: Sequence[JiraQueryNote]) -> str:
         framing = [
