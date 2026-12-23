@@ -65,9 +65,13 @@ class RecordsToolResult:
             told.append(
                 "The number of all its rows is in the summary; no total has been computed. Any total you state, in "
                 "this answer or a later one, must come from a computation over exactly the rows the question is "
-                "about: leave out the rows it does not mean, such as expired ones, and where several rows are about "
-                "the same thing, such as a contract and its amendment with a new price, count only the one that "
-                "applies. Give one total for each currency or unit, never one adding them."
+                "about. Asked about the whole table (the sum of all fees in the table), add every row, leave none "
+                "out, and only mention that expired or replaced rows are included. Asked about some of it, such as "
+                "the current contracts, first leave out the rows it does not mean, such as expired ones. Then look "
+                "for rows about the same thing, such as one contract number twice: where one replaces the other, "
+                "such as an amendment with a new price, leave out the replaced row before adding, not only in your "
+                "list; where they add up, such as the lines of one invoice or two contracts of one customer, keep "
+                "them all. Give one total for each currency or unit, never one adding them."
             )
         if AGGREGATE_EXTRACTED_TABLE_TOOL in table_tools:
             told.append(
