@@ -141,6 +141,19 @@ async def test_a_total_without_conditions_says_it_covers_the_whole_table(
 
 
 @pytest.mark.asyncio
+async def test_totals_per_group_without_conditions_are_usable_where_the_group_holds_only_rows_asked_for():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+
+    result = await _aggregate(
+        thread, (COLUMNS, ROWS), measures=[{"function": "sum", "column": "Quantity"}], group_by=["Item"]
+    )
+
+    assert "the groups together cover all 3 rows" in result
+    assert "answer only a question about the whole table" not in result
+
+
+@pytest.mark.asyncio
 async def test_a_table_written_in_another_language_is_still_read_for_its_markers():
     thread = _Thread()
     await ExtractedTables.add(thread, "tables", _entry(locale="de"))

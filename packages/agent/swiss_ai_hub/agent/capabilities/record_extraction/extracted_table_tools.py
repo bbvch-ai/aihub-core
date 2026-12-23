@@ -100,7 +100,7 @@ class ExtractedTableTools(BaseToolSpec):
             TableAggregation.report, columns, rows, figures, group_by or [], conditions, counted
         )
         notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
-        whole = [] if conditions else ExtractedTableTools._over_every_row(len(rows), figures)
+        whole = [] if conditions else ExtractedTableTools._over_every_row(len(rows), figures, bool(group_by))
         return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *whole, *notes])
 
     @ToolOptions.of(
@@ -289,11 +289,19 @@ class ExtractedTableTools(BaseToolSpec):
                 )
 
     @staticmethod
-    def _over_every_row(rows: int, figures: list[TableMeasure]) -> list[str]:
+    def _over_every_row(rows: int, figures: list[TableMeasure], grouped: bool) -> list[str]:
         """Said next to the figure, where it is picked up: asked for the current contracts, a model summed the whole
         table, expired and replaced ones included, and gave that as their total."""
         if all(figure.function == "count" for figure in figures):
             return []
+        if grouped:
+            return [
+                f"No conditions were given, so the groups together cover all {rows} rows, whatever their kind or "
+                "dates. Asked about some of the rows (the current ones, one period), use a group only when it holds "
+                "nothing else; otherwise call again with conditions that leave out the others, such as expired rows "
+                "and rows another row replaces. Asked for the total of the table, these figures are the answer, those "
+                "rows included: call no other."
+            ]
         return [
             f"No conditions were given, so these figures cover all {rows} rows, whatever their kind or dates. They "
             "answer only a question about the whole table. When the question means some of the rows (the current ones, "

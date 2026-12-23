@@ -81,8 +81,8 @@ class RecordsToolResult:
             )
         elif RecordsToolResult._computes(extracted, table_tools):
             told.append(
-                "For a count or a total the summary does not give, compute it in code with run_command over the "
-                "table's file named below."
+                "For any total, and for a count the summary does not give, compute it in code with run_command over "
+                "the table's file named below."
             )
         else:
             told.append(

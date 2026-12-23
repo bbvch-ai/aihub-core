@@ -606,11 +606,11 @@ the model:
     summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all rows
     (`ExtractionColumnSums`). `RecordsToolResult` gives them only to a model with neither `aggregate_extracted_table`
     nor the code sandbox, for questions about every row: one that can compute quoted the sum over all contracts, expired
-    ones included, as the total of the current ones. It is told that no total has been computed yet, and
-    `aggregate_extracted_table` says when its figures cover the whole table because no conditions were given. No figure
-    comes from the first rows: those are all the model sees of the table. The sums are the model's alone, never part of
-    the summary a person reads, since a sum of a year or an id column reads as a figure there. Where the rows hold
-    several currencies or units (`TableUnitColumns`, by column name or values), the sums and every figure of
+    ones included, as the total of the current ones. A model that can compute is told that no total has been computed
+    yet, and `aggregate_extracted_table` says when its figures cover the whole table because no conditions were given.
+    No figure comes from the first rows: those are all the model sees of the table. The sums are the model's alone,
+    never part of the summary a person reads, since a sum of a year or an id column reads as a figure there. Where the
+    rows hold several currencies or units (`TableUnitColumns`, by column name or values), the sums and every figure of
     `aggregate_extracted_table` are given per currency or unit, never added up, each amount by its own unit column (net,
     VAT and gross with a currency each come in a table each), a price also by the currency when its own column holds
     units, and one whose name states its currency ("Betrag CHF") by none; the spellings of one (CHF, Fr., Franken; Stk.,

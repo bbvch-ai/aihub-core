@@ -1887,6 +1887,14 @@ class TestAsATool:
 
         assert content.startswith("s\n\n**Sums over all 2 rows:** Fee 202900\nThese sums count every row of the table")
 
+    def test_a_sandbox_without_the_tables_file_to_open_computes_nothing(self):
+        extracted = _extracted_with_sums().model_copy(update={"file": None})
+
+        content = RecordsToolResult.content(extracted, [RUN_COMMAND_TOOL])
+
+        assert "Fee 202900" in content
+        assert "compute it in code" not in content
+
     @pytest.mark.parametrize(
         ("table_tools", "told", "not_told"),
         [
