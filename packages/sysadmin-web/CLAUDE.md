@@ -55,13 +55,13 @@ What does NOT belong here:
 `sysadmin-web` inherits all of `@swiss-ai-hub/web`'s pages via the Layer extension. That includes the regular admin UI
 routes (`/[tenant]/service/*`, `/select-tenant`, `/auth/*`). The `middleware/sysadmin.global.ts` middleware checks the
 same-origin identity endpoint on navigation and confines sysadmin users to this app's management sections. Auth routes
-and the terminal `/{locale}/sysadmin-required` page bypass the check. Authenticated users without the sysadmin role
-see that terminal page; a failed identity check redirects to this origin's login page.
+and the terminal `/{locale}/sysadmin-required` page bypass the check. Authenticated users without the sysadmin role see
+that terminal page; a failed identity check redirects to this origin's login page.
 
 The sysadmin-specific routes live at `/{locale}/tenants/*`, `/{locale}/access-matrix` and `/{locale}/openwebui` (no
 leading `/sysadmin/` prefix). A new top-level page must also be added to `SYSADMIN_SECTION` in
-`middleware/sysadmin.global.ts`. Other inherited routes redirect sysadmins to the tenant list. The Exit button
-returns to the main UI using `runtimeConfig.public.mainApp.url`.
+`middleware/sysadmin.global.ts`. Other inherited routes redirect sysadmins to the tenant list. The Exit button returns
+to the main UI using `runtimeConfig.public.mainApp.url`.
 
 ## SDK strategy
 
@@ -100,12 +100,12 @@ checks use fixture service calls; browser, identity and deployed API acceptance 
 - Layer config: `nuxt.config.ts` (`extends: ['@swiss-ai-hub/web']`)
 - App entry: `.app/nuxt.config.ts` (runtimeConfig including the same-origin `apiBaseUrl`, OIDC, `mainApp.url` and
   `litellm.url`, dev proxy → :8001)
-- Sysadmin-api SDK init: `plugins/sysadmin-api-client.client.ts` (sets auth/base URL before route middleware);
-  `app.vue` adds the error toast handler
+- Sysadmin-api SDK init: `plugins/sysadmin-api-client.client.ts` (sets auth/base URL before route middleware); `app.vue`
+  adds the error toast handler
 - Sysadmin gate: `middleware/sysadmin.global.ts` (same-origin `getMyIdentity` role check and route confinement)
 - Main-app redirect: `composables/useMainAppNavigation.ts` (`mainApp.url` cross-origin navigation for the Exit button)
 - LLM usage links: `composables/useLiteLlmUsage.ts` (`litellm.url` from `LITELLM_ADMIN_URL`; empty hides the header link
-  and the one on each tenant's overview. LiteLLM v1.106.4 cannot open Customer Usage filtered from a URL, so both land
+  and the one on each tenant's overview. LiteLLM v1.108.33 cannot open Customer Usage filtered from a URL, so both land
   on its usage page)
 - Sysadmin layout: `layouts/sysadmin.vue` (top-bar navigation between Tenants and Access matrix);
   `components/SysadminNavigation.vue` switches between the tenant list and global Open WebUI mods
