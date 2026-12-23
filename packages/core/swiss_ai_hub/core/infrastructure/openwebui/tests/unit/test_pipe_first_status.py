@@ -140,12 +140,13 @@ async def test_should_use_the_language_chosen_in_open_webui_when_the_browser_has
     [
         ("fr-CH,fr;q=0.9", "fr"),
         ("it", "it"),
-        ("es-ES,es;q=0.9,de;q=0.8", "en"),
+        ("es-ES,es;q=0.9,de;q=0.8", "de"),
+        ("es-ES,es;q=0.9", "en"),
         ("", "en"),
         (None, "en"),
     ],
 )
-def test_should_pick_the_first_listed_language_when_supported(
+def test_should_pick_the_first_listed_language_that_is_supported(
     pipe: Any, accept_language: str | None, locale: str
 ) -> None:
     texts = pipe.PipeStatusTexts.for_request(accept_language, MODEL, "research")
@@ -163,3 +164,12 @@ def test_should_have_every_text_in_every_supported_locale(pipe: Any) -> None:
     texts = pipe.PipeStatusTexts.TEXTS
 
     assert all(set(by_locale) == set(pipe.PipeStatusTexts.SUPPORTED_LOCALES) for by_locale in texts.values())
+
+
+@pytest.mark.asyncio
+async def test_should_say_the_response_is_completed_in_the_chosen_language(pipe: Any) -> None:
+    recorder = Recorder()
+
+    await _run_turn(pipe, recorder, files=None, language="en-US,en;q=0.9", chosen_language="de-DE")
+
+    assert recorder.steps[-1] == "status:Antwort abgeschlossen"

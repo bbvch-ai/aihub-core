@@ -1052,6 +1052,17 @@ class EventContext:
         self.message_id = message_id
         self.redis = redis
         self._figure_links: Optional[FigureLinks] = None
+        self.texts = PipeStatusTexts(
+            locale=PipeStatusTexts.locale_of(headers.get("Accept-Language")), agent_name=agent_id
+        )
+
+    def step_label(
+        self,
+        event: Annotated[dict[str, Any], "Display event, its description in all our languages"],
+        fallback: Annotated[str, "Label of an event that describes itself in no language"],
+    ) -> Annotated[str, "The step in the language the turn is answered in"]:
+        descriptions = event.get("display_description") or {}
+        return descriptions.get(self.texts.locale) or descriptions.get(PipeStatusTexts.DEFAULT_LOCALE) or fallback
 
     async def figure_links(self) -> "FigureLinks":
         """Built on the first figure only: the route needs the concrete tenant, which costs one call to the AI-Hub."""
@@ -1643,7 +1654,7 @@ class RetrieverEventHandler(EventHandler):
         nodes = event.get("nodes", [])
 
         if nodes:
-            description = event.get("display_description", {}).get("en", f"Found {len(nodes)} relevant documents")
+            description = context.step_label(event, f"Found {len(nodes)} relevant documents")
 
             await context.emitter(
                 {
@@ -1891,7 +1902,7 @@ class FetchWebPagesEventHandler(EventHandler):
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
         if event.get("urls") and event.get("reading", True):
-            description = event.get("display_description", {}).get("en", "Reading the linked web pages")
+            description = context.step_label(event, "Reading the linked web pages")
             status = {"action": None, "description": description, "done": False}
             await context.emitter({"type": "status", "data": status})
         return True
@@ -1919,14 +1930,13 @@ class WebPagesFetchedEventHandler(EventHandler):
         for page in pages:
             await context.emit_source(GroundingNodesEventHandler.source_data([page]), page.get("citation_id"))
         if pages:
-            description = f"Read {len(pages)} web page" + ("s" if len(pages) != 1 else "")
+            description = context.texts.text("read_page" if len(pages) == 1 else "read_pages", count=len(pages))
             status = {"action": None, "description": description, "done": True}
             await context.emitter({"type": "status", "data": status})
         if failures:
             unread = ", ".join(failure.get("url", "") for failure in failures)
-            await context.emitter(
-                {"type": "status", "data": {"description": f"Could not read: {unread}", "done": True, "error": True}}
-            )
+            description = context.texts.text("unread_pages", links=unread)
+            await context.emitter({"type": "status", "data": {"description": description, "done": True, "error": True}})
         if not pages and not failures:
             await context.emitter({"type": "status", "data": {"action": None, "description": "", "done": True}})
         return True
@@ -2082,7 +2092,7 @@ class RetrieveUserMemoryEventHandler(EventHandler):
                 source_data = self._build_memory_source_data(memory, memory_type="user")
                 await context.emit_source(source_data)
 
-            description = event.get("display_description", {}).get("en", f"Retrieved {len(memories)} user memories")
+            description = context.step_label(event, f"Retrieved {len(memories)} user memories")
 
             await context.emitter(
                 {
@@ -2155,9 +2165,7 @@ class RetrieveOrganizationMemoryEventHandler(EventHandler):
                 source_data = self._build_memory_source_data(memory, memory_type="organization")
                 await context.emit_source(source_data)
 
-            description = event.get("display_description", {}).get(
-                "en", f"Retrieved {len(memories)} organization memories"
-            )
+            description = context.step_label(event, f"Retrieved {len(memories)} organization memories")
 
             await context.emitter(
                 {
@@ -2319,8 +2327,7 @@ class DefaultEventHandler(EventHandler):
         event: Annotated[dict[str, Any], "Display event"],
         context: Annotated[EventContext, "Processing context"],
     ) -> Annotated[bool, "Always returns True"]:
-        display_description = event.get("display_description", {})
-        event_description = display_description.get("en", "Processing...")
+        event_description = context.step_label(event, "Processing...")
 
         logger.debug(f"Processing DisplayEvent: {event.get('_event_name', 'unknown')}")
 
@@ -2894,10 +2901,10 @@ class WebReferenceService:
 
 
 class PipeStatusTexts(BaseModel):
-    """The status a turn shows before the agent's own steps, in the language the turn is answered in.
+    """The statuses the pipe words itself, in the language the turn is answered in; an agent's steps bring their own.
 
-    Without it the answer stays blank while files upload and the API is asked about open questions, which on a slow
-    turn reads as if nothing happened.
+    Without the ones before the agent's first step the answer stays blank while files upload and the API is asked
+    about open questions, which on a slow turn reads as if nothing happened.
     """
 
     SUPPORTED_LOCALES: ClassVar[tuple[str, ...]] = ("de", "en", "fr", "it")
@@ -2921,6 +2928,30 @@ class PipeStatusTexts(BaseModel):
             "fr": "En attente de {agent}…",
             "it": "In attesa di {agent}…",
         },
+        "read_page": {
+            "de": "{count} Webseite gelesen",
+            "en": "Read {count} web page",
+            "fr": "{count} page web lue",
+            "it": "{count} pagina web letta",
+        },
+        "read_pages": {
+            "de": "{count} Webseiten gelesen",
+            "en": "Read {count} web pages",
+            "fr": "{count} pages web lues",
+            "it": "{count} pagine web lette",
+        },
+        "unread_pages": {
+            "de": "Nicht gelesen: {links}",
+            "en": "Could not read: {links}",
+            "fr": "Pages non lues : {links}",
+            "it": "Pagine non lette: {links}",
+        },
+        "completed": {
+            "de": "Antwort abgeschlossen",
+            "en": "Response completed",
+            "fr": "Réponse terminée",
+            "it": "Risposta completata",
+        },
     }
 
     locale: Annotated[str, Field(description="One of the supported locales")] = DEFAULT_LOCALE
@@ -2933,25 +2964,30 @@ class PipeStatusTexts(BaseModel):
         model: Annotated[dict[str, Any] | None, "The model Open WebUI resolved for this turn"],
         agent_id: Annotated[str, "Fallback name when the model has none"],
     ) -> Self:
-        return cls(locale=cls._locale_of(accept_language), agent_name=str((model or {}).get("name") or agent_id))
+        return cls(locale=cls.locale_of(accept_language), agent_name=str((model or {}).get("name") or agent_id))
 
     @classmethod
-    def _locale_of(cls, accept_language: Annotated[str | None, "Accept-Language header"]) -> Annotated[str, "Locale"]:
-        """The first language the browser asks for, so de-CH reads German; quality values are ignored because browsers
-        list languages in the user's order."""
-        first = (accept_language or "").split(",")[0].split(";")[0].strip().lower()
-        primary = first.split("-")[0]
-        return primary if primary in cls.SUPPORTED_LOCALES else cls.DEFAULT_LOCALE
+    def locale_of(cls, accept_language: Annotated[str | None, "Accept-Language header"]) -> Annotated[str, "Locale"]:
+        """The first listed language we have texts in, as the API picks it, so statuses and answer never differ;
+        quality values are ignored because browsers list languages in the user's order."""
+        for listed in (accept_language or "").split(","):
+            primary = listed.split(";")[0].strip().lower().split("-")[0]
+            if primary in cls.SUPPORTED_LOCALES:
+                return primary
+        return cls.DEFAULT_LOCALE
 
-    def text(self, key: Annotated[str, "One of TEXTS"]) -> Annotated[str, "The status in this locale"]:
-        return self.TEXTS[key][self.locale].format(agent=self.agent_name)
+    def text(
+        self, key: Annotated[str, "One of TEXTS"], **values: Annotated[Any, "What the text's other placeholders name"]
+    ) -> Annotated[str, "The status in this locale"]:
+        return self.TEXTS[key][self.locale].format(agent=self.agent_name, **values)
 
     async def emit(
         self,
         emitter: Annotated[Any, "Open WebUI's event emitter"],
         key: Annotated[str, "One of TEXTS"],
+        done: Annotated[bool, "Whether nothing follows this status"] = False,
     ) -> None:
-        await emitter({"type": "status", "data": {"action": None, "description": self.text(key), "done": False}})
+        await emitter({"type": "status", "data": {"action": None, "description": self.text(key), "done": done}})
 
 
 class TemporaryUploadScope(BaseModel):
@@ -3970,16 +4006,7 @@ class Pipe:
 
                 # A failed stream already set its error status, which this one would cover up
                 if completed:
-                    await __event_emitter__(
-                        {
-                            "type": "status",
-                            "data": {
-                                "action": None,
-                                "description": "Response completed",
-                                "done": True,
-                            },
-                        }
-                    )
+                    await status.emit(__event_emitter__, "completed", done=True)
 
                 logger.debug("Request processing completed")
                 return self._finished_answer(state_manager, body.get("stream", False))
