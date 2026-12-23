@@ -307,6 +307,119 @@ resume after its worker thread returns. The benefit comes from freeing the loop,
   Duration, memory use and how long a leader lease must be held are all unknown, as is the write-stage failure mode
   above the 10 000-document `batch_size`.
 
+## Amendment 2026-12-07: rolling back a release that carries a data migration
+
+Issue [#1973](https://github.com/bbvch-ai/aihub-core/issues/1973) confirms the two-step procedure under
+[Rollback](#rollback) and decides the three points it left open. The migration runner
+([#1958](https://github.com/bbvch-ai/aihub-core/issues/1958)) enforces each of them; the operator procedure is in the
+deployment guide under
+[Updates and maintenance](../../docs/2_platform/3_deployment_guide/6_updates_and_maintenance/index.en.md#releases-that-carry-a-data-migration).
+
+### A one-shot `migrate` service replaces the leader lease
+
+Rule 4 asked for a leader lease. Migrations instead run in a one-shot `migrate` service that the API and the other
+services wait for, the way they already wait for `openwebui-init`, and a failed run stops `docker compose up`. A single
+process needs no lease, and rules 5 and 6 still apply inside it. The Kubernetes chart runs the same step as **one Job**
+per release, never as an init container: an init container runs once per replica, which brings back the double-apply
+race of rule 4.
+
+### The deployment's operator rolls back by release version
+
+Whoever runs the deployment runs the backward migration: the customer's administrator on a self-hosted installation, bbv
+on one it operates. The command runs from the **new** release, before the old one is deployed:
+
+```bash
+docker compose run --rm migrate rollback --to-version v0.326.1
+```
+
+The image carries a manifest that maps every tagged release (`vX.Y.Z` and `vX.Y.Z-rc.N`) to the newest migration it
+shipped, and the runner turns the version into Beanie's `--distance`. Release CI generates the manifest from the release
+tags while it builds the image, which already checks out the full history; nobody edits it by hand. Nightly builds are
+not rollback targets.
+
+The command refuses, and changes nothing, when:
+
+- no `--to-version` is given, because Beanie's default `distance=0` undoes every migration ever applied (rule 8);
+- the version is not in the manifest, and the error lists the versions it knows;
+- a migration between the current one and the target has no `Backward`, because Beanie would report success and leave
+  the data migrated (rule 7). That release is past its rollback window, and the way back is a restore.
+
+The floor is the no-op baseline migration that every database is marked at when the runner first ships
+([#1959](https://github.com/bbvch-ai/aihub-core/issues/1959)): a release that predates the runner maps to the baseline,
+so rolling back to it undoes every migration after the baseline and leaves the baseline in the log. The runner applies a
+rollback to every database that holds its migrations, the main database and each knowledge database, one at a time.
+Every backward run logs who ran it, from which release, and the target, because Beanie records neither.
+
+Measured on FerretDB 2.5 with Beanie 2.2.0, three migrations applied: converting "back to the second migration" into
+distance 1 and running it from the newer migrations folder reverted only the third. An older image started afterwards
+then found nothing pending and changed nothing.
+
+### A database ahead of the code stops the rollout
+
+Before it applies anything, `migrate` checks, in every database it migrates, that the migration `migrations_log` marks
+as current is one the image ships. If it is not, the database was migrated by a newer release: `migrate` exits non-zero,
+naming the unknown migrations and the `rollback --to-version` command to run from the newer release, and no service
+starts. There is no override.
+
+The check exists because Beanie gets this case silently wrong. `MigrationNode.build` looks for the current migration
+among the image's files, and when it is not there it starts from the beginning of the chain. Measured with the same
+setup, an image with two migrations started against a database a three-migration image had migrated re-applied both of
+its migrations, reported success and moved `is_current` back to its own second migration. The data then carried the
+third migration's change while the log claimed it had never run, so the next start of the newer image would have applied
+it a second time. Staging had already run an older image against a newer database before this check existed.
+
+An operator who no longer has the newer release cannot start the older one at all. The way out is to pull the newer
+release again and roll back from it, or to restore the pre-migration backup.
+
+### An automatic FerretDB backup before any pending migration
+
+Before the first pending migration is applied, the document database is backed up: FerretDB's PostgreSQL
+(`postgres-ferretdb`) together with its DocumentDB catalog, which `pg_dump` alone does not capture (ADR
+`2026_03_04_explicit_documentdb_catalog_backup`). It reuses the backup service's PostgreSQL handler for that host. The
+backup runs while no other service has started, so it is consistent without stopping anything, and an update with
+nothing pending takes no backup. Issue [#1151](https://github.com/bbvch-ai/aihub-core/issues/1151) builds it.
+
+Only FerretDB is backed up, because migrations change only FerretDB; the full backup stops every container and is too
+heavy for every update. These backups are stored under their own prefix in the backup bucket and expire on their own
+retention, apart from the daily backups: the restore job lists every timestamp folder as a full backup and fails when
+one lacks a service.
+
+The automatic backup is on by default. A deployment whose document database is too large to dump on every update turns
+it off with `MIGRATION_PRE_BACKUP_ENABLED=false` and takes its own backup instead, such as a VM snapshot or a
+`backup_job` run. With the automatic backup off, `migrate` refuses pending migrations unless the operator confirms that
+backup for that run with `MIGRATION_BACKUP_CONFIRMED=true`.
+
+The restore path is a FerretDB-only restore of the pre-migration backup, built with #1151, followed by deploying the
+previous release; the newer release left running would apply its migrations again. The backup was taken just before the
+update while nothing was running, so restoring it right after a failed update loses no writes. A restore is the answer
+when a backward run cannot help: a release past its rollback window, or a migration whose `Backward` is missing or
+failed.
+
+### Corrections to the decision above
+
+- **Rule 4** describes "four replicas". The race needs only more than one process running the startup lifespan: several
+  gunicorn workers (the API's Makefile starts one per CPU for local runs, while the deployed image starts one) or
+  several replicas of the API. The one-shot `migrate` service removes it in every case.
+- **Rule 8** is enforced at run time, not in CI: CI cannot see a backward run. The runtime guard is in
+  [#1960](https://github.com/bbvch-ai/aihub-core/issues/1960), and it now requires `--to-version` instead of
+  `--distance`.
+- **Phase 2** no longer precedes the entity ports. Thread creation time is stamped in UTC without a migration
+  ([#1971](https://github.com/bbvch-ai/aihub-core/issues/1971)), and the discovery times move to UTC after the runner
+  exists ([#1968](https://github.com/bbvch-ai/aihub-core/issues/1968)).
+
+### What the runner enforces
+
+1. Run every pending migration once, in the one-shot `migrate` service, before any other service starts; exit non-zero
+   on failure.
+2. Back up FerretDB and its DocumentDB catalog before the first pending migration, under a prefix of its own. With
+   `MIGRATION_PRE_BACKUP_ENABLED=false`, refuse pending migrations unless `MIGRATION_BACKUP_CONFIRMED=true` is set for
+   that run.
+3. Refuse, in any database, a current migration the image does not ship, with no override.
+4. Never run backward on startup. `rollback` requires `--to-version`, resolves it through the generated manifest, stops
+   at the baseline, refuses an unknown version or a range that crosses a migration without `Backward`, and logs who ran
+   it.
+5. Walk the main and knowledge databases one at a time in both directions, and never enable `use_transaction`.
+
 ## Evidence — the eighteen checks
 
 Recorded here because the spike branch is never merged. Each check on that branch holds its question, the script that
