@@ -35,8 +35,8 @@ class WebSearchConfig(Form):
     read_top_results: Annotated[
         int | InputNumber,
         Field(
-            description="How many of the best hits are read whole; the model sees only the snippet of the rest. "
-            "0 answers from snippets alone."
+            description="How many of the best hits are read whole; the model sees only excerpts or the snippet of "
+            "the rest. 0 reads none whole."
         ),
         Ge(MIN_READ),
         Le(MAX_READ),
@@ -75,6 +75,10 @@ class WebSearchConfig(Form):
     def page_characters(self, pages: int) -> int:
         """The longest text each page of one search keeps, so the pages read together fit the search's budget."""
         return min(self.max_page_characters, PAGES_CHARACTER_BUDGET // max(pages, 1))
+
+    def excerpt_characters(self, read_characters: int, hits: int) -> int:
+        """The longest excerpt each hit not read whole keeps: an equal share of what the pages read left over."""
+        return min(self.max_page_characters, max(PAGES_CHARACTER_BUDGET - read_characters, 0) // max(hits, 1))
 
     @classmethod
     def as_form(cls) -> Self:

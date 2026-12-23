@@ -4,6 +4,7 @@ retrieved knowledge. As a tool it is offered only while the profile has it on, a
 on such profiles.
 """
 
+from datetime import date
 from enum import StrEnum
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -96,6 +97,16 @@ async def _search(
         request = WebSearch.search(queries, fields, cite_sources)
         event = await WebSearch.web_search_step(Agent(), request, fields, MagicMock(), T)
     return event, search, fetch_all
+
+
+async def _search_found(hits: list[WebSearchHit], fields: WebSearchFields = ON) -> WebSearchedEvent:
+    """A search whose provider returned these hits; no page is left for the browser."""
+    with (
+        patch(f"{MODULE}.WebSearchHits.search", new=AsyncMock(return_value=WebSearchHits(hits=hits))),
+        patch(f"{MODULE}.WebPageFetcher.fetch_all", new=AsyncMock(return_value=[])),
+        patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
+    ):
+        return await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], fields), fields, MagicMock(), T)
 
 
 def _text(event: WebSearchedEvent) -> str:
@@ -267,12 +278,69 @@ class TestSearch:
         assert len(content) < 10_000 + 200
         assert content.endswith(T("agent.web_fetch.prompt.truncated_marker"))
 
-    @pytest.mark.parametrize("locale", ["de", "en", "fr", "it"])
-    async def test_the_notice_is_written_in_every_language(self, locale: str):
-        notice = AgentLocaleHandler(locale)("agent.web_search.notice.fallback")
+    async def test_a_hit_not_read_whole_reaches_the_model_with_its_relevant_passages(self):
+        read = WebSearchHit(url="https://a.example", page="All of a, " + "word " * 20)
+        rest = WebSearchHit(url="https://b.example", snippet="About b.", passages=["CHF 195 a year.", "Half price."])
 
-        assert notice
-        assert notice != "agent.web_search.notice.fallback"
+        event = await _search_found([read, rest])
+
+        content = event.grounding_nodes[1].content
+        assert content.startswith("CHF 195 a year.\n\n[…]\n\nHalf price.")
+        assert content.endswith(T("agent.web_search.prompt.excerpt_marker"))
+        assert "CHF 195 a year." in _text(event)
+        assert not event.results[1].read
+
+    async def test_a_hit_without_passages_keeps_its_snippet(self):
+        fields = WebSearchFields(web_search=WebSearchConfig(read_top_results=0))
+
+        event = await _search_found([WebSearchHit(url="https://a.example", snippet="About a.")], fields)
+
+        assert event.grounding_nodes[0].content == f"About a.\n\n{T('agent.web_search.prompt.snippet_marker')}"
+
+    async def test_the_model_sees_a_publication_date_only_where_it_is_known(self):
+        hits = [
+            WebSearchHit(url="https://a.example", page="All of a, " + "word " * 20, published_on=date(2026, 10, 28)),
+            WebSearchHit(url="https://b.example", passages=["About b."], published_on=date(2025, 2, 12)),
+            WebSearchHit(url="https://c.example", snippet="About c."),
+        ]
+
+        event = await _search_found(hits)
+
+        documents = event.block[0].content.split("<REFERENCE_DOCUMENT id=")[1:]
+        assert "published_at='2026-10-28'" in documents[0]
+        assert "published_at='2025-02-12'" in documents[1]
+        assert "published_at=" not in documents[2]
+
+    @pytest.mark.parametrize("locale", ["de", "en", "fr", "it"])
+    @pytest.mark.parametrize("key", ["notice.fallback", "prompt.excerpt_marker", "prompt.snippet_marker"])
+    async def test_what_the_search_says_is_written_in_every_language(self, locale: str, key: str):
+        text = AgentLocaleHandler(locale)(f"agent.web_search.{key}")
+
+        assert text
+        assert text != f"agent.web_search.{key}"
+
+    @pytest.mark.parametrize("read_top_results", [0, 3, 10])
+    async def test_pages_and_passages_together_stay_within_the_brokers_payload_limit(self, read_top_results: int):
+        """Passages only take what the pages read leave of the search's budget."""
+        limits = WebSearchConfig(
+            max_results=20, read_top_results=read_top_results, max_page_characters=MAX_PAGE_CHARACTERS
+        )
+        hits = [
+            WebSearchHit(
+                url=f"https://site{i}.example",
+                title=f"Site {i}",
+                snippet="Preise für Erwachsene, gültig ab Dezember. " * 7,
+                page="😀" * 30_000,
+                passages=["😀" * 1_000] * 5,
+                published_on=date(2026, 10, 28),
+            )
+            for i in range(20)
+        ]
+
+        event = await _search_found(hits, WebSearchFields(web_search=limits))
+
+        assert len(event.grounding_nodes) == 20
+        assert len(event.model_dump_json().encode()) < NATS_PAYLOAD_LIMIT
 
     @pytest.mark.parametrize("character", ["a", "ä", "😀"])
     async def test_the_largest_search_a_profile_allows_stays_within_the_brokers_payload_limit(self, character: str):

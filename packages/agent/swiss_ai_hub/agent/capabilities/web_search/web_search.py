@@ -52,7 +52,7 @@ class WebSearch(Capability):
     and as a tool any agent can offer:
 
     - `search(queries)` is answered with `WebSearchedEvent`: the hits, and one context block with the best hits read
-      whole and the snippets of the rest, empty while the profile has web search off or the user's Web Search toggle
+      whole and excerpts of the rest, empty while the profile has web search off or the user's Web Search toggle
       is. Pass the block to `Conversation.compose(...)`.
     - In a tool set, the model searches when it decides it needs to, offered only while the toggle is on.
 
@@ -107,7 +107,7 @@ class WebSearch(Capability):
     async def web_search_step(
         agent: Agent, request: SearchWebEvent, web: WebSearchFields, run_context: RunContext, t: LocaleHandler
     ) -> WebSearchedEvent:
-        """Search, read the best hits whole and keep the snippets of the rest, as one block.
+        """Search, read the best hits whole and keep excerpts of the rest, as one block.
 
         Nothing is searched unless the profile searches the web and the user switched on Web Search for this message:
         a search sends words from the conversation outside the platform. Failing to reach SearXNG or the browser
@@ -123,7 +123,10 @@ class WebSearch(Capability):
         read = await WebSearch._read_best(hits[: config.read_top_results], config)
         pages = {page.url: page for page in read if isinstance(page, FetchedWebPage)}
         failures = [failure for failure in read if isinstance(failure, WebFetchFailure)]
-        nodes = [WebSearch._node(hit, pages.get(hit.url), t) for hit in hits]
+        excerpt_characters = config.excerpt_characters(
+            sum(len(page.markdown) for page in pages.values()), len(hits) - len(pages)
+        )
+        nodes = [WebSearch._node(hit, pages.get(hit.url), excerpt_characters, t) for hit in hits]
         return WebSearchedEvent(
             queries=queries,
             results=[hit.to_result(read=hit.url in pages) for hit in hits],
@@ -179,16 +182,23 @@ class WebSearch(Capability):
         return [*(hit.to_fetched_page(characters) for hit in provided), *fetched]
 
     @staticmethod
-    def _node(hit: WebSearchHit, page: FetchedWebPage | None, t: LocaleHandler) -> IngestedNode:
-        """A hit read whole is its page; any other hit is its snippet, marked as such."""
+    def _node(
+        hit: WebSearchHit, page: FetchedWebPage | None, excerpt_characters: int, t: LocaleHandler
+    ) -> IngestedNode:
+        """A hit read whole is its page; any other hit is its most relevant passages, or its snippet when the provider
+        sent none, marked as such."""
         if page is None:
-            return hit.to_ingested_node(t("agent.web_search.prompt.snippet_marker"))
+            if excerpt := hit.excerpt(excerpt_characters):
+                return hit.to_ingested_node(excerpt, t("agent.web_search.prompt.excerpt_marker"))
+            return hit.to_ingested_node(hit.snippet, t("agent.web_search.prompt.snippet_marker"))
         node = page.to_ingested_node()
         if page.truncated:
             node = node.model_copy(
                 update={"content": f"{node.content}\n\n{t('agent.web_fetch.prompt.truncated_marker')}"}
             )
-        return node.model_copy(update={"document_title": page.title or hit.title or hit.url})
+        return node.model_copy(
+            update={"document_title": page.title or hit.title or hit.url, "record_fields": hit.record_fields}
+        )
 
     @staticmethod
     def _block(

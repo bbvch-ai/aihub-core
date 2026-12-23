@@ -100,10 +100,12 @@ the run's events and its trace, and its cost counts towards the agent like any o
   `search_web` tool in the profile's tool settings.
 - **The chat shows it like Open WebUI's own search.** The queries appear while the agent searches, then "Searched N
   sites" with the sites listed, and every result the answer cites is a numbered, clickable source.
-- **A short notice when the premium search is down.** If Staan cannot answer, the same search runs on SearXNG and the
-  chat says that results come from the standard search for now and may be less complete.
+- **A short notice when the premium search is down.** If Staan answers none of a search's queries, the same search runs
+  on SearXNG and the chat says that results come from the standard search for now and may be less complete.
 
 The best results are read whole: from the page content Staan returns, or through the platform's browser, which only
-reaches public addresses; the others reach the model as the search engine's snippet, marked as such. A search sends the
-queries the model wrote, which come from the conversation, to Staan or to the search engines SearXNG asks. Switching on
-"Web Search" for a message is the user's consent to that.
+reaches public addresses; the others reach the model as the passages of the page that match the search, where Staan
+returns them, or as the search engine's snippet, marked as such. Where Staan knows the day a page was published, the
+model sees it, so it can tell a recent page from an old one. A search sends the queries the model wrote, which come from
+the conversation, to Staan or to the search engines SearXNG asks. Switching on "Web Search" for a message is the user's
+consent to that.

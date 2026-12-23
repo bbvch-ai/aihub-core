@@ -30,23 +30,47 @@ and maps every failure (no key, the service unreachable, any error status such a
 `StaanUnavailableError`. `WebSearchHits` in the web search capability asks Staan when `STAAN_API_KEY` is set and SearXNG
 when it is not. The hits of all queries are taken in turns and each site is kept once, as for SearXNG.
 
+`STAAN_TIMEOUT` limits the whole request. httpx applies its timeout to each phase of a request, so an answer that
+arrived slowly could take far longer than the setting said; a request over the limit is now a failure like any other.
+
 The key is a deployment setting (`StaanSettings`, environment only), not a profile field: the contract belongs to the
 deployment, and a profile field would put the key in front of every agent administrator.
 
 ### SearXNG answers when Staan cannot
 
-On `StaanUnavailableError` the same queries go to SearXNG, all of them even when only one of a search's queries
-failed: the answers Staan gave for the others are not kept, so one search never mixes both providers' rankings. The reason joins `WebSearchedEvent.unresponsive_engines` as
-`staan: <reason>`, so the trace and our UI say why, and `WebSearchedEvent.notice` carries one general sentence in the
-user's language: the premium search is temporarily unavailable and results come from the standard search. The OpenWebUI
-pipe shows it as the search's last status. The sentence names no provider and no error; the reason stays in the trace
-and the logs.
+A query that ends in `StaanUnavailableError` goes to SearXNG. The other queries of the same search keep what Staan
+answered. The reason joins `WebSearchedEvent.unresponsive_engines` as `staan: <reason>`, so the trace and our UI say
+why. When Staan answered none of the queries, `WebSearchedEvent.notice` carries one general sentence in the user's
+language: the premium search is temporarily unavailable and results come from the standard search. The OpenWebUI pipe
+shows it as the search's last status. The sentence names no provider and no error; the reason stays in the trace and the
+logs. When only some queries failed there is no notice, since most of the answer still rests on Staan.
+
+At first every query of the search was repeated on SearXNG when one failed, so that one search never mixed both
+providers' rankings (changed 2026-12-23). That threw away answers that were good and paid for, whenever one of three
+requests was slow. The rankings are not weighed against each other now either: each query's ranking comes from one
+provider, and the queries are taken in turns, as they are within one provider. When SearXNG cannot answer the failed
+queries, the search ends with Staan's answers alone; it fails only when neither provider answered anything.
 
 ### Staan's page content instead of the browser
 
 A Staan hit with page content is not opened again. Its markdown is cut to the search's per-page share of
 `PAGES_CHARACTER_BUDGET` the way a fetched page is (`FetchedWebPage.within`), so the 1 MB NATS limit holds. Only hits
 without content, and every SearXNG hit, go through `WebPageFetcher`, `RequestGuard` and `browser-proxy` as before.
+
+### Staan's passages for the hits not read whole
+
+Staan sends up to three passages of each page that match the query, best first. A hit that is not read whole reaches the
+model with them, marked as excerpts of the page, instead of with its snippet of a sentence or two. They take what the
+pages read whole left of `PAGES_CHARACTER_BUDGET`, shared equally between those hits
+(`WebSearchConfig.excerpt_characters`), and only whole passages are kept, so the size limit still holds. A hit without
+passages, which every SearXNG hit is, keeps its snippet. The passages are not added to pages read whole: in a sample of
+40 hits none of them was missing from the page text the model gets.
+
+### The publication date where Staan knows it
+
+Staan dates about two thirds of its hits. The date reaches the model as `published_at` in the head of the result, and is
+left out for the others. The prompt says that the other dates there tell when the search ran, not how old the page is,
+so an undated page does not read as new.
 
 ### The market follows the language
 
@@ -71,7 +95,7 @@ networks only. Agents run outside Docker in development call Staan directly.
 - **Two paths to keep working.** SearXNG stays deployed, configured and tested, though it now serves only fallbacks and
   deployments without a key.
 - **Profile settings that only SearXNG reads.** `engines`, `safe_search` and `time_range` apply to SearXNG searches
-  only; Staan has no parameters for them. Staan also returns ten hits per query at most (it refuses any other
-  `count`), so a profile keeping more than ten gets ten per query from Staan.
+  only; Staan has no parameters for them. Staan also returns ten hits per query at most (it refuses any other `count`),
+  so a profile keeping more than ten gets ten per query from Staan.
 - **Kubernetes deployments** need the key from their secret store and an egress path to `api.staan.ai`; the compose
   files cover Docker deployments only.

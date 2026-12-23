@@ -104,7 +104,9 @@ pages agents read. See [Web search](../../10_chat_ui/5_websearch/#web-search-in-
 A deployment with a [Staan](https://staan.ai) contract can have agents search through Staan, a European search API run
 by Qwant and Ecosia on their own index. Staan answers through an API instead of scraped result pages, so a search does
 not come back empty because an engine blocked the platform's address, and it returns the content of each page, which the
-agent reads without opening the page in the browser. Open-WebUI's own web search for plain models stays on SearXNG.
+agent reads without opening the page in the browser. It also returns the passages of each page that match the search,
+and often the day the page was published; the agent uses both. Open-WebUI's own web search for plain models stays on
+SearXNG.
 
 To turn it on, set `STAAN_API_KEY` in the deployment's `.env` from your secret store and recreate the Universal Agent
 (`docker compose up -d universal_agent`). Never commit the key: `.env.dev` and `.env.prod` ship it empty, and an empty
@@ -112,14 +114,17 @@ key keeps agents on SearXNG. The agent sends its requests through `browser-proxy
 no internet access of its own; allow `api.staan.ai` in your egress rules (see
 [Network requirements](../7_network_requirements/)).
 
-- **Fallback.** When Staan cannot answer (unreachable, the key refused, the credit spent), the same search runs on
-  SearXNG. The user sees a general notice that the premium search is temporarily unavailable; the reason is in the
-  agent's logs and the run's trace (`staan: …` among the engines that did not answer). Keep SearXNG deployed for this.
+- **Fallback.** When Staan cannot answer (unreachable, too slow, the key refused, the credit spent), the same search
+  runs on SearXNG. The user sees a general notice that the premium search is temporarily unavailable; the reason is in
+  the agent's logs and the run's trace (`staan: …` among the engines that did not answer). When only some queries of a
+  search fail, only those run on SearXNG, Staan's other answers are kept and there is no notice. Keep SearXNG deployed
+  for this.
+- **Time limit.** `STAAN_TIMEOUT` (10 seconds) covers a whole request. A query that takes longer counts as failed.
 - **Language.** Staan ranks results for a market: the profile's search language picks it, and `auto` uses the user's
   language. Staan has French, German and English markets only; Italian searches use the English market, which returns
   Swiss and international sources rather than Italian-language pages.
-- **Profile settings.** The engine list, safe search and time range apply to SearXNG searches only. Staan returns
-  at most ten results per query, also where a profile keeps more.
+- **Profile settings.** The engine list, safe search and time range apply to SearXNG searches only. Staan returns at
+  most ten results per query, also where a profile keeps more.
 - **Cost.** Each query is one paid request; one search sends at most three.
 
 ## Disabling web search entirely

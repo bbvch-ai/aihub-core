@@ -1,8 +1,10 @@
-"""Where a search's hits come from: Staan when the deployment has a key, SearXNG otherwise, and SearXNG again whenever
-Staan cannot answer, so a spent credit or an outage costs quality, never the answer."""
+"""Where a search's hits come from: Staan when the deployment has a key, SearXNG otherwise, and SearXNG again for the
+queries Staan cannot answer, so a spent credit or an outage costs quality, never the answer."""
 
+from datetime import date
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 from pydantic import SecretStr
 from swiss_ai_hub.core.infrastructure import (
@@ -38,8 +40,8 @@ def _searxng(name: str) -> SearxngResult:
 async def _search(
     queries: list[str],
     settings: StaanSettings,
-    staan: dict[str, list[StaanResult]] | StaanUnavailableError,
-    searxng: dict[str, list[SearxngResult]],
+    staan: dict[str, list[StaanResult] | Exception] | StaanUnavailableError,
+    searxng: dict[str, list[SearxngResult]] | Exception,
     unresponsive_engines: list[str] | None = None,
     config: WebSearchConfig = CONFIG,
     locale: str = "en",
@@ -47,14 +49,18 @@ async def _search(
     def staan_answer(query: str, **_: object) -> list[StaanResult]:
         if isinstance(staan, StaanUnavailableError):
             raise staan
-        return staan.get(query, [])
+        answer = staan.get(query, [])
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def searxng_answer(query: str, **_: object) -> SearxngAnswer:
+        if isinstance(searxng, Exception):
+            raise searxng
+        return SearxngAnswer(results=searxng.get(query, []), unresponsive_engines=unresponsive_engines or [])
 
     staan_search = AsyncMock(side_effect=staan_answer)
-    searxng_search = AsyncMock(
-        side_effect=lambda query, **_: SearxngAnswer(
-            results=searxng.get(query, []), unresponsive_engines=unresponsive_engines or []
-        )
-    )
+    searxng_search = AsyncMock(side_effect=searxng_answer)
     with (
         patch(f"{MODULE}.StaanSettings", return_value=settings),
         patch(f"{MODULE}.StaanClient") as staan_client,
@@ -106,6 +112,50 @@ async def test_when_staan_cannot_answer_searxng_does_and_the_reason_is_kept():
     assert found.fell_back
 
 
+async def test_only_the_query_staan_refused_runs_on_searxng():
+    """Staan's answers to the other queries were paid for, so one failed query must not cost them."""
+    staan = {"one": [_staan("a"), _staan("b")], "two": StaanUnavailableError("no answer within 10 s")}
+
+    found, _, searxng_search = await _search(["one", "two"], WITH_STAAN, staan, {"two": [_searxng("c")]})
+
+    assert [call.args[0] for call in searxng_search.await_args_list] == ["two"]
+    assert [(hit.url, hit.engine) for hit in found.hits] == [
+        ("https://a.example", "staan"),
+        ("https://c.example", "brave"),
+        ("https://b.example", "staan"),
+    ]
+    assert found.unresponsive_engines == ["staan: no answer within 10 s"]
+    assert not found.fell_back
+
+
+async def test_the_same_refusal_of_every_query_is_named_once():
+    refused = StaanUnavailableError("HTTP 401 INVALID_CREDENTIALS")
+
+    found, _, _ = await _search(["one", "two"], WITH_STAAN, refused, {"one": [_searxng("a")]})
+
+    assert found.unresponsive_engines == ["staan: HTTP 401 INVALID_CREDENTIALS"]
+    assert found.fell_back
+
+
+async def test_staans_answers_stay_when_searxng_cannot_answer_the_rest():
+    staan = {"one": [_staan("a")], "two": StaanUnavailableError("HTTP 503")}
+
+    found, _, _ = await _search(["one", "two"], WITH_STAAN, staan, httpx.ConnectError("searxng down"))
+
+    assert [hit.url for hit in found.hits] == ["https://a.example"]
+    assert found.unresponsive_engines == ["staan: HTTP 503", "searxng: ConnectError"]
+
+
+async def test_when_neither_provider_answers_the_search_fails():
+    with pytest.raises(httpx.ConnectError):
+        await _search(["one"], WITH_STAAN, StaanUnavailableError("HTTP 503"), httpx.ConnectError("searxng down"))
+
+
+async def test_a_fault_that_is_not_staan_refusing_is_not_hidden():
+    with pytest.raises(RuntimeError):
+        await _search(["one"], WITH_STAAN, {"one": RuntimeError("a bug")}, {"one": [_searxng("a")]})
+
+
 async def test_a_staan_answer_without_hits_is_an_empty_search_not_a_failure():
     found, _, searxng_search = await _search(["nothing"], WITH_STAAN, {}, {"nothing": [_searxng("a")]})
 
@@ -142,3 +192,22 @@ async def test_a_staan_page_counts_as_read_only_with_enough_text(content: str, h
 
     assert hit.has_page is has_page
     assert hit.engine == "staan"
+
+
+async def test_a_staan_hit_keeps_its_passages_and_its_publication_date():
+    result = StaanResult(url="https://a.example", extra_snippets=["Best.", "Second."], published_on=date(2026, 10, 28))
+
+    hit = WebSearchHit.from_staan(result)
+
+    assert hit.passages == ["Best.", "Second."]
+    assert hit.record_fields == {"published_at": "2026-10-28"}
+
+
+@pytest.mark.parametrize(
+    ("max_characters", "excerpt"),
+    [(100, "Best one.\n\n[…]\n\nA second passage."), (12, "Best one."), (3, "")],
+)
+async def test_an_excerpt_holds_only_whole_passages_best_first(max_characters: int, excerpt: str):
+    hit = WebSearchHit(url="https://a.example", passages=["Best one.", "A second passage."])
+
+    assert hit.excerpt(max_characters) == excerpt
