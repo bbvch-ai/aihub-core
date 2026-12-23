@@ -13,6 +13,7 @@ from swiss_ai_hub.agent.capabilities.web_fetch.page_content_converter import MIN
 STAAN_ENGINE = "staan"
 PUBLISHED_AT = "published_at"
 PASSAGE_SEPARATOR = "\n\n[…]\n\n"
+ELLIPSIS = " […]"
 
 
 class WebSearchHit(BaseModel):
@@ -67,7 +68,8 @@ class WebSearchHit(BaseModel):
         return {PUBLISHED_AT: self.published_on.isoformat()} if self.published_on else {}
 
     def excerpt(self, max_characters: int) -> str:
-        """The best passages that fit whole, best first; empty when there are none, so the snippet stands in."""
+        """The best passages that fit whole, best first, or the start of the best one when none fits. Empty when there
+        are none or the room left holds less than the snippet does, so the snippet stands in."""
         kept: list[str] = []
         room = max_characters
         for passage in self.passages:
@@ -75,7 +77,14 @@ class WebSearchHit(BaseModel):
                 continue
             kept.append(passage)
             room -= len(passage) + len(PASSAGE_SEPARATOR)
-        return PASSAGE_SEPARATOR.join(kept)
+        return PASSAGE_SEPARATOR.join(kept) or self._start_of_the_best_passage(max_characters)
+
+    def _start_of_the_best_passage(self, max_characters: int) -> str:
+        room = max_characters - len(ELLIPSIS)
+        if not self.passages or room <= len(self.snippet):
+            return ""
+        start = self.passages[0][: room + 1]
+        return (start.rsplit(maxsplit=1)[0] if " " in start.strip() else start[:room]) + ELLIPSIS
 
     def to_fetched_page(self, max_characters: int) -> FetchedWebPage:
         """The page the provider read, cut to the characters each page of the search may keep."""

@@ -62,9 +62,10 @@ without content, and every SearXNG hit, go through `WebPageFetcher`, `RequestGua
 Staan sends up to three passages of each page that match the query, best first. A hit that is not read whole reaches the
 model with them, marked as excerpts of the page, instead of with its snippet of a sentence or two. They take what the
 pages read whole left of `PAGES_CHARACTER_BUDGET`, shared equally between those hits
-(`WebSearchConfig.excerpt_characters`), and only whole passages are kept, so the size limit still holds. A hit without
-passages, which every SearXNG hit is, keeps its snippet. The passages are not added to pages read whole: in a sample of
-40 hits none of them was missing from the page text the model gets.
+(`WebSearchConfig.excerpt_characters`), so the size limit still holds. Whole passages are kept; when none fits, as on a
+profile keeping twenty hits, the best one is cut at a word. A hit without passages, which every SearXNG hit is, keeps
+its snippet. The passages are not added to pages read whole: in a sample of 40 hits none of them was missing from the
+page text the model gets.
 
 ### The publication date where Staan knows it
 
