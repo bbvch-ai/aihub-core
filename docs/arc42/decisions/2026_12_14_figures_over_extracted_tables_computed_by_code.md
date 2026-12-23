@@ -78,6 +78,12 @@ filter and one sum.
   question costs one tool call instead of a new extraction.
 - Figures are reproducible and unit-tested. An answer can be checked against the downloaded CSV with the same filter.
 - No rows travel through events, the thread or the model.
+- A model that can compute gets no ready-made sum (amendment 2026-12-23). The sums over all rows are handed to a model
+  only when it has neither `aggregate_extracted_table` nor the code sandbox, with the note that they answer a question
+  about every row and nothing narrower. Asked for the current contracts, a model had quoted the sum over all of them,
+  expired ones and the old fee of an amended one included. The same figure came back from the tool when it was called
+  without conditions, so its result now says that it covers every row whatever its kind or dates. The cost is one tool
+  call for a total over the whole table.
 - Amounts in different currencies or units are never added up (amendment 2026-12-18). `TableUnitColumns` recognises a
   column holding currencies or units by its name or its values (ISO codes, currency signs, common units), so a table
   handed back by another agent is covered too. Where the rows hold more than one, the aggregation groups by that column
@@ -108,11 +114,11 @@ filter and one sum.
   The tool does not change that; it only stops the model from adding errors of its own.
 - The model must still choose the right filter and grouping. A condition that matches nothing returns the column's
   spellings, so it can try again. Too wide a condition still counts rows it should not.
-- A sum over a column of identifiers or unit prices is computed if asked, as is the sum of every all-number column the
-  model is given with the summary. Those sums are never shown to the user, since a sum of a year or an id column reads
-  as a figure to a person. Telling additive columns apart would need the schema to mark them. That marking is left out
-  until a wrong answer shows it is needed. Until then the extraction result tells the model a sum of a year or a number
-  means nothing.
+- A sum over a column of identifiers or unit prices is computed if asked, as is the sum of every all-number column a
+  model without a tool to compute is given with the summary. Those sums are never shown to the user, since a sum of a
+  year or an id column reads as a figure to a person. Telling additive columns apart would need the schema to mark them.
+  That marking is left out until a wrong answer shows it is needed. Until then the extraction result tells the model a
+  sum of a year or a number means nothing.
 - Dates are compared as text. "From 2025" works with `contains` or `matches`, and a date range needs a pattern. Date
   conditions are left out until questions need them.
 

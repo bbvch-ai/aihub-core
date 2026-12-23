@@ -72,6 +72,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extractio
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_request import ExtractRecordsRequest
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
     AGGREGATE_EXTRACTED_TABLE_TOOL,
+    READ_EXTRACTED_TABLE_ROWS_TOOL,
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
@@ -1864,12 +1865,27 @@ class TestAsATool:
 
         assert result.content == "No document matches."
 
-    def test_the_sums_reach_the_model_right_after_the_summary(self):
-        extracted = RecordsExtractedEvent(
-            extraction_id="x", summary="s", sums="**Sums over all 2 rows:** Amount 3", table="| a |", tool_call_id="c"
-        )
+    @pytest.mark.parametrize(
+        "table_tools",
+        [
+            [AGGREGATE_EXTRACTED_TABLE_TOOL],
+            [RUN_COMMAND_TOOL],
+            [AGGREGATE_EXTRACTED_TABLE_TOOL, READ_EXTRACTED_TABLE_ROWS_TOOL, RUN_COMMAND_TOOL],
+        ],
+    )
+    def test_a_model_that_can_compute_a_total_is_given_no_sum_over_all_rows(self, table_tools: list[str]):
+        content = RecordsToolResult.content(_extracted_with_sums(), table_tools)
 
-        assert RecordsToolResult.content(extracted).startswith("s\n\n**Sums over all 2 rows:** Amount 3\n\n")
+        assert "202900" not in content
+        assert "no total has been computed" in content
+
+    @pytest.mark.parametrize("table_tools", [[], [READ_EXTRACTED_TABLE_ROWS_TOOL]])
+    def test_a_model_without_a_way_to_compute_keeps_the_sums_for_questions_about_every_row(
+        self, table_tools: list[str]
+    ):
+        content = RecordsToolResult.content(_extracted_with_sums(), table_tools)
+
+        assert content.startswith("s\n\n**Sums over all 2 rows:** Fee 202900\nThese sums count every row of the table")
 
     @pytest.mark.parametrize(
         ("table_tools", "told", "not_told"),
@@ -1882,15 +1898,7 @@ class TestAsATool:
     def test_a_figure_the_summary_lacks_goes_to_the_first_tool_that_can_compute_it(
         self, table_tools: list[str], told: str, not_told: str
     ):
-        extracted = RecordsExtractedEvent(
-            extraction_id="x",
-            summary="s",
-            table="| a |",
-            file=ExtractedTableFile(bucket="b", key="k", filename="t.csv", size=1, row_count=1),
-            tool_call_id="c",
-        )
-
-        content = RecordsToolResult.content(extracted, table_tools)
+        content = RecordsToolResult.content(_extracted_with_sums(), table_tools)
 
         assert told in content
         assert not_told not in content
@@ -1900,6 +1908,17 @@ class TestAsATool:
         extracted = RecordsExtractedEvent(extraction_id="x", summary="s", table=rows, row_count=500, tool_call_id="c")
 
         assert len(RecordsToolResult.content(extracted)) < 2_500
+
+
+def _extracted_with_sums() -> RecordsExtractedEvent:
+    return RecordsExtractedEvent(
+        extraction_id="x",
+        summary="s",
+        sums="**Sums over all 2 rows:** Fee 202900",
+        table="| a |",
+        file=ExtractedTableFile(bucket="b", key="k", filename="t.csv", size=1, row_count=2),
+        tool_call_id="c",
+    )
 
 
 class TableAgent(Agent):

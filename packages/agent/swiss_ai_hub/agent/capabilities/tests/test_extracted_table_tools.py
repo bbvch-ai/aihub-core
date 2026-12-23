@@ -120,6 +120,26 @@ async def test_the_tool_computes_over_the_stored_rows_and_says_what_it_cannot_vo
     assert "only a sample" not in result
 
 
+@pytest.mark.parametrize(
+    ("measure", "where", "said"),
+    [
+        ({"function": "sum", "column": "Quantity"}, None, True),
+        ({"function": "sum", "column": "Quantity"}, [{"column": "Item", "operator": "contains", "value": "t"}], False),
+        ({"function": "count"}, None, False),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_total_without_conditions_says_it_covers_the_whole_table(
+    measure: dict[str, str], where: list[dict[str, str]] | None, said: bool
+):
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+
+    result = await _aggregate(thread, (COLUMNS, ROWS), measures=[measure], where=where)
+
+    assert ("No conditions were given, so these figures cover all 3 rows" in result) is said
+
+
 @pytest.mark.asyncio
 async def test_a_table_written_in_another_language_is_still_read_for_its_markers():
     thread = _Thread()
