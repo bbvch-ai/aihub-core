@@ -8,11 +8,11 @@ _SENTENCE = r"[^.?!]{0,60}"
 class JiraUnreadFields:
     """Whether a request asks about a field the agent never reads: comments, attachments, change history, reporter or
     assignee. A model told that these are not available still answered that the tickets "contain no" comments, so the
-    answer then carries a fixed sentence saying they were not read.
+    user then sees a fixed sentence beside the answer saying they were not read.
 
     Whole words in English, German, French and Italian, narrow enough that release-notes requests ("changelog",
     "Comment les versions …", "im Anhang", "reported by customers") match nothing. A product feature named like such a
-    field ("reporter dashboard", "attachments upload") still matches, and the sentence it adds is true.
+    field ("reporter dashboard", "attachments upload") still matches, and the sentence it shows is true.
     """
 
     PATTERN: ClassVar[re.Pattern[str]] = re.compile(

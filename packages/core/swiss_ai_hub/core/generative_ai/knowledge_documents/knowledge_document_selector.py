@@ -1,6 +1,7 @@
 import asyncio
 from typing import Annotated
 
+from swiss_ai_hub.core.generative_ai.document.classification.document_type import DocumentType
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_content_search import KnowledgeContentSearch
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_criteria import KnowledgeDocumentCriteria
 from swiss_ai_hub.core.generative_ai.knowledge_documents.knowledge_document_listing import KnowledgeDocumentListing
@@ -22,9 +23,9 @@ type _DocumentKey = tuple[str, str, str]
 class KnowledgeDocumentSelector:
     """Resolves a `KnowledgeDocumentSelection` to the documents it describes, within the caller's collections and glob.
 
-    The same trust rule as `KnowledgeDocumentReader` applies: `collections` and `restricting_glob` come from the caller
-    and are never a model's arguments, while the selection may be. The restricting glob is applied before any criterion,
-    so a selection can only narrow what the caller allows, whatever its own globs or ids say.
+    The same trust rule as `KnowledgeDocumentReader` applies: `collections`, `restricting_glob` and `restricting_types`
+    come from the caller and are never a model's arguments, while the selection may be. Both are applied before any
+    criterion, so a selection can only narrow what the caller allows, whatever its own globs, ids or types say.
 
     One deadline covers the listing and every content query, and a content query is one id-only scan per collection, so
     resolving a broad selection costs the same as a narrow one: the caller learns how many documents match before
@@ -40,11 +41,16 @@ class KnowledgeDocumentSelector:
         limit: Annotated[int, "The most documents to return; more matches set `truncated`"],
         restricting_glob: Annotated[str | None, "Glob every selected path must match, set by the caller"] = None,
         timeout_seconds: Annotated[float, "Time budget for the listing and every content query together"] = 20.0,
+        restricting_types: Annotated[
+            list[DocumentType] | None, "Types every selected document must have, or be next to, or be unknown"
+        ] = None,
+        strict_types: Annotated[bool, "Only documents classified as one of `restricting_types`"] = False,
     ) -> KnowledgeDocumentSelectionResult:
         budget = KnowledgeSearchBudget(timeout_seconds)
         listing = await KnowledgeDocumentReader.list_documents(collections, budget)
         if restricting_glob:
             listing = listing.matching_glob(restricting_glob)
+        listing = listing.of_types(restricting_types or [], strict_types)
         selected: dict[_DocumentKey, KnowledgeDocumentSummary] = {}
         for criteria in selection.any_of:
             documents = await KnowledgeDocumentSelector._matching(

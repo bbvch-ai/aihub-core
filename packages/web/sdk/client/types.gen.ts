@@ -581,6 +581,8 @@ export type AgentClassDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -724,6 +726,8 @@ export type AgentConfigDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -3471,6 +3475,12 @@ export type ChatCompletionRequest = {
    * User
    */
   user?: string | null;
+  /**
+   * Locale
+   *
+   * Language of the texts AI Hub adds to the answer, in the format of `Accept-Language`. For clients that cannot send that header; it takes precedence over it.
+   */
+  locale?: string | null;
   audio?: ChatCompletionAudioParam | null;
   /**
    * Frequency Penalty
@@ -4291,6 +4301,154 @@ export type ColorPicker = {
    * Format of the color value (hex, rgb, hsl)
    */
   format?: string | null;
+  /**
+   * Validation
+   */
+  readonly validation: string;
+  [key: string]: unknown;
+};
+
+/**
+ * ColumnSelect
+ *
+ * A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another
+ * field of the same form, plus any the admin types in.
+ *
+ * Picking a type fills in its columns while none are picked yet or the previous type's are still all there, so a
+ * type change never throws away columns the admin chose. The value is the list of column names in the admin's
+ * language, as a table's header shows them.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * columns=ColumnSelect(
+ * label=LocaleString(en="Columns"),
+ * type_ref="instruction.document_type",
+ * columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},
+ * ),
+ * )
+ * ```
+ */
+export type ColumnSelect = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Column select element.
+   */
+  formkit?: "columnSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Typeref
+   *
+   * Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.
+   */
+  typeRef?: string | null;
+  /**
+   * Columnsbytype
+   *
+   * The columns offered for each type, by the type's name, in table order.
+   */
+  columnsByType?: {
+    [key: string]: Array<LocaleString | string>;
+  };
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
   /**
    * Validation
    */
@@ -6460,6 +6618,9 @@ export type DocumentIngestionState =
  * classified, whose value is empty, whose type is next to a wanted one or whose text only resembles the wanted one is
  * unknown and kept, so the judge reads it. A document counts as a type when that is its primary or one of its
  * secondary types.
+ *
+ * `strict` is a profile's choice of exactly its types: a related type, an unclassified document and `OTHER` are then
+ * excluded instead of unknown, so nothing is opened only to judge its type.
  */
 export type DocumentMetadataFilter = {
   /**
@@ -6468,6 +6629,12 @@ export type DocumentMetadataFilter = {
    * The document is one of these types; empty when any type counts.
    */
   types?: Array<DocumentType>;
+  /**
+   * Strict
+   *
+   * Only documents classified as one of `types`; no related or unclassified document.
+   */
+  strict?: boolean;
   /**
    * Conditions
    *
@@ -6549,6 +6716,187 @@ export const DocumentType = {
  * backfill re-classifies only the documents marked `OTHER`.
  */
 export type DocumentType = (typeof DocumentType)[keyof typeof DocumentType];
+
+/**
+ * DocumentTypeCountDTO
+ */
+export type DocumentTypeCountDto = {
+  /**
+   * Document Type
+   *
+   * The type ingestion classified the documents as; None for documents without one.
+   */
+  document_type: string | null;
+  /**
+   * Count
+   *
+   * How many fully ingested documents of the collections have it.
+   */
+  count: number;
+};
+
+/**
+ * DocumentTypeCountsRequest
+ */
+export type DocumentTypeCountsRequest = {
+  /**
+   * Collections
+   *
+   * The collections whose documents are counted by type.
+   */
+  collections: Array<BucketNamespacePair>;
+};
+
+/**
+ * DocumentTypeSelect
+ *
+ * A FormKit element for picking one document type among those ingestion classified in the collections chosen
+ * elsewhere on the same form.
+ *
+ * The options come from the documents rather than from the whole type catalogue, each with how many documents of
+ * the chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a
+ * type are counted apart. The value is the type's name, as `DocumentType` stores it.
+ *
+ * `options` name every type the blueprint offers, each with its label: the counts come from the documents at
+ * runtime, the words from the blueprint, so the platform needs no translation of either.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * document_type=DocumentTypeSelect(
+ * label=LocaleString(en="Document type"),
+ * options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],
+ * collections_ref="knowledge_tool.sources",
+ * ),
+ * )
+ * ```
+ */
+export type DocumentTypeSelect = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Document type select element.
+   */
+  formkit?: "documentTypeSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Collectionsref
+   *
+   * Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.
+   */
+  collectionsRef?: string | null;
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  /**
+   * Options
+   *
+   * Every offered type: `value` (its name) and `label`.
+   */
+  options?: Array<{
+    [key: string]: unknown;
+  }>;
+  /**
+   * Validation
+   */
+  readonly validation: string;
+  [key: string]: unknown;
+};
 
 /**
  * DocumentUploadRequest
@@ -7787,6 +8135,8 @@ export type FullProcessInstanceDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -7989,6 +8339,8 @@ export type Group = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -8454,6 +8806,8 @@ export type HumanInDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -8538,6 +8892,8 @@ export type HumanInSpecs = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -10005,6 +10361,8 @@ export type IncidentFormDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -10300,6 +10658,8 @@ export type IngestorDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -12087,6 +12447,12 @@ export type LlmStopEvent = {
   structured_output?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
   /**
    * Event Name
    *
@@ -15489,7 +15855,10 @@ export type NoticeEvent = {
  */
 export const NoticeKind = {
   ANONYMISED: "anonymised",
+  ANSWER_CUT_SHORT: "answer_cut_short",
+  FIELDS_NOT_READ: "fields_not_read",
   NO_ACCESSIBLE_KNOWLEDGE: "no_accessible_knowledge",
+  QUERY_READING: "query_reading",
   SKIPPED_KNOWLEDGE: "skipped_knowledge",
   STOPPED_EARLY: "stopped_early",
   UNREADABLE_FILES: "unreadable_files",
@@ -16233,6 +16602,8 @@ export type ProcessClassDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -17641,6 +18012,12 @@ export type RefusalStopEvent = {
     [key: string]: unknown;
   } | null;
   /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
+  /**
    * Why the turn has no answer: its input, or what a live source answered.
    */
   reason: RefusalReason;
@@ -17809,6 +18186,8 @@ export type Repeater = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -20049,6 +20428,8 @@ export type SourcePipelineDto = {
     | ChipsInput
     | ColorPicker
     | DatePicker
+    | DocumentTypeSelect
+    | ColumnSelect
     | Group
     | IconSelector
     | InputMask
@@ -24213,6 +24594,8 @@ export type AgentClassDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -24356,6 +24739,8 @@ export type AgentConfigDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -25965,6 +26350,150 @@ export type ColorPickerWritable = {
 };
 
 /**
+ * ColumnSelect
+ *
+ * A FormKit element for the columns a table holds: several picked from the columns of the type chosen in another
+ * field of the same form, plus any the admin types in.
+ *
+ * Picking a type fills in its columns while none are picked yet or the previous type's are still all there, so a
+ * type change never throws away columns the admin chose. The value is the list of column names in the admin's
+ * language, as a table's header shows them.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * columns: Annotated[list[str] | ColumnSelect, Field(description="Columns every table holds")] = []
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * columns=ColumnSelect(
+ * label=LocaleString(en="Columns"),
+ * type_ref="instruction.document_type",
+ * columns_by_type={"invoice": [LocaleString(en="Date"), LocaleString(en="Total amount")]},
+ * ),
+ * )
+ * ```
+ */
+export type ColumnSelectWritable = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Column select element.
+   */
+  formkit?: "columnSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Typeref
+   *
+   * Dot path, from the form root, of the field holding the picked type, e.g. 'instruction.document_type'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. Without a picked type only typed-in columns are offered.
+   */
+  typeRef?: string | null;
+  /**
+   * Columnsbytype
+   *
+   * The columns offered for each type, by the type's name, in table order.
+   */
+  columnsByType?: {
+    [key: string]: Array<LocaleString | string>;
+  };
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  [key: string]: unknown;
+};
+
+/**
  * CompleteConversationEvent
  *
  * Asks the conversation capability to end the turn: generate the follow-up questions from the answer, then
@@ -26916,6 +27445,153 @@ export type DisplayStatisticsWritable = {
 };
 
 /**
+ * DocumentTypeSelect
+ *
+ * A FormKit element for picking one document type among those ingestion classified in the collections chosen
+ * elsewhere on the same form.
+ *
+ * The options come from the documents rather than from the whole type catalogue, each with how many documents of
+ * the chosen collections hold it, so an admin cannot pick a type the collections hold none of; documents without a
+ * type are counted apart. The value is the type's name, as `DocumentType` stores it.
+ *
+ * `options` name every type the blueprint offers, each with its label: the counts come from the documents at
+ * runtime, the words from the blueprint, so the platform needs no translation of either.
+ *
+ * ### Form Duality
+ *
+ * ```python
+ * class MyConfig(Form):
+ * document_type: Annotated[DocumentType | DocumentTypeSelect | None, Field(description="Type read")] = None
+ *
+ * @classmethod
+ * def as_form(cls) -> "MyConfig":
+ * return cls(
+ * document_type=DocumentTypeSelect(
+ * label=LocaleString(en="Document type"),
+ * options=[{"value": "invoice", "label": LocaleString(en="Invoice")}],
+ * collections_ref="knowledge_tool.sources",
+ * ),
+ * )
+ * ```
+ */
+export type DocumentTypeSelectWritable = {
+  /**
+   * Is Formkit Element
+   *
+   * Indicates that this element is a FormKit element
+   */
+  is_formkit_element?: true;
+  /**
+   * If
+   *
+   * Conditional expression to show this element
+   */
+  if?: string | null;
+  /**
+   * Id
+   *
+   * Unique identifier for this element
+   */
+  id?: string | null;
+  /**
+   * Nullable
+   *
+   * Render with a sibling toggle that sets this field to null when off
+   */
+  nullable?: boolean;
+  /**
+   * Defaultenabled
+   *
+   * For a nullable element, whether its toggle should start enabled on a fresh form (i.e. the field's data default is non-null). Ignored for non-nullable elements.
+   */
+  defaultEnabled?: boolean | null;
+  /**
+   * Togglelabel
+   *
+   * For a nullable element, the label of its toggle. Unset, the toggle reads 'Enable <label>', which misleads when switching it off does not mean 'without this' but 'without narrowing'.
+   */
+  toggleLabel?: LocaleString | string | null;
+  /**
+   * Togglehelp
+   *
+   * For a nullable element, the help text shown under its toggle.
+   */
+  toggleHelp?: LocaleString | string | null;
+  /**
+   * Formkit
+   *
+   * Document type select element.
+   */
+  formkit?: "documentTypeSelect";
+  /**
+   * Name
+   *
+   * Name of this field
+   */
+  name?: string | null;
+  /**
+   * Label
+   *
+   * Label of this field
+   */
+  label: LocaleString | string;
+  /**
+   * Help
+   *
+   * Help text of this field
+   */
+  help?: LocaleString | string | null;
+  /**
+   * Value
+   *
+   * Default value for this field
+   */
+  value?:
+    | string
+    | number
+    | number
+    | boolean
+    | Array<string>
+    | {
+        [key: string]: string;
+      }
+    | null;
+  /**
+   * Required
+   *
+   * Whether this field is required
+   */
+  required?: boolean;
+  /**
+   * Additional Validation Rules
+   *
+   * Validation expression
+   */
+  additional_validation_rules?: string | null;
+  /**
+   * Collectionsref
+   *
+   * Dot path, from the form root, of the list of knowledge sources whose collections supply the options, e.g. 'knowledge_tool.sources'. Never prefix it with '$': FormKit compiles any schema string starting with one as an expression. While no collection is chosen there is nothing to offer.
+   */
+  collectionsRef?: string | null;
+  /**
+   * Placeholder
+   *
+   * Placeholder for the select
+   */
+  placeholder?: LocaleString | string | null;
+  /**
+   * Options
+   *
+   * Every offered type: `value` (its name) and `label`.
+   */
+  options?: Array<{
+    [key: string]: unknown;
+  }>;
+  [key: string]: unknown;
+};
+
+/**
  * EmbeddingEvent
  */
 export type EmbeddingEventWritable = {
@@ -27429,6 +28105,8 @@ export type FullProcessInstanceDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -27570,6 +28248,8 @@ export type GroupWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -27777,6 +28457,8 @@ export type HumanInDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -27861,6 +28543,8 @@ export type HumanInSpecsWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -28657,6 +29341,8 @@ export type IncidentFormDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -28946,6 +29632,8 @@ export type IngestorDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -30475,6 +31163,12 @@ export type LlmStopEventWritable = {
   structured_output?: {
     [key: string]: unknown;
   } | null;
+  /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
   [key: string]: unknown;
 };
 
@@ -32510,6 +33204,8 @@ export type ProcessClassDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -33489,6 +34185,12 @@ export type RefusalStopEventWritable = {
     [key: string]: unknown;
   } | null;
   /**
+   * Notes
+   *
+   * What the user was shown as notices about how this answer came about, in the run's locale. Clients show the answer from output_messages and never read this; a calling agent reads it after the answer.
+   */
+  notes?: Array<string>;
+  /**
    * Why the turn has no answer: its input, or what a live source answered.
    */
   reason: RefusalReason;
@@ -33644,6 +34346,8 @@ export type RepeaterWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -35060,6 +35764,8 @@ export type SourcePipelineDtoWritable = {
     | ChipsInputWritable
     | ColorPickerWritable
     | DatePickerWritable
+    | DocumentTypeSelectWritable
+    | ColumnSelectWritable
     | GroupWritable
     | IconSelectorWritable
     | InputMaskWritable
@@ -41416,6 +42122,42 @@ export type GetDatabasesResponses = {
 
 export type GetDatabasesResponse =
   GetDatabasesResponses[keyof GetDatabasesResponses];
+
+export type CountDocumentTypesData = {
+  body: DocumentTypeCountsRequest;
+  path: {
+    /**
+     * Tenant Id
+     *
+     * Tenant identifier: a name, ObjectId, or 'active'
+     */
+    tenant_id: string;
+  };
+  query?: never;
+  url: "/{tenant_id}/knowledge/document-types";
+};
+
+export type CountDocumentTypesErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type CountDocumentTypesError =
+  CountDocumentTypesErrors[keyof CountDocumentTypesErrors];
+
+export type CountDocumentTypesResponses = {
+  /**
+   * Response Count Document Types
+   *
+   * Successful Response
+   */
+  200: Array<DocumentTypeCountDto>;
+};
+
+export type CountDocumentTypesResponse =
+  CountDocumentTypesResponses[keyof CountDocumentTypesResponses];
 
 export type ResolveOpenwebuiReferencesData = {
   body: ResolveKnowledgeReferencesRequest;

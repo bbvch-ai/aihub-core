@@ -229,6 +229,12 @@ every chat client shows a notice apart from the answer (a card under the answer 
 Teams, a context block in Slack, `aihub_notices` on the OpenAI-compatible API), while a chunk reads as the model's
 answer. See ADR `2026_12_18_notices_shown_apart_from_the_answer`.
 
+An agent that a calling agent may ask keeps what its notices said on its stop event: `LLMStopEvent.notes` (and so
+`RefusalStopEvent.notes`) holds the sentences in the run's locale. Clients never show them, since the cards already did.
+`answer_text()` returns the answer alone, as on every other stop event; code that wants the notes reads `notes`. A
+calling model receives them from `AgentTools` as its tool result, labelled as not yet shown to its own user, except
+after an answer given in a response schema, which it receives as its JSON alone.
+
 ### Semantic events (OpenInference compatible)
 
 | Event            | Module                              | OpenInference span kind |

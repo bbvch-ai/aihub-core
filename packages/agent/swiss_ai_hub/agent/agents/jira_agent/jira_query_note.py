@@ -1,7 +1,8 @@
 from collections.abc import Sequence
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import BaseModel, Field
+from swiss_ai_hub.core.events.agent import NoticeSeverity
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.jira import JiraProject
 
@@ -16,10 +17,13 @@ class JiraQueryNote(BaseModel):
     """How the query read a value the user named differently from the request, said by the agent itself.
 
     The answer model sees only the final condition, and asked to say when the query dropped, narrowed or replaced
-    something, it did so in none of 93 turns. Each note becomes one fixed sentence in the run's language after the
-    answer or the refusal, and one fact in the answer prompt. Every sentence says how the query selected, never what
-    the tickets are, so it stays true whatever they turn out to be.
+    something, it did so in none of 93 turns. Each note becomes one fixed sentence in the run's language, shown as a
+    notice beside the answer or the refusal and kept on the stop event for a calling agent, and one fact in the answer
+    prompt. Every sentence says how the query selected, never what the tickets are, so it stays true whatever they
+    turn out to be.
     """
+
+    INFORMING_KINDS: ClassVar[frozenset[str]] = frozenset({"project_word", "value_is_project", "exclusion_dropped"})
 
     kind: Annotated[
         Literal[
@@ -87,6 +91,12 @@ class JiraQueryNote(BaseModel):
             and self.field.casefold() == other.field.casefold()
             and self.used == other.used
         )
+
+    @property
+    def severity(self) -> NoticeSeverity:
+        """A warning when the query selects other tickets than the words asked for; information when it selects the
+        same ones by another name, or leaves out nothing that exists."""
+        return NoticeSeverity.INFO if self.kind in self.INFORMING_KINDS else NoticeSeverity.WARNING
 
     def sentence(self, t: Annotated[LocaleHandler, "Translations in the run's language"]) -> str:
         """About the query, so it fits an answer and a refusal alike."""

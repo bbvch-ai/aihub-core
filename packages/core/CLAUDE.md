@@ -497,6 +497,12 @@ when building headers, because a dialog's answer reuses the headers of the turn 
 message in the handler and both `infra/deployment/templates/openwebui_functions/{aihub,openai}_pipeline.py` together;
 `test_pipe_signed_headers.py` checks that they agree.
 
+Both pipes build a turn's headers with `AuthenticationService.prepare_turn_headers`, which sends the language chosen in
+OpenWebUI (its prompt variable `{{USER_LANGUAGE}}`) as `Accept-Language`. The browser's own languages follow it, for a
+request without the variable and for a language the API has no texts in; `I18nMiddleware` takes the first supported one.
+OpenWebUI's setting never changes the browser's header. OpenWebUI functions are single files, so each pipe carries a
+copy of the helper: change both together.
+
 `OpenWebuiSessionAuthHandler` identifies whoever views something the API serves on OpenWebUI's own origin (knowledge
 figures in sources, ADR `2026_11_17_knowledge_figures_served_through_openwebui_session_proxy`): it checks the `token`
 cookie's signature locally with `OpenWebuiSettings.SECRET_KEY`, asks OpenWebUI's session endpoint

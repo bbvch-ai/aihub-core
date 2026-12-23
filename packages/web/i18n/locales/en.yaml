@@ -193,6 +193,21 @@ chat:
   assistant: Assistant
   document: Document
   image: Image
+  startup:
+    welcome: Welcome to AI Hub
+    welcome_named: Welcome to AI Hub, {name}
+    first_login_note: Your first sign-in can take up to a minute while we set up your
+      access.
+    progress_label: Chat startup progress
+    step_chat: Preparing your chat
+    step_assistants: Loading your assistants
+    slow: This is taking longer than usual. We are still working on it.
+    failed_title: The chat did not start
+    failed_description: It is still not ready.
+    retry: Retry
+    open_anyway: Open chat anyway
+    no_assistants: No assistants are available to you yet. Ask your administrator
+      for access.
 event:
   delegatedProgress:
     summary: '{agent} started: {step}'
@@ -1106,6 +1121,17 @@ lib:
       placeholder: Select a timezone
       help: The cron positions are interpreted in this timezone, so a daily schedule
         keeps the same wall-clock time across daylight-saving changes.
+  documentTypes:
+    placeholder: "Choose the type this profile reads"
+    help: "Only documents classified as this type are read."
+    noCollections: "Add the profile's collections first: the types are listed from what ingestion classified in them."
+    empty: "Ingestion classified no document in these collections yet, so there is no type to choose."
+    untyped: "{count} documents in these collections have no type and are not read."
+    notFound: "{type} (not found in these collections)"
+  columnSelect:
+    placeholder: "Pick or type columns"
+    add: "Add “{column}”"
+    filter: "Search or type a new column"
   knowledgeCollections:
     placeholder: Select collections
     help: Only the selected collections are searched.

@@ -193,6 +193,21 @@ chat:
   assistant: Assistant
   document: Document
   image: Image
+  startup:
+    welcome: Bienvenue sur AI Hub
+    welcome_named: Bienvenue sur AI Hub, {name}
+    first_login_note: Votre première connexion peut prendre jusqu'à une minute, le
+      temps de configurer votre accès.
+    progress_label: Progression du démarrage du chat
+    step_chat: Préparation de votre chat
+    step_assistants: Chargement de vos assistants
+    slow: Cela prend plus de temps que d'habitude. Nous y travaillons encore.
+    failed_title: Le chat n'a pas démarré
+    failed_description: Il n'est toujours pas prêt.
+    retry: Réessayer
+    open_anyway: Ouvrir le chat quand même
+    no_assistants: Aucun assistant ne vous est encore accessible. Demandez l'accès
+      à votre administrateur.
 event:
   delegatedProgress:
     summary: '{agent} a commencé : {step}'
@@ -1127,6 +1142,17 @@ lib:
       placeholder: Sélectionner un fuseau horaire
       help: Les positions cron sont interprétées dans ce fuseau horaire, afin qu'une
         planification quotidienne conserve la même heure lors des changements d'heure.
+  documentTypes:
+    placeholder: "Choisir le type que ce profil lit"
+    help: "Seuls les documents classés comme ce type sont lus."
+    noCollections: "Ajoutez d'abord les collections du profil : les types sont listés d'après ce que l'ingestion y a classé."
+    empty: "L'ingestion n'a encore classé aucun document dans ces collections, il n'y a donc aucun type à choisir."
+    untyped: "{count} documents de ces collections n'ont pas de type et ne sont pas lus."
+    notFound: "{type} (introuvable dans ces collections)"
+  columnSelect:
+    placeholder: "Choisir ou saisir des colonnes"
+    add: "Ajouter « {column} »"
+    filter: "Rechercher ou saisir une nouvelle colonne"
   knowledgeCollections:
     placeholder: Sélectionner des collections
     help: Seules les collections sélectionnées sont recherchées.

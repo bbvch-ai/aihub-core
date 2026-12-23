@@ -1,6 +1,6 @@
 <template>
   <div class="flex flex-row">
-    <div class="h-[calc(100vh-50px)] w-full">
+    <div class="relative h-[calc(100vh-50px)] w-full">
       <iframe
         ref="chatIframe"
         :key="iframeKey"
@@ -11,6 +11,24 @@
         allow="clipboard-write 'src'; clipboard-read 'src'; microphone 'src'; camera 'src'; display-capture 'src'; fullscreen 'src'; geolocation 'src'; autoplay 'src'"
         @load="handleIframeLoad"
       />
+      <!-- Long enough to cover Open WebUI fading in its own heading and suggestions underneath. -->
+      <Transition
+        leave-active-class="transition-opacity duration-300 ease-out"
+        leave-to-class="opacity-0"
+      >
+        <ChatStartupOverlay
+          v-if="startup.visible.value"
+          :steps="startup.steps.value"
+          :show-text="startup.showText.value"
+          :slow="startup.slow.value"
+          :failed="startup.failed.value"
+          :can-open-anyway="startup.sessionChecked.value"
+          :first-login="firstLogin"
+          :first-name="firstName"
+          @retry="retryChat"
+          @open-anyway="startup.dismiss"
+        />
+      </Transition>
     </div>
     <NuxtPage />
 
@@ -66,6 +84,37 @@ const confirmedModTenant = computed(() =>
   backendTenantId.value === tenantId.value && !mismatchDetected.value ? tenantId.value ?? null : null,
 )
 const { sendModContext, clearModNotice } = useOpenWebuiMods(chatIframe, confirmedModTenant, runtimeConfig.public.webui.url)
+const toast = useToast()
+const firstLogin = ref(false)
+const firstName = ref<string | null>(null)
+const userSub = ref<string | null>(null)
+const startup = useChatStartup(chatIframe, runtimeConfig.public.webui.url, firstLogin)
+
+// Marks the first time the chat came up with assistants for this user in this browser; until then the user's
+// Open WebUI account and access may still be in the making, which the overlay says.
+const chatSeenKey = (sub: string) => `aihub_chat_seen:${sub}`
+
+onMounted(async () => {
+  const user = await useAuth().getUser()
+  if (!user) return
+  userSub.value = user.profile.sub
+  firstName.value = user.profile.given_name ?? user.profile.name?.split(' ')[0] ?? null
+  firstLogin.value = localStorage.getItem(chatSeenKey(user.profile.sub)) === null
+})
+
+watch(startup.assistantCount, (count: number | null) => {
+  if (count === null) return
+  if (count > 0 && userSub.value) localStorage.setItem(chatSeenKey(userSub.value), '1')
+  if (count === 0 && firstLogin.value) {
+    toast.add({ severity: 'info', summary: t('chat.startup.no_assistants'), life: 10_000 })
+  }
+})
+
+// Open WebUI's iframe goes to OpenWebUI first and to Keycloak next, so both connections are opened early.
+const preconnectOrigins = [runtimeConfig.public.webui.url, runtimeConfig.public.oidc.authorityUrl]
+  .filter(url => URL.canParse(url))
+  .map(url => new URL(url).origin)
+useHead({ link: [...new Set(preconnectOrigins)].map(href => ({ rel: 'preconnect', href })) })
 
 async function onSwitchToBackendTenant() {
   if (!backendTenantId.value) return
@@ -81,6 +130,11 @@ function reloadChat() {
   iframeKey.value++
 }
 
+function retryChat() {
+  reloadChat()
+  startup.restart()
+}
+
 // The URL already names this tenant, so only the backend switches. OpenWebUI
 // loaded the other tenant's models, so the iframe is recreated, and its first
 // load must not count as a navigation away.
@@ -93,11 +147,16 @@ async function onUseUrlTenant() {
 
 const handleIframeLoad = () => {
   sendModContext()
+  startup.iframeLoaded()
   // Skip the initial load when iframe first renders OpenWebUI
   if (!initialLoadDone) {
     initialLoadDone = true
     return
   }
+
+  // While the session is still being checked, a load may be Keycloak's login form. The check itself then sends the user
+  // to a login that returns here; going home first would make the login return there instead.
+  if (!startup.sessionChecked.value) return
 
   // Subsequent loads mean the iframe navigated (e.g. Keycloak logout redirect).
   // Redirect to home without destroying the parent session — the local JWT

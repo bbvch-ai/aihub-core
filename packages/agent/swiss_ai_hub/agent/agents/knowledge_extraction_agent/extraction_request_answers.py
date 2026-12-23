@@ -3,9 +3,9 @@ from typing import Annotated, Any, Self
 from pydantic import BaseModel, Field
 from swiss_ai_hub.core.i18n import LocaleHandler
 
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_parts import ExtractionRequestParts
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import ExtractionForm
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
 
 _KEYWORD_FIELDS = {"exact": "document_terms", "semantic": "document_kind"}
 _DROPPABLE = ("where", "documents", "rows")

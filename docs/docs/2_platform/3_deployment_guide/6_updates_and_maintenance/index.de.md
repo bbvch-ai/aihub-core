@@ -1,6 +1,6 @@
 ---
 title: Updates & Wartung
-source_sha: f0d5d47f7ee77e86f75a1291224a654ea3bb23b0e42279d1ff2afdf51ebeace9
+source_sha: be800047ddc82d3bcd4c484d54dcf03a446f55c15d1d3324af0d48e36a93c737
 ---
 
 # Updates und Wartung
@@ -283,6 +283,15 @@ Nach dem Update:
   laden. Ein vollständiges Neuladen (`Ctrl+Shift+R`, oder `Cmd+Shift+R` unter macOS) lädt das neue. Ab 0.12.5 weist
   OpenWebUI Browser an, bei jedem Besuch nach einer neueren Seite zu suchen, daher brauchen spätere Updates das nicht
   mehr.
+
+### Anweisungen der Datenextraktions-Profile
+
+Die Version, die den Datenextraktions-Profilen den Abschnitt **Instruction** gibt, entfernt ihr altes Feld
+**Anweisungen**. Was dort gespeichert ist, wird nicht mehr gelesen: Jedes Profil mit eingeschaltetem Abschnitt nutzt den
+**Anweisungs-Prompt** des Abschnitts, der mit einem Standard beginnt, und ein Profil mit ausgeschaltetem Abschnitt hat
+keine eigenen Anweisungen. Profile, die auf das alte Feld angewiesen waren, antworten ohne es, bis ein Admin sie neu
+einrichtet. Öffnen Sie nach dem Update jedes Datenextraktions-Profil in der Admin-UI, wählen Sie seinen **Dokumenttyp**
+und übernehmen Sie, was die alten Anweisungen sagten, in den **Anweisungs-Prompt**.
 
 ### LiteLLM 1.108.33
 

@@ -15,6 +15,7 @@ result:
   no_answer: The agent did not answer within %{seconds} s. Answer without it, and say so.
   failed: The agent failed and gave no answer. Answer without it, and say so.
   empty: The agent finished without an answer. Answer without it, and say so.
+  notes: "Notes on how this answer came about, not yet shown to the user:"
   table_expired: The agent made a table, but it is no longer stored. Ask the agent
     again for a new one.
 steps:

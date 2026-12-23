@@ -41,7 +41,12 @@ steps:
 thoughts:
   condition: 'Query: %{condition}'
   condition_empty: 'Query: every ticket in %{projects}'
-  correcting: Jira rejected the query, writing it again (attempt %{attempt} of %{attempts}).
+  correcting_checked: The query failed the agent's own check, writing it again (attempt
+    %{attempt} of %{attempts}).
+  correcting_rejected: Jira rejected the query, writing it again (attempt %{attempt}
+    of %{attempts}).
+  correcting_unreadable: The query model's answer could not be read, asking again
+    (attempt %{attempt} of %{attempts}).
   tickets_found: Read %{count} tickets from Jira.
 messages:
   invalid_configuration: This assistant's Jira connection is not set up correctly.
@@ -97,35 +102,39 @@ messages:
   budget_misconfigured: This assistant's instructions leave no room for tickets in
     the model's input (%{room} tokens). Please ask an administrator to shorten them
     or raise the input limit.
+  answer_cut_short_empty: 'The answer did not fit within the output limit: the model
+    used all of it before writing any text. Please ask for fewer tickets, e.g. by
+    version, issue type or status.'
   json_cut_short: The answer did not fit within the output limit, so the JSON you
     asked for would be incomplete. Please ask for fewer tickets, e.g. by version,
     issue type or status.
-  incomplete: '*This answer was cut off at the output limit and is incomplete. Ask
-    for a part of it, e.g. one issue type, project or version at a time.*'
-  unread_fields: "*This assistant does not read the tickets' comments, attachments,\
-    \ change history, reporter or assignee, so this answer cannot say anything about\
-    \ them.*"
-  note_clause_dropped: '*Jira does not know the %{field} "%{value}", so the query
-    ran without it: it did not select tickets by the %{field} "%{value}".*'
-  note_value_is_project: '*The query read "%{value}" as project %{keys}, not as a
-    %{field}, so it did not filter by %{field}.*'
-  note_field_missing: '*Jira does not know the field "%{field}", so the query ran
-    without it.*'
-  note_exclusion_dropped: '*Jira does not know the %{field} "%{value}", so no ticket
-    has it and there was nothing to leave out.*'
-  note_narrowed: '*Jira does not know the %{field} %{values}, so the query kept only
-    %{used}: it does not cover %{values}.*'
-  note_value_replaced: '*Jira does not know the %{field} "%{value}"; the query selected
-    tickets by %{used} instead, not by "%{value}".*'
-  note_value_moved: '*Jira does not know the %{field} "%{value}"; the query looked
-    for it with a %{how} search instead.*'
-  note_project_word: '*The query read "%{words}" as project %{keys}.*'
-  note_issue_type_read: '*The query chose the issue types %{values}, which the request
-    does not name; it selected only %{used}. The projects also list %{others}.*'
-  note_issue_type_read_alone: '*The query chose the issue types %{values}, which the
-    request does not name; it selected only %{used}.*'
-  note_issue_type_read_chosen: '*The query chose the issue types %{values}, which
-    the request does not name.*'
+  incomplete: This answer was cut off at the output limit and is incomplete.
+  incomplete_hint: Ask for a part of it, e.g. one issue type, project or version at
+    a time.
+  unread_fields: This assistant does not read the tickets' comments, attachments,
+    change history, reporter or assignee, so this answer cannot say anything about
+    them.
+  note_clause_dropped: 'Jira does not know the %{field} "%{value}", so the query ran
+    without it: it did not select tickets by the %{field} "%{value}".'
+  note_value_is_project: The query read "%{value}" as project %{keys}, not as a %{field},
+    so it did not filter by %{field}.
+  note_field_missing: Jira does not know the field "%{field}", so the query ran without
+    it.
+  note_exclusion_dropped: Jira does not know the %{field} "%{value}", so no ticket
+    has it and there was nothing to leave out.
+  note_narrowed: 'Jira does not know the %{field} %{values}, so the query kept only
+    %{used}: it does not cover %{values}.'
+  note_value_replaced: Jira does not know the %{field} "%{value}"; the query selected
+    tickets by %{used} instead, not by "%{value}".
+  note_value_moved: Jira does not know the %{field} "%{value}"; the query looked for
+    it with a %{how} search instead.
+  note_project_word: The query read "%{words}" as project %{keys}.
+  note_issue_type_read: The query chose the issue types %{values}, which the request
+    does not name; it selected only %{used}. The projects also list %{others}.
+  note_issue_type_read_alone: The query chose the issue types %{values}, which the
+    request does not name; it selected only %{used}.
+  note_issue_type_read_chosen: The query chose the issue types %{values}, which the
+    request does not name.
 prompt:
   query_role: |-
     You write the JQL condition that selects the Jira tickets a user's request is about.

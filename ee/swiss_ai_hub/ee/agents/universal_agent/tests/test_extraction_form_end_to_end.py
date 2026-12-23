@@ -25,9 +25,13 @@ from swiss_ai_hub.agent.capabilities import (
     KnowledgeDocumentRunScope,
     KnowledgeDocumentScope,
     KnowledgeToolScope,
+    RecordExtractionConfig,
     ToolLoop,
     UserMemoryConfig,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
+from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_end_to_end import FINANCE, _document, _stub
 from swiss_ai_hub.core.events.agent import (
     CompleteConversationEvent,
@@ -55,7 +59,18 @@ pytestmark = pytest.mark.self_hosted
 
 CONVERSATION_MODULE = "swiss_ai_hub.agent.capabilities.conversation.conversation"
 DOCUMENTS = [_document("invoices/2025/a.pdf"), _document("invoices/2024/b.pdf")]
-CALL = {"any_of": [{"content_query": "ACME AG"}], "fields": "item, amount"}
+CALL = {"request": "Items on the invoices of 2025; columns: item, amount"}
+READING = ExtractionRequestAnswer(
+    is_table_request=True,
+    confirms_sample=False,
+    locations=[RequestedLocation(collection=None, path_glob="invoices/2025/**", path_regex=None)],
+    fields="item, amount",
+    instructions=None,
+    calculation=None,
+    document_kind=None,
+    row_terms=None,
+    document_terms=None,
+)
 REPLY = "Here is what the extraction returned."
 
 
@@ -66,6 +81,7 @@ def _config() -> UniversalAgentConfig:
         description=LocaleString(en="Universal fixture"),
         llm=LLMConfig(model_name="text-generation/dummy"),
         knowledge_documents=KnowledgeDocumentConfig(enabled=True),
+        record_extraction=RecordExtractionConfig(confirm_request=True),
         user_memory=UserMemoryConfig(enable_user_memory_retrieval=False, enable_user_memory_storage=False),
     )
 
@@ -80,7 +96,7 @@ async def _scripted_turn(messages: list[ChatMessage], tools: list[dict] | None, 
 
 
 def _stub_agent(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
-    _stub(monkeypatch, {"ACME AG": DOCUMENTS[:1], "**": DOCUMENTS})
+    _stub(monkeypatch, {None: DOCUMENTS[:1]})
     turn = AsyncMock(side_effect=_scripted_turn)
 
     async def detect_meta_question(**_kwargs: Any) -> NotAMetaQuestionEvent:
@@ -109,6 +125,7 @@ def _stub_agent(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
         staticmethod(AsyncMock(return_value=KnowledgeDocumentListing.from_summaries(DOCUMENTS))),
     )
     monkeypatch.setattr(ToolLoop, "_turn", staticmethod(turn))
+    monkeypatch.setattr(ExtractionRequestReading, "ask", staticmethod(AsyncMock(return_value=READING)))
     return turn
 
 

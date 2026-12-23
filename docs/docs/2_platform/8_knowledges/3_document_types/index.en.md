@@ -201,7 +201,9 @@ chunks in the vector store carry:
   März 2025" stores its start at month precision and no end.
 
 Every attribute of the type is present, empty where unknown. A filter should treat an empty value as unknown, not as a
-mismatch. An attribute that does not apply to a type is not stored on documents of that type.
+mismatch. An attribute that does not apply to a type is not stored on documents of that type. Jurisdiction, notice
+period, service levels and product are stored as the document words them ("Switzerland", "Zürich"), so a filter uses
+their text only to confirm a match: a value worded differently is unknown, not a mismatch.
 
 Rules that keep values from being guessed:
 

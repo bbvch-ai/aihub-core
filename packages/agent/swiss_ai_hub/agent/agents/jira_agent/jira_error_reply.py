@@ -14,6 +14,8 @@ from swiss_ai_hub.core.jira import (
     JiraTooManyTicketsError,
 )
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
+
 _KEY = "agent.jira_agent.messages"
 
 
@@ -32,6 +34,9 @@ class JiraErrorReply(BaseModel):
     message: Annotated[str, Field(description="What the user reads, in the run's language.")]
     reason: Annotated[RefusalReason, Field(description="Why there is no answer, for a calling program.")]
     detail: Annotated[str, Field(description="What went wrong in English, for the log; empty when nothing to log.")]
+    notes: Annotated[
+        list[JiraQueryNote], Field(description="How the query read the request, shown beside the sentence.")
+    ] = []
 
     @classmethod
     def of(
@@ -44,14 +49,12 @@ class JiraErrorReply(BaseModel):
     ) -> Self:
         return cls(message=t(f"{_KEY}.{key}", **values), reason=reason, detail=detail)
 
-    def with_notes(
-        self, sentences: Annotated[Sequence[str], "How the query read the request, one sentence each"]
-    ) -> Self:
+    def with_notes(self, notes: Annotated[Sequence[JiraQueryNote], "How the query read the request"]) -> Self:
         """Only a refusal about how many tickets the query selected gets them: "no ticket matches" after a dropped
         component clause would otherwise read as "no ticket has that component"."""
-        if not sentences or self.reason not in self.NOTED_REASONS:
+        if not notes or self.reason not in self.NOTED_REASONS:
             return self
-        return self.model_copy(update={"message": "\n\n".join([self.message, *sentences])})
+        return self.model_copy(update={"notes": list(notes)})
 
     @classmethod
     def no_matches(

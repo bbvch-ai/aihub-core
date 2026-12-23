@@ -26,7 +26,16 @@ class MultiSelect(PrimeVueElement):
     filter: Annotated[bool, Field(description="Whether to enable filtering")] = False
 
     def in_locale(self, t: LocaleHandler) -> Self:
+        """Option labels given as `LocaleString` are localized too, as `Select` does."""
         self_copy = super().in_locale(t)
         if isinstance(self_copy.placeholder, LocaleString):
             self_copy.placeholder = t.extract(self_copy.placeholder)
+        if self_copy.option_label is not None:
+            self_copy.options = [self_copy._localized(option, t) for option in self_copy.options]
         return self_copy
+
+    def _localized(self, option: dict[str, Any], t: LocaleHandler) -> dict[str, Any]:
+        label = option.get(self.option_label) if self.option_label else None
+        if not isinstance(label, LocaleString):
+            return option
+        return {**option, self.option_label: t.extract(label)}

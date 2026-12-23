@@ -78,42 +78,40 @@
                 </StepPanel>
               </StepItem>
               <StepItem
-                v-for="(group, index) in groupConfigs"
-                :key="`group-${group.name}`"
-                :value="getGroupStepIndex(index)"
+                v-for="step in steps"
+                :key="step.key"
+                :value="step.value"
               >
-                <Step>{{ group.label || group.name }}</Step>
-                <StepPanel>
-                  <div class="content py-4">
-                    <FormKitSchema
-                      :schema="group.schema"
-                      :data="formData"
-                    />
-                  </div>
-                </StepPanel>
-              </StepItem>
-              <StepItem
-                v-for="(rep, index) in repeaterConfigs"
-                :key="`repeater-${rep.path}`"
-                :value="getRepeaterStepIndex(index)"
-              >
-                <Step>{{ rep.label || rep.name }}</Step>
-                <StepPanel>
-                  <div class="py-4">
-                    <FormKitRepeater
-                      :model-value="getRepeaterData(rep.path)"
-                      :name="rep.name"
-                      :label="rep.label"
-                      :help="rep.help"
-                      :add-label="rep.addLabel"
-                      :children-schema="rep.childrenSchema"
-                      :default-item="rep.defaultItem"
-                      :min="rep.min"
-                      :max="rep.max"
-                      @update:model-value="setRepeaterData(rep.path, $event)"
-                    />
-                  </div>
-                </StepPanel>
+                <template v-if="step.kind === 'group'">
+                  <Step>{{ step.group.label || step.group.name }}</Step>
+                  <StepPanel>
+                    <div class="content py-4">
+                      <FormKitSchema
+                        :schema="step.group.schema"
+                        :data="formData"
+                      />
+                    </div>
+                  </StepPanel>
+                </template>
+                <template v-else>
+                  <Step>{{ step.repeater.label || step.repeater.name }}</Step>
+                  <StepPanel>
+                    <div class="py-4">
+                      <FormKitRepeater
+                        :model-value="getRepeaterData(step.repeater.path)"
+                        :name="step.repeater.name"
+                        :label="step.repeater.label"
+                        :help="step.repeater.help"
+                        :add-label="step.repeater.addLabel"
+                        :children-schema="step.repeater.childrenSchema"
+                        :default-item="step.repeater.defaultItem"
+                        :min="step.repeater.min"
+                        :max="step.repeater.max"
+                        @update:model-value="setRepeaterData(step.repeater.path, $event)"
+                      />
+                    </div>
+                  </StepPanel>
+                </template>
               </StepItem>
             </Stepper>
           </FormKit>
@@ -166,10 +164,7 @@ const {
   selectedClassData,
   configForm,
   simpleElementsSchema,
-  groupConfigs,
-  repeaterConfigs,
-  getGroupStepIndex,
-  getRepeaterStepIndex,
+  steps,
   getRepeaterData,
   setRepeaterData,
   applyInitialData,
