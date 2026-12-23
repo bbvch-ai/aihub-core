@@ -49,7 +49,8 @@ At first every query of the search was repeated on SearXNG when one failed, so t
 providers' rankings (changed 2026-12-23). That threw away answers that were good and paid for, whenever one of three
 requests was slow. The rankings are not weighed against each other now either: each query's ranking comes from one
 provider, and the queries are taken in turns, as they are within one provider. When SearXNG cannot answer the failed
-queries, the search ends with Staan's answers alone; it fails only when neither provider answered anything.
+queries, the search ends with Staan's answers alone, and the model is told which queries failed, so it does not say that
+nothing exists; it fails only when neither provider answered anything.
 
 ### Staan's page content instead of the browser
 
@@ -60,12 +61,21 @@ without content, and every SearXNG hit, go through `WebPageFetcher`, `RequestGua
 ### Staan's passages for the hits not read whole
 
 Staan sends up to three passages of each page that match the query, best first. A hit that is not read whole reaches the
-model with them, marked as excerpts of the page, instead of with its snippet of a sentence or two. They take what the
-pages read whole left of `PAGES_CHARACTER_BUDGET`, shared equally between those hits
-(`WebSearchConfig.excerpt_characters`), so the size limit still holds. Whole passages are kept; when none fits, as on a
-profile keeping twenty hits, the best one is cut at a word. A hit without passages, which every SearXNG hit is, keeps
-its snippet. The passages are not added to pages read whole: in a sample of 40 hits none of them was missing from the
-page text the model gets.
+model with them, marked as excerpts of the page, instead of with its snippet of a sentence or two. A hit without
+passages, which every SearXNG hit is, keeps its snippet.
+
+### A search fits the result the tool loop hands on
+
+The model searches through a tool, and the tool loop cuts every result at `max_result_tokens` (4,000). A search was
+sized by characters alone, three pages of up to 10,000 each and then the rest, so the cut took the last hits, every
+passage and the rule for citing: with the default settings the model saw 33 of 50 hits, and 16 of 50 answers cited a
+source. `WebSearchBlock` now fits the hits to that limit. Each gets the same share, and what a short one leaves goes to
+the longer ones (`SearchHitText.sharing`). A page that does not fit its share gives its matching passages first and then
+its start. All hits then reach the model, and 45 of 50 answers cite; the facts in the answers stayed about the same.
+When a profile keeps more hits than there is room for, the last ones are left out of the sources too.
+
+Raising the limit for searches was left out: a search would then cost up to three times the prompt, and one answer may
+search several times.
 
 ### The publication date where Staan knows it
 
@@ -88,9 +98,10 @@ query says "Schweiz". The model writes the queries and knew neither the country 
 from the question's language and added the years its training ended in. It even gave the fire brigade's number to people
 asking in Italian for an ambulance. `DEPLOYMENT_COUNTRY` and `DEPLOYMENT_TIMEZONE` (Switzerland and Europe/Zurich by
 default) now reach the Universal Agent's system prompt in every run, with and without web search, and the search tool
-asks for the country in a query whose answer depends on it, and for no year the user did not write. That is guidance,
-not a guarantee: some models still add the current year to some queries. No code removes it, because only the model
-knows whether the user meant one ("the next sports holidays").
+asks for the country in a query whose answer depends on it, and for no year unless the user wrote one or means another
+year than this. A profile whose instructions name another country is searched for that one. That is guidance, not a
+guarantee: some models still add the current year to some queries. No code removes it, because only the model knows
+whether the user meant one ("the next sports holidays").
 
 ### Out through `browser-proxy`
 

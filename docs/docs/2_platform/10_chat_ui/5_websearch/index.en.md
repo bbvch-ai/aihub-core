@@ -108,7 +108,9 @@ the run's events and its trace, and its cost counts towards the agent like any o
 
 The best results are read whole: from the page content Staan returns, or through the platform's browser, which only
 reaches public addresses; the others reach the model as the passages of the page that match the search, where Staan
-returns them, or as the search engine's snippet, marked as such. Where Staan knows the day a page was published, the
-model sees it, so it can tell a recent page from an old one. A search sends the queries the model wrote, which come from
-the conversation, to Staan or to the search engines SearXNG asks. Switching on "Web Search" for a message is the user's
+returns them, or as the search engine's snippet, marked as such. One search hands the model about 4,000 tokens, which
+its results share: a page too long for its share is shortened to the passages that match the search and its beginning,
+and a profile that keeps many results reads less of each. Where Staan knows the day a page was published, the model sees
+it, so it can tell a recent page from an old one. A search sends the queries the model wrote, which come from the
+conversation, to Staan or to the search engines SearXNG asks. Switching on "Web Search" for a message is the user's
 consent to that.

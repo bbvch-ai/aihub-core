@@ -35,6 +35,9 @@ class WebSearchHits(BaseModel):
     unresponsive_engines: Annotated[
         list[str], Field(description="The providers and engines that did not answer, each with its reason.")
     ] = []
+    unanswered: Annotated[
+        list[str], Field(description="The queries neither provider answered, while another query was answered.")
+    ] = []
     fell_back: Annotated[
         bool, Field(description="Staan was meant to answer but answered no query, so SearXNG answered them all.")
     ] = False
@@ -73,6 +76,7 @@ class WebSearchHits(BaseModel):
             "Web search falls back to SearXNG for %d of %d queries: %s", len(refusals), len(queries), "; ".join(reasons)
         )
         fell_back = len(refusals) == len(queries)
+        failed: list[str] = []
         try:
             backup, unresponsive = await cls._searxng_rankings(unanswered, config)
         except (httpx.HTTPError, ValueError) as error:
@@ -80,11 +84,13 @@ class WebSearchHits(BaseModel):
                 raise
             logger.warning("SearXNG could not answer either, keeping Staan's answers: %s", type(error).__name__)
             backup, unresponsive = [[] for _ in unanswered], [f"{SEARXNG}: {type(error).__name__}"]
+            failed = unanswered
         remaining = iter(backup)
         rankings = [next(remaining) if isinstance(answer, StaanUnavailableError) else answer for answer in answers]
         return cls(
             hits=cls._interleaved(rankings, config.max_results),
             unresponsive_engines=[*reasons, *unresponsive],
+            unanswered=failed,
             fell_back=fell_back,
         )
 

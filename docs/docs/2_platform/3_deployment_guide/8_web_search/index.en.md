@@ -119,7 +119,7 @@ no internet access of its own; allow `api.staan.ai` in your egress rules (see
   the agent's logs and the run's trace (`staan: …` among the engines that did not answer). When only some queries of a
   search fail, only those run on SearXNG, Staan's other answers are kept and there is no notice. Keep SearXNG deployed
   for this.
-- **Time limit.** `STAAN_TIMEOUT` (10 seconds) covers a whole request. A query that takes longer counts as failed.
+- **Time limit.** A request may take 10 seconds in total. A query that takes longer counts as failed.
 - **Language.** Staan ranks results for a market: the profile's search language picks it, and `auto` uses the user's
   language. Staan has French, German and English markets only; Italian searches use the English market, which returns
   Swiss and international sources rather than Italian-language pages.
@@ -130,7 +130,7 @@ no internet access of its own; allow `api.staan.ai` in your egress rules (see
 ### Date and country
 
 The Universal Agent is told today's date and the country its users are in, with and without web search. It takes words
-such as "current" or "next" from that date, is told to add no year to a search the user did not name, and answers
+such as "current" or "next" from that date, is told to add no year to a search unless the user means one, and answers
 questions that depend on the country (taxes, laws, prices, emergency numbers) for the deployment's country, saying so,
 whatever language the question is in. A country, region or city the user names always wins.
 

@@ -146,6 +146,7 @@ async def test_staans_answers_stay_when_searxng_cannot_answer_the_rest(failure: 
 
     assert [hit.url for hit in found.hits] == ["https://a.example"]
     assert found.unresponsive_engines == ["staan: HTTP 503", f"searxng: {type(failure).__name__}"]
+    assert found.unanswered == ["two"]
 
 
 async def test_when_neither_provider_answers_the_search_fails():
@@ -207,45 +208,3 @@ async def test_a_staan_hit_keeps_its_passages_and_its_publication_date():
 
     assert hit.passages == ["Best.", "Second."]
     assert hit.record_fields == {"published_at": "2026-10-28"}
-
-
-@pytest.mark.parametrize(
-    ("max_characters", "excerpt"),
-    [(100, "Best one.\n\n[…]\n\nA second passage."), (12, "Best one.")],
-)
-async def test_an_excerpt_holds_only_whole_passages_best_first(max_characters: int, excerpt: str):
-    hit = WebSearchHit(url="https://a.example", passages=["Best one.", "A second passage."])
-
-    assert hit.excerpt(max_characters) == excerpt
-
-
-@pytest.mark.parametrize(
-    ("max_characters", "excerpt"),
-    [(25, "The standard rate is […]"), (26, "The standard rate is […]"), (30, "The standard rate is 8.1 […]")],
-)
-async def test_when_no_passage_fits_the_best_one_is_cut_at_a_word(max_characters: int, excerpt: str):
-    hit = WebSearchHit(
-        url="https://a.example", snippet="VAT.", passages=["The standard rate is 8.1 percent since 2024.", "x" * 60]
-    )
-
-    assert hit.excerpt(max_characters) == excerpt
-    assert len(excerpt) <= max_characters
-
-
-async def test_a_passage_of_one_long_word_is_cut_inside_it():
-    hit = WebSearchHit(url="https://a.example", passages=["x" * 60])
-
-    assert hit.excerpt(14) == "x" * 10 + " […]"
-
-
-@pytest.mark.parametrize("max_characters", [0, 3, 24])
-async def test_the_snippet_stands_in_when_the_room_left_holds_less_than_it(max_characters: int):
-    hit = WebSearchHit(url="https://a.example", snippet="A snippet of the page.", passages=["A longer passage. " * 5])
-
-    assert hit.excerpt(max_characters) == ""
-
-
-async def test_a_passage_too_long_for_the_excerpt_does_not_hide_a_shorter_one():
-    hit = WebSearchHit(url="https://a.example", passages=["The best passage, but long.", "Second."])
-
-    assert hit.excerpt(10) == "Second."

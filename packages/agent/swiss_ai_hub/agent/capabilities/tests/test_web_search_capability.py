@@ -16,6 +16,7 @@ from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     ChatFeature,
     LLMEvent,
+    SearchWebEvent,
     ToolCallApprovedEvent,
     ToolCallsDecidedEvent,
     ToolLoopMode,
@@ -26,6 +27,7 @@ from swiss_ai_hub.core.events.agent import (
     WebFetchFailureReason,
     WebSearchedEvent,
 )
+from swiss_ai_hub.core.generative_ai import LLMConfig
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.infrastructure import (
     SearxngAnswer,
@@ -43,6 +45,8 @@ from swiss_ai_hub.agent.capabilities.conversation.conversation_fields import Con
 from swiss_ai_hub.agent.capabilities.conversation.here_and_now import HereAndNow
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.web_fetch.fetched_web_page import FetchedWebPage
 from swiss_ai_hub.agent.capabilities.web_search.web_search import SEARCH_WEB_TOOL, WebSearch
 from swiss_ai_hub.agent.capabilities.web_search.web_search_config import (
@@ -62,6 +66,7 @@ HITS_MODULE = "swiss_ai_hub.agent.capabilities.web_search.web_search_hits"
 NATS_PAYLOAD_LIMIT = 1_048_576
 WITHOUT_STAAN = StaanSettings(API_KEY=None)
 ON = WebSearchFields(web_search=WebSearchConfig(max_results=3, read_top_results=1))
+CONFIG = AgentConfig(agent_id="web-search-test", name=LocaleString(en="Web"), description=LocaleString(en="Web"))
 
 
 def _hit(name: str, engine: str = "brave") -> SearxngResult:
@@ -96,7 +101,7 @@ async def _search(
     ):
         client.return_value.search = search
         request = WebSearch.search(queries, fields, cite_sources)
-        event = await WebSearch.web_search_step(Agent(), request, fields, MagicMock(), T)
+        event = await WebSearch.web_search_step(Agent(), request, fields, CONFIG, MagicMock(), T)
     return event, search, fetch_all
 
 
@@ -107,7 +112,7 @@ async def _search_found(hits: list[WebSearchHit], fields: WebSearchFields = ON) 
         patch(f"{MODULE}.WebPageFetcher.fetch_all", new=AsyncMock(return_value=[])),
         patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
     ):
-        return await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], fields), fields, MagicMock(), T)
+        return await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], fields), fields, CONFIG, MagicMock(), T)
 
 
 def _text(event: WebSearchedEvent) -> str:
@@ -236,7 +241,7 @@ class TestSearch:
             patch(f"{MODULE}.WebPageFetcher.fetch_all", new=AsyncMock(return_value=[])),
             patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
         ):
-            event = await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], ON), ON, MagicMock(), T)
+            event = await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], ON), ON, CONFIG, MagicMock(), T)
 
         assert event.notice == T("agent.web_search.notice.fallback")
         assert "staan" not in event.notice.lower()
@@ -259,7 +264,9 @@ class TestSearch:
             patch(f"{MODULE}.WebPageFetcher.fetch_all", new=fetch_all),
             patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
         ):
-            event = await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], fields), fields, MagicMock(), T)
+            event = await WebSearch.web_search_step(
+                Agent(), WebSearch.search(["a"], fields), fields, CONFIG, MagicMock(), T
+            )
 
         fetch_all.assert_awaited_once_with(["https://b.example"], 15, fields.web_search.page_characters(2))
         assert [result.read for result in event.results] == [True, True, False]
@@ -273,7 +280,7 @@ class TestSearch:
             patch(f"{MODULE}.WebPageFetcher.fetch_all", new=AsyncMock(return_value=[])),
             patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
         ):
-            event = await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], ON), ON, MagicMock(), T)
+            event = await WebSearch.web_search_step(Agent(), WebSearch.search(["a"], ON), ON, CONFIG, MagicMock(), T)
 
         content = event.grounding_nodes[0].content
         assert len(content) < 10_000 + 200
@@ -313,12 +320,29 @@ class TestSearch:
         assert "published_at=" not in documents[2]
 
     @pytest.mark.parametrize("locale", ["de", "en", "fr", "it"])
-    @pytest.mark.parametrize("key", ["notice.fallback", "prompt.excerpt_marker", "prompt.snippet_marker"])
+    @pytest.mark.parametrize(
+        "key", ["notice.fallback", "prompt.excerpt_marker", "prompt.snippet_marker", "prompt.unanswered"]
+    )
     async def test_what_the_search_says_is_written_in_every_language(self, locale: str, key: str):
         text = AgentLocaleHandler(locale)(f"agent.web_search.{key}")
 
         assert text
         assert text != f"agent.web_search.{key}"
+
+    async def test_a_query_no_provider_answered_is_named_as_failed_not_as_finding_nothing(self):
+        found = WebSearchHits(unanswered=["two"])
+        with (
+            patch(f"{MODULE}.WebSearchHits.search", new=AsyncMock(return_value=found)),
+            patch(f"{MODULE}.WebPageFetcher.fetch_all", new=AsyncMock(return_value=[])),
+            patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
+        ):
+            request = WebSearch.search(["one", "two"], ON)
+            event = await WebSearch.web_search_step(Agent(), request, ON, CONFIG, MagicMock(), T)
+
+        nothing_found, failed = (message.content for message in event.block)
+        assert "- one" in nothing_found
+        assert "- two" not in nothing_found
+        assert failed == T("agent.web_search.prompt.unanswered", queries="- two")
 
     @pytest.mark.parametrize("read_top_results", [0, 3, 10])
     async def test_pages_and_passages_together_stay_within_the_brokers_payload_limit(self, read_top_results: int):
@@ -379,7 +403,7 @@ class TestSearch:
         ):
             client.return_value.search = AsyncMock(side_effect=ConnectionError("searxng down"))
             with pytest.raises(ConnectionError):
-                await WebSearch.web_search_step(Agent(), WebSearch.search(["news"], ON), ON, MagicMock(), T)
+                await WebSearch.web_search_step(Agent(), WebSearch.search(["news"], ON), ON, CONFIG, MagicMock(), T)
 
 
 class _ToolConfig(WebSearchFields, AgentConfig):
@@ -457,6 +481,84 @@ class TestTool:
         )
 
         assert (result.tool_call_id, result.content, result.block) == ("c1", "<hit>text</hit>", block)
+
+
+class LoopSearcherConfig(WebSearchFields, ToolLoopFields, AgentConfig):
+    pass
+
+
+async def _tool_result(
+    hits: list[WebSearchHit], config: WebSearchConfig, max_result_tokens: int = 4_000
+) -> tuple[str, WebSearchedEvent]:
+    """What the model reads of a search it chose: the tool's result as the loop hands it on, after the loop's cut."""
+    profile = LoopSearcherConfig(
+        **CONFIG.model_dump(), web_search=config, tool_loop=ToolLoopConfig(max_result_tokens=max_result_tokens)
+    )
+    decided = ToolCallsDecidedEvent(state=ToolLoopState(messages=[], mode=ToolLoopMode.ANSWER), tool_call_ids=["c1"])
+    with (
+        patch(f"{MODULE}.WebSearchHits.search", new=AsyncMock(return_value=WebSearchHits(hits=hits))),
+        patch(f"{MODULE}.WebPageFetcher.fetch_all", new=AsyncMock(return_value=[])),
+        patch(f"{MODULE}.RequestedFeatures.contains", new=AsyncMock(return_value=True)),
+    ):
+        request = SearchWebEvent(queries=["a"], tool_call_id="c1")
+        searched = await WebSearch.web_search_step(Agent(), request, profile, profile, MagicMock(), T)
+    result = await WebSearch.web_search_tool_result_step(Agent(), searched, decided)
+    counter = LLMConfig(model_name="text-generation/test").token_counter
+    return ToolLoop._cut(result.content, max_result_tokens, counter), searched
+
+
+def _long_hits(count: int) -> list[WebSearchHit]:
+    return [
+        WebSearchHit(
+            url=f"https://site{i}.example",
+            title=f"Site {i}",
+            snippet=f"Snippet {i}. " + "Preise für Erwachsene ab Dezember. " * 5,
+            page=f"Start of page {i}. " + "Mehr über die Gebühren und Fristen in der Schweiz. " * 400,
+            passages=[f"Passage {i}. " + "Der Normalsatz beträgt 8,1 Prozent. " * 25] * 3,
+        )
+        for i in range(count)
+    ]
+
+
+@pytest.mark.asyncio
+class TestWhatTheToolLoopHandsOn:
+    """The loop cuts a tool's result at its end. A search sized by characters alone lost its last hits, every passage
+    and the rule for citing there."""
+
+    @pytest.mark.parametrize(("kept", "read"), [(5, 3), (5, 0), (10, 3), (10, 0)])
+    async def test_every_hit_reaches_the_model_with_its_passages_and_the_citation_rule(self, kept: int, read: int):
+        config = WebSearchConfig(max_results=kept, read_top_results=read)
+
+        content, _ = await _tool_result(_long_hits(kept), config)
+
+        assert "cut to fit the context" not in content
+        assert all(f"Passage {i}. Der Normalsatz" in content for i in range(kept))
+        assert content.endswith(T("lib.prompt.citations.instruction"))
+
+    async def test_short_pages_reach_the_model_whole(self):
+        hits = [WebSearchHit(url=f"https://{name}.example", page=f"All of {name}. " + "word " * 100) for name in "ab"]
+
+        content, searched = await _tool_result(hits, WebSearchConfig())
+
+        assert content.count("word") == 200
+        assert "was not read" not in "".join(node.content for node in searched.grounding_nodes)
+
+    async def test_hits_there_is_no_room_for_are_left_out_of_the_sources_too(self):
+        content, searched = await _tool_result(
+            _long_hits(20), WebSearchConfig(max_results=20, read_top_results=0), 2_000
+        )
+
+        shown = [node.source for node in searched.grounding_nodes]
+        assert 1 < len(shown) < 20
+        assert shown == [f"https://site{i}.example" for i in range(len(shown))]
+        assert f"Passage {len(shown) - 1}." in content
+        assert content.endswith(T("lib.prompt.citations.instruction"))
+        assert len(searched.results) == 20
+
+    async def test_an_explicit_search_is_not_fitted_to_the_loop(self):
+        event = await _search_found(_long_hits(3))
+
+        assert len(_text(event)) > 10_000
 
 
 class SearcherConfig(WebSearchFields, ConversationFields, AgentConfig):

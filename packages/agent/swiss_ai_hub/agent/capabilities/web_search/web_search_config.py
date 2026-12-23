@@ -76,10 +76,6 @@ class WebSearchConfig(Form):
         """The longest text each page of one search keeps, so the pages read together fit the search's budget."""
         return min(self.max_page_characters, PAGES_CHARACTER_BUDGET // max(pages, 1))
 
-    def excerpt_characters(self, read_characters: int, hits: int) -> int:
-        """The longest excerpt each hit not read whole keeps: an equal share of what the pages read left over."""
-        return min(self.max_page_characters, max(PAGES_CHARACTER_BUDGET - read_characters, 0) // max(hits, 1))
-
     @classmethod
     def as_form(cls) -> Self:
         return cls(

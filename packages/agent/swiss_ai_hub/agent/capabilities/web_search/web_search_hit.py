@@ -13,7 +13,6 @@ from swiss_ai_hub.agent.capabilities.web_fetch.page_content_converter import MIN
 STAAN_ENGINE = "staan"
 PUBLISHED_AT = "published_at"
 PASSAGE_SEPARATOR = "\n\n[…]\n\n"
-ELLIPSIS = " […]"
 
 
 class WebSearchHit(BaseModel):
@@ -67,24 +66,13 @@ class WebSearchHit(BaseModel):
         say when the search ran, which must not pass for the page's age."""
         return {PUBLISHED_AT: self.published_on.isoformat()} if self.published_on else {}
 
-    def excerpt(self, max_characters: int) -> str:
-        """The best passages that fit whole, best first, or the start of the best one when none fits. Empty when there
-        are none or the room left holds less than the snippet does, so the snippet stands in."""
-        kept: list[str] = []
-        room = max_characters
-        for passage in self.passages:
-            if len(passage) > room:
-                continue
-            kept.append(passage)
-            room -= len(passage) + len(PASSAGE_SEPARATOR)
-        return PASSAGE_SEPARATOR.join(kept) or self._start_of_the_best_passage(max_characters)
+    @property
+    def joined_passages(self) -> str:
+        return self.join_passages(self.passages)
 
-    def _start_of_the_best_passage(self, max_characters: int) -> str:
-        room = max_characters - len(ELLIPSIS)
-        if not self.passages or room <= len(self.snippet):
-            return ""
-        start = self.passages[0][: room + 1]
-        return (start.rsplit(maxsplit=1)[0] if " " in start.strip() else start[:room]) + ELLIPSIS
+    @staticmethod
+    def join_passages(passages: list[str]) -> str:
+        return PASSAGE_SEPARATOR.join(passages)
 
     def to_fetched_page(self, max_characters: int) -> FetchedWebPage:
         """The page the provider read, cut to the characters each page of the search may keep."""
@@ -93,8 +81,9 @@ class WebSearchHit(BaseModel):
     def to_result(self, read: bool) -> WebSearchResult:
         return WebSearchResult(url=self.url, title=self.title, snippet=self.snippet, engine=self.engine, read=read)
 
-    def to_ingested_node(self, text: str, marker: str) -> IngestedNode:
-        """`marker` says that `text` is an excerpt or a snippet, so the answer does not present it as the page."""
+    def to_ingested_node(
+        self, content: Annotated[str, "What is known of the page, saying that it is not all."]
+    ) -> IngestedNode:
         hit_id = hashlib.sha256(self.url.encode("utf-8")).hexdigest()
         found_at = self.found_at.isoformat()
         return IngestedNode(
@@ -104,7 +93,7 @@ class WebSearchHit(BaseModel):
             source_origin=self.url,
             namespace=WEB_NAMESPACE,
             document_title=self.title or self.url,
-            content=f"{text}\n\n{marker}".strip(),
+            content=content,
             record_fields=self.record_fields,
             created_at=found_at,
             updated_at=found_at,
