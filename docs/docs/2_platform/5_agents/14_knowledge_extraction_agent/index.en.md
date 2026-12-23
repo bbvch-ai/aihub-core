@@ -401,5 +401,5 @@ so; ask again to extract from what is available.
 | **Table Extraction > Extraction Model**                   | main model  | The model that reads each document and extracts its rows.                                                                             |
 | **Table Extraction > Most Documents per Table**           | `1000`      | Above it nothing is read, and the answer says how to narrow the request.                                                              |
 | **Table Extraction > Longest Fully Read Document**        | `500000`    | Longer documents (in characters) are read in their relevant parts.                                                                    |
-| **Table Extraction > Model Calls at Once**                | `4`         | Extraction calls one agent instance makes at the same time.                                                                           |
+| **Table Extraction > Model Calls at Once**                | `12`        | Extraction calls one agent instance makes at the same time.                                                                           |
 | **Tools > Maximum Decisions / Maximum Tool Calls**        | `15` / `30` | How long the model may search, with **Discovery mode**.                                                                               |
