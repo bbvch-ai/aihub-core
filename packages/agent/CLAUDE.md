@@ -712,7 +712,9 @@ A step a model may run many times in one answer shows it through `RunNotice.show
 for the same items. The text the model reads still says what was not read, but not "tell the user so". An agent another
 agent may ask keeps the sentences on its stop event (`LLMStopEvent.notes`): clients never show them, and `AgentTools`
 hands them to the calling model after the answer under `agent.agent_tools.result.notes` ("not yet shown to the user"),
-since a tool-called run's cards stay on its own thread.
+since a tool-called run's cards stay on its own thread. `RAGAgent` names collections left out for lack of access only
+when the sufficiency guard finally rejects what it could read (`remember_skipped` in `retrieve_step`, `note_remembered`
+in `context_sufficient_guard_step`); with the guard off it has no verdict and names them on every answer.
 
 ## The @step Decorator
 
