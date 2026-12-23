@@ -55,6 +55,12 @@ def test_a_text_of_one_long_word_is_cut_inside_it():
     assert len(hit.text) <= 14
 
 
+def test_a_script_without_spaces_is_not_cut_back_to_its_only_space():
+    (hit,) = SearchHitText.sharing([_text("2025 年 " + "通胀率保持稳定" * 40)], 100, len)
+
+    assert 90 <= len(hit.text) <= 100
+
+
 def test_a_page_that_does_not_fit_keeps_what_matters_most_instead_of_its_start():
     page = "Menu. Home. Contact. " * 10 + "The rate is 8.1 percent."
 

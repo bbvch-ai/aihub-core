@@ -1,3 +1,4 @@
+import html
 from typing import Annotated, Self
 
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
@@ -15,6 +16,8 @@ from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
 # About one snippet. With less for each, the last hits are left out rather than listed with nothing to read.
 MIN_HIT_TOKENS = 60
+# A page chooses its own title, which must not take the room of the other hits.
+MAX_TITLE_CHARACTERS = 200
 
 
 class WebSearchBlock(BaseModel):
@@ -52,13 +55,13 @@ class WebSearchBlock(BaseModel):
             return render(texts)
 
         room = max_tokens - cls._tokens(render([text.emptied() for text in texts]).text)
-        while len(texts) > 1 and room < sum(min(cls._tokens(text.text), MIN_HIT_TOKENS) for text in texts):
+        while len(texts) > 1 and room < sum(min(cls._rendered_tokens(text.text), MIN_HIT_TOKENS) for text in texts):
             texts = texts[:-1]
             room = max_tokens - cls._tokens(render([text.emptied() for text in texts]).text)
-        block = render(SearchHitText.sharing(texts, room, cls._tokens))
+        block = render(SearchHitText.sharing(texts, room, cls._rendered_tokens))
         while room > 0 and (excess := cls._tokens(block.text) - max_tokens) > 0:
             room -= excess
-            block = render(SearchHitText.sharing(texts, room, cls._tokens))
+            block = render(SearchHitText.sharing(texts, room, cls._rendered_tokens))
         return block
 
     @staticmethod
@@ -67,9 +70,15 @@ class WebSearchBlock(BaseModel):
         return len(get_tokenizer()(text))
 
     @staticmethod
+    def _rendered_tokens(text: str) -> int:
+        """A hit's text as `combine_nodes_in_order` escapes it: a page full of `<` takes four times its own length."""
+        return WebSearchBlock._tokens(html.escape(text, quote=False))
+
+    @staticmethod
     def _text(hit: WebSearchHit, page: FetchedWebPage | None, t: LocaleHandler) -> SearchHitText:
-        """A page read whole is its text. When that does not fit, the passages the provider found relevant come before
-        the page's start, which is often a menu or an introduction."""
+        """A page read whole is its text. When the page was cut or does not fit, the passages the provider found
+        relevant come before its start, which is often a menu or an introduction. A page shorter than one of its
+        passages, such as a notice to turn on JavaScript, is not the text they were found in."""
         passages = hit.joined_passages
         excerpt_marker = t("agent.web_search.prompt.excerpt_marker")
         if page is None:
@@ -77,22 +86,20 @@ class WebSearchBlock(BaseModel):
             marker = excerpt_marker if passages else t("agent.web_search.prompt.snippet_marker")
             return SearchHitText(text=text, best_first=text, marker=marker, cut_marker=marker)
         truncated_marker = t("agent.web_fetch.prompt.truncated_marker")
-        return SearchHitText(
-            text=page.markdown,
-            best_first=WebSearchHit.join_passages([*hit.passages, page.markdown]),
-            marker=truncated_marker if page.truncated else "",
-            cut_marker=excerpt_marker if passages else truncated_marker,
-        )
+        cut_marker = excerpt_marker if passages else truncated_marker
+        best_first = WebSearchHit.join_passages([*hit.passages, page.markdown])
+        if page.truncated or any(len(passage) > len(page.markdown) for passage in hit.passages):
+            return SearchHitText(text=best_first, best_first=best_first, marker=cut_marker, cut_marker=cut_marker)
+        return SearchHitText(text=page.markdown, best_first=best_first, cut_marker=cut_marker)
 
     @staticmethod
     def _node(hit: WebSearchHit, page: FetchedWebPage | None, text: SearchHitText) -> IngestedNode:
-        content = f"{text.text}\n\n{text.marker}".strip()
-        if page is None:
-            return hit.to_ingested_node(content)
-        return page.to_ingested_node().model_copy(
+        node = page.to_ingested_node() if page else hit.to_ingested_node("")
+        title = (page.title if page else None) or hit.title or hit.url
+        return node.model_copy(
             update={
-                "content": content,
-                "document_title": page.title or hit.title or hit.url,
+                "content": f"{text.text}\n\n{text.marker}".strip(),
+                "document_title": title if len(title) <= MAX_TITLE_CHARACTERS else f"{title[:MAX_TITLE_CHARACTERS]}…",
                 "record_fields": hit.record_fields,
             }
         )
@@ -119,4 +126,5 @@ class WebSearchBlock(BaseModel):
 
     @staticmethod
     def _listing(queries: list[str]) -> str:
-        return "\n".join(f"- {query}" for query in queries)
+        """The model wrote the queries; a line break in one must not start a line of its own among the instructions."""
+        return "\n".join(f"- {' '.join(query.split())}" for query in queries)

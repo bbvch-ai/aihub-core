@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field
 ELLIPSIS = " […]"
 # A cut is estimated from the text's average size; aiming slightly short of the room settles it in one or two rounds.
 CUT_AIM = 0.98
+# A longer run without a space is no word but a script written without them, such as Chinese, or a long address.
+MAX_WORD_CHARACTERS = 50
 
 
 class SearchHitText(BaseModel):
@@ -44,7 +46,7 @@ class SearchHitText(BaseModel):
         while kept and (taken := size(kept + ELLIPSIS)) > room:
             kept = kept[: int(len(kept) * room / taken * CUT_AIM)]
         words = kept.rsplit(maxsplit=1)
-        kept = words[0] if len(words) > 1 else kept.strip()
+        kept = words[0] if len(words) > 1 and len(words[1]) <= MAX_WORD_CHARACTERS else kept.strip()
         return self._cut_to(kept + ELLIPSIS if kept else "")
 
     def _cut_to(self, text: str) -> Self:

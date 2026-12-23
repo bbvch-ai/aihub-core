@@ -42,7 +42,7 @@ async def _search(
     queries: list[str],
     settings: StaanSettings,
     staan: dict[str, list[StaanResult] | Exception] | StaanUnavailableError,
-    searxng: dict[str, list[SearxngResult]] | Exception,
+    searxng: dict[str, list[SearxngResult] | Exception] | Exception,
     unresponsive_engines: list[str] | None = None,
     config: WebSearchConfig = CONFIG,
     locale: str = "en",
@@ -58,7 +58,10 @@ async def _search(
     def searxng_answer(query: str, **_: object) -> SearxngAnswer:
         if isinstance(searxng, Exception):
             raise searxng
-        return SearxngAnswer(results=searxng.get(query, []), unresponsive_engines=unresponsive_engines or [])
+        answer = searxng.get(query, [])
+        if isinstance(answer, Exception):
+            raise answer
+        return SearxngAnswer(results=answer, unresponsive_engines=unresponsive_engines or [])
 
     staan_search = AsyncMock(side_effect=staan_answer)
     searxng_search = AsyncMock(side_effect=searxng_answer)
@@ -147,6 +150,25 @@ async def test_staans_answers_stay_when_searxng_cannot_answer_the_rest(failure: 
     assert [hit.url for hit in found.hits] == ["https://a.example"]
     assert found.unresponsive_engines == ["staan: HTTP 503", f"searxng: {type(failure).__name__}"]
     assert found.unanswered == ["two"]
+
+
+@pytest.mark.parametrize("settings", [WITH_STAAN, WITHOUT_STAAN])
+async def test_a_query_searxng_fails_on_does_not_cost_the_others_their_answers(settings: StaanSettings):
+    searxng = {"one": [_searxng("a")], "two": httpx.ReadTimeout("slow")}
+
+    found, _, _ = await _search(["one", "two"], settings, StaanUnavailableError("HTTP 429"), searxng)
+
+    assert [hit.url for hit in found.hits] == ["https://a.example"]
+    assert found.unanswered == ["two"]
+    assert found.unresponsive_engines[-1] == "searxng: ReadTimeout"
+
+
+async def test_a_hit_with_an_overlong_address_is_left_out():
+    long = StaanResult(url="https://a.example/" + "x" * 1_000)
+
+    found, _, _ = await _search(["one"], WITH_STAAN, {"one": [long, _staan("b")]}, {})
+
+    assert [hit.url for hit in found.hits] == ["https://b.example"]
 
 
 async def test_when_neither_provider_answers_the_search_fails():

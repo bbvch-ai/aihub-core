@@ -6,6 +6,7 @@ from typing import Annotated, Self
 import httpx
 from pydantic import BaseModel, Field
 from swiss_ai_hub.core.infrastructure import (
+    SearxngAnswer,
     SearxngClient,
     SearxngLanguage,
     StaanClient,
@@ -20,6 +21,8 @@ from swiss_ai_hub.agent.capabilities.web_search.web_search_hit import STAAN_ENGI
 logger = logging.getLogger(__name__)
 
 SEARXNG = "searxng"
+# Longer addresses are left out: the model reads each hit's address, and one could take the room of the other hits.
+MAX_URL_CHARACTERS = 1_000
 
 
 class WebSearchHits(BaseModel):
@@ -36,7 +39,7 @@ class WebSearchHits(BaseModel):
         list[str], Field(description="The providers and engines that did not answer, each with its reason.")
     ] = []
     unanswered: Annotated[
-        list[str], Field(description="The queries neither provider answered, while another query was answered.")
+        list[str], Field(description="The queries no provider answered, while another query was answered.")
     ] = []
     fell_back: Annotated[
         bool, Field(description="Staan was meant to answer but answered no query, so SearXNG answered them all.")
@@ -51,8 +54,12 @@ class WebSearchHits(BaseModel):
     ) -> Self:
         staan = StaanSettings()
         if not staan.is_configured:
-            rankings, unresponsive = await cls._searxng_rankings(queries, config)
-            return cls(hits=cls._interleaved(rankings, config.max_results), unresponsive_engines=unresponsive)
+            rankings, unresponsive, failed = await cls._searxng_rankings(queries, config)
+            return cls(
+                hits=cls._interleaved(rankings, config.max_results),
+                unresponsive_engines=unresponsive,
+                unanswered=failed,
+            )
         client, market = StaanClient(staan), cls._market(config, locale)
         answers = await asyncio.gather(*(cls._staan_ranking(client, query, market, config) for query in queries))
         return await cls._with_backup(queries, answers, config)
@@ -76,15 +83,13 @@ class WebSearchHits(BaseModel):
             "Web search falls back to SearXNG for %d of %d queries: %s", len(refusals), len(queries), "; ".join(reasons)
         )
         fell_back = len(refusals) == len(queries)
-        failed: list[str] = []
         try:
-            backup, unresponsive = await cls._searxng_rankings(unanswered, config)
+            backup, unresponsive, failed = await cls._searxng_rankings(unanswered, config)
         except (httpx.HTTPError, ValueError) as error:
             if fell_back:
                 raise
             logger.warning("SearXNG could not answer either, keeping Staan's answers: %s", type(error).__name__)
-            backup, unresponsive = [[] for _ in unanswered], [f"{SEARXNG}: {type(error).__name__}"]
-            failed = unanswered
+            backup, unresponsive, failed = [[] for _ in unanswered], [cls._failure(error)], unanswered
         remaining = iter(backup)
         rankings = [next(remaining) if isinstance(answer, StaanUnavailableError) else answer for answer in answers]
         return cls(
@@ -112,27 +117,46 @@ class WebSearchHits(BaseModel):
             return error
         return [WebSearchHit.from_staan(result) for result in results]
 
-    @staticmethod
+    @classmethod
     async def _searxng_rankings(
-        queries: list[str], config: WebSearchConfig
-    ) -> tuple[list[list[WebSearchHit]], list[str]]:
-        """Each query's hits, and the engines that did not answer."""
+        cls, queries: list[str], config: WebSearchConfig
+    ) -> tuple[list[list[WebSearchHit]], list[str], list[str]]:
+        """Each query's hits, the engines that did not answer, and the queries SearXNG failed on. It fails as a whole
+        only when it answered none of them."""
         client = SearxngClient()
-        answers = await asyncio.gather(
-            *(
-                client.search(
-                    query,
-                    engines=config.engines,
-                    language=config.language,
-                    safe_search=config.safe_search,
-                    time_range=config.time_range,
-                    max_results=config.max_results,
-                )
-                for query in queries
+        answers = await asyncio.gather(*(cls._searxng_answer(client, query, config) for query in queries))
+        failures = [answer for answer in answers if isinstance(answer, Exception)]
+        if failures and len(failures) == len(queries):
+            raise failures[0]
+        answered = [SearxngAnswer() if isinstance(answer, Exception) else answer for answer in answers]
+        unresponsive = [
+            *(engine for answer in answered for engine in answer.unresponsive_engines),
+            *(cls._failure(failure) for failure in failures),
+        ]
+        failed = [query for query, answer in zip(queries, answers, strict=True) if isinstance(answer, Exception)]
+        rankings = [[WebSearchHit.from_searxng(result) for result in answer.results] for answer in answered]
+        return rankings, list(dict.fromkeys(unresponsive)), failed
+
+    @staticmethod
+    async def _searxng_answer(
+        client: SearxngClient, query: str, config: WebSearchConfig
+    ) -> SearxngAnswer | httpx.HTTPError | ValueError:
+        """The failure is returned, not raised, so one failed query does not cost the others their answers."""
+        try:
+            return await client.search(
+                query,
+                engines=config.engines,
+                language=config.language,
+                safe_search=config.safe_search,
+                time_range=config.time_range,
+                max_results=config.max_results,
             )
-        )
-        rankings = [[WebSearchHit.from_searxng(result) for result in answer.results] for answer in answers]
-        return rankings, list(dict.fromkeys(engine for answer in answers for engine in answer.unresponsive_engines))
+        except (httpx.HTTPError, ValueError) as error:
+            return error
+
+    @staticmethod
+    def _failure(error: Exception) -> str:
+        return f"{SEARXNG}: {type(error).__name__}"
 
     @staticmethod
     def _interleaved(rankings: list[list[WebSearchHit]], max_results: int) -> list[WebSearchHit]:
@@ -141,6 +165,6 @@ class WebSearchHits(BaseModel):
         unique: dict[str, WebSearchHit] = {}
         for rank in itertools.zip_longest(*rankings):
             for hit in rank:
-                if hit is not None:
+                if hit is not None and len(hit.url) <= MAX_URL_CHARACTERS:
                     unique.setdefault(hit.url, hit)
         return list(unique.values())[:max_results]

@@ -30,6 +30,7 @@ HITS = [
     },
     {"title": "No page", "url": "https://b.example", "snippet": "Only a snippet.", "full_content": {"text": ""}},
     {"title": "No link", "url": ""},
+    {"title": "A script", "url": "javascript:alert(1)"},
     {"url": "https://c.example", "title": None, "snippet": None},
 ]
 
@@ -53,6 +54,8 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> RecordedCalls:
                 return httpx.Response(503, text="Service Unavailable")
             case "trickling":
                 await asyncio.sleep(5)
+            case "corrupt":
+                raise httpx.DecodingError("not gzip", request=request)
             case "slow":
                 raise httpx.ReadTimeout("timed out", request=request)
             case "empty":
@@ -184,13 +187,14 @@ async def test_a_refusal_without_a_code_names_the_status(calls: RecordedCalls) -
 
 
 @pytest.mark.asyncio
-async def test_an_unreachable_staan_is_unavailable(calls: RecordedCalls) -> None:
+@pytest.mark.parametrize(("query", "reason"), [("slow", "ReadTimeout"), ("corrupt", "DecodingError")])
+async def test_an_unreachable_or_garbled_staan_is_unavailable(calls: RecordedCalls, query: str, reason: str) -> None:
     client = _client()
 
     with pytest.raises(StaanUnavailableError) as raised:
-        await client.search("slow")
+        await client.search(query)
 
-    assert raised.value.reason == "unreachable (ReadTimeout)"
+    assert raised.value.reason == f"unreachable ({reason})"
 
 
 @pytest.mark.asyncio

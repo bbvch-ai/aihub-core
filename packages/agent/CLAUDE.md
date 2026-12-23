@@ -334,23 +334,24 @@ the page Staan read (`WebSearchHit.page`), which is used instead of the browser,
 (`FetchedWebPage.within`); only hits without one are opened through `WebPageFetcher`. A hit not read whole gives the
 model Staan's passages, or its snippet when there are none, as for every SearXNG hit. `WebSearchBlock` renders the hits:
 for a tool call it fits them to the loop's `max_result_tokens`, else the loop's cut takes the last hits and the citation
-rule. The hits share the room equally (`SearchHitText.sharing`), and a page that does not fit gives its passages first,
-then its start. A publication date Staan knows is shown to the model as `published_at`, never made up. Staan is sent the
-market of the profile's `language`, or of the user's locale when it is `auto` (`StaanMarket.for_language`), since Staan
-ranks for `fr-fr` when told none; Italian has no Staan market and uses `en-gb`. A query Staan cannot answer
-(`StaanUnavailableError`: unreachable, over `STAAN_TIMEOUT` in total, key refused, credit spent) runs on SearXNG while
-the other queries keep Staan's answers, the reason joins `unresponsive_engines` as `staan: …`, and only when Staan
-answered none of them does `WebSearchedEvent.notice` carry a general sentence in the user's language
-(`agent.web_search.notice.fallback`, no provider named) that the OpenWebUI pipe shows as the last status. It serves the
-Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that turned it on
+rule. The hits share the room equally (`SearchHitText.sharing`), and a page that was cut or does not fit gives its
+passages first, then its start. Titles and addresses are bounded (`MAX_TITLE_CHARACTERS`, `MAX_URL_CHARACTERS`), so one
+page cannot take the others' room. A publication date Staan knows is shown to the model as `published_at`, never made
+up. Staan is sent the market of the profile's `language`, or of the user's locale when it is `auto`
+(`StaanMarket.for_language`), since Staan ranks for `fr-fr` when told none; Italian has no Staan market and uses
+`en-gb`. A query Staan cannot answer (`StaanUnavailableError`: unreachable, over `STAAN_TIMEOUT` in total, key refused,
+credit spent) runs on SearXNG while the other queries keep Staan's answers, the reason joins `unresponsive_engines` as
+`staan: …`, and only when Staan answered none of them does `WebSearchedEvent.notice` carry a general sentence in the
+user's language (`agent.web_search.notice.fallback`, no provider named) that the OpenWebUI pipe shows as the last
+status. It serves the Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that turned it on
 (`chat_feature_config_field = "web_search"`, published as `Agent.feature_config_fields()` and applied by the
 provisioner), and `web_search_step` searches nothing unless `RequestedFeatures.contains(WEB_SEARCH, ...)`. Its steps are
 named `web_search_*`, since `Knowledge` already has `search_*`. Hits without a host are dropped by the client, and
 `WebSearchedEvent.unresponsive_engines` names the engines that refused, so a blocked search does not pass for an empty
 one. The pages and excerpts of one search share `PAGES_CHARACTER_BUDGET` (40,000 characters,
 `WebSearchConfig.page_characters`), because the result carries every page twice and events escape non-ASCII text, while
-NATS refuses an event over 1 MB. A query neither provider answered is in `WebSearchHits.unanswered`, and the block names
-it as failed. The tool's `queries` text names the deployment's country (the profile's instructions may name another) and
+NATS refuses an event over 1 MB. A query no provider answered is in `WebSearchHits.unanswered`, and the block names it
+as failed. The tool's `queries` text names the deployment's country (the profile's instructions may name another) and
 asks for no year the user did not mean, because models otherwise write the country of the question's language and the
 years their training ended in. `UniversalAgent` offers it as the `search_web` tool. ADR
 `2026_11_25_agents_search_the_web_through_searxng`.

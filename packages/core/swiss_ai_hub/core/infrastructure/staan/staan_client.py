@@ -54,7 +54,7 @@ class StaanClient:
                 return await http.get(SEARCH_PATH, params=params)
         except TimeoutError as error:
             raise StaanUnavailableError(f"no answer within {self._settings.TIMEOUT:g} s") from error
-        except httpx.TransportError as error:
+        except httpx.RequestError as error:
             raise StaanUnavailableError(f"unreachable ({type(error).__name__})") from error
 
     @staticmethod
@@ -63,9 +63,14 @@ class StaanClient:
         falls back instead of losing the search."""
         try:
             hits = (response.json().get("web") or {}).get("results") or []
-            return [StaanResult.from_staan(hit) for hit in hits if hit.get("url")]
+            return [StaanResult.from_staan(hit) for hit in hits if StaanClient._opens(hit.get("url"))]
         except (ValueError, TypeError, AttributeError) as error:
             raise StaanUnavailableError(f"unreadable answer ({type(error).__name__})") from error
+
+    @staticmethod
+    def _opens(url: str | None) -> bool:
+        """The address becomes a link in the chat, so only a web page's counts, as for SearXNG's hits."""
+        return (url or "").lower().startswith(("https://", "http://"))
 
     @staticmethod
     def _refusal(response: httpx.Response) -> str:

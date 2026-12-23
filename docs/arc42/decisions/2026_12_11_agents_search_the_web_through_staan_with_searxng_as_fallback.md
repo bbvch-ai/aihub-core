@@ -50,7 +50,8 @@ providers' rankings (changed 2026-12-23). That threw away answers that were good
 requests was slow. The rankings are not weighed against each other now either: each query's ranking comes from one
 provider, and the queries are taken in turns, as they are within one provider. When SearXNG cannot answer the failed
 queries, the search ends with Staan's answers alone, and the model is told which queries failed, so it does not say that
-nothing exists; it fails only when neither provider answered anything.
+nothing exists; it fails only when neither provider answered anything. SearXNG's answers are kept one by one in the same
+way.
 
 ### Staan's page content instead of the browser
 
@@ -70,9 +71,11 @@ The model searches through a tool, and the tool loop cuts every result at `max_r
 sized by characters alone, three pages of up to 10,000 each and then the rest, so the cut took the last hits, every
 passage and the rule for citing: with the default settings the model saw 33 of 50 hits, and 16 of 50 answers cited a
 source. `WebSearchBlock` now fits the hits to that limit. Each gets the same share, and what a short one leaves goes to
-the longer ones (`SearchHitText.sharing`). A page that does not fit its share gives its matching passages first and then
-its start. All hits then reach the model, and 45 of 50 answers cite; the facts in the answers stayed about the same.
-When a profile keeps more hits than there is room for, the last ones are left out of the sources too.
+the longer ones (`SearchHitText.sharing`). A page that was cut or does not fit its share gives its matching passages
+first and then its start. All hits then reach the model, and 45 of 50 answers cite; the facts in the answers stayed
+about the same. When a profile keeps more hits than there is room for, the last ones are left out of the sources too. No
+page can take the room of the others: a text counts as long as it is once escaped, a title is cut at 200 characters, and
+a hit whose address is longer than 1,000 is left out.
 
 Raising the limit for searches was left out: a search would then cost up to three times the prompt, and one answer may
 search several times.
