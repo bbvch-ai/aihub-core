@@ -149,13 +149,17 @@ async def test_staans_answers_stay_when_searxng_cannot_answer_the_rest(failure: 
 
 
 async def test_when_neither_provider_answers_the_search_fails():
+    refused, down = StaanUnavailableError("HTTP 503"), httpx.ConnectError("searxng down")
+
     with pytest.raises(httpx.ConnectError):
-        await _search(["one"], WITH_STAAN, StaanUnavailableError("HTTP 503"), httpx.ConnectError("searxng down"))
+        await _search(["one"], WITH_STAAN, refused, down)
 
 
 async def test_a_fault_that_is_not_staan_refusing_is_not_hidden():
+    staan, searxng = {"one": RuntimeError("a bug")}, {"one": [_searxng("a")]}
+
     with pytest.raises(RuntimeError):
-        await _search(["one"], WITH_STAAN, {"one": RuntimeError("a bug")}, {"one": [_searxng("a")]})
+        await _search(["one"], WITH_STAAN, staan, searxng)
 
 
 async def test_a_staan_answer_without_hits_is_an_empty_search_not_a_failure():
