@@ -104,9 +104,11 @@ filter and one sum.
   holds none ("CHF 5.00") is a group of its own, shown in brackets, instead of turning the split off for the whole
   table. A column named for a currency may write it out in full ("Schweizer Franken"), and Swiss abbreviations name a
   unit column (ME, Einh.). The schema prompt adds a currency field next to a money amount unless the request names one
-  currency, since without that column no code can tell CHF from EUR. A table of 240 invoices in CHF and EUR was answered
-  with one grand total adding both. The cost: a request for "amount in CHF" over documents partly in EUR gets no
-  currency column, and that mix stays invisible to code.
+  currency, since without that column no code can tell CHF from EUR. A model that computes the figures itself gets no
+  sums, so it is told which columns hold the currencies or units and that no figure covers them all: the first rows it
+  reads can all be in CHF, and code it wrote then added both currencies in a comparison of two half-years. A table of
+  240 invoices in CHF and EUR was answered with one grand total adding both. The cost: a request for "amount in CHF"
+  over documents partly in EUR gets no currency column, and that mix stays invisible to code.
 
 **Negative**
 

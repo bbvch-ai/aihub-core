@@ -34,7 +34,11 @@ class RecordsToolResult:
     ) -> str:
         tools = table_tools or []
         given = extracted.sums and not RecordsToolResult._computes(extracted, tools)
-        summary = f"{extracted.summary}\n\n{extracted.sums}\n{SUMS_COVER}" if given else extracted.summary
+        summary = (
+            f"{extracted.summary}\n\n{extracted.sums}\n{SUMS_COVER}"
+            if given
+            else f"{extracted.summary}{RecordsToolResult._units(extracted)}"
+        )
         if not extracted.table:
             return f"{summary}{RecordsToolResult._left(extracted)}"
         head = RecordsToolResult._head(extracted.table)
@@ -55,6 +59,19 @@ class RecordsToolResult:
         expired contracts included, was quoted as the total of the current ones."""
         in_sandbox = RUN_COMMAND_TOOL in table_tools and extracted.file is not None
         return AGGREGATE_EXTRACTED_TABLE_TOOL in table_tools or in_sandbox
+
+    @staticmethod
+    def _units(extracted: RecordsExtractedEvent) -> str:
+        """Said where the sums would name each currency: with only the first rows to read, all in CHF, a model added
+        the EUR rows to them and reported the revenue of both as one figure."""
+        if not extracted.unit_columns:
+            return ""
+        return (
+            f"\n\n**The rows hold several currencies or units ({', '.join(extracted.unit_columns)}), so there is no "
+            "overall total, change or percentage.** A figure over all rows adds amounts such as CHF and EUR and is "
+            "wrong, also when it is called combined. In code, group by that column first; in the answer, give every "
+            "total, change and percentage once per currency or unit, side by side, and no figure for all together."
+        )
 
     @staticmethod
     def _figures(extracted: RecordsExtractedEvent, table_tools: list[str]) -> str:

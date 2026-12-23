@@ -8591,6 +8591,12 @@ export type HandedBackTable = {
    */
   sums?: string;
   /**
+   * Unit Columns
+   *
+   * The columns naming the currency or unit, when the rows hold several of them.
+   */
+  unit_columns?: Array<string>;
+  /**
    * File Count
    *
    * Documents extracted from.
@@ -17776,6 +17782,12 @@ export type RecordsExtractedEvent = {
    * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
    */
   sums?: string;
+  /**
+   * Unit Columns
+   *
+   * The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.
+   */
+  unit_columns?: Array<string>;
   /**
    * File Count
    *
@@ -33996,6 +34008,12 @@ export type RecordsExtractedEventWritable = {
    * The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.
    */
   sums?: string;
+  /**
+   * Unit Columns
+   *
+   * The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.
+   */
+  unit_columns?: Array<string>;
   /**
    * File Count
    *

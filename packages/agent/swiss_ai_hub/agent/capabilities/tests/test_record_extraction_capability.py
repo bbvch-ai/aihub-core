@@ -369,6 +369,16 @@ class TestTable:
         assert table.sums.startswith("**Sums over all 3 rows:** Amount 120 CHF, 50 EUR The rows hold several")
         assert "(Currency)" in table.sums
         assert "170" not in table.sums
+        assert table.unit_columns == ["Currency"]
+
+    @pytest.mark.asyncio
+    async def test_rows_in_one_currency_name_no_unit_column(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=["item", "amount", "currency"])
+        rows = [{"item": "Rack", "amount": 100, "currency": "CHF"}, {"item": "Desk", "amount": 20, "currency": "CHF"}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.unit_columns == []
 
     @pytest.mark.asyncio
     async def test_the_preview_shows_at_most_its_rows_and_the_file_holds_every_row(self, store: _Store):
@@ -1916,6 +1926,22 @@ class TestAsATool:
         extracted = RecordsExtractedEvent(extraction_id="x", summary="s", table=rows, row_count=500, tool_call_id="c")
 
         assert len(RecordsToolResult.content(extracted)) < 2_500
+
+
+@pytest.mark.parametrize("table_tools", [["aggregate_extracted_table"], ["run_command"]])
+def test_a_model_that_can_compute_is_told_of_several_currencies(table_tools: list[str]):
+    extracted = _extracted_with_sums().model_copy(update={"unit_columns": ["Currency"]})
+
+    content = RecordsToolResult.content(extracted, table_tools)
+
+    assert "several currencies or units (Currency), so there is no overall total, change or percentage" in content
+    assert "202900" not in content
+
+
+def test_a_model_is_not_told_of_several_currencies_where_the_rows_hold_one():
+    content = RecordsToolResult.content(_extracted_with_sums(), ["aggregate_extracted_table"])
+
+    assert "several currencies" not in content
 
 
 def _extracted_with_sums() -> RecordsExtractedEvent:

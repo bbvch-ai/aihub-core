@@ -18,6 +18,7 @@ def _extracted(**fields) -> RecordsExtractedEvent:
             "file": FILE,
             "summary": "3 rows from 2 files.",
             "sums": "Amount: 6",
+            "unit_columns": ["Currency"],
             "file_count": 2,
             "row_count": 1,
             "total_row_count": 3,

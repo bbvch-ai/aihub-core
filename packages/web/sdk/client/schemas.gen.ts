@@ -12466,6 +12466,16 @@ export const HandedBackTableSchema = {
         "The sum of every numeric column over all rows, for a model only.",
       default: "",
     },
+    unit_columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Unit Columns",
+      description:
+        "The columns naming the currency or unit, when the rows hold several of them.",
+      default: [],
+    },
     file_count: {
       type: "integer",
       minimum: 0,
@@ -26643,6 +26653,16 @@ export const RecordsExtractedEventSchema = {
       description:
         "The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.",
       default: "",
+    },
+    unit_columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Unit Columns",
+      description:
+        "The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.",
+      default: [],
     },
     file_count: {
       type: "integer",
@@ -51748,6 +51768,16 @@ export const RecordsExtractedEventWritableSchema = {
       description:
         "The sum over all rows of every column holding only numbers, for a model to answer totals from; empty for a sample. Never shown: a sum of a year or an id column reads as a figure to a person.",
       default: "",
+    },
+    unit_columns: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Unit Columns",
+      description:
+        "The columns naming the currency or unit of the amounts, when the rows hold several of them; empty for a sample. A model is told, since the first rows it reads can all be in one currency.",
+      default: [],
     },
     file_count: {
       type: "integer",
