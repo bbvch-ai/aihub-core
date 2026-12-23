@@ -70,6 +70,16 @@ class AgentInTheLoopRequestEvent(DisplayEvent, ControlEvent):
             "suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.",
         ),
     ] = None
+    max_timeout_seconds: Annotated[
+        float | None,
+        Field(
+            gt=0,
+            le=AgentInTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS,
+            description="When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, "
+            "up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the "
+            "default) keeps `timeout_seconds` fixed.",
+        ),
+    ] = None
 
     def __init__(
         self,

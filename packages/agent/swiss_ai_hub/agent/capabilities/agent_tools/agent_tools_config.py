@@ -12,6 +12,7 @@ from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApp
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
 MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS = 10, 900
+MIN_MAX_WAIT_MINUTES, MAX_MAX_WAIT_MINUTES = 1, 240
 
 
 class AgentToolsConfig(Form):
@@ -38,10 +39,19 @@ class AgentToolsConfig(Form):
     ] = ToolApprovalPolicy.NEVER
     timeout_seconds: Annotated[
         int | InputNumber,
-        Field(description="How long the model waits for an agent before it is told the agent did not answer."),
+        Field(
+            description="How long the model waits for an agent that shows no progress before it is told the agent did "
+            "not answer."
+        ),
         Ge(MIN_TIMEOUT_SECONDS),
         Le(MAX_TIMEOUT_SECONDS),
     ] = 180
+    max_wait_minutes: Annotated[
+        int | InputNumber,
+        Field(description="How long the model waits for an agent in total, however much progress it shows."),
+        Ge(MIN_MAX_WAIT_MINUTES),
+        Le(MAX_MAX_WAIT_MINUTES),
+    ] = 10
 
     @classmethod
     def as_form(cls) -> Self:
@@ -62,7 +72,18 @@ class AgentToolsConfig(Form):
                 max=MAX_TIMEOUT_SECONDS,
                 step=10,
             ),
+            max_wait_minutes=InputNumber(
+                label=AgentLocaleString.from_i18n_path("agent.agent_tools.config.max_wait_minutes.label"),
+                help=AgentLocaleString.from_i18n_path("agent.agent_tools.config.max_wait_minutes.help"),
+                min=MIN_MAX_WAIT_MINUTES,
+                max=MAX_MAX_WAIT_MINUTES,
+            ),
         )
+
+    @property
+    def max_timeout_seconds(self) -> int:
+        """Never below `timeout_seconds`, so a profile saved with a long wait keeps it whole."""
+        return max(self.max_wait_minutes * 60, self.timeout_seconds)
 
     def choice_for(self, agent_class: str, agent_id: str) -> AgentToolChoice | None:
         return next(

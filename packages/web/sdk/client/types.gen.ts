@@ -803,6 +803,59 @@ export type AgentDelegation = {
    * The caller's tool call, under which this run's progress is shown.
    */
   tool_call_id?: string | null;
+  /**
+   * The caller's deadline, when this run's progress pushes it back; None when it is fixed.
+   */
+  deadline?: AgentDelegationDeadline | null;
+};
+
+/**
+ * AgentDelegationDeadline
+ *
+ * The caller's deadline on a delegated run that may push it back while it makes progress.
+ *
+ * Carried to the delegated run because only that run knows it is progressing. The timeout event travels as data, since
+ * its class may be the caller's own and unknown to the delegate.
+ */
+export type AgentDelegationDeadline = {
+  /**
+   * Subject
+   *
+   * Schedule subject of the deadline; a new message on it replaces it.
+   */
+  subject: string;
+  /**
+   * Target Subject
+   *
+   * Control subject of the caller the timeout is delivered to.
+   */
+  target_subject: string;
+  /**
+   * Timeout Event
+   *
+   * The serialized timeout event of the request.
+   */
+  timeout_event: {
+    [key: string]: unknown;
+  };
+  /**
+   * Timeout Seconds
+   *
+   * How long the run may go without progress.
+   */
+  timeout_seconds: number;
+  /**
+   * Max Timeout Seconds
+   *
+   * How long the caller waits in total.
+   */
+  max_timeout_seconds: number;
+  /**
+   * Latest At
+   *
+   * When the wait ends whatever the progress.
+   */
+  latest_at: Date;
 };
 
 /**
@@ -1132,6 +1185,12 @@ export type AgentInTheLoopRequestEvent = {
    */
   timeout_seconds?: number | null;
   /**
+   * Max Timeout Seconds
+   *
+   * When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.
+   */
+  max_timeout_seconds?: number | null;
+  /**
    * Event Name
    *
    * The event type name, usually the class name. If unknown, uses _unknown_event_name.
@@ -1206,6 +1265,9 @@ export type AgentInTheLoopResponseEvent = {
  * AgentInTheLoopTimeoutEvent
  *
  * The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.
+ *
+ * With a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that
+ * maximum was reached.
  */
 export type AgentInTheLoopTimeoutEvent = {
   /**
@@ -1238,6 +1300,12 @@ export type AgentInTheLoopTimeoutEvent = {
    * How long the run waited before giving up.
    */
   timeout_seconds: number;
+  /**
+   * Max Timeout Seconds
+   *
+   * The request's maximum, when that ended the wait rather than a lack of progress.
+   */
+  max_timeout_seconds?: number | null;
   /**
    * Event Name
    *
@@ -24907,6 +24975,12 @@ export type AgentInTheLoopRequestEventWritable = {
    * How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.
    */
   timeout_seconds?: number | null;
+  /**
+   * Max Timeout Seconds
+   *
+   * When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.
+   */
+  max_timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 
@@ -24956,6 +25030,9 @@ export type AgentInTheLoopResponseEventWritable = {
  * AgentInTheLoopTimeoutEvent
  *
  * The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.
+ *
+ * With a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that
+ * maximum was reached.
  */
 export type AgentInTheLoopTimeoutEventWritable = {
   /**
@@ -24988,6 +25065,12 @@ export type AgentInTheLoopTimeoutEventWritable = {
    * How long the run waited before giving up.
    */
   timeout_seconds: number;
+  /**
+   * Max Timeout Seconds
+   *
+   * The request's maximum, when that ended the wait rather than a lack of progress.
+   */
+  max_timeout_seconds?: number | null;
   [key: string]: unknown;
 };
 

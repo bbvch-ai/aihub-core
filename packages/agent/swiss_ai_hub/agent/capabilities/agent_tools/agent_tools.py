@@ -158,6 +158,7 @@ class AgentTools(Capability):
             share_thread_id=False,
             share_display_id=False,
             timeout_seconds=tool.agent_tools.timeout_seconds,
+            max_timeout_seconds=tool.agent_tools.max_timeout_seconds,
             tool_call_id=call.tool_call_id,
         )
         await PendingAgentCalls.keep(
@@ -219,7 +220,7 @@ class AgentTools(Capability):
                 return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=answer)
             content = t("agent.agent_tools.result.empty")
         elif outcome.is_in_the_loop_timeout_event:
-            content = t("agent.agent_tools.result.no_answer", seconds=f"{outcome.timeout_seconds:g}")
+            content = await AgentTools._no_answer(outcome, call, run_context, t)
         else:
             # The callee's own error text may name hosts or internals the model would repeat to the user.
             logger.warning(
@@ -230,6 +231,17 @@ class AgentTools(Capability):
             )
             content = t("agent.agent_tools.result.failed")
         return ToolResultEvent(tool_call_id=call.tool_call_id, name=call.tool_name, content=content, is_error=True)
+
+    @staticmethod
+    async def _no_answer(
+        timeout: AgentInTheLoop.timeout, call: PendingAgentCall, run_context: RunContext, t: LocaleHandler
+    ) -> str:
+        offered = await OfferedAgents.find(call.tool_name, run_context)
+        agent = offered.label.in_locale(t.locale) if offered else call.tool_name
+        if timeout.max_timeout_seconds is not None:
+            minutes = f"{timeout.max_timeout_seconds / 60:g}"
+            return t("agent.agent_tools.result.still_working", agent=agent, minutes=minutes)
+        return t("agent.agent_tools.result.no_answer", agent=agent, seconds=f"{timeout.timeout_seconds:g}")
 
     @staticmethod
     async def _at_the_depth_limit(run_context: RunContext, max_depth: int) -> bool:

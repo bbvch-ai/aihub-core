@@ -4,6 +4,7 @@ import logging
 import math
 import traceback
 from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Annotated, Any, cast, get_args, override
 
 from bson import ObjectId
@@ -486,6 +487,14 @@ class AgentDispatcher(BaseDispatcher):
         )
         await self._publish_on(answer, AgentThreadTopicManager.from_agent_topic(delegation.caller))
 
+    async def _report_progress(self, run_context: Annotated[RunContext, "The context of the progressing run."]) -> None:
+        """Keeps every run up the chain waiting: the one that delegated this run, and whoever waits for that one."""
+        delegation_data = await run_context.get(self._DELEGATED_BY_KEY)
+        while delegation_data:
+            delegation = AgentDelegation.model_validate(delegation_data)
+            await self.in_the_loop_deadlines.extend(delegation)
+            delegation_data = await RunContext.for_topic(self.redis, delegation.caller).get(self._DELEGATED_BY_KEY)
+
     async def _show_step_to_delegating_run(
         self,
         step_method: Annotated[Callable, "The step about to run."],
@@ -638,6 +647,7 @@ class AgentDispatcher(BaseDispatcher):
             topic.execution_context_id, step_method.__name__, events_and_kwargs.events
         )
         await self._show_step_to_delegating_run(step_method, run_context, topic)
+        await self._report_progress(run_context)
 
         agent_instance = self.agent()
         guardrails = await RunAnonymisation.requested_guardrails(agent_config, run_context)
@@ -908,6 +918,7 @@ class AgentDispatcher(BaseDispatcher):
             return EventDisplayer(
                 self.js_publisher,
                 topic_manager=self.get_topic_manager_for_thread(topic),
+                on_displayed=partial(self._report_progress, run_context),
             )
 
         if param.annotation in [LocaleHandler, AgentLocaleHandler]:
@@ -997,6 +1008,9 @@ class AgentDispatcher(BaseDispatcher):
             run_id=str(ObjectId()),
         )
         aitl_request_event.other_agent_topic = target_topic
+        deadline = await self.in_the_loop_deadlines.arm(
+            aitl_request_event, self.get_topic_manager_for_thread(topic), run_context
+        )
         start_event = aitl_request_event.start_event
         await self._carry_token_scope(start_event, run_context)
         start_event.delegated_by = AgentDelegation(
@@ -1010,9 +1024,8 @@ class AgentDispatcher(BaseDispatcher):
                 aitl_request_event.exception or AgentInTheLoopExceptionEvent
             ).parent_event_names_from_class(),
             tool_call_id=aitl_request_event.tool_call_id,
+            deadline=deadline,
         )
-
-        await self.in_the_loop_deadlines.arm(aitl_request_event, self.get_topic_manager_for_thread(topic), run_context)
 
         aitl_wrapper_span = await self.agent_run_tracer.start_aitl_wrapper_span(
             caller_topic=topic,

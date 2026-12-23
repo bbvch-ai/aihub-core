@@ -12,7 +12,8 @@ result:
   not_offered: Cet agent n'est pas disponible dans cette conversation.
   invalid_arguments: 'L''agent n''a pas été lancé, les arguments ne correspondent pas à ses
     entrées : %{problems}. Corrigez-les et appelez-le à nouveau.'
-  no_answer: L'agent n'a pas répondu en %{seconds} s. Répondez sans lui et dites-le.
+  no_answer: "%{agent} n'a pas répondu : aucun progrès pendant %{seconds} s. Ne le sollicitez plus dans cette réponse ; répondez sans lui. Dites à l'utilisateur que %{agent} n'a pas terminé, qu'une demande plus ciblée peut aboutir et qu'un administrateur peut vérifier cet agent et augmenter « Attendre une réponse (secondes) » dans le profil de cet assistant."
+  still_working: "%{agent} travaillait encore après %{minutes} minutes, la durée maximale d'attente de cet assistant. Ne le sollicitez plus dans cette réponse ; répondez sans lui. Dites à l'utilisateur que %{agent} n'a pas terminé, qu'il est utile de diviser la demande en plus petites et qu'un administrateur peut augmenter « Attente maximale (minutes) » dans le profil de cet assistant."
   failed: L'agent a échoué sans répondre. Répondez sans lui et dites-le.
   empty: L'agent a terminé sans répondre. Répondez sans lui et dites-le.
   notes: "Remarques sur la façon dont cette réponse a été obtenue, pas encore montrées à l'utilisateur :"
@@ -45,7 +46,9 @@ config:
       plus stricte de la boucle d'outils sur « Demander à un agent » s'applique à la place.
   timeout_seconds:
     label: Attendre une réponse (secondes)
-    help: Combien de temps le modèle attend un agent. Ensuite, il apprend que l'agent n'a
-      pas répondu et continue sans lui.
+    help: "Combien de temps le modèle attend un agent qui ne montre aucun progrès. Tout ce que l'agent affiche en travaillant relance l'attente, au plus jusqu'à l'attente maximale. Ensuite, le modèle apprend que l'agent n'a pas répondu et continue sans lui."
+  max_wait_minutes:
+    label: "Attente maximale (minutes)"
+    help: "Combien de temps le modèle attend un agent au total, même s'il progresse. À augmenter pour les agents qui lisent beaucoup de documents."
   agents_help: Agents avec leur propre approbation. Avec « Seulement les agents listés »,
     les seuls proposés.
