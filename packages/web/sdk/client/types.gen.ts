@@ -1255,6 +1255,57 @@ export type AgentInTheLoopTimeoutEvent = {
 };
 
 /**
+ * AgentInstanceListItemDTO
+ *
+ * An agent instance as a list shows it: what its card needs, without its class's form, events and graph.
+ *
+ * Those are the same for every instance of a class, and building them once per instance made the list grow by
+ * megabytes and seconds with every instance. The single-instance endpoint still returns them.
+ */
+export type AgentInstanceListItemDto = {
+  /**
+   * Agent Class
+   *
+   * The agent's class identifier (e.g., 'my_agent_class').
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * Unique identifier for the agent instance (e.g., 'agent_123').
+   */
+  agent_id: string;
+  /**
+   * Name, description and icon of the agent instance, without a form.
+   */
+  agent_config: AgentConfigDto;
+  /**
+   * Is Conversational
+   *
+   * Whether the agent can participate in a chat-based conversation
+   */
+  is_conversational: boolean;
+  /**
+   * Is Schedulable
+   *
+   * Whether the agent can be run automatically on a cron schedule
+   */
+  is_schedulable?: boolean;
+  /**
+   * Supports Response Schema
+   *
+   * Whether the agent answers in the JSON shape a message's `response_schema` asks for
+   */
+  supports_response_schema?: boolean;
+  /**
+   * Is Online
+   *
+   * Indicates whether the agent is online and reachable.
+   */
+  is_online: boolean;
+};
+
+/**
  * AgentInstanceTopic
  *
  * Represents a fully-defined agent event topic. Unlike PartialAgentTopic, all fields are expected
@@ -16112,6 +16163,50 @@ export type OpenWebuiWebhookUser = {
 };
 
 /**
+ * PaginatedAgentInstancesResponse
+ */
+export type PaginatedAgentInstancesResponse = {
+  /**
+   * Total
+   *
+   * Total number of items available
+   */
+  total: number;
+  /**
+   * Page
+   *
+   * Current page number (1-indexed)
+   */
+  page: number;
+  /**
+   * Page Size
+   *
+   * Number of items per page
+   */
+  page_size: number;
+  /**
+   * Total Pages
+   *
+   * Total number of pages available
+   */
+  total_pages: number;
+  /**
+   * Instances
+   *
+   * The agent instances of the requested page
+   */
+  instances: Array<AgentInstanceListItemDto>;
+  /**
+   * Instance Counts
+   *
+   * How many instances match the filters in each agent class, over all pages
+   */
+  instance_counts: {
+    [key: string]: number;
+  };
+};
+
+/**
  * PaginatedDocumentsResponse
  */
 export type PaginatedDocumentsResponse = {
@@ -16130,7 +16225,7 @@ export type PaginatedDocumentsResponse = {
   /**
    * Page Size
    *
-   * Number of threads per page
+   * Number of items per page
    */
   page_size: number;
   /**
@@ -16206,7 +16301,7 @@ export type PaginatedProcessWalkthroughsResponse = {
   /**
    * Page Size
    *
-   * Number of threads per page
+   * Number of items per page
    */
   page_size: number;
   /**
@@ -16242,7 +16337,7 @@ export type PaginatedThreadsResponse = {
   /**
    * Page Size
    *
-   * Number of threads per page
+   * Number of items per page
    */
   page_size: number;
   /**
@@ -16280,7 +16375,7 @@ export type PaginatedUsersResponse = {
   /**
    * Page Size
    *
-   * Number of threads per page
+   * Number of items per page
    */
   page_size: number;
   /**
@@ -24992,6 +25087,57 @@ export type AgentInTheLoopTimeoutEventWritable = {
 };
 
 /**
+ * AgentInstanceListItemDTO
+ *
+ * An agent instance as a list shows it: what its card needs, without its class's form, events and graph.
+ *
+ * Those are the same for every instance of a class, and building them once per instance made the list grow by
+ * megabytes and seconds with every instance. The single-instance endpoint still returns them.
+ */
+export type AgentInstanceListItemDtoWritable = {
+  /**
+   * Agent Class
+   *
+   * The agent's class identifier (e.g., 'my_agent_class').
+   */
+  agent_class: string;
+  /**
+   * Agent Id
+   *
+   * Unique identifier for the agent instance (e.g., 'agent_123').
+   */
+  agent_id: string;
+  /**
+   * Name, description and icon of the agent instance, without a form.
+   */
+  agent_config: AgentConfigDtoWritable;
+  /**
+   * Is Conversational
+   *
+   * Whether the agent can participate in a chat-based conversation
+   */
+  is_conversational: boolean;
+  /**
+   * Is Schedulable
+   *
+   * Whether the agent can be run automatically on a cron schedule
+   */
+  is_schedulable?: boolean;
+  /**
+   * Supports Response Schema
+   *
+   * Whether the agent answers in the JSON shape a message's `response_schema` asks for
+   */
+  supports_response_schema?: boolean;
+  /**
+   * Is Online
+   *
+   * Indicates whether the agent is online and reachable.
+   */
+  is_online: boolean;
+};
+
+/**
  * AgentProcessStepDTO
  *
  * DTO representing an agent process step with agent-specific work request and response information.
@@ -32923,6 +33069,50 @@ export type OpenChatHitlResponseWritable = {
 };
 
 /**
+ * PaginatedAgentInstancesResponse
+ */
+export type PaginatedAgentInstancesResponseWritable = {
+  /**
+   * Total
+   *
+   * Total number of items available
+   */
+  total: number;
+  /**
+   * Page
+   *
+   * Current page number (1-indexed)
+   */
+  page: number;
+  /**
+   * Page Size
+   *
+   * Number of items per page
+   */
+  page_size: number;
+  /**
+   * Total Pages
+   *
+   * Total number of pages available
+   */
+  total_pages: number;
+  /**
+   * Instances
+   *
+   * The agent instances of the requested page
+   */
+  instances: Array<AgentInstanceListItemDtoWritable>;
+  /**
+   * Instance Counts
+   *
+   * How many instances match the filters in each agent class, over all pages
+   */
+  instance_counts: {
+    [key: string]: number;
+  };
+};
+
+/**
  * PaginatedProcessWalkthroughsResponse
  *
  * Paginated response containing process walkthroughs with detailed step information.
@@ -32943,7 +33133,7 @@ export type PaginatedProcessWalkthroughsResponseWritable = {
   /**
    * Page Size
    *
-   * Number of threads per page
+   * Number of items per page
    */
   page_size: number;
   /**
@@ -32979,7 +33169,7 @@ export type PaginatedThreadsResponseWritable = {
   /**
    * Page Size
    *
-   * Number of threads per page
+   * Number of items per page
    */
   page_size: number;
   /**
@@ -39524,7 +39714,7 @@ export type GetAgentClassInstancesResponses = {
    *
    * Successful Response
    */
-  200: Array<FullAgentInstanceDto>;
+  200: Array<AgentInstanceListItemDto>;
 };
 
 export type GetAgentClassInstancesResponse =
@@ -39778,6 +39968,18 @@ export type GetAllAgentInstancesData = {
      * Search by agent name
      */
     search?: string | null;
+    /**
+     * Page Number
+     *
+     * Page number to retrieve (starting from 1)
+     */
+    page?: number;
+    /**
+     * Page Size
+     *
+     * Number of items per page (maximum 100)
+     */
+    page_size?: number;
   };
   url: "/{tenant_id}/agents/instances";
 };
@@ -39794,11 +39996,9 @@ export type GetAllAgentInstancesError =
 
 export type GetAllAgentInstancesResponses = {
   /**
-   * Response Get All Agent Instances
-   *
    * Successful Response
    */
-  200: Array<FullAgentInstanceDto>;
+  200: PaginatedAgentInstancesResponse;
 };
 
 export type GetAllAgentInstancesResponse =

@@ -38,13 +38,13 @@
               />
               <Select
                 v-model="agent"
-                :options="agentInstances"
+                :options="allAgentInstances"
                 option-label="agent_config.name"
                 append-to="self"
                 :placeholder="t('dashboard.select_agent')"
                 class="w-full"
                 :aria-label="t('dashboard.select_agent')"
-                :loading="agentInstancesAreLoading"
+                :loading="allAgentInstancesAreLoading"
                 show-clear
               />
               <Button
@@ -72,11 +72,11 @@ import { h, render } from 'vue'
 import 'gridstack/dist/gridstack.min.css'
 import GridItemVue from './Item.vue'
 
-import type { FullAgentInstanceDto, TimeRange } from '@core/sdk/client'
+import type { AgentInstanceListItemDto, TimeRange } from '@core/sdk/client'
 import type { DashboardWidget } from '@core/types/DashboardWidget'
 import type { GridStackElement } from 'gridstack'
 
-const { agentInstances, agentInstancesAreLoading } = useAgentInstances()
+const { allAgentInstances, allAgentInstancesAreLoading } = useAllAgentInstances()
 const { t } = useI18n()
 const { myUser, myUserIsLoading } = useMyUser()
 const { saveDashboard } = useSaveDashboard()
@@ -196,7 +196,7 @@ const component = ref<componentSelection>(componentOptions.value[0])
 const timeRange = ref<TimeRange>('24h')
 const timeRanges = ref<string[]>(['1h', '24h', '30d', '365d'])
 
-const agent = ref<FullAgentInstanceDto | null>(null)
+const agent = ref<AgentInstanceListItemDto | null>(null)
 
 type eventType = { label: string, event: string }
 const eventOptions = computed<eventType[]>(() => {

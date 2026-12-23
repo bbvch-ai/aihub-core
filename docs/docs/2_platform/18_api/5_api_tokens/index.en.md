@@ -59,6 +59,12 @@ curl https://<your-deployment>/api/v1/active/agents/instances \
 
 `active` in the path resolves to your active tenant. To act in another tenant you belong to, put its id there instead.
 
+This call returns the agents you may use one page at a time: 20 per page unless you pass `page_size` (at most 100), and
+`page` picks the page, starting at 1. The response carries the agents under `instances`, plus `total`, `total_pages` and
+the number of agents per agent class in `instance_counts`. Each entry holds what a list shows; for an agent's full
+configuration, call `GET /api/v1/active/agents/classes/{agent_class}/instances/{agent_id}`. `online`, `agent_class` and
+`search` (part of the name) narrow the list.
+
 ## Manage tokens through the API
 
 The page above is a client of the same endpoints, which scripts can call directly. Creating a token through the API

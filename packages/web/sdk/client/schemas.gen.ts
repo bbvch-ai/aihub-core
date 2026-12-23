@@ -1726,6 +1726,63 @@ export const AgentInTheLoopTimeoutEventSchema = {
     "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.",
 } as const;
 
+export const AgentInstanceListItemDTOSchema = {
+  properties: {
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "The agent's class identifier (e.g., 'my_agent_class').",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description:
+        "Unique identifier for the agent instance (e.g., 'agent_123').",
+    },
+    agent_config: {
+      $ref: "#/components/schemas/AgentConfigDTO",
+      description:
+        "Name, description and icon of the agent instance, without a form.",
+    },
+    is_conversational: {
+      type: "boolean",
+      title: "Is Conversational",
+      description:
+        "Whether the agent can participate in a chat-based conversation",
+    },
+    is_schedulable: {
+      type: "boolean",
+      title: "Is Schedulable",
+      description:
+        "Whether the agent can be run automatically on a cron schedule",
+      default: false,
+    },
+    supports_response_schema: {
+      type: "boolean",
+      title: "Supports Response Schema",
+      description:
+        "Whether the agent answers in the JSON shape a message's `response_schema` asks for",
+      default: false,
+    },
+    is_online: {
+      type: "boolean",
+      title: "Is Online",
+      description: "Indicates whether the agent is online and reachable.",
+    },
+  },
+  type: "object",
+  required: [
+    "agent_class",
+    "agent_id",
+    "agent_config",
+    "is_conversational",
+    "is_online",
+  ],
+  title: "AgentInstanceListItemDTO",
+  description:
+    "An agent instance as a list shows it: what its card needs, without its class's form, events and graph.\n\nThose are the same for every instance of a class, and building them once per instance made the list grow by\nmegabytes and seconds with every instance. The single-instance endpoint still returns them.",
+} as const;
+
 export const AgentInstanceTopicSchema = {
   properties: {
     agent_class: {
@@ -24138,6 +24195,58 @@ export const OpenWebuiWebhookUserSchema = {
   title: "OpenWebuiWebhookUser",
 } as const;
 
+export const PaginatedAgentInstancesResponseSchema = {
+  properties: {
+    total: {
+      type: "integer",
+      title: "Total",
+      description: "Total number of items available",
+    },
+    page: {
+      type: "integer",
+      title: "Page",
+      description: "Current page number (1-indexed)",
+    },
+    page_size: {
+      type: "integer",
+      title: "Page Size",
+      description: "Number of items per page",
+    },
+    total_pages: {
+      type: "integer",
+      title: "Total Pages",
+      description: "Total number of pages available",
+    },
+    instances: {
+      items: {
+        $ref: "#/components/schemas/AgentInstanceListItemDTO",
+      },
+      type: "array",
+      title: "Instances",
+      description: "The agent instances of the requested page",
+    },
+    instance_counts: {
+      additionalProperties: {
+        type: "integer",
+      },
+      type: "object",
+      title: "Instance Counts",
+      description:
+        "How many instances match the filters in each agent class, over all pages",
+    },
+  },
+  type: "object",
+  required: [
+    "total",
+    "page",
+    "page_size",
+    "total_pages",
+    "instances",
+    "instance_counts",
+  ],
+  title: "PaginatedAgentInstancesResponse",
+} as const;
+
 export const PaginatedDocumentsResponseSchema = {
   properties: {
     total: {
@@ -24153,7 +24262,7 @@ export const PaginatedDocumentsResponseSchema = {
     page_size: {
       type: "integer",
       title: "Page Size",
-      description: "Number of threads per page",
+      description: "Number of items per page",
     },
     total_pages: {
       type: "integer",
@@ -24228,7 +24337,7 @@ export const PaginatedProcessWalkthroughsResponseSchema = {
     page_size: {
       type: "integer",
       title: "Page Size",
-      description: "Number of threads per page",
+      description: "Number of items per page",
     },
     total_pages: {
       type: "integer",
@@ -24266,7 +24375,7 @@ export const PaginatedThreadsResponseSchema = {
     page_size: {
       type: "integer",
       title: "Page Size",
-      description: "Number of threads per page",
+      description: "Number of items per page",
     },
     total_pages: {
       type: "integer",
@@ -24302,7 +24411,7 @@ export const PaginatedUsersResponseSchema = {
     page_size: {
       type: "integer",
       title: "Page Size",
-      description: "Number of threads per page",
+      description: "Number of items per page",
     },
     total_pages: {
       type: "integer",
@@ -37226,6 +37335,63 @@ export const AgentInTheLoopTimeoutEventWritableSchema = {
     "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.",
 } as const;
 
+export const AgentInstanceListItemDTOWritableSchema = {
+  properties: {
+    agent_class: {
+      type: "string",
+      title: "Agent Class",
+      description: "The agent's class identifier (e.g., 'my_agent_class').",
+    },
+    agent_id: {
+      type: "string",
+      title: "Agent Id",
+      description:
+        "Unique identifier for the agent instance (e.g., 'agent_123').",
+    },
+    agent_config: {
+      $ref: "#/components/schemas/AgentConfigDTOWritable",
+      description:
+        "Name, description and icon of the agent instance, without a form.",
+    },
+    is_conversational: {
+      type: "boolean",
+      title: "Is Conversational",
+      description:
+        "Whether the agent can participate in a chat-based conversation",
+    },
+    is_schedulable: {
+      type: "boolean",
+      title: "Is Schedulable",
+      description:
+        "Whether the agent can be run automatically on a cron schedule",
+      default: false,
+    },
+    supports_response_schema: {
+      type: "boolean",
+      title: "Supports Response Schema",
+      description:
+        "Whether the agent answers in the JSON shape a message's `response_schema` asks for",
+      default: false,
+    },
+    is_online: {
+      type: "boolean",
+      title: "Is Online",
+      description: "Indicates whether the agent is online and reachable.",
+    },
+  },
+  type: "object",
+  required: [
+    "agent_class",
+    "agent_id",
+    "agent_config",
+    "is_conversational",
+    "is_online",
+  ],
+  title: "AgentInstanceListItemDTO",
+  description:
+    "An agent instance as a list shows it: what its card needs, without its class's form, events and graph.\n\nThose are the same for every instance of a class, and building them once per instance made the list grow by\nmegabytes and seconds with every instance. The single-instance endpoint still returns them.",
+} as const;
+
 export const AgentProcessStepDTOWritableSchema = {
   properties: {
     step_index: {
@@ -49982,6 +50148,58 @@ export const OpenChatHitlResponseWritableSchema = {
     "Response indicating whether there's an open chat HITL request for a thread.",
 } as const;
 
+export const PaginatedAgentInstancesResponseWritableSchema = {
+  properties: {
+    total: {
+      type: "integer",
+      title: "Total",
+      description: "Total number of items available",
+    },
+    page: {
+      type: "integer",
+      title: "Page",
+      description: "Current page number (1-indexed)",
+    },
+    page_size: {
+      type: "integer",
+      title: "Page Size",
+      description: "Number of items per page",
+    },
+    total_pages: {
+      type: "integer",
+      title: "Total Pages",
+      description: "Total number of pages available",
+    },
+    instances: {
+      items: {
+        $ref: "#/components/schemas/AgentInstanceListItemDTOWritable",
+      },
+      type: "array",
+      title: "Instances",
+      description: "The agent instances of the requested page",
+    },
+    instance_counts: {
+      additionalProperties: {
+        type: "integer",
+      },
+      type: "object",
+      title: "Instance Counts",
+      description:
+        "How many instances match the filters in each agent class, over all pages",
+    },
+  },
+  type: "object",
+  required: [
+    "total",
+    "page",
+    "page_size",
+    "total_pages",
+    "instances",
+    "instance_counts",
+  ],
+  title: "PaginatedAgentInstancesResponse",
+} as const;
+
 export const PaginatedProcessWalkthroughsResponseWritableSchema = {
   properties: {
     total: {
@@ -49997,7 +50215,7 @@ export const PaginatedProcessWalkthroughsResponseWritableSchema = {
     page_size: {
       type: "integer",
       title: "Page Size",
-      description: "Number of threads per page",
+      description: "Number of items per page",
     },
     total_pages: {
       type: "integer",
@@ -50035,7 +50253,7 @@ export const PaginatedThreadsResponseWritableSchema = {
     page_size: {
       type: "integer",
       title: "Page Size",
-      description: "Number of threads per page",
+      description: "Number of items per page",
     },
     total_pages: {
       type: "integer",

@@ -56,12 +56,11 @@ async def test_get_agent_instance(agent_api_client):
 
 @pytest.mark.asyncio
 async def test_get_all_agent_instances(agent_api_client):
-    """Test GET /agents/instances returns a list containing the simulated agent."""
+    """Test GET /agents/instances returns a page containing the simulated agent."""
     response = await agent_api_client.get("/agents/instances")
     assert response.status_code == 200, f"Response: {response.text}"
 
-    data = response.json()
-    assert isinstance(data, list), "Response data should be a list"
+    data = response.json()["instances"]
     found = any(agent.get("agent_class") == AGENT_CLASS and agent.get("agent_id") == AGENT_ID for agent in data)
     assert found, "Simulated agent not found in agent instances"
 
@@ -72,8 +71,7 @@ async def test_get_all_agent_instances_online_filter(agent_api_client):
     response = await agent_api_client.get("/agents/instances?online=true")
     assert response.status_code == 200, f"Response: {response.text}"
 
-    data = response.json()
-    assert isinstance(data, list), "Response data should be a list"
+    data = response.json()["instances"]
     # All returned instances should be online
     for agent in data:
         assert agent.get("is_online") is True, f"Expected online agent, got: {agent}"

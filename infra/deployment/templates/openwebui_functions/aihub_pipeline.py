@@ -2715,6 +2715,8 @@ class StreamingService:
 class AgentDiscoveryService:
     """Service for discovering available agents"""
 
+    AGENTS_PER_PAGE: ClassVar[int] = 100
+
     def __init__(
         self,
         base_url: Annotated[str, "AI-Hub base URL"],
@@ -2741,15 +2743,37 @@ class AgentDiscoveryService:
             }
 
             async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=True) as client:
-                response = await client.get(f"{self._base_url}/api/v1/active/agents/instances", headers=headers)
-                response.raise_for_status()
-                agents = response.json()
+                agents = await self._fetch_online_agents(client, headers)
 
             return self._filter_conversational_agents(agents)
 
         except Exception as e:
             logger.exception(f"Error fetching agents: {e}")
             return [{"id": "error", "name": f"Error: {str(e)}"}]
+
+    async def _fetch_online_agents(
+        self,
+        client: Annotated[httpx.AsyncClient, "HTTP client"],
+        headers: Annotated[dict[str, str], "Request headers"],
+    ) -> Annotated[list[dict[str, Any]], "Every online agent the API lists"]:
+        """The API lists agents a page at a time, so this reads every page. An API from before the paginated list
+        answers with a plain list, which is taken as it is, so updating the pipe before the API keeps the picker."""
+        agents: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            response = await client.get(
+                f"{self._base_url}/api/v1/active/agents/instances",
+                headers=headers,
+                params={"online": "true", "page": page, "page_size": self.AGENTS_PER_PAGE},
+            )
+            response.raise_for_status()
+            body = response.json()
+            if isinstance(body, list):
+                return body
+            agents.extend(body["instances"])
+            if page >= body["total_pages"]:
+                return agents
+            page += 1
 
     def _filter_conversational_agents(
         self, agents: Annotated[list[dict[str, Any]], "Raw agent data"]
