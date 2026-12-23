@@ -75,7 +75,7 @@ class WebSearchHits(BaseModel):
         fell_back = len(refusals) == len(queries)
         try:
             backup, unresponsive = await cls._searxng_rankings(unanswered, config)
-        except httpx.HTTPError as error:
+        except (httpx.HTTPError, ValueError) as error:
             if fell_back:
                 raise
             logger.warning("SearXNG could not answer either, keeping Staan's answers: %s", type(error).__name__)

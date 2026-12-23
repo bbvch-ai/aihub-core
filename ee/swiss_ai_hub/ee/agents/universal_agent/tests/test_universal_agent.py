@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
-from swiss_ai_hub.agent.capabilities import ToolLoopConfig, WebFetchConfig
+from swiss_ai_hub.agent.capabilities import HereAndNow, ToolLoopConfig, WebFetchConfig, WebSearchConfig
 from swiss_ai_hub.core.events.agent import (
     CompleteConversationEvent,
     ConversationContextualizedEvent,
@@ -108,6 +108,21 @@ async def test_the_agents_instructions_lead_one_system_message_ahead_of_the_clie
     assert [message.role for message in request.history] == [MessageRole.SYSTEM, MessageRole.USER]
     assert head.content.startswith(T("agent.universal_agent.prompt.instructions"))
     assert head.content.index("Answer briefly.") < head.content.index("Client prompt.")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("web_search", [None, WebSearchConfig()])
+async def test_the_agent_knows_today_and_its_country_with_and_without_web_search(web_search: WebSearchConfig | None):
+    """They stand before the profile's instructions, so a profile for people elsewhere can overrule them."""
+    event = _message(ChatMessage(role=MessageRole.USER, content="Welches Datum ist heute?"))
+    config = _config(instructions=LocaleString(en="Our users are in Austria."), web_search=web_search)
+
+    request = await UniversalAgent().contextualize_step(event, agent_config=config, t=T)
+
+    head = request.history[0].content
+    here_and_now = HereAndNow.current().instructions(T)
+    assert here_and_now in head
+    assert head.index(here_and_now) < head.index("Our users are in Austria.")
 
 
 @pytest.mark.asyncio

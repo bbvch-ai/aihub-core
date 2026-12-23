@@ -2,6 +2,7 @@
 queries Staan cannot answer, so a spent credit or an outage costs quality, never the answer."""
 
 from datetime import date
+from json import JSONDecodeError
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -137,13 +138,14 @@ async def test_the_same_refusal_of_every_query_is_named_once():
     assert found.fell_back
 
 
-async def test_staans_answers_stay_when_searxng_cannot_answer_the_rest():
+@pytest.mark.parametrize("failure", [httpx.ConnectError("searxng down"), JSONDecodeError("a login page", "<html>", 0)])
+async def test_staans_answers_stay_when_searxng_cannot_answer_the_rest(failure: Exception):
     staan = {"one": [_staan("a")], "two": StaanUnavailableError("HTTP 503")}
 
-    found, _, _ = await _search(["one", "two"], WITH_STAAN, staan, httpx.ConnectError("searxng down"))
+    found, _, _ = await _search(["one", "two"], WITH_STAAN, staan, failure)
 
     assert [hit.url for hit in found.hits] == ["https://a.example"]
-    assert found.unresponsive_engines == ["staan: HTTP 503", "searxng: ConnectError"]
+    assert found.unresponsive_engines == ["staan: HTTP 503", f"searxng: {type(failure).__name__}"]
 
 
 async def test_when_neither_provider_answers_the_search_fails():
@@ -211,3 +213,9 @@ async def test_an_excerpt_holds_only_whole_passages_best_first(max_characters: i
     hit = WebSearchHit(url="https://a.example", passages=["Best one.", "A second passage."])
 
     assert hit.excerpt(max_characters) == excerpt
+
+
+async def test_a_passage_too_long_for_the_excerpt_does_not_hide_a_shorter_one():
+    hit = WebSearchHit(url="https://a.example", passages=["The best passage, but long.", "Second."])
+
+    assert hit.excerpt(10) == "Second."

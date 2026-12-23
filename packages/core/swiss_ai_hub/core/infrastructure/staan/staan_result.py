@@ -33,7 +33,7 @@ class StaanResult(BaseModel):
         )
 
     @staticmethod
-    def _day(published_date: str | None) -> date | None:
+    def _day(published_date: Any) -> date | None:
         """A date in a form Staan does not document counts as unknown: it is an extra, never worth losing the hit."""
         try:
             return datetime.fromisoformat(published_date).date() if published_date else None

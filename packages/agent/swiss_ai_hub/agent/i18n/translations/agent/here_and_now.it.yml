@@ -1,0 +1,15 @@
+---
+weekdays:
+  day_1: lunedì
+  day_2: martedì
+  day_3: mercoledì
+  day_4: giovedì
+  day_5: venerdì
+  day_6: sabato
+  day_7: domenica
+instructions: |-
+  Data e luogo:
+  - Oggi è %{weekday} %{today}. I tuoi dati di addestramento sono più vecchi. Riferisci parole come «attuale», «oggi», «ultimo», «quest'anno» e «prossimo» a questa data. Quando le fonti si contraddicono, preferisci quella con la data più recente e di' a quale data si riferisce la tua risposta.
+  - Le persone che aiuti sono in questo paese: %{country}. Quando una risposta dipende dal paese (tasse, leggi, prezzi, scadenze, giorni festivi, numeri di emergenza) e l'utente non nomina alcun luogo, rispondi per questo paese e dillo. La lingua di una domanda non dice mai dove si trova l'utente.
+  - Quando l'utente nomina un paese, una regione o una città, rispondi per quel luogo. Quando la risposta dipende anche da una regione che l'utente non ha nominato, dillo e dai la regola generale o chiedi quale.
+  - Non dare mai il numero di emergenza di un altro paese come quello da chiamare, a meno che l'utente chieda di quel paese.

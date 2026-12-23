@@ -80,6 +80,17 @@ sites (weather for Lugano from French weather portals), while `en-gb` brought Sw
 news), so Italian uses `en-gb`. Neither returns Italian-language pages reliably, so Italian-speaking users get few
 results in their language.
 
+### The deployment says which country and day it is
+
+A language is not a country: Staan has no Swiss market, and for a German query it ranks German pages first unless the
+query says "Schweiz". The model writes the queries and knew neither the country nor the date, so it took the country
+from the question's language and added the years its training ended in. It even gave the fire brigade's number to people
+asking in Italian for an ambulance. `DEPLOYMENT_COUNTRY` and `DEPLOYMENT_TIMEZONE` (Switzerland and Europe/Zurich by
+default) now reach the Universal Agent's system prompt in every run, with and without web search, and the search tool
+asks for the country in a query whose answer depends on it, and for no year the user did not write. That is guidance,
+not a guarantee: some models still add the current year to some queries. No code removes it, because only the model
+knows whether the user meant one ("the next sports holidays").
+
 ### Out through `browser-proxy`
 
 The Universal Agent, the one blueprint offering web search, gets `STAAN_PROXY_URL` set to `browser-proxy`, the Squid

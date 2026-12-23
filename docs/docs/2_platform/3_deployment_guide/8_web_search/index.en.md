@@ -127,6 +127,17 @@ no internet access of its own; allow `api.staan.ai` in your egress rules (see
   most ten results per query, also where a profile keeps more.
 - **Cost.** Each query is one paid request; one search sends at most three.
 
+### Date and country
+
+The Universal Agent is told today's date and the country its users are in, with and without web search. It takes words
+such as "current" or "next" from that date, is told to add no year to a search the user did not name, and answers
+questions that depend on the country (taxes, laws, prices, emergency numbers) for the deployment's country, saying so,
+whatever language the question is in. A country, region or city the user names always wins.
+
+Both come from the deployment's `.env`: `DEPLOYMENT_COUNTRY` (the English name, `Switzerland` by default) and
+`DEPLOYMENT_TIMEZONE` (an IANA name, `Europe/Zurich` by default), which decides when a new day starts. Recreate the
+Universal Agent after changing them. A profile for people in another country can say so in its **Instructions**.
+
 ## Disabling web search entirely
 
 To remove web search from the platform, set `ENABLE_WEB_SEARCH: False` in the Open-WebUI environment block in

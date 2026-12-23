@@ -98,6 +98,9 @@ the run's events and its trace, and its cost counts towards the agent like any o
 - **Users switch it on per message.** With the button on, the agent decides for itself whether the question needs a
   search; with it off, nothing is searched. Admins who want every search confirmed first set an approval rule for the
   `search_web` tool in the profile's tool settings.
+- **Answers are for your country and for today.** The agent knows today's date and the country the platform serves. A
+  question that depends on the country but names none is answered for that country, and the answer says so, whatever
+  language it is asked in. Name another country, a canton or a year in the question to get an answer for that instead.
 - **The chat shows it like Open WebUI's own search.** The queries appear while the agent searches, then "Searched N
   sites" with the sites listed, and every result the answer cites is a numbered, clickable source.
 - **A short notice when the premium search is down.** If Staan answers none of a search's queries, the same search runs

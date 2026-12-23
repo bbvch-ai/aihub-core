@@ -226,6 +226,13 @@ tool calls whose results are gone taken out. With a schema, the meta-question ga
 `Agent.supports_response_schema()` is derived: a blueprint that returns `Conversation.complete(...)` and declares only
 `LLMStopEvent` completion stops supports it, so RAG does not.
 
+**`HereAndNow`** is no capability but what a model cannot know: `HereAndNow.current()` reads today's date and the
+country of the people served from `DeploymentSettings` (`DEPLOYMENT_COUNTRY`, `DEPLOYMENT_TIMEZONE`), and
+`.instructions(t)` words both for the system prompt. A blueprint whose model may answer from its own knowledge or search
+the web puts it there itself, before the profile's instructions so a profile can overrule it, as
+`UniversalAgent.contextualize_step` does. It names the day, never the time, so the prompt stays the same all day and
+cacheable.
+
 **`Memory`** (needs `MemoryFields`): `recall(query, org_memory_namespaces)` → `MemoryRecalledEvent` with one block per
 scope; `remember(...)` builds the memory-storage delegation directly, no step behind it, so returning it ahead of the
 completion is what guarantees it is published before the run tears down (ADR `2026_09_11`).
@@ -340,8 +347,10 @@ as `Agent.feature_config_fields()` and applied by the provisioner), and `web_sea
 `search_*`. Hits without a host are dropped by the client, and `WebSearchedEvent.unresponsive_engines` names the engines
 that refused, so a blocked search does not pass for an empty one. The pages and excerpts of one search share
 `PAGES_CHARACTER_BUDGET` (40,000 characters, `WebSearchConfig.page_characters`), because the result carries every page
-twice and events escape non-ASCII text, while NATS refuses an event over 1 MB. `UniversalAgent` offers it as the
-`search_web` tool. ADR `2026_11_25_agents_search_the_web_through_searxng`.
+twice and events escape non-ASCII text, while NATS refuses an event over 1 MB. The tool's `queries` text names the
+deployment's country and asks for no year, because models otherwise write the country of the question's language and the
+years their training ended in. `UniversalAgent` offers it as the `search_web` tool. ADR
+`2026_11_25_agents_search_the_web_through_searxng`.
 
 **`ToolLoop`** (needs `ToolLoopFields`: iteration and call limits, the per-result token cap, disabled tools and approval
 rules; the runner publishes its form with the blueprint's tools as options, so `as_form()` spreads nothing): the model

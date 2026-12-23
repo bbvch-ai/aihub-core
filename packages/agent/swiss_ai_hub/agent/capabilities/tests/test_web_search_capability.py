@@ -40,6 +40,7 @@ from swiss_ai_hub.core.infrastructure import (
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
 from swiss_ai_hub.agent.capabilities.conversation.conversation_fields import ConversationFields
+from swiss_ai_hub.agent.capabilities.conversation.here_and_now import HereAndNow
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.capabilities.web_fetch.fetched_web_page import FetchedWebPage
@@ -410,6 +411,21 @@ class TestTool:
         assert "best 7 hits" in definition.description
         assert "first 2 are read whole" in definition.description
         assert definition.parameters["required"] == ["queries"]
+
+    @pytest.mark.parametrize("locale", ["de", "en", "fr", "it"])
+    def test_the_model_is_told_the_country_but_not_the_year_where_it_writes_the_queries(self, locale: str):
+        """It wrote the country of the question's language ("ambulanza Italia") and the years its training ended in
+        ("Leitzins aktuell 2024") into the queries."""
+        now = HereAndNow(today=date(2027, 1, 1), country="Austria")
+        context = _context(WebSearchConfig()).model_copy(update={"t": AgentLocaleHandler(locale)})
+
+        with patch.object(HereAndNow, "current", return_value=now):
+            definition = WebSearch.tool_definition(context)
+
+        queries = definition.parameters["properties"]["queries"]["description"]
+        assert "Austria" in queries
+        assert "2027" not in queries
+        assert "%{" not in queries
 
     def test_the_tool_needs_the_web_search_toggle(self):
         assert WebSearch.tool_options.model_copy(update={"chat_feature": WebSearch.chat_feature}).chat_feature == (
