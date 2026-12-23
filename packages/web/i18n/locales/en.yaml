@@ -1121,6 +1121,17 @@ lib:
       placeholder: Select a timezone
       help: The cron positions are interpreted in this timezone, so a daily schedule
         keeps the same wall-clock time across daylight-saving changes.
+  documentTypes:
+    placeholder: "Choose the type this profile reads"
+    help: "Only documents classified as this type are read."
+    noCollections: "Add the profile's collections first: the types are listed from what ingestion classified in them."
+    empty: "Ingestion classified no document in these collections yet, so there is no type to choose."
+    untyped: "{count} documents in these collections have no type and are not read."
+    notFound: "{type} (not found in these collections)"
+  columnSelect:
+    placeholder: "Pick or type columns"
+    add: "Add “{column}”"
+    filter: "Search or type a new column"
   knowledgeCollections:
     placeholder: Select collections
     help: Only the selected collections are searched.

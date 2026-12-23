@@ -284,6 +284,15 @@ Nach dem Update:
   OpenWebUI Browser an, bei jedem Besuch nach einer neueren Seite zu suchen, daher brauchen spätere Updates das nicht
   mehr.
 
+### Anweisungen der Datenextraktions-Profile
+
+Die Version, die den Datenextraktions-Profilen den Abschnitt **Instruction** gibt, entfernt ihr altes Feld
+**Anweisungen**. Was dort gespeichert ist, wird nicht mehr gelesen: Jedes Profil mit eingeschaltetem Abschnitt nutzt den
+**Anweisungs-Prompt** des Abschnitts, der mit einem Standard beginnt, und ein Profil mit ausgeschaltetem Abschnitt hat
+keine eigenen Anweisungen. Profile, die auf das alte Feld angewiesen waren, antworten ohne es, bis ein Admin sie neu
+einrichtet. Öffnen Sie nach dem Update jedes Datenextraktions-Profil in der Admin-UI, wählen Sie seinen **Dokumenttyp**
+und übernehmen Sie, was die alten Anweisungen sagten, in den **Anweisungs-Prompt**.
+
 ### Kundenseitige Code-Updates
 
 Kundenseitiger Code kann unabhängig aktualisiert werden, wenn die Core-Versionsfixierung unverändert bleibt.

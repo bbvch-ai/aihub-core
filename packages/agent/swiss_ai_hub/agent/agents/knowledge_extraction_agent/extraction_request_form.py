@@ -4,15 +4,15 @@ from swiss_ai_hub.core.topic_managers import AgentTopicManager
 from swiss_ai_hub.core.topics import PartialAgentTopic
 
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_notices import ExtractionNotices
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form_request_event import (
     ExtractionRequestFormRequestEvent,
 )
 from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_form_response_event import (
     ExtractionRequestFormResponseEvent,
 )
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_parts import ExtractionRequestParts
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import ExtractionForm
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 
 READING_KEY = "knowledge_extraction:request_form:reading"

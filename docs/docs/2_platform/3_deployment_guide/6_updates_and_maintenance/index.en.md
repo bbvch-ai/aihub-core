@@ -266,6 +266,14 @@ After the update:
   hard reload (`Ctrl+Shift+R`, or `Cmd+Shift+R` on macOS) loads the new one. From 0.12.5 on, OpenWebUI tells browsers to
   check for a newer page on every visit, so later updates no longer need this.
 
+### Data Extraction profile instructions
+
+The release that adds the **Instruction** section to Data Extraction profiles drops their old **Instructions** field.
+Text stored there is no longer read: every profile with the section on uses the section's **Instruction Prompt**, which
+starts from a default, and a profile with the section off has no instructions of its own. Profiles that relied on the
+old field answer without it until an admin sets them up again. After the update, open each Data Extraction profile in
+the Admin UI, pick its **Document Type**, and write what the old instructions said into the **Instruction Prompt**.
+
 ### Customer code updates
 
 Customer code can be updated independently when the core version pin remains unchanged. Update the customer image tags

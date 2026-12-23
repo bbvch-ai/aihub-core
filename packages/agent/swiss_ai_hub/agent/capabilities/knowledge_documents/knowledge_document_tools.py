@@ -9,7 +9,6 @@ from swiss_ai_hub.core.generative_ai import (
     KnowledgeContentSearchLimits,
     KnowledgeContentSearchTimeoutError,
     KnowledgeDocument,
-    KnowledgeDocumentListing,
     KnowledgeDocumentNotFoundError,
     KnowledgeDocumentPendingError,
     KnowledgeDocumentReader,
@@ -111,7 +110,7 @@ class KnowledgeDocumentTools(BaseToolSpec):
         date_range = PathDateRange.written(period_start, period_end)
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         everything = await KnowledgeDocumentReader.list_documents(self._named(scope, collection))
-        allowed = everything.matching_glob(scope.restricting_glob) if scope.restricting_glob else everything
+        allowed = scope.allowed(everything)
         matching = allowed.matching_glob(path_glob)
         if path_regex:
             matching = matching.matching_regex(path_regex)
@@ -149,7 +148,8 @@ class KnowledgeDocumentTools(BaseToolSpec):
             offset=offset,
             limits=SEARCH_PAGE_LIMITS,
         )
-        return KnowledgeDocumentToolOutput.search(scope, result, offset)
+        allowed = [match for match in result.matches if scope.allows(match.summary)]
+        return KnowledgeDocumentToolOutput.search(scope, result.model_copy(update={"matches": allowed}), offset)
 
     @ToolOptions.of(**_options(RANK_KNOWLEDGE_DOCUMENTS_TOOL))
     async def rank_knowledge_documents(
@@ -173,6 +173,8 @@ class KnowledgeDocumentTools(BaseToolSpec):
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         globs = [glob for glob in (scope.restricting_glob, path_glob) if glob]
         ranking = await self._rank(self._named(scope, collection), query, globs)
+        allowed = [match for match in ranking.matches if scope.allows(match.summary)]
+        ranking = ranking.model_copy(update={"matches": allowed})
         return KnowledgeDocumentToolOutput.ranking(scope, ranking, max(offset, 0), RANKING_PAGE_SIZE)
 
     async def _rank(
@@ -211,12 +213,7 @@ class KnowledgeDocumentTools(BaseToolSpec):
         beginning."""
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         document = await self._load(scope, document_id, max(start, 0))
-        if (
-            scope.restricting_glob
-            and not KnowledgeDocumentListing.from_summaries([document.summary])
-            .matching_glob(scope.restricting_glob)
-            .documents
-        ):
+        if not scope.allows(document.summary):
             raise LookupError(self._no_access(scope, document_id))
         read = KnowledgeDocumentReadEvent.of(document)
         await self.context.displayer.display_event(read)

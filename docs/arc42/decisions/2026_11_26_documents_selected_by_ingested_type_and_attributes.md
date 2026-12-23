@@ -47,6 +47,10 @@ by what ingestion stored.
     currency is unknown. Nothing converts currencies, so the bare numbers say nothing about each other.
   - Text matches when the value contains it, case ignored, any item of a list. A request names "Hooli" where the
     document says "Hooli AG", so equality would leave out nearly every match.
+  - *Amended 2026-12-18 (#573):* a freely worded value (jurisdiction, notice period, service levels, product,
+    `DocumentAttributeDefinition.freely_worded`) is matched by its text but never excluded by it; a mismatch is unknown.
+    A request names "Swiss" where the document wrote "Switzerland", "Zürich" or "Schweiz", and a contract governed by
+    Swiss law was left out before reading. Names and identifiers still exclude on a mismatch.
   - A stored date covers the whole span its precision states ("März 2025" is all of March). Stored dates and periods
     match when they overlap the range, as path dates do.
 - **The request's period also applies to the document's own date, but only with a filter.** When the reading names a

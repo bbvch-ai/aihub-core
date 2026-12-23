@@ -146,7 +146,7 @@ def _config(**settings: Any) -> TablesConfig:
         description=LocaleString(en="Extraction fixture"),
         llm=LLMConfig(model_name="text-generation/dummy"),
         knowledge_documents=KnowledgeDocumentConfig(enabled=True),
-        record_extraction=RecordExtractionConfig(**settings),
+        record_extraction=RecordExtractionConfig(**{"confirm_request": True, **settings}),
     )
 
 
@@ -168,11 +168,21 @@ def _documents(count: int) -> list[KnowledgeDocumentSummary]:
     return [_document(f"invoices/{2024 + index % 2}/q{index % 4 + 1}/inv{index:04d}.pdf") for index in range(count)]
 
 
-def _stub(monkeypatch: pytest.MonkeyPatch, selections: dict[str, list[KnowledgeDocumentSummary]], gate=None) -> _Store:
+def _stub(
+    monkeypatch: pytest.MonkeyPatch, selections: dict[str | None, list[KnowledgeDocumentSummary]], gate=None
+) -> _Store:
     by_id = {document.id: document for documents in selections.values() for document in documents}
     store = _Store()
 
-    async def resolve(collections, selection, limit, restricting_glob=None, timeout_seconds=20.0):
+    async def resolve(
+        collections,
+        selection,
+        limit,
+        restricting_glob=None,
+        timeout_seconds=20.0,
+        restricting_types=None,
+        strict_types=False,
+    ):
         documents = selections[selection.any_of[0].content_query]
         return KnowledgeDocumentSelectionResult(documents=documents[:limit], truncated=len(documents) > limit)
 

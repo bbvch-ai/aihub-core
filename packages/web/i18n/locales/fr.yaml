@@ -1142,6 +1142,17 @@ lib:
       placeholder: Sélectionner un fuseau horaire
       help: Les positions cron sont interprétées dans ce fuseau horaire, afin qu'une
         planification quotidienne conserve la même heure lors des changements d'heure.
+  documentTypes:
+    placeholder: "Choisir le type que ce profil lit"
+    help: "Seuls les documents classés comme ce type sont lus."
+    noCollections: "Ajoutez d'abord les collections du profil : les types sont listés d'après ce que l'ingestion y a classé."
+    empty: "L'ingestion n'a encore classé aucun document dans ces collections, il n'y a donc aucun type à choisir."
+    untyped: "{count} documents de ces collections n'ont pas de type et ne sont pas lus."
+    notFound: "{type} (introuvable dans ces collections)"
+  columnSelect:
+    placeholder: "Choisir ou saisir des colonnes"
+    add: "Ajouter « {column} »"
+    filter: "Rechercher ou saisir une nouvelle colonne"
   knowledgeCollections:
     placeholder: Sélectionner des collections
     help: Seules les collections sélectionnées sont recherchées.

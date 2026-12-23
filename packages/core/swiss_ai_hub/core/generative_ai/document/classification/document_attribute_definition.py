@@ -26,6 +26,13 @@ class DocumentAttributeDefinition(BaseModel):
         Field(description="Attributes this one is computed from; empty when the model fills it"),
     ] = []
     max_items: Annotated[int | None, Field(description="Most items a list attribute keeps")] = None
+    freely_worded: Annotated[
+        bool,
+        Field(
+            description="The value is a description written as the document words it (a place, a term), which a "
+            "request may name in other words; a text condition on it can confirm a match but never exclude"
+        ),
+    ] = False
 
     @property
     def is_derived(self) -> bool:

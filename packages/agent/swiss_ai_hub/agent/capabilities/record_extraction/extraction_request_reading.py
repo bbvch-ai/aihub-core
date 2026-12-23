@@ -9,12 +9,12 @@ from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.generative_ai import LLMConfig
 from swiss_ai_hub.core.i18n import LocaleHandler
 
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_plain_answer import (
-    ExtractionRequestPlainAnswer,
-)
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
+)
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_plain_answer import (
+    ExtractionRequestPlainAnswer,
 )
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,8 @@ CONVERSATION_CHARACTERS = 6_000
 
 
 class ExtractionRequestReading:
-    """Reads a chat message as a table request over the profile's whole scope, in one structured call.
+    """Reads a request in words, a chat message or a model's `extract_records` call, as a table request over the
+    profile's whole scope, in one structured call.
 
     No search decides which documents are read: every document in scope is, so a document whose wording the request
     does not share is never missed. The model only states the columns, which rows to keep, the folders or files the
@@ -47,15 +48,17 @@ class ExtractionRequestReading:
         user: UserIdentity | None,
         t: LocaleHandler,
         document_types: Annotated[str, "The types in scope with their attributes, one per line; empty for none"] = "",
+        profile_columns: Annotated[str | None, "The columns the profile's table always holds; None for none"] = None,
     ) -> ExtractionRequestAnswer | None:
         """The request as the model reads it; None when the model gave no usable answer. A model that loops in a term
         list until its output is cut is asked once more for the request without the terms."""
-        prompt = RichPromptTemplate(t("agent.knowledge_extraction_agent.prompt.read_request"))
+        prompt = RichPromptTemplate(t("agent.record_extraction.prompt.read_request"))
         arguments = {
             "scope": scope.describe(),
             "facets": "\n".join(facets),
             "document_types": document_types,
             "profile_instructions": profile_instructions or "",
+            "profile_columns": profile_columns or "",
             "awaiting_sample": awaiting_sample,
             "conversation": ExtractionRequestReading._conversation(history),
             "request": ExtractionRequestReading.last_request(history),

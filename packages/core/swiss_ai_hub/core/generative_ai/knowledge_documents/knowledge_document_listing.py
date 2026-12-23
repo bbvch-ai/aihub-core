@@ -2,6 +2,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, computed_field
 
+from swiss_ai_hub.core.generative_ai.document.classification.document_type import DocumentType
 from swiss_ai_hub.core.generative_ai.document.classification.normalized_date import NormalizedDate
 from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_counts import DocumentMetadataCounts
 from swiss_ai_hub.core.generative_ai.knowledge_documents.document_metadata_filter import DocumentMetadataFilter
@@ -67,6 +68,20 @@ class KnowledgeDocumentListing(BaseModel):
             if verdict is not PathDateVerdict.OUTSIDE:
                 kept.append(document)
         return self.model_copy(update={"documents": kept}), PathDateCounts.collect(outcomes, date_range)
+
+    def of_types(
+        self,
+        types: Annotated[list[DocumentType], "A profile's types; empty allows every type"],
+        strict: Annotated[bool, "Only documents classified as one of them, as a profile with one type reads"] = False,
+    ) -> Self:
+        """The documents a profile's types allow: of one of them, of a type next to one, or unclassified, as the
+        metadata filter keeps them; with `strict`, only those classified as one of them. Never set aside like a
+        request's filter: the profile's types are its boundary, so a scope holding none of them holds nothing."""
+        if not types:
+            return self
+        allowed = DocumentMetadataFilter(types=types, strict=strict)
+        kept = [doc for doc in self.documents if allowed.verdict(doc) is not DocumentMetadataVerdict.EXCLUDED]
+        return self.model_copy(update={"documents": kept})
 
     def with_metadata(
         self,

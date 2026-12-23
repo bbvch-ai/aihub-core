@@ -127,6 +127,29 @@ def test_text_that_only_resembles_the_wanted_one_is_unknown() -> None:
     assert hooli.verdict(_document("invoice", parties=["Initech SA"])) is EXCLUDED
 
 
+@pytest.mark.parametrize("stored", ["Switzerland", "Zürich", "Schweiz", "State of Nevada"])
+def test_a_freely_worded_value_is_never_excluded_by_its_wording(stored: str) -> None:
+    """A jurisdiction is written as the document words it, so "Swiss" against "Switzerland" says nothing either way;
+    the judge reads the document condition in words."""
+    swiss = DocumentMetadataFilter(conditions=[_condition(DocumentAttribute.JURISDICTION, contains="Swiss")])
+
+    assert swiss.verdict(_document("contract", jurisdiction=stored)) is UNKNOWN
+    assert swiss.verdict(_document("contract", jurisdiction="Swiss courts")) is MATCH
+
+
+def test_only_descriptions_are_freely_worded_while_names_and_numbers_still_exclude() -> None:
+    worded = {a for a in DocumentAttribute if DocumentTypeCatalog.attribute_definition(a).freely_worded}
+
+    assert worded == {
+        DocumentAttribute.JURISDICTION,
+        DocumentAttribute.NOTICE_PERIOD,
+        DocumentAttribute.SERVICE_LEVELS,
+        DocumentAttribute.PRODUCT,
+    }
+    number = DocumentMetadataFilter(conditions=[_condition(DocumentAttribute.REFERENCE_NUMBER, contains="ACME-7")])
+    assert number.verdict(_document("invoice", reference_number="INIT-2")) is EXCLUDED
+
+
 def test_a_filter_that_leaves_out_every_document_is_set_aside() -> None:
     listing = KnowledgeDocumentListing.from_summaries(
         [_document("invoice", path="a.pdf", parties=["Initech SA"]), _document("letter", path="b.pdf")]
@@ -319,3 +342,40 @@ def test_counts_bound_their_examples() -> None:
 
     assert (counts.matched, counts.excluded, counts.unknown) == (0, 30, 1)
     assert len(counts.excluded_examples) == DocumentMetadataCounts.EXCLUDED_EXAMPLE_LIMIT
+
+
+class TestStrictTypes:
+    """A profile with exactly one type reads only documents classified as it (#573, step 7)."""
+
+    STRICT = DocumentMetadataFilter(types=[DocumentType.CONTRACT], strict=True)
+
+    def test_a_document_of_the_type_matches(self) -> None:
+        assert self.STRICT.verdict(_document("contract")) is MATCH
+        assert self.STRICT.verdict(_document("report", secondary=["contract"])) is MATCH
+
+    @pytest.mark.parametrize("document_type", [None, "other", "no_longer_a_type"])
+    def test_an_unclassified_document_is_excluded(self, document_type: str | None) -> None:
+        assert self.STRICT.verdict(_document(document_type)) is EXCLUDED
+
+    def test_a_related_type_is_excluded_rather_than_judged(self) -> None:
+        assert self.STRICT.verdict(_document("service_level_agreement")) is EXCLUDED
+        assert not self.STRICT.allows_type(DocumentType.SERVICE_LEVEL_AGREEMENT)
+        assert self.STRICT.allows_type(DocumentType.CONTRACT)
+
+    def test_without_strict_the_related_and_unclassified_stay_unknown(self) -> None:
+        relaxed = DocumentMetadataFilter(types=[DocumentType.CONTRACT])
+        assert relaxed.verdict(_document("service_level_agreement")) is UNKNOWN
+        assert relaxed.verdict(_document(None)) is UNKNOWN
+
+    def test_strict_without_types_excludes_nothing(self) -> None:
+        conditions_only = DocumentMetadataFilter(
+            conditions=[_condition(DocumentAttribute.PARTIES, contains="Hooli")], strict=True
+        )
+        assert conditions_only.verdict(_document(None)) is UNKNOWN
+
+    def test_the_listing_keeps_only_the_type(self) -> None:
+        listing = KnowledgeDocumentListing.from_summaries(
+            [_document("contract", path="c.pdf"), _document("service_level_agreement", path="s.pdf"), _document(None)]
+        )
+        assert [d.path for d in listing.of_types([DocumentType.CONTRACT], strict=True).documents] == ["c.pdf"]
+        assert len(listing.of_types([DocumentType.CONTRACT]).documents) == 3

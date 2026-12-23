@@ -3,10 +3,10 @@ from typing import Annotated, Self
 from pydantic import BaseModel, Field
 from swiss_ai_hub.core.i18n import LocaleHandler
 
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM, ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form_part import ExtractionFormPart
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 
 
 class ExtractionRequestParts(BaseModel):
