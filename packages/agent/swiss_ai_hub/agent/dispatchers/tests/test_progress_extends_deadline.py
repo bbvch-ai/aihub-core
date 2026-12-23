@@ -1,5 +1,6 @@
 """An asked agent's progress pushes its caller's deadline back, up to the request's maximum, all up the chain."""
 
+import inspect
 import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -24,8 +25,10 @@ THREAD = AgentThreadTopicManager(
 class _RunContext:
     def __init__(self, values: dict[str, Any] | None = None) -> None:
         self.values = values or {}
+        self.reads = 0
 
     async def get(self, key: str, default: Any = None) -> Any:
+        self.reads += 1
         return self.values.get(key, default)
 
     async def set(self, key: str, value: Any) -> None:
@@ -171,14 +174,15 @@ async def test_a_deadline_that_cannot_be_moved_does_not_fail_the_work(clock):
 
 
 @pytest.mark.asyncio
-async def test_progress_keeps_every_run_up_the_chain_waiting(monkeypatch: pytest.MonkeyPatch):
+async def test_progress_keeps_every_run_up_the_chain_waiting(monkeypatch: pytest.MonkeyPatch, clock):
+    deadline = await _deadlines(_JetStream()).arm(_request(), THREAD, _RunContext())
     extended = []
 
     async def extend(delegation: AgentDelegation) -> None:
         extended.append(delegation.request_event_id)
 
     middle = _RunContext(
-        {"delegated_by": _delegation(None, "first asks second", caller_run="first").model_dump(mode="json")}
+        {"delegated_by": _delegation(deadline, "first asks second", caller_run="first").model_dump(mode="json")}
     )
     contexts = {"second": middle, "first": _RunContext()}
     monkeypatch.setattr(RunContext, "for_topic", lambda redis, topic: contexts[topic.run_id])
@@ -186,10 +190,11 @@ async def test_progress_keeps_every_run_up_the_chain_waiting(monkeypatch: pytest
         _DELEGATED_BY_KEY="delegated_by", redis=None, in_the_loop_deadlines=SimpleNamespace(extend=extend)
     )
     third = _RunContext(
-        {"delegated_by": _delegation(None, "second asks third", caller_run="second").model_dump(mode="json")}
+        {"delegated_by": _delegation(deadline, "second asks third", caller_run="second").model_dump(mode="json")}
     )
 
-    await AgentDispatcher._report_progress(dispatcher, third)
+    waiting = await AgentDispatcher._delegations_waiting_on(dispatcher, third)
+    await AgentDispatcher._report_progress(dispatcher, waiting)
 
     assert extended == ["second asks third", "first asks second"]
 
@@ -210,3 +215,34 @@ async def test_everything_a_run_shows_is_progress():
     await displayer.display_chunk("The", model_name="model")
 
     assert reported == [1, 2]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("delegated", [True, False])
+async def test_a_steps_displayer_moves_the_deadline_without_a_read_per_token(
+    monkeypatch: pytest.MonkeyPatch, clock, delegated: bool
+):
+    js = _JetStream()
+    deadlines = _deadlines(js)
+    deadline = await deadlines.arm(_request(), THREAD, _RunContext())
+    monkeypatch.setattr(RunContext, "for_topic", lambda redis, topic: _RunContext())
+    run_context = _RunContext({"delegated_by": _delegation(deadline).model_dump(mode="json")} if delegated else None)
+
+    async def publish_event(event, subject) -> None:
+        pass
+
+    dispatcher = object.__new__(AgentDispatcher)
+    dispatcher.redis = None
+    dispatcher.js_publisher = SimpleNamespace(publish_event=publish_event)
+    dispatcher.in_the_loop_deadlines = deadlines
+    monkeypatch.setattr(dispatcher, "get_topic_manager_for_thread", lambda topic: THREAD, raising=False)
+    parameter = inspect.Parameter("displayer", inspect.Parameter.KEYWORD_ONLY, annotation=EventDisplayer)
+
+    displayer = await dispatcher._get_parameter_value(
+        parameter, {}, SimpleNamespace(), run_context, SimpleNamespace(), _caller("run")
+    )
+    for _ in range(50):
+        await displayer.display_chunk("token", model_name="model")
+
+    assert run_context.reads == 1
+    assert len(js.published) == (2 if delegated else 1)

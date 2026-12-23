@@ -22,8 +22,8 @@ that hangs.
   report nothing extra.
 - **The delegate moves the deadline.** `AgentDelegation.deadline` carries the schedule subject, the timeout event and
   the latest moment. `InTheLoopDeadlines.extend` publishes the timeout event again on that subject; NATS keeps one
-  schedule per subject, so it replaces the pending one. At most once per 10 seconds, or a quarter of `timeout_seconds`,
-  per request and replica. Failing to do so is logged and never fails the delegate's work.
+  schedule per subject, so it replaces the pending one. At most once per 10 seconds or a quarter of `timeout_seconds`,
+  whichever is shorter, per request and replica. Failing to do so is logged and never fails the delegate's work.
 - **The whole chain waits.** When A asks B and B asks C, C's progress moves both deadlines.
 - A timeout that fires at the maximum carries `max_timeout_seconds`, so the caller can say the agent was still working.
 - The tool loop's calls use it: 180 seconds without progress, and *Longest Wait (Minutes)* on the profile, default 10.

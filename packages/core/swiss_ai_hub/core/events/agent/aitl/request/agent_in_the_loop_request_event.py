@@ -1,6 +1,6 @@
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
-from pydantic import Field, PrivateAttr
+from pydantic import Field, PrivateAttr, model_validator
 
 from swiss_ai_hub.core.events.agent.aitl.exception.agent_in_the_loop_exception_event import (
     AgentInTheLoopExceptionEvent,
@@ -92,6 +92,15 @@ class AgentInTheLoopRequestEvent(DisplayEvent, ControlEvent):
         self._response = response
         self._exception = exception
         self._timeout = timeout
+
+    @model_validator(mode="after")
+    def _maximum_covers_the_timeout(self) -> Self:
+        """A shorter maximum would let the first sign of progress end the wait earlier than silence does."""
+        if self.max_timeout_seconds is None:
+            return self
+        if self.timeout_seconds is None or self.max_timeout_seconds < self.timeout_seconds:
+            raise ValueError("max_timeout_seconds needs a timeout_seconds that is not longer than it")
+        return self
 
     @property
     def response(self) -> type[AgentInTheLoopResponseEvent] | None:
