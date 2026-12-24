@@ -138,6 +138,10 @@ class TestRead:
             ("string", None, {"text": "x"}),
             ("date", None, "soon"),
             ("option", None, {"id": "1"}),
+            ("option", None, {"value": None}),
+            ("array", "option", [{"value": "Web"}, {"value": 5}]),
+            ("option-with-child", None, {"value": "Switzerland", "child": {"value": None}}),
+            ("array", "string", ["red", None]),
             ("array", "user", ["anna"]),
         ],
     )
@@ -149,7 +153,7 @@ class TestRead:
 
     @pytest.mark.parametrize("value", ["Sprint@1f[id=7]", {"id": 7, "name": "A", "state": "paused"}, {"id": 7}])
     def test_a_sprint_that_cannot_be_read_fails(self, value: Any):
-        with pytest.raises(JiraMalformedAnswerError, match="does not read as a sprint"):
+        with pytest.raises(JiraMalformedAnswerError, match="cannot be read as sprint"):
             _field("array", f"{_AGILE}:gh-sprint", "json").read([value], _ZURICH)
 
     def test_reading_a_field_without_a_kind_is_a_mistake_in_our_code(self):

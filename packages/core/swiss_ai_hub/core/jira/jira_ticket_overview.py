@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from swiss_ai_hub.core.jira.jira_custom_field import JiraCustomField, JiraCustomFieldValue
 from swiss_ai_hub.core.jira.jira_history_entry import JiraHistoryEntry
+from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_person import JiraPerson
 from swiss_ai_hub.core.jira.jira_related_ticket import JiraRelatedTicket
 from swiss_ai_hub.core.jira.jira_status import JiraStatus
@@ -40,6 +41,9 @@ class JiraTicketOverview(BaseModel):
         dict[str, JiraCustomFieldValue],
         Field(description="The loaded custom fields by their id. Read them through `custom_value`."),
     ] = {}
+    unreadable: Annotated[
+        dict[str, str], Field(description="Why a loaded custom field could not be read on this ticket, by its id.")
+    ] = {}
     loaded_history: Annotated[
         list[JiraHistoryEntry] | None, Field(description="The loaded changes; None when none were asked for.")
     ] = None
@@ -55,12 +59,14 @@ class JiraTicketOverview(BaseModel):
         custom_fields: Annotated[Collection[JiraCustomField], "The custom fields the search asked for"] = (),
     ) -> Self:
         found = hit.get("fields") or {}
+        custom_values, unreadable = cls._read_custom(custom_fields, found, zone)
         return cls(
             id=str(hit["id"]),
             key=hit["key"],
             url=f"{JiraTicket.site_of(hit)}/browse/{hit['key']}",
             values={field: cls._read(field, found.get(field), zone, permitted_projects) for field in fields},
-            custom_values={field.id: field.read(found.get(field.id), zone) for field in custom_fields},
+            custom_values=custom_values,
+            unreadable=unreadable,
             loaded_history=history,
         )
 
@@ -153,10 +159,32 @@ class JiraTicketOverview(BaseModel):
 
     def custom_value(self, field: Annotated[JiraCustomField, "A custom field that was loaded"]) -> JiraCustomFieldValue:
         """What `JiraCustomFieldKind` says for the field's kind. Empty also when the ticket's project does not use the
-        field: Jira does not tell the two apart."""
-        if field.id not in self.custom_values:
-            raise LookupError(f"The field {field.id} of {self.key} was not loaded.")
+        field: Jira does not tell the two apart. A value that could not be read raises `JiraMalformedAnswerError`, so
+        that no sum or group takes it for an empty one."""
+        if not self.is_readable(field):
+            raise JiraMalformedAnswerError(f"{self.key}: {self.unreadable[field.id]}")
         return self.custom_values[field.id]
+
+    def is_readable(self, field: Annotated[JiraCustomField, "A custom field that was loaded"]) -> bool:
+        """For a caller that only shows the value and can say that it could not be read."""
+        if field.id not in self.custom_values and field.id not in self.unreadable:
+            raise LookupError(f"The field {field.id} of {self.key} was not loaded.")
+        return field.id not in self.unreadable
+
+    @staticmethod
+    def _read_custom(
+        custom_fields: Collection[JiraCustomField], found: dict[str, Any], zone: ZoneInfo
+    ) -> tuple[dict[str, JiraCustomFieldValue], dict[str, str]]:
+        """The values, and the reason for each field that has none: one odd value must not take the rest of the ticket
+        or other tickets with it."""
+        values: dict[str, JiraCustomFieldValue] = {}
+        unreadable: dict[str, str] = {}
+        for field in custom_fields:
+            try:
+                values[field.id] = field.read(found.get(field.id), zone)
+            except JiraMalformedAnswerError as malformed:
+                unreadable[field.id] = str(malformed)
+        return values, unreadable
 
     def _loaded(self, field: JiraTicketField) -> Any:
         if field not in self.values:

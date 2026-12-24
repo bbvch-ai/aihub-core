@@ -13,6 +13,7 @@ import pytest
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
 from swiss_ai_hub.core.jira.jira_custom_field import JiraCustomField
 from swiss_ai_hub.core.jira.jira_custom_field_kind import JiraCustomFieldKind
+from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
 from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
 from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
@@ -132,3 +133,30 @@ class TestValues:
             "Summary of AAA-1",
             "## Description\n\nRendered text of AAA-1",
         )
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_value_costs_only_that_field_of_that_ticket(self, jira: FakeJira):
+        """One of the two sprints of AAA-1 is odd, so the field is: a list with the other one would look complete."""
+        async with _session(jira) as session:
+            points, sprint = await _field(session, "Story Points"), await _field(session, "Sprint")
+            jira.hit_of("AAA-1")["fields"][sprint.id][1] = _sprint(jira, 72, "paused")
+            jira.hit_of("AAA-2")["fields"][sprint.id] = [_sprint(jira, 71, "closed")]
+            asked = [points, sprint]
+            overviews = await session.overviews(['key in ("AAA-1", "AAA-2")'], [], limit=10, custom_fields=asked)
+            details = await session.details(["AAA-1", "AAA-2"], [], [], custom_fields=asked)
+
+        for bad, good in (overviews, [ticket.overview for ticket in details]):
+            assert (bad.custom_value(points), bad.is_readable(points)) == (Decimal(3), True)
+            assert (bad.is_readable(sprint), good.is_readable(sprint)) == (False, True)
+            assert [found.id for found in good.custom_value(sprint)] == [71]
+            with pytest.raises(JiraMalformedAnswerError, match=r"^AAA-1: .* field Sprint \(customfield_10020\)"):
+                bad.custom_value(sprint)
+
+    @pytest.mark.asyncio
+    async def test_whether_a_field_that_was_not_loaded_is_readable_raises_too(self, jira: FakeJira):
+        async with _session(jira) as session:
+            points = await _field(session, "Story Points")
+            [ticket, *_] = await session.overviews([], [], limit=10)
+
+        with pytest.raises(LookupError, match="was not loaded"):
+            ticket.is_readable(points)

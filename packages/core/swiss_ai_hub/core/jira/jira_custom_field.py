@@ -99,7 +99,7 @@ class JiraCustomField(BaseModel):
             return self._read(self.kind, value, zone)
         except (ArithmeticError, AttributeError, KeyError, TypeError, ValueError) as unreadable:
             raise JiraMalformedAnswerError(
-                f"Jira returned a value of the field {self.name} ({self.id}) that does not read as a {self.kind.value}."
+                f"Jira returned a value of the field {self.name} ({self.id}) that cannot be read as {self.kind.value}."
             ) from unreadable
 
     @staticmethod
@@ -153,5 +153,5 @@ class JiraCustomField(BaseModel):
         """A label is a text; an option of two levels holds the second one inside the first."""
         if isinstance(value, str):
             return value
-        child = value.get("child")
-        return f"{value['value']} / {cls._option(child)}" if child else value["value"]
+        chosen, child = cls._text(value["value"]), value.get("child")
+        return f"{chosen} / {cls._option(child)}" if child else chosen

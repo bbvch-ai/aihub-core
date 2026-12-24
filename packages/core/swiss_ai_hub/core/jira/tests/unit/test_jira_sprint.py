@@ -132,6 +132,22 @@ class TestText:
 
         assert (sprint.id, sprint.name, sprint.goal) == (7, "B,id=98", "A,id=99")
 
+    @pytest.mark.parametrize("order", [list(_VALUES), _ID_FIRST])
+    @pytest.mark.parametrize("completed", [_VALUES["completeDate"], "<null>"])
+    def test_a_key_not_known_here_is_left_out_wherever_it_stands(self, order: list[str], completed: str):
+        """After a name or a goal it cannot be told from their text."""
+        expected = _sprint(_text(order, completeDate=completed))
+        for before in order:
+            sprint = _sprint(
+                _text(order, completeDate=completed).replace(f"{before}=", f"originBoardId=3,{before}=", 1)
+            )
+            after = order[order.index(before) - 1] if order.index(before) else None
+            kept = {after: f"{_VALUES[after]},originBoardId=3"} if after in ("name", "goal") else {}
+
+            assert sprint == expected.model_copy(update=kept)
+
+        assert _sprint(_text(order, completeDate=completed)[:-1] + ",originBoardId=3]").id == 7
+
     @pytest.mark.parametrize(
         "text", ["", "Sprint A", "Sprint@1f[]", "Sprint@1f[id=7,id=8]", "Sprint@1f[id=7,state=ACTIVE]"]
     )

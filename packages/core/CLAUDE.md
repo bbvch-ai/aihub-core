@@ -1006,10 +1006,12 @@ agent configuration: the agent embeds the group and passes it in.
     `gh-sprint`, and Data Center's Epic Link is text, the key. Numbers are `Decimal`, so sums are exact.
   - `overviews` and `details` take `custom_fields=[…]`; read a value with `overview.custom_value(field)`, which raises
     `LookupError` when it was not loaded. An empty value also stands for a field the ticket's project does not use. A
-    value that does not fit the kind fails the read with `JiraMalformedAnswerError` instead of counting as empty.
+    value that does not fit the kind never counts as empty: `custom_value` raises `JiraMalformedAnswerError` for that
+    field of that ticket only, and `is_readable(field)` tells a caller that just shows it.
   - `JiraSprint` (id, name, state, start, end, completed, goal) reads Cloud's object and Data Center's text
-    `…Sprint@1f[id=7,…]`, in which nothing is escaped: keys inside a name or goal are told apart by placing every part.
-    A ticket keeps every sprint it was in, not in the order of time. The text form is simulated in tests only.
+    `…Sprint@1f[id=7,…]`, in which nothing is escaped: keys inside a name or goal are told apart by placing every part,
+    and an unknown key is dropped unless it follows a name or goal. A ticket keeps every sprint it was in, not in the
+    order of time. The text form is simulated in tests only.
 - **A change history is whole or the read fails.** Cloud's search cuts it short, so `JiraClient.histories` uses
   `POST changelog/bulkfetch` (1,000 tickets per request) and puts an entry split over two pages together by its id. Data
   Center has no such endpoint: the history comes with the search (`for_histories`), is compared with Jira's `total`, and
