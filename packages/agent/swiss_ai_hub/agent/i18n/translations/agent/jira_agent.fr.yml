@@ -204,6 +204,9 @@ messages:
   sees_only_unresolved: >-
     Cet assistant ne voit que les tickets non résolus ; ses chiffres ne comprennent donc pas les
     tickets résolus.
+  no_sprint_reports: >-
+    Les tickets de Jira ne permettent pas de connaître l'engagement d'un sprint, sa vélocité ni
+    son burndown. Les chiffres donnés ici montrent l'état d'aujourd'hui.
   side_not_seen: >-
     Impossible de dire ici s'il existe %{unseen} : cet assistant ne voit que %{seen}.
   tickets_finished: >-

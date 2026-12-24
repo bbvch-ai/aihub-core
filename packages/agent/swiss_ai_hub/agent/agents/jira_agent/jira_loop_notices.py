@@ -7,6 +7,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseLines
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_reports import JiraSprintReports
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_selection import JiraTicketSelection
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 
@@ -46,7 +47,14 @@ class JiraLoopNotices:
         return [
             *await self._show(NoticeKind.QUERY_READING, nobody, NoticeSeverity.WARNING),
             *await self._show(NoticeKind.QUERY_READING, [note for note in self._what_the_profile_sees if note != said]),
+            *await self._show(NoticeKind.QUERY_READING, self._about_sprint_reports),
         ]
+
+    @property
+    def _about_sprint_reports(self) -> list[str]:
+        """Whatever came of the calls: a model may have worked out a velocity from today's points."""
+        asked = JiraSprintReports.are_asked_for(self._question.messages[0])
+        return [self._t(f"{_KEY}.no_sprint_reports")] if asked else []
 
     @property
     def _names_nobody_has(self) -> list[str]:
