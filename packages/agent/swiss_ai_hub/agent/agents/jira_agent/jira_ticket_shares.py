@@ -1,0 +1,105 @@
+from collections import Counter
+from collections.abc import Sequence
+from typing import Annotated
+
+from swiss_ai_hub.core.events.agent import RefusalReason
+from swiss_ai_hub.core.jira import JiraTicketOverview
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
+from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
+from swiss_ai_hub.agent.agents.jira_agent.jira_grouping import JiraGrouping
+from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
+from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
+
+_ALWAYS_THERE = (JiraFieldName.TYPE, JiraFieldName.FIX_VERSION, JiraFieldName.OPEN_OR_DONE)
+_MOST_VALUES = 40
+
+
+class JiraTicketShares:
+    """The share of one part in all tickets, and within each value of a field."""
+
+    @classmethod
+    def lines(
+        cls,
+        tickets: Annotated[Sequence[JiraTicketOverview], "The whole, at least one ticket"],
+        request: Annotated[JiraCountRequest, "The part, and the field to give its share within"],
+        condition: Annotated[str, "The condition that selected the tickets"],
+        known: Annotated[JiraKnownValues, "The values Jira has"],
+    ) -> list[str]:
+        request.refuse_share_of_a_part(condition)
+        field = request.share.field
+        values = field.values_of(tickets)
+        meant = cls._meant(request, values, known)
+        has = [not meant.isdisjoint(found) for found in values]
+        part = f"{field}={' or '.join(sorted(meant))}"
+        within = cls._within(tickets, field, condition)
+        lines = [f"Share of {part} in the whole selection{within}: {JiraNumberText.share(sum(has), len(has))}."]
+        for group in request.groups:
+            grouping = JiraGrouping.of(group, tickets, request)
+            lines += cls._within_each(grouping, has, f"Share of {part} within each {group}{within}:")
+        return lines
+
+    @staticmethod
+    def _meant(request: JiraCountRequest, values: list[list[str]], known: JiraKnownValues) -> set[str]:
+        """0 % is an answer only for a value that exists. "Open" may be no status here, and "0 of 228" would then say
+        that nothing is open."""
+        field = request.share.field
+        there = sorted({value for found in values for value in found})
+        listed = known.names(field) if field in _ALWAYS_THERE else []
+        if meant := field.spelled(request.share.value, [*there, *listed]):
+            return meant
+        advice = (
+            " For all open or all done tickets use share_of open_or_done=open or open_or_done=done."
+            if field is JiraFieldName.STATUS
+            else ""
+        )
+        more = f" and {len(there) - _MOST_VALUES} more" if len(there) > _MOST_VALUES else ""
+        raise JiraCallRefusedError(
+            f"No share is given: no ticket here has {field} {request.share.value}. Values of {field} in this "
+            f"selection: {', '.join(there[:_MOST_VALUES]) or '(none)'}{more}.{advice}",
+            RefusalReason.UNKNOWN_VALUE,
+        )
+
+    @staticmethod
+    def _within(tickets: Sequence[JiraTicketOverview], field: JiraFieldName, condition: str) -> str:
+        """The share of one status among tickets selected by their category is no share of all tickets."""
+        if field is not JiraFieldName.STATUS or JiraFieldName.OPEN_OR_DONE not in JiraFieldName.selected_by(condition):
+            return ""
+        if all(ticket.done is False for ticket in tickets):
+            return ", within the open tickets only"
+        return ", within the tickets this condition selects only"
+
+    @classmethod
+    def _within_each(cls, grouping: JiraGrouping, has: list[bool], title: str) -> list[str]:
+        whole = grouping.counts
+        part = Counter(value for found, hit in zip(grouping.values, has, strict=True) if hit for value in found)
+        without = [hit for found, hit in zip(grouping.values, has, strict=True) if not found]
+        lines = [f"{grouping.without_words}: {JiraNumberText.share(sum(without), len(without))}."] if without else []
+        if not whole:
+            return lines
+        rates = {value: part[value] / number for value, number in whole.items()}
+        ranked = sorted(rates, key=lambda value: (-rates[value], value))
+        lines += cls._extremes(rates, ranked, grouping.field)
+        lines += [grouping.several_values] if grouping.several_values else []
+        lines += [
+            title,
+            *(
+                f"- {value}: {JiraNumberText.share(part[value], whole[value])}"
+                for value in ranked[: grouping.MOST_ROWS]
+            ),
+        ]
+        if len(ranked) > grouping.MOST_ROWS:
+            lines.append(f"{len(ranked) - grouping.MOST_ROWS} more values are not shown.")
+        return lines
+
+    @staticmethod
+    def _extremes(rates: dict[str, float], ranked: list[str], field: JiraFieldName) -> list[str]:
+        """Without a single ticket of the part nothing is the highest."""
+        if not any(rates.values()):
+            return [f"Every {field.words} has 0 %."]
+        lines = []
+        for word, rate in (("Highest", max(rates.values())), ("Lowest", min(rates.values()))):
+            values = ", ".join(value for value in ranked if rates[value] == rate)
+            lines.append(f"{word} share: {values} ({JiraNumberText.rate(rate)}).")
+        return lines

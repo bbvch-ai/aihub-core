@@ -1,0 +1,462 @@
+"""Every number an answer may need, worked out in code, and the sentences that keep it from being misread."""
+
+import re
+
+import pytest
+from swiss_ai_hub.core.events.agent import RefusalReason
+from swiss_ai_hub.core.jira import JiraTicketField, JiraTicketOverview
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_change_filter import JiraChangeFilter
+from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
+from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
+from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
+from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
+from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_count import JiraTicketCount
+from swiss_ai_hub.agent.agents.jira_agent.tests.jira_tickets import JiraTickets as T
+
+KNOWN = JiraKnownValues(
+    issue_types={"ENG": ["Bug", "Story", "Epic"], "SD": ["Incident"]},
+    versions=["1.0", "2.0", "3.0"],
+    statuses=T.STATUSES,
+)
+NO_SHARES = "The condition already selects by status, so these are not shares of all tickets."
+
+
+def _lines(tickets: list[JiraTicketOverview], condition: str = "", **arguments) -> list[str]:
+    request = JiraCountRequest.from_arguments(**arguments)
+    return JiraTicketCount(tickets=tickets, condition=condition, request=request, known=KNOWN).lines
+
+
+def _mixed(**values) -> list[JiraTicketOverview]:
+    """Two done, one closed, one open."""
+    return [
+        *T.tickets(2, status=T.DONE, **values),
+        *T.tickets(1, first=3, status=T.CLOSED, **values),
+        *T.tickets(1, first=4, status=T.TO_DO, **values),
+    ]
+
+
+class TestDoneAndNotDone:
+    def test_every_count_says_how_many_are_done(self):
+        assert _lines(_mixed()) == ["Total: 4 tickets.", "Done: 3 of 4 (75.0 %). Not done: 1 (25.0 %)."]
+
+    def test_a_status_without_a_category_is_neither(self):
+        assert _lines([*_mixed(), T.ticket("ENG-9", status=T.ODD), T.ticket("ENG-10", status=None)])[1] == (
+            "Done: 3 of 6 (50.0 %). Not done: 1 (16.7 %). Status unknown: 2."
+        )
+
+    @pytest.mark.parametrize("condition", ["status != Done", "NOT (status = Done)", "project = ENG AND status != Done"])
+    def test_no_percentages_when_the_condition_names_a_status_and_both_sides_are_there(self, condition: str):
+        """On a Jira with "Closed" beside "Done"."""
+        tickets = [ticket for ticket in _mixed() if ticket.status != T.DONE]
+
+        assert _lines(tickets, condition) == ["Total: 2 tickets.", f"Done: 1. Not done: 1. {NO_SHARES}"]
+
+    @pytest.mark.parametrize(
+        ("condition", "status"),
+        [("statusCategory != Done", T.TO_DO), ("NOT (status = Done)", T.TO_DO), ("status = Done", T.DONE)],
+    )
+    def test_no_line_when_it_would_only_repeat_the_condition(self, condition: str, status):
+        assert _lines(T.tickets(3, status=status), condition) == ["Total: 3 tickets."]
+
+    def test_all_on_one_side_is_said_when_the_condition_does_not_say_it(self):
+        assert _lines(T.tickets(3, status=T.DONE), "project = ENG")[1].startswith("Done: 3 of 3 (100.0 %).")
+
+    def test_nothing_found(self):
+        assert _lines([]) == [JiraTicketCount.NOTHING_MATCHES]
+        assert JiraTicketCount(tickets=[], in_comments=True).lines == [JiraTermMatch.COMMENTS_FOUND_NONE]
+
+
+class TestOneGroup:
+    def test_by_project_alone_needs_no_other_field(self):
+        tickets = [*T.tickets(3, status=T.DONE), *T.tickets(1, project="SD", status=T.DONE)]
+
+        assert _lines(tickets, group_by="project")[2:] == [
+            "Most: ENG (3). Fewest: SD (1).",
+            "Tickets per project (for shares call again with share_of):",
+            "- ENG: 3",
+            "- SD: 1 (2 fewer than the highest)",
+        ]
+
+    def test_types_without_tickets_are_named_with_0_but_are_not_the_lowest(self):
+        tickets = [
+            *T.tickets(2, status=T.DONE, issue_type="Story"),
+            *T.tickets(1, first=3, status=T.DONE, issue_type="Epic"),
+        ]
+
+        assert _lines(tickets, group_by="type")[2:] == [
+            "Most: Story (2). Fewest: Epic (1).",
+            "Tickets per type (for shares call again with share_of):",
+            "- Story: 2",
+            "- Epic: 1 (1 fewer than the highest)",
+            "- Bug: 0 (2 fewer than the highest)",
+        ]
+
+    def test_open_or_done_lists_all_three(self):
+        assert _lines(_mixed(), group_by="open_or_done")[-3:] == [
+            "- done: 3",
+            "- open: 1 (2 fewer than the highest)",
+            "- unknown: 0 (3 fewer than the highest)",
+        ]
+
+    def test_every_one_of_a_tie_is_named(self):
+        tickets = [
+            T.ticket(f"ENG-{n}", status=T.DONE, priority=p) for n, p in enumerate(["High", "High", "Low", "Low"])
+        ]
+
+        assert "Most: High, Low (2 each, a tie). Fewest: High, Low (2 each, a tie)." in _lines(
+            tickets, group_by="priority"
+        )
+
+    def test_tickets_without_a_value_are_no_entry_of_the_list(self):
+        tickets = [
+            T.ticket("ENG-1", status=T.DONE, fix_versions=["1.0"]),
+            T.ticket("ENG-2", status=T.DONE, fix_versions=["1.0", "2.0"]),
+            *T.tickets(5, first=3, status=T.DONE, fix_versions=[]),
+        ]
+
+        assert _lines(tickets, group_by="fix_version")[2:] == [
+            "Without a fix version: 5 tickets.",
+            "Most: 1.0 (2). Fewest: 2.0 (1).",
+            "Tickets by how many fix versions they have: none 5, exactly one 1, two or more 1. A ticket with several "
+            "counts under each.",
+            "Tickets per fix_version (for shares call again with share_of):",
+            "- 1.0: 2",
+            "- 2.0: 1 (1 fewer than the highest)",
+        ]
+
+    def test_nobody_has_a_value(self):
+        assert _lines(T.tickets(3, status=T.DONE, assignee=None), group_by="assignee")[2:] == [
+            "Without an assignee: 3 tickets (all)."
+        ]
+
+    def test_one_value_covers_everything(self):
+        tickets = T.tickets(3, status=T.DONE, priority="High")
+
+        assert _lines(tickets, group_by="priority")[-1] == "- High: 3 (all, 100 %)"
+        assert _lines(tickets, "priority = High", group_by="priority")[-1] == "- High: 3"
+
+    @pytest.mark.parametrize("group", ["status", "open_or_done"])
+    @pytest.mark.parametrize(
+        ("condition", "status"),
+        [
+            ("status != Done", T.TO_DO),
+            ("statusCategory != Done", T.TO_DO),
+            ("NOT (status = Done)", T.TO_DO),
+            ("status = Done", T.DONE),
+        ],
+    )
+    def test_never_100_percent_of_what_the_condition_selects_by(self, condition: str, status, group: str):
+        assert "100 %" not in "\n".join(_lines(T.tickets(3, status=status), condition, group_by=group))
+
+    def test_left_out_values_are_not_called_missing(self):
+        tickets = [
+            T.ticket("ENG-1", status=T.DONE, labels=["gh-1", "ui"]),
+            T.ticket("ENG-2", status=T.DONE, labels=["GH-2"]),
+        ]
+
+        lines = _lines(tickets, group_by="label", leave_out="gh-*")
+        assert lines[2:4] == ["Left out of the values: gh-*.", "Without a label other than those left out: 1 ticket."]
+        assert lines[-1] == "- ui: 1"
+
+    def test_the_totals_come_before_at_most_100_rows(self):
+        tickets = [T.ticket(f"ENG-{n}", status=T.DONE, labels=[f"l{n:03}"]) for n in range(150)]
+        lines = _lines([*tickets, T.ticket("ENG-999", status=T.DONE, labels=["l000"])], group_by="label")
+
+        assert [line.split(":")[0] for line in lines[:3]] == ["Total", "Done", "Most"]
+        assert sum(line.startswith("- ") for line in lines) == 100
+        assert "fewer than" not in "\n".join(lines)
+        assert lines[-1] == "50 more values are not shown."
+
+
+class TestTwoGroups:
+    def test_a_table_with_the_tickets_without_a_value_last(self):
+        tickets = [
+            T.ticket("ENG-1", status=T.DONE, fix_versions=["1.0"], components=["ui"]),
+            T.ticket("ENG-2", status=T.DONE, fix_versions=["1.0", "2.0"], components=["ui", "api"]),
+            T.ticket("ENG-3", status=T.DONE, fix_versions=["1.0"], components=[]),
+            T.ticket("ENG-4", status=T.DONE, fix_versions=[], components=["api"]),
+            T.ticket("ENG-5", status=T.DONE, fix_versions=[], components=[]),
+        ]
+
+        lines = _lines(tickets, group_by=["fix_version", "component"])
+        assert lines[2:5] == [
+            "Without a fix version: 2 tickets.",
+            "Without a component: 2 tickets.",
+            "Most: 1.0 (3). Fewest: 2.0 (1).",
+        ]
+        assert lines[7:] == [
+            "Row totals against the highest (3): 2.0 2 fewer.",
+            "Tickets per fix_version (rows) and component (columns):",
+            "fix_version | api | ui | no component | all",
+            "1.0 | 1 | 2 | 1 | 3",
+            "2.0 | 1 | 1 | 0 | 1",
+            "no fix version | 1 | 0 | 1 | 2",
+            "all | 2 | 2 | 2 | 5",
+        ]
+        assert "(none)" not in "\n".join(lines)
+
+    def test_150_rows_by_45_columns(self):
+        tickets = [
+            T.ticket(f"ENG-{n}", status=T.DONE, labels=[f"l{n:03}"], components=[f"c{n % 45:02}"]) for n in range(150)
+        ]
+
+        lines = _lines(tickets, group_by=["label", "component"])
+        table = [line for line in lines if " | " in line]
+        assert (len(table), {line.count(" | ") for line in table}) == (102, {41})
+        assert table[-1].startswith("all | 4 | 4") and table[-1].endswith("| 150")
+        assert lines[-2:] == ["5 more columns are not shown.", "50 more values are not shown."]
+
+    def test_types_without_tickets_are_a_column_of_zeros(self):
+        tickets = T.tickets(2, status=T.DONE, issue_type="Bug")
+
+        assert _lines(tickets, group_by=["status", "type"])[-3:] == [
+            "status | Bug | Epic | Story | all",
+            "Done | 2 | 0 | 0 | 2",
+            "all | 2 | 0 | 0 | 2",
+        ]
+
+
+class TestShares:
+    def test_in_the_whole_and_within_each_value(self):
+        tickets = [
+            T.ticket("ENG-1", status=T.DONE, issue_type="Bug", fix_versions=["1.0"]),
+            T.ticket("ENG-2", status=T.DONE, issue_type="Story", fix_versions=["1.0"]),
+            T.ticket("ENG-3", status=T.DONE, issue_type="Story", fix_versions=["2.0"]),
+            T.ticket("ENG-4", status=T.DONE, issue_type="Bug", fix_versions=[]),
+        ]
+
+        lines = _lines(tickets, share_of="type = 'bug'", group_by="fix version")
+        assert lines[2:5] == [
+            "Share of type=Bug in the whole selection: 2 of 4 (50.0 %).",
+            "Without a fix version: 1 of 1 (100.0 %).",
+            "Highest share: 1.0 (50.0 %).",
+        ]
+        assert lines[5] == "Lowest share: 2.0 (0.0 %)."
+        assert lines[-3:] == [
+            "Share of type=Bug within each fix_version:",
+            "- 1.0: 1 of 2 (50.0 %)",
+            "- 2.0: 0 of 1 (0.0 %)",
+        ]
+
+    def test_nothing_is_the_highest_when_every_named_value_has_0(self):
+        """Gemma named "(none)" as the release with the highest share of open tickets."""
+        tickets = [
+            T.ticket("ENG-1", status=T.DONE, fix_versions=["1.0"]),
+            T.ticket("ENG-2", status=T.DONE, fix_versions=["2.0"]),
+            *T.tickets(3, first=3, status=T.TO_DO, fix_versions=[]),
+        ]
+
+        lines = _lines(tickets, share_of="open_or_done=open", group_by="fix_version")
+        assert "Without a fix version: 3 of 3 (100.0 %)." in lines
+        assert "Every fix version has 0 %." in lines
+        assert not re.search("[Hh]ighest|[Ll]owest|none is", "\n".join(lines))
+
+    @pytest.mark.parametrize(
+        ("share_of", "line"),
+        [
+            ("type=Epic", "Share of type=Epic in the whole selection: 0 of 4 (0.0 %)."),
+            ("fix_version=3.0", "Share of fix_version=3.0 in the whole selection: 0 of 4 (0.0 %)."),
+            ("open_or_done=closed", "Share of open_or_done=done in the whole selection: 3 of 4 (75.0 %)."),
+        ],
+    )
+    def test_0_percent_for_a_value_jira_knows(self, share_of: str, line: str):
+        assert _lines(_mixed(issue_type="Bug", fix_versions=["1.0"]), share_of=share_of)[-1] == line
+
+    @pytest.mark.parametrize(
+        ("share_of", "message"),
+        [
+            (
+                "status=Open",
+                "no ticket here has status Open. Values of status in this selection: Closed, Done, To Do. For",
+            ),
+            ("status=In Progress", "use share_of open_or_done=open or open_or_done=done"),
+            ("fix_version=9.9", "Values of fix_version in this selection: 1.0."),
+            ("priority=High", "Values of priority in this selection: (none)."),
+        ],
+    )
+    def test_no_share_of_a_value_nobody_has(self, share_of: str, message: str):
+        with pytest.raises(JiraCallRefusedError, match=re.escape(message)) as refused:
+            _lines(_mixed(fix_versions=["1.0"], priority=None), share_of=share_of)
+        assert refused.value.reason is RefusalReason.UNKNOWN_VALUE
+
+    @pytest.mark.parametrize(
+        ("condition", "share_of", "field"),
+        [
+            ("type = Bug", "type=Bug", "type"),
+            ("status = Done", "status=Done", "status"),
+            ("status != Done", "open_or_done=open", "open_or_done"),
+            ("statusCategory != Done", "open_or_done=open", "open_or_done"),
+            ("NOT (status = Done)", "open_or_done=open", "open_or_done"),
+            ("status = Done", "open_or_done=done", "open_or_done"),
+        ],
+    )
+    def test_a_share_of_a_part_is_refused_before_the_search(self, condition: str, share_of: str, field: str):
+        request = JiraCountRequest.from_arguments(share_of=share_of)
+
+        with pytest.raises(JiraCallRefusedError, match=f"the condition itself selects by {field}, so"):
+            request.refuse_share_of_a_part(condition)
+        with pytest.raises(JiraCallRefusedError, match="No share is given"):
+            _lines(_mixed(issue_type="Bug"), condition, share_of=share_of)
+
+    def test_one_status_within_the_open_tickets_is_labelled(self):
+        tickets = [*T.tickets(3, status=T.TO_DO), *T.tickets(1, first=4, status=T.IN_PROGRESS)]
+
+        assert _lines(tickets, "statusCategory != Done", share_of="status=In Progress")[-1] == (
+            "Share of status=In Progress in the whole selection, within the open tickets only: 1 of 4 (25.0 %)."
+        )
+        assert (
+            ", within the tickets this condition selects only: 2 of 4"
+            in (_lines(_mixed(), 'statusCategory in (Done, "To Do")', share_of="status=Done")[-1])
+        )
+
+    @pytest.mark.parametrize(
+        ("arguments", "message"),
+        [
+            ({"share_of": "status != Done"}, "For all tickets that are not done, use open_or_done=open."),
+            ({"share_of": "type != Bug"}, "it cannot leave a value out with !=. Nothing was counted."),
+            ({"share_of": "Bug"}, "share_of is one field=value"),
+            ({"share_of": "=Bug"}, "share_of is one field=value"),
+            ({"share_of": ["type=Bug", "type=Epic"]}, "share_of is one field=value"),
+            ({"share_of": "type=Bug", "group_by": ["status", "label"]}, "at most one group_by field"),
+            (
+                {"share_of": "type=Bug", "words_in": JiraTermPlace.COMMENTS},
+                "a share cannot be given for words in comments, since Jira's search there is approximate",
+            ),
+        ],
+    )
+    def test_a_share_that_cannot_be_asked_for(self, arguments: dict, message: str):
+        with pytest.raises(JiraCallRefusedError, match=re.escape(message)):
+            JiraCountRequest.from_arguments(**arguments)
+
+    def test_only_status_gets_the_advice_on_open_tickets(self):
+        with pytest.raises(JiraCallRefusedError) as refused:
+            JiraCountRequest.from_arguments(share_of="type != Done")
+        assert "open_or_done" not in str(refused.value)
+
+
+class TestWithWords:
+    TICKETS = [
+        T.ticket("ENG-1", status=T.DONE, issue_type="Bug", summary="mypy fails"),
+        T.ticket("ENG-2", status=T.TO_DO, issue_type="Story", summary="Mypy plugin"),
+        T.ticket("ENG-3", status=T.DONE, issue_type="Bug", summary="Log in"),
+    ]
+
+    def _lines(self, term: str, condition: str = "", **arguments) -> list[str]:
+        return JiraTicketCount(
+            tickets=self.TICKETS,
+            condition=condition,
+            request=JiraCountRequest.from_arguments(**arguments, words_in=JiraTermPlace.TITLE),
+            known=KNOWN,
+            words=JiraTermMatch.of(self.TICKETS, [term], JiraTermPlace.TITLE),
+        ).lines
+
+    def test_done_and_not_done_are_about_the_tickets_with_the_words(self):
+        assert self._lines("mypy") == [
+            "Total: 3 tickets.",
+            "With at least one of the words in the title: 2 of 3 (66.7 %). With none of them: 1.",
+            "- mypy: 2 tickets (words matched: Mypy 1, mypy 1)",
+            "Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %). This counts only the tickets with at least one of the "
+            "words, not the whole selection.",
+        ]
+
+    def test_shares_and_groups_too_and_the_result_says_so(self):
+        lines = self._lines("mypy", share_of="type=Bug")
+        assert lines[-2:] == [
+            "The numbers below are about the 2 tickets with at least one of the words.",
+            "Share of type=Bug in the whole selection: 1 of 2 (50.0 %).",
+        ]
+        assert "- Bug: 1" in self._lines("mypy", group_by="type")
+
+    def test_no_ticket_has_the_words(self):
+        assert self._lines("ruff", group_by="type")[1:] == [
+            "With at least one of the words in the title: 0 of 3 (0.0 %). With none of them: 3.",
+            "- ruff: 0 tickets",
+            "The numbers below are about the 0 tickets with at least one of the words.",
+        ]
+
+    def test_in_comments_the_total_means_matching_tickets(self):
+        assert JiraTicketCount(tickets=self.TICKETS, in_comments=True).lines[0] == "Total: 3 tickets matching."
+
+
+class TestSelectedByChange:
+    TICKETS = [
+        T.ticket(
+            "ENG-1",
+            [
+                T.entry("2026-08-02T10:00", T.JAN, T.moved(T.TO_DO, T.DONE)),
+                T.entry("2026-08-01T10:00", T.ANNA_MEIER, T.moved(T.IN_PROGRESS, T.DONE)),
+            ],
+            status=T.DONE,
+            issue_type="Bug",
+        ),
+        T.ticket(
+            "ENG-2",
+            [T.entry("2026-08-01T10:00", T.JAN, T.moved(T.TO_DO, T.DONE))],
+            status=T.TO_DO,
+            issue_type="Story",
+        ),
+        T.ticket(
+            "ENG-3", [T.entry("2026-08-01T10:00", None, T.moved(T.TO_DO, T.DONE))], status=T.DONE, issue_type="Bug"
+        ),
+        T.ticket("ENG-4", [], status=T.TO_DO, issue_type="Bug"),
+    ]
+
+    def _lines(
+        self, tickets: list[JiraTicketOverview] | None = None, person: str | None = None, **arguments
+    ) -> list[str]:
+        tickets = self.TICKETS if tickets is None else tickets
+        changed = JiraChangeFilter.from_arguments("status=Done", changed_by=person).applied_to(tickets, KNOWN)
+        request = JiraCountRequest.from_arguments(**arguments)
+        return [
+            line
+            for found in changed
+            for line in JiraTicketCount(tickets=found.tickets, request=request, known=KNOWN, changed=found).lines
+        ]
+
+    def test_the_total_says_that_it_is_about_a_change(self):
+        assert self._lines() == [
+            "Total: 3 of 4 tickets have such a change. Today 2 of them are done and 1 is not.",
+        ]
+
+    def test_by_who_made_it_a_ticket_counts_under_each(self):
+        assert self._lines(group_by="changed_by")[1:] == [
+            "Everything below is about these 3 tickets.",
+            "Without a named author of the change: 1 ticket.",
+            "Most: Jan Bär (2). Fewest: Anna Meier (1).",
+            "A ticket changed by several people counts under each.",
+            "Tickets per changed_by (for shares call again with share_of):",
+            "- Jan Bär: 2",
+            "- Anna Meier: 1 (1 fewer than the highest)",
+        ]
+
+    def test_with_a_share_and_a_person(self):
+        assert self._lines(person="Jan", share_of="type=Bug") == [
+            "Total: 2 of 4 tickets have such a change, made by Jan Bär. Today 1 of them is done and 1 is not.",
+            "Everything below is about these 2 tickets.",
+            "Share of type=Bug in the whole selection: 1 of 2 (50.0 %).",
+        ]
+
+    def test_nobody_of_that_name(self):
+        [line] = self._lines(person="Zoe", group_by="type")
+        assert line.startswith("Total: 0 tickets. Nobody whose name matches 'Zoe'")
+
+    def test_nothing_selected_at_all_is_said_as_without_a_change(self):
+        assert self._lines(tickets=[], person="Jan") == [JiraTicketCount.NOTHING_MATCHES]
+
+
+def test_only_the_fields_a_count_needs_are_loaded():
+    def loads(**arguments) -> list[JiraTicketField]:
+        return JiraCountRequest.from_arguments(**arguments).ticket_fields
+
+    assert loads() == [JiraTicketField.STATUS]
+    assert loads(group_by=["project", "changed_by"]) == [JiraTicketField.STATUS]
+    assert loads(group_by="fix version", share_of="type=Bug") == [
+        JiraTicketField.STATUS,
+        JiraTicketField.FIX_VERSIONS,
+        JiraTicketField.ISSUE_TYPE,
+    ]
+    assert JiraCountRequest.from_arguments(group_by="changed_by").asks_who_changed
+    assert JiraCountRequest.from_arguments(share_of="status=Done").asked_status == "Done"
+    assert JiraCountRequest.from_arguments(share_of="type=Bug").asked_status is None

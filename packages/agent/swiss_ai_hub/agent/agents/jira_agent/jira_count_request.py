@@ -1,0 +1,81 @@
+from collections.abc import Sequence
+from typing import Annotated, Self
+
+from pydantic import BaseModel, ConfigDict, Field
+from swiss_ai_hub.core.jira import JiraTicketField
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
+from swiss_ai_hub.agent.agents.jira_agent.jira_share_of import JiraShareOf
+from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
+
+
+class JiraCountRequest(BaseModel):
+    """What a call wants to know about the selected tickets: numbers per value, or the share of a part."""
+
+    model_config = ConfigDict(frozen=True)
+
+    groups: Annotated[list[JiraFieldName], Field(description="At most two fields, or one with a share.")] = []
+    share: Annotated[JiraShareOf | None, Field(description="The part whose share is wanted.")] = None
+    leave_out: Annotated[
+        list[str], Field(description="Values of the groups to leave out; a trailing * matches every beginning.")
+    ] = []
+
+    @classmethod
+    def from_arguments(
+        cls,
+        group_by: Annotated[Sequence[str] | str | None, "Up to two fields"] = None,
+        share_of: Annotated[Sequence[str] | str | None, "`field=value`"] = None,
+        leave_out: Annotated[Sequence[str] | str | None, "Values of the groups"] = None,
+        words_in: Annotated[JiraTermPlace | None, "Where words are looked for, None without words"] = None,
+    ) -> Self:
+        groups, share = JiraFieldName.groups(group_by), JiraShareOf.from_argument(share_of)
+        if share and len(groups) > 1:
+            raise JiraCallRefusedError("share_of takes at most one group_by field. Nothing was counted.")
+        if share and words_in is JiraTermPlace.COMMENTS:
+            raise JiraCallRefusedError(
+                "Nothing was counted: a share cannot be given for words in comments, since Jira's search there is "
+                "approximate."
+            )
+        values = [leave_out] if isinstance(leave_out, str) else [str(value) for value in leave_out or []]
+        return cls(groups=groups, share=share, leave_out=[value.strip() for value in values if value.strip()])
+
+    @property
+    def fields(self) -> list[JiraFieldName]:
+        return list(dict.fromkeys([*self.groups, *([self.share.field] if self.share else [])]))
+
+    @property
+    def ticket_fields(self) -> list[JiraTicketField]:
+        """What Jira has to load. Always the status: every count says how many are done."""
+        loaded = (field.ticket_field for field in self.fields)
+        return list(dict.fromkeys([JiraTicketField.STATUS, *(field for field in loaded if field)]))
+
+    @property
+    def asks_who_changed(self) -> bool:
+        return JiraFieldName.CHANGED_BY in self.fields
+
+    @property
+    def asked_status(self) -> str | None:
+        """The one status whose share is wanted: there may be other finished statuses beside it."""
+        return self.share.value if self.share and self.share.field is JiraFieldName.STATUS else None
+
+    def leaves_out(self, value: Annotated[str, "A value of a group"]) -> bool:
+        name = value.casefold()
+        return any(
+            name.startswith(left_out.casefold().rstrip("*")) if left_out.endswith("*") else name == left_out.casefold()
+            for left_out in self.leave_out
+        )
+
+    def refuse_share_of_a_part(self, condition: Annotated[str, "The condition that selects the tickets"]) -> None:
+        """The share of bugs among bugs is always 100 %: the condition must select the whole. Asked before the search,
+        this spares it."""
+        if self.share is None:
+            return
+        selected = JiraFieldName.selected_by(condition)
+        if self.share.field is JiraFieldName.OPEN_OR_DONE and JiraFieldName.STATUS in selected:
+            selected.add(JiraFieldName.OPEN_OR_DONE)
+        if self.share.field in selected:
+            raise JiraCallRefusedError(
+                f"No share is given: the condition itself selects by {self.share.field}, so it would be a share of a "
+                f"part. Ask again with the whole in the request, without {self.share.field}."
+            )
