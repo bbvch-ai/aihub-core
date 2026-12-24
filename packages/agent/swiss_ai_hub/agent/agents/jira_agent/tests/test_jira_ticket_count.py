@@ -179,6 +179,17 @@ class TestOneGroup:
         )
         assert lines[-1] == "- ui: 1"
 
+    def test_a_value_is_left_out_as_a_share_would_name_it(self):
+        """A version also without its v, a type also when no ticket has it, in capital letters or not."""
+        tickets = T.tickets(2, status=T.DONE, fix_versions=["v2.0"], issue_type="Bug")
+
+        lines = _lines(tickets, group_by=["fix_version", "type"], leave_out=["2.0", "epic", "Nonsense"])
+
+        assert "Left out of the values: 2.0, epic." in lines
+        assert "Nothing to leave out, as no ticket has it: Nonsense." in lines
+        assert "v2.0" not in "\n".join(lines)
+        assert "Epic" not in "\n".join(lines)
+
     def test_one_version_name_in_two_projects_is_said(self):
         """1.0 of ENG and 1.0 of SD are two releases."""
         tickets = [

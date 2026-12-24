@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -95,12 +95,20 @@ class JiraCountRequest(BaseModel):
         """The one status whose share is wanted: there may be other finished statuses beside it."""
         return self.share.value if self.share and self.share.field is JiraFieldName.STATUS else None
 
-    def leaves_out(self, value: Annotated[str, "A value of a group"]) -> bool:
-        name = value.casefold()
-        return any(
-            name.startswith(left_out.casefold().rstrip("*")) if left_out.endswith("*") else name == left_out.casefold()
-            for left_out in self.leave_out
-        )
+    def left_out(
+        self,
+        field: Annotated[JiraFieldName | JiraExtraField, "The field of a group"],
+        there: Annotated[Collection[str], "Its values"],
+    ) -> dict[str, set[str]]:
+        """The values that each part of `leave_out` means, as Jira writes them. A sprint is given by its name, while its
+        value also says whether it runs. Parts that mean none are missing."""
+        found = {
+            name: {value for value in there if value.casefold().startswith(name.casefold().rstrip("*"))}
+            if name.endswith("*")
+            else field.spelled(name, list(there))
+            for name in self.leave_out
+        }
+        return {name: values for name, values in found.items() if values}
 
     def refuse_what_the_profile_settles(
         self, profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"]

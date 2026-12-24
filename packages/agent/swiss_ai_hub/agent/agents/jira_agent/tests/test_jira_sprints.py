@@ -45,6 +45,27 @@ class TestGroups:
             "- Sprint 0 (closed): 1 ticket, 0 done, 1 not done",
         ]
 
+    @pytest.mark.parametrize("name", ["Sprint A", "sprint a (closed)", "Sprint A*"])
+    async def test_a_sprint_left_out_is_left_out(self, bench: JiraAgileBench, name: str):
+        bench.fill()
+
+        lines = await bench.asked("", group_by=["sprint"], leave_out=[name, "Sprint Z"])
+
+        assert f"Left out of the values: {name}." in lines
+        assert "Nothing to leave out, as no ticket has it: Sprint Z." in lines
+        assert "Without a sprint other than those left out: 2 tickets." in lines
+        assert not any("Sprint A (closed)" in line for line in lines)
+        assert lines[-1] == "- Sprint B (running): 4 tickets, 1 done, 3 not done"
+
+    async def test_a_name_no_sprint_has_changes_nothing(self, bench: JiraAgileBench):
+        bench.fill()
+
+        lines = await bench.asked("", group_by=["sprint"], leave_out=["Sprint"])
+
+        assert "Without a sprint: 1 ticket." in lines
+        assert "Left out" not in "".join(lines)
+        assert any(line.startswith("- Sprint A (closed): 2 tickets") for line in lines)
+
     @pytest.mark.parametrize(
         "condition",
         ["sprint in openSprints()", 'project = ENG AND sprint = "sprint b"', "cf[10020] = 72", '"Sprint" in (72)'],

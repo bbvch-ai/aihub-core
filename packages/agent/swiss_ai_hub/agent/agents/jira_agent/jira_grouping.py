@@ -23,7 +23,9 @@ class JiraGrouping(BaseModel):
 
     field: Annotated[JiraFieldName | JiraSprintField | JiraExtraField, Field(description="The field.")]
     values: Annotated[list[list[str]], Field(description="The values of each ticket, in the order of the tickets.")]
-    leaves_out: Annotated[bool, Field(description="Whether some values were left out as asked.")] = False
+    left_out: Annotated[
+        list[str], Field(description="The parts of `leave_out` that meant a value, as the model wrote them.")
+    ] = []
     projects_of_value: Annotated[
         dict[str, list[str]], Field(description="Values whose tickets are in several projects, told only for versions.")
     ] = {}
@@ -41,11 +43,14 @@ class JiraGrouping(BaseModel):
         tickets: Annotated[Sequence[JiraTicketOverview], "The tickets, with the field loaded"],
         request: Annotated[JiraCountRequest, "Which values to leave out"],
     ) -> Self:
-        values = [[value for value in found if not request.leaves_out(value)] for found in field.values_of(tickets)]
+        everything = field.values_of(tickets)
+        left_out = request.left_out(field, {value for found in everything for value in found})
+        gone = {value for values in left_out.values() for value in values}
+        values = [[value for value in found if value not in gone] for found in everything]
         return cls(
             field=field,
             values=values,
-            leaves_out=bool(request.leave_out),
+            left_out=list(left_out),
             projects_of_value=cls._shared(tickets, values) if cls._may_mix_versions(field, request) else {},
             order=field.order(tickets) if isinstance(field, JiraSprintField) else [],
             also_elsewhere=field.also_elsewhere(tickets) if isinstance(field, JiraSprintField) else None,
@@ -75,7 +80,7 @@ class JiraGrouping(BaseModel):
     @property
     def without_words(self) -> str:
         """`Without a fix version`."""
-        return f"Without {self.field.missing}{' other than those left out' if self.leaves_out else ''}"
+        return f"Without {self.field.missing}{' other than those left out' if self.left_out else ''}"
 
     @property
     def missing_column(self) -> str:
@@ -89,7 +94,7 @@ class JiraGrouping(BaseModel):
         numbers = [len(found) for found in self.values]
         several = sum(number > 1 for number in numbers)
         if self.field.plural and (several or isinstance(self.field, JiraFieldName)):
-            other = ", other than those left out" if self.leaves_out else ""
+            other = ", other than those left out" if self.left_out else ""
             return (
                 f"Tickets by how many {self.field.plural} they have{other}: none {numbers.count(0)}, exactly one "
                 f"{numbers.count(1)}, two or more {several}. A ticket with several counts under each."

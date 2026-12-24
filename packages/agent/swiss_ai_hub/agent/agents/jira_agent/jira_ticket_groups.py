@@ -36,6 +36,7 @@ class JiraTicketGroups(BaseModel):
     ]
     selected_by: Annotated[set[str], Field(description="The fields the tickets were already selected by.")]
     left_out: Annotated[list[str], Field(description="The values left out as asked.")] = []
+    nowhere: Annotated[list[str], Field(description="Those to leave out that no ticket has.")] = []
     progress: Annotated[
         dict[str, JiraDoneCount], Field(description="By epic or sprint, how many are done; only for those alone.")
     ] = {}
@@ -54,11 +55,13 @@ class JiraTicketGroups(BaseModel):
         known: Annotated[JiraKnownValues, "The values Jira has"],
     ) -> Self:
         groupings = [JiraGrouping.of(field, tickets, request) for field in request.groups]
-        counts = []
+        counts, left_out = [], {name for grouping in groupings for name in grouping.left_out}
         for grouping in groupings:
             zeros = cls._always_listed(grouping.field, tickets, known)
-            numbers = {value: 0 for value in zeros if not request.leaves_out(value)} | dict(grouping.counts)
-            counts.append(grouping.sorted(numbers))
+            gone = request.left_out(grouping.field, zeros)
+            left_out |= gone.keys()
+            listed = [value for value in zeros if not any(value in values for values in gone.values())]
+            counts.append(grouping.sorted(dict.fromkeys(listed, 0) | dict(grouping.counts)))
         alone = groupings[0] if len(groupings) == 1 else None
         has_progress = alone is not None and (alone.field is _EPIC or isinstance(alone.field, JiraSprintField))
         return cls(
@@ -66,7 +69,8 @@ class JiraTicketGroups(BaseModel):
             groupings=groupings,
             counts=counts,
             selected_by=cls._settled(groupings, condition, profile),
-            left_out=request.leave_out,
+            left_out=[name for name in request.leave_out if name in left_out],
+            nowhere=[name for name in request.leave_out if name not in left_out],
             types_without_epic=cls._types_without_epic(tickets, alone) if alone and alone.field is _EPIC else {},
             **(cls._progress(tickets, alone, condition, profile) if has_progress else {}),
         )
@@ -111,6 +115,7 @@ class JiraTicketGroups(BaseModel):
         more = len(self.counts[0]) - JiraGrouping.MOST_ROWS
         return [
             *([f"Left out of the values: {', '.join(self.left_out)}."] if self.left_out else []),
+            *([f"Nothing to leave out, as no ticket has it: {', '.join(self.nowhere)}."] if self.nowhere else []),
             *(self._without(grouping) for grouping in self.groupings if grouping.without),
             *JiraExtremes.lines(self._with_tickets),
             *(remark for grouping in self.groupings for remark in grouping.remarks),
