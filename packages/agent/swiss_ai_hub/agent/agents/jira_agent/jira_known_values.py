@@ -41,26 +41,36 @@ class JiraKnownValues(BaseModel):
     ) -> str | None:
         """A sentence for a result that is about "Done" on a Jira where tickets are also finished as "Closed": without
         it these tickets would silently count as open. None when nothing is missing."""
-        named = {value.casefold() for value in [*self._selected_statuses(condition), *asked] if value}
-        finished = {status.name for status in self.statuses if status.done}
-        wanted = {
-            status.name for status in self.statuses if status.done and {status.name.casefold(), status.id} & named
-        }
-        others = sorted(finished - wanted)
-        if not wanted or not others:
+        finished = {status.id: status.name for status in self.statuses if status.done}
+        every = set(finished.values())
+        asked_for = [{name for name in every if name.casefold() == status.casefold()} for status in asked if status]
+        partly = [
+            names for names in (self._finished_selected(condition, finished), *asked_for) if names and names != every
+        ]
+        covered = set().union(*partly)
+        others = sorted(every - covered)
+        if not covered or not others:
             return None
         more = f" and {len(others) - self.MOST_NAMED} more" if len(others) > self.MOST_NAMED else ""
         return (
-            f"This is only the status {' and '.join(sorted(wanted))}. Other finished statuses in Jira: "
-            f"{', '.join(others[: self.MOST_NAMED])}{more}. For all of them, ask for finished tickets "
-            "(open_or_done=done)."
+            f"Of the finished statuses, this covers only {' and '.join(sorted(covered))}. Other finished "
+            f"statuses in Jira: {', '.join(others[: self.MOST_NAMED])}{more}. For all of them, ask for "
+            "finished tickets (open_or_done=done)."
         )
 
-    @staticmethod
-    def _selected_statuses(condition: str) -> list[str]:
-        return [
-            value
-            for clause in JiraCondition.read(condition).clauses
-            if clause.field == "status" and not clause.excludes and not clause.about_the_past
-            for value in clause.values
-        ]
+    def _finished_selected(self, condition: str, finished: dict[str, str]) -> set[str]:
+        """The finished statuses a condition selects, if it names one of them. `statusCategory = Done` beside it covers
+        them all."""
+        read = JiraCondition.read(condition)
+        names = {text.casefold() for status in finished.items() for text in status}
+        if not any(
+            clause.field == "status"
+            and not clause.excludes
+            and not clause.about_the_past
+            and not names.isdisjoint(value.casefold() for value in clause.values)
+            for clause in read.clauses
+        ):
+            return set()
+        return {
+            finished[status_id] for status_id in read.statuses_allowed(self.statuses) or () if status_id in finished
+        }

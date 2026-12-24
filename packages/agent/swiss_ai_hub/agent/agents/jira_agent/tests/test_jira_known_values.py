@@ -11,8 +11,8 @@ KNOWN = JiraKnownValues(
     issue_types={"ENG": ["Bug", "Task"], "SD": ["Task", "Incident"]}, versions=["1.0", "1.0"], statuses=T.STATUSES
 )
 OTHERS = (
-    "This is only the status Done. Other finished statuses in Jira: Closed, Won't do. For all of them, ask for "
-    "finished tickets (open_or_done=done)."
+    "Of the finished statuses, this covers only Done. Other finished statuses in Jira: Closed, Won't do. For all "
+    "of them, ask for finished tickets (open_or_done=done)."
 )
 
 
@@ -45,14 +45,21 @@ def test_the_other_finished_statuses_are_named_once_each(condition: str, asked: 
         'status in (Done, Closed, "Won\'t do")',
         'labels = "status = Done"',
         "resolution = Done",
+        "status = Done OR statusCategory = Done",
+        "project = ENG AND (statusCategory = Done OR status in (Done, Closed))",
+        "NOT (status != Done AND status != Closed AND statusCategory != Done)",
     ],
 )
 def test_nothing_is_named_when_nothing_is_missing(condition: str):
     assert KNOWN.other_finished_statuses(condition) is None
 
 
+def test_a_change_to_one_of_them_is_named_also_when_the_condition_covers_all():
+    assert KNOWN.other_finished_statuses("statusCategory = Done", ["Done"]) == OTHERS
+
+
 def test_two_of_three_finished_statuses_still_leave_one_out():
-    assert "only the status Closed and Done. Other finished statuses in Jira: Won't do." in (
+    assert "covers only Closed and Done. Other finished statuses in Jira: Won't do." in (
         KNOWN.other_finished_statuses("status in (Done, Closed)")
     )
 
