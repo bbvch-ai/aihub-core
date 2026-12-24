@@ -101,7 +101,8 @@ class JiraExtraFields(BaseModel):
 
     @classmethod
     def is_always_known(cls, name: Annotated[str, "As an administrator wrote it"]) -> bool:
-        return cls._plain(name) in _SPELLINGS
+        """A field of theirs called "Points" is another one, unless Jira stores it as "Story Points"."""
+        return cls._plain(name) in (_SPRINT, _POINTS)
 
     @property
     def every(self) -> list[JiraExtraField]:

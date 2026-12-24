@@ -55,6 +55,16 @@ class JiraFieldName(StrEnum):
         return groups
 
     @classmethod
+    def every_name(cls) -> set[str]:
+        """The names a tool has for these fields, `labels` as well as `label`: an administrator's field called the same
+        cannot have the name too."""
+        return {name for field in cls for name in (field.value, field.column.replace(" ", "_"))}
+
+    @classmethod
+    def is_taken(cls, name: Annotated[str, "The name of a field as an administrator wrote it"]) -> bool:
+        return cls._plain(name) in cls.every_name()
+
+    @classmethod
     def columns(
         cls,
         asked: Annotated[Sequence[str] | str | None, "The argument columns"],
@@ -193,6 +203,8 @@ class JiraFieldName(StrEnum):
             plain = cls._plain(name)
             if plain in allowed:
                 found.append(cls(plain))
+            elif plain in spellings and plain in cls.every_name():
+                found.append(spellings[plain])
             elif (more := extra.find(name) if extra else None) is not None:
                 cls._refuse_story_points(more, argument, extra)
                 found.append(more)

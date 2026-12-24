@@ -6,6 +6,7 @@ from pydantic import Field, create_model
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
+from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_read_request import JiraReadRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_selection_arguments import JiraSelectionArguments
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_counter import JiraTicketCounter
@@ -148,10 +149,11 @@ class JiraTools(BaseToolSpec):
     @override
     def to_tool_list(self, *args: Any, **kwargs: Any) -> list[FunctionTool]:
         """The administrator's fields stand among the names a tool lists, where a model looks for them. Sprint and story
-        points are there already, or are no value of the argument."""
+        points are there already, or are no value of the argument. A name every Jira has too would mean Jira's own
+        field; for the administrator's the prompt gives the id."""
         tools = super().to_tool_list(*args, **kwargs)
         named = self._call.config.additional_field_names()
-        names = [name for name in named if not JiraExtraFields.is_always_known(name)]
+        names = [name for name in named if not (JiraExtraFields.is_always_known(name) or JiraFieldName.is_taken(name))]
         for tool in tools if names else []:
             schema = tool.metadata.fn_schema
             listed = {name: field for name, field in schema.model_fields.items() if name in ("group_by", "columns")}

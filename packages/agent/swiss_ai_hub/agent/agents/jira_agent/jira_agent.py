@@ -195,7 +195,7 @@ class JiraAgent(Agent):
                 question = await JiraLoopQuestion.of(ctx.history, session, versions)
                 projects = session.project_details
                 extra = JiraExtraFields.of(
-                    config.additional_field_names(), await session.custom_fields(), list(JiraFieldName), t
+                    config.additional_field_names(), await session.custom_fields(), JiraFieldName.every_name(), t
                 )
                 profile = await JiraProfileFilter.read(config.mandatory_filter, session)
                 site = session.site

@@ -82,7 +82,7 @@ class JiraToolBench:
             question = await JiraLoopQuestion.of(history, session, [])
             names, fields = self.config.additional_field_names(), await session.custom_fields()
             profile = await JiraProfileFilter.read(self.config.mandatory_filter, session)
-            extra = JiraExtraFields.of(names, fields, list(JiraFieldName), LocaleHandler("en"))
+            extra = JiraExtraFields.of(names, fields, JiraFieldName.every_name(), LocaleHandler("en"))
         await extra.keep(self.run_context)
         await profile.keep(self.run_context)
         await question.model_copy(update={"today": TODAY}).keep(self.run_context)

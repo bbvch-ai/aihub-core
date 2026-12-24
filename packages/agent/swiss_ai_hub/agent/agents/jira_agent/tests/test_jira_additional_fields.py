@@ -122,6 +122,18 @@ class TestNames:
         assert (await bench.asked("", group_by=["customfield_10050"]))[-1] == "- P1: 1 (all, 100 %)"
         assert '- customfield_10050: "Priority", a choice' in (await _found(bench)).for_loop
 
+    @pytest.mark.parametrize("name", ["Labels", "Fix versions", "components"])
+    async def test_also_one_named_like_a_column(self, monkeypatch: pytest.MonkeyPatch, name: str):
+        """The tools list `labels` as a column, which must stay the one every Jira has."""
+        bench = _bench(monkeypatch, name)
+        own = bench.jira.add_custom_field(10050, name, f"{OF_USERS}:select", "option")
+        bench.jira.add_issue("ENG-1", **{own: {"value": "Mine"}})
+
+        rows = await bench.asked("", "find_tickets", columns=[name, "customfield_10050"])
+
+        assert rows[-1].endswith(" | - | Mine")
+        assert f'- customfield_10050: "{name}", a choice' in (await _found(bench)).for_loop
+
     async def test_an_administrators_name_wins_over_a_spelling(self, monkeypatch: pytest.MonkeyPatch):
         bench = _bench(monkeypatch, "Release")
         own = bench.jira.add_custom_field(10050, "Release", f"{OF_USERS}:select", "option")
@@ -308,6 +320,11 @@ class TestTheLoop:
         plain = listed(JiraAgileBench(monkeypatch))
         more = listed(_bench(monkeypatch, "Story Points", "Effort", "Sprint"))
 
+        same = listed(_bench(monkeypatch, "Priority", "Fix versions", "labels", "Story points"))
+        points = listed(_bench(monkeypatch, "Points"))
+
+        assert same == plain
+        assert "'sprint', 'Points']" in str(points["count_tickets"]["properties"]["group_by"])
         assert "'month_resolved', 'sprint', 'Effort']" in str(more["count_tickets"]["properties"]["group_by"])
         assert "'sprint', 'story_points', 'Effort']" in str(more["find_tickets"]["properties"]["columns"])
         without = {name: str(schema).replace(", 'Effort'", "") for name, schema in more.items()}
