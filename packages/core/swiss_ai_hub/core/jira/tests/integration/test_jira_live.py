@@ -24,6 +24,8 @@ from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryErro
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
 from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
 from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
+from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
+from swiss_ai_hub.core.jira.jira_ticket_part import JiraTicketPart
 from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
 
 _INJECTION = "issuetype = Bug) OR (labels = internal"
@@ -31,6 +33,7 @@ _INJECTION = "issuetype = Bug) OR (labels = internal"
 _DEFAULT_ENV_FILES = "~/.jira-seed/cloud.env,~/.jira-seed/dc11.env"
 _PROJECTS = ["ENG", "SD"]
 _SEEDED = 'labels = "aihub-seed"'
+_MOST = 2_000
 
 
 def _env_files() -> list[Path]:
@@ -237,3 +240,90 @@ async def test_an_invalid_filter_is_named_as_the_first_clause(connection: JiraCo
         await JiraTicketSearch.find_tickets(connection, _PROJECTS, ["statuz = Done", "issuetype = Bug"])
 
     assert refused.value.clause_index == 0
+
+
+@pytest.mark.asyncio
+async def test_overviews_hold_every_ticket_with_only_the_fields_asked_for(connection: JiraConnectionConfig):
+    async with JiraTicketSearch.session(connection, _PROJECTS) as session:
+        overviews = await session.overviews([_SEEDED], [JiraTicketField.STATUS, JiraTicketField.CREATED], limit=_MOST)
+        bare = await session.overviews([_SEEDED], [], limit=_MOST)
+        tickets = await session.tickets([_SEEDED])
+        statuses = {status.id: status for status in await session.statuses()}
+
+    assert [overview.key for overview in overviews] == [ticket.key for ticket in tickets]
+    assert [overview.done for overview in overviews] == [ticket.done for ticket in tickets]
+    assert [(overview.key, overview.url) for overview in bare] == [(ticket.key, ticket.url) for ticket in tickets]
+    assert all(overview.status == statuses[overview.status.id] for overview in overviews if overview.status)
+    assert all(overview.created and overview.created.tzinfo == session.time_zone for overview in overviews)
+
+
+@pytest.mark.asyncio
+async def test_the_people_listed_account_for_every_assigned_ticket(connection: JiraConnectionConfig):
+    async with JiraTicketSearch.session(connection, _PROJECTS) as session:
+        for field, loaded in (("assignee", JiraTicketField.ASSIGNEE), ("reporter", JiraTicketField.REPORTER)):
+            people = await session.people([], field)
+            tickets = await session.overviews([], [loaded], limit=_MOST)
+
+            assert people is not None
+            named = {ticket.values[loaded] for ticket in tickets if ticket.values[loaded]}
+            assert set(people) == named
+            for person in people:
+                chosen = f"{field} in ({JiraJql.string_literal(person.id)})"
+                assert len(await session.overviews([chosen], [], limit=_MOST)) == sum(
+                    ticket.values[loaded] == person for ticket in tickets
+                )
+
+
+@pytest.mark.asyncio
+async def test_the_changes_read_agree_with_jiras_own_search_by_who_changed_the_status(
+    connection: JiraConnectionConfig,
+):
+    async with JiraTicketSearch.session(connection, _PROJECTS) as session:
+        tickets = await session.overviews([], [], limit=_MOST, changes=JiraTicketField.STATUS)
+        authors = {entry.author for ticket in tickets for entry in ticket.history if entry.author}
+        assert authors, "change the status of a seeded ticket first"
+        for author in authors:
+            by_jira = f"status changed by {JiraJql.string_literal(author.id)}"
+            expected = {ticket.key for ticket in await session.overviews([by_jira], [], limit=_MOST)}
+
+            assert {t.key for t in tickets if any(entry.author == author for entry in t.history)} == expected
+
+
+@pytest.mark.asyncio
+async def test_a_whole_history_holds_the_changes_of_one_field(connection: JiraConnectionConfig):
+    async with JiraTicketSearch.session(connection, _PROJECTS) as session:
+        by_field = await session.overviews([], [], limit=_MOST, changes=JiraTicketField.STATUS)
+        whole = await session.overviews([], [], limit=_MOST, changes="any")
+
+    for ticket, everything in zip(by_field, whole, strict=True):
+        assert everything.history == sorted(everything.history, key=lambda entry: entry.created, reverse=True)
+        assert [entry.id for entry in ticket.history] == [
+            entry.id
+            for entry in everything.history
+            if any(change.ticket_field is JiraTicketField.STATUS for change in entry.changes)
+        ]
+
+
+@pytest.mark.asyncio
+async def test_whole_tickets_are_read_with_every_part(connection: JiraConnectionConfig):
+    async with JiraTicketSearch.session(connection, _PROJECTS) as session:
+        keys = [ticket.key for ticket in await session.overviews([_SEEDED], [], limit=_MOST)][:20]
+        tickets = await session.details([*keys, "ENG-999999"], [_SEEDED], list(JiraTicketPart))
+        default = await session.details(keys, [_SEEDED], [])
+
+    assert {ticket.key for ticket in tickets} == set(keys)
+    assert all(len(ticket.comments or []) == ticket.comment_count for ticket in tickets)
+    assert all(ticket.related is not None and ticket.history is not None for ticket in tickets)
+    assert all((ticket.comments, ticket.related, ticket.history) == (None, None, None) for ticket in default)
+
+
+@pytest.mark.asyncio
+async def test_a_picture_shown_in_a_ticket_is_read(connection: JiraConnectionConfig):
+    async with JiraTicketSearch.session(connection, _PROJECTS) as session:
+        found = await session.overviews(["attachments IS NOT EMPTY"], [], limit=_MOST)
+        tickets = await session.details([ticket.key for ticket in found], [], [JiraTicketPart.COMMENTS])
+        shown = [(ticket, picture) for ticket in tickets for picture in ticket.pictures if picture.is_readable_picture]
+        if not shown:
+            pytest.skip("no ticket shows a picture")
+        for ticket, picture in shown:
+            assert len(await session.picture(ticket, picture.id)) == picture.size
