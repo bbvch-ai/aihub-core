@@ -15,7 +15,9 @@ class JiraVersion(BaseModel):
     project: Annotated[str, Field(description="Key of the project the version belongs to.")]
     released: Annotated[bool, Field(description="Whether the version is marked released.")] = False
     archived: Annotated[bool, Field(description="Whether the version is archived.")] = False
+    start_date: Annotated[date | None, Field(description="When work on the version starts, if set.")] = None
     release_date: Annotated[date | None, Field(description="The planned or actual release date, if set.")] = None
+    description: Annotated[str, Field(description="What Jira says of the version; empty when nothing.")] = ""
 
     @classmethod
     def from_answer(
@@ -29,5 +31,17 @@ class JiraVersion(BaseModel):
             project=project,
             released=bool(answer.get("released")),
             archived=bool(answer.get("archived")),
-            release_date=answer.get("releaseDate"),
+            start_date=cls._day(answer.get("startDate")),
+            release_date=cls._day(answer.get("releaseDate")),
+            description=answer.get("description") or "",
         )
+
+    def is_overdue(self, today: Annotated[date, "The day in the account's time zone"]) -> bool:
+        """Worked out here, because Jira gives its own flag only for some versions."""
+        planned = not self.released and not self.archived
+        return planned and self.release_date is not None and self.release_date < today
+
+    @staticmethod
+    def _day(value: str | None) -> date | None:
+        """Only the day is read: Data Center may send a time with it."""
+        return date.fromisoformat(value[:10]) if value else None
