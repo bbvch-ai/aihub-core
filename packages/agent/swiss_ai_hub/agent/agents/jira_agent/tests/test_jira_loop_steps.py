@@ -2,6 +2,7 @@
 can act on."""
 
 import asyncio
+import logging
 from typing import Any
 
 import pytest
@@ -437,8 +438,18 @@ class TestEarlierResults:
             bench.config.boundary_fingerprint()
         )
 
+    async def test_they_do_not_survive_another_account(self, bench: JiraLoopBench, caplog: pytest.LogCaptureFixture):
+        """It may have fewer rights."""
+        caplog.set_level(logging.DEBUG)
+        other = bench.config.jira.model_copy(update={"email": "other@example.com"})
+
+        assert "OPS-1 | " not in await self._second_turn(bench, jira=other)
+        assert "other@example.com" not in str(await bench.thread_context.get_all())
+        assert "other@example.com" not in str(await bench.run_context.get_all())
+        assert "other@example.com" not in caplog.text
+
     async def test_a_new_token_changes_nothing_and_shows_nowhere(self, bench: JiraLoopBench):
-        renewed = bench.config.jira.model_copy(update={"api_token": "another", "email": "new@example.com"})
+        renewed = bench.config.jira.model_copy(update={"api_token": "another"})
         config = bench.config.model_copy(update={"jira": renewed})
         assert config.boundary_fingerprint() == bench.config.boundary_fingerprint()
 
