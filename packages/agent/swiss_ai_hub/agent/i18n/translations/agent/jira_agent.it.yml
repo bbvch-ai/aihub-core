@@ -193,8 +193,10 @@ messages:
   tickets_not_in_full: >-
     Non mostrati per intero al modello: %{keys}.
   lookup_failed: >-
-    Una ricerca in Jira non è riuscita, quindi questa risposta potrebbe essere incompleta.
-    %{reason}
+    Una ricerca non è riuscita, quindi questa risposta potrebbe essere incompleta. %{reason}
+  lookup_broke_off: >-
+    Una ricerca si è interrotta per un motivo tecnico. Riprovi più tardi; se succede di nuovo,
+    si rivolga a un amministratore.
   lookup_too_large: >-
     Una ricerca ha trovato più di %{limit} ticket e non è stata contata. Se questa risposta somma
     delle parti, la piattaforma non ha contato quella somma.

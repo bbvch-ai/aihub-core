@@ -203,8 +203,11 @@ messages:
   tickets_not_in_full: >-
     Dem Modell nicht vollständig gezeigt: %{keys}.
   lookup_failed: >-
-    Eine Abfrage in Jira ist fehlgeschlagen, deshalb ist diese Antwort vielleicht unvollständig.
+    Eine Abfrage ist fehlgeschlagen, deshalb ist diese Antwort vielleicht unvollständig.
     %{reason}
+  lookup_broke_off: >-
+    Eine Abfrage ist aus einem technischen Grund abgebrochen. Bitte versuchen Sie es später noch
+    einmal; wenn es wieder geschieht, fragen Sie eine Administratorin oder einen Administrator.
   lookup_too_large: >-
     Eine Abfrage traf auf mehr als %{limit} Tickets zu und wurde nicht gezählt. Falls diese
     Antwort Teile zusammenzählt, hat die Plattform diese Summe nicht gezählt.

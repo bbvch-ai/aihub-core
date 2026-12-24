@@ -185,7 +185,10 @@ messages:
   tickets_not_in_full: >-
     Not shown in full to the model: %{keys}.
   lookup_failed: >-
-    One lookup in Jira failed, so this answer may be incomplete. %{reason}
+    One lookup failed, so this answer may be incomplete. %{reason}
+  lookup_broke_off: >-
+    A lookup broke off for a technical reason. Please try again later; if it keeps happening,
+    ask an administrator.
   lookup_too_large: >-
     One lookup matched more than %{limit} tickets and was not counted. If this answer adds up
     parts, the platform did not count that sum.

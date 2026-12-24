@@ -200,6 +200,20 @@ class TestFields:
         assert "sort_by cannot be key" in await bench.call("find_tickets", request="all", sort_by="key")
         assert bench.jira.sent_jql() == []
 
+    @pytest.mark.parametrize("page", ["two", -1, "1.5"])
+    async def test_a_page_that_is_no_number(self, bench: JiraToolBench, page: Any):
+        await bench.ask("All?")
+
+        text = await bench.call("find_tickets", request="all", page=page)
+
+        assert text == f"page is a number from 1, not {page}. Nothing was read."
+
+    async def test_a_page_written_as_text(self, bench: JiraToolBench):
+        await bench.ask("All?")
+        bench.writes("")
+
+        assert "Total: 3 tickets match." in await bench.call("find_tickets", request="all", page="1")
+
 
 class TestPeople:
     async def test_a_part_of_a_name_finds_the_tickets(self, bench: JiraToolBench):

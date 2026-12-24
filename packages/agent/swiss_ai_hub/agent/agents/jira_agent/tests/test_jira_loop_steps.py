@@ -1,6 +1,7 @@
 """A step-by-step turn from the message to its end: what the model sees, what the user reads, and what a calling agent
 can act on."""
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -293,6 +294,38 @@ class TestWithoutAnAnswer:
         assert stop.reason == RefusalReason.INVALID_QUERY
         assert bench.text_of(stop).startswith("I cannot tell.\n\nI could not write a query Jira accepts")
 
+    @pytest.mark.parametrize("answer", ["I could not count.", ""])
+    async def test_a_model_that_cannot_be_reached_is_no_bad_query(
+        self, bench: JiraLoopBench, caplog: pytest.LogCaptureFixture, answer: str
+    ):
+        """The raw text of such a failure can name a host or a key."""
+        bench.model._answers = [RuntimeError("key sk-abc is over its budget at http://litellm:4000")]
+        bench.turn_of([COUNT], answer)
+        bench.model.finish_reason = "stop" if answer else "length"
+
+        stop = await bench.run("How many tickets?")
+
+        said = (
+            "A lookup broke off for a technical reason. Please try again later; if it keeps happening, ask an "
+            "administrator."
+        )
+        assert stop.reason == RefusalReason.SOURCE_UNAVAILABLE
+        assert bench.text_of(stop) == (f"{answer}\n\n{said}" if answer else said)
+        read = str(bench.model.decisions[-1])
+        assert "The lookup broke off for a technical reason, and nothing was read." in read
+        assert "sk-abc" not in read
+        assert "sk-abc" in caplog.text
+        assert any(record.exc_info for record in caplog.records)
+
+    async def test_a_cancelled_call_stays_cancelled(self, bench: JiraLoopBench):
+        bench.model._answers = [asyncio.CancelledError()]
+        await bench.ask("How many tickets?")
+
+        with pytest.raises(asyncio.CancelledError):
+            await bench.call("count_tickets", request="all")
+
+        assert await bench.records() == []
+
     async def test_a_share_the_profile_settles_keeps_the_correct_answer(self, monkeypatch: pytest.MonkeyPatch):
         bench = JiraLoopBench(monkeypatch, mandatory_filter="statusCategory != Done")
         _fill(bench)
@@ -356,7 +389,7 @@ class TestNotesBesideAnAnswer:
         stop = await bench.run("What about ENG-1?")
 
         assert isinstance(stop, LLMStopEvent)
-        assert stop.notes[0].startswith("One lookup in Jira failed, so this answer may be incomplete. Jira rejected")
+        assert stop.notes[0].startswith("One lookup failed, so this answer may be incomplete. Jira rejected")
 
     async def test_words_in_comments(self, bench: JiraLoopBench):
         bench.jira.add_comment("ENG-1", "mypy again")

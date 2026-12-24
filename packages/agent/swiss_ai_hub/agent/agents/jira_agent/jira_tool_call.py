@@ -32,6 +32,9 @@ class JiraToolCall:
     async def run(
         self, work: Annotated[Callable[[], Awaitable[JiraToolResult]], "Reads the arguments and Jira"]
     ) -> str:
+        """The one place with a broad catch: the shared loop would catch the failure anyway, but hand its raw text to
+        the model and into an event, and the turn would end as if the call had been refused. A failing model call lands
+        here. A cancelled task is no `Exception` and stays cancelled."""
         try:
             result = await work()
         except JiraCallRefusedError as refusal:
@@ -39,6 +42,9 @@ class JiraToolCall:
         except JiraError as failure:
             logger.warning("A Jira tool call failed: %s", failure)
             result = JiraToolResult.failed(failure, self.t)
+        except Exception:
+            logger.exception("A Jira tool call broke off")
+            result = JiraToolResult.broken_off(self.t)
         await JiraToolOutcomes.add(result.record.model_copy(update={"typed": self.typed}), self.run_context)
         return result.text
 

@@ -3,6 +3,7 @@ from typing import Annotated
 
 from swiss_ai_hub.core.jira import JiraTicketField
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_selection_arguments import JiraSelectionArguments
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_list import JiraTicketList
@@ -26,6 +27,7 @@ class JiraTicketFinder:
         page: Annotated[int | None, "From 1"],
     ) -> JiraToolResult:
         sort = JiraFieldName.sorting(sort_by)
+        number = cls._page(page)
         shown = cls._columns(JiraFieldName.columns(columns), sort, arguments)
         question = await call.question()
         async with call.session() as session:
@@ -42,7 +44,7 @@ class JiraTicketFinder:
                 columns=shown,
                 sort=sort,
                 oldest_first=bool(oldest_first),
-                page=int(page or 1),
+                page=number,
                 terms=arguments.terms,
                 place=arguments.place,
                 time_zone=time_zone,
@@ -51,6 +53,14 @@ class JiraTicketFinder:
             )
             lines += [*selected.lines_of(group), *tickets.lines]
         return JiraToolResult(text="\n".join(lines), record=selected.record)
+
+    @staticmethod
+    def _page(asked: int | str | None) -> int:
+        """A model may write it as text; the loop does not check that it is a number."""
+        written = str(asked or 1).strip()
+        if not written.isdecimal() or int(written) < 1:
+            raise JiraCallRefusedError(f"page is a number from 1, not {written}. Nothing was read.")
+        return int(written)
 
     @staticmethod
     def _columns(

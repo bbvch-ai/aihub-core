@@ -52,5 +52,14 @@ class JiraToolResult(BaseModel):
         return cls(text=text, record=JiraCallRecord(failure=reply.reason, sentence=reply.message, always_said=True))
 
     @classmethod
-    def nothing_found(cls, text: Annotated[str, "What the model reads"]) -> Self:
-        return cls(text=text, record=JiraCallRecord(failure=RefusalReason.NO_MATCHES))
+    def broken_off(cls, t: Annotated[LocaleHandler, "Translations in the run's language"]) -> Self:
+        """Neither the model nor the user reads what went wrong, as it can name hosts and keys; the log has it."""
+        return cls(
+            text="The lookup broke off for a technical reason, and nothing was read. Call again once; if it breaks off "
+            "again, tell the user so.",
+            record=JiraCallRecord(
+                failure=RefusalReason.SOURCE_UNAVAILABLE,
+                sentence=t("agent.jira_agent.messages.lookup_broke_off"),
+                always_said=True,
+            ),
+        )
