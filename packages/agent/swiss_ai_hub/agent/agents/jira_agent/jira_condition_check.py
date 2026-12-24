@@ -8,13 +8,21 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_condition_problem import JiraCond
 _PEOPLE = {"assignee", "reporter", "creator", "watcher", "voter", "worklogauthor"}
 _WITH_AN_ARGUMENT = {"assignee", "reporter"}
 _OWN_ACCOUNT = {
-    "currentuser": "currentUser() is this assistant's own account in Jira, not the user. Ask the user for the name as "
-    "Jira shows it.",
-    "watchedissues": "watchedIssues() means what this assistant's own account in Jira watches, not the user. Tickets "
-    "cannot be asked for by who watches them. Tell the user so.",
-    "votedissues": "votedIssues() means what this assistant's own account in Jira voted for, not the user. Tickets "
-    "cannot be asked for by who voted for them. Tell the user so.",
+    "currentuser",
+    "watchedissues",
+    "watchedworkitems",
+    "votedissues",
+    "votedworkitems",
+    "issuehistory",
+    "workitemhistory",
+    "lastlogin",
+    "currentlogin",
+    "myapproval",
+    "mypending",
 }
+_OWN_ACCOUNT_WITHOUT_A_NAME = {"componentsleadbyuser", "projectsleadbyuser", "spacesleadbyuser"}
+_BY_WHOM = "updatedby"
+_OF_A_PERSON = {"approver", "pendingby", "pendingapprovalby"}
 _PLACE_OF_WORDS = {
     "text": "title_or_description",
     "summary": "title",
@@ -57,9 +65,11 @@ class JiraConditionCheck:
     def problems(cls, condition: Annotated[str, "A JQL condition"]) -> list[JiraConditionProblem]:
         clauses = JiraCondition.read(condition).clauses
         found = [
-            JiraConditionProblem(kind="own_account", refusal=f"Nothing was selected: {reason}")
-            for function, reason in _OWN_ACCOUNT.items()
-            if any(clause.calls(function) for clause in clauses)
+            cls._own_account(function.name)
+            for clause in clauses
+            for function in clause.functions
+            if function.is_one_of(_OWN_ACCOUNT)
+            or (function.is_one_of(_OWN_ACCOUNT_WITHOUT_A_NAME) and not function.has_argument)
         ]
         for clause in clauses:
             if refusal := cls._person_refusal(clause):
@@ -68,14 +78,29 @@ class JiraConditionCheck:
                 found.append(cls._words(_PLACE_OF_WORDS[clause.field]))
         return found
 
+    @staticmethod
+    def _own_account(function: str) -> JiraConditionProblem:
+        if function.lower() == "currentuser":
+            reason = (
+                "is this assistant's own account in Jira, not the user. Ask the user for the name as Jira shows it."
+            )
+        else:
+            reason = (
+                "would mean this assistant's own account in Jira, not the user. Tell the user that it cannot be used."
+            )
+        return JiraConditionProblem(kind="own_account", refusal=f"Nothing was selected: {function}() {reason}")
+
     @classmethod
     def _person_refusal(cls, clause: JiraConditionClause) -> str | None:
-        if clause.changed_by:
+        if clause.changed_by or any(function.is_one_of({_BY_WHOM}) for function in clause.functions):
             return (
                 "Nothing was selected: who made a change never stands in the request. Call again with the name in the "
                 "argument changed_by and what was changed in change, e.g. open_or_done=done, and the request without "
                 "both."
             )
+        for function in clause.functions:
+            if function.is_one_of(_OF_A_PERSON):
+                return f"Nothing was selected: tickets cannot be asked for by {function.name}. Tell the user so."
         if clause.field not in _PEOPLE or not clause.values:
             return None
         if clause.field not in _WITH_AN_ARGUMENT:

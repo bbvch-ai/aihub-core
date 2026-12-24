@@ -54,11 +54,35 @@ def test_the_assistants_own_account_is_refused_whoever_wrote_it(condition: str):
             check(condition)
 
 
-@pytest.mark.parametrize("function", ["watchedIssues", "votedIssues"])
-def test_what_the_assistants_own_account_watches_or_voted_for_is_not_the_users(function: str):
+@pytest.mark.parametrize(
+    "call",
+    [
+        *("watchedIssues()", "watchedWorkItems()", "votedIssues()", "votedWorkItems()", "issueHistory()"),
+        *("workItemHistory()", "LASTLOGIN()", "currentLogin()", "myApproval()", "myPending( )"),
+        *("componentsLeadByUser()", "projectsLeadByUser()", "spacesLeadByUser()"),
+    ],
+)
+def test_a_function_that_means_the_assistants_own_account_is_refused(call: str):
     for check in (JiraConditionCheck.refuse_written, JiraConditionCheck.notes_on_typed):
-        with pytest.raises(JiraCallRefusedError, match=rf"{function}\(\) means what this assistant's own account"):
-            check(f"project = ENG AND issue in {function}()")
+        with pytest.raises(JiraCallRefusedError, match="would mean this assistant's own account in Jira"):
+            check(f"project = ENG AND issue in {call}")
+
+
+@pytest.mark.parametrize(
+    ("call", "advice"),
+    [
+        ('updatedBy("Anna", "-7d")', "argument changed_by"),
+        ("approver(Anna)", "cannot be asked for by approver"),
+        ('pendingBy("Anna")', "cannot be asked for by pendingBy"),
+        ('pendingApprovalBy("Anna")', "cannot be asked for by pendingApprovalBy"),
+    ],
+)
+def test_a_function_that_takes_a_name_is_treated_like_a_person(call: str, advice: str):
+    with pytest.raises(JiraCallRefusedError, match=advice):
+        JiraConditionCheck.refuse_written(f"issue in {call}")
+    assert [problem.note for problem in JiraConditionCheck.notes_on_typed(f"issue in {call}")] == [
+        JiraConditionCheck.UNKNOWN_NAME
+    ]
 
 
 @pytest.mark.parametrize(
@@ -70,6 +94,7 @@ def test_what_the_assistants_own_account_watches_or_voted_for_is_not_the_users(f
         'assignee in membersOf("x")',
         'issue in linkedIssues("ENG-1", "blocks")',
         "filter = 12",
+        'component in componentsLeadByUser("Anna")',
         'assignee changed after "2026-01-01"',
         'assignee changed during ("2026-01-01", "2026-01-31")',
         'status was Done before "2026-01-01"',

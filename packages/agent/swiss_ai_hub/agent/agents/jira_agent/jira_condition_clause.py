@@ -5,6 +5,7 @@ from typing import Annotated, Self
 from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.jira import JiraStatus
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_jql_function import JiraJqlFunction
 from swiss_ai_hub.agent.agents.jira_agent.jira_jql_token import JiraJqlToken
 
 _FIELD_NOISE = re.compile(r"\s+|/s$")
@@ -59,10 +60,17 @@ class JiraConditionClause(BaseModel):
     def has(self, *keywords: Annotated[str, "Words of JQL, in small letters"]) -> bool:
         return any(token.keyword in keywords for token in self.tokens if token.keyword)
 
-    def calls(self, function: Annotated[str, "A function's name in small letters"]) -> bool:
-        return any(
-            token.keyword == function and self._opens(self.tokens, index) for index, token in enumerate(self.tokens)
-        )
+    @property
+    def functions(self) -> list[JiraJqlFunction]:
+        """Every function the clause calls, one inside another included."""
+        return [
+            JiraJqlFunction(
+                name=token.text,
+                has_argument=any(not next_token.is_operator(")") for next_token in self.tokens[index + 2 : index + 3]),
+            )
+            for index, token in enumerate(self.tokens)
+            if token.keyword and token.keyword not in _SYNTAX and self._opens(self.tokens, index)
+        ]
 
     def statuses_named(self, statuses: Annotated[Sequence[JiraStatus], "Jira's status list"]) -> set[str] | None:
         """The ids of the statuses the clause itself selects by today, None when it is about something else. A NOT
