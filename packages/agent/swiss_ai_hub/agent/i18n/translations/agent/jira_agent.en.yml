@@ -162,6 +162,7 @@ messages:
     request does not name; it selected only %{used}.
   note_issue_type_read_chosen: The query chose the issue types %{values}, which the
     request does not name.
+  not_looked_up: I could not look this up as asked.
   person_not_found: >-
     I found nobody named %{name} on the tickets of your request.
   typed_person: >-

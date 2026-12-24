@@ -227,10 +227,10 @@ class TestWithoutAnAnswer:
         assert bench.text_of(stop) == text
         assert getattr(stop, "reason", None) == (None if schema else RefusalReason.NO_MATCHES)
 
+    @pytest.mark.parametrize("answers", [True, False], ids=["with an answer", "without a text"])
     @pytest.mark.parametrize(
         ("calls", "reason", "sentence"),
         [
-            ([COUNT], RefusalReason.TOO_MANY_RESULTS, "More than 1 tickets match your request"),
             (
                 [("count_tickets", {"assignee": "Zoe"})],
                 RefusalReason.UNKNOWN_VALUE,
@@ -242,35 +242,72 @@ class TestWithoutAnAnswer:
                 "Ticket ENG-99 does not exist in ENG, OPS, or this assistant may not read it.",
             ),
             (
-                [("count_tickets", {"typed_jql": "JQL-3"})],
+                [("count_tickets", {"typed_jql": "JQL-1"})],
                 RefusalReason.INVALID_QUERY,
-                "Jira rejected the query for your request. Please rephrase it.",
+                "I do not know who you are in Jira. Please tell me your name as Jira shows it, then I can look "
+                "for your tickets.",
             ),
             (
-                [("count_tickets", {"typed_jql": "JQL-3"}), COUNT],
-                RefusalReason.TOO_MANY_RESULTS,
-                "More than 1 tickets match your request",
+                [("count_tickets", {"typed_jql": "JQL-3"})],
+                RefusalReason.INVALID_QUERY,
+                "I could not look this up as asked.",
             ),
+            ([("read_tickets", {})], RefusalReason.INVALID_QUERY, "I could not look this up as asked."),
         ],
     )
-    async def test_a_failed_turn_says_why_below_what_was_streamed(
-        self,
-        bench: JiraLoopBench,
-        monkeypatch: pytest.MonkeyPatch,
-        calls: list[Any],
-        reason: RefusalReason,
-        sentence: str,
+    async def test_what_our_own_code_refused_is_said_by_the_model(
+        self, bench: JiraLoopBench, calls: list[Any], reason: RefusalReason, sentence: str, answers: bool
     ):
-        monkeypatch.setattr(JiraTicketSelection, "MOST_TICKETS", 1 if COUNT in calls else 2_000)
+        """Jira rejected nothing there, and the model read why the call was refused."""
+        bench.turn_of(calls, "I cannot tell, because ..." if answers else "")
+        bench.model.finish_reason = "stop" if answers else "length"
+
+        stop = await bench.run("How many match assignee = currentUser()?")
+
+        assert isinstance(stop, RefusalStopEvent)
+        assert stop.reason == reason
+        assert bench.text_of(stop) == ("I cannot tell, because ..." if answers else sentence)
+        assert bench.streamed == bench.text_of(stop)
+
+    @pytest.mark.parametrize("calls", [[COUNT], [("count_tickets", {"typed_jql": "JQL-3"}), COUNT]])
+    async def test_a_limit_is_named_below_what_was_streamed(
+        self, bench: JiraLoopBench, monkeypatch: pytest.MonkeyPatch, calls: list[Any]
+    ):
+        monkeypatch.setattr(JiraTicketSelection, "MOST_TICKETS", 1)
         bench.writes("")
         bench.turn_of(calls, "I cannot tell.")
 
         stop = await bench.run("How many tickets?")
 
-        assert isinstance(stop, RefusalStopEvent)
-        assert stop.reason == reason
-        assert bench.text_of(stop).startswith(f"I cannot tell.\n\n{sentence}")
+        assert stop.reason == RefusalReason.TOO_MANY_RESULTS
+        assert bench.text_of(stop).startswith("I cannot tell.\n\nMore than 1 tickets match your request")
         assert bench.streamed == bench.text_of(stop)
+
+    async def test_a_query_jira_rejects_is_named_below_what_was_streamed(self, bench: JiraLoopBench):
+        bench.jira.unknown_jql_fields.add("nofield")
+        bench.writes(*["nofield = 1"] * bench.config.max_query_attempts)
+        bench.turn_of([COUNT], "I cannot tell.")
+
+        stop = await bench.run("How many tickets?")
+
+        assert stop.reason == RefusalReason.INVALID_QUERY
+        assert bench.text_of(stop).startswith("I cannot tell.\n\nI could not write a query Jira accepts")
+
+    async def test_a_share_the_profile_settles_keeps_the_correct_answer(self, monkeypatch: pytest.MonkeyPatch):
+        bench = JiraLoopBench(monkeypatch, mandatory_filter="statusCategory != Done")
+        _fill(bench)
+        bench.writes("")
+        bench.turn_of(
+            [("count_tickets", {"request": "all", "share_of": "open_or_done=done"})],
+            "This profile only sees open tickets.",
+        )
+
+        stop = await bench.run("What share is done?")
+
+        assert (stop.reason, bench.text_of(stop)) == (
+            RefusalReason.INVALID_QUERY,
+            "This profile only sees open tickets.",
+        )
 
     async def test_a_call_with_wrong_arguments_counts_as_an_invalid_query(self, bench: JiraLoopBench):
         bench.turn_of([("read_tickets", {})], "I cannot tell.")

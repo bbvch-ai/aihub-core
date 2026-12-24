@@ -21,7 +21,12 @@ class JiraToolResult(BaseModel):
 
     @classmethod
     def refused(cls, refusal: Annotated[JiraCallRefusedError, "Why the call selects nothing"]) -> Self:
-        return cls(text=str(refusal), record=JiraCallRecord(failure=refusal.reason, sentence=refusal.user_sentence))
+        return cls(
+            text=str(refusal),
+            record=JiraCallRecord(
+                failure=refusal.reason, sentence=refusal.user_sentence, always_said=refusal.always_said
+            ),
+        )
 
     @classmethod
     def failed(
@@ -44,7 +49,7 @@ class JiraToolResult(BaseModel):
                 "Nothing was listed: this Jira has no backlog order. Tell the user so, or call again with a date in "
                 "sort_by."
             )
-        return cls(text=text, record=JiraCallRecord(failure=reply.reason, sentence=reply.message))
+        return cls(text=text, record=JiraCallRecord(failure=reply.reason, sentence=reply.message, always_said=True))
 
     @classmethod
     def nothing_found(cls, text: Annotated[str, "What the model reads"]) -> Self:

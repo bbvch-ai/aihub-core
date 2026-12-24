@@ -67,10 +67,9 @@ class JiraPeopleSearch:
         try:
             tickets = await session.overviews(clauses, [JiraTicketField(field)], limit=limit)
         except JiraTooManyTicketsError as too_many:
-            raise JiraCallRefusedError(
+            raise JiraCallRefusedError.from_reply(
+                JiraErrorReply.from_error(too_many, t),
                 f"The people of this selection could not be listed. Narrow it, or group by {field}.",
-                RefusalReason.TOO_MANY_RESULTS,
-                JiraErrorReply.from_error(too_many, t).message,
             ) from too_many
         people = [person for ticket in tickets if (person := getattr(ticket, field))]
         return list({person.id: person for person in people}.values())

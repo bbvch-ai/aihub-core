@@ -171,6 +171,7 @@ messages:
     la demande ne nomme pas ; elle n'a sélectionné que %{used}.
   note_issue_type_read_chosen: La requête a choisi les types de ticket %{values},
     que la demande ne nomme pas.
+  not_looked_up: Je n'ai pas pu faire cette recherche comme demandé.
   person_not_found: >-
     Je n'ai trouvé personne du nom de %{name} sur les tickets de votre demande.
   typed_person: >-

@@ -20,6 +20,13 @@ class JiraCallRecord(BaseModel):
     sentence: Annotated[
         str, Field(description="What the user reads if the turn ends for this failure; empty for the general text.")
     ] = ""
+    always_said: Annotated[
+        bool,
+        Field(
+            description="Whether the sentence also follows an answer of the model. Not for what this assistant's own "
+            "code refused or did not find: the model read why, and says it better than a fixed sentence."
+        ),
+    ] = False
     notes: Annotated[list[JiraQueryNote], Field(description="How the query read the request.")] = []
     told: Annotated[list[str], Field(description="What the user must know, in their language.")] = []
     typed: Annotated[str | None, Field(description="The name of the typed condition it ran, e.g. JQL-1.")] = None

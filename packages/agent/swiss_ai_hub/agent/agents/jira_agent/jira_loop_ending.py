@@ -64,9 +64,10 @@ class JiraLoopEnding:
         answer = finished.answer.model_copy(update={"input_messages": conversation})
         failure = self._outcomes.failure
         if failure and not (failure.failure is RefusalReason.NO_MATCHES and response_schema is not None):
-            return await self._refused(answer, failure.failure, failure.sentence)
+            sentence = failure.sentence or self._general_sentence(failure.failure)
+            return await self._refused(answer, failure.failure, sentence, failure.always_said)
         if refusal := self._cut_short(answer, response_schema):
-            return await self._refused(answer, refusal.reason, refusal.message)
+            return await self._refused(answer, refusal.reason, refusal.message, always_said=True)
         if self._outcomes.records:
             notes = await self._notices.of_answer()
         else:
@@ -111,14 +112,16 @@ class JiraLoopEnding:
             return JiraErrorReply.of("json_cut_short", RefusalReason.SELECTION_TOO_LARGE, self._t)
         return None
 
-    async def _refused(self, answer: LLMEvent, reason: RefusalReason, sentence: str) -> Conversation.CompleteRequest:
-        """What was streamed stays, since the user has read it. A fixed sentence follows, except where the model's own
-        words say it best: that nothing matches."""
+    async def _refused(
+        self, answer: LLMEvent, reason: RefusalReason, sentence: str, always_said: bool
+    ) -> Conversation.CompleteRequest:
+        """What was streamed stays, since the user has read it. A fixed sentence follows only where the model's own
+        words do not say it best (`JiraCallRecord.always_said`), or where there are none."""
         text = self._text_of(answer).strip()
-        if not text or reason is not RefusalReason.NO_MATCHES:
-            added = sentence or self._general_sentence(reason)
-            await self._displayer.display_chunk(f"\n\n{added}" if text else added, model_name=answer.chat_model_name)
-            text = f"{text}\n\n{added}" if text else added
+        if not text or always_said:
+            added = f"\n\n{sentence}" if text else sentence
+            await self._displayer.display_chunk(added, model_name=answer.chat_model_name)
+            text += added
         notes = await self._notices.of_queries() if reason in JiraErrorReply.NOTED_REASONS else []
         output = [Message.from_string(role="assistant", content=text, name=answer.chat_model_name)]
         stop = RefusalStopEvent(
@@ -129,7 +132,7 @@ class JiraLoopEnding:
     def _general_sentence(self, reason: RefusalReason) -> str:
         if reason is RefusalReason.NO_MATCHES:
             return JiraErrorReply.no_matches(self._config.mandatory_filter, self._config.projects(), self._t).message
-        return self._t(f"{_KEY}.invalid_query")
+        return self._t(f"{_KEY}.not_looked_up")
 
     async def _ended_early(self, finished: ToolLoopFinishedEvent, response_schema: ResponseSchema | None) -> list[str]:
         """The loop shows its own limit itself; a calling agent reads it here."""

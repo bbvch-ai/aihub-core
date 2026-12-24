@@ -112,7 +112,9 @@ class JiraTicketSelection:
     async def _written(self) -> tuple[str, list[JiraVersion]]:
         """The condition for the words of the request, with the version list the writer read anyway."""
         if self._typed is not None:
-            for problem in JiraConditionCheck.notes_on_typed(self._typed):
+            for problem in JiraConditionCheck.notes_on_typed(
+                self._typed, self._call.t("agent.jira_agent.messages.own_name_needed")
+            ):
                 self._tell(f"typed_{problem.kind}", f"{self._typed_name}: {problem.note}")
         if not self._arguments.request:
             return "", await self._session.versions()
@@ -124,7 +126,7 @@ class JiraTicketSelection:
                 self._arguments.request, [], self._question.today, user_words=self._question.messages
             )
         if isinstance(written, JiraErrorReply):
-            raise JiraCallRefusedError(written.message, written.reason, written.message)
+            raise JiraCallRefusedError.from_reply(written)
         self._notes = written.notes
         return written.condition, writer.versions
 

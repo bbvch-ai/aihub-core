@@ -177,6 +177,7 @@ messages:
     die die Anfrage nicht nennt; sie hat nur %{used} ausgewählt.
   note_issue_type_read_chosen: Die Abfrage hat die Vorgangstypen %{values} gewählt,
     die die Anfrage nicht nennt.
+  not_looked_up: Ich konnte das nicht wie gewünscht nachschlagen.
   person_not_found: >-
     Auf den Tickets Ihrer Anfrage habe ich niemanden mit dem Namen %{name} gefunden.
   typed_person: >-

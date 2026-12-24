@@ -168,6 +168,7 @@ messages:
     che la richiesta non nomina; ha selezionato solo %{used}.
   note_issue_type_read_chosen: L'interrogazione ha scelto i tipi di ticket %{values},
     che la richiesta non nomina.
+  not_looked_up: Non ho potuto fare questa ricerca come richiesto.
   person_not_found: >-
     Non ho trovato nessuno di nome %{name} sui ticket della sua richiesta.
   typed_person: >-

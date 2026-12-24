@@ -13,4 +13,5 @@ class JiraConditionProblem(BaseModel):
         Field(description="currentUser() and the like, a person by name, or Jira's own word search."),
     ]
     refusal: Annotated[str, Field(description="For the loop's model: what to do instead.")]
+    asks_for_name: Annotated[bool, Field(description="Whether the user can help by giving their own name.")] = False
     note: Annotated[str, Field(description="What to know about the result when the condition runs as typed.")] = ""

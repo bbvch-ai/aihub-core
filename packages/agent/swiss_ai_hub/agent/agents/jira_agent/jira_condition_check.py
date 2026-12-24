@@ -54,12 +54,16 @@ class JiraConditionCheck:
             raise JiraCallRefusedError(" ".join(dict.fromkeys(problem.refusal for problem in problems)))
 
     @classmethod
-    def notes_on_typed(cls, condition: Annotated[str, "A condition the user typed"]) -> list[JiraConditionProblem]:
+    def notes_on_typed(
+        cls,
+        condition: Annotated[str, "A condition the user typed"],
+        name_needed: Annotated[str, "The sentence that asks the user for their name in Jira, in their language"] = "",
+    ) -> list[JiraConditionProblem]:
         """One problem of each kind, for the notes beside the result."""
         problems = cls.problems(condition)
         for problem in problems:
             if problem.kind == "own_account":
-                raise JiraCallRefusedError(problem.refusal)
+                raise JiraCallRefusedError(problem.refusal, user_sentence=name_needed if problem.asks_for_name else "")
         return list({problem.kind: problem for problem in problems}.values())
 
     @classmethod
@@ -90,7 +94,11 @@ class JiraConditionCheck:
             reason = (
                 "would mean this assistant's own account in Jira, not the user. Tell the user that it cannot be used."
             )
-        return JiraConditionProblem(kind="own_account", refusal=f"Nothing was selected: {function}() {reason}")
+        return JiraConditionProblem(
+            kind="own_account",
+            refusal=f"Nothing was selected: {function}() {reason}",
+            asks_for_name=function.lower() == "currentuser",
+        )
 
     @classmethod
     def _person_refusal(cls, clause: JiraConditionClause) -> str | None:
