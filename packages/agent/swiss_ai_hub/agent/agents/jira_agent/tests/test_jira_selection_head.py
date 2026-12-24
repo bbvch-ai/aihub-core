@@ -1,5 +1,7 @@
 """Everything a reader must know before the number, the same for a list and a count."""
 
+import pytest
+
 from swiss_ai_hub.agent.agents.jira_agent.jira_change_filter import JiraChangeFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
@@ -14,12 +16,13 @@ ONLY_DONE = KNOWN.other_finished_statuses("status = Done", [])
 
 def _head(
     condition: str = "",
+    profile_filter: str = "",
     request: JiraCountRequest | None = None,
     change: JiraChangeFilter | None = None,
     terms: tuple[str, ...] = (),
     place: JiraTermPlace = JiraTermPlace.COMMENTS,
 ) -> list[str]:
-    return JiraSelectionHead.lines(condition, request, change, terms, place, KNOWN)
+    return JiraSelectionHead.lines(condition, profile_filter, request, change, terms, place, KNOWN)
 
 
 def test_nothing_to_say():
@@ -42,3 +45,26 @@ def test_the_change_comes_first_then_the_words_in_comments():
         JiraTermMatch.comment_note(["mypy"]),
         ONLY_DONE,
     ]
+
+
+@pytest.mark.parametrize(
+    ("profile_filter", "hidden"),
+    [
+        ("statusCategory = Done", "tickets that are open today, such as those closed and opened again,"),
+        (
+            "status in (Done, Closed) AND type = Bug",
+            "tickets that are open today, such as those closed and opened again,",
+        ),
+        ("statusCategory != Done AND statusCategory != Undefined", "tickets that are done today"),
+        ("status != Done", "other tickets with such a change"),
+        ("status was Done", "other tickets with such a change"),
+    ],
+)
+def test_a_change_beside_a_profile_that_selects_by_todays_status(profile_filter: str, hidden: str):
+    change = JiraChangeFilter.from_arguments("closed")
+
+    assert _head(profile_filter=profile_filter, change=change)[1:] == [
+        f"This profile only sees tickets that match its fixed filter today, so {hidden} can be missing."
+    ]
+    assert _head(profile_filter=profile_filter) == []
+    assert _head(profile_filter="type = Bug", change=change)[1:] == []

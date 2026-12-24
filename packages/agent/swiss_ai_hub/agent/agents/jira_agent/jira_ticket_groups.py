@@ -42,7 +42,7 @@ class JiraTicketGroups(BaseModel):
         known: Annotated[JiraKnownValues, "The values Jira has"],
     ) -> Self:
         groupings = [JiraGrouping.of(field, tickets, request) for field in request.groups]
-        by_status = any(JiraFieldName.selects_by_status(text) for text in (condition, profile_filter))
+        selected = JiraFieldName.selected_by(condition) | JiraFieldName.selected_by(profile_filter)
         counts = []
         for grouping in groupings:
             zeros = cls._always_listed(grouping.field, tickets, known)
@@ -52,7 +52,7 @@ class JiraTicketGroups(BaseModel):
             total=len(tickets),
             groupings=groupings,
             counts=counts,
-            selected_by=JiraFieldName.selected_by(condition) | (_STATUS_FIELDS if by_status else set()),
+            selected_by=selected | _STATUS_FIELDS if selected & _STATUS_FIELDS else selected,
             left_out=request.leave_out,
         )
 

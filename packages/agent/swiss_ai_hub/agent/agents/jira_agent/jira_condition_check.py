@@ -21,6 +21,7 @@ _OWN_ACCOUNT = {
     "mypending",
 }
 _OWN_ACCOUNT_WITHOUT_A_NAME = {"componentsleadbyuser", "projectsleadbyuser", "spacesleadbyuser"}
+_OF_OWN_PERMISSIONS = ("whereuserhaspermission", "whereuserhasrole")
 _BY_WHOM = "updatedby"
 _OF_A_PERSON = {"approver", "pendingby", "pendingapprovalby"}
 _PLACE_OF_WORDS = {
@@ -69,6 +70,7 @@ class JiraConditionCheck:
             for clause in clauses
             for function in clause.functions
             if function.is_one_of(_OWN_ACCOUNT)
+            or function.name.lower().endswith(_OF_OWN_PERMISSIONS)
             or (function.is_one_of(_OWN_ACCOUNT_WITHOUT_A_NAME) and not function.has_argument)
         ]
         for clause in clauses:

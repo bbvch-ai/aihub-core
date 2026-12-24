@@ -503,7 +503,9 @@ class TestFixedFilterOfTheProfile:
     def test_a_share_of_done_is_refused_before_the_search(self, profile_filter: str, condition: str):
         request = JiraCountRequest.from_arguments(share_of="open_or_done=done")
 
-        with pytest.raises(JiraCallRefusedError, match="the fixed filter of this profile itself selects by status"):
+        with pytest.raises(
+            JiraCallRefusedError, match="the fixed filter of this profile itself selects by open_or_done"
+        ):
             request.refuse_share_of_a_part(condition, profile_filter)
         with pytest.raises(JiraCallRefusedError, match="Tell the user so"):
             _lines(T.tickets(1, status=T.TO_DO), condition, profile_filter=profile_filter, share_of="open_or_done=done")
@@ -516,12 +518,28 @@ class TestFixedFilterOfTheProfile:
         )
         assert (
             ", within the tickets this profile selects only: 2 of 4"
-            in (_lines(_mixed(), profile_filter="status in (Done, Closed)", share_of="status=Done")[-1])
+            in (_lines(_mixed(), profile_filter='statusCategory in (Done, "To Do")', share_of="status=Done")[-1])
         )
+
+    @pytest.mark.parametrize(
+        ("profile_filter", "share_of", "field"),
+        [
+            ("type = Bug", "type=Bug", "type"),
+            ("status in (Done, Closed)", "status=Done", "status"),
+            ("fixVersion = 1.0 AND type = Bug", "fix_version=1.0", "fix_version"),
+        ],
+    )
+    def test_a_share_by_any_field_of_the_filter_is_refused(self, profile_filter: str, share_of: str, field: str):
+        request = JiraCountRequest.from_arguments(share_of=share_of)
+
+        with pytest.raises(JiraCallRefusedError, match=f"filter of this profile itself selects by {field}, so"):
+            request.refuse_share_of_a_part("project = ENG", profile_filter)
 
     def test_all_in_one_group_is_no_100_percent(self):
         lines = _lines(T.tickets(3, status=T.TO_DO), profile_filter="statusCategory != Done", group_by="open_or_done")
         assert "%" not in "\n".join(lines)
+        bugs = _lines(T.tickets(3, status=T.DONE, issue_type="Bug"), profile_filter="type = Bug", group_by="type")
+        assert "- Bug: 3" in bugs
 
     def test_a_filter_on_anything_else_changes_nothing(self):
         assert _lines(_mixed(), profile_filter="type = Bug") == _lines(_mixed())

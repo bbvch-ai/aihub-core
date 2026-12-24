@@ -60,6 +60,7 @@ def test_the_assistants_own_account_is_refused_whoever_wrote_it(condition: str):
         *("watchedIssues()", "watchedWorkItems()", "votedIssues()", "votedWorkItems()", "issueHistory()"),
         *("workItemHistory()", "LASTLOGIN()", "currentLogin()", "myApproval()", "myPending( )"),
         *("componentsLeadByUser()", "projectsLeadByUser()", "spacesLeadByUser()"),
+        *('projectsWhereUserHasPermission("Edit Issues")', 'spacesWhereUserHasRole("Developers")'),
     ],
 )
 def test_a_function_that_means_the_assistants_own_account_is_refused(call: str):
