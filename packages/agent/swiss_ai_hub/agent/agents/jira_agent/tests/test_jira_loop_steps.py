@@ -347,8 +347,9 @@ class TestWithoutAnAnswer:
         assert stop.reason == reason
         assert bench.text_of(stop) == ("I cannot tell, because ..." if answers else sentence)
         assert bench.streamed == bench.text_of(stop)
-        assert ("No ticket was read for this answer." in stop.notes) is answers
-        assert [bench.text_of(stop), *stop.notes].count(sentence) == (not answers or "Zoe" in sentence)
+        names_someone = "Zoe" in sentence
+        assert ("No ticket was read for this answer." in stop.notes) is (answers and not names_someone)
+        assert [bench.text_of(stop), *stop.notes].count(sentence) == (not answers or names_someone)
 
     async def test_an_answer_from_earlier_after_a_refused_call_says_so(self, bench: JiraLoopBench):
         bench.writes("")
@@ -520,6 +521,15 @@ class TestNotesBesideAnAnswer:
 
 class TestAProfileThatSeesOneSide:
     NOTE = "This assistant sees only finished tickets, so its numbers leave out open ones."
+
+    async def test_the_note_stands_for_the_one_that_no_ticket_was_read(self, monkeypatch: pytest.MonkeyPatch):
+        bench = self._bench(monkeypatch)
+        bench.turn_of([("count_tickets", {"share_of": "open_or_done=done"})], "All of them, as I see no others.")
+
+        stop = await bench.run("What share is done?")
+
+        assert isinstance(stop, RefusalStopEvent)
+        assert stop.notes == [self.NOTE]
 
     @staticmethod
     def _bench(monkeypatch: pytest.MonkeyPatch, mandatory_filter: str = "status = Done", **more: Any) -> JiraLoopBench:

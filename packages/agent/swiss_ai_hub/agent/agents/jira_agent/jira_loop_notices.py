@@ -42,14 +42,20 @@ class JiraLoopNotices:
         self, said: Annotated[str, "A fixed sentence the user reads already, empty without one"] = ""
     ) -> list[str]:
         """What must stand beside an answer and a refusal alike, as the model tends to leave it out."""
-        nobody = [search.nobody(self._t) for search in self._outcomes.names_nobody_has]
-        one_side = self._profile.note(self._t) if self._outcomes.selected_tickets else None
+        nobody = [note for note in self._names_nobody_has if note != said]
         return [
-            *await self._show(
-                NoticeKind.QUERY_READING, [note for note in nobody if note != said], NoticeSeverity.WARNING
-            ),
-            *await self._show(NoticeKind.QUERY_READING, [one_side] if one_side else []),
+            *await self._show(NoticeKind.QUERY_READING, nobody, NoticeSeverity.WARNING),
+            *await self._show(NoticeKind.QUERY_READING, self._what_the_profile_sees),
         ]
+
+    @property
+    def _names_nobody_has(self) -> list[str]:
+        return [search.nobody(self._t) for search in self._outcomes.names_nobody_has]
+
+    @property
+    def _what_the_profile_sees(self) -> list[str]:
+        note = self._profile.note(self._t) if self._outcomes.selected_tickets else None
+        return [note] if note else []
 
     async def of_queries(self) -> list[str]:
         """How the conditions read the request, which also explains a refusal."""
@@ -63,14 +69,15 @@ class JiraLoopNotices:
         from_earlier: Annotated[bool, "Whether earlier results were at hand"],
         answer: Annotated[str, "What the user reads, empty if calls were refused"] = "",
     ) -> list[str]:
-        """The list of releases in the prompt needs no tool: an answer that names one of them comes from there."""
+        """The list of releases in the prompt needs no tool: an answer that names one of them comes from there. That
+        no ticket was read is left out where the notes of every ending say more."""
         source = "answered_from_earlier" if from_earlier else "no_ticket_read"
         if not from_earlier and JiraReleaseLines.names_one_of(answer, self._question.listed_releases):
             source = "answered_from_releases"
-        sentence = self._t(f"{_KEY}.{source}")
+        says_more = source == "no_ticket_read" and bool(self._names_nobody_has or self._what_the_profile_sees)
         return [
             *await self._show(NoticeKind.QUERY_READING, self._about_typed_jql()),
-            *await self._show(NoticeKind.FIELDS_NOT_READ, [sentence]),
+            *await self._show(NoticeKind.FIELDS_NOT_READ, [] if says_more else [self._t(f"{_KEY}.{source}")]),
         ]
 
     def _about_typed_jql(self) -> list[str]:
