@@ -1,0 +1,101 @@
+from typing import Annotated, ClassVar
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraConditionClause
+from swiss_ai_hub.agent.agents.jira_agent.jira_condition_problem import JiraConditionProblem
+
+_PEOPLE = {"assignee", "reporter", "creator", "watcher", "voter", "worklogauthor"}
+_WITH_AN_ARGUMENT = {"assignee", "reporter"}
+_PLACE_OF_WORDS = {
+    "text": "title_or_description",
+    "summary": "title",
+    "description": "description",
+    "comment": "comments",
+}
+
+
+class JiraConditionCheck:
+    """Finds what would give a wrong number although Jira accepts it: a name Jira does not know finds no ticket and
+    no error, its word search finds whole words only, and `currentUser()` is the assistant's own account.
+
+    A model that wrote such a condition is told which argument to use. The user's own JQL runs as typed, with a note,
+    except for `currentUser()`. Everything else is left to Jira.
+    """
+
+    UNKNOWN_NAME: ClassVar[str] = "Jira does not report a name it does not know: it then finds no ticket."
+    WHOLE_WORDS: ClassVar[str] = "Jira's text search finds whole words only."
+    SEARCH_BY_NAME: ClassVar[str] = (
+        "Jira finds no ticket for a name it does not know. Offer the user to search by the person's name instead."
+    )
+
+    @classmethod
+    def refuse_written(cls, condition: Annotated[str, "A condition a model wrote"]) -> None:
+        """Every problem is named at once, so that the next call can avoid them all."""
+        if problems := cls.problems(condition):
+            raise JiraCallRefusedError(" ".join(dict.fromkeys(problem.refusal for problem in problems)))
+
+    @classmethod
+    def notes_on_typed(cls, condition: Annotated[str, "A condition the user typed"]) -> list[JiraConditionProblem]:
+        """One problem of each kind, for the notes beside the result."""
+        problems = cls.problems(condition)
+        for problem in problems:
+            if problem.kind == "own_account":
+                raise JiraCallRefusedError(problem.refusal)
+        return list({problem.kind: problem for problem in problems}.values())
+
+    @classmethod
+    def problems(cls, condition: Annotated[str, "A JQL condition"]) -> list[JiraConditionProblem]:
+        clauses = JiraConditionClause.read(condition)
+        found = [cls._own_account()] if any(clause.calls("currentuser") for clause in clauses) else []
+        for clause in clauses:
+            if refusal := cls._person_refusal(clause):
+                found.append(JiraConditionProblem(kind="person", refusal=refusal, note=cls.UNKNOWN_NAME))
+            if clause.field in _PLACE_OF_WORDS and any(token.is_operator("~", "!~") for token in clause.tokens):
+                found.append(cls._words(_PLACE_OF_WORDS[clause.field]))
+        return found
+
+    @classmethod
+    def _person_refusal(cls, clause: JiraConditionClause) -> str | None:
+        if clause.changed_by:
+            return (
+                "Nothing was selected: who made a change never stands in the request. Call again with the name in the "
+                "argument changed_by and what was changed in change, e.g. open_or_done=done, and the request without "
+                "both."
+            )
+        if clause.field not in _PEOPLE or not clause.values:
+            return None
+        if clause.field not in _WITH_AN_ARGUMENT:
+            return f"Nothing was selected: tickets cannot be asked for by {clause.field}. Tell the user so."
+        if clause.about_the_past:
+            return (
+                f"Nothing was selected: who was {clause.field} in the past cannot be asked for. The argument "
+                f"{clause.field} selects by who it is today. Tell the user so."
+            )
+        if clause.excludes:
+            return (
+                "Nothing was selected: tickets of everyone except one person cannot be selected. Call count_tickets "
+                f"with group_by {clause.field} instead, without the person in the request."
+            )
+        return (
+            "Nothing was selected: a person never stands in the request, because Jira answers a name it does not know "
+            f"with no ticket. Call again with the name in the argument {clause.field} and the request without the "
+            "person."
+        )
+
+    @staticmethod
+    def _own_account() -> JiraConditionProblem:
+        return JiraConditionProblem(
+            kind="own_account",
+            refusal="Nothing was selected: currentUser() is this assistant's own account in Jira, not the user. Ask "
+            "the user for the name as Jira shows it.",
+        )
+
+    @classmethod
+    def _words(cls, place: str) -> JiraConditionProblem:
+        return JiraConditionProblem(
+            kind="words",
+            refusal="Nothing was selected: words never stand in the request, because Jira's text search finds whole "
+            f"words only. Call again with the words in the argument terms, terms_in {place}, and the request without "
+            "them.",
+            note=cls.WHOLE_WORDS,
+        )
