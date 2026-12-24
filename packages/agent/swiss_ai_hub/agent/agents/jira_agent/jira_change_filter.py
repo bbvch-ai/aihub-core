@@ -23,6 +23,7 @@ _ANY = "any"
 _ANY_SPELLINGS = {_ANY, "all", "anything", "*"}
 _STATUS_FIELDS = (JiraFieldName.STATUS, JiraFieldName.OPEN_OR_DONE)
 _PEOPLE = (JiraFieldName.ASSIGNEE, JiraFieldName.REPORTER)
+_LISTED_BY_JIRA = (JiraFieldName.STATUS, JiraFieldName.TYPE, JiraFieldName.FIX_VERSION)
 _KNOWN_ONLY_AS_CHANGED = (JiraFieldName.LABEL, JiraFieldName.DUE, JiraFieldName.TITLE, JiraFieldName.DESCRIPTION)
 _LISTED = {field.ticket_field for field in CHANGEABLE}
 _QUOTES = "'\""
@@ -128,10 +129,8 @@ class JiraChangeFilter(BaseModel):
     ) -> list[JiraChangedTickets]:
         """One entry, or one for each person of that name: two people are never added up."""
         looked_at = None if self.first_day or self.last_day else len(tickets)
-        if not tickets:
-            return [JiraChangedTickets(tickets=[], looked_at=looked_at)]
         fitting = self._fitting(tickets, known)
-        remarks = self._deleted_statuses(tickets, known.statuses)
+        remarks = [*self._unchecked_value(tickets), *self._deleted_statuses(tickets, known.statuses)]
         if self.person is None:
             return [JiraChangedTickets(tickets=fitting, looked_at=looked_at, remarks=remarks)]
         authors = {entry.author.id: entry.author for ticket in fitting for entry in ticket.history if entry.author}
@@ -268,6 +267,8 @@ class JiraChangeFilter(BaseModel):
             for change in entry.changes
             if change.ticket_field is self.field.ticket_field and change.new
         }
+        if not tickets and self.field not in _LISTED_BY_JIRA:
+            return set()
         there = sorted({*seen, *known.names(self.field)})
         if meant := self.field.spelled(self.value, there):
             return meant
@@ -282,6 +283,15 @@ class JiraChangeFilter(BaseModel):
             f"{', '.join(there[:_MOST_VALUES]) or '(none)'}{more}.{advice}",
             RefusalReason.UNKNOWN_VALUE,
         )
+
+    def _unchecked_value(self, tickets: Sequence[JiraTicketOverview]) -> list[str]:
+        """Without a ticket to look at, a misspelt priority finds as little as one nobody was given."""
+        if tickets or self.value is None or self.field in (*_LISTED_BY_JIRA, JiraFieldName.OPEN_OR_DONE):
+            return []
+        return [
+            f"No ticket could be looked at, so it could not be checked whether there is {self.field.missing} "
+            f"{self.value}. Tell the user so."
+        ]
 
     def _deleted_statuses(self, tickets: Sequence[JiraTicketOverview], statuses: Sequence[JiraStatus]) -> list[str]:
         if self.field is not JiraFieldName.OPEN_OR_DONE:

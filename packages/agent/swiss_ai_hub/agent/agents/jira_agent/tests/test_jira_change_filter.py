@@ -367,10 +367,34 @@ def test_a_deleted_status_is_neither_open_nor_done():
     )
 
 
-def test_no_ticket_to_look_at_gives_nothing_instead_of_an_unknown_value():
-    [found] = JiraChangeFilter.from_arguments("resolution=Fixed", changed_by="Anna").applied_to([], KNOWN)
+PERIOD = {"change_since": "2026-08-01"}
 
-    assert (found.tickets, found.looked_at, found.nobody_matched) == ([], 0, False)
+
+@pytest.mark.parametrize("days", [{}, PERIOD])
+def test_a_misspelt_value_is_refused_also_without_a_ticket_to_look_at(days: dict[str, str]):
+    for change in ("status=Dnoe", "type=Bgu", "fix_version=9.9"):
+        with pytest.raises(JiraCallRefusedError, match="No number is given: no .* is known. The values there are: "):
+            JiraChangeFilter.from_arguments(change, **days).applied_to([], KNOWN)
+
+
+def test_a_value_jira_does_not_list_could_not_be_checked_without_a_ticket():
+    [found] = JiraChangeFilter.from_arguments("priority=Hihg", **PERIOD).applied_to([], KNOWN)
+
+    assert found.summary("") == (
+        "Total: 0 tickets have such a change. No ticket could be looked at, so it could not be checked whether there "
+        "is a priority Hihg. Tell the user so."
+    )
+    [closed] = JiraChangeFilter.from_arguments("closed", **PERIOD).applied_to([], KNOWN)
+    assert closed.summary("") == "Total: 0 tickets have such a change."
+
+
+def test_a_name_gets_the_same_text_without_a_ticket_to_look_at():
+    [found] = JiraChangeFilter.from_arguments("closed", changed_by="Zoe", **PERIOD).applied_to([], KNOWN)
+
+    assert found.summary("") == (
+        "Total: 0 tickets. Nobody whose name matches 'Zoe' made such a change. Nobody else did either. Either the "
+        "name is written differently in Jira, or this person made no such change."
+    )
 
 
 def test_only_the_changed_field_is_loaded():
