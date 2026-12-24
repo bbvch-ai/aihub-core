@@ -25,26 +25,45 @@ class JiraSprintSelection(BaseModel):
         condition: Annotated[str, "A JQL condition"],
         field: Annotated[JiraExtraField, "The sprint field"],
     ) -> Self | None:
-        """None when the condition does not say it plainly: it names no sprint, leaves some out as the backlog does, or
-        lets tickets in for another reason, as in `sprint = "A" OR type = Bug`."""
+        """None when the condition does not say it plainly: it names no sprint, only leaves some out as the backlog
+        does, or lets tickets in for another reason, as in `sprint = "A" OR type = Bug`. In `sprint in openSprints() AND
+        sprint != 71` the first clause decides, as every ticket must match it."""
         read = JiraCondition.read(condition)
-        clauses = [clause for clause in read.clauses if field.is_named_by(clause)]
-        if not clauses or not all(map(cls._is_plain, clauses)) or cls._stands_beside_another(read, field):
+        named = [clause for clause in read.clauses if field.is_named_by(clause)]
+        clauses = [clause for clause in named if cls._is_plain(clause)]
+        beside = [clause for clause in named if clause not in clauses]
+        if not clauses or any(clause.about_the_past or not clause.excludes for clause in beside):
+            return None
+        if cls._stands_beside_another(read, field) or (beside and cls._is_a_choice(read, field)):
             return None
         functions = [function.name.lower() for clause in clauses for function in clause.functions]
         return cls(
             states=frozenset(_STATES[name] for name in functions),
-            names=frozenset(value.casefold() for clause in clauses for value in clause.values),
+            names=frozenset(cls._one_spaced(value) for clause in clauses for value in clause.values),
         )
 
     def holds(self, sprint: Annotated[JiraSprint, "A sprint of a ticket"]) -> bool:
-        return sprint.state in self.states or not self.names.isdisjoint({sprint.name.casefold(), str(sprint.id)})
+        return sprint.state in self.states or not self.names.isdisjoint({self._one_spaced(sprint.name), str(sprint.id)})
+
+    @staticmethod
+    def _one_spaced(name: str) -> str:
+        """In small letters; Jira may find a sprint whose name is written with other spaces."""
+        return " ".join(name.casefold().split())
 
     @staticmethod
     def _is_plain(clause: JiraConditionClause) -> bool:
         functions = {function.name.lower() for function in clause.functions}
         unclear = clause.excludes or clause.about_the_past or clause.has("empty", "null")
         return not unclear and functions <= _STATES.keys() and bool(functions or clause.values)
+
+    @classmethod
+    def _is_a_choice(cls, part: JiraCondition, field: JiraExtraField) -> bool:
+        """Whether a sprint is named within an OR."""
+        if part.clause is not None:
+            return False
+        if len(part.alternatives) > 1 and any(field.is_named_by(clause) for clause in part.clauses):
+            return True
+        return any(cls._is_a_choice(inner, field) for parts in part.alternatives for inner in parts)
 
     @classmethod
     def _stands_beside_another(cls, part: JiraCondition, field: JiraExtraField) -> bool:

@@ -74,7 +74,13 @@ class TestGroups:
 
     @pytest.mark.parametrize(
         "condition",
-        ["sprint in openSprints()", 'project = ENG AND sprint = "sprint b"', "cf[10020] = 72", '"Sprint" in (72)'],
+        ["sprint in openSprints()", 'project = ENG AND sprint = "sprint b"', "cf[10020] = 72", '"Sprint" in (72)']
+        + [
+            "sprint in openSprints() AND sprint != 70",
+            "sprint = 72 AND sprint is not EMPTY",
+            "sprint in openSprints() AND sprint not in (70, 69) AND (created >= -900d OR updated >= -900d)",
+            'sprint = " Sprint   B"',
+        ],
     )
     async def test_only_the_sprint_asked_for_is_a_group(self, bench: JiraAgileBench, condition: str):
         _in_b(bench)
@@ -94,6 +100,9 @@ class TestGroups:
             "sprint is EMPTY OR sprint not in (openSprints(), futureSprints())",
             "sprint in openSprints() OR type = Bug",
             "NOT (sprint = 71)",
+            "sprint = 72 OR sprint != 70",
+            "sprint = 72 AND (sprint != 70 OR type = Bug)",
+            "sprint = 72 AND sprint was 71",
             "(sprint = 72 AND type = Story) OR (sprint = 71 AND type = Bug)",
             "sprint is not EMPTY",
         ],
@@ -124,6 +133,22 @@ class TestGroups:
         assert "The condition selects by status, so this is not the progress of the sprint." in lines
         assert lines[-1].startswith("- Sprint B (running): 3")
         assert "done" not in lines[-1]
+
+    async def test_a_name_with_other_spaces_in_jira(self, bench: JiraAgileBench):
+        bench.add("ENG-1", {**bench.B, "name": "Sprint  B "})
+
+        lines = await bench.asked('sprint = "sprint b"', group_by=["sprint"])
+
+        assert lines[-1].startswith("- Sprint B (running): 1 ticket")
+        assert "Without a sprint" not in "".join(lines)
+
+    async def test_two_running_sprints_beside_one_left_out_are_told_apart(self, bench: JiraAgileBench):
+        bench.add("ENG-1", bench.B)
+        bench.add("ENG-2", {**bench.B, "id": 80, "name": "Team Two"})
+
+        lines = await bench.asked("sprint in openSprints() AND sprint != 71")
+
+        assert "These tickets are over 2 running sprints, not in one. By sprint:" in lines
 
     async def test_two_sprints_of_one_name_stay_apart(self, bench: JiraAgileBench):
         bench.add("ENG-1", bench.B)
