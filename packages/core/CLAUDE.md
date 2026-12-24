@@ -975,16 +975,18 @@ agent configuration: the agent embeds the group and passes it in.
 - **The session also reads what a question needs, and no more** (private#598), for an agent that lets code count:
   - `overviews(clauses, fields, *, limit, keys=None, changes=None)` returns `JiraTicketOverview`s holding just the
     `JiraTicketField`s asked for. **Reading a field that was not loaded raises `LookupError`**, no `JiraError`, so it is
-    never counted as "none". `description` is the raw text, since rendering doubles the time of a search. `changes` (a
-    field or `"any"`) adds each ticket's `JiraHistoryEntry` items, newest first and without `Rank`. `keys` narrows the
-    scope; keys that do not exist are dropped.
+    never counted as "none". Never store one as JSON: a title that looks like a date comes back as one. `description` is
+    the raw text, since rendering doubles the time of a search. `changes` (a field or `"any"`) adds each ticket's
+    `JiraHistoryEntry` items, newest first and without `Rank`. `keys` narrows the scope; keys that do not exist are
+    dropped.
   - `people(clauses, "assignee" | "reporter")` lists everyone in the selection by asking again without the people
     already seen, because Jira answers an unknown name with zero tickets and no error. `None` means no complete list was
     possible; an empty list means nobody. `JiraPerson.matches` compares whole words, so "Jan" is not "Jana".
   - `details(keys, clauses, include)` returns `JiraTicketDetails` for the keys within the scope. A `JiraTicketPart` not
-    asked for is `None`, and the counts say how much there is. Comments include internal and restricted ones, unlike in
-    the pipeline: whoever may use the agent sees what its account sees. Related tickets of other projects carry only
-    what Jira embeds and are never requested. An epic's tickets are searched within the scope, on Cloud only.
+    asked for is `None`, and the counts say how much there is; fewer `comments` than `comment_count` means that some
+    could not be read. Comments include internal and restricted ones, unlike in the pipeline: whoever may use the agent
+    sees what its account sees. Related tickets of other projects carry only what Jira embeds and are never requested.
+    An epic's tickets are searched within the scope, on Cloud only.
   - `picture(ticket, attachment_id)` reads only an attachment of that ticket which the text that was read shows
     (`JiraPictureError` otherwise): PNG, JPEG, GIF or WebP up to 5 MB, from Jira's own host, without a redirect.
   - `statuses()` is asked for once per session. `time_zone` is the zone of the account's profile, in which all times
@@ -1025,9 +1027,9 @@ Rules, each guarding a failure that would otherwise be silent:
   `POST /rest/api/3/jql/parse?validation=strict`; Data Center's search answers 400 itself.
 - **Data Center pages by offset, not by `id > N`.** Its `ORDER BY id` sorts by key, so a keyset skips the tickets of
   every project but the first (found live on 11.3: 149 counted, 134 returned). Offsets past 10,000 fail with OpenSearch,
-  and `max_tickets` (≤ 10,000) keeps a read below that. Cloud pages by `nextPageToken`. Both stop only on an empty page
-  or Jira's end marker, never on a short page. A repeated issue, or Data Center returning fewer than it counted, fails
-  the search.
+  and `max_tickets` (≤ 10,000) keeps a read below that. Cloud pages by `nextPageToken` and stops only at Jira's end
+  marker or without a token: an empty page with a token goes on, and `isLast: false` without a token fails. Neither
+  stops on a short page. A repeated issue, or Data Center returning fewer than it counted, fails the search.
 - **Retries are bounded**: 429, 502, 503, 504 and refused connections, at most four attempts, honouring `Retry-After`
   (seconds or a date). A wait over 30 s fails at once instead of stalling the chat; read timeouts are not retried.
 - **No redirects, and only public hosts.** `PublicHostGuard` (`network/`) runs before the first request; an operator

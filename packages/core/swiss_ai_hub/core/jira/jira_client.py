@@ -15,6 +15,7 @@ from swiss_ai_hub.core.jira.jira_error import JiraError
 from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_picture_error import JiraPictureError
 from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
+from swiss_ai_hub.core.jira.jira_ticket_comment import JiraTicketComment
 from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
 
 _SEARCH_PATHS: dict[str, str] = {"cloud": "rest/api/2/search/jql", "data_center": "rest/api/2/search"}
@@ -108,7 +109,11 @@ class JiraClient:
             return await anext(pages, [])
 
     async def comments(self, issue_key: Annotated[str, "Issue key"]) -> list[dict[str, Any]]:
-        """Every comment the account may see, each with its ``renderedBody``. A search embeds only the newest 20."""
+        """Every comment the account may see, each with its ``renderedBody``. A search embeds only the newest 20.
+
+        Fewer than Jira's total is no error, because the total might count comments the account cannot see; a caller
+        compares the two and says so.
+        """
         found: list[dict[str, Any]] = []
         while True:
             page = await self._get(
@@ -117,7 +122,7 @@ class JiraClient:
             )
             comments = page.get("comments") or []
             found += comments
-            if not comments or len(found) >= page.get("total", 0):
+            if len(found) >= JiraTicketComment.total_of(page, issue_key) or not comments:
                 return found
 
     async def histories(
@@ -234,8 +239,14 @@ class JiraClient:
     async def _search_cloud(
         self, jql: str, params: dict[str, Any], limit: int | None
     ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Cloud's search pages by token and gives no count, so the limit is checked as issues arrive."""
+        """Cloud's search pages by token and gives no count, so the limit is checked as issues arrive.
+
+        Only its end marker or a missing token ends the search. An empty page with a token is followed by the next
+        one, and an answer that says there is more without a token fails: ending there would look like a complete
+        result with too few tickets.
+        """
         token: str | None = None
+        tokens: set[str] = set()
         seen: set[str] = set()
         while True:
             page_params = {**params, "jql": f"({jql}) ORDER BY id ASC"}
@@ -248,9 +259,27 @@ class JiraClient:
                 raise JiraTooManyTicketsError(limit, None)
             if issues:
                 yield issues
-            token = page.get("nextPageToken")
-            if not issues or page.get("isLast") or not token:
+            if page.get("isLast"):
                 return
+            token = self._next_token(page, tokens)
+            if token is None:
+                if page.get("isLast") is False:
+                    raise JiraError(
+                        "Jira says there are more tickets but not how to read them; the search stops so that no ticket "
+                        "is silently missing."
+                    )
+                return
+
+    @staticmethod
+    def _next_token(page: dict[str, Any], tokens: set[str]) -> str | None:
+        """Remembered in ``tokens``, since a token returned twice would page in a circle, even over empty pages."""
+        token = page.get("nextPageToken")
+        if not token:
+            return None
+        if token in tokens:
+            raise JiraError("Jira returned the same page token twice; the paging is stuck.")
+        tokens.add(token)
+        return token
 
     async def _search_data_center(
         self, jql: str, params: dict[str, Any], limit: int | None
@@ -322,12 +351,9 @@ class JiraClient:
                 )
             for history in histories:
                 yield history
-            token = answer.get("nextPageToken")
-            if not token:
+            token = self._next_token(answer, tokens)
+            if token is None:
                 return
-            if token in tokens:
-                raise JiraError("Jira returned the same page of change histories twice; the paging is stuck.")
-            tokens.add(token)
             body["nextPageToken"] = token
 
     async def _data_center_history(self, issue: dict[str, Any]) -> list[dict[str, Any]]:

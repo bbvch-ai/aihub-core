@@ -66,6 +66,8 @@ class FakeJira:
         self.issue_types: dict[str, list[str] | None] = {}
         self.unknown_jql_fields: set[str] = set()
         self.stuck_page_tokens = False
+        self.empty_first_page = False
+        self.withheld_page_token = False
         self.overcount = 0
         self.leaked_issue: dict[str, Any] | None = None
         self.parse_answer_override: Callable[[list[str]], Any] | None = None
@@ -441,12 +443,14 @@ class FakeJira:
         return self._response(200, {"startAt": 0, "maxResults": 0, "total": 0, "issues": []})
 
     def _cloud_search(self, params: dict[str, str]) -> dict[str, Any]:
+        if self.empty_first_page and "nextPageToken" not in params:
+            return {"issues": [], "isLast": False, "nextPageToken": "0"}
         matching = self._matching(params["jql"])
         offset = 0 if self.stuck_page_tokens else int(params.get("nextPageToken", "0"))
         page = matching[offset : offset + self.page_size]
         is_last = offset + self.page_size >= len(matching)
         answer: dict[str, Any] = {"issues": [self._shaped(hit, params) for hit in page], "isLast": is_last}
-        if not is_last:
+        if not is_last and not self.withheld_page_token:
             answer["nextPageToken"] = str(offset + self.page_size)
         return answer
 

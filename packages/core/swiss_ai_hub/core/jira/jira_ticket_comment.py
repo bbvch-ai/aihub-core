@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field
 
 from swiss_ai_hub.core.jira.jira_html import JiraHtml
+from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_person import JiraPerson
 from swiss_ai_hub.core.jira.jira_picture_references import JiraPictureReferences
 from swiss_ai_hub.core.jira.jira_timestamp import JiraTimestamp
@@ -45,10 +46,26 @@ class JiraTicketComment(BaseModel):
         )
 
     @staticmethod
-    def are_all_embedded(hit: Annotated[dict[str, Any], "One issue of a search with the comment field"]) -> bool:
+    def total_of(
+        answer: Annotated[dict[str, Any], "Comments as embedded in a ticket, or a page of them"],
+        issue_key: Annotated[str, "The ticket they belong to"],
+    ) -> int:
+        """Without a total nothing says whether comments are missing, so that answer is malformed."""
+        total = answer.get("total")
+        if not isinstance(total, int):
+            raise JiraMalformedAnswerError(f"Jira answered the comments of {issue_key} without their total.")
+        return total
+
+    @classmethod
+    def count_in(cls, hit: Annotated[dict[str, Any], "One issue of a search with the comment field"]) -> int:
+        """How many comments the ticket has, whether embedded or not."""
+        embedded = hit["fields"].get("comment")
+        return cls.total_of(embedded, hit["key"]) if embedded else 0
+
+    @classmethod
+    def are_all_embedded(cls, hit: Annotated[dict[str, Any], "One issue of a search with the comment field"]) -> bool:
         """A search embeds only the newest comments of a ticket (20 on Cloud), but gives their total."""
-        embedded = hit["fields"].get("comment") or {}
-        return embedded.get("total", 0) <= len(embedded.get("comments") or [])
+        return cls.count_in(hit) <= len(cls.embedded_in(hit))
 
     @staticmethod
     def embedded_in(

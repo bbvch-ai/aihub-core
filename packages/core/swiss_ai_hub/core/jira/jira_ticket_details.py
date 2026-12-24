@@ -43,7 +43,9 @@ class JiraTicketDetails(BaseModel):
         Field(description="The tickets of an epic within the scope; None also for a ticket that is no epic."),
     ] = None
 
-    comment_count: Annotated[int, Field(description="How many comments there are, loaded or not.")] = 0
+    comment_count: Annotated[
+        int, Field(description="How many comments Jira counts. Fewer in `comments` means some could not be read.")
+    ] = 0
     link_count: Annotated[int, Field(description="How many linked tickets there are.")] = 0
     subtask_count: Annotated[int, Field(description="How many sub-tasks there are.")] = 0
     has_parent: Annotated[bool, Field(description="Whether the ticket has a parent.")] = False
@@ -72,7 +74,7 @@ class JiraTicketDetails(BaseModel):
             comments=comments,
             related=related,
             epic_tickets=epic_tickets,
-            comment_count=(fields.get("comment") or {}).get("total", 0),
+            comment_count=JiraTicketComment.count_in(hit),
             link_count=len(fields.get("issuelinks") or []),
             subtask_count=len(fields.get("subtasks") or []),
             has_parent=bool(fields.get("parent")),

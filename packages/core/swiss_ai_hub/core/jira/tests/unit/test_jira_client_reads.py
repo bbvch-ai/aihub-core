@@ -70,6 +70,25 @@ class TestComments:
         async with _connect(_jira(monkeypatch, "cloud")) as client:
             assert await client.comments("AAA-1") == []
 
+    @pytest.mark.asyncio
+    async def test_fewer_comments_than_counted_are_returned(self, monkeypatch: pytest.MonkeyPatch):
+        """The total might count comments the account cannot see."""
+        jira = _jira(monkeypatch, "cloud")
+        jira.fail_next(200, {"total": 3, "comments": [{"id": "1"}]})
+        jira.fail_next(200, {"total": 3, "comments": []})
+
+        async with _connect(jira) as client:
+            assert await client.comments("AAA-1") == [{"id": "1"}]
+
+    @pytest.mark.asyncio
+    async def test_comments_without_a_total_are_malformed(self, monkeypatch: pytest.MonkeyPatch):
+        jira = _jira(monkeypatch, "cloud")
+        jira.fail_next(200, {"comments": [{"id": "1"}]})
+
+        async with _connect(jira) as client:
+            with pytest.raises(JiraMalformedAnswerError, match="comments of AAA-1 without their total"):
+                await client.comments("AAA-1")
+
 
 class TestHistories:
     @pytest.mark.asyncio
