@@ -1,5 +1,7 @@
 """Pictures shown in tickets: which are fetched, how many, and what the loop reads of them."""
 
+from unittest.mock import AsyncMock
+
 import pytest
 from llama_index.core.base.llms.types import ImageBlock
 from swiss_ai_hub.core.generative_ai import LLMConfig
@@ -96,6 +98,20 @@ async def test_a_picture_jira_does_not_give(bench: JiraToolBench):
 
     assert text.endswith("Pictures: none could be read.\nNot handed out by Jira: ENG-1 error.png.")
     assert bench.model.asked == []
+
+
+async def test_a_failing_look_does_not_lose_the_ticket(
+    bench: JiraToolBench, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    _shows(bench, "ENG-1", "error.png")
+    monkeypatch.setattr(bench.model, "achat", AsyncMock(side_effect=RuntimeError("too large for http://litellm:4000")))
+
+    text = await bench.call("read_tickets", keys=["ENG-1"], picture_question=ASKED)
+
+    assert "Title: Summary of ENG-1" in text
+    assert text.endswith("Pictures: could not be read.")
+    assert "too large for" in caplog.text
+    assert [record.found for record in await bench.records()] == [True]
 
 
 async def test_the_others_are_read_when_jira_does_not_give_one(bench: JiraToolBench):

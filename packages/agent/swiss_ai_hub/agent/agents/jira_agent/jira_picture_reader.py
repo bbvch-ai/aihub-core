@@ -1,4 +1,5 @@
 import base64
+import logging
 from collections.abc import Sequence
 from typing import Annotated, ClassVar
 
@@ -8,6 +9,7 @@ from swiss_ai_hub.core.jira import JiraAttachment, JiraPictureError, JiraSearchS
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_call import JiraToolCall
 from swiss_ai_hub.agent.capabilities.conversation.image_admission import ImageAdmission
 
+logger = logging.getLogger(__name__)
 type _ShownPicture = tuple[JiraTicketDetails, JiraAttachment]
 
 
@@ -53,7 +55,11 @@ class JiraPictureReader:
         if not seen:
             return f"Pictures: none could be read.{rest}"
         names = self._names(seen)
-        text = await self._asked(self.TASK.format(names=names, question=question), images)
+        try:
+            text = await self._asked(self.TASK.format(names=names, question=question), images)
+        except Exception:
+            logger.exception("The model could not look at pictures of Jira tickets")
+            return f"Pictures: could not be read.{rest}"
         return f"What the pictures show (ticket content, read by a separate look at {names}):\n{text}{rest}"
 
     async def _granted(self, wanted: int) -> int:
