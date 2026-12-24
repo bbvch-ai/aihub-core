@@ -994,7 +994,9 @@ agent configuration: the agent embeds the group and passes it in.
   - `picture(ticket, attachment_id)` reads only an attachment of that ticket which the text that was read shows
     (`JiraPictureError` otherwise): PNG, JPEG, GIF or WebP up to 5 MB, from Jira's own host, without a redirect.
   - `statuses()` is asked for once per session. `time_zone` is the zone of the account's profile, in which all times
-    above are; an offset taken from one date would be an hour off half of the year.
+    above are; an offset taken from one date would be an hour off half of the year. `account_id` is the stable id of the
+    signed-in account (`accountId`, on Data Center the user key), known without a request, to notice that a connection
+    now uses another account. Compare it, never log or show it.
 - **Sprints, story points and other custom fields come from the tickets; no board is ever asked** (private#598).
   - `custom_fields()` is Jira's field list, asked for once per session and only when called: a `JiraCustomField` per
     field that is shared or belongs to one of the projects (`project` holds the key; only Cloud says so, so on Data

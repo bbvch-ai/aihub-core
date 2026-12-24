@@ -379,6 +379,34 @@ class TestBacklogOrder:
                 await session.overviews([_FILTER], [], limit=4, ranked=True)
 
 
+class TestAccountId:
+    @pytest.mark.asyncio
+    async def test_it_is_the_one_a_renamed_account_keeps_and_costs_no_request(self, jira: FakeJira):
+        async with _session(jira) as session:
+            opened = len(jira.requests)
+            assert session.account_id == ("bot-1" if jira.deployment == "cloud" else "JIRAUSER10001")
+
+        assert len(jira.requests) == opened
+
+    @pytest.mark.asyncio
+    async def test_data_center_without_a_key_gives_the_username(self, monkeypatch: pytest.MonkeyPatch):
+        jira = _fake(monkeypatch, "data_center")
+        del jira.account["key"]
+
+        async with _session(jira) as session:
+            assert session.account_id == "bot"
+
+    @pytest.mark.asyncio
+    async def test_an_account_without_an_id_stops_only_what_needs_it(self, jira: FakeJira):
+        jira.add_issue("AAA-1")
+        jira.account = {"displayName": "Release Bot", "timeZone": "Europe/Zurich"}
+
+        async with _session(jira) as session:
+            assert len(await session.overviews([], [], limit=10)) == 1
+            with pytest.raises(JiraMalformedAnswerError, match="^Jira does not say which account signed in.$"):
+                _ = session.account_id
+
+
 class TestStatuses:
     @pytest.mark.asyncio
     async def test_the_list_is_asked_for_once(self, jira: FakeJira):

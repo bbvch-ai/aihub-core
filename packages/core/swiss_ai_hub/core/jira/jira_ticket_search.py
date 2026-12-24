@@ -7,7 +7,7 @@ from swiss_ai_hub.core.infrastructure.jira.jira_settings import JiraSettings
 from swiss_ai_hub.core.jira.jira_authentication_error import JiraAuthenticationError
 from swiss_ai_hub.core.jira.jira_client import JiraClient
 from swiss_ai_hub.core.jira.jira_configuration_error import JiraConfigurationError
-from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
+from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig, JiraDeployment
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
 from swiss_ai_hub.core.jira.jira_project import JiraProject
 from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
@@ -71,7 +71,13 @@ class JiraTicketSearch:
         The configuration, host, credentials and each project are checked once, on entry."""
         projects = cls._configured_projects(connection, project_keys)
         async with cls._checked_client(connection, projects) as (client, details, account):
-            yield JiraSearchSession(client, connection, details, account.get("timeZone"))
+            account_id = cls._account_id(account, connection.deployment)
+            yield JiraSearchSession(client, connection, details, account.get("timeZone"), account_id)
+
+    @staticmethod
+    def _account_id(account: dict[str, Any], deployment: JiraDeployment) -> str | None:
+        """On Data Center the key, since an administrator can rename the username."""
+        return account.get("accountId") if deployment == "cloud" else account.get("key") or account.get("name")
 
     @classmethod
     def _configured_projects(cls, connection: JiraConnectionConfig, project_keys: list[str]) -> list[str]:

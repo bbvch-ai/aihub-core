@@ -82,6 +82,7 @@ class FakeJira:
         self.account: dict[str, Any] = {
             "accountId": "bot-1",
             "name": "bot",
+            "key": "JIRAUSER10001",
             "displayName": "Release Bot",
             "timeZone": "Europe/Zurich",
         }
@@ -315,7 +316,7 @@ class FakeJira:
         path = request.url.path
         params = dict(request.url.params)
         if path.endswith("/rest/api/2/myself"):
-            return self._response(200, self.account)
+            return self._response(200, self._person(self.account))
         if versions := _VERSIONS_PATH.search(path):
             return self._versions(versions.group(1))
         if project := _PROJECT_PATH.search(path):

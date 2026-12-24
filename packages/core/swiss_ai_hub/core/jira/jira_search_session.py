@@ -52,16 +52,27 @@ class JiraSearchSession:
         time_zone_name: Annotated[
             str | None, "The time zone of the account's Jira profile, e.g. Europe/Zurich; None when Jira names none"
         ],
+        account_id: Annotated[str | None, "What Jira calls the account by; None when it does not say"] = None,
     ):
         self._client = client
         self._connection = connection
         self.projects = [project.key for project in projects]
         self.project_details = list(projects)
         self._time_zone_name = time_zone_name
+        self._account_id = account_id
         self._statuses: list[JiraStatus] | None = None
         self._custom_fields: list[JiraCustomField] | None = None
         self._problems_of: dict[str, list[str]] = {}
         self._exists_of: dict[str, bool] = {}
+
+    @property
+    def account_id(self) -> str:
+        """Which account Jira signed in, the same after a new token: to notice that a connection now uses another one.
+        For comparing only, never for a log or a message. On Data Center it is the user key, not what JQL finds a
+        person by. Like the time zone, a missing one stops only what needs it."""
+        if not self._account_id:
+            raise JiraMalformedAnswerError("Jira does not say which account signed in.")
+        return self._account_id
 
     @cached_property
     def time_zone(self) -> ZoneInfo:
