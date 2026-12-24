@@ -230,12 +230,9 @@ class JiraTicketSelection:
         self, groups: Sequence[JiraSelectedGroup], releases: Sequence[str], count: JiraCountRequest | None
     ) -> JiraCallRecord:
         found = bool(releases) or any(group.number for group in groups)
-        nobody = not found and any(group.nobody_matched for group in groups)
-        person = self._arguments.change.person if self._arguments.change else None
         return JiraCallRecord(
             found=found,
-            failure=None if found else RefusalReason.UNKNOWN_VALUE if nobody else RefusalReason.NO_MATCHES,
-            sentence=self._call.t("agent.jira_agent.messages.person_not_found", name=person) if nobody else "",
+            failure=None if found else RefusalReason.NO_MATCHES,
             notes=self._notes,
             told=list(dict.fromkeys(self._told)),
             in_comments=self._arguments.in_comments,

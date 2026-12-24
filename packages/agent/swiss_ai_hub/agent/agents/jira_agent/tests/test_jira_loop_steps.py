@@ -213,6 +213,20 @@ class TestWithoutAnAnswer:
         assert isinstance(stop, LLMStopEvent)
         assert bench.text_of(stop) == '{"tickets": 0}'
 
+    @pytest.mark.parametrize(("schema", "text"), [(None, "Jan closed none."), (SCHEMA, '{"tickets": 0}')])
+    async def test_a_person_who_changed_nothing_is_nothing_found(
+        self, bench: JiraLoopBench, schema: ResponseSchema | None, text: str
+    ):
+        """Jan may well be assignee of a ticket: nobody can say that there is no Jan."""
+        bench.jira.add_change("ENG-1", "2026-08-03T10:00:00.000+0000", ANNA, ("status", "To Do", "Done"))
+        bench.schema = schema
+        bench.turn_of([("count_tickets", {"change": "closed", "changed_by": "Jan"})], text)
+
+        stop = await bench.run("How many tickets did Jan close?")
+
+        assert bench.text_of(stop) == text
+        assert getattr(stop, "reason", None) == (None if schema else RefusalReason.NO_MATCHES)
+
     @pytest.mark.parametrize(
         ("calls", "reason", "sentence"),
         [
