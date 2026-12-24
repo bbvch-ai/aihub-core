@@ -147,8 +147,8 @@ the user's language:
 | The JQL you typed was not accepted or not used, or it sorts | What happened to it                                                                          |
 
 The first note has a form for profiles that see only open, only resolved or only unresolved tickets. Such a profile
-gives no share of done tickets, since the number would mislead. The notes on the query described under *What the answer
-says about the query* can appear too.
+gives no share of done tickets, nor of one status, since the number would mislead. The notes on the query described
+under *What the answer says about the query* can appear too.
 
 Links to tickets are checked as well: when the model makes up the address of a ticket link, the platform puts in the
 address of your Jira.

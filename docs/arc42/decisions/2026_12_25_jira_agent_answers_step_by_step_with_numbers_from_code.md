@@ -38,7 +38,7 @@ finished text. The model passes them on.
   that must not be added up.
 - A share is refused when the condition already settles it, e.g. the share of bugs among bugs.
 - When the fixed filter leaves only finished or only open tickets (`JiraProfileFilter`), no number of done tickets is
-  given at all. When it is unclear whether it does, the filter counts as leaving both.
+  given at all, and no share of a status. When it is unclear whether it does, the filter counts as leaving both.
 - When a value that a number needs cannot be read, the call fails. There is never a partial number.
 - `JiraAnswerNumbers` compares the numbers of the answer with the tool results and writes what it cannot find to the log
   only, as it cannot tell a wrong number from one the model worked out correctly.

@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 00c29c27ea41e36193718fc1919e9cf634ba4c2c3c1874de667f3bb42de04be3
+source_sha: b5210203c002ac48a8c49f7ae530a7c34ce7a04a84ac03702824b2442d23c2d7
 ---
 
 # Jira-Assistent
@@ -159,8 +159,8 @@ und in der Sprache des Benutzers:
 | Das eingegebene JQL wurde nicht akzeptiert oder nicht verwendet, oder es sortiert | Was damit geschah                                                                                              |
 
 Den ersten Hinweis gibt es auch für Profile, die nur offene Tickets, nur solche mit oder nur solche ohne Lösung sehen.
-Ein solches Profil nennt keinen Anteil erledigter Tickets, da die Zahl in die Irre führen würde. Auch die Hinweise zur
-Abfrage unter *Was die Antwort über die Abfrage sagt* können erscheinen.
+Ein solches Profil nennt weder einen Anteil erledigter Tickets noch den eines einzelnen Status, da die Zahl in die Irre
+führen würde. Auch die Hinweise zur Abfrage unter *Was die Antwort über die Abfrage sagt* können erscheinen.
 
 Auch Links auf Tickets werden geprüft: Erfindet das Modell die Adresse eines Ticket-Links, setzt die Plattform die
 Adresse Ihres Jira ein.
