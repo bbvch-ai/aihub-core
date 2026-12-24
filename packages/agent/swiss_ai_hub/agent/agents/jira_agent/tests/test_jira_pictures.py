@@ -100,6 +100,21 @@ async def test_a_picture_jira_does_not_give(bench: JiraToolBench):
     assert bench.model.asked == []
 
 
+async def test_the_log_says_that_jira_names_another_address(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    bench = JiraToolBench(monkeypatch, "data_center")
+    _shows(bench, "ENG-1", "error.png")
+    [attachment] = bench.jira.hit_of("ENG-1")["fields"]["attachment"]
+    attachment["content"] = f"https://old-address.example.com/secure/attachment/{attachment['id']}/error.png"
+
+    text = await bench.call("read_tickets", keys=["ENG-1"], picture_question=ASKED)
+
+    assert text.endswith("Pictures: none could be read.\nNot handed out by Jira: ENG-1 error.png.")
+    assert "A picture shown in ENG-1 was not read: error.png is not at the address of this Jira." in caplog.text
+    assert "old-address" not in caplog.text + text
+
+
 async def test_a_failing_look_does_not_lose_the_ticket(
     bench: JiraToolBench, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ):

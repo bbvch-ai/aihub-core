@@ -77,13 +77,15 @@ class JiraPictureReader:
     async def _images(
         self, chosen: Sequence[_ShownPicture]
     ) -> tuple[list[ImageBlock], list[_ShownPicture], list[_ShownPicture]]:
-        """The images with the pictures they are of, and those Jira did not hand out: the others can still answer."""
+        """The images with the pictures they are of, and those Jira did not hand out: the others can still answer. Only
+        the log says why, as a Jira whose own address differs from the profile's is for the administrator to correct."""
         images, seen, missing = [], [], []
         for ticket, picture in chosen:
             try:
                 images.append(await self._image(ticket, picture))
                 seen.append((ticket, picture))
-            except JiraPictureError:
+            except JiraPictureError as problem:
+                logger.warning("A picture shown in %s was not read: %s", ticket.key, problem)
                 missing.append((ticket, picture))
         return images, seen, missing
 
