@@ -65,9 +65,9 @@ class JiraLoopEnding:
         failure = self._outcomes.failure
         if failure and not (failure.failure is RefusalReason.NO_MATCHES and response_schema is not None):
             sentence = failure.sentence or self._general_sentence(failure.failure)
-            return await self._refused(answer, failure.failure, sentence, failure.always_said)
+            return await self._refused(answer, failure.failure, sentence, failure.always_said, restored)
         if refusal := self._cut_short(answer, response_schema):
-            return await self._refused(answer, refusal.reason, refusal.message, always_said=True)
+            return await self._refused(answer, refusal.reason, refusal.message, True, restored)
         if self._outcomes.records:
             notes = await self._notices.of_answer()
         else:
@@ -113,16 +113,21 @@ class JiraLoopEnding:
         return None
 
     async def _refused(
-        self, answer: LLMEvent, reason: RefusalReason, sentence: str, always_said: bool
+        self, answer: LLMEvent, reason: RefusalReason, sentence: str, always_said: bool, restored: bool
     ) -> Conversation.CompleteRequest:
         """What was streamed stays, since the user has read it. A fixed sentence follows only where the model's own
-        words do not say it best (`JiraCallRecord.always_said`), or where there are none."""
+        words do not say it best (`JiraCallRecord.always_said`), or where there are none. Words that stand alone after
+        refused calls get the notice that nothing was read for them, as they may be from what was read earlier."""
         text = self._text_of(answer).strip()
-        if not text or always_said:
+        stands_alone = bool(text) and not always_said
+        if not stands_alone:
             added = f"\n\n{sentence}" if text else sentence
             await self._displayer.display_chunk(added, model_name=answer.chat_model_name)
             text += added
-        notes = await self._notices.of_queries() if reason in JiraErrorReply.NOTED_REASONS else []
+        if reason in JiraErrorReply.NOTED_REASONS:
+            notes = await self._notices.of_queries()
+        else:
+            notes = await self._notices.of_no_lookup(restored) if stands_alone else []
         output = [Message.from_string(role="assistant", content=text, name=answer.chat_model_name)]
         stop = RefusalStopEvent(
             reason=reason, output_messages=output, chat_model_name=answer.chat_model_name, notes=notes

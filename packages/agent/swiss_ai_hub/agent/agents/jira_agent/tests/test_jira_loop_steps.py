@@ -270,6 +270,21 @@ class TestWithoutAnAnswer:
         assert stop.reason == reason
         assert bench.text_of(stop) == ("I cannot tell, because ..." if answers else sentence)
         assert bench.streamed == bench.text_of(stop)
+        assert stop.notes[-1:] == (["No ticket was read for this answer."] if answers else [])
+
+    async def test_an_answer_from_earlier_after_a_refused_call_says_so(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([COUNT], "There are 2 tickets.")
+        await bench.run("How many tickets?")
+        bench.turn_of([("count_tickets", {"typed_jql": "JQL-3"})], "From before: 2 tickets, 1 is a bug, so 50 %.")
+
+        stop = await bench.run("How many tickets?", "There are 2 tickets.", "And the share of bugs?")
+
+        sentence = "This answer comes from what was read earlier in this conversation. Nothing was read again."
+        assert stop.reason == RefusalReason.INVALID_QUERY
+        assert bench.text_of(stop) == "From before: 2 tickets, 1 is a bug, so 50 %."
+        assert stop.notes == [sentence]
+        assert bench.notices == [(NoticeKind.FIELDS_NOT_READ, sentence)]
 
     @pytest.mark.parametrize("calls", [[COUNT], [("count_tickets", {"typed_jql": "JQL-3"}), COUNT]])
     async def test_a_limit_is_named_below_what_was_streamed(
