@@ -290,7 +290,7 @@ class TestTypedJql:
 
         [record] = await bench.records()
         assert record.failure is RefusalReason.NO_MATCHES
-        assert record.told[-1].startswith("JQL-1 found nothing. Jira may not know the name in it as written")
+        assert record.told[-1].startswith("[JQL-1] found no ticket. Jira may not know the name in it as written")
 
     async def test_an_unknown_placeholder_is_refused(self, bench: JiraToolBench):
         await bench.ask("Which tickets?")
@@ -342,7 +342,7 @@ class TestPastChanges:
         note = "JQL-1 selects by the status of today, so tickets changed back later are missing."
         assert f"Note: {note}" in text
         [record] = await bench.records()
-        assert note in record.told
+        assert f"[{note.replace('JQL-1', 'JQL-1]')}" in record.told
 
 
 class TestShares:

@@ -25,6 +25,9 @@ class JiraToolCall:
         self.t = context.t
         self.user = context.user
         self.run_context = context.run_context
+        self.typed: str | None = None
+        """The name of the typed condition the call runs, also when it then fails: a condition that selects too many
+        tickets was used."""
 
     async def run(
         self, work: Annotated[Callable[[], Awaitable[JiraToolResult]], "Reads the arguments and Jira"]
@@ -36,7 +39,7 @@ class JiraToolCall:
         except JiraError as failure:
             logger.warning("A Jira tool call failed: %s", failure)
             result = JiraToolResult.failed(failure, self.t)
-        await JiraToolOutcomes.add(result.record, self.run_context)
+        await JiraToolOutcomes.add(result.record.model_copy(update={"typed": self.typed}), self.run_context)
         return result.text
 
     async def question(self) -> JiraLoopQuestion:

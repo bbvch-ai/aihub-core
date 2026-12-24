@@ -39,6 +39,16 @@ steps:
     name: Rispondere dai ticket
     description: Legge da Jira ogni ticket corrispondente e risponde alla richiesta
       a partire da essi, come prevedono le istruzioni per la risposta.
+  start_loop:
+    name: Iniziare la risposta passo per passo
+    description: >-
+      Verifica la connessione a Jira, legge le versioni e il JQL del messaggio e affida la domanda
+      al modello con i suoi strumenti.
+  complete_loop:
+    name: Concludere la risposta
+    description: >-
+      Decide, in base a ciò che le ricerche hanno trovato, se si tratta di una risposta o di un
+      rifiuto, e aggiunge ciò che l'utente deve sapere.
 tools:
   find_tickets: Cercare ticket
   count_tickets: Contare ticket
@@ -147,6 +157,43 @@ messages:
     che la richiesta non nomina; ha selezionato solo %{used}.
   note_issue_type_read_chosen: L'interrogazione ha scelto i tipi di ticket %{values},
     che la richiesta non nomina.
+  person_not_found: >-
+    Non ho trovato nessuno di nome %{name} sui ticket della sua richiesta.
+  typed_person: >-
+    A proposito di %{name}: Jira non segnala un nome che non conosce; in quel caso non trova alcun
+    ticket.
+  typed_words: >-
+    A proposito di %{name}: la ricerca di testo di Jira trova solo parole intere.
+  typed_status_of_today: >-
+    %{name} seleziona in base allo stato di oggi, quindi mancano i ticket riportati in seguito a
+    un altro stato.
+  typed_name_unknown: >-
+    %{name} non ha trovato alcun ticket. Forse Jira non conosce il nome così come è scritto.
+    Faccia la domanda con il nome della persona in parole semplici e cercherò per nome.
+  typed_unused: >-
+    Nessuna ricerca ha usato la condizione che ha inserito: %{name}
+  typed_not_accepted: >-
+    Jira non accetta questo come JQL, quindi l'ho letto come testo normale: %{condition}
+  typed_sorted: >-
+    Ho tolto ORDER BY da %{name}, perché questo assistente stabilisce da sé l'ordine.
+  tickets_not_read: >-
+    Non letti per mancanza di spazio: %{keys}.
+  tickets_not_in_full: >-
+    Non mostrati per intero al modello: %{keys}.
+  lookup_failed: >-
+    Una ricerca in Jira non è riuscita, quindi questa risposta potrebbe essere incompleta.
+    %{reason}
+  lookup_too_large: >-
+    Una ricerca ha trovato più di %{limit} ticket e non è stata contata. Se questa risposta somma
+    delle parti, la piattaforma non ha contato quella somma.
+  words_in_comments: >-
+    È stato Jira stesso a cercare le parole nei commenti, quindi questi numeri sono
+    approssimativi.
+  no_ticket_read: >-
+    Per questa risposta non è stato letto alcun ticket.
+  answered_from_earlier: >-
+    Questa risposta si basa su ciò che è stato letto prima in questa conversazione. Non è stato
+    riletto nulla.
 prompt:
   query_role: |-
     Scrivi la condizione JQL che seleziona i ticket Jira di cui parla la richiesta di un utente.

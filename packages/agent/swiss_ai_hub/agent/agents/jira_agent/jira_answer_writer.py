@@ -130,7 +130,7 @@ class JiraAnswerWriter:
                 self._t,
                 f"No answer text before the output limit of {llm.max_tokens} tokens.",
             )
-        if response_schema is not None and cut_short and text.strip() and not self._matches(response_schema, text):
+        if response_schema is not None and cut_short and text.strip() and not self.matches(response_schema, text):
             return JiraErrorReply.of(
                 "json_cut_short",
                 RefusalReason.SELECTION_TOO_LARGE,
@@ -140,7 +140,10 @@ class JiraAnswerWriter:
         return answer
 
     @staticmethod
-    def _matches(response_schema: ResponseSchema, text: str) -> bool:
+    def matches(
+        response_schema: Annotated[ResponseSchema, "The JSON shape a caller asked for"],
+        text: Annotated[str, "The answer"],
+    ) -> bool:
         try:
             response_schema.validated(text)
         except ResponseSchemaViolation:

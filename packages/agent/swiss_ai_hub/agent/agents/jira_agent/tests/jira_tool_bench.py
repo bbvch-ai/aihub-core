@@ -24,7 +24,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_tools import JiraTools
 from swiss_ai_hub.agent.agents.jira_agent.jql_reading import JqlReading
 from swiss_ai_hub.agent.agents.jira_agent.jql_source import JqlSource
 from swiss_ai_hub.agent.agents.jira_agent.tests.in_memory_run_context import InMemoryRunContext
-from swiss_ai_hub.agent.agents.jira_agent.tests.scripted_query_model import ScriptedQueryModel
+from swiss_ai_hub.agent.agents.jira_agent.tests.scripted_loop_model import ScriptedLoopModel
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 
 TODAY = date(2026, 8, 10)
@@ -38,7 +38,7 @@ class JiraToolBench:
         self.jira = FakeJira(deployment=deployment, site=site, page_size=50)
         self.jira.install(monkeypatch)
         self.jira.projects |= {"ENG", "OPS", "SEC"}
-        self.model = ScriptedQueryModel()
+        self.model = ScriptedLoopModel()
         self.run_context = InMemoryRunContext()
         self.displayer = EventDisplayer(
             publisher=AsyncMock(),
@@ -69,14 +69,14 @@ class JiraToolBench:
         )
 
     @asynccontextmanager
-    async def _cost_reporting_llm(self, *_: Any, **__: Any) -> AsyncIterator[ScriptedQueryModel]:
+    async def _cost_reporting_llm(self, *_: Any, **__: Any) -> AsyncIterator[ScriptedLoopModel]:
         yield self.model
 
     async def ask(self, *messages: str) -> JiraLoopQuestion:
         """The user's messages, oldest first, as the start of the loop keeps them."""
         history = [ChatMessage(role=MessageRole.USER, content=message) for message in messages]
         async with JiraTicketSearch.session(self.config.jira, self.config.projects()) as session:
-            question = await JiraLoopQuestion.of(history, session)
+            question = await JiraLoopQuestion.of(history, session, [])
         await question.model_copy(update={"today": TODAY}).keep(self.run_context)
         self.jira.requests.clear()
         self.jira.validated.clear()

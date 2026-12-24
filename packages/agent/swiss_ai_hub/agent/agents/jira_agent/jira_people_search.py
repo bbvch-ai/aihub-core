@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from typing import Annotated, ClassVar
 
 from swiss_ai_hub.core.events.agent import RefusalReason
+from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.jira import (
     JiraPerson,
     JiraSearchSession,
@@ -11,6 +12,7 @@ from swiss_ai_hub.core.jira import (
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_chosen_person import JiraChosenPerson, PersonField
+from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
 
 
@@ -28,12 +30,13 @@ class JiraPeopleSearch:
         clauses: Annotated[Sequence[str], "The conditions of the selection"],
         session: Annotated[JiraSearchSession, "A signed-in session"],
         limit: Annotated[int, "The most tickets read when Jira cannot list the people"],
+        t: Annotated[LocaleHandler, "Translations in the run's language"],
     ) -> list[JiraChosenPerson]:
         """Never empty."""
         people = await session.people(clauses, field)
         listed = people is not None
         if people is None:
-            people = await cls._people_of_tickets(field, clauses, session, limit)
+            people = await cls._people_of_tickets(field, clauses, session, limit, t)
         if not people:
             raise JiraCallRefusedError(
                 f"No ticket of this selection has {'an assignee' if field == 'assignee' else 'a reporter'}, so nobody "
@@ -53,12 +56,13 @@ class JiraPeopleSearch:
                 f"Nobody named {name} is {field} of a ticket in this selection. This list is complete: {len(people)} "
                 f"people, {among} {some}.",
                 RefusalReason.UNKNOWN_VALUE,
+                t("agent.jira_agent.messages.person_not_found", name=name),
             )
         return sorted(matched, key=lambda chosen: chosen.label)
 
     @staticmethod
     async def _people_of_tickets(
-        field: PersonField, clauses: Sequence[str], session: JiraSearchSession, limit: int
+        field: PersonField, clauses: Sequence[str], session: JiraSearchSession, limit: int, t: LocaleHandler
     ) -> list[JiraPerson]:
         try:
             tickets = await session.overviews(clauses, [JiraTicketField(field)], limit=limit)
@@ -66,6 +70,7 @@ class JiraPeopleSearch:
             raise JiraCallRefusedError(
                 f"The people of this selection could not be listed. Narrow it, or group by {field}.",
                 RefusalReason.TOO_MANY_RESULTS,
+                JiraErrorReply.from_error(too_many, t).message,
             ) from too_many
         people = [person for ticket in tickets if (person := getattr(ticket, field))]
         return list({person.id: person for person in people}.values())

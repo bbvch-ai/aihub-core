@@ -1,0 +1,324 @@
+"""A step-by-step turn from the message to its end: what the model sees, what the user reads, and what a calling agent
+can act on."""
+
+from typing import Any
+
+import pytest
+from llama_index.core.base.llms.types import MessageRole
+from swiss_ai_hub.core.events.agent import LLMStopEvent, NoticeKind, RefusalReason, RefusalStopEvent, ResponseSchema
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_selection import JiraTicketSelection
+from swiss_ai_hub.agent.agents.jira_agent.tests.jira_loop_bench import JiraLoopBench
+from swiss_ai_hub.agent.capabilities.conversation.structured_answer import StructuredAnswer
+
+pytestmark = pytest.mark.asyncio
+COUNT = ("count_tickets", {"request": "all tickets"})
+ANNA = {"accountId": "a-1", "displayName": "Anna Bär"}
+SCHEMA = ResponseSchema(
+    name="count",
+    json_schema={"type": "object", "properties": {"tickets": {"type": "integer"}}, "required": ["tickets"]},
+)
+
+
+@pytest.fixture
+def bench(monkeypatch: pytest.MonkeyPatch) -> JiraLoopBench:
+    bench = JiraLoopBench(monkeypatch)
+    _fill(bench)
+    return bench
+
+
+def _fill(bench: JiraLoopBench) -> None:
+    bench.jira.add_issue("ENG-1", summary="Log in", status={"name": "Done"}, assignee=ANNA)
+    bench.jira.add_issue("ENG-2", summary="Log out", issuetype={"name": "Bug"})
+
+
+class TestAnAnswer:
+    async def test_from_the_question_to_the_answer(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([COUNT], "There are 2 tickets.")
+
+        stop = await bench.run("How many tickets are there?")
+
+        assert isinstance(stop, LLMStopEvent)
+        assert (bench.text_of(stop), bench.streamed) == ("There are 2 tickets.", "There are 2 tickets.")
+        assert bench.notices == []
+        assert bench.model.offered[0] == ["find_tickets", "count_tickets", "read_tickets"]
+        tool_message = bench.model.decisions[1][-1]
+        assert tool_message.role == MessageRole.TOOL
+        assert "Total: 2 tickets." in tool_message.content
+
+    async def test_the_prompt(self, bench: JiraLoopBench):
+        bench.jira.add_version("ENG", "9.9", release_date="2020-01-01")
+        bench.jira.project_names["OPS"] = "Operations"
+        bench.config = bench.config.model_copy(update={"response_instructions": "Answer {briefly}."})
+        bench.writes("")
+        bench.turn_of([COUNT], "2 tickets.")
+
+        await bench.run("How many tickets are there?")
+
+        system, question = bench.model.decisions[0]
+        assert system.role == MessageRole.SYSTEM
+        assert 'The projects you can read: ENG ("Project ENG"), OPS ("Operations"). Today is 20' in system.content
+        assert "Overdue, latest first:\n- 9.9 of ENG: not released, overdue; release date 2020-01-01" in system.content
+        assert "velocity, burndown" in system.content
+        assert system.content.endswith("How to answer:\nAnswer {briefly}.")
+        assert question.content == "How many tickets are there?"
+
+    async def test_the_follow_ups_get_the_conversation_of_the_user(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([("count_tickets", {"typed_jql": "JQL-1"})], "2 tickets match [JQL-1].")
+
+        await bench.run("How many match project = ENG?")
+
+        said = [message.content for message in bench.completed.answer.input_messages]
+        assert said == ["How many match project = ENG?"]
+
+    async def test_earlier_results_are_put_back(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([COUNT], "There are 2 tickets.")
+        await bench.run("How many tickets are there?")
+        bench.turn_of("As I said, 2.")
+
+        stop = await bench.run("How many tickets are there?", "There are 2 tickets.", "Are you sure?")
+
+        assert any("Total: 2 tickets." in (message.content or "") for message in bench.model.decisions[-1])
+        assert stop.notes == [
+            "This answer comes from what was read earlier in this conversation. Nothing was read again."
+        ]
+
+    async def test_without_any_lookup_the_user_is_told(self, bench: JiraLoopBench):
+        bench.turn_of("Hello!")
+
+        stop = await bench.run("Hi")
+
+        assert bench.notices == [(NoticeKind.FIELDS_NOT_READ, "No ticket was read for this answer.")]
+        assert stop.notes == ["No ticket was read for this answer."]
+
+    async def test_at_its_limit_the_model_answers_with_what_it_has(self, bench: JiraLoopBench):
+        limits = bench.config.tool_loop.model_copy(update={"max_iterations": 1})
+        bench.config = bench.config.model_copy(update={"tool_loop": limits})
+        bench.writes("")
+        bench.turn_of([COUNT], "2 tickets.")
+
+        stop = await bench.run("How many tickets are there?")
+
+        assert bench.model.offered[-1] == []
+        assert [kind for kind, _ in bench.notices] == [NoticeKind.STOPPED_EARLY]
+        assert stop.notes == [bench.notices[0][1]]
+
+    async def test_a_number_without_a_source_is_only_logged(
+        self, bench: JiraLoopBench, caplog: pytest.LogCaptureFixture
+    ):
+        bench.writes("")
+        bench.turn_of([COUNT], "There are 2 tickets, 17 of them old.")
+
+        stop = await bench.run("How many tickets are there?")
+
+        assert "numbers that no tool result has: 17" in caplog.text
+        assert stop.notes == []
+
+
+class TestTypedJql:
+    TYPED = 'project = ENG AND summary ~ "log \\"in\\""'
+
+    async def test_the_model_never_sees_it_as_text_and_the_user_never_sees_the_placeholder(self, bench: JiraLoopBench):
+        bench.turn_of([("count_tickets", {"typed_jql": "JQL-1"})], "For [JQL-1] there are 2 tickets.")
+
+        stop = await bench.run(f"How many match {self.TYPED}?")
+
+        assert bench.streamed == f"For {self.TYPED} there are 2 tickets."
+        assert bench.text_of(stop) == bench.streamed
+        assert bench.model.decisions[0][-1].content.startswith("How many match [JQL-1]?\n\n[JQL-1] stands for")
+        assert f"({self.TYPED})" in bench.jira.sent_jql()[-1]
+        assert not any("[JQL-1]" in note for note in stop.notes)
+
+    async def test_a_condition_no_search_used_is_told(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([COUNT], "2 tickets.")
+
+        stop = await bench.run("How many match type = Bug?")
+
+        assert stop.notes == ["No search used the condition you typed: type = Bug"]
+        assert bench.notices == [(NoticeKind.QUERY_READING, stop.notes[0])]
+
+    async def test_what_jira_refuses_is_told(self, bench: JiraLoopBench):
+        bench.jira.unknown_jql_fields.add("nofield")
+        bench.writes("")
+        bench.turn_of([COUNT], "2 tickets.")
+
+        stop = await bench.run("How many match nofield = 3?")
+
+        assert stop.notes == ["Jira does not accept this as JQL, so I read it as ordinary text: nofield = 3"]
+
+    async def test_in_json_its_quotes_are_escaped_and_the_kept_prompt_shows_it(self, bench: JiraLoopBench):
+        bench.schema = SCHEMA
+        bench.turn_of([("count_tickets", {"typed_jql": "JQL-1"})], '{"tickets": 2, "of": "[JQL-1]"}')
+
+        stop = await bench.run(f"How many match {self.TYPED}?")
+
+        assert '"of": "project = ENG AND summary ~ \\"log' in bench.text_of(stop)
+        assert SCHEMA.validated(bench.text_of(stop))["tickets"] == 2
+        kept = str(await bench.run_context.get(StructuredAnswer.PROMPT_KEY))
+        assert kept
+        assert "[JQL-1]" not in kept
+
+
+class TestMyTickets:
+    async def test_the_user_is_asked_for_the_name(self, bench: JiraLoopBench):
+        bench.model.replies = ["yes"]
+
+        stop = await bench.run("What are my tickets?")
+
+        assert isinstance(stop, RefusalStopEvent)
+        assert stop.reason == RefusalReason.UNKNOWN_VALUE
+        assert bench.streamed.startswith("I do not know who you are in Jira.")
+        assert bench.model.decisions == []
+
+    async def test_a_word_alone_ends_nothing(self, bench: JiraLoopBench):
+        bench.model.replies = ["no"]
+        bench.writes("")
+        bench.turn_of([COUNT], "2 tickets.")
+
+        assert isinstance(await bench.run("Tell me how many tickets there are"), LLMStopEvent)
+
+
+class TestWithoutAnAnswer:
+    async def test_bad_credentials_end_before_the_model_is_asked(self, bench: JiraLoopBench):
+        bench.jira.fail_next(401, times=5)
+
+        stop = await bench.run("How many tickets?")
+
+        assert (stop.reason, bench.model.decisions) == (RefusalReason.ACCESS_DENIED, [])
+
+    async def test_nothing_found_keeps_the_words_of_the_model(self, monkeypatch: pytest.MonkeyPatch):
+        bench = JiraLoopBench(monkeypatch, mandatory_filter='labels = "none"')
+        _fill(bench)
+        bench.writes("")
+        bench.turn_of([COUNT], "No ticket matches.")
+
+        stop = await bench.run("How many tickets?")
+
+        assert (stop.reason, bench.text_of(stop)) == (RefusalReason.NO_MATCHES, "No ticket matches.")
+        assert bench.streamed == "No ticket matches."
+
+    async def test_nothing_found_is_an_answer_for_a_caller_that_asked_for_json(self, monkeypatch: pytest.MonkeyPatch):
+        bench = JiraLoopBench(monkeypatch, mandatory_filter='labels = "none"')
+        _fill(bench)
+        bench.schema = SCHEMA
+        bench.writes("")
+        bench.turn_of([COUNT], '{"tickets": 0}')
+
+        stop = await bench.run("How many tickets?")
+
+        assert isinstance(stop, LLMStopEvent)
+        assert bench.text_of(stop) == '{"tickets": 0}'
+
+    @pytest.mark.parametrize(
+        ("calls", "reason", "sentence"),
+        [
+            ([COUNT], RefusalReason.TOO_MANY_RESULTS, "More than 1 tickets match your request"),
+            (
+                [("count_tickets", {"assignee": "Zoe"})],
+                RefusalReason.UNKNOWN_VALUE,
+                "I found nobody named Zoe on the tickets of your request.",
+            ),
+            (
+                [("read_tickets", {"keys": ["ENG-99"]})],
+                RefusalReason.UNKNOWN_VALUE,
+                "Ticket ENG-99 does not exist in ENG, OPS, or this assistant may not read it.",
+            ),
+            (
+                [("count_tickets", {"typed_jql": "JQL-3"})],
+                RefusalReason.INVALID_QUERY,
+                "Jira rejected the query for your request. Please rephrase it.",
+            ),
+            (
+                [("count_tickets", {"typed_jql": "JQL-3"}), COUNT],
+                RefusalReason.TOO_MANY_RESULTS,
+                "More than 1 tickets match your request",
+            ),
+        ],
+    )
+    async def test_a_failed_turn_says_why_below_what_was_streamed(
+        self,
+        bench: JiraLoopBench,
+        monkeypatch: pytest.MonkeyPatch,
+        calls: list[Any],
+        reason: RefusalReason,
+        sentence: str,
+    ):
+        monkeypatch.setattr(JiraTicketSelection, "MOST_TICKETS", 1 if COUNT in calls else 2_000)
+        bench.writes("")
+        bench.turn_of(calls, "I cannot tell.")
+
+        stop = await bench.run("How many tickets?")
+
+        assert isinstance(stop, RefusalStopEvent)
+        assert stop.reason == reason
+        assert bench.text_of(stop).startswith(f"I cannot tell.\n\n{sentence}")
+        assert bench.streamed == bench.text_of(stop)
+
+    async def test_a_call_with_wrong_arguments_counts_as_an_invalid_query(self, bench: JiraLoopBench):
+        bench.turn_of([("read_tickets", {})], "I cannot tell.")
+
+        stop = await bench.run("How many tickets?")
+
+        assert stop.reason == RefusalReason.INVALID_QUERY
+
+    async def test_json_the_output_limit_cut_off_is_refused(self, bench: JiraLoopBench):
+        bench.schema = SCHEMA
+        bench.model.finish_reason = "length"
+        bench.writes("")
+        bench.turn_of([COUNT], '{"tick')
+
+        stop = await bench.run("How many tickets?")
+
+        assert stop.reason == RefusalReason.SELECTION_TOO_LARGE
+        assert "the JSON you asked for would be incomplete" in bench.text_of(stop)
+
+
+class TestNotesBesideAnAnswer:
+    async def test_a_part_above_the_limit(self, bench: JiraLoopBench, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(JiraTicketSelection, "MOST_TICKETS", 1)
+        bench.writes("")
+        bench.turn_of([COUNT, ("read_tickets", {"keys": ["ENG-1"]})], "Many.")
+
+        stop = await bench.run("How many tickets?")
+
+        assert isinstance(stop, LLMStopEvent)
+        assert stop.notes == [
+            "One lookup matched more than 1 tickets and was not counted. If this answer adds up parts, the platform "
+            "did not count that sum."
+        ]
+
+    async def test_a_failure_of_jira_beside_a_success(self, bench: JiraLoopBench):
+        bench.turn_of([("read_tickets", {"keys": ["ENG-1"]})], [COUNT], "ENG-1 is done.")
+        run_function = bench._answered
+
+        async def then_jira_fails(call: Any, request: Any) -> Any:
+            result = await run_function(call, request)
+            bench.jira.fail_next(401, times=5)
+            return result
+
+        bench._answered = then_jira_fails
+
+        stop = await bench.run("What about ENG-1?")
+
+        assert isinstance(stop, LLMStopEvent)
+        assert stop.notes[0].startswith("One lookup in Jira failed, so this answer may be incomplete. Jira rejected")
+
+    async def test_words_in_comments(self, bench: JiraLoopBench):
+        bench.jira.add_comment("ENG-1", "mypy again")
+        bench.turn_of([("count_tickets", {"terms": ["mypy"], "terms_in": "comments"})], "1 ticket.")
+
+        stop = await bench.run("Which mention mypy in a comment?")
+
+        assert stop.notes == ["Jira itself searched the comments for words, so those numbers are approximate."]
+
+    async def test_the_language_of_the_user(self, bench: JiraLoopBench):
+        bench.locale = "de"
+        bench.turn_of("Hallo!")
+
+        stop = await bench.run("Hallo")
+
+        assert stop.notes == ["Für diese Antwort wurde kein Ticket gelesen."]

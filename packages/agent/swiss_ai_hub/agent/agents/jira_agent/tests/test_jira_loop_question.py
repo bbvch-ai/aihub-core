@@ -30,7 +30,7 @@ async def test_the_conversation_shows_placeholders_only(monkeypatch: pytest.Monk
     ]
     history = [ChatMessage(role=role, content=text) for role, text in turns]
     async with JiraTicketSearch.session(bench.config.jira, bench.config.projects()) as session:
-        question = await JiraLoopQuestion.of(history, session)
+        question = await JiraLoopQuestion.of(history, session, [])
 
     first, answer, last = question.conversation(history)
     assert first.content.startswith("How many match [JQL-1]?\n\n[JQL-1] stands for")

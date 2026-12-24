@@ -106,6 +106,10 @@ class ToolLoop(Capability):
     calls: ClassVar[dict] = {RunToolLoopEvent: (ToolLoopFinishedEvent,)}
     required_config: ClassVar[type[ToolLoopFields]] = ToolLoopFields
 
+    PLACEHOLDERS_KEY: ClassVar[str] = "tool_loop:placeholders"
+    """Where a blueprint keeps, in the run's context, texts its model must not see, each by the placeholder that stands
+    for it in the conversation; they are put back into the answer as it streams."""
+
     RunRequest = RunToolLoopEvent
     Finished = ToolLoopFinishedEvent
 
@@ -219,8 +223,9 @@ class ToolLoop(Capability):
         requested = (
             await RequestedResponseSchema.of(run_context, type(agent)) if state.mode == ToolLoopMode.ANSWER else None
         )
+        placeholders = await run_context.get(ToolLoop.PLACEHOLDERS_KEY)
         turn = await ToolLoop._turn(
-            messages, tools, state.mode, conversation, displayer, user, None if tools else requested
+            messages, tools, state.mode, conversation, displayer, user, None if tools else requested, placeholders
         )
 
         assistant = turn.output_messages[-1]
@@ -697,12 +702,18 @@ class ToolLoop(Capability):
         displayer: EventDisplayer,
         user: UserIdentity | None,
         response_schema: ResponseSchema | None = None,
+        placeholders: dict[str, str] | None = None,
     ) -> LLMEvent:
         """The model's turn: streamed when it may be the reply, silent when the loop only gathers."""
         async with conversation.llm.cost_reporting_llm(displayer, user=user) as llm:
             if mode == ToolLoopMode.ANSWER:
                 return await displayer.display_llm_stream(
-                    conversation.llm, llm, messages, tools=tools, response_schema=response_schema
+                    conversation.llm,
+                    llm,
+                    messages,
+                    tools=tools,
+                    response_schema=response_schema,
+                    placeholders=placeholders,
                 )
             response = await (llm.achat(messages, tools=tools) if tools else llm.achat(messages))
         return LLMEvent(

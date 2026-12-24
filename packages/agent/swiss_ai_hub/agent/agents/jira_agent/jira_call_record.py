@@ -21,7 +21,7 @@ class JiraCallRecord(BaseModel):
         str, Field(description="What the user reads if the turn ends for this failure; empty for the general text.")
     ] = ""
     notes: Annotated[list[JiraQueryNote], Field(description="How the query read the request.")] = []
-    told: Annotated[list[str], Field(description="What the user must know, typed JQL as its name.")] = []
+    told: Annotated[list[str], Field(description="What the user must know, in their language.")] = []
     typed: Annotated[str | None, Field(description="The name of the typed condition it ran, e.g. JQL-1.")] = None
     in_comments: Annotated[bool, Field(description="Whether Jira matched words in comments.")] = False
     counted_in_groups: Annotated[bool, Field(description="Whether it gave numbers per value.")] = False

@@ -48,6 +48,7 @@ class JiraTicketSelection:
         self._filter = call.config.mandatory_filter
         self._typed: str | None = None
         self._notes: list[JiraQueryNote] = []
+        self._for_the_model: list[str] = []
         self._told: list[str] = []
 
     async def tickets(
@@ -58,6 +59,7 @@ class JiraTicketSelection:
     ) -> JiraSelectedTickets:
         self._refuse_what_selects_nothing()
         self._typed = self._question.typed.condition_for(self._arguments.typed_jql, self._arguments.request)
+        self._call.typed = self._typed_name if self._typed is not None else None
         written, versions = await self._written()
         condition = JiraUserJql.narrowed(self._typed, written)
         if count is not None:
@@ -110,8 +112,8 @@ class JiraTicketSelection:
     async def _written(self) -> tuple[str, list[JiraVersion]]:
         """The condition for the words of the request, with the version list the writer read anyway."""
         if self._typed is not None:
-            name = self._typed_name
-            self._told += [f"{name}: {problem.note}" for problem in JiraConditionCheck.notes_on_typed(self._typed)]
+            for problem in JiraConditionCheck.notes_on_typed(self._typed):
+                self._tell(f"typed_{problem.kind}", f"{self._typed_name}: {problem.note}")
         if not self._arguments.request:
             return "", await self._session.versions()
         config = self._call.config
@@ -142,9 +144,15 @@ class JiraTicketSelection:
                 "today."
             )
         if self._typed is not None and change.clashes_with(self._typed, known.statuses):
-            self._told.append(
-                f"{self._typed_name} selects by the status of today, so tickets changed back later are missing."
+            self._tell(
+                "typed_status_of_today",
+                f"{self._typed_name} selects by the status of today, so tickets changed back later are missing.",
             )
+
+    def _tell(self, key: str, for_the_model: str) -> None:
+        """The same fact twice: in the result, and as a sentence the user reads whatever the model says."""
+        self._for_the_model.append(for_the_model)
+        self._told.append(self._call.t(f"agent.jira_agent.messages.{key}", name=f"[{self._typed_name}]"))
 
     def _clauses(self, written: str) -> list[str]:
         """The profile's filter first: by its place an error is known to be the administrator's to fix."""
@@ -160,7 +168,9 @@ class JiraTicketSelection:
             "reporter": self._arguments.reporter,
         }
         return {
-            f"{field} {name}": await JiraPeopleSearch.matching(name, field, clauses, self._session, self.MOST_TICKETS)
+            f"{field} {name}": await JiraPeopleSearch.matching(
+                name, field, clauses, self._session, self.MOST_TICKETS, self._call.t
+            )
             for field, name in named.items()
             if name
         }
@@ -196,7 +206,7 @@ class JiraTicketSelection:
         ]
 
     def _selected_by(self, condition: str) -> list[str]:
-        notes = [*self._told, *(note.sentence(self._call.t) for note in self._notes)]
+        notes = [*self._for_the_model, *(note.sentence(self._call.t) for note in self._notes)]
         return [
             f"Tickets selected by: {condition or '(every ticket)'}. Projects: {', '.join(self._session.projects)}.",
             *(f"Note: {note}" for note in dict.fromkeys(notes)),
@@ -213,22 +223,21 @@ class JiraTicketSelection:
             return []
         if not any(problem.kind == "person" for problem in JiraConditionCheck.problems(self._typed)):
             return []
-        self._told.append(
-            f"{self._typed_name} found nothing. Jira may not know the name in it as written; ask with the person's "
-            "name in plain words to search by name instead."
-        )
+        self._told.append(self._call.t("agent.jira_agent.messages.typed_name_unknown", name=f"[{self._typed_name}]"))
         return [f"Note: {JiraConditionCheck.SEARCH_BY_NAME}"]
 
     def _record(
         self, groups: Sequence[JiraSelectedGroup], releases: Sequence[str], count: JiraCountRequest | None
     ) -> JiraCallRecord:
         found = bool(releases) or any(group.number for group in groups)
+        nobody = not found and any(group.nobody_matched for group in groups)
+        person = self._arguments.change.person if self._arguments.change else None
         return JiraCallRecord(
             found=found,
-            failure=None if found else RefusalReason.NO_MATCHES,
+            failure=None if found else RefusalReason.UNKNOWN_VALUE if nobody else RefusalReason.NO_MATCHES,
+            sentence=self._call.t("agent.jira_agent.messages.person_not_found", name=person) if nobody else "",
             notes=self._notes,
             told=list(dict.fromkeys(self._told)),
-            typed=self._typed_name if self._typed is not None else None,
             in_comments=self._arguments.in_comments,
             counted_in_groups=bool(count and count.fields),
         )

@@ -3,7 +3,15 @@ from typing import ClassVar
 
 from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import LLMStopEvent, RefusalStopEvent, StopEvent, UserMessageEvent
+from swiss_ai_hub.core.events.agent import (
+    LLMStopEvent,
+    RefusalReason,
+    RefusalStopEvent,
+    StopEvent,
+    ToolLoopIterationEvent,
+    ToolResultEvent,
+    UserMessageEvent,
+)
 from swiss_ai_hub.core.generative_ai import limit_chat_history
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.jira import JiraError, JiraTicketSearch
@@ -12,35 +20,61 @@ from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import JiraQueryWrittenEvent
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_reply import JiraAgentReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_answer_mode import JiraAnswerMode
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_loop_ending import JiraLoopEnding
+from swiss_ai_hub.agent.agents.jira_agent.jira_loop_prompt import JiraLoopPrompt
+from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_notices import JiraNotices
+from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
+from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
+from swiss_ai_hub.agent.agents.jira_agent.jira_tools import JiraTools
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
 from swiss_ai_hub.agent.capabilities.conversation.structured_answer import StructuredAnswer
 from swiss_ai_hub.agent.capabilities.requested_response_schema import RequestedResponseSchema
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
+from swiss_ai_hub.agent.workflow.decorators.precondition import precondition
 from swiss_ai_hub.agent.workflow.decorators.step import step
 
 _KEY = "agent.jira_agent"
 QUERY_MAX_TOKENS = 1024
 
 
+@precondition()
+async def reads_all_tickets_at_once(config: JiraAgentConfig) -> bool:
+    return config.answer_mode != JiraAnswerMode.STEP_BY_STEP
+
+
+@precondition()
+async def answers_step_by_step(config: JiraAgentConfig) -> bool:
+    return config.answer_mode == JiraAnswerMode.STEP_BY_STEP
+
+
 class JiraAgent(Agent):
     """Answers a request from the live Jira tickets it selects, as the profile's instructions say.
 
-    Each turn the model writes a JQL condition from the request, Jira validates it alone and within the permitted
-    projects and the fixed filter, every matching ticket is read, and the answer streams. A selection that does not
-    fit is refused with what to narrow, never clipped. Every turn without an answer ends as a `RefusalStopEvent`
-    whose reason a calling agent or flow can act on. There is no meta-question check: every message is a request
-    for tickets, as the agent is mostly called by other agents and flows.
+    A profile picks one of two ways (`JiraAnswerMode`):
+
+    - **All tickets at once**, the default. Each turn the model writes a JQL condition from the request, Jira validates
+      it alone and within the permitted projects and the fixed filter, every matching ticket is read, and the answer
+      streams. A selection that does not fit is refused with what to narrow, never clipped.
+    - **Step by step.** The model answers with three read-only tools that find, count and read tickets within the same
+      projects and filter, so it reads only what the question needs, and code counts every number.
+
+    Every turn without an answer ends as a `RefusalStopEvent` whose reason a calling agent or flow can act on. There is
+    no meta-question check: every message is a request for tickets, as the agent is mostly called by other agents and
+    flows.
     """
 
     name: ClassVar[AgentLocaleString] = AgentLocaleString.from_i18n_path(f"{_KEY}.metadata.name")
     description: ClassVar[AgentLocaleString] = AgentLocaleString.from_i18n_path(f"{_KEY}.metadata.description")
     icon: ClassVar[str] = "mdi:jira"
+    tools = ToolLoop.over(JiraTools)
     completion_stops: ClassVar[tuple[type[StopEvent], ...]] = (LLMStopEvent, RefusalStopEvent)
 
     @step(
@@ -60,6 +94,7 @@ class JiraAgent(Agent):
         name=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.write_query.name"),
         description=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.write_query.description"),
         icon="mdi:database-search-outline",
+        precondition=reads_all_tickets_at_once,
     )
     async def write_query_step(
         self,
@@ -131,3 +166,66 @@ class JiraAgent(Agent):
         )
         await StructuredAnswer.keep_prompt(run_context, answer, response_schema)
         return JiraAgentReply.answered(answer, notes)
+
+    @step(
+        name=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.start_loop.name"),
+        description=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.start_loop.description"),
+        icon="mdi:toolbox-outline",
+        precondition=answers_step_by_step,
+    )
+    async def start_loop_step(
+        self,
+        ctx: Conversation.Contextualized,
+        config: JiraAgentConfig,
+        run_context: RunContext,
+        displayer: EventDisplayer,
+        t: LocaleHandler,
+        user: UserIdentity | None = None,
+    ) -> ToolLoop.RunRequest | Conversation.CompleteRequest:
+        """What must be known before the model decides anything: whether Jira can be read at all, the releases, the JQL
+        the user typed, and whether they ask about "my tickets", which nobody can tell here."""
+        try:
+            async with JiraTicketSearch.session(config.jira, config.projects()) as session:
+                versions = await session.versions()
+                question = await JiraLoopQuestion.of(ctx.history, session, versions)
+                projects = session.project_details
+        except JiraError as failure:
+            refusal = JiraErrorReply.from_error(failure, t)
+            return await JiraAgentReply.refuse(refusal, ctx.history, displayer, JiraAgent.__name__, t)
+        if await JiraOwnTickets.are_asked_for(ctx.history, config.llm, displayer, user):
+            refusal = JiraErrorReply.of("own_name_needed", RefusalReason.UNKNOWN_VALUE, t)
+            return await JiraAgentReply.refuse(refusal, ctx.history, displayer, JiraAgent.__name__, t)
+        as_json = await RequestedResponseSchema.of(run_context, type(self)) is not None
+        await question.keep(run_context)
+        await run_context.set(ToolLoop.PLACEHOLDERS_KEY, question.typed.texts_to_put_back(as_json))
+        prompt = JiraLoopPrompt.message(projects, versions, question.today, config.response_instructions)
+        return JiraAgent.tools.run([prompt, *question.conversation(ctx.history)], cite_sources=False)
+
+    @step(
+        name=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.complete_loop.name"),
+        description=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.complete_loop.description"),
+        icon="mage:message",
+        max_executions_per_run=1,
+    )
+    async def complete_loop_step(
+        self,
+        finished: ToolLoop.Finished,
+        ctx: Conversation.Contextualized,
+        config: JiraAgentConfig,
+        run_context: RunContext,
+        displayer: EventDisplayer,
+        t: LocaleHandler,
+        results: list[ToolResultEvent] | None = None,
+        iterations: list[ToolLoopIterationEvent] | None = None,
+    ) -> Conversation.CompleteRequest:
+        """The answer has streamed already; what its tool calls came to decides how the turn ends."""
+        question = await JiraLoopQuestion.load(run_context)
+        outcomes = await JiraToolOutcomes.load(run_context, results or [])
+        first = min(iterations or [], key=lambda iteration: iteration.state.iteration, default=None)
+        response_schema = await RequestedResponseSchema.of(run_context, type(self))
+        ending = JiraLoopEnding(config, question, outcomes, displayer, t)
+        ending.log_numbers_without_source(finished.answer.output_messages[-1].content or "", results or [], first)
+        if response_schema is not None:
+            await question.show_typed_jql_in_kept_prompt(run_context)
+        restored = first is not None and any(message.role == "tool" for message in first.state.messages)
+        return await ending.end(finished, ctx.history, response_schema, restored)

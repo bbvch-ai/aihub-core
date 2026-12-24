@@ -226,6 +226,6 @@ class JiraTools(BaseToolSpec):
         only there."""
 
         async def read() -> JiraToolResult:
-            return await JiraTicketReader(self._call, JiraReadRequest.of(keys, include)).read()
+            return await JiraTicketReader(self._call, JiraReadRequest.of(keys, include), picture_question).read()
 
         return await self._call.run(read)

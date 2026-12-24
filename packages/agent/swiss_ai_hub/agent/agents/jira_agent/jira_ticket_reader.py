@@ -2,10 +2,11 @@ from collections.abc import Sequence
 from typing import Annotated
 
 from swiss_ai_hub.core.events.agent import RefusalReason
-from swiss_ai_hub.core.jira import JiraTicketDetails, JiraTicketOverview
+from swiss_ai_hub.core.jira import JiraSearchSession, JiraTicketDetails, JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
 from swiss_ai_hub.agent.agents.jira_agent.jira_latest_changes import JiraLatestChanges
+from swiss_ai_hub.agent.agents.jira_agent.jira_picture_reader import JiraPictureReader
 from swiss_ai_hub.agent.agents.jira_agent.jira_read_request import JiraReadRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_shown_part import JiraShownPart
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_details_block import JiraTicketDetailsBlock
@@ -22,9 +23,11 @@ class JiraTicketReader:
         self,
         call: Annotated[JiraToolCall, "What the call may use"],
         request: Annotated[JiraReadRequest, "Which tickets and parts"],
+        picture_question: Annotated[str | None, "What to find out from pictures"] = None,
     ) -> None:
         self._call = call
         self._request = request
+        self._picture_question = (picture_question or "").strip()
         self._counter = TableReadingBudget.counter(call.config)
         self._room = TableReadingBudget.page_tokens(call.config)
 
@@ -42,19 +45,26 @@ class JiraTicketReader:
                 else []
             )
             time_zone = session.time_zone.key
-        tickets = sorted(found, key=self._last_changed, reverse=True)
-        latest = self._latest(tickets, others, time_zone)
-        blocks, waiting, parts = self._blocks(tickets, latest, time_zone)
+            tickets = sorted(found, key=self._last_changed, reverse=True)
+            latest = self._latest(tickets, others, time_zone)
+            blocks, waiting, parts = self._blocks(tickets, latest, time_zone)
+            pictures = await self._pictures(session, [ticket for ticket in tickets if ticket.key not in waiting])
         came_back = [ticket.key for ticket in [*tickets, *others]]
         parts += self._parts_of_others(others)
         paragraphs = [
             *(["\n".join(latest)] if latest else []),
             *blocks,
+            *pictures,
             *self._not_found(came_back),
             *([f"Not ticket keys: {', '.join(self._request.not_keys)}."] if self._request.not_keys else []),
             *self._not_read(waiting, [ticket.key for ticket in others], bool(latest)),
         ]
         return JiraToolResult(text="\n\n".join(paragraphs), record=self._record(came_back, parts))
+
+    async def _pictures(self, session: JiraSearchSession, shown: Sequence[JiraTicketDetails]) -> list[str]:
+        if not self._picture_question or not shown:
+            return []
+        return [await JiraPictureReader(self._call, session).look(shown, self._picture_question)]
 
     @staticmethod
     def _last_changed(ticket: JiraTicketDetails) -> float:
