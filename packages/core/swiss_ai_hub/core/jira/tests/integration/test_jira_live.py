@@ -116,6 +116,7 @@ async def test_a_fix_version_returns_its_tickets_with_their_components(connectio
 
     assert {ticket.project for ticket in tickets} == {"ENG", "SD"}
     assert all(ticket.fix_versions == ["1.0"] and ticket.components == ["API", "Frontend"] for ticket in tickets)
+    assert {ticket.status_category for ticket in tickets} <= {"new", "indeterminate", "done"}
 
 
 @pytest.mark.asyncio
