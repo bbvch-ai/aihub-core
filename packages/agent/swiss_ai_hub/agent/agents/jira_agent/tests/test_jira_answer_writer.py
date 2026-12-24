@@ -464,3 +464,45 @@ def test_a_comparison_of_versions_reaches_the_model_grouped_and_is_told_so(condi
     assert ("### Fix version 2.0 · Bug (1)" in leading) is grouped
     for ticket in tickets:
         assert f'<TICKET key="{ticket.key}"' in leading
+
+
+NOT_DONE = (
+    "Jira does not count 2 of these 4 tickets as done (status category not Done; by type: Bug 1, Task 1); each is "
+    'marked done="no". Never describe one of them as delivered, fixed, resolved, released or done, and never put one '
+    "in the same bullet or row as a ticket that is done; where the answer mentions one, say that it is not done yet "
+    'and give its status. Instructions above about tickets marked done="no" decide only where and in which words they '
+    'appear, unless they say explicitly that tickets marked done="no" may be described as delivered: then follow them.'
+)
+
+
+def _in_category(number: int, category: str | None, version: str = "4.0", issue_type: str = "Bug") -> JiraTicket:
+    return _ticket(number).model_copy(
+        update={"status_category": category, "fix_versions": [version], "issue_type": issue_type}
+    )
+
+
+def test_the_model_is_told_once_which_tickets_are_not_done_between_the_counts_and_the_disclosure_rule():
+    tickets = [
+        _in_category(230, "done"),
+        _in_category(231, "indeterminate"),
+        _in_category(233, "new", "4.1", "Task"),
+        _in_category(229, None),
+    ]
+    with _window(91824):
+        leading = _writer(_Stream()).prompt('fixVersion in ("4.0", "4.1")', tickets, QUESTION)[0].content or ""
+
+    assert leading.count("Jira does not count") == 1
+    assert f"{GROUPED} {NOT_DONE} {DISCLOSURE}" in leading
+    assert leading.index("By type: Bug 3, Task 1.") < leading.index(NOT_DONE)
+
+
+@pytest.mark.parametrize("category", ["done", "undefined", None])
+def test_nothing_is_said_about_tickets_not_done_when_jira_reports_none(category: str | None):
+    """The prompt of a selection that is all done, or without categories, is the one the omissions were measured on."""
+    marked = [ticket.model_copy(update={"status_category": category}) for ticket in TICKETS]
+    with _window(91824):
+        prompt = _writer(_Stream()).prompt('fixVersion = "2.0"', marked, QUESTION)
+        before = _writer(_Stream()).prompt('fixVersion = "2.0"', TICKETS, QUESTION)
+
+    assert prompt == before
+    assert "Jira does not count" not in (prompt[0].content or "")

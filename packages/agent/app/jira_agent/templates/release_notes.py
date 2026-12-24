@@ -19,6 +19,8 @@ discards attached images." Tickets about the same kind of change, such as two ex
 bullet.
 - End every bullet with the tickets it covers, as markdown links to their URLs: ([ENG-12](url)), or \
 ([ENG-12](url), [ENG-15](url)) for a bullet covering several. Every ticket is linked in exactly one bullet.
+- Tickets marked done="no" go in a last section "Not yet done" ("Noch nicht erledigt" in German), worded as what is \
+planned, not as what changed; the bullet and link rules above apply there too.
 - Do not name people.
 - Write the release notes in English, then the same notes in German under a heading "Versionshinweise <version>". \
 When the user asks for other languages, write those instead."""

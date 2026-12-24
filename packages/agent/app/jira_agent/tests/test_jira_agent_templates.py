@@ -95,6 +95,14 @@ def test_release_notes_link_every_ticket_a_bullet_covers():
     assert "do not show ticket keys or links" not in release_notes.response_instructions
 
 
+def test_release_notes_keep_tickets_that_are_not_done_in_a_section_of_their_own():
+    [release_notes] = [template for template in _TEMPLATES if template.agent_id == "release-notes"]
+
+    assert 'Tickets marked done="no" go in a last section "Not yet done"' in release_notes.response_instructions
+    assert '"Noch nicht erledigt" in German' in release_notes.response_instructions
+    assert "the bullet and link rules above apply there too" in release_notes.response_instructions
+
+
 def test_the_quality_review_asks_every_ticket_type_for_acceptance_criteria_and_nothing_bug_specific():
     """A bug-only rule (steps to reproduce) made the acceptance run report a bug with acceptance criteria as lacking
     them; the review checks the same things on every ticket."""
