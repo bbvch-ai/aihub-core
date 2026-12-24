@@ -74,6 +74,7 @@ class JiraQueryWriter:
         self._word_readings: list[JiraProjectClause] = []
         self._user_words: Sequence[str] | None = None
         self.versions: list[JiraVersion] = []
+        self._asked_about: list[JiraProject] = []
 
     async def write(
         self,
@@ -192,6 +193,7 @@ class JiraQueryWriter:
         by_user = source == JqlSource.USER
         if by_user and not self._verbatim(condition, asked[0]):
             return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.not_verbatim"))
+        self._asked_about = JiraUnknownValue.named_projects(asked[0], condition, self._session.project_details)
         outside = JiraUnknownValue.outside_projects(condition, self._session.project_details)
         missing = JiraUnknownValue.missing_versions(condition, versions)
         names = [version.name for version in versions]
@@ -406,8 +408,8 @@ class JiraQueryWriter:
                 requested=unknown.value,
                 projects=named,
             )
-        live = [version.name for version in versions if not version.archived]
-        known = list(dict.fromkeys(live))[: self.KNOWN_VERSIONS_NAMED]
+        projects = ", ".join(project.key for project in self._asked_about)
+        known = self._known_versions(versions)
         if not known:
             return JiraErrorReply.of(
                 "unknown_version_none",
@@ -424,8 +426,24 @@ class JiraQueryWriter:
             detail,
             requested=unknown.value,
             projects=projects,
-            known=", ".join(known),
+            known=known,
         )
+
+    def _known_versions(self, versions: Sequence[JiraVersion]) -> str:
+        """Of the projects asked about only: another project's versions are no answer. With several projects each has
+        its key beside it."""
+        keys = [project.key for project in self._asked_about]
+        owners: dict[str, list[str]] = {}
+        for version in versions:
+            if version.project in keys and not version.archived:
+                owners.setdefault(version.name, []).append(version.project)
+        names = [
+            f"{name} ({', '.join(key for key in keys if key in projects)})" if len(keys) > 1 else name
+            for name, projects in owners.items()
+        ]
+        hidden = len(names) - self.KNOWN_VERSIONS_NAMED
+        shown = ", ".join(names[: self.KNOWN_VERSIONS_NAMED])
+        return self._t(f"{_KEY}.messages.and_more", listed=shown, count=hidden) if hidden > 0 else shown
 
     async def _show(self, condition: str) -> None:
         if condition:

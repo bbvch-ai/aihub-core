@@ -110,6 +110,8 @@ messages:
     Jira. Riformulatela.
   unknown_version: 'La versione %{requested} non esiste in %{projects}. Versioni note:
     %{known}.'
+  and_more: >-
+    %{listed} e altre %{count}
   unknown_version_none: La versione %{requested} non esiste in %{projects}, che non
     elencano ancora alcuna versione.
   unknown_project: Questo assistente legge solo %{projects}; non conosce "%{requested}"
@@ -236,6 +238,8 @@ messages:
     Chieda a un amministratore di aggiungere l'ID di quello giusto ai campi aggiuntivi.
   no_ticket_read: >-
     Per questa risposta non è stato letto alcun ticket.
+  answered_from_releases: >-
+    Questa risposta proviene dall'elenco delle versioni di Jira; non è stato letto alcun ticket.
   answered_from_earlier: >-
     Questa risposta si basa su ciò che è stato letto prima in questa conversazione. Non è stato
     riletto nulla.

@@ -102,6 +102,41 @@ class TestAnAnswer:
         assert bench.notices == [(NoticeKind.FIELDS_NOT_READ, "No ticket was read for this answer.")]
         assert stop.notes == ["No ticket was read for this answer."]
 
+    RELEASES = "This answer comes from Jira's list of releases; no ticket was read."
+
+    @pytest.mark.parametrize(
+        ("turns", "note"),
+        [
+            (["2.0 is due on 1 September."], RELEASES),
+            (["No release is overdue."], "No ticket was read for this answer."),
+            ([[COUNT], "2.0 has 2 tickets."], None),
+        ],
+    )
+    async def test_an_answer_from_the_list_of_releases_says_so(
+        self, bench: JiraLoopBench, turns: list[Any], note: str | None
+    ):
+        bench.jira.add_version("ENG", "2.0", release_date="2099-09-01")
+        bench.writes("")
+        bench.turn_of(*turns)
+
+        stop = await bench.run("When is the next release?")
+
+        assert stop.notes == ([note] if note else [])
+        assert [message for _, message in bench.notices] == stop.notes
+
+    async def test_an_earlier_lookup_wins_over_the_list_of_releases(self, bench: JiraLoopBench):
+        bench.jira.add_version("ENG", "2.0", release_date="2099-09-01")
+        bench.writes("")
+        bench.turn_of([COUNT], "2 tickets.")
+        await bench.run("How many tickets?")
+        bench.turn_of("They are for 2.0.")
+
+        stop = await bench.run("How many tickets?", "2 tickets.", "For which release?")
+
+        assert stop.notes == [
+            "This answer comes from what was read earlier in this conversation. Nothing was read again."
+        ]
+
     async def test_at_its_limit_the_model_answers_with_what_it_has(self, bench: JiraLoopBench):
         limits = bench.config.tool_loop.model_copy(update={"max_iterations": 1})
         bench.config = bench.config.model_copy(update={"tool_loop": limits})

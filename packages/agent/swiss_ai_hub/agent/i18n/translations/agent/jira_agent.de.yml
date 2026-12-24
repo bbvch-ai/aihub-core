@@ -118,6 +118,8 @@ messages:
     formulieren Sie sie anders.
   unknown_version: 'Die Version %{requested} gibt es in %{projects} nicht. Bekannte
     Versionen: %{known}.'
+  and_more: >-
+    %{listed} und %{count} weitere
   unknown_version_none: Die Version %{requested} gibt es in %{projects} nicht; dort
     sind noch keine Versionen erfasst.
   unknown_project: Dieser Assistent liest nur %{projects}; "%{requested}" kennt er
@@ -253,6 +255,8 @@ messages:
     Felds bei den zusätzlichen Feldern einzutragen.
   no_ticket_read: >-
     Für diese Antwort wurde kein Ticket gelesen.
+  answered_from_releases: >-
+    Diese Antwort stützt sich auf die Liste der Versionen in Jira; es wurde kein Ticket gelesen.
   answered_from_earlier: >-
     Diese Antwort stützt sich auf das, was früher in diesem Gespräch gelesen wurde. Es wurde
     nichts neu gelesen.

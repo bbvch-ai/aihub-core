@@ -5,6 +5,7 @@ from swiss_ai_hub.core.events.agent import NoticeKind, NoticeSeverity
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
+from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_selection import JiraTicketSelection
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 
@@ -41,8 +42,16 @@ class JiraLoopNotices:
             sentences += await self._show(NoticeKind.QUERY_READING, [note.sentence(self._t)], note.severity)
         return [*sentences, *await self._show(NoticeKind.QUERY_READING, self._about_typed_jql())]
 
-    async def of_no_lookup(self, from_earlier: Annotated[bool, "Whether earlier results were at hand"]) -> list[str]:
-        sentence = self._t(f"{_KEY}.{'answered_from_earlier' if from_earlier else 'no_ticket_read'}")
+    async def of_no_lookup(
+        self,
+        from_earlier: Annotated[bool, "Whether earlier results were at hand"],
+        answer: Annotated[str, "What the user reads, empty if calls were refused"] = "",
+    ) -> list[str]:
+        """The list of releases in the prompt needs no tool: an answer that names one of them comes from there."""
+        source = "answered_from_earlier" if from_earlier else "no_ticket_read"
+        if not from_earlier and JiraReleaseLines.names_one_of(answer, self._question.listed_releases):
+            source = "answered_from_releases"
+        sentence = self._t(f"{_KEY}.{source}")
         return [
             *await self._show(NoticeKind.QUERY_READING, self._about_typed_jql()),
             *await self._show(NoticeKind.FIELDS_NOT_READ, [sentence]),

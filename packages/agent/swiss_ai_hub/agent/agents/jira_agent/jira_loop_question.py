@@ -7,6 +7,7 @@ from llama_index.core.base.llms.types import ChatMessage, MessageRole, TextBlock
 from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.jira import JiraInvalidQueryError, JiraSearchSession, JiraVersion
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_user_jql import JiraUserJql
 from swiss_ai_hub.agent.capabilities.conversation.structured_answer import StructuredAnswer
 from swiss_ai_hub.agent.context.run.run_context import RunContext
@@ -23,6 +24,7 @@ class JiraLoopQuestion(BaseModel):
     messages: Annotated[list[str], Field(description="The user's messages as written, newest first.")]
     typed: Annotated[JiraUserJql, Field(description="The JQL in them that Jira accepts.")]
     versions: Annotated[list[str], Field(description="The names of the projects' versions, no numbers of an answer.")]
+    listed_releases: Annotated[list[str], Field(description="Those of them the prompt shows with their dates.")] = []
     today: Annotated[date, Field(description="In the time zone of the account's Jira profile.")]
 
     @classmethod
@@ -35,11 +37,13 @@ class JiraLoopQuestion(BaseModel):
         messages = [message.content or "" for message in history if message.role == MessageRole.USER]
         candidates = JiraUserJql.candidates(messages)
         refused = [condition for condition in candidates if not await cls._is_accepted(condition, session)]
+        today = datetime.now(session.time_zone).date()
         return cls(
             messages=messages[::-1],
             typed=JiraUserJql.of(messages, refused),
             versions=[version.name for version in versions],
-            today=datetime.now(session.time_zone).date(),
+            listed_releases=JiraReleaseLines.listed(versions, today),
+            today=today,
         )
 
     @classmethod

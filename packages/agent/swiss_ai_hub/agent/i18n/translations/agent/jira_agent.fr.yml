@@ -110,6 +110,8 @@ messages:
     la reformuler.
   unknown_version: "La version %{requested} n'existe pas dans %{projects}. Versions\
     \ connues : %{known}."
+  and_more: >-
+    %{listed} et %{count} autres
   unknown_version_none: La version %{requested} n'existe pas dans %{projects}, qui
     ne comptent encore aucune version.
   unknown_project: Cet assistant ne lit que %{projects} ; il ne connaît pas « %{requested}
@@ -242,6 +244,8 @@ messages:
     supplémentaires.
   no_ticket_read: >-
     Aucun ticket n'a été lu pour cette réponse.
+  answered_from_releases: >-
+    Cette réponse provient de la liste des versions de Jira ; aucun ticket n'a été lu.
   answered_from_earlier: >-
     Cette réponse repose sur ce qui a été lu plus tôt dans cette conversation. Rien n'a été relu.
 prompt:
