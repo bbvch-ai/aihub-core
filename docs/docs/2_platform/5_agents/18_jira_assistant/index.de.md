@@ -1,24 +1,195 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 1b537e5123d0ed5ed798c718a23025e0bd25014f04c5a49c0642c4efe0bde066
+source_sha: 5f159bfa36b9509f9deef94c7fcce5d0c1ef814cfacd46417ed223fcefd62735
 ---
 
 # Jira-Assistent
 
-Der **Jira-Assistent** beantwortet eine Anfrage aus den Tickets in Jira, so wie sie gerade sind. Fragen Sie ihn
-*„Versionshinweise für 2.0"*, *„Prüfe die offenen Bugs des nächsten Release"* oder *„Was unterscheidet 2.0 von 3.0?"*:
-Er macht aus der Anfrage eine JQL-Abfrage, liest jedes Ticket, das diese Abfrage in seinen konfigurierten Projekten
-auswählt, und gibt sie alle dem Modell, das daraus antwortet.
+Der **Jira-Assistent** antwortet aus den Tickets in Jira, so wie sie gerade sind. Fragen Sie ihn *„Versionshinweise für
+2.0"*, *„Wie viele Bugs sind noch offen?"* oder *„Warum wurde ABC-12 verschoben?"*.
 
 Was er antwortet, bestimmt die Administration. Ein Blueprint deckt viele Verwendungen ab, jede ein Profil mit eigenen
-Anweisungen: Versionshinweise für Kunden, eine Qualitätsprüfung vor der Sprintplanung, Fragen zu einem Release. Drei
-Vorlagen werden mitgeliefert.
+Anweisungen: Versionshinweise für Kunden, eine Qualitätsprüfung vor der Sprintplanung, Fragen zu einem Release oder
+einem Sprint. Drei Vorlagen werden mitgeliefert.
 
-Er funktioniert mit **Jira Cloud** und **Jira Data Center** gleichermassen und liest nur: In Jira wird nie etwas
-geschrieben. Jira Data Center wurde mit Version 10.3.29 getestet, Verbindung und Abfragen auch mit 11.3.15.
+Er funktioniert mit **Jira Cloud** und **Jira Data Center** und liest nur: In Jira wird nie etwas geschrieben.
 
-## Was er tut
+::: info Getestet mit Jira Data Center
+**Alle Tickets auf einmal** wurde mit Jira Data Center 10.3.29 getestet, Verbindung und Abfragen auch mit 11.3.15.
+**Schritt für Schritt** wurde dafür nur mit einem simulierten Jira getestet. Probieren Sie es mit Ihrem eigenen Jira
+aus, bevor Sie sich darauf verlassen.
+:::
+
+## Zwei Arten zu antworten
+
+Jedes Profil antwortet auf eine von zwei Arten. Sie wird unter **Art der Antwort** gewählt:
+
+|                              | Alle Tickets auf einmal                                                  | Schritt für Schritt                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| **Geeignet für**             | Texte über ein ganzes Release: Versionshinweise, Qualitätsprüfungen      | Fragen: wie viele, welche, wer, wann, warum                                             |
+| **So geht es**               | Liest jedes passende Ticket vollständig und schreibt dann eine Antwort   | Schlägt in mehreren Schritten nach und lädt nur, was die Frage braucht                  |
+| **Kann lesen**               | Titel, Beschreibung, Typ, Status, Versionen, Labels, Komponenten         | Auch Personen, Daten, Kommentare, Verlauf, verknüpfte Tickets, Bilder, Sprints und mehr |
+| **Zahlen**                   | Die Plattform zählt Tickets, Typen und Status, den Rest zählt das Modell | Die Plattform zählt, addiert und berechnet die Anteile                                  |
+| **Höchstens**                | 300 Tickets, solange sie in die Eingabe des Modells passen               | 2000 Tickets pro Abfrage                                                                |
+| **Von den Vorlagen genutzt** | Versionshinweise, Ticket-Qualitätsprüfung                                | Fragen zu Tickets                                                                       |
+
+Wählen Sie **Schritt für Schritt**, wenn Fragen gestellt werden. Wählen Sie **Alle Tickets auf einmal**, wenn jedes
+Ticket im Text vorkommen soll. Brauchen Sie beides, erstellen Sie zwei Profile.
+
+Profile, die es schon vor **Schritt für Schritt** gab, antworten weiterhin mit allen Tickets auf einmal. Die
+Administration stellt sie von Hand um.
+
+## Wer sieht was
+
+::: warning Benutzer sehen, was das Jira-Konto sieht
+Der Assistent weiss nicht, wer fragt. Alle, die das Profil verwenden dürfen, sehen, was sein **Jira-Konto** lesen darf,
+und nicht, was sie selbst in Jira sehen könnten. Wählen Sie das Konto entsprechend.
+:::
+
+- **In den erlaubten Projekten kann alles in die Antwort gelangen, was das Konto lesen darf.** Mit **Schritt für
+  Schritt** gehören dazu interne und eingeschränkte Kommentare, der Änderungsverlauf und die Namen der Personen, die ein
+  Ticket gemeldet, bearbeitet, geändert oder kommentiert haben.
+- **Tickets ausserhalb werden genannt, aber nie geöffnet.** Verweist ein lesbares Ticket auf eines ausserhalb der
+  erlaubten Projekte oder des festen Filters, z. B. als Verknüpfung oder übergeordnetes Ticket, können dessen Schlüssel,
+  Titel, Status und Typ erscheinen.
+- **Sprints erscheinen so, wie sie auf einem Ticket stehen,** mit Name, Daten und Ziel, auch wenn ein anderes Team sie
+  angelegt hat.
+- **Was nachgeschlagen wurde, bleibt beim Chat.** Mit **Schritt für Schritt** werden nicht nur die Antwort, sondern auch
+  die nachgeschlagenen Tickettexte, Kommentare und Verläufe mit den Daten des Chats aufbewahrt. Ein Ticket, das in Jira
+  später gelöscht oder eingeschränkt wird, lässt sich dort weiterhin lesen.
+- **Nach einer Änderung am Profil werden frühere Ergebnisse nicht mehr verwendet.** Das gilt für eine andere
+  Jira-Adresse, ein anderes Konto, andere Projekte, einen anderen festen Filter oder andere zusätzliche Felder. Was
+  bereits im Chat steht, bleibt.
+- **Bilder werden nicht anonymisiert.** Sie gehen unverändert an das Modell des Profils, auch wenn die Plattform
+  Personendaten in Texten maskiert.
+
+Sollen eingeschränkte Kommentare nicht in den Chat gelangen, verwenden Sie ein Konto, das sie nicht lesen kann.
+
+## Schritt für Schritt
+
+Das Modell antwortet mit drei Abfragen, die nur lesen: **Tickets suchen**, **Tickets zählen** und **Tickets lesen**. Es
+entscheidet, welche es braucht, liest die Ergebnisse und schlägt weiter nach, bis es antworten kann.
+
+### Was Sie fragen können
+
+| Thema                 | Zum Beispiel                                                                                                          |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Zahlen**            | *„Wie viele offene Bugs hat jedes Projekt?"*, *„Wie hoch ist der Anteil der Bugs in 2.0?"*                            |
+| **Ein Ticket**        | *„Worum geht es in ABC-12, und warum wurde es verschoben?"*, *„Was zeigt der Screenshot in ABC-12?"*                  |
+| **Personen**          | *„Welche offenen Tickets hat Anna Meier?"*, *„Wer hat die meisten Bugs gemeldet?"*                                    |
+| **Änderungen**        | *„Wie viele Tickets hat Anna Meier letzte Woche geschlossen?"*, *„Welche Tickets wurden im Oktober wieder geöffnet?"* |
+| **Themen**            | *„Wie viele Tickets erwähnen das Login?"*, *„In welchen Beschreibungen fehlen Akzeptanzkriterien?"*                   |
+| **Releases**          | *„Welche Releases sind überfällig?"*, *„Was ist in 2.0 noch offen?"*                                                  |
+| **Sprints und Epics** | *„Wie viele Story Points sind im laufenden Sprint noch offen?"*, *„Wie weit ist jedes Epic?"*                         |
+| **Das Backlog**       | *„Welches sind die ersten zehn Tickets im Backlog?"*                                                                  |
+
+Folgefragen funktionieren: Die Ergebnisse hinter den letzten fünf Antworten sind zur Hand. Fragen Sie nach *„meinen
+Tickets"*, fragt der Assistent nach Ihrem Namen, denn er weiss nicht, wer Sie in Jira sind.
+
+### Woher die Zahlen stammen
+
+Die Plattform zählt Tickets, addiert Story Points und berechnet die Anteile. Das Modell gibt die Zahlen weiter. Das
+schliesst einen häufigen Fehler aus: ein Modell, das eine lange Liste selbst zählt und sich dabei verzählt.
+
+Richtig ist deshalb nicht jede Antwort:
+
+- Das Modell kann für eine Frage die falschen Tickets auswählen, zwei Zahlen verwechseln oder eine Antwort schlecht
+  formulieren.
+- Es kann etwas weglassen, das ihm eine Abfrage gesagt hat, oder etwas hinzufügen, das keine Abfrage gesagt hat.
+- Die Plattform vergleicht die Zahlen einer Antwort mit den Abfragen. Findet sie eine Zahl nicht, steht das im Log des
+  Assistenten, nicht beim Benutzer.
+
+**So prüfen Sie eine Antwort:** Öffnen Sie im Chat die Schritte des Laufs. Dort steht jede Abfrage. Führen Sie sie in
+Jira aus, wenn eine Zahl wichtig ist.
+
+### Wie er Ihre Frage liest
+
+- **Erledigt und offen.** Ein Ticket ist erledigt, wenn sein Status in Jira zur Kategorie *Fertig* (*Done*) gehört, egal
+  wie der Status heisst.
+- **Personen findet er über den Namen.** Schreiben Sie den Namen oder einen Teil davon so, wie Jira ihn anzeigt. Es
+  zählen ganze Namen: *„Jan"* findet *„Jana"* nicht. Zwei Personen mit passendem Namen werden getrennt gezeigt.
+- **Änderungen.** Sie können fragen, wer Status, Typ, Priorität, Lösung, Bearbeiter, Autor, Versionen, Komponenten,
+  Labels, Fälligkeitsdatum, Titel oder Beschreibung geändert hat, und wann. Gezählt werden Tickets, nicht Änderungen:
+  Eines, das geschlossen und wieder geöffnet wurde, zählt einmal als geschlossen, und die Abfrage sagt, wie viele der
+  Tickets heute erledigt sind.
+- **Wörter.** In Titeln und Beschreibungen sucht die Plattform nach ganzen Wörtern oder ihrem Anfang, in Gross- oder
+  Kleinbuchstaben. Wörter mit bis zu drei Buchstaben müssen ganz übereinstimmen. Der zweite Teil eines zusammengesetzten
+  Worts wird nicht gefunden: *„Fehler"* findet *„Anmeldefehler"* nicht. Wörter in Kommentaren sucht Jira selbst; diese
+  Zahlen sind darum ungefähr, und ein Hinweis sagt es.
+- **Zeitzone.** Tage und Uhrzeiten richten sich nach der Zeitzone im Profil des Jira-Kontos.
+- **JQL.** Geben Sie eine Bedingung wie `status = Done AND fixVersion = "2.0"` ein, läuft sie genau so, wie Sie sie
+  geschrieben haben, innerhalb der Projekte und des festen Filters des Profils. Setzen Sie sie ans Ende der Nachricht
+  oder auf eine eigene Zeile, damit klar ist, wo sie endet.
+
+### Releases, Epics, Sprints und Story Points
+
+- **Releases:** Start- und Releasedatum, Stand und Beschreibung. *Überfällig* heisst: nicht veröffentlicht, und das
+  Datum ist vorbei.
+- **Epics:** wie viele Tickets eines Epics erledigt sind. Unteraufgaben zählen beim Epic nicht mit.
+- **Sprints und Story Points** brauchen keine Einstellung; der Assistent findet die Felder selbst. Er sagt es, wenn er
+  nicht erkennen kann, welches Feld gemeint ist.
+  - Jira Cloud hat zwei Felder für Punkte: **Story Points** auf Scrum-Boards und **Story point estimate** in
+    team-verwalteten Projekten. Jedes Projekt und jedes Feld erhält eine eigene Summe. Sie werden nie zusammengezählt,
+    da jedes Team auf seine Art schätzt.
+  - Die Anzahl der Tickets ohne Punkte steht immer dabei.
+  - Ein Ticket, das in den nächsten Sprint mitgenommen wurde, zählt in jedem Sprint, in dem es war, und *erledigt*
+    heisst heute erledigt, nicht am Ende des Sprints.
+- **Backlog:** in der Reihenfolge von Jira. Ihr Board kann einige andere Tickets zeigen, da jedes Board einen eigenen
+  Filter hat.
+
+### Hinweise neben der Antwort
+
+Einiges ist zu wichtig, um es dem Modell zu überlassen. Die Plattform schreibt es selbst, als Hinweis neben die Antwort
+und in der Sprache des Benutzers:
+
+| Wann                                                                              | Der Hinweis                                                                                                    |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Der feste Filter lässt nur erledigte Tickets übrig                                | *Dieser Assistent sieht nur erledigte Tickets, in seinen Zahlen fehlen deshalb die offenen.*                   |
+| Niemand in den Tickets trägt den gefragten Namen                                  | *Keines der angeschauten Tickets ist jemandem zugewiesen, dessen Name zu "Anna" passt.*                        |
+| Tickets hatten keinen Platz                                                       | *Aus Platzgründen nicht gelesen: ABC-12, ABC-15.*                                                              |
+| Eine Abfrage traf auf zu viele Tickets zu                                         | *Eine Abfrage traf auf mehr als 2000 Tickets zu und wurde nicht gezählt. …*                                    |
+| Eine Abfrage ist fehlgeschlagen                                                   | *Eine Abfrage ist fehlgeschlagen, deshalb ist diese Antwort vielleicht unvollständig. …*                       |
+| Jira hat die Kommentare nach Wörtern durchsucht                                   | *Jira selbst hat die Kommentare nach Wörtern durchsucht, deshalb sind diese Zahlen ungefähr.*                  |
+| Es wurde kein Ticket gelesen                                                      | *Für diese Antwort wurde kein Ticket gelesen.*                                                                 |
+| Die Antwort stammt aus der Liste der Releases                                     | *Diese Antwort stützt sich auf die Liste der Versionen in Jira; es wurde kein Ticket gelesen.*                 |
+| Die Antwort stammt aus dem bisherigen Gespräch                                    | *Diese Antwort stützt sich auf das, was früher in diesem Gespräch gelesen wurde. Es wurde nichts neu gelesen.* |
+| Das eingegebene JQL wurde nicht akzeptiert oder nicht verwendet, oder es sortiert | Was damit geschah                                                                                              |
+
+Den ersten Hinweis gibt es auch für Profile, die nur offene Tickets, nur solche mit oder nur solche ohne Lösung sehen.
+Ein solches Profil nennt keinen Anteil erledigter Tickets, da die Zahl in die Irre führen würde. Auch die Hinweise zur
+Abfrage unter *Was die Antwort über die Abfrage sagt* können erscheinen.
+
+Auch Links auf Tickets werden geprüft: Erfindet das Modell die Adresse eines Ticket-Links, setzt die Plattform die
+Adresse Ihres Jira ein.
+
+### Was er Schritt für Schritt nicht kann
+
+- **Arbeitsprotokolle, Branches, Pull Requests, Boards und ihre Spalten** sowie der Inhalt angehängter Dateien. Von
+  Dateien liest er nur die Namen. Ausgenommen sind Bilder, die in einer Beschreibung oder einem Kommentar zu sehen sind
+  (siehe unten).
+- **Velocity, Burndown, Zusage gegenüber Erledigtem, Tickets, die in einen Sprint kamen oder herausgenommen wurden,
+  Durchlaufzeit und wie lange ein Ticket in einem Status war.** Der Assistent ist angewiesen, das zu sagen, statt zu
+  schätzen.
+- **Wie ein Sprint bei seinem Ende aussah.** Punkte und Status sind die von heute. Ein Ticket, das aus einem Sprint
+  genommen wurde, nennt ihn nicht mehr.
+- **Ein Sprint ohne Ticket in den Projekten des Profils,** etwa ein leerer künftiger.
+- **Wer einen Sprint, Story Points, das übergeordnete Ticket, eine Verknüpfung, einen Anhang, einen Kommentar oder ein
+  zusätzliches Feld geändert hat.** Zu einem einzelnen Ticket kann er den ganzen Verlauf zeigen.
+- **Jeder Grund in einer langen Diskussion.** Gefragt, warum etwas entschieden wurde, kann das Modell einen Grund nennen
+  und einen anderen weglassen.
+- **Mehr als 2000 Tickets in einer Abfrage.** Dann bittet er, die Frage einzugrenzen. Ganze Tickets liest er 20 auf
+  einmal.
+- **Bilder** nur mit einem Modell, das Bilder annimmt: PNG, JPEG, GIF und WebP bis 5 MB, vier pro Abfrage und acht pro
+  Antwort. Keines lässt sich lesen, wenn die Adresse im Profil von der in Jira eingestellten Basis-URL abweicht.
+- **Ein Feld, das die Konfiguration eines Projekts ausblendet,** gilt als leer.
+- **Auf Jira Data Center** lassen sich Tickets nicht nach Epic zählen. Tragen Sie *Epic Link* bei den **Zusätzlichen
+  Feldern** ein, sollte er den Schlüssel des Epics zeigen und danach zählen können; das ist nicht getestet.
+
+## Alle Tickets auf einmal
+
+Der Assistent macht aus der Anfrage eine JQL-Abfrage, liest jedes Ticket, das diese Abfrage auswählt, und gibt sie alle
+dem Modell, das daraus antwortet.
 
 ```mermaid
 flowchart TD
@@ -95,7 +266,7 @@ Projekte, Vorgangstypen und abgelehnte Werte werden so behandelt:
 
 | Situation                                                                           | Was der Benutzer liest                                                                              |
 | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Eine Version, die es nicht gibt                                                     | Dass es sie nicht gibt, mit bis zu zehn bekannten Versionen                                         |
+| Eine Version, die es nicht gibt                                                     | Dass es sie nicht gibt, mit bis zu zehn bekannten Versionen der angefragten Projekte                |
 | Ein Projekt, das das Profil nicht lesen darf, oder ein Wort, das keines davon nennt | Welche Projekte es liest, mit ihren Namen                                                           |
 | Eine Projektbedingung, die das Modell nicht wie verlangt schreiben kann             | Das Wort und das Projekt, als das es gelesen wurde, und den Schlüssel zu nennen oder es wegzulassen |
 | Ein Ticketschlüssel, den es nicht gibt oder der nicht gelesen werden darf           | Dass es ihn in den Projekten, die das Profil liest, nicht gibt                                      |
@@ -177,7 +348,17 @@ Autor (Reporter).
 
 ## Was er *nicht* tut
 
-- **Er schreibt nie in Jira.** Er liest Versionen und Tickets, sonst nichts.
+Bei beiden Arten zu antworten:
+
+- **Er schreibt nie in Jira.**
+- **Er prüft nicht, ob eine Antwort vollständig oder richtig ist.** Siehe *Woher die Zahlen stammen* und *Tickets, die
+  in einer langen Antwort fehlen*.
+- **Er beantwortet keine Fragen über sich selbst.** Jede Nachricht gilt als Anfrage zu Tickets; *„Was hat sich in 2.0
+  geändert?"* ist eine Frage zu den Tickets von 2.0.
+- **Er liest ein Jira pro Profil** und dort nur die aufgeführten Projekte.
+
+Mit **Alle Tickets auf einmal** (zur anderen Art siehe *Was er Schritt für Schritt nicht kann*):
+
 - **Er liest keine Kommentare, Anhänge, Arbeitsprotokolle, keinen Änderungsverlauf, weder Autor noch Bearbeiter und
   keine verlinkten Seiten.**
 - **Er teilt eine grosse Anfrage nicht in Portionen auf.** Eine Antwort pro Anfrage: Fragen Sie nach einem Teil eines
@@ -188,10 +369,7 @@ Autor (Reporter).
   gelesener Tickets, die als Gedanke des Laufs erscheint, oder mit der Liste in Jira, oder fragen Sie nach einem
   kleineren Teil, etwa nach einem Vorgangstyp nach dem anderen.
 - **Er zählt keine Tickets pro Projekt.** Das Modell erhält die Anzahl pro Vorgangstyp und Status; eine Anzahl pro
-  Projekt zählt es selbst, und diese kann falsch sein.
-- **Er beantwortet keine Fragen über sich selbst.** Jede Nachricht gilt als Anfrage zu Tickets; *„Was hat sich in 2.0
-  geändert?"* liest die Tickets von 2.0.
-- **Ein Jira pro Profil.** Ein Profil liest eine Jira-Site und die dort aufgeführten Projekte.
+  Projekt zählt es selbst, und diese kann falsch sein. Verwenden Sie für solche Fragen **Schritt für Schritt**.
 
 ## Einrichtung
 
@@ -203,16 +381,16 @@ Autor (Reporter).
      teilen sich einen Punkt, und jeder Punkt endet mit Links auf die Tickets, die er abdeckt. Unteraufgaben lässt der
      feste Filter weg.
    - **Ticket-Qualitätsprüfung:** Was in Tickets vor der Planung fehlt oder unklar ist, jeweils mit einem Vorschlag.
-   - **Fragen zu Tickets:** Antworten zu Tickets, etwa was sich in einem Release geändert hat oder worin sich zwei
-     Releases unterscheiden.
+   - **Fragen zu Tickets:** Antwortet Schritt für Schritt auf Fragen zu Tickets, Releases, Sprints und Epics.
 3. **Jira verbinden.** Geben Sie unter **Jira** die URL, die Edition und das Token ein:
    - **Jira Cloud:** die Site-URL (`https://acme.atlassian.net`), die E-Mail-Adresse des Kontos und ein klassisches
      **API-Token ohne Scopes**, erstellt unter *id.atlassian.com → Security → API tokens*. Tokens mit Scopes werden
      nicht unterstützt.
    - **Jira Data Center:** die Basis-URL einschliesslich eines allfälligen Kontextpfads (`https://jira.acme.ch/jira`)
      und ein **Personal Access Token**.
-   - Verwenden Sie ein Konto, das die Projekte des Profils sieht und sonst nichts. Der Assistent liest mit dessen
-     Berechtigungen, und Jiras Fehlermeldungen können Werte aus jedem Projekt nennen, das das Konto sieht.
+   - Verwenden Sie ein Konto, das nur sieht, was alle Benutzer des Profils sehen dürfen (siehe *Wer sieht was*), und
+     kein weiteres Projekt. Der Assistent liest mit dessen Berechtigungen, und Jiras Fehlermeldungen können Werte aus
+     jedem Projekt nennen, das das Konto sieht.
    - Stellen Sie die Sprache dieses Kontos auf Englisch. Jira führt Vorgangstypen in der Sprache des Kontos auf, lehnt
      die übersetzten Namen in einer Abfrage aber ab (beobachtet auf Jira Data Center 10.3 und 11.3); eine Frage zu einem
      Typ kann dann scheitern oder ohne Hinweis andere Typen umfassen. Auch die Hinweise neben einer Antwort brauchen
@@ -220,16 +398,19 @@ Autor (Reporter).
      Jira-Kontos hinter dem Token, nicht die des Chat-Benutzers.
 4. **Projekte aufführen** und bei Bedarf einen **festen JQL-Filter**, den jedes Ticket erfüllen muss, z. B.
    `labels = customer-visible` oder `issuetype not in subTaskIssueTypes()`. Das Modell, das die Abfrage schreibt, sieht
-   den Filter nie und kann ihn nicht entfernen.
-5. **Anweisungen schreiben.** Die **Anweisungen für die Abfrage** sagen, wie aus einer Anfrage JQL wird: welche Felder
+   den Filter nie und kann ihn nicht entfernen. Bedenken Sie, was der Filter mit den Zahlen macht: Mit
+   `statusCategory = Done` weiss der Assistent nichts von den offenen Tickets.
+5. **Art der Antwort wählen:** **Alle Tickets auf einmal** oder **Schritt für Schritt** (siehe *Zwei Arten zu
+   antworten*). Für **Schritt für Schritt** können Sie ausserdem **Zusätzliche Felder** nennen (siehe unten).
+6. **Anweisungen schreiben.** Die **Anweisungen für die Abfrage** sagen, wie aus einer Anfrage JQL wird: welche Felder
    zu verwenden sind oder ein genaues JQL zum Ausfüllen. Nennen Sie das Produkt, wenn sein Name kein Wort aus dem
    Jira-Namen des Projekts ist, z. B. *„aihub-core ist das Projekt GHC"*: Der Assistent erkennt nur Wörter aus dem
    Jira-Namen und lehnt ein Produktwort ab, das er keinem Projekt zuordnen kann. Die **Anweisungen für die Antwort**
    sagen, was zu antworten ist: Format, Zielgruppe, Sprache.
-6. **Modell wählen** und speichern. Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen:
-   Jedes Verbindungsproblem beendet die Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine
-   Data-Center-URL ohne ihren Kontextpfad und ein Host, den die Plattform ablehnt (siehe unten); das Log des Agenten
-   nennt die Ursache.
+7. **Modell wählen** und speichern. **Schritt für Schritt** braucht ein Chat-Modell, das Tool-Aufrufe unterstützt.
+   Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen: Jedes Verbindungsproblem beendet
+   die Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine Data-Center-URL ohne ihren
+   Kontextpfad und ein Host, den die Plattform ablehnt (siehe unten); das Log des Agenten nennt die Ursache.
 
 ::: warning Ein Jira im Firmennetz
 Die Plattform verweigert Verbindungen zu internen Adressen — Docker-Servicenamen, `localhost`, private IP-Bereiche —,
@@ -237,6 +418,22 @@ damit ein Profil nicht auf die plattformeigenen Dienste zeigen kann. Um ein nur 
 zuzulassen, trägt der Betrieb dessen Hostnamen in **`JIRA_ALLOWED_PRIVATE_HOSTS`** in der Umgebung des Deployments ein
 (kommagetrennt), und der Agent-Container braucht ausgehenden Netzwerkzugriff darauf.
 :::
+
+### Zusätzliche Felder
+
+Mit **Schritt für Schritt** kann der Assistent auch eigene Felder wie *Aufwand* oder *Kunde* anzeigen, durchsuchen, zum
+Gruppieren verwenden und bei Zahlen addieren. Tragen Sie sie bei **Zusätzliche Felder** ein. Sprint und Story Points
+brauchen keinen Eintrag.
+
+- **Geben Sie den Namen ein, wie Jira ihn dem Konto des Profils anzeigt.** Jira übersetzt manche Namen; bei einem Konto
+  in einer anderen Sprache lautet der Name also anders. Die ID funktioniert immer, z. B. `customfield_10046`.
+- **Geben Sie die ID ein, wenn zwei Felder gleich heissen** oder wenn ein Feld wie eines heisst, das jedes Jira hat,
+  etwa *Priority*.
+- **Tragen Sie das Feld für Punkte hier ein,** wenn das Feld des Teams für Story Points anders heisst. Es wird dann
+  unter diesem Namen addiert.
+- **Ein Name, der nicht funktioniert, hält das Profil nie an.** Nur eine Frage, die das Feld braucht, wird abgelehnt,
+  mit dem Grund.
+- Unterstützt werden Zahlen, Texte, Auswahlen, Daten und Personen, Felder besonderer Apps meist nicht.
 
 ## Aufruf aus einem Agenten oder einem Ablauf
 
@@ -247,6 +444,8 @@ oder ein Prozessschritt.
   allein nach seiner Beschreibung, daher sehen zwei Profile mit dem Text der Vorlage gleich aus: Schreiben Sie z. B.
   *„Beantwortet Fragen zu Tickets von aihub-core (Jira-Projekt GHC) …"*. Nennen Sie das Produkt auch in den Anweisungen
   für die Abfrage, wenn es kein Wort aus dem Jira-Namen des Projekts ist (siehe *Einrichtung*).
+- **Wählen Sie die Art der Antwort nach der Aufgabe.** Ein Profil mit **Schritt für Schritt** gibt einem anderen Agenten
+  eine Zahl oder eine Angabe, eines mit **Alle Tickets auf einmal** einen Text über ein ganzes Release.
 - **Senden Sie pro Aufruf eine vollständige Anfrage.** Jeder delegierte Aufruf beginnt ein neues Gespräch mit einer
   einzigen Nachricht, daher bedeutet ihm *„nur die Bugs"* nichts. Schreiben Sie *„die Bugs der Lösungsversion 2.0"*.
 - **Die Hinweise lesen.** Die Hinweise, die der Benutzer neben einer Antwort oder einer Ablehnung sieht, stehen auf dem
@@ -281,6 +480,9 @@ Ob ein Aufrufer den Grund sieht, dass eine Antwort an der Ausgabegrenze abgeschn
 | OpenAI-kompatible API, ohne Antwortschema                           | Nein; der Satz als `content`, `finish_reason: "stop"` | Nein; immer `"stop"`                                  | `aihub_notices`                                           |
 | OpenAI-kompatible API, mit Antwortschema                            | Nein; der Satz in `message.refusal`                   | Nein                                                  | `aihub_notices`                                           |
 
+Mit **Schritt für Schritt** kann ein Aufruf, der kein Ticket findet, trotzdem eine Antwort sein: Wer JSON verlangt hat,
+erhält eine gewöhnliche Antwort, wenn nichts passt, nicht `no_matches`.
+
 Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält eine Ablehnung unverändert, nie in das Schema gezwungen. Eine
 an der Ausgabegrenze abgeschnittene Antwort wird dann abgelehnt, als `selection_too_large`, mit den Hinweisen zur
 Abfrage neben dem Satz wie bei jeder Ablehnung mit Hinweisen: Die Korrektur, die das JSON gültig macht, könnte es zu
@@ -299,6 +501,8 @@ Antworttext, läuft die Korrektur weiterhin, ohne Nachdenken, und auch dann ersc
 | **Token**                       | —                           | API-Token ohne Scopes (Cloud) oder Personal Access Token (Data Center). Wird verschlüsselt gespeichert und maskiert angezeigt; lassen Sie die Maske stehen, um es zu behalten. |
 | **Jira-Projekte**               | —                           | Schlüssel der Projekte, die der Assistent lesen darf. Jede Abfrage ist auf sie beschränkt.                                                                                     |
 | **Fester JQL-Filter**           | *(leer)*                    | JQL, das jedes Ticket zusätzlich erfüllen muss, unabhängig von der Anfrage. Das Modell sieht es nie.                                                                           |
+| **Art der Antwort**             | Alle Tickets auf einmal     | Alle Tickets auf einmal oder Schritt für Schritt. Die Vorlage Fragen zu Tickets stellt Schritt für Schritt ein.                                                                |
+| **Zusätzliche Felder**          | *(leer)*                    | Nur für Schritt für Schritt: weitere Jira-Felder, mit Namen oder ID.                                                                                                           |
 | **Anweisungen für die Abfrage** | Felder und Beispiele        | Wie aus einer Anfrage eine JQL-Bedingung wird. Höchstens 8000 Zeichen.                                                                                                         |
 | **Anweisungen für die Antwort** | Aus den Tickets antworten   | Wie die ausgewählten Tickets beantwortet werden. Höchstens 8000 Zeichen.                                                                                                       |
 | **Maximale Eingabe-Tokens**     | *(das Fenster des Modells)* | Die Modelleingabe, die sich Verlauf und Tickets teilen. Ohne Wert 85 % des Eingabefensters des Modells.                                                                        |
@@ -306,11 +510,27 @@ Antworttext, läuft die Korrektur weiterhin, ohne Nachdenken, und auch dann ersc
 Die Modelleinstellungen und das **Task LLM** (Titel und Folgefragen) sind dieselben wie bei den anderen
 Chat-Assistenten.
 
-Vom Deployment festgelegt, nicht vom Profil: höchstens **300 Tickets** pro Anfrage, **16 384 Tokens** pro Antwort (oder
-die eigene Grenze des Modells, wenn sie tiefer ist) und **3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert.
-Die Abfrage wird mit höchstens **1024** Ausgabe-Tokens geschrieben.
+Unter **Tools**, nur für **Schritt für Schritt**:
+
+| Feld                         | Standard | Beschreibung                                                                                                    |
+| ---------------------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| **Maximale Entscheidungen**  | `10`     | Wie oft das Modell Abfragen wählen darf, bevor es antworten muss.                                               |
+| **Maximale Werkzeugaufrufe** | `20`     | Wie viele Abfragen eine Antwort insgesamt machen darf.                                                          |
+| **Werkzeuge deaktivieren**   | Aus      | Einschalten, um einige Abfragen zurückzuhalten; die Auswahl Deaktivierte Werkzeuge erscheint nur dann.          |
+| **Deaktivierte Werkzeuge**   | —        | Abfragen, die dieses Profil nie anbietet, solange Werkzeuge deaktivieren eingeschaltet ist.                     |
+| **Freigaben**                | —        | Abfragen, die der Benutzer zuerst freigeben muss. Standardmässig braucht keine eine Freigabe, da sie nur lesen. |
+
+Fest für **Schritt für Schritt**: höchstens **2000 Tickets** pro Abfrage, **20** ganze Tickets pro Abfrage und **100**
+Zeilen pro Zählung.
+
+Vom Deployment festgelegt, nicht vom Profil, für **Alle Tickets auf einmal**: höchstens **300 Tickets** pro Anfrage,
+**16 384 Tokens** pro Antwort (oder die eigene Grenze des Modells, wenn sie tiefer ist). Bei beiden Arten hat das Modell
+**3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert. Die Abfrage wird mit höchstens **1024** Ausgabe-Tokens
+geschrieben.
 
 ## Getestete Grössen und Modelleinstellungen
+
+Diese Messungen gelten für **Alle Tickets auf einmal**. Für **Schritt für Schritt** gibt es noch keine.
 
 Versionshinweise auf Englisch und Deutsch aus der Vorlage **Versionshinweise**, mit `gemma-4-31B-it` (91 824 Eingabe-
 und 8192 Ausgabe-Tokens; Temperatur 0,2, Timeout 300 s, das jedes Warten auf den nächsten Teil des Modells begrenzt,
