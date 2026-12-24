@@ -190,6 +190,18 @@ messages:
   nobody_changed_by: >-
     Parmi les tickets consultés, personne dont le nom correspond à « %{name} » n'a fait ce
     changement.
+  sees_only_finished: >-
+    Cet assistant ne voit que les tickets terminés ; ses chiffres ne comprennent donc pas les
+    tickets ouverts.
+  sees_only_open: >-
+    Cet assistant ne voit que les tickets ouverts ; ses chiffres ne comprennent donc pas les
+    tickets terminés.
+  sees_only_resolved: >-
+    Cet assistant ne voit que les tickets résolus ; ses chiffres ne comprennent donc pas les
+    tickets non résolus.
+  sees_only_unresolved: >-
+    Cet assistant ne voit que les tickets non résolus ; ses chiffres ne comprennent donc pas les
+    tickets résolus.
   typed_person: >-
     À propos de %{name} : Jira ne signale pas un nom qu'il ne connaît pas ; il ne trouve alors
     aucun ticket.

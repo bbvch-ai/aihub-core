@@ -8,6 +8,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_change_filter import JiraChangeFi
 from swiss_ai_hub.agent.agents.jira_agent.jira_changed_tickets import JiraChangedTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_count import JiraTicketCount
@@ -34,7 +35,7 @@ TICKETS = [
 def _lines(selected: list[JiraTicketOverview] | JiraChangedTickets = TICKETS, **values: Any) -> list[str]:
     settings = {
         "condition": "",
-        "profile_filter": "",
+        "profile": JiraProfileFilter(),
         "columns": [],
         "sort": None,
         "oldest_first": False,

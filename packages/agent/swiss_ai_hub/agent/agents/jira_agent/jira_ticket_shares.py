@@ -12,6 +12,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_grouping import JiraGrouping
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 
 _ALWAYS_THERE = (JiraFieldName.TYPE, JiraFieldName.FIX_VERSION, JiraFieldName.OPEN_OR_DONE)
 _MOST_VALUES = 40
@@ -26,16 +27,16 @@ class JiraTicketShares:
         tickets: Annotated[Sequence[JiraTicketOverview], "The whole, at least one ticket"],
         request: Annotated[JiraCountRequest, "The part, and the field to give its share within"],
         condition: Annotated[str, "The condition that selected the tickets"],
-        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
         known: Annotated[JiraKnownValues, "The values Jira has"],
     ) -> list[str]:
-        request.refuse_share_of_a_part(condition, profile_filter)
+        request.refuse_share_of_a_part(condition, profile)
         field = request.share.field
         values = field.values_of(tickets)
         meant = cls.meant(request, values, known)
         has = [not meant.isdisjoint(found) for found in values]
         part = f"{field}={' or '.join(sorted(meant))}"
-        within = cls.within(tickets, field, condition, profile_filter)
+        within = cls.within(tickets, field, condition, profile)
         lines = [f"Share of {part} in the whole selection{within}: {JiraNumberText.share(sum(has), len(has))}."]
         for group in request.groups:
             grouping = JiraGrouping.of(group, tickets, request)
@@ -72,17 +73,17 @@ class JiraTicketShares:
         tickets: Annotated[Sequence[JiraTicketOverview], "The whole"],
         field: Annotated[JiraFieldName | JiraExtraField, "The field of the part"],
         condition: Annotated[str, "The condition that selected the tickets"],
-        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
     ) -> str:
         """The share of one status among tickets selected by their category is no share of all tickets, nor is the
         share of bugs where the profile leaves the epics out."""
         by_status = field is JiraFieldName.STATUS
         by_condition = by_status and JiraFieldName.selects_by_status(condition)
         by_profile = (
-            field.is_named_in(profile_filter)
+            field.is_named_in(profile.text)
             if isinstance(field, JiraExtraField)
-            else field in JiraFieldName.selected_by(profile_filter)
-        ) or (by_status and JiraFieldName.selects_by_status(profile_filter))
+            else field in JiraFieldName.selected_by(profile.text)
+        ) or (by_status and JiraFieldName.selects_by_status(profile.text))
         if not (by_condition or by_profile):
             return ""
         if by_status and all(ticket.done is False for ticket in tickets):

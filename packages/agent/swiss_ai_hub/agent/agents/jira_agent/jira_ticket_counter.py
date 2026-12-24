@@ -20,11 +20,13 @@ class JiraTicketCounter:
         arguments: Annotated[JiraSelectionArguments, "Which tickets"],
         request: Annotated[JiraCountRequest, "The groups or the share"],
     ) -> JiraToolResult:
+        profile = await call.profile()
+        request.refuse_what_the_profile_settles(profile)
         cls._refuse_epics_without_a_parent(call, request)
         fields = [*request.ticket_fields, *(arguments.place.ticket_fields if arguments.terms else [])]
         question, extra = await call.question(), await call.extra_fields()
         async with call.session() as session:
-            selected = await JiraTicketSelection(call, session, question, arguments, extra).tickets(
+            selected = await JiraTicketSelection(call, session, question, arguments, extra, profile).tickets(
                 fields, request, extra=request.extra_fields
             )
         lines = list(selected.head)
@@ -32,7 +34,7 @@ class JiraTicketCounter:
             count = JiraTicketCount(
                 selected=group.selected,
                 condition=selected.condition,
-                profile_filter=call.config.mandatory_filter,
+                profile=profile,
                 request=request.narrowed_to(selected.sprints),
                 terms=arguments.terms,
                 place=arguments.place,

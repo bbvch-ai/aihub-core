@@ -17,6 +17,7 @@ class JiraCallRecord(BaseModel):
     asked: Annotated[
         str, Field(description="The arguments as the call read them, which tell the same call made again.")
     ] = ""
+    selects: Annotated[bool, Field(description="Whether it was a call to find or count tickets.")] = False
     found: Annotated[
         bool, Field(description="Whether it showed something to answer from: tickets, or the dates of a release.")
     ] = False

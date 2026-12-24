@@ -5,6 +5,7 @@ from swiss_ai_hub.core.events.agent import NoticeKind, NoticeSeverity
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_selection import JiraTicketSelection
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
@@ -20,11 +21,13 @@ class JiraLoopNotices:
         self,
         question: Annotated[JiraLoopQuestion, "The user's words and typed JQL"],
         outcomes: Annotated[JiraToolOutcomes, "What the tool calls came to"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter"],
         displayer: Annotated[EventDisplayer, "Where the notices are shown"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
     ) -> None:
         self._question = question
         self._outcomes = outcomes
+        self._profile = profile
         self._displayer = displayer
         self._t = t
 
@@ -40,9 +43,13 @@ class JiraLoopNotices:
     ) -> list[str]:
         """What must stand beside an answer and a refusal alike, as the model tends to leave it out."""
         nobody = [search.nobody(self._t) for search in self._outcomes.names_nobody_has]
-        return await self._show(
-            NoticeKind.QUERY_READING, [note for note in nobody if note != said], NoticeSeverity.WARNING
-        )
+        one_side = self._profile.note(self._t) if self._outcomes.selected_tickets else None
+        return [
+            *await self._show(
+                NoticeKind.QUERY_READING, [note for note in nobody if note != said], NoticeSeverity.WARNING
+            ),
+            *await self._show(NoticeKind.QUERY_READING, [one_side] if one_side else []),
+        ]
 
     async def of_queries(self) -> list[str]:
         """How the conditions read the request, which also explains a refusal."""

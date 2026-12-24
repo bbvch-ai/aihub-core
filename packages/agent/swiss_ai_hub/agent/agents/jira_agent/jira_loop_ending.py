@@ -26,6 +26,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_empty_answer_error import JiraEmp
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_notices import JiraLoopNotices
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
 
@@ -42,6 +43,7 @@ class JiraLoopEnding:
         config: Annotated[JiraAgentConfig, "The run's profile"],
         question: Annotated[JiraLoopQuestion, "The user's words and typed JQL"],
         outcomes: Annotated[JiraToolOutcomes, "What the tool calls came to"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter"],
         displayer: Annotated[EventDisplayer, "Where sentences and notices are shown"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
     ) -> None:
@@ -50,7 +52,7 @@ class JiraLoopEnding:
         self._outcomes = outcomes
         self._displayer = displayer
         self._t = t
-        self._notices = JiraLoopNotices(question, outcomes, displayer, t)
+        self._notices = JiraLoopNotices(question, outcomes, profile, displayer, t)
 
     async def end(
         self,

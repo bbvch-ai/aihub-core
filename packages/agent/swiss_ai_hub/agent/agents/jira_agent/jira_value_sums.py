@@ -10,6 +10,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_grouping import JiraGrouping
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_shares import JiraTicketShares
 
 
@@ -24,7 +25,7 @@ class JiraValueSums(BaseModel):
     tickets: Annotated[list[JiraTicketOverview], Field(description="At least one, with the field and status loaded.")]
     request: Annotated[JiraCountRequest, Field(description="What to add up, and per what.")]
     condition: Annotated[str, Field(description="The condition that selected the tickets.")]
-    profile_filter: Annotated[str, Field(description="The profile's fixed filter, which the user did not write.")]
+    profile: Annotated[JiraProfileFilter, Field(description="The profile's fixed filter, no part of the condition.")]
     known: Annotated[JiraKnownValues, Field(description="The values Jira has.")]
 
     @property
@@ -59,14 +60,14 @@ class JiraValueSums(BaseModel):
     @property
     def _by_status(self) -> bool:
         """Done and not done would then only repeat the condition, or be a part nobody asked for."""
-        return any(map(JiraFieldName.selects_by_status, (self.condition, self.profile_filter)))
+        return JiraFieldName.selects_by_status(self.condition) or self.profile.settles_done
 
     @property
     def _part(self) -> set[str] | None:
         """The keys of the tickets that are the part of a share."""
         if self.request.share is None:
             return None
-        self.request.refuse_share_of_a_part(self.condition, self.profile_filter)
+        self.request.refuse_share_of_a_part(self.condition, self.profile)
         values = self.request.share.field.values_of(self.tickets)
         meant = JiraTicketShares.meant(self.request, values, self.known)
         return {ticket.key for ticket, found in zip(self.tickets, values, strict=True) if not meant.isdisjoint(found)}
@@ -172,7 +173,7 @@ class JiraValueSums(BaseModel):
     def _shares(self, field: JiraCustomField, part: set[str]) -> list[str]:
         """Of each value too, with a group."""
         share = self.request.share
-        within = JiraTicketShares.within(self.tickets, share.field, self.condition, self.profile_filter)
+        within = JiraTicketShares.within(self.tickets, share.field, self.condition, self.profile)
         title = f"{self._label(field)}, share of {share.field}={share.value}"
         lines = [f"{title}{within}: {self._share(field, part)}."]
         for group in self.request.groups:

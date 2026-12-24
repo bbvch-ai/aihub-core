@@ -4,6 +4,7 @@ from typing import Annotated, ClassVar
 from swiss_ai_hub.core.jira import JiraSprint, JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_done_count import JiraDoneCount
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 
 
@@ -53,7 +54,7 @@ class JiraSprintLines:
         field: Annotated[JiraSprintField | None, "Narrowed to the sprints the condition asks for"],
         tickets: Annotated[Sequence[JiraTicketOverview], "The tickets one number was given for"],
         condition: Annotated[str, "The condition that selected them"],
-        profile_filter: Annotated[str, "The profile's fixed filter"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
     ) -> list[str]:
         """`openSprints()` belongs to no board, so one total would cover the sprints of two teams unnoticed."""
         if field is None or not cls.are_several_running(field, tickets):
@@ -63,7 +64,7 @@ class JiraSprintLines:
         lines = []
         for sprint in sprints:
             members = [ticket for ticket in tickets if sprint.id in cls._ids(field, ticket)]
-            lines.append(f"- {labels[sprint.id]}: {JiraDoneCount.of(members, condition, profile_filter).of_row}")
+            lines.append(f"- {labels[sprint.id]}: {JiraDoneCount.of(members, condition, profile).of_row}")
         running = sum(sprint.state == "active" for sprint in sprints)
         return [f"These tickets are over {running} running sprints, not in one. By sprint:", *lines]
 

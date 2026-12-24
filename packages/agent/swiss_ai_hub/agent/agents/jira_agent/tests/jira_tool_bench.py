@@ -21,6 +21,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 from swiss_ai_hub.agent.agents.jira_agent.jira_tools import JiraTools
 from swiss_ai_hub.agent.agents.jira_agent.jql_reading import JqlReading
@@ -80,8 +81,10 @@ class JiraToolBench:
         async with JiraTicketSearch.session(self.config.jira, self.config.projects()) as session:
             question = await JiraLoopQuestion.of(history, session, [])
             names, fields = self.config.additional_field_names(), await session.custom_fields()
+            profile = await JiraProfileFilter.read(self.config.mandatory_filter, session)
             extra = JiraExtraFields.of(names, fields, list(JiraFieldName), LocaleHandler("en"))
         await extra.keep(self.run_context)
+        await profile.keep(self.run_context)
         await question.model_copy(update={"today": TODAY}).keep(self.run_context)
         self.jira.requests.clear()
         self.jira.validated.clear()
@@ -92,6 +95,9 @@ class JiraToolBench:
         self.model._answers += [JqlReading(condition=condition, source=JqlSource.GENERATED) for condition in conditions]
 
     async def call(self, tool: str, **arguments: Any) -> str:
+        """Without a question before it, the profile's filter leaves both sides."""
+        if await self.run_context.get(JiraProfileFilter.KEY) is None:
+            await JiraProfileFilter(text=self.config.mandatory_filter).keep(self.run_context)
         tools = JiraTools(
             ToolContext(
                 agent_config=self.config,

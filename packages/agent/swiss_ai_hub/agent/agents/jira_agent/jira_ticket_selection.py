@@ -22,6 +22,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
 from swiss_ai_hub.agent.agents.jira_agent.jira_nobody_matched_error import JiraNobodyMatchedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_people_search import JiraPeopleSearch
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseLines
@@ -50,13 +51,14 @@ class JiraTicketSelection:
         question: Annotated[JiraLoopQuestion, "The user's words and typed JQL"],
         arguments: Annotated[JiraSelectionArguments, "Which tickets"],
         extra: Annotated[JiraExtraFields, "The fields beside those every Jira has"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter"],
     ) -> None:
         self._call = call
         self._session = session
         self._question = question
         self._arguments = arguments
         self._extra = extra
-        self._filter = call.config.mandatory_filter
+        self._profile = profile
         self._typed: str | None = None
         self._typed_name: str | None = None
         self._notes: list[JiraQueryNote] = []
@@ -77,7 +79,7 @@ class JiraTicketSelection:
         written, versions = await self._written()
         condition = JiraUserJql.narrowed(self._typed, written)
         if count is not None:
-            count.refuse_share_of_a_part(condition, self._filter)
+            count.refuse_share_of_a_part(condition, self._profile)
         known = JiraKnownValues(
             issue_types={project.key: project.issue_types for project in self._session.project_details},
             versions=[version.name for version in versions],
@@ -117,7 +119,7 @@ class JiraTicketSelection:
     def _head_lines(self, condition: str, count: JiraCountRequest | None, known: JiraKnownValues) -> list[str]:
         arguments = self._arguments
         return JiraSelectionHead.lines(
-            condition, self._filter, count, arguments.change, arguments.terms, arguments.place, known
+            condition, self._profile, count, arguments.change, arguments.terms, arguments.place, known
         )
 
     def _sprints(self, condition: str) -> JiraSprintField | None:
@@ -127,7 +129,7 @@ class JiraTicketSelection:
             if any(clause.field == "sprint" for clause in JiraCondition.read(condition).clauses):
                 self._extra.find("sprint")
             return None
-        narrowed = self._extra.sprint.narrowed_by(condition, self._filter)
+        narrowed = self._extra.sprint.narrowed_by(condition, self._profile.text)
         return narrowed if narrowed.selection else None
 
     @staticmethod
@@ -221,7 +223,12 @@ class JiraTicketSelection:
         arguments = self._arguments
         comments = [JiraTermMatch.comment_clause(arguments.terms)] if arguments.in_comments else []
         period = arguments.change.date_clauses if arguments.change else []
-        return [self._filter, *(text for text in (self._typed or "", written) if text.strip()), *period, *comments]
+        return [
+            self._profile.text,
+            *(text for text in (self._typed or "", written) if text.strip()),
+            *period,
+            *comments,
+        ]
 
     async def _chosen_people(self, clauses: Sequence[str]) -> dict[str, list[JiraChosenPerson]]:
         """By what was asked for, e.g. `assignee Jan`."""

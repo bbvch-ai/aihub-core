@@ -185,6 +185,18 @@ messages:
   nobody_changed_by: >-
     Tra i ticket esaminati, nessuno il cui nome corrisponda a "%{name}" ha fatto questa
     modifica.
+  sees_only_finished: >-
+    Questo assistente vede solo i ticket completati, quindi i suoi numeri non comprendono quelli
+    aperti.
+  sees_only_open: >-
+    Questo assistente vede solo i ticket aperti, quindi i suoi numeri non comprendono quelli
+    completati.
+  sees_only_resolved: >-
+    Questo assistente vede solo i ticket risolti, quindi i suoi numeri non comprendono quelli
+    non risolti.
+  sees_only_unresolved: >-
+    Questo assistente vede solo i ticket non risolti, quindi i suoi numeri non comprendono
+    quelli risolti.
   typed_person: >-
     A proposito di %{name}: Jira non segnala un nome che non conosce; in quel caso non trova alcun
     ticket.

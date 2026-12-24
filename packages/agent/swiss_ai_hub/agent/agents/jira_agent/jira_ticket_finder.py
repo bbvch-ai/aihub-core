@@ -29,10 +29,10 @@ class JiraTicketFinder:
     ) -> JiraToolResult:
         sort = JiraFieldName.sorting(sort_by)
         number = cls._page(page)
-        question, extra = await call.question(), await call.extra_fields()
+        question, extra, profile = await call.question(), await call.extra_fields(), await call.profile()
         shown = cls._columns(JiraFieldName.columns(columns, extra), sort, arguments)
         async with call.session() as session:
-            selected = await JiraTicketSelection(call, session, question, arguments, extra).tickets(
+            selected = await JiraTicketSelection(call, session, question, arguments, extra, profile).tickets(
                 cls._fields(shown, arguments),
                 ranked=sort is JiraFieldName.RANK,
                 extra=[column for column in shown if isinstance(column, JiraExtraField)],
@@ -43,7 +43,7 @@ class JiraTicketFinder:
             tickets = JiraTicketList(
                 selected=group.selected,
                 condition=selected.condition,
-                profile_filter=call.config.mandatory_filter,
+                profile=profile,
                 columns=shown,
                 sort=sort,
                 oldest_first=bool(oldest_first),

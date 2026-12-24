@@ -8,6 +8,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCal
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_share_of import JiraShareOf
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
@@ -101,16 +102,35 @@ class JiraCountRequest(BaseModel):
             for left_out in self.leave_out
         )
 
+    def refuse_what_the_profile_settles(
+        self, profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"]
+    ) -> None:
+        """Every ticket is on the one side the profile sees, which a number per side would sell as a finding. One
+        status among several finished ones is still a sensible question."""
+        if profile.side is None:
+            return
+        of_status = [JiraFieldName.STATUS] if profile.only_status else []
+        field = next((field for field in self.fields if field in (JiraFieldName.OPEN_OR_DONE, *of_status)), None)
+        if field is None:
+            return
+        by_name = field is JiraFieldName.STATUS
+        seen = f"tickets with the status {profile.only_status}" if by_name else f"{profile.side} tickets"
+        raise JiraCallRefusedError(
+            f"Nothing was counted by {field}: only {seen} are visible to this profile, so it would say nothing. Tell "
+            f"the user so. The tickets can still be counted without {field}."
+        )
+
     def refuse_share_of_a_part(
         self,
         condition: Annotated[str, "The condition that selects the tickets"],
-        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
     ) -> None:
         """The share of bugs among bugs is always 100 %: the condition must select the whole. Asked before the search,
         this spares it. Nobody in the chat can change the profile's filter, so there is no advice to leave it out."""
         if self.share is None:
             return
-        if self._share_is_settled_by(profile_filter, picked=True):
+        one_side = profile.side is not None and self.share.field is JiraFieldName.STATUS
+        if not one_side and self._share_is_settled_by(profile.text, picked=True):
             raise JiraCallRefusedError(
                 f"No share is given: the fixed filter of this profile itself selects by {self.share.field}, so it "
                 "would be a share of a part. Tell the user so. The tickets can still be counted without a share."

@@ -23,6 +23,7 @@ class JiraToolOutcomes(BaseModel):
     what the user must know beside it."""
 
     KEY: ClassVar[str] = "jira_agent:calls"
+    SELECTING: ClassVar[tuple[str, ...]] = ("find_tickets", "count_tickets")
     REASONS: ClassVar[tuple[RefusalReason, ...]] = (
         *_OF_JIRA,
         RefusalReason.TOO_MANY_RESULTS,
@@ -54,7 +55,11 @@ class JiraToolOutcomes(BaseModel):
     ) -> Self:
         """A call the loop itself refused, for wrong arguments or an unknown tool, left no record."""
         kept = [JiraCallRecord.model_validate(record) for record in await run_context.get(cls.KEY, [])]
-        without_record = [JiraCallRecord(failure=RefusalReason.INVALID_QUERY) for result in results if result.is_error]
+        without_record = [
+            JiraCallRecord(failure=RefusalReason.INVALID_QUERY, selects=result.name in cls.SELECTING)
+            for result in results
+            if result.is_error
+        ]
         return cls(records=[*kept, *without_record])
 
     @property
@@ -113,6 +118,11 @@ class JiraToolOutcomes(BaseModel):
     @property
     def told(self) -> list[str]:
         return list(dict.fromkeys(sentence for record in self.records for sentence in record.told))
+
+    @property
+    def selected_tickets(self) -> bool:
+        """Whether any call was to find or count tickets, whatever came of it."""
+        return any(record.selects for record in self.records)
 
     @property
     def names_nobody_has(self) -> list[JiraNameSearch]:

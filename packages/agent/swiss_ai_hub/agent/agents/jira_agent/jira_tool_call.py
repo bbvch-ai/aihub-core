@@ -10,6 +10,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCal
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_result import JiraToolResult
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
@@ -29,6 +30,8 @@ class JiraToolCall:
         self.run_context = context.run_context
         self.asked = ""
         """What the call asks for, see `JiraCallRecord.asked`; empty until its arguments are read."""
+        self.selects = False
+        """Whether it is a call to find or count tickets, also when its arguments are refused."""
         self.typed: str | None = None
         """The name of the typed condition the call runs, also when it then fails: a condition that selects too many
         tickets was used."""
@@ -52,13 +55,18 @@ class JiraToolCall:
             logger.exception("A Jira tool call broke off")
             result = JiraToolResult.broken_off(self.t)
         await JiraToolOutcomes.add(
-            result.record.model_copy(update={"typed": self.typed, "asked": self.asked, "names": self.names}),
+            result.record.model_copy(
+                update={"typed": self.typed, "asked": self.asked, "names": self.names, "selects": self.selects}
+            ),
             self.run_context,
         )
         return result.text
 
     async def question(self) -> JiraLoopQuestion:
         return await JiraLoopQuestion.load(self.run_context)
+
+    async def profile(self) -> JiraProfileFilter:
+        return await JiraProfileFilter.load(self.run_context)
 
     async def extra_fields(self) -> JiraExtraFields:
         return await JiraExtraFields.load(self.run_context)

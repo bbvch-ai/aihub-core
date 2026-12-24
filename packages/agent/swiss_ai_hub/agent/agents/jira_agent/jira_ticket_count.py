@@ -8,6 +8,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountReq
 from swiss_ai_hub.agent.agents.jira_agent.jira_done_count import JiraDoneCount
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_lines import JiraSprintLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
@@ -33,9 +34,7 @@ class JiraTicketCount(BaseModel):
         Field(description="The tickets with the fields of the request loaded, or those of them with a past change."),
     ]
     condition: Annotated[str, Field(description="The whole condition beside the arguments, typed JQL included.")]
-    profile_filter: Annotated[
-        str, Field(description="The profile's fixed filter, empty without one: it is no part of the condition.")
-    ]
+    profile: Annotated[JiraProfileFilter, Field(description="The profile's fixed filter, no part of the condition.")]
     request: Annotated[JiraCountRequest, Field(description="The groups or the share asked for.")]
     terms: Annotated[list[str], Field(description="The words looked for, empty without any.")]
     place: Annotated[JiraTermPlace, Field(description="Where the words were looked for.")]
@@ -52,15 +51,13 @@ class JiraTicketCount(BaseModel):
     def lines(self) -> list[str]:
         if isinstance(self.selected, JiraChangedTickets) and self.selected.looked_at != 0:
             return [
-                self.selected.summary(self.condition, self.profile_filter),
+                self.selected.summary(self.condition, self.profile),
                 *(self._about_changed if self._tickets else []),
             ]
         if not self._tickets:
             return [self.nothing(self._in_comments)]
         total = f"Total: {JiraNumberText.tickets(len(self._tickets))}{' matching' if self._in_comments else ''}."
-        done = (
-            None if self._words_in_texts else JiraDoneCount.of(self._tickets, self.condition, self.profile_filter).line
-        )
+        done = None if self._words_in_texts else JiraDoneCount.of(self._tickets, self.condition, self.profile).line
         return [total, *([done] if done else []), *self._details]
 
     @property
@@ -91,12 +88,11 @@ class JiraTicketCount(BaseModel):
             return self._numbers(self._tickets)
         words = JiraTermMatch.of(self._tickets, self.terms, self.place)
         found = words.with_words
-        done = JiraDoneCount.of(found, self.condition, self.profile_filter).line
+        done = JiraDoneCount.of(found, self.condition, self.profile).line
         lines = words.lines
         if done:
-            lines.append(
-                f"{done} This counts only the tickets with at least one of the words, not the whole selection."
-            )
+            only = "This counts only the tickets with at least one of the words, not the whole selection."
+            lines.append(done if self.profile.side else f"{done} {only}")
         if self._asks_more:
             lines.append(
                 f"The numbers below are about the {JiraNumberText.tickets(len(found))} with at least one of the words."
@@ -111,7 +107,7 @@ class JiraTicketCount(BaseModel):
         """Over several running sprints also for each of them, the points as well."""
         request, several = self.request, []
         if not request.by_sprint:
-            several = JiraSprintLines.several_running(self.sprints, tickets, self.condition, self.profile_filter)
+            several = JiraSprintLines.several_running(self.sprints, tickets, self.condition, self.profile)
         if several and not request.fields:
             request = request.model_copy(update={"groups": [self.sprints]})
         if request.summed:
@@ -123,13 +119,13 @@ class JiraTicketCount(BaseModel):
             tickets=tickets,
             request=request,
             condition=self.condition,
-            profile_filter=self.profile_filter,
+            profile=self.profile,
             known=self.known,
         ).lines
 
     def _groups_or_share(self, tickets: list[JiraTicketOverview]) -> list[str]:
         if self.request.share:
-            return JiraTicketShares.lines(tickets, self.request, self.condition, self.profile_filter, self.known)
+            return JiraTicketShares.lines(tickets, self.request, self.condition, self.profile, self.known)
         if self.request.groups:
-            return JiraTicketGroups.of(tickets, self.request, self.condition, self.profile_filter, self.known).lines
+            return JiraTicketGroups.of(tickets, self.request, self.condition, self.profile, self.known).lines
         return []

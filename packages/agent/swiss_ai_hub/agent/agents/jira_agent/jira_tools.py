@@ -189,6 +189,8 @@ class JiraTools(BaseToolSpec):
         """Lists tickets, one row each: key, title, type, status, and the columns asked for. Use it to see which tickets
         there are or what they are about. Never count the rows: use count_tickets for every number."""
 
+        self._call.selects = True
+
         async def find() -> JiraToolResult:
             arguments = JiraSelectionArguments.of(
                 request=request,
@@ -229,6 +231,8 @@ class JiraTools(BaseToolSpec):
         the lowest and the differences. Use it for every number, share, ranking or comparison in an answer. For a
         share or percentage give share_of. To compare versions, projects or people, select all of them in one call and
         group by fix_version, project, assignee or reporter."""
+
+        self._call.selects = True
 
         async def count() -> JiraToolResult:
             extra = await self._call.extra_fields()

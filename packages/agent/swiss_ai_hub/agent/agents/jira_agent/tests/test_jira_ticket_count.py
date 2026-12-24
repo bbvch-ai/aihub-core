@@ -11,6 +11,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_change_filter import JiraChangeFi
 from swiss_ai_hub.agent.agents.jira_agent.jira_changed_tickets import JiraChangedTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_count import JiraTicketCount
@@ -35,7 +36,7 @@ def _lines(
     return JiraTicketCount(
         selected=selected,
         condition=condition,
-        profile_filter=profile_filter,
+        profile=JiraProfileFilter.of(profile_filter, T.STATUSES),
         request=JiraCountRequest.from_arguments(**arguments),
         terms=list(terms),
         place=place,
@@ -331,7 +332,7 @@ class TestShares:
         request = JiraCountRequest.from_arguments(share_of=share_of)
 
         with pytest.raises(JiraCallRefusedError, match=f"the condition itself selects by {field}, so"):
-            request.refuse_share_of_a_part(condition, "")
+            request.refuse_share_of_a_part(condition, JiraProfileFilter())
         with pytest.raises(JiraCallRefusedError, match="No share is given"):
             _lines(_mixed(issue_type="Bug"), condition, share_of=share_of)
 
@@ -488,7 +489,7 @@ class TestSelectedByChange:
 class TestFixedFilterOfTheProfile:
     """The user does not know it, and the model cannot leave it out."""
 
-    FILTERS = pytest.mark.parametrize("profile_filter", ["statusCategory != Done", 'status in ("To Do", Odd)'])
+    FILTERS = pytest.mark.parametrize("profile_filter", ["status != Done", 'status in ("To Do", Done)'])
     REMARK = "The fixed filter of this profile already selects by status, so these are not shares of all tickets."
 
     @FILTERS
@@ -506,7 +507,7 @@ class TestFixedFilterOfTheProfile:
         with pytest.raises(
             JiraCallRefusedError, match="the fixed filter of this profile itself selects by open_or_done"
         ):
-            request.refuse_share_of_a_part(condition, profile_filter)
+            request.refuse_share_of_a_part(condition, JiraProfileFilter.of(profile_filter, T.STATUSES))
         with pytest.raises(JiraCallRefusedError, match="Tell the user so"):
             _lines(T.tickets(1, status=T.TO_DO), condition, profile_filter=profile_filter, share_of="open_or_done=done")
 
@@ -525,7 +526,7 @@ class TestFixedFilterOfTheProfile:
         ("profile_filter", "share_of", "field"),
         [
             ("type = Bug", "type=Bug", "type"),
-            ("status in (Done, Closed)", "status=Done", "status"),
+            ('status in (Done, "To Do")', "status=Done", "status"),
             ("fixVersion = 1.0 AND type = Bug", "fix_version=1.0", "fix_version"),
         ],
     )
@@ -533,7 +534,7 @@ class TestFixedFilterOfTheProfile:
         request = JiraCountRequest.from_arguments(share_of=share_of)
 
         with pytest.raises(JiraCallRefusedError, match=f"filter of this profile itself selects by {field}, so"):
-            request.refuse_share_of_a_part("project = ENG", profile_filter)
+            request.refuse_share_of_a_part("project = ENG", JiraProfileFilter.of(profile_filter, T.STATUSES))
 
     @pytest.mark.parametrize(
         ("profile_filter", "share_of"),
@@ -556,13 +557,79 @@ class TestFixedFilterOfTheProfile:
         )
 
     def test_all_in_one_group_is_no_100_percent(self):
-        lines = _lines(T.tickets(3, status=T.TO_DO), profile_filter="statusCategory != Done", group_by="open_or_done")
+        lines = _lines(T.tickets(3, status=T.TO_DO), profile_filter="status != Done", group_by="open_or_done")
         assert "%" not in "\n".join(lines)
         bugs = _lines(T.tickets(3, status=T.DONE, issue_type="Bug"), profile_filter="type = Bug", group_by="type")
         assert "- Bug: 3" in bugs
 
     def test_a_filter_on_anything_else_changes_nothing(self):
         assert _lines(_mixed(), profile_filter="type = Bug") == _lines(_mixed())
+
+
+class TestAProfileThatSeesOneSide:
+    """Every number of done tickets would be true and would mislead."""
+
+    SENTENCE = "Only {} tickets are visible to this profile, so no share of done can be given."
+    SIDES = pytest.mark.parametrize(
+        ("profile_filter", "side"),
+        [("statusCategory = Done", "finished"), ("statusCategory != Done", "open"), ("resolution = Fixed", "resolved")],
+    )
+
+    @SIDES
+    @pytest.mark.parametrize("condition", ["", "statusCategory = Done"])
+    def test_a_sentence_stands_where_the_numbers_would(self, profile_filter: str, side: str, condition: str):
+        lines = _lines(T.tickets(3, status=T.DONE), condition, profile_filter=profile_filter)
+
+        assert lines == ["Total: 3 tickets.", self.SENTENCE.format(side)]
+
+    @SIDES
+    def test_with_words(self, profile_filter: str, side: str):
+        tickets = [*T.tickets(2, status=T.DONE, summary="Login", description=""), *T.tickets(1, first=3, status=T.DONE)]
+
+        lines = _lines(tickets[:2], terms=("login",), profile_filter=profile_filter)
+
+        assert lines[-1] == self.SENTENCE.format(side)
+
+    @SIDES
+    def test_per_epic(self, profile_filter: str, side: str):
+        lines = _lines(TestByEpic.TICKETS, group_by="epic", profile_filter=profile_filter)
+
+        why = "resolution" if side == "resolved" else "status"
+        assert f"The fixed filter of this profile selects by {why}, so this is not the progress of the epic." in lines
+        assert "done" not in "\n".join(lines).replace("share of done", "")
+
+    @pytest.mark.parametrize(
+        ("profile_filter", "arguments", "seen"),
+        [
+            ("status = Done", {"group_by": "open_or_done"}, "finished tickets"),
+            ("resolution is EMPTY", {"share_of": "open_or_done=open"}, "unresolved tickets"),
+            ("status = Done", {"group_by": ["type", "status"]}, "tickets with the status Done"),
+            ("status = Done", {"share_of": "status=Done"}, "tickets with the status Done"),
+        ],
+    )
+    def test_what_is_the_same_for_every_ticket_is_refused(self, profile_filter: str, arguments: dict, seen: str):
+        request = JiraCountRequest.from_arguments(**arguments)
+
+        with pytest.raises(JiraCallRefusedError, match=f"only {seen} are visible to this profile"):
+            request.refuse_what_the_profile_settles(JiraProfileFilter.of(profile_filter, T.STATUSES))
+
+    @pytest.mark.parametrize(
+        "profile_filter", ["statusCategory = Done", 'status in (Done, "Won\'t do")', "resolution = Fixed"]
+    )
+    def test_one_of_several_finished_statuses_stays_a_question(self, profile_filter: str):
+        for arguments in ({"group_by": "status"}, {"share_of": "status=Done"}):
+            request = JiraCountRequest.from_arguments(**arguments)
+            request.refuse_what_the_profile_settles(JiraProfileFilter.of(profile_filter, T.STATUSES))
+        tickets = [*T.tickets(3, status=T.DONE), T.ticket("ENG-9", status=T.WONT_DO)]
+
+        lines = _lines(tickets, profile_filter=profile_filter, share_of="status=Done")
+
+        assert lines[-1].endswith(": 3 of 4 (75.0 %).")
+
+    def test_a_profile_that_sees_both_is_not_refused(self):
+        for profile_filter in ("", "type = Bug", "status != Done"):
+            request = JiraCountRequest.from_arguments(group_by=["open_or_done", "status"])
+            request.refuse_what_the_profile_settles(JiraProfileFilter.of(profile_filter, T.STATUSES))
 
 
 class TestByEpic:

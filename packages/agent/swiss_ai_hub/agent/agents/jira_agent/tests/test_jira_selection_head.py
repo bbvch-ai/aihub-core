@@ -5,6 +5,7 @@ import pytest
 from swiss_ai_hub.agent.agents.jira_agent.jira_change_filter import JiraChangeFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_selection_head import JiraSelectionHead
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
@@ -22,7 +23,9 @@ def _head(
     terms: tuple[str, ...] = (),
     place: JiraTermPlace = JiraTermPlace.COMMENTS,
 ) -> list[str]:
-    return JiraSelectionHead.lines(condition, profile_filter, request, change, terms, place, KNOWN)
+    return JiraSelectionHead.lines(
+        condition, JiraProfileFilter.of(profile_filter, T.STATUSES), request, change, terms, place, KNOWN
+    )
 
 
 def test_nothing_to_say():
@@ -56,6 +59,8 @@ def test_the_change_comes_first_then_the_words_in_comments():
             "tickets that are open today, such as those closed and opened again,",
         ),
         ("statusCategory != Done", "tickets that are done today"),
+        ("resolution is EMPTY", "tickets that are resolved today"),
+        ("resolution = Fixed", "tickets that are unresolved today"),
         ("status != Done", "other tickets with such a change"),
         ("status was Done", "other tickets with such a change"),
     ],

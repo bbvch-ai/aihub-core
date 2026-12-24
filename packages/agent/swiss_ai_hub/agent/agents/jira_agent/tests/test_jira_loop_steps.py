@@ -518,6 +518,97 @@ class TestNotesBesideAnAnswer:
         assert stop.notes == ["Für diese Antwort wurde kein Ticket gelesen."]
 
 
+class TestAProfileThatSeesOneSide:
+    NOTE = "This assistant sees only finished tickets, so its numbers leave out open ones."
+
+    @staticmethod
+    def _bench(monkeypatch: pytest.MonkeyPatch, mandatory_filter: str = "status = Done", **more: Any) -> JiraLoopBench:
+        bench = JiraLoopBench(monkeypatch, mandatory_filter=mandatory_filter, **more)
+        bench.jira.add_issue("ENG-1", status={"name": "Done"}, assignee=ANNA)
+        return bench
+
+    async def test_below_an_answer_once(self, monkeypatch: pytest.MonkeyPatch):
+        bench = self._bench(monkeypatch)
+        bench.writes("", "")
+        bench.turn_of([COUNT, ("find_tickets", {"request": "all"})], "All tickets are done.")
+
+        stop = await bench.run("How many tickets are done?")
+
+        assert (type(stop), stop.notes) == (LLMStopEvent, [self.NOTE])
+        assert [message for _, message in bench.notices] == [self.NOTE]
+        counted, listed = (message.content for message in bench.model.decisions[1][-2:])
+        assert "Only finished tickets are visible to this profile" in counted
+        assert "Done: " not in counted + listed
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            {"request": "all", "group_by": ["open_or_done"]},
+            {"request": "all", "group_by": ["nonsense"]},
+            {"request": "all", "page": 7},
+            {"assignee": "Zoe"},
+        ],
+        ids=["refused for the profile", "a wrong group", "a wrong argument", "an unknown name"],
+    )
+    async def test_beside_a_refusal(self, monkeypatch: pytest.MonkeyPatch, arguments: dict[str, Any]):
+        bench = self._bench(monkeypatch)
+        bench.turn_of([("count_tickets", arguments)], "I cannot tell.")
+
+        stop = await bench.run("How many tickets are open?")
+
+        assert isinstance(stop, RefusalStopEvent)
+        assert stop.notes.count(self.NOTE) == 1
+
+    async def test_when_nothing_was_found(self, monkeypatch: pytest.MonkeyPatch):
+        bench = self._bench(monkeypatch)
+        bench.writes("labels = nowhere")
+        bench.turn_of([COUNT], "No ticket.")
+
+        stop = await bench.run("How many tickets?")
+
+        assert "Total: 0 tickets." in bench.model.decisions[1][-1].content
+        assert stop.notes == [self.NOTE]
+
+    async def test_in_the_language_of_the_user(self, monkeypatch: pytest.MonkeyPatch):
+        bench = self._bench(monkeypatch, "resolution is EMPTY")
+        bench.locale = "de"
+        bench.writes("")
+        bench.turn_of([COUNT], "Es ist 1 Ticket.")
+
+        stop = await bench.run("Wie viele Tickets gibt es?")
+
+        assert stop.notes == [
+            "Dieser Assistent sieht nur Tickets ohne Lösung, in seinen Zahlen fehlen deshalb die mit einer Lösung."
+        ]
+
+    @pytest.mark.parametrize(
+        ("mandatory_filter", "turns"),
+        [
+            ("type = Story", [[COUNT], "1 ticket."]),
+            ("status = Done OR type = Story", [[COUNT], "1 ticket."]),
+            ("status = Done", ["Hello."]),
+            ("status = Done", [[("read_tickets", {"keys": ["ENG-1"]})], "It is done."]),
+        ],
+        ids=["another field", "both sides", "no call", "a single ticket"],
+    )
+    async def test_not_without_need(self, monkeypatch: pytest.MonkeyPatch, mandatory_filter: str, turns: list[Any]):
+        bench = self._bench(monkeypatch, mandatory_filter)
+        bench.writes("")
+        bench.turn_of(*turns)
+
+        stop = await bench.run("What is there?")
+
+        assert "This assistant sees only" not in " ".join(stop.notes)
+
+    async def test_the_status_list_is_read_only_for_a_filter_on_the_status(self):
+        for mandatory_filter, asked in (("resolution = Fixed", False), ("", False), ("status = Done", True)):
+            with pytest.MonkeyPatch.context() as patched:
+                bench = self._bench(patched, mandatory_filter)
+                bench.turn_of("Hello.")
+                await bench.run("Hello")
+                assert any(request.url.path.endswith("/status") for request in bench.jira.requests) is asked
+
+
 class TestNamesNobodyHas:
     NOTES = {
         "assignee": 'Among the tickets looked at, nobody whose name matches "Anna" is assignee.',

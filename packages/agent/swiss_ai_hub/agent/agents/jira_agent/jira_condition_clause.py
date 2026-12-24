@@ -72,18 +72,19 @@ class JiraConditionClause(BaseModel):
             if token.keyword and token.keyword not in _SYNTAX and self._opens(self.tokens, index)
         ]
 
+    def names_of(self, status: Annotated[JiraStatus, "A status of Jira's list"]) -> set[str]:
+        """What a clause on the status, or on its category, can call it, in small letters."""
+        by_category = self.field == "statuscategory"
+        texts = (status.category, status.category_name) if by_category else (status.name, status.id)
+        return {(text or "").casefold() for text in texts}
+
     def statuses_named(self, statuses: Annotated[Sequence[JiraStatus], "Jira's status list"]) -> set[str] | None:
         """The ids of the statuses the clause itself selects by today, None when it is about something else. A NOT
         before it is not looked at."""
-        by_category = self.field == "statuscategory"
-        if not (by_category or self.field == "status") or self.about_the_past or not self.values:
+        if self.field not in ("status", "statuscategory") or self.about_the_past or not self.values:
             return None
         named = {value.casefold() for value in self.values}
-        chosen = set()
-        for status in statuses:
-            texts = (status.category, status.category_name) if by_category else (status.name, status.id)
-            if named & {(text or "").casefold() for text in texts}:
-                chosen.add(status.id)
+        chosen = {status.id for status in statuses if named & self.names_of(status)}
         return {status.id for status in statuses} - chosen if self._operator_excludes else chosen
 
     @staticmethod

@@ -177,6 +177,14 @@ messages:
     Among the tickets looked at, nobody whose name matches "%{name}" is reporter.
   nobody_changed_by: >-
     Among the tickets looked at, nobody whose name matches "%{name}" made this change.
+  sees_only_finished: >-
+    This assistant sees only finished tickets, so its numbers leave out open ones.
+  sees_only_open: >-
+    This assistant sees only open tickets, so its numbers leave out finished ones.
+  sees_only_resolved: >-
+    This assistant sees only resolved tickets, so its numbers leave out unresolved ones.
+  sees_only_unresolved: >-
+    This assistant sees only unresolved tickets, so its numbers leave out resolved ones.
   typed_person: >-
     About %{name}: Jira does not report a name it does not know; it then finds no ticket.
   typed_words: >-

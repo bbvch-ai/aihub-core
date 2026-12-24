@@ -31,6 +31,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_loop_prompt import JiraLoopPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_notices import JiraNotices
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
@@ -196,6 +197,7 @@ class JiraAgent(Agent):
                 extra = JiraExtraFields.of(
                     config.additional_field_names(), await session.custom_fields(), list(JiraFieldName), t
                 )
+                profile = await JiraProfileFilter.read(config.mandatory_filter, session)
                 site = session.site
                 boundary = config.boundary_fingerprint(session.account_id)
         except JiraError as failure:
@@ -208,6 +210,7 @@ class JiraAgent(Agent):
         for name, problem in extra.broken.items():
             logger.warning("The additional field %r of the profile does not work: %s", name, problem)
         await extra.keep(run_context)
+        await profile.keep(run_context)
         await question.keep(run_context)
         await run_context.set(ToolLoop.PLACEHOLDERS_KEY, question.typed.texts_to_put_back(as_json))
         await run_context.set(ToolLoop.TICKET_SITE_KEY, site)
@@ -239,7 +242,8 @@ class JiraAgent(Agent):
         outcomes = await JiraToolOutcomes.load(run_context, results or [])
         first = min(iterations or [], key=lambda iteration: iteration.state.iteration, default=None)
         response_schema = await RequestedResponseSchema.of(run_context, type(self))
-        ending = JiraLoopEnding(config, question, outcomes, displayer, t)
+        profile = await JiraProfileFilter.load(run_context)
+        ending = JiraLoopEnding(config, question, outcomes, profile, displayer, t)
         ending.log_numbers_without_source(finished.answer.output_messages[-1].content or "", results or [], first)
         if response_schema is not None:
             await question.show_typed_jql_in_kept_prompt(run_context)

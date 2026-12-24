@@ -5,6 +5,7 @@ from swiss_ai_hub.core.jira import JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_done_count import JiraDoneCount
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 
 
 class JiraChangedTickets(BaseModel):
@@ -30,7 +31,7 @@ class JiraChangedTickets(BaseModel):
     def summary(
         self,
         condition: Annotated[str, "The condition that selected the tickets looked at"],
-        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
     ) -> str:
         """How many tickets, by whom, and how they stand today, since one changed back still counts."""
         if self.nobody_matched:
@@ -40,7 +41,7 @@ class JiraChangedTickets(BaseModel):
         found = f"{number} {tickets}" if self.looked_at is None else f"{number} of {self.looked_at} tickets have"
         by = f", made by {self.person}" if self.person else ""
         total = f"Total: {found} such a change{by}."
-        today = JiraDoneCount.of(self.tickets, condition, profile_filter).today
+        today = JiraDoneCount.of(self.tickets, condition, profile).today
         return " ".join([total, *([today] if today else []), *self.remarks])
 
     @staticmethod
