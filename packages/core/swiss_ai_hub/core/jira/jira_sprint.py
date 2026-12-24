@@ -59,7 +59,7 @@ class JiraSprint(BaseModel):
         Jira escapes nothing, so a name or a goal may hold commas, brackets and even ``,id=99``. Jira writes each key
         once, in an order that differs between versions. A key not known here, as a newer Jira may add, sticks to the
         value before it. No value but a name or a goal holds a comma, so there it is cut off; right after a name or a
-        goal it cannot be told from their text and stays in it.
+        goal it cannot be told from their text and stays in it, unless there is no goal at all.
         """
         inside = text[text.find("[") + 1 : text.rfind("]")]
         pieces = _KEY.split(inside)[1:]
@@ -68,7 +68,7 @@ class JiraSprint(BaseModel):
         if found is None:
             raise ValueError("The text of a sprint cannot be told apart into its keys.")
         cut = {key: value if key in _FREE_TEXT else value.split(",", 1)[0] for key, value in found.items()}
-        return {key: value for key, value in cut.items() if value != _ABSENT}
+        return {key: value for key, value in cut.items() if value.split(",", 1)[0] != _ABSENT}
 
     @classmethod
     def _assigned(

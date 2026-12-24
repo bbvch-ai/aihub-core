@@ -148,6 +148,10 @@ class TestText:
 
         assert _sprint(_text(order, completeDate=completed)[:-1] + ",originBoardId=3]").id == 7
 
+    @pytest.mark.parametrize("order", _ORDERS)
+    def test_a_key_not_known_here_after_an_absent_goal_is_no_goal(self, order: list[str]):
+        assert _sprint(_text(order, goal="<null>,originBoardId=3")) == _sprint(_text(order, goal="<null>"))
+
     @pytest.mark.parametrize(
         "text", ["", "Sprint A", "Sprint@1f[]", "Sprint@1f[id=7,id=8]", "Sprint@1f[id=7,state=ACTIVE]"]
     )
