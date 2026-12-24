@@ -158,7 +158,27 @@ class TestOneGroup:
 
         lines = _lines(tickets, group_by="label", leave_out="gh-*")
         assert lines[2:4] == ["Left out of the values: gh-*.", "Without a label other than those left out: 1 ticket."]
+        assert "Tickets by how many labels they have, other than those left out: none 1, exactly one 1" in "\n".join(
+            lines
+        )
         assert lines[-1] == "- ui: 1"
+
+    def test_one_version_name_in_two_projects_is_said(self):
+        """1.0 of ENG and 1.0 of SD are two releases."""
+        tickets = [
+            *T.tickets(2, status=T.DONE, fix_versions=["1.0"], issue_type="Bug"),
+            *T.tickets(1, project="SD", status=T.DONE, fix_versions=["1.0", "2.0"], issue_type="Bug"),
+        ]
+        remark = (
+            "Versions of one name in several projects, counted together here: 1.0 (ENG, SD). Group by project too to "
+            "tell them apart."
+        )
+
+        assert remark in _lines(tickets, group_by="fix_version")
+        assert remark in _lines(tickets, group_by=["type", "fix_version"])
+        assert remark in _lines(tickets, group_by="fix_version", share_of="type=Bug")
+        assert "several projects" not in "\n".join(_lines(tickets, group_by=["fix_version", "project"]))
+        assert "several projects" not in "\n".join(_lines(tickets[:2], group_by="fix_version"))
 
     def test_the_totals_come_before_at_most_100_rows(self):
         tickets = [T.ticket(f"ENG-{n}", status=T.DONE, labels=[f"l{n:03}"]) for n in range(150)]

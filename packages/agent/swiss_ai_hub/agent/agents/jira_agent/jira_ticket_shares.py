@@ -81,7 +81,7 @@ class JiraTicketShares:
         rates = {value: part[value] / number for value, number in whole.items()}
         ranked = sorted(rates, key=lambda value: (-rates[value], value))
         lines += cls._extremes(rates, ranked, grouping.field)
-        lines += [grouping.several_values] if grouping.several_values else []
+        lines += grouping.remarks
         lines += [
             title,
             *(

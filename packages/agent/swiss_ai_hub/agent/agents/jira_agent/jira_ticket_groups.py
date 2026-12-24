@@ -57,13 +57,12 @@ class JiraTicketGroups(BaseModel):
 
     @property
     def lines(self) -> list[str]:
-        several = [grouping.several_values for grouping in self.groupings]
         more = len(self.counts[0]) - JiraGrouping.MOST_ROWS
         return [
             *([f"Left out of the values: {', '.join(self.left_out)}."] if self.left_out else []),
             *(self._without(grouping) for grouping in self.groupings if grouping.without),
             *JiraExtremes.lines(self._with_tickets),
-            *(line for line in several if line),
+            *(remark for grouping in self.groupings for remark in grouping.remarks),
             *(self._table if len(self.groupings) > 1 else self._list),
             *([f"{more} more values are not shown."] if more > 0 else []),
         ]
