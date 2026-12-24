@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Annotated, Any, ClassVar, Self
@@ -9,13 +9,16 @@ from urllib.parse import quote
 
 import httpx
 
+from swiss_ai_hub.core.jira.jira_attachment import JiraAttachment
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig, JiraDeployment
 from swiss_ai_hub.core.jira.jira_error import JiraError
 from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
+from swiss_ai_hub.core.jira.jira_picture_error import JiraPictureError
 from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
 from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
 
 _SEARCH_PATHS: dict[str, str] = {"cloud": "rest/api/2/search/jql", "data_center": "rest/api/2/search"}
+_BULK_HISTORY_PATH = "rest/api/3/changelog/bulkfetch"
 _NOT_VISIBLE = (403, 404)
 _URL_HINT = "check the URL (a sign-in page or a proxy may be in front of it)."
 
@@ -26,7 +29,8 @@ class JiraClient:
     """Reads Jira Cloud or Data Center over REST v2, which both still serve; v3 would return rich text as JSON.
 
     Opened per read from a connection config and closed after it. The token reaches Jira only through the client's
-    auth, never a URL, a log line or an error. Nothing here writes to Jira: the one POST asks Cloud to parse a query.
+    auth, never a URL, a log line or an error. Nothing here writes to Jira: the two POSTs ask Cloud to parse a query and
+    to return change histories.
     Throttling (429) and gateway errors are waited out a few times, never for longer than a chat can wait.
     """
 
@@ -34,6 +38,9 @@ class JiraClient:
     MAX_RETRY_WAIT_SECONDS: ClassVar[float] = 30.0
     FIRST_RETRY_WAIT_SECONDS: ClassVar[float] = 1.0
     RETRIED_STATUSES: ClassVar[frozenset[int]] = frozenset({429, 502, 503, 504})
+    HISTORIES_ASKED_AT_ONCE: ClassVar[int] = 1_000
+    CHANGES_PER_PAGE: ClassVar[int] = 10_000
+    COMMENTS_PER_PAGE: ClassVar[int] = 100
 
     def __init__(
         self,
@@ -68,16 +75,21 @@ class JiraClient:
         fields: Annotated[list[str], "Issue fields to return"],
         rendered: Annotated[bool, "Also return the HTML Jira renders for rich-text fields"] = False,
         limit: Annotated[int | None, "Fail rather than return more issues than this"] = None,
+        for_histories: Annotated[bool, "The issues are passed on to `histories`"] = False,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Every issue the JQL matches, a page at a time.
 
         Paging ends only when Jira says the result is exhausted, never on a page shorter than asked for: Cloud returns
         fewer issues per page when the fields are large. The query is parenthesised before the order is appended, so
-        an ``OR`` in it stays one condition.
+        an ``OR`` in it stays one condition. ``for_histories`` changes nothing on Cloud, whose search would cut a
+        history short; on Data Center only a search or the issue itself carries one.
         """
         params: dict[str, Any] = {"fields": ",".join(fields), "maxResults": self._page_size}
-        if rendered:
-            params["expand"] = "renderedFields"
+        expanded = ["renderedFields"] if rendered else []
+        if for_histories and self.deployment == "data_center":
+            expanded.append("changelog")
+        if expanded:
+            params["expand"] = ",".join(expanded)
         pages = (
             self._search_cloud(jql, params, limit)
             if self.deployment == "cloud"
@@ -85,6 +97,61 @@ class JiraClient:
         )
         async for page in pages:
             yield page
+
+    async def first_page(
+        self,
+        jql: Annotated[str, "A JQL query without ORDER BY"],
+        fields: Annotated[list[str], "Issue fields to return"],
+    ) -> list[dict[str, Any]]:
+        """Some of the issues the JQL matches; none only when nothing matches."""
+        async with aclosing(self.search(jql, fields)) as pages:
+            return await anext(pages, [])
+
+    async def comments(self, issue_key: Annotated[str, "Issue key"]) -> list[dict[str, Any]]:
+        """Every comment the account may see, each with its ``renderedBody``. A search embeds only the newest 20."""
+        found: list[dict[str, Any]] = []
+        while True:
+            page = await self._get(
+                f"rest/api/2/issue/{quote(issue_key, safe='')}/comment",
+                {"startAt": len(found), "maxResults": self.COMMENTS_PER_PAGE, "expand": "renderedBody"},
+            )
+            comments = page.get("comments") or []
+            found += comments
+            if not comments or len(found) >= page.get("total", 0):
+                return found
+
+    async def histories(
+        self,
+        issues: Annotated[Sequence[dict[str, Any]], "Issues of a `search` with ``for_histories``"],
+        field: Annotated[str | None, "Only changes of this field, which spares Cloud the rest"] = None,
+    ) -> dict[str, list[dict[str, Any]]]:
+        """The history entries of every issue by its id, in no order; an issue never changed has none.
+
+        Either every history is whole or this fails: a count of changes must never miss one unnoticed. Data Center
+        always returns every field's changes.
+        """
+        if self.deployment == "cloud":
+            return await self._cloud_histories([issue["id"] for issue in issues], field)
+        return {issue["id"]: await self._data_center_history(issue) for issue in issues}
+
+    async def statuses(self) -> list[dict[str, Any]]:
+        """Every status the account can see, of whatever project; several can share one name."""
+        return await self._get_list("rest/api/2/status")
+
+    async def attachment_bytes(self, attachment: Annotated[JiraAttachment, "A picture attached to a ticket"]) -> bytes:
+        """The picture itself, from Jira's own host only. Type and size are checked again while reading, because what
+        the ticket says of a file may be wrong. Not retried: an answer can do without a picture."""
+        if not attachment.is_readable_picture:
+            raise JiraPictureError(f"{attachment.filename} is not a picture this read supports, or it is too large.")
+        path, params = self._attachment_address(attachment)
+        try:
+            async with self._http.stream("GET", path, params=params, headers={"Accept": "*/*"}) as response:
+                if not response.is_success:
+                    await response.aread()
+                    raise JiraRequestError.from_response(response)
+                return await self._picture(response, attachment)
+        except httpx.TransportError as failed:
+            raise self._unreachable(failed) from failed
 
     async def myself(self) -> dict[str, Any]:
         """The account the credentials sign in as; the cheapest call that fails on wrong credentials."""
@@ -228,6 +295,86 @@ class JiraClient:
                 raise JiraError(f"Jira returned {issue['key']} twice while paging a search; the paging is stuck.")
             seen.add(issue["id"])
 
+    async def _cloud_histories(self, issue_ids: list[str], field: str | None) -> dict[str, list[dict[str, Any]]]:
+        """Jira can split one entry over two pages, so its items are put together by the entry's id: what one person
+        changed at one moment has to stay one entry."""
+        entries: dict[str, dict[str, dict[str, Any]]] = {issue_id: {} for issue_id in issue_ids}
+        for start in range(0, len(issue_ids), self.HISTORIES_ASKED_AT_ONCE):
+            asked = issue_ids[start : start + self.HISTORIES_ASKED_AT_ONCE]
+            async for history in self._bulk_histories(asked, field):
+                of_issue = entries[str(history["issueId"])]
+                for entry in history["changeHistories"]:
+                    of_issue.setdefault(entry["id"], {**entry, "items": []})["items"].extend(entry["items"])
+        return {issue_id: list(of_issue.values()) for issue_id, of_issue in entries.items()}
+
+    async def _bulk_histories(self, issue_ids: list[str], field: str | None) -> AsyncIterator[dict[str, Any]]:
+        """Issues without a change are left out of the answer."""
+        body: dict[str, Any] = {"issueIdsOrKeys": issue_ids, "maxResults": self.CHANGES_PER_PAGE}
+        if field:
+            body["fieldIds"] = [field]
+        tokens: set[str] = set()
+        while True:
+            answer = await self._send("POST", _BULK_HISTORY_PATH, json=body)
+            histories = answer.get("issueChangeLogs") if isinstance(answer, dict) else None
+            if not isinstance(histories, list):
+                raise JiraMalformedAnswerError(
+                    f"Jira answered POST /{_BULK_HISTORY_PATH} without a list of histories; {_URL_HINT}"
+                )
+            for history in histories:
+                yield history
+            token = answer.get("nextPageToken")
+            if not token:
+                return
+            if token in tokens:
+                raise JiraError("Jira returned the same page of change histories twice; the paging is stuck.")
+            tokens.add(token)
+            body["nextPageToken"] = token
+
+    async def _data_center_history(self, issue: dict[str, Any]) -> list[dict[str, Any]]:
+        """The search should carry the whole history. Where it holds fewer entries than Jira counts, the issue is read
+        on its own, and entries still missing fail the read."""
+        history = issue.get("changelog")
+        if not self._is_whole(history):
+            path = f"rest/api/2/issue/{quote(issue['id'], safe='')}"
+            history = (await self._get(path, {"fields": "none", "expand": "changelog"})).get("changelog")
+        if not self._is_whole(history):
+            raise JiraError(
+                f"Jira returned only part of the change history of {issue['key']}; the read stops so that no change is "
+                "silently missing."
+            )
+        return history["histories"]
+
+    @staticmethod
+    def _is_whole(history: Any) -> bool:
+        """Without a total nothing says that the history is complete."""
+        entries, total = (history.get("histories"), history.get("total")) if isinstance(history, dict) else (None, None)
+        return isinstance(entries, list) and isinstance(total, int) and len(entries) >= total
+
+    def _attachment_address(self, attachment: JiraAttachment) -> tuple[str, dict[str, str]]:
+        """Cloud would redirect to a storage host, which ``redirect=false`` avoids. Data Center has no such endpoint,
+        so its own address of the file is used, but only below the URL the token belongs to."""
+        if self.deployment == "cloud":
+            return f"rest/api/2/attachment/content/{quote(attachment.id, safe='')}", {"redirect": "false"}
+        address, base = httpx.URL(attachment.content_url), self._http.base_url
+        same_host = (address.scheme, address.host, address.port) == (base.scheme, base.host, base.port)
+        if not same_host or not address.path.startswith(base.path) or ".." in address.path.split("/"):
+            raise JiraPictureError(f"{attachment.filename} is not at the address of this Jira.")
+        return attachment.content_url, {}
+
+    @staticmethod
+    async def _picture(response: httpx.Response, attachment: JiraAttachment) -> bytes:
+        content_type = JiraAttachment.bare_type(response.headers.get("Content-Type", ""))
+        if content_type not in JiraAttachment.PICTURE_TYPES:
+            raise JiraPictureError(
+                f"Jira answered {attachment.filename} with {content_type or 'no content type'}, which is no picture."
+            )
+        content = bytearray()
+        async for part in response.aiter_bytes():
+            content += part
+            if len(content) > JiraAttachment.LARGEST_PICTURE_BYTES:
+                raise JiraPictureError(f"{attachment.filename} is larger than Jira said, and too large to read.")
+        return bytes(content)
+
     async def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         answer = await self._send("GET", path, params=params)
         if not isinstance(answer, dict):
@@ -237,7 +384,7 @@ class JiraClient:
         return answer
 
     async def _get_list(self, path: str) -> list[dict[str, Any]]:
-        """Version lists are JSON arrays, the one kind of answer read here that is not an object."""
+        """Versions and statuses are JSON arrays; every other answer read here is an object."""
         answer = await self._send("GET", path, params={})
         if not isinstance(answer, list):
             raise JiraMalformedAnswerError(
@@ -246,7 +393,7 @@ class JiraClient:
         return answer
 
     async def _send(self, method: str, path: str, **request: Any) -> Any:
-        """Only GETs and Cloud's read-only parse POST pass through here, so a retried request changes nothing."""
+        """Only GETs and Cloud's two read-only POSTs pass through here, so a retried request changes nothing."""
         for attempt in range(1, self.MAX_ATTEMPTS + 1):
             response = await self._attempt(method, path, request, last=attempt == self.MAX_ATTEMPTS)
             if response is None:

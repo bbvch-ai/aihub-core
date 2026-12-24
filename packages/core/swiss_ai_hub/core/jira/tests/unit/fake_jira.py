@@ -10,6 +10,7 @@ import json
 import re
 import socket
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -22,6 +23,25 @@ _PROJECT_PATH = re.compile(r"/rest/api/2/project/([^/]+)$")
 _VERSIONS_PATH = re.compile(r"/rest/api/2/project/([^/]+)/versions$")
 _ISSUE_PATH = re.compile(r"/rest/api/2/issue/([^/]+)$")
 _FIX_VERSION_IDS = re.compile(r"fixVersion in \(([\d,\s]+)\)")
+_COMMENTS_PATH = re.compile(r"/rest/api/2/issue/([^/]+)/comment$")
+_CLOUD_CONTENT_PATH = re.compile(r"/rest/api/2/attachment/content/(\d+)$")
+_DATA_CENTER_CONTENT_PATH = re.compile(r"/secure/attachment/(\d+)/")
+_STRING = r'"(?:[^"\\]|\\.)*"'
+_LISTED = rf"\(({_STRING}(?:, {_STRING})*)\)"
+_KEYS = re.compile(rf"\bkey in {_LISTED}")
+_PARENTS = re.compile(rf"\bparent in {_LISTED}")
+_PEOPLE = re.compile(rf"\b(assignee|reporter) (not in|in) {_LISTED}")
+_ANYBODY = re.compile(r"\b(assignee|reporter) IS NOT EMPTY")
+_COMMENT_TEXT = re.compile(rf"\bcomment ~ ({_STRING})")
+_EMBEDDED_COMMENTS = 20
+_STATUSES = [
+    ("1", "To Do", "new"),
+    ("3", "In Progress", "indeterminate"),
+    ("10001", "Done", "done"),
+    ("10002", "Closed", "done"),
+    ("10003", "Won't do", "done"),
+]
+_CATEGORY_NAMES = {"new": "To Do", "indeterminate": "In Progress", "done": "Done"}
 _LABEL = re.compile(r'AND \(labels = "?([\w-]+)"?\)')
 
 Queued = tuple[int, dict[str, Any] | bytes, dict[str, str]] | type[httpx.TransportError]
@@ -51,7 +71,23 @@ class FakeJira:
         self.parse_answer_override: Callable[[list[str]], Any] | None = None
         self.dc_validation_body: dict[str, Any] | None = None
         self.validated: list[str] = []
-        self.account: dict[str, Any] = {"accountId": "bot-1", "name": "bot", "displayName": "Release Bot"}
+        self.account: dict[str, Any] = {
+            "accountId": "bot-1",
+            "name": "bot",
+            "displayName": "Release Bot",
+            "timeZone": "Europe/Zurich",
+        }
+        self.statuses: list[dict[str, Any]] = [
+            {"id": status_id, "name": name, "statusCategory": {"key": key, "name": _CATEGORY_NAMES[key]}}
+            for status_id, name, key in _STATUSES
+        ]
+        self.comments: dict[str, list[dict[str, Any]]] = {}
+        self.histories: dict[str, list[dict[str, Any]]] = {}
+        self.history_items_per_page = 100
+        self.history_entries_in_a_search = 100
+        self.history_entries_of_an_issue = 100
+        self.files: dict[str, tuple[bytes, str]] = {}
+        self.rejected_people: set[str] = set()
         self._ids = itertools.count(10001)
         self._version_ids = itertools.count(20001)
 
@@ -76,7 +112,11 @@ class FakeJira:
         )
 
     def add_issue(self, key: str, **fields: Any) -> dict[str, Any]:
+        """A status given by name alone gets the id and category of the list, as Jira always sends them."""
         issue_id = str(next(self._ids))
+        people = {field: self._person(fields[field]) for field in ("assignee", "reporter") if field in fields}
+        fields |= people
+        fields["status"] = self._listed_status(fields.get("status", {"name": "To Do"}))
         hit = {
             "id": issue_id,
             "key": key,
@@ -84,7 +124,6 @@ class FakeJira:
             "fields": {
                 "summary": f"Summary of {key}",
                 "issuetype": {"name": "Story"},
-                "status": {"name": "To Do"},
                 "labels": [],
                 "components": [],
                 "fixVersions": [],
@@ -96,6 +135,88 @@ class FakeJira:
         self.projects.add(key.rsplit("-", 1)[0])
         self.issues.append(hit)
         return hit
+
+    def add_comment(
+        self, key: str, text: str, created: str = "2026-07-01T08:00:00.000+0000", author: Any = None, **more: Any
+    ) -> dict[str, Any]:
+        """The newest last, as Jira lists them; ``html`` in ``more`` replaces what is rendered from the text."""
+        comment = {
+            "id": str(next(self._ids)),
+            "author": self._person(author),
+            "created": created,
+            "body": text,
+            "renderedBody": more.pop("html", f"<p>{text}</p>"),
+            **more,
+        }
+        self.comments.setdefault(key, []).append(comment)
+        return comment
+
+    def add_change(self, key: str, created: str, author: Any, *items: tuple[str, str, str]) -> dict[str, Any]:
+        """One history entry; each item is Jira's name of the field, the old and the new text. A status also gets the
+        ids of the list."""
+        entry = {
+            "id": str(next(self._ids)),
+            "author": self._person(author),
+            "created": created,
+            "items": [self._history_item(*item) for item in items],
+        }
+        self.histories.setdefault(key, []).append(entry)
+        return entry
+
+    def add_attachment(self, key: str, filename: str, content: bytes = b"PNG", mime_type: str = "image/png") -> str:
+        """The id of a file attached to an issue that exists."""
+        attachment_id = str(next(self._ids))
+        self.files[attachment_id] = (content, mime_type)
+        self.hit_of(key)["fields"].setdefault("attachment", []).append(
+            {
+                "id": attachment_id,
+                "filename": filename,
+                "mimeType": mime_type,
+                "size": len(content),
+                "content": f"{self.site}/secure/attachment/{attachment_id}/{filename}",
+            }
+        )
+        return attachment_id
+
+    def picture_source(self, attachment_id: str) -> str:
+        """The src Jira renders for a picture in a text."""
+        if self.deployment == "cloud":
+            return f"/rest/api/3/attachment/content/{attachment_id}"
+        return f"{self.site}/secure/thumbnail/{attachment_id}/_thumb_{attachment_id}.png"
+
+    def hit_of(self, key: str) -> dict[str, Any]:
+        return next(hit for hit in self.issues if hit["key"] == key)
+
+    def embedded(self, key: str) -> dict[str, Any]:
+        """An issue as Jira embeds it in another one, e.g. as its parent or in a link."""
+        hit = self.hit_of(key)
+        embedded = {name: hit["fields"][name] for name in ("summary", "status", "issuetype")}
+        return {"id": hit["id"], "key": key, "self": hit["self"], "fields": embedded}
+
+    def _person(self, person: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Without the other edition's ids, so a test can give both: Cloud knows no username, Data Center no account
+        id."""
+        foreign = ("name", "key") if self.deployment == "cloud" else ("accountId",)
+        return person and {name: value for name, value in person.items() if name not in foreign}
+
+    def _listed_status(self, status: dict[str, Any]) -> dict[str, Any]:
+        listed = {known["name"]: known for known in self.statuses}
+        return status if "id" in status or "statusCategory" in status else {**listed.get(status["name"], {}), **status}
+
+    def _history_item(self, field: str, old: str, new: str) -> dict[str, Any]:
+        """Data Center gives no field id."""
+        id_of = {status["name"]: status["id"] for status in self.statuses} if field == "status" else {}
+        item = {
+            "field": field,
+            "fieldtype": "jira",
+            "from": id_of.get(old),
+            "fromString": old or None,
+            "to": id_of.get(new),
+            "toString": new or None,
+        }
+        if self.deployment == "cloud":
+            item["fieldId"] = {"Fix Version": "fixVersions", "Component": "components"}.get(field, field)
+        return item
 
     def add_version(
         self, project: str, name: str, released: bool = False, archived: bool = False, release_date: str | None = None
@@ -147,8 +268,16 @@ class FakeJira:
             return self._versions(versions.group(1))
         if project := _PROJECT_PATH.search(path):
             return self._project(project.group(1))
+        if comments := _COMMENTS_PATH.search(path):
+            return self._response(200, self._comments_page(comments.group(1), params))
         if issue := _ISSUE_PATH.search(path):
-            return self._issue(issue.group(1))
+            return self._issue(issue.group(1), params)
+        if path.endswith("/rest/api/2/status"):
+            return self._response(200, self.statuses)
+        if path.endswith("/rest/api/3/changelog/bulkfetch") and self.deployment == "cloud":
+            return self._bulk_histories(json.loads(request.content))
+        if attachment := self._content_path.search(path):
+            return self._file(attachment.group(1), params)
         if path.endswith("/rest/api/3/jql/parse") and self.deployment == "cloud":
             return self._response(200, self._parsed(json.loads(request.content)))
         if path.endswith("/rest/api/2/search") and params.get("maxResults") == "0":
@@ -175,13 +304,65 @@ class FakeJira:
             return self._response(200, answer)
         return self._response(404, {"errorMessages": [f"No project could be found with key '{key}'."], "errors": {}})
 
-    def _issue(self, key: str) -> httpx.Response:
-        """Jira answers the same 404 for a missing issue and for one the account may not browse."""
+    def _issue(self, key: str, params: dict[str, str]) -> httpx.Response:
+        """Jira answers the same 404 for a missing issue and for one the account may not browse, and takes an id in
+        place of a key."""
         for hit in self.issues:
-            if hit["key"] == key:
-                return self._response(200, {"id": hit["id"], "key": key, "self": hit["self"], "fields": {}})
+            if key in (hit["key"], hit["id"]):
+                answer = {"id": hit["id"], "key": hit["key"], "self": hit["self"], "fields": {}}
+                if params.get("expand") == "changelog":
+                    answer["changelog"] = self._changelog(hit["key"], self.history_entries_of_an_issue)
+                return self._response(200, answer)
         message = "Issue does not exist or you do not have permission to see it."
         return self._response(404, {"errorMessages": [message], "errors": {}})
+
+    @property
+    def _content_path(self) -> re.Pattern[str]:
+        return _CLOUD_CONTENT_PATH if self.deployment == "cloud" else _DATA_CENTER_CONTENT_PATH
+
+    def _file(self, attachment_id: str, params: dict[str, str]) -> httpx.Response:
+        """Cloud redirects to its storage host unless told not to."""
+        if self.deployment == "cloud" and params.get("redirect") != "false":
+            return self._response(303, {}, {"Location": "https://media.atlassian.test/signed"})
+        content, content_type = self.files[attachment_id]
+        return self._response(200, content, {"Content-Type": f"{content_type};charset=UTF-8"})
+
+    def _comments_page(self, key: str, params: dict[str, str]) -> dict[str, Any]:
+        found, start = self.comments.get(key, []), int(params["startAt"])
+        return {"startAt": start, "total": len(found), "comments": found[start : start + self.page_size]}
+
+    def _changelog(self, key: str, most: int) -> dict[str, Any]:
+        """The newest entries first, and the total even when some are left out."""
+        entries = list(reversed(self.histories.get(key, [])))
+        return {"startAt": 0, "maxResults": most, "total": len(entries), "histories": entries[:most]}
+
+    def _bulk_histories(self, body: dict[str, Any]) -> httpx.Response:
+        """Pages count items, so an entry can be split over two pages, and issues without a change are left out. The
+        time is in milliseconds here, and the entries are ordered by id."""
+        if len(body["issueIdsOrKeys"]) > 1_000 or len(body.get("fieldIds", [])) > 10:
+            return self._response(400, {"errorMessages": ["Too many issues or fields."]})
+        items = [
+            (hit["id"], entry, item)
+            for hit in self.issues
+            if hit["id"] in body["issueIdsOrKeys"]
+            for entry in reversed(self.histories.get(hit["key"], []))
+            for item in entry["items"]
+            if not body.get("fieldIds") or item["fieldId"] in body["fieldIds"]
+        ]
+        start = int(body.get("nextPageToken", "0"))
+        logs: dict[str, dict[str, dict[str, Any]]] = {}
+        for issue_id, entry, item in items[start : start + self.history_items_per_page]:
+            created = int(datetime.fromisoformat(entry["created"]).timestamp() * 1000)
+            whole = logs.setdefault(issue_id, {}).setdefault(entry["id"], {**entry, "created": created, "items": []})
+            whole["items"].append(item)
+        answer: dict[str, Any] = {
+            "issueChangeLogs": [
+                {"issueId": issue_id, "changeHistories": list(entries.values())} for issue_id, entries in logs.items()
+            ]
+        }
+        if start + self.history_items_per_page < len(items):
+            answer["nextPageToken"] = str(start + self.history_items_per_page)
+        return self._response(200, answer)
 
     def _versions(self, key: str) -> httpx.Response:
         if key in self.projects:
@@ -203,7 +384,17 @@ class FakeJira:
             for version in (self._unescaped(raw) for raw in _FIX_VERSION.findall(jql))
             if version not in known_versions
         ]
-        return unknown_fields + unknown_versions
+        return unknown_fields + unknown_versions + self._unknown_values(jql)
+
+    def _unknown_values(self, jql: str) -> list[str]:
+        """Ticket keys that do not exist, and people Jira no longer takes in a query."""
+        known = {hit["key"] for hit in self.issues}
+        missing = [key for listed in _KEYS.findall(jql) for key in self._strings(listed) if key not in known]
+        people = {person for _, _, listed in _PEOPLE.findall(jql) for person in self._strings(listed)}
+        return [
+            *(f"An issue with key '{key}' does not exist for field 'key'." for key in missing),
+            *(f"The value '{person}' does not exist." for person in sorted(people & self.rejected_people)),
+        ]
 
     @staticmethod
     def _syntax_problems(jql: str) -> list[str]:
@@ -288,25 +479,68 @@ class FakeJira:
             and (not versions or versions & {version["name"] for version in hit["fields"]["fixVersions"]})
             and (not version_ids or version_ids & {version.get("id") for version in hit["fields"]["fixVersions"]})
             and (not labels or labels <= set(hit["fields"]["labels"]))
+            and self._matches_keys_people_and_comments(hit, jql)
         ]
         if self.leaked_issue:
             hits.append(self.leaked_issue)
         return sorted(hits, key=lambda hit: int(hit["id"]))
+
+    def _matches_keys_people_and_comments(self, hit: dict[str, Any], jql: str) -> bool:
+        """Conditions on a list of values, and words in comments. Like Jira, ``not in`` leaves out the issues that
+        have nobody."""
+        fields = hit["fields"]
+        parent = (fields.get("parent") or {}).get("key")
+        texts = " ".join(comment["body"] for comment in self.comments.get(hit["key"], [])).casefold()
+        words = [self._strings(literal)[0].strip('"*').casefold() for literal in _COMMENT_TEXT.findall(jql)]
+        return (
+            all(hit["key"] in self._strings(listed) for listed in _KEYS.findall(jql))
+            and all(parent in self._strings(listed) for listed in _PARENTS.findall(jql))
+            and all(fields.get(field) for field in _ANYBODY.findall(jql))
+            and all(
+                (person := self._person_id(fields.get(field))) is not None
+                and (person in self._strings(listed)) == (operator == "in")
+                for field, operator, listed in _PEOPLE.findall(jql)
+            )
+            and (not words or any(word in texts for word in words))
+        )
+
+    def _person_id(self, person: dict[str, Any] | None) -> str | None:
+        return (person or {}).get("accountId" if self.deployment == "cloud" else "name")
+
+    @classmethod
+    def _strings(cls, listed: str) -> list[str]:
+        return [cls._unescaped(literal[1:-1]) for literal in re.findall(_STRING, listed)]
 
     @staticmethod
     def _key_order(hit: dict[str, Any]) -> tuple[str, int]:
         project, number = hit["key"].rsplit("-", 1)
         return project, int(number)
 
-    @staticmethod
-    def _shaped(hit: dict[str, Any], params: dict[str, str]) -> dict[str, Any]:
-        """Only the requested fields, and the rendered HTML only when asked for."""
-        wanted = params.get("fields", "").split(",")
+    def _shaped(self, hit: dict[str, Any], params: dict[str, str]) -> dict[str, Any]:
+        """Only the requested fields, none at all on Cloud when no field is requested, and the rendered HTML and the
+        history only when asked for."""
+        wanted, expanded = params.get("fields", "").split(","), params.get("expand", "").split(",")
         shaped = {key: value for key, value in hit.items() if key not in ("fields", "renderedFields")}
-        shaped["fields"] = {name: value for name, value in hit["fields"].items() if name in wanted}
-        if params.get("expand") == "renderedFields":
-            shaped["renderedFields"] = {name: value for name, value in hit["renderedFields"].items() if name in wanted}
+        comments = self.comments.get(hit["key"], [])
+        shown = comments[-_EMBEDDED_COMMENTS:]
+        fields = {**hit["fields"], "comment": {"comments": [self._bare(c) for c in shown], "total": len(comments)}}
+        selected = {name: value for name, value in fields.items() if name in wanted}
+        if selected or self.deployment == "data_center":
+            shaped["fields"] = selected
+        if "renderedFields" in expanded:
+            rendered = {**hit["renderedFields"], "comment": {"comments": [self._rendered(c) for c in shown]}}
+            shaped["renderedFields"] = {name: value for name, value in rendered.items() if name in wanted}
+        if "changelog" in expanded:
+            shaped["changelog"] = self._changelog(hit["key"], self.history_entries_in_a_search)
         return shaped
+
+    @staticmethod
+    def _bare(comment: dict[str, Any]) -> dict[str, Any]:
+        return {name: value for name, value in comment.items() if name != "renderedBody"}
+
+    @staticmethod
+    def _rendered(comment: dict[str, Any]) -> dict[str, Any]:
+        return {"id": comment["id"], "body": comment["renderedBody"]}
 
     @staticmethod
     def _unescaped(literal: str) -> str:
