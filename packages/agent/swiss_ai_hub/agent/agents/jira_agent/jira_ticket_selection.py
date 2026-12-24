@@ -80,11 +80,7 @@ class JiraTicketSelection:
         condition = JiraUserJql.narrowed(self._typed, written)
         if count is not None:
             count.refuse_share_of_a_part(condition, self._profile)
-        known = JiraKnownValues(
-            issue_types={project.key: project.issue_types for project in self._session.project_details},
-            versions=[version.name for version in versions],
-            statuses=await self._session.statuses(),
-        )
+        known = await self._known(versions)
         self._refuse_a_clash(written, known)
         sprints = self._sprints(condition)
         custom = self._to_load([*extra, *([sprints] if sprints else [])])
@@ -114,6 +110,13 @@ class JiraTicketSelection:
             known=known,
             record=self._record(groups, releases, count),
             sprints=sprints,
+        )
+
+    async def _known(self, versions: Sequence[JiraVersion]) -> JiraKnownValues:
+        return JiraKnownValues(
+            issue_types={project.key: project.issue_types for project in self._session.project_details},
+            versions=[version.name for version in versions],
+            statuses=await self._session.statuses(),
         )
 
     def _head_lines(self, condition: str, count: JiraCountRequest | None, known: JiraKnownValues) -> list[str]:
