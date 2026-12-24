@@ -11,12 +11,17 @@ from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryErro
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
 from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_person import JiraPerson
+from swiss_ai_hub.core.jira.jira_picture_error import JiraPictureError
 from swiss_ai_hub.core.jira.jira_project import JiraProject
+from swiss_ai_hub.core.jira.jira_related_ticket import JiraRelatedTicket
 from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
 from swiss_ai_hub.core.jira.jira_status import JiraStatus
 from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
+from swiss_ai_hub.core.jira.jira_ticket_comment import JiraTicketComment
+from swiss_ai_hub.core.jira.jira_ticket_details import JiraTicketDetails
 from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
 from swiss_ai_hub.core.jira.jira_ticket_overview import JiraTicketOverview
+from swiss_ai_hub.core.jira.jira_ticket_part import JiraTicketPart
 from swiss_ai_hub.core.jira.jira_version import JiraVersion
 
 _QUERY_TOO_LONG = (400, 414, 431)
@@ -35,6 +40,7 @@ class JiraSearchSession:
 
     TICKETS_ASKED_AT_ONCE: ClassVar[int] = 5
     MOST_ROUNDS_FOR_PEOPLE: ClassVar[int] = 25
+    MOST_TICKETS_OF_EPICS: ClassVar[int] = 2_000
 
     def __init__(
         self,
@@ -197,6 +203,49 @@ class JiraSearchSession:
             seen |= new
         return None
 
+    async def details(
+        self,
+        keys: Annotated[Sequence[str], "Ticket keys, e.g. ALPHA-12"],
+        clauses: Annotated[Sequence[str], "JQL conditions the tickets must also match, e.g. an admin's filter"],
+        include: Annotated[Collection[JiraTicketPart], "The parts to load besides the fields and the description"],
+    ) -> list[JiraTicketDetails]:
+        """The tickets among the keys that are within the scope, ordered by project and number. A key that is outside
+        it, or names no ticket, is left out alike: a caller cannot tell the two apart, and must not."""
+        jql = await self._checked(clauses, keys)
+        if jql is None:
+            return []
+        with_history = JiraTicketPart.HISTORY in include
+        hits = await self._hits(
+            jql, JiraTicketDetails.FIELDS, rendered=True, limit=len(keys), for_histories=with_history
+        )
+        histories = await self._histories(hits, "any") if with_history else {}
+        related = JiraTicketPart.RELATED in include
+        epic_tickets = await self._tickets_of_epics(hits, clauses) if related else {}
+        tickets = [
+            JiraTicketDetails.from_search_hit(
+                hit,
+                self.time_zone,
+                comments=await self._comments(hit) if JiraTicketPart.COMMENTS in include else None,
+                related=JiraRelatedTicket.all_of(hit["fields"], self.projects) if related else None,
+                epic_tickets=epic_tickets.get(hit["key"]),
+                history=histories.get(hit["id"]),
+            )
+            for hit in hits
+        ]
+        return sorted(tickets, key=lambda ticket: (ticket.overview.project, ticket.overview.number))
+
+    async def picture(
+        self,
+        ticket: Annotated[JiraTicketDetails, "The ticket whose text shows the picture"],
+        attachment_id: Annotated[str, "The id of one of its `pictures`"],
+    ) -> bytes:
+        """Only what the text that was read shows, so no id from a ticket's text can fetch another ticket's file.
+        `JiraPictureError` when the picture is not read; the ticket can still be answered from."""
+        for attachment in ticket.pictures:
+            if attachment.id == attachment_id:
+                return await self._client.attachment_bytes(attachment)
+        raise JiraPictureError(f"No picture {attachment_id} is shown in the text read of {ticket.key}.")
+
     async def _checked(self, clauses: Sequence[str], keys: Sequence[str] | None) -> str | None:
         """The composed query, limited to the keys if there are any; None when none of them names a ticket.
 
@@ -273,3 +322,33 @@ class JiraSearchSession:
         page = await self._client.first_page(jql, [field])
         self._require_permitted(page)
         return page
+
+    async def _comments(self, hit: dict[str, Any]) -> list[JiraTicketComment]:
+        """Newest first. A ticket whose search answer holds every comment costs no further request."""
+        if JiraTicketComment.are_all_embedded(hit):
+            found = JiraTicketComment.embedded_in(hit)
+        else:
+            found = [(answer, answer.get("renderedBody")) for answer in await self._client.comments(hit["key"])]
+        site, pictures = JiraTicket.site_of(hit), JiraTicketDetails.file_names(hit)
+        comments = [
+            JiraTicketComment.from_answer(answer, html, pictures, site, self.time_zone) for answer, html in found
+        ]
+        return sorted(comments, key=lambda comment: (comment.created, int(comment.id)), reverse=True)
+
+    async def _tickets_of_epics(
+        self, hits: list[dict[str, Any]], clauses: Sequence[str]
+    ) -> dict[str, list[JiraRelatedTicket]]:
+        """By the epic's key. Jira does not embed them, so they are searched, within the same scope as every ticket;
+        nothing is asked on Data Center, where no ticket says it is an epic."""
+        epics = [hit["key"] for hit in hits if JiraTicketDetails.holds_tickets(hit)]
+        if not epics:
+            return {}
+        listed = ", ".join(JiraJql.string_literal(key) for key in epics)
+        jql = await self.check([*clauses, f"parent in ({listed})"])
+        fields = ["summary", "status", "issuetype", "parent"]
+        found: dict[str, list[JiraRelatedTicket]] = {key: [] for key in epics}
+        for hit in await self._hits(jql, fields, limit=self.MOST_TICKETS_OF_EPICS):
+            found[hit["fields"]["parent"]["key"]].append(
+                JiraRelatedTicket.from_answer("ticket of this epic", hit, self.projects)
+            )
+        return found
