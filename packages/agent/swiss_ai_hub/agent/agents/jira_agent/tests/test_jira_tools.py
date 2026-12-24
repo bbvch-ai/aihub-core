@@ -355,6 +355,31 @@ class TestShares:
         assert text.startswith("No share is given: the condition itself selects by type")
         assert bench.jira.sent_jql() == []
 
+    @pytest.mark.parametrize(
+        ("field", "more"), [("assignee", {}), ("reporter", {}), ("changed_by", {"change": "closed"})]
+    )
+    async def test_the_share_of_a_person_among_their_own_tickets_is_refused(
+        self, bench: JiraToolBench, field: str, more: dict[str, str]
+    ):
+        """It would always be 100 %."""
+        await bench.ask("What share of the tickets is Anna's?")
+
+        text = await bench.call("count_tickets", share_of=f"{field}=Anna Bär", **{field: "Anna"}, **more)
+
+        assert text == (
+            f"No share is given: the argument {field} already selects the tickets of this person, so it would be a "
+            f"share of a part. Ask again without the argument {field}."
+        )
+        assert bench.jira.sent_jql() == []
+
+    async def test_the_share_of_a_person_among_all_tickets(self, bench: JiraToolBench):
+        await bench.ask("What share of the tickets is Anna's?")
+        bench.writes("")
+
+        text = await bench.call("count_tickets", request="all", share_of="assignee=Anna Bär")
+
+        assert "1 of 3 (33.3 %)" in text
+
     async def test_the_filter_of_the_profile_counts_too(self, monkeypatch: pytest.MonkeyPatch):
         bench = JiraToolBench(monkeypatch, mandatory_filter='type = "Bug"')
         _fill(bench)

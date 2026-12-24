@@ -88,6 +88,24 @@ class JiraCountRequest(BaseModel):
                 f"part. Ask again with the whole in the request, without {self.share.field}."
             )
 
+    def refuse_share_of_a_person_asked_for(
+        self,
+        assignee: Annotated[str | None, "The name in the argument of the call, if any"],
+        reporter: Annotated[str | None, "The name in the argument of the call, if any"],
+        changed_by: Annotated[str | None, "The name in the argument of the call, if any"],
+    ) -> None:
+        """Anna's share among the tickets of Anna is always 100 %."""
+        named = {
+            JiraFieldName.ASSIGNEE: assignee,
+            JiraFieldName.REPORTER: reporter,
+            JiraFieldName.CHANGED_BY: changed_by,
+        }
+        if self.share is not None and named.get(self.share.field):
+            raise JiraCallRefusedError(
+                f"No share is given: the argument {self.share.field} already selects the tickets of this person, so it "
+                f"would be a share of a part. Ask again without the argument {self.share.field}."
+            )
+
     def _share_is_settled_by(self, selection: str, fields: set[JiraFieldName]) -> bool:
         """One status among tickets selected by their category is still a sensible question."""
         if self.share.field is JiraFieldName.OPEN_OR_DONE:

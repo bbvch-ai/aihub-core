@@ -58,6 +58,11 @@ class JiraTicketSelection:
         ranked: Annotated[bool, "In backlog order"] = False,
     ) -> JiraSelectedTickets:
         self._refuse_what_selects_nothing()
+        if count is not None:
+            change = self._arguments.change
+            count.refuse_share_of_a_person_asked_for(
+                self._arguments.assignee, self._arguments.reporter, change.person if change else None
+            )
         self._typed = self._question.typed.condition_for(self._arguments.typed_jql, self._arguments.request)
         self._call.typed = self._typed_name if self._typed is not None else None
         written, versions = await self._written()
