@@ -110,6 +110,8 @@ class JiraTicketCount(BaseModel):
             several = JiraSprintLines.several_running(self.sprints, tickets, self.condition, self.profile)
         if several and not request.fields:
             request = request.model_copy(update={"groups": [self.sprints]})
+        if request.leave_out and not request.groups:
+            several.append("Nothing was left out: leave_out is only for the values of a group_by field.")
         if request.summed:
             return [*several, *self._sums(tickets, request)]
         return [*several, *self._groups_or_share(tickets)]

@@ -190,6 +190,27 @@ class TestOneGroup:
         assert "v2.0" not in "\n".join(lines)
         assert "Epic" not in "\n".join(lines)
 
+    def test_the_share_of_the_whole_includes_what_is_left_out(self):
+        tickets = [
+            *T.tickets(3, status=T.DONE, fix_versions=["1.0"], issue_type="Bug"),
+            T.ticket("ENG-9", status=T.DONE, fix_versions=["2.0"], issue_type="Story"),
+        ]
+
+        lines = _lines(tickets, share_of="type=Bug", group_by="fix_version", leave_out=["1.0", "Nonsense"])
+
+        assert lines[2:5] == [
+            "Left out of the values: 1.0. Only the rows are missing: every total still includes these tickets.",
+            "Nothing to leave out, as no ticket has it: Nonsense.",
+            "Share of type=Bug in the whole selection: 3 of 4 (75.0 %).",
+        ]
+        assert "- 1.0" not in "\n".join(lines)
+
+    def test_nothing_is_left_out_of_a_number_without_groups(self):
+        note = "Nothing was left out: leave_out is only for the values of a group_by field."
+
+        assert note in _lines(T.tickets(2, status=T.DONE), leave_out="ENG")
+        assert note in _lines(T.tickets(2, status=T.DONE, issue_type="Bug"), share_of="type=Bug", leave_out="Epic")
+
     def test_one_version_name_in_two_projects_is_said(self):
         """1.0 of ENG and 1.0 of SD are two releases."""
         tickets = [

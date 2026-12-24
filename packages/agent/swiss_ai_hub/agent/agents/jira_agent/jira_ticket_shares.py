@@ -37,9 +37,13 @@ class JiraTicketShares:
         has = [not meant.isdisjoint(found) for found in values]
         part = f"{field}={' or '.join(sorted(meant))}"
         within = cls.within(tickets, field, condition, profile)
-        lines = [f"Share of {part} in the whole selection{within}: {JiraNumberText.share(sum(has), len(has))}."]
-        for group in request.groups:
-            grouping = JiraGrouping.of(group, tickets, request)
+        groupings = [JiraGrouping.of(group, tickets, request) for group in request.groups]
+        left_out = [name for grouping in groupings for name in grouping.left_out]
+        lines = [
+            *(request.about_left_out(left_out, in_totals=True) if groupings else []),
+            f"Share of {part} in the whole selection{within}: {JiraNumberText.share(sum(has), len(has))}.",
+        ]
+        for group, grouping in zip(request.groups, groupings, strict=True):
             lines += cls._within_each(grouping, has, f"Share of {part} within each {group}{within}:")
         return lines
 

@@ -33,7 +33,7 @@ class JiraValueSums(BaseModel):
         """Tickets of the part, if a share is asked for, are told once for all sums."""
         part = self._part
         lines, several = [], 0
-        for project in sorted({ticket.project for ticket in self.tickets}):
+        for project in self._projects:
             own = self._of([ticket for ticket in self.tickets if ticket.project == project])
             fields = [field for field in self.request.summed.fields if own._numbers(field)]
             several += len(fields)
@@ -44,6 +44,15 @@ class JiraValueSums(BaseModel):
             for field in fields:
                 lines += own._sums(field) if part is None else own._shares(field, part)
         return [*self._remarks, *(["Each sum stands for itself; never add them up."] if several > 1 else []), *lines]
+
+    @property
+    def _projects(self) -> list[str]:
+        """Grouped by project, these are the values, so one to leave out has no sum either."""
+        found = sorted({ticket.project for ticket in self.tickets})
+        if JiraFieldName.PROJECT not in self.request.groups:
+            return found
+        left_out = self.request.left_out(JiraFieldName.PROJECT, found).values()
+        return [project for project in found if not any(project in names for names in left_out)]
 
     def _of(self, tickets: list[JiraTicketOverview]) -> Self:
         return self.model_copy(update={"tickets": tickets})
@@ -77,11 +86,11 @@ class JiraValueSums(BaseModel):
     @property
     def _remarks(self) -> list[str]:
         """On the groups of all tickets, whatever the project."""
-        lines = [
-            remark
-            for group in self.request.groups
-            for remark in JiraGrouping.of(group, self.tickets, self.request).remarks
-        ]
+        lines = []
+        for group in self.request.groups:
+            grouping = JiraGrouping.of(group, self.tickets, self.request)
+            in_totals = group is not JiraFieldName.PROJECT
+            lines += [*self.request.about_left_out(grouping.left_out, in_totals), *grouping.remarks]
         if reason := self._not_split:
             lines.append(reason)
         if self.request.share:
@@ -224,10 +233,10 @@ class JiraValueSums(BaseModel):
             return []
         share = self.request.share
         own = self._of([ticket for ticket in self.tickets if ticket.key in part])
+        of_part = f"; {own._without_any} of {len(own.tickets)} with {share.field}={share.value}" if own.tickets else ""
         return [
             f"{self.tickets[0].project}, without {self._words}: {self._without_any} of "
-            f"{JiraNumberText.tickets(len(self.tickets))}; {own._without_any} of {len(own.tickets)} with "
-            f"{share.field}={share.value}."
+            f"{JiraNumberText.tickets(len(self.tickets))}{of_part}."
         ]
 
     @staticmethod

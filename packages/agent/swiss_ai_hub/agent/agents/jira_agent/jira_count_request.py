@@ -110,6 +110,20 @@ class JiraCountRequest(BaseModel):
         }
         return {name: values for name, values in found.items() if values}
 
+    def about_left_out(
+        self,
+        meant: Annotated[Collection[str], "The parts of `leave_out` that mean a value"],
+        in_totals: Annotated[bool, "Whether numbers beside the rows still include them"],
+    ) -> list[str]:
+        """What was left out, and names nothing fits. Leaving out a value takes away its row, never its tickets."""
+        gone = [name for name in self.leave_out if name in meant]
+        nowhere = [name for name in self.leave_out if name not in meant]
+        only_rows = " Only the rows are missing: every total still includes these tickets." if in_totals else ""
+        return [
+            *([f"Left out of the values: {', '.join(gone)}.{only_rows}"] if gone else []),
+            *([f"Nothing to leave out, as no ticket has it: {', '.join(nowhere)}."] if nowhere else []),
+        ]
+
     def refuse_what_the_profile_settles(
         self, profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"]
     ) -> None:

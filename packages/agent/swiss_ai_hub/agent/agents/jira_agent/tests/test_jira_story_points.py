@@ -162,6 +162,28 @@ class TestPerValue:
         ) in lines
         assert lines[-1] == "- Sprint A (closed): 5 story points on 1 ticket"
 
+    async def test_a_sum_says_that_it_includes_what_is_left_out(self, bench: JiraAgileBench):
+        bench.add("ENG-1", bench.A, points=14)
+        bench.add("ENG-2", bench.B, points=5)
+
+        lines = await bench.asked("", sum_of="story_points", group_by=["sprint"], leave_out=["Sprint A", "Sprint Z"])
+
+        about = lines.index(
+            "Left out of the values: Sprint A. Only the rows are missing: every total still includes these tickets."
+        )
+        assert lines[about + 1] == "Nothing to leave out, as no ticket has it: Sprint Z."
+        assert any(line.startswith("ENG, Story Points: 19 story points") for line in lines[about:])
+        assert "- Sprint A" not in "\n".join(lines)
+
+    async def test_a_project_left_out_has_no_sum(self, bench: JiraAgileBench):
+        bench.add("ENG-1", points=5)
+        bench.add("OPS-1", points=3)
+
+        lines = await bench.asked("", sum_of="story_points", group_by=["project"], leave_out=["eng"])
+
+        assert lines[-2] == "Left out of the values: eng."
+        assert lines[-1].startswith("OPS, Story Points: 3 story points")
+
 
 class TestShares:
     async def test_the_share_is_of_the_points(self, bench: JiraAgileBench):
@@ -211,6 +233,10 @@ class TestShares:
         lines = await bench.asked("", sum_of="story_points", share_of="open_or_done=done")
 
         assert lines[-1] == "ENG, Story Points, share of open_or_done=done: 0 of 5 (0.0 %)."
+
+        bench.add("ENG-2")
+        lines = await bench.asked("", sum_of="story_points", share_of="open_or_done=done")
+        assert lines[-2] == "ENG, without story points: 1 of 2 tickets."
 
     async def test_no_share_of_nothing(self, bench: JiraAgileBench):
         bench.add("ENG-1", points=0)
