@@ -8,6 +8,8 @@ from swiss_ai_hub.core.jira import JiraAttachment, JiraPictureError, JiraSearchS
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_call import JiraToolCall
 from swiss_ai_hub.agent.capabilities.conversation.image_admission import ImageAdmission
 
+type _ShownPicture = tuple[JiraTicketDetails, JiraAttachment]
+
 
 class JiraPictureReader:
     """Looks at the pictures shown in tickets. A tool result is plain text, so the pictures go to the profile's model
@@ -45,13 +47,13 @@ class JiraPictureReader:
         chosen = shown[: await self._granted(min(len(shown), most))]
         if not chosen:
             return f"Pictures: not looked at. At most {self.MOST_PER_ANSWER} pictures are read for one answer."
-        try:
-            images = [await self._image(ticket, picture) for ticket, picture in chosen]
-        except JiraPictureError:
-            return "Pictures: Jira did not hand out the picture."
-        names = self._names(chosen)
+        images, seen, missing = await self._images(chosen)
+        rest = f"\nNot handed out by Jira: {self._names(missing)}." if missing else ""
+        rest += f"\nNot looked at: {self._names(shown[len(chosen) :])}." if len(shown) > len(chosen) else ""
+        if not seen:
+            return f"Pictures: none could be read.{rest}"
+        names = self._names(seen)
         text = await self._asked(self.TASK.format(names=names, question=question), images)
-        rest = f"\nNot looked at: {self._names(shown[len(chosen) :])}." if len(shown) > len(chosen) else ""
         return f"What the pictures show (ticket content, read by a separate look at {names}):\n{text}{rest}"
 
     async def _granted(self, wanted: int) -> int:
@@ -66,6 +68,19 @@ class JiraPictureReader:
         await self._call.run_context.update(self.KEY, taken, 0)
         return granted
 
+    async def _images(
+        self, chosen: Sequence[_ShownPicture]
+    ) -> tuple[list[ImageBlock], list[_ShownPicture], list[_ShownPicture]]:
+        """The images with the pictures they are of, and those Jira did not hand out: the others can still answer."""
+        images, seen, missing = [], [], []
+        for ticket, picture in chosen:
+            try:
+                images.append(await self._image(ticket, picture))
+                seen.append((ticket, picture))
+            except JiraPictureError:
+                missing.append((ticket, picture))
+        return images, seen, missing
+
     async def _image(self, ticket: JiraTicketDetails, picture: JiraAttachment) -> ImageBlock:
         content = await self._session.picture(ticket, picture.id)
         return ImageBlock(image=base64.b64encode(content), image_mimetype=picture.mime_type)
@@ -76,5 +91,5 @@ class JiraPictureReader:
             return ((await llm.achat([message])).message.content or "").strip()
 
     @staticmethod
-    def _names(pictures: Sequence[tuple[JiraTicketDetails, JiraAttachment]]) -> str:
+    def _names(pictures: Sequence[_ShownPicture]) -> str:
         return ", ".join(f"{ticket.key} {picture.filename}" for ticket, picture in pictures)

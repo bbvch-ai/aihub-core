@@ -94,5 +94,22 @@ async def test_a_picture_jira_does_not_give(bench: JiraToolBench):
 
     text = await bench.call("read_tickets", keys=["ENG-1"], picture_question=ASKED)
 
-    assert text.endswith("Pictures: Jira did not hand out the picture.")
+    assert text.endswith("Pictures: none could be read.\nNot handed out by Jira: ENG-1 error.png.")
     assert bench.model.asked == []
+
+
+async def test_the_others_are_read_when_jira_does_not_give_one(bench: JiraToolBench):
+    _shows(bench, "ENG-1", *(f"{number}.png" for number in range(1, 6)))
+    second = bench.jira.hit_of("ENG-1")["fields"]["attachment"][1]
+    bench.jira.files[second["id"]] = (b"<html>", "text/html")
+    bench.model.replies = ["Disk full."]
+
+    text = await bench.call("read_tickets", keys=["ENG-1"], picture_question=ASKED)
+
+    assert text.endswith(
+        "read by a separate look at ENG-1 1.png, ENG-1 3.png, ENG-1 4.png):\nDisk full.\n"
+        "Not handed out by Jira: ENG-1 2.png.\nNot looked at: ENG-1 5.png."
+    )
+    [asked] = bench.model.asked
+    assert len(asked.blocks) == 4
+    assert "2.png" not in asked.blocks[0].text
