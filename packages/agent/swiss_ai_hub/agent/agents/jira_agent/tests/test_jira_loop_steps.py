@@ -694,10 +694,20 @@ class TestEarlierResults:
     async def test_they_are_at_hand_on_the_next_turn(self, bench: JiraLoopBench):
         assert "OPS-1 | " in await self._second_turn(bench)
 
+    async def test_the_same_fields_in_another_order_change_nothing(self, bench: JiraLoopBench):
+        prints = {
+            bench.config.model_copy(update={"additional_fields": names}).boundary_fingerprint("a-1")
+            for names in (["Effort", "Team"], ["team", " Effort", ""])
+        }
+
+        assert len(prints) == 1
+
     @pytest.mark.parametrize(
-        "changed", [{"project_keys": ["ENG"]}, {"mandatory_filter": "type = Bug"}], ids=["projects", "filter"]
+        "changed",
+        [{"project_keys": ["ENG"]}, {"mandatory_filter": "type = Bug"}, {"additional_fields": ["Effort"]}],
+        ids=["projects", "filter", "additional fields"],
     )
-    async def test_they_do_not_survive_a_narrower_profile(self, bench: JiraLoopBench, changed: dict[str, Any]):
+    async def test_they_do_not_survive_a_changed_profile(self, bench: JiraLoopBench, changed: dict[str, Any]):
         assert "OPS-1 | " not in await self._second_turn(bench, **changed)
 
     async def test_they_do_not_survive_another_site(self, bench: JiraLoopBench):

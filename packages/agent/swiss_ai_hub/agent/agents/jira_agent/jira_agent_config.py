@@ -106,11 +106,12 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
         return list(dict.fromkeys(name.strip() for name in named if name.strip()))
 
     def boundary_fingerprint(self, account_id: Annotated[str, "Jira's id of the signed-in account"]) -> str:
-        """Changes with what a profile may show: the site, the account, the projects and the filter. Results read for a
-        chat before such a change must not reach its next answer. A new token of the same account changes nothing.
-        Hashed, as neither the id nor the filter is meant to be read."""
+        """Changes with what a profile may show: the site, the account, the projects, the filter and the additional
+        fields. Results read for a chat before such a change must not reach its next answer. A new token of the same
+        account changes nothing. Hashed, as neither the id nor the filter is meant to be read."""
         projects = sorted(set(self.projects()))
-        boundary = [self.jira.base_url.rstrip("/"), account_id, projects, self.mandatory_filter.strip()]
+        fields = sorted({name.casefold() for name in self.additional_field_names()})
+        boundary = [self.jira.base_url.rstrip("/"), account_id, projects, self.mandatory_filter.strip(), fields]
         return hashlib.sha256(json.dumps(boundary).encode()).hexdigest()
 
     def capped_jira(self) -> JiraConnectionConfig:
