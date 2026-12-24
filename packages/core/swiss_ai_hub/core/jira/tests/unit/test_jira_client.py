@@ -127,6 +127,22 @@ class TestSearch:
             await _keys("cloud")
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("deployment", ["cloud", "data_center"])
+    async def test_a_ticket_moved_in_the_backlog_while_paging_is_named_as_that(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        jira = _jira(monkeypatch, deployment, issues=5)
+        jira.backlog = [f"AAA-{number}" for number in range(1, 6)]
+
+        async with JiraClient.connect(_connection(deployment)) as client:
+            pages = client.search(_SCOPE, ["status"], ranked=True)
+            assert [hit["key"] for hit in await anext(pages)] == ["AAA-1", "AAA-2"]
+            jira.backlog = ["AAA-5", "AAA-1", "AAA-2", "AAA-3", "AAA-4"]
+
+            with pytest.raises(JiraError, match="backlog changed while it was being read; please ask again"):
+                await anext(pages)
+
+    @pytest.mark.asyncio
     async def test_an_empty_page_with_a_token_does_not_end_the_search(self, monkeypatch: pytest.MonkeyPatch):
         _jira(monkeypatch, "cloud", issues=3).empty_first_page = True
 

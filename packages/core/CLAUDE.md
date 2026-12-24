@@ -1033,7 +1033,8 @@ Rules, each guarding a failure that would otherwise be silent:
   every project but the first (found live on 11.3: 149 counted, 134 returned). Offsets past 10,000 fail with OpenSearch,
   and `max_tickets` (≤ 10,000) keeps a read below that. Cloud pages by `nextPageToken` and stops only at Jira's end
   marker or without a token: an empty page with a token goes on, and `isLast: false` without a token fails. Neither
-  stops on a short page. A repeated issue, or Data Center returning fewer than it counted, fails the search.
+  stops on a short page. A repeated issue, or Data Center returning fewer than it counted, fails the search. In backlog
+  order a repeated issue means that someone moved it between two pages, and the error says that.
 - **Retries are bounded**: 429, 502, 503, 504 and refused connections, at most four attempts, honouring `Retry-After`
   (seconds or a date). A wait over 30 s fails at once instead of stalling the chat; read timeouts are not retried.
 - **No redirects, and only public hosts.** `PublicHostGuard` (`network/`) runs before the first request; an operator

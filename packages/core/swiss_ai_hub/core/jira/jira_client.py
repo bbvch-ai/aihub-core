@@ -21,6 +21,7 @@ from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicket
 _SEARCH_PATHS: dict[str, str] = {"cloud": "rest/api/2/search/jql", "data_center": "rest/api/2/search"}
 _BULK_HISTORY_PATH = "rest/api/3/changelog/bulkfetch"
 _NOT_VISIBLE = (403, 404)
+_BACKLOG_CHANGED = "The order of the Jira backlog changed while it was being read; please ask again."
 _URL_HINT = "check the URL (a sign-in page or a proxy may be in front of it)."
 
 logger = logging.getLogger(__name__)
@@ -93,9 +94,9 @@ class JiraClient:
         if expanded:
             params["expand"] = ",".join(expanded)
         pages = (
-            self._search_cloud(self.in_order(jql, ranked), params, limit)
+            self._search_cloud(self.in_order(jql, ranked), params, limit, ranked)
             if self.deployment == "cloud"
-            else self._search_data_center(self.in_order(jql, ranked), params, limit)
+            else self._search_data_center(self.in_order(jql, ranked), params, limit, ranked)
         )
         async for page in pages:
             yield page
@@ -247,7 +248,7 @@ class JiraClient:
         return []
 
     async def _search_cloud(
-        self, jql: str, params: dict[str, Any], limit: int | None
+        self, jql: str, params: dict[str, Any], limit: int | None, ranked: bool
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Cloud's search pages by token and gives no count, so the limit is checked as issues arrive.
 
@@ -264,7 +265,7 @@ class JiraClient:
                 page_params["nextPageToken"] = token
             page = await self._get(_SEARCH_PATHS["cloud"], page_params)
             issues = page.get("issues") or []
-            self._require_progress(issues, seen)
+            self._require_progress(issues, seen, ranked)
             if limit is not None and len(seen) > limit:
                 raise JiraTooManyTicketsError(limit, None)
             if issues:
@@ -292,7 +293,7 @@ class JiraClient:
         return token
 
     async def _search_data_center(
-        self, jql: str, params: dict[str, Any], limit: int | None
+        self, jql: str, params: dict[str, Any], limit: int | None, ranked: bool
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Data Center pages by offset, which takes any stable order: its ``ORDER BY id`` sorts by key, so the
         keyset ``id > N`` the pipeline syncs one project with skips issues as soon as a query spans projects.
@@ -311,7 +312,7 @@ class JiraClient:
                 if limit is not None and counted > limit:
                     raise JiraTooManyTicketsError(limit, counted)
             issues = page.get("issues") or []
-            self._require_progress(issues, seen)
+            self._require_progress(issues, seen, ranked)
             if issues:
                 yield issues
             start += len(issues)
@@ -324,11 +325,13 @@ class JiraClient:
             )
 
     @staticmethod
-    def _require_progress(issues: list[dict[str, Any]], seen: set[str]) -> None:
+    def _require_progress(issues: list[dict[str, Any]], seen: set[str], ranked: bool) -> None:
         """An issue seen twice means the paging went in a circle, as Cloud's page tokens have been reported to do; it
-        would never end."""
+        would never end. In backlog order it far more likely means that someone moved the issue between two pages."""
         for issue in issues:
             if issue["id"] in seen:
+                if ranked:
+                    raise JiraError(_BACKLOG_CHANGED)
                 raise JiraError(f"Jira returned {issue['key']} twice while paging a search; the paging is stuck.")
             seen.add(issue["id"])
 
