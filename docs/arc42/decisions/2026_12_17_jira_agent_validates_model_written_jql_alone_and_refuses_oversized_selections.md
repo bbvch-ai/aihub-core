@@ -122,7 +122,50 @@ way first (`NewestTurns`), never the tickets; an invariant checks the block is i
 2026-12-22: beside the answer, no longer in it; never on a JSON answer, which is whole, refused, or written by the
 correction, see 5; a plain answer with no text at the limit is refused as `selection_too_large`
 (`answer_cut_short_empty`), since a blank reply would look like a successful one), and `LLMEvent.finish_reason` carries
-`length`.
+`length`. *Amended 2026-12-24 (unfinished tickets):* release notes and answers presented tickets still in progress as
+delivered, since the model saw only the status name. Whether a ticket is done is now decided in code, from Jira's status
+category (`JiraTicket.done`), never from the status name. Each ticket whose category is `new` or `indeterminate` is
+marked `done="no"` in the block, and one sentence tells the model never to describe it as delivered, never to put it in
+one bullet or row with a done ticket, and to name its status. A profile's instructions decide only where and in which
+words such tickets appear. The sentence has a clause for profiles that explicitly allow describing them as delivered
+(notes written before the tickets are closed), but it does not work reliably, see below. A ticket without a category
+stays unmarked, and the resolution is not read, so *Won't Do* counts as done. The sentence is added only when a ticket
+is marked, so with unchanged instructions the prompt of a selection that is all done is byte-identical to the one
+measured on 2026-12-22. The release-notes template has a new line that puts marked tickets in a section of their own;
+only profiles created from it since have that line, whatever their tickets' status. The sentence stands next to the
+disclosure sentence, so it was measured before and after, on 2026-12-24, with `gemma-4-31B-it`, sent directly to the
+model:
+
+| Release notes for 78 tickets, 23 of them not done | Old prompt | With the sentence | With the sentence and the template line |
+| ------------------------------------------------- | ---------- | ----------------- | --------------------------------------- |
+| Answers                                           | 30         | 30                | 15                                      |
+| Done tickets left out, mean of 55                 | 1.97       | 1.73              | 1.60                                    |
+| Tickets not done left out, mean of 23             | 22.97      | 0                 | 0.07                                    |
+| Answers showing a ticket not done as delivered    | 1          | 0                 | 0                                       |
+| Answers showing a done ticket as not done         | 0          | 11                | 0                                       |
+
+- **Done tickets are not left out more often** (one-sided permutation test for more: p = 0.86 and 0.94). With 30 calls
+  per arm, effects smaller than about one ticket are not ruled out. On the 55 done tickets alone, 10 calls each, the
+  template line went from 1.5 left out to 0.4, and added neither the section nor a wrong mark.
+- **Smaller versions.** In a version of 4 tickets with 3 not done (one was set to done for the test), and one of 10 with
+  2 not done, the old prompt showed a ticket not done as delivered in 10 of 10 and 5 of 5 answers; with the sentence,
+  with or without the template line, in 0 of 20 and 0 of 10. In the second version the old prompt also left one of the
+  two out without a word in 5 of 5. With the sentence and old instructions, the two had no links in 4 of 5 answers; with
+  the template line, they always had.
+- **One gate failed and is accepted.** At most 3 of 30 answers with the sentence and old instructions were allowed to
+  call a done ticket not done; 11 did. All 11 are one ticket, listed with an invented status. It is the only done ticket
+  with a label (`deferred`) that otherwise only open tickets carry; the other 19 answers, and all 30 of the old prompt,
+  left it out. Calling a shipped change unfinished is the safer mistake, new profiles do not make it (0 of 15), and the
+  alternative tried was worse.
+- **Tried and rejected: listing the keys of the tickets not done in the sentence.** Done tickets left out rose to 2.93
+  with old instructions (15 answers, p = 0.0004) and to 2.30 with the template line (10 answers, p = 0.19). The wrong
+  mark went away only because that ticket was now left out of all 25 answers, and 10 of the 15 answers linked none of
+  the 23 again.
+- **The clause for notes written before the tickets are closed.** With the template line in the instructions, a line
+  allowing delivered wording had no effect (0 of 10). In place of the template line, or added to old instructions, it
+  worked when all 4 tickets of a version were open (10 of 10) and not when 2 of 10 were (0 of 10). The clause stays: it
+  is part of the sentence that was measured, so removing it needs a new measurement, and it did no harm in any arm. The
+  user documentation says that such notes are not supported reliably.
 
 **4 — No meta-question gate (D15).** `contextualize_step` calls `Conversation.contextualize(history)` without the
 message. Every message is a request about tickets: with the gate, "What changed in 2.0?" read as a question about the

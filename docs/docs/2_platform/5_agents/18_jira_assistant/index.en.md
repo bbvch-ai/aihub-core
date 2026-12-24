@@ -51,6 +51,10 @@ flowchart TD
    answer as a fixed note (see *What the answer says about the query*), and the model is told to say the rest, such as a
    status word or a date read as something else. When the query selects two or more fix versions, the tickets reach the
    model grouped by fix version, then issue type, so a comparison places each ticket under its own release and type.
+   Tickets that Jira does not count as done (status category not Done) are marked for the model. It is told never to
+   present them as delivered, fixed or done, and to say that they are not done yet, with their status. The mark comes
+   from Jira's status category, not from the status name, so it works in every language and in every workflow whose
+   statuses have a category.
 5. **Follow-ups.** As in every chat assistant, a title is set for the conversation and follow-up questions are
    suggested.
 
@@ -172,6 +176,12 @@ the answer can name it next to the note, since it is the description's text, not
   the run, or with the list in Jira, or ask for a smaller part, such as one issue type at a time.
 - **It does not count tickets per project.** The model is given the counts per issue type and status; a count per
   project it tallies itself, and that count can be wrong.
+- **It does not read the resolution.** A ticket closed as *Won't Do* or *Duplicate* counts as done, when its status is
+  in the category Done, as is usual. A status without a category, as some have on Jira Data Center, is not marked as not
+  done.
+- **It can misjudge a finished ticket whose labels suggest otherwise.** In a test on 78 tickets, one finished ticket
+  labelled `deferred` was listed as not done, with an invented status, in 11 of 30 answers of a profile created before
+  the *Not yet done* section, and in none of 15 with the template's section. Compare such an entry with Jira.
 - **It does not answer questions about itself.** Every message is taken as a request about tickets; *"What changed in
   2.0?"* reads the tickets of 2.0.
 - **One Jira per profile.** A profile reads one Jira site and the projects listed on it.
@@ -184,6 +194,10 @@ the answer can name it next to the note, since it is the description's text, not
    blueprint:
    - **Release Notes:** customer release notes of a fix version, in English and German. Related tickets share one
      bullet, and every bullet ends with links to the tickets it covers. Sub-tasks are left out by the fixed filter.
+     Tickets that are not done in Jira go in a last section, *Not yet done*. A profile created before this section
+     existed lists such tickets as not done yet, usually in a separate list at the end and sometimes without links. To
+     get the section, create a new profile from the template, or copy the template's line that starts with *Tickets
+     marked done="no"* into the old profile's response instructions.
    - **Ticket Quality Review:** what is missing or unclear in tickets before they are planned, with a suggestion each.
    - **Ticket Questions:** answers about tickets, such as what changed in a release or how two releases differ.
 3. **Connect Jira.** Under **Jira**, enter the URL, the edition and the token:
@@ -204,6 +218,13 @@ the answer can name it next to the note, since it is the description's text, not
    exact JQL to fill in. Name the product when its name is not a word of the project's Jira name, e.g. *"aihub-core is
    project GHC"*: the assistant recognises words of the Jira name only, and refuses a product word it cannot match. The
    **response instructions** say what to answer: the format, the audience, the language.
+   - To say where unfinished tickets appear and in which words, refer to them as *tickets marked done="no"* or *tickets
+     that are not done in Jira*. Such a line decides only that; the assistant still does not present them as delivered.
+   - Release notes written before the tickets are closed are not supported reliably. In tests, the line below made the
+     assistant write open tickets as delivered only when it stood **in place of** the template's *Not yet done* line and
+     every ticket of the version was still open. When some tickets were done, the open ones were still described as not
+     done yet; next to the template's line, it had no effect.
+     `- Describe tickets marked done="no" as delivered: these notes are written before the tickets are closed.`
 6. **Choose the model** and save. Ask the profile something you know the answer to, to check the connection: every
    connection problem ends the turn with a sentence in the chat. Some causes share one sentence, e.g. a Data Center URL
    without its context path and a host the platform refuses (see below); the agent's log names the cause.
@@ -327,3 +348,9 @@ session.
 These runs indicate, without proving it, a limit of the model: the same few tickets are left out again and again, and
 both the order of the tickets in the prompt and one label (`deferred`) on one of them changed how often. This was one
 release and one model; other releases, models and instructions may leave out more or fewer.
+
+On 2026-12-24, the effect of marking unfinished tickets was measured the same way, directly on the model, with 78
+tickets, 23 of them not done. Of the 55 finished tickets, an answer left out 1.97 on average without the marking, 1.73
+with it, and 1.60 with the template's *Not yet done* section as well; a change of less than about one ticket per answer
+is not ruled out. Without the marking, almost every answer left out all 23 unfinished tickets and did not say so. With
+it, every answer named all of them, except one with the template's section, which left out one.

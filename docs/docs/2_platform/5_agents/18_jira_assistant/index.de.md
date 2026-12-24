@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 1b537e5123d0ed5ed798c718a23025e0bd25014f04c5a49c0642c4efe0bde066
+source_sha: 4fffcffb2265bd503856f9bca74e535256efd51e4a16ab78f15a9062b59fbf12
 ---
 
 # Jira-Assistent
@@ -54,7 +54,11 @@ flowchart TD
    Antwort über die Abfrage sagt*), und das Modell wird angewiesen, den Rest zu nennen, etwa ein Statuswort oder ein
    Datum, das als etwas anderes gelesen wurde. Wählt die Abfrage zwei oder mehr Lösungsversionen aus, erreichen die
    Tickets das Modell nach Lösungsversion und dann nach Vorgangstyp gruppiert, sodass ein Vergleich jedes Ticket unter
-   sein eigenes Release und seinen eigenen Typ stellt.
+   sein eigenes Release und seinen eigenen Typ stellt. Tickets, die Jira nicht als erledigt zählt (Statuskategorie nicht
+   *Done*), sind für das Modell markiert. Es wird angewiesen, sie nie als ausgeliefert, behoben oder erledigt
+   darzustellen und zu sagen, dass sie noch nicht erledigt sind, mit ihrem Status. Die Markierung stammt aus Jiras
+   Statuskategorie, nicht aus dem Statusnamen, und funktioniert daher in jeder Sprache und in jedem Workflow, dessen
+   Status eine Kategorie haben.
 5. **Folgefragen.** Wie bei jedem Chat-Assistenten erhält das Gespräch einen Titel, und es werden Folgefragen
    vorgeschlagen.
 
@@ -189,6 +193,13 @@ Autor (Reporter).
   kleineren Teil, etwa nach einem Vorgangstyp nach dem anderen.
 - **Er zählt keine Tickets pro Projekt.** Das Modell erhält die Anzahl pro Vorgangstyp und Status; eine Anzahl pro
   Projekt zählt es selbst, und diese kann falsch sein.
+- **Er liest die Lösung (Resolution) nicht.** Ein als *Won't Do* oder *Duplicate* geschlossenes Ticket zählt als
+  erledigt, wenn sein Status wie üblich zur Kategorie *Done* gehört. Ein Status ohne Kategorie, wie ihn manche auf Jira
+  Data Center haben, wird nicht als unerledigt markiert.
+- **Er kann ein erledigtes Ticket falsch einordnen, dessen Labels etwas anderes nahelegen.** In einem Test mit 78
+  Tickets stand ein erledigtes Ticket mit dem Label `deferred` in 11 von 30 Antworten eines Profils, das vor dem
+  Abschnitt *Noch nicht erledigt* erstellt wurde, als nicht erledigt da, mit einem erfundenen Status; mit dem Abschnitt
+  der Vorlage in keiner von 15. Vergleichen Sie einen solchen Eintrag mit Jira.
 - **Er beantwortet keine Fragen über sich selbst.** Jede Nachricht gilt als Anfrage zu Tickets; *„Was hat sich in 2.0
   geändert?"* liest die Tickets von 2.0.
 - **Ein Jira pro Profil.** Ein Profil liest eine Jira-Site und die dort aufgeführten Projekte.
@@ -201,7 +212,11 @@ Autor (Reporter).
    **Jira-Assistent**:
    - **Versionshinweise:** Versionshinweise einer Lösungsversion für Kunden, auf Englisch und Deutsch. Verwandte Tickets
      teilen sich einen Punkt, und jeder Punkt endet mit Links auf die Tickets, die er abdeckt. Unteraufgaben lässt der
-     feste Filter weg.
+     feste Filter weg. In Jira nicht erledigte Tickets kommen in einen letzten Abschnitt, *Noch nicht erledigt*. Ein
+     Profil, das vor diesem Abschnitt erstellt wurde, führt solche Tickets als noch nicht erledigt auf, meist in einer
+     eigenen Liste am Ende und manchmal ohne Links. Für den Abschnitt erstellen Sie ein neues Profil aus der Vorlage,
+     oder Sie kopieren die Zeile der Vorlage, die mit *Tickets marked done="no"* beginnt, in die Anweisungen für die
+     Antwort des alten Profils.
    - **Ticket-Qualitätsprüfung:** Was in Tickets vor der Planung fehlt oder unklar ist, jeweils mit einem Vorschlag.
    - **Fragen zu Tickets:** Antworten zu Tickets, etwa was sich in einem Release geändert hat oder worin sich zwei
      Releases unterscheiden.
@@ -226,6 +241,15 @@ Autor (Reporter).
    Jira-Namen des Projekts ist, z. B. *„aihub-core ist das Projekt GHC"*: Der Assistent erkennt nur Wörter aus dem
    Jira-Namen und lehnt ein Produktwort ab, das er keinem Projekt zuordnen kann. Die **Anweisungen für die Antwort**
    sagen, was zu antworten ist: Format, Zielgruppe, Sprache.
+   - Um zu bestimmen, wo und mit welchen Worten unerledigte Tickets erscheinen, nennen Sie sie *tickets marked
+     done="no"* oder *Tickets, die in Jira nicht erledigt sind*. Eine solche Zeile bestimmt nur das; der Assistent
+     stellt sie weiterhin nicht als ausgeliefert dar.
+   - Versionshinweise, die vor dem Schliessen der Tickets geschrieben werden, sind nicht zuverlässig unterstützt. In
+     Tests beschrieb der Assistent offene Tickets mit der Zeile unten nur dann als ausgeliefert, wenn sie **anstelle**
+     der Zeile der Vorlage zum Abschnitt *Noch nicht erledigt* stand und jedes Ticket der Version noch offen war. Waren
+     einige Tickets erledigt, beschrieb er die offenen weiterhin als noch nicht erledigt; zusammen mit der Zeile der
+     Vorlage hatte sie keine Wirkung.
+     `- Describe tickets marked done="no" as delivered: these notes are written before the tickets are closed.`
 6. **Modell wählen** und speichern. Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen:
    Jedes Verbindungsproblem beendet die Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine
    Data-Center-URL ohne ihren Kontextpfad und ein Host, den die Plattform ablehnt (siehe unten); das Log des Agenten
@@ -357,3 +381,10 @@ Diese Läufe deuten, ohne es zu beweisen, auf eine Grenze des Modells hin: Diese
 und sowohl die Reihenfolge der Tickets im Prompt als auch ein Label (`deferred`) an einem von ihnen änderten, wie oft.
 Gemessen wurden eine Version und ein Modell; andere Versionen, Modelle und Anweisungen können mehr oder weniger
 auslassen.
+
+Am 24.12.2026 wurde die Wirkung der Markierung unerledigter Tickets auf dieselbe Weise gemessen, direkt am Modell, mit
+78 Tickets, davon 23 nicht erledigt. Von den 55 erledigten Tickets liess eine Antwort ohne die Markierung im Mittel 1,97
+aus, mit ihr 1,73, und zusätzlich mit dem Abschnitt *Noch nicht erledigt* der Vorlage 1,60; ein Unterschied von weniger
+als etwa einem Ticket pro Antwort ist nicht ausgeschlossen. Ohne die Markierung liess fast jede Antwort alle 23
+unerledigten Tickets aus und sagte es nicht. Mit ihr nannte jede Antwort alle, ausser einer mit dem Abschnitt der
+Vorlage, die eines ausliess.
