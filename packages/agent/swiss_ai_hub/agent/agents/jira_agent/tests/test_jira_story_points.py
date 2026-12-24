@@ -66,11 +66,15 @@ class TestSums:
         bench.add("ENG-2", bench.B, points=7)
         condition = "sprint = 72 AND statusCategory != Done"
 
-        assert (await bench.asked(condition, sum_of="story_points"))[-1] == (
-            "ENG, Story Points: 9 story points on 2 tickets. Average over the 2 tickets with a value: 4.5."
-        )
+        assert (await bench.asked(condition, sum_of="story_points"))[-2:] == [
+            "The condition selects by status, so the points are not split into done and not done.",
+            "ENG, Story Points: 9 story points on 2 tickets. Average over the 2 tickets with a value: 4.5.",
+        ]
         lines = await bench.asked(condition, sum_of="story_points", group_by=["sprint"])
-        assert "The condition or the profile selects by status, so this is not all of each sprint." in lines
+        assert (
+            "The condition selects by status, so the points are not split into done and not done and this is not all "
+            "of each sprint."
+        ) in lines
         assert lines[-1] == "- Sprint B (running): 9 story points on 2 tickets"
 
     async def test_decimals_are_exact(self, bench: JiraAgileBench):
@@ -126,6 +130,38 @@ class TestPerValue:
             "OPS, Story Points",
         ]
 
+    async def test_points_in_the_other_field_are_not_missing(self, bench: JiraAgileBench):
+        """`without a sprint: 0 story points on 0 tickets` says nothing."""
+        bench.add("ENG-1", bench.B, points=5)
+        bench.add("ENG-2", **{bench.estimate: 1})
+        bench.add("ENG-3", bench.A)
+
+        lines = await bench.asked("", sum_of="story_points", group_by=["sprint"])
+
+        per_field = {
+            name: [line for line in lines if line.startswith(f"ENG, {name}")] for name in ("Story P", "Story p")
+        }
+        assert not any("without a sprint" in line for line in per_field["Story P"])
+        assert "without a sprint: 1 story point (" in per_field["Story p"][1]
+        assert not any("on 0 tickets" in line for line in lines)
+        assert lines.count("- Sprint A (closed): none on 1 ticket") == 2
+        assert lines.count("- Sprint B (running): none on 1 ticket") == 0
+
+    @pytest.mark.parametrize(
+        ("mandatory_filter", "by"), [("status = Done", "status"), ("resolution = Fixed", "resolution")]
+    )
+    async def test_a_profile_that_sees_one_side(self, monkeypatch: pytest.MonkeyPatch, mandatory_filter: str, by: str):
+        bench = JiraAgileBench(monkeypatch, mandatory_filter=mandatory_filter)
+        bench.add("ENG-1", bench.A, points=5, done=True)
+
+        lines = await bench.asked("", sum_of="story_points", group_by=["sprint"])
+
+        assert (
+            f"The fixed filter of this profile selects by {by}, so the points are not split into done and not done and "
+            "this is not all of each sprint."
+        ) in lines
+        assert lines[-1] == "- Sprint A (closed): 5 story points on 1 ticket"
+
 
 class TestShares:
     async def test_the_share_is_of_the_points(self, bench: JiraAgileBench):
@@ -142,6 +178,32 @@ class TestShares:
             "- Sprint B (running): 0 of 2 (0.0 %)",
             "- Sprint A (closed): 6 of 8 (75.0 %)",
         ]
+
+    async def test_bugs_nobody_estimated_are_no_bugs_without_effort(self, bench: JiraAgileBench):
+        bench.add("ENG-1", bench.A, points=8)
+        for number in (2, 3, 4):
+            bench.add(f"ENG-{number}", bench.B, issuetype={"name": "Bug"})
+        bench.add("ENG-5", points=2)
+
+        lines = await bench.asked("", sum_of="story_points", share_of="type=Bug", group_by=["sprint"])
+
+        assert lines[-6:] == [
+            "ENG, without story points: 3 of 5 tickets; 3 of 3 with type=Bug.",
+            "ENG, Story Points, share of type=Bug: 0 of 10 (0.0 %).",
+            "ENG, Story Points, share of type=Bug, without a sprint: 0 of 2 (0.0 %).",
+            "ENG, Story Points, share of type=Bug within each sprint:",
+            "- Sprint A (closed): 0 of 8 (0.0 %)",
+            "- Sprint B (running): none on 3 tickets",
+        ]
+
+    async def test_no_more_shares_than_a_list_of_groups_has(self, bench: JiraAgileBench):
+        for number in range(1, 104):
+            bench.add(f"ENG-{number}", points=number, labels=[f"label-{number}"])
+
+        lines = await bench.asked("", sum_of="story_points", share_of="type=Story", group_by=["label"])
+
+        assert sum(line.startswith("- label-") for line in lines) == 100
+        assert lines[-1] == "3 more values are not shown."
 
     async def test_a_part_without_a_ticket_has_no_points(self, bench: JiraAgileBench):
         bench.add("ENG-1", points=5)

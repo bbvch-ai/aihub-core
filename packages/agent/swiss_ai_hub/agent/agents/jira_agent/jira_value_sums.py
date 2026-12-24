@@ -39,6 +39,8 @@ class JiraValueSums(BaseModel):
             several += len(fields)
             if not fields:
                 lines.append(f"{project}: no {self._words} found; {JiraNumberText.tickets(len(own.tickets))}.")
+            elif part is not None:
+                lines += own._not_estimated(part)
             for field in fields:
                 lines += own._sums(field) if part is None else own._shares(field, part)
         return [*self._remarks, *(["Each sum stands for itself; never add them up."] if several > 1 else []), *lines]
@@ -60,7 +62,7 @@ class JiraValueSums(BaseModel):
     @property
     def _by_status(self) -> bool:
         """Done and not done would then only repeat the condition, or be a part nobody asked for."""
-        return JiraFieldName.selects_by_status(self.condition) or self.profile.settles_done
+        return self.profile.done_is_settled_by(self.condition) is not None
 
     @property
     def _part(self) -> set[str] | None:
@@ -80,12 +82,21 @@ class JiraValueSums(BaseModel):
             for group in self.request.groups
             for remark in JiraGrouping.of(group, self.tickets, self.request).remarks
         ]
-        if self.request.groups and self._by_status:
-            group = self.request.groups[0].words
-            lines.append(f"The condition or the profile selects by status, so this is not all of each {group}.")
+        if reason := self._not_split:
+            lines.append(reason)
         if self.request.share:
             lines.append(f"These are shares of the {self._words}, not of the tickets.")
         return lines
+
+    @property
+    def _not_split(self) -> str | None:
+        """Why there is no done and not done, which a user asks for next. A share has no such numbers anyway."""
+        reason = self.profile.done_is_settled_by(self.condition)
+        consequences = [
+            *(["the points are not split into done and not done"] if self.request.share is None else []),
+            *([f"this is not all of each {self.request.groups[0].words}"] if self.request.groups else []),
+        ]
+        return f"{reason}, so {' and '.join(consequences)}." if reason and consequences else None
 
     def _value(self, ticket: JiraTicketOverview, field: JiraCustomField) -> Decimal | None:
         return self.request.summed.value_in(ticket, field)
@@ -113,15 +124,24 @@ class JiraValueSums(BaseModel):
     def _amount(self, field: JiraCustomField, percent: bool = False) -> str:
         """`11 story points (2 done, 9 not done) on 3 tickets; 1 ticket has none`. None means in no field, as the points
         may stand in the other one."""
-        total = self._total(field)
-        without = sum(
-            all(self._value(ticket, own) is None for own in self.request.summed.fields) for ticket in self.tickets
-        )
+        total, without = self._total(field), self._without_any
         none = f"; {JiraNumberText.tickets(without)} {'has' if without == 1 else 'have'} none" if without else ""
         return (
             f"{self._with_unit(total)}{self._sides(field, total, percent)} on "
             f"{JiraNumberText.tickets(len(self._numbers(field)))}{none}"
         )
+
+    @property
+    def _without_any(self) -> int:
+        """Tickets without a value in any of the fields."""
+        return sum(
+            all(self._value(ticket, own) is None for own in self.request.summed.fields) for ticket in self.tickets
+        )
+
+    def _none_there(self, name: str) -> str | None:
+        """None when the values stand in the other field of the same tickets: that is no ticket without points."""
+        without = self._without_any
+        return f"{name}: none on {JiraNumberText.tickets(without)}" if without else None
 
     def _sides(self, field: JiraCustomField, total: Decimal, percent: bool) -> str:
         if self._by_status:
@@ -157,13 +177,14 @@ class JiraValueSums(BaseModel):
             )
             for value, number in numbers.items()
         ]
-        rows += [f"- {value}: none on {JiraNumberText.tickets(len(own.tickets))}" for value, own in empty.items()]
+        rows += [row for value, own in empty.items() if (row := own._none_there(f"- {value}"))]
         without = self._of([ticket for ticket, found in zip(self.tickets, grouping.values, strict=True) if not found])
         hidden = len(rows) - JiraGrouping.MOST_ROWS
         label = self._label(field)
-        words = grouping.without_words
+        name = f"{label}, {self._lower(grouping.without_words)}"
+        rest = f"{name}: {without._amount(field)}" if without._numbers(field) else without._none_there(name)
         return [
-            *([f"{label}, {words[0].lower()}{words[1:]}: {without._amount(field)}."] if without.tickets else []),
+            *([f"{rest}."] if rest else []),
             *JiraExtremes.lines(numbers, f"{label}, highest", "Lowest"),
             *([f"{label} per {group}:"] if rows else []),
             *rows[: JiraGrouping.MOST_ROWS],
@@ -178,16 +199,40 @@ class JiraValueSums(BaseModel):
         lines = [f"{title}{within}: {self._share(field, part)}."]
         for group in self.request.groups:
             grouping = JiraGrouping.of(group, self.tickets, self.request)
-            members = {value: own for value, own in self._members(grouping).items() if own._numbers(field)}
+            everyone = self._members(grouping)
+            members = {value: own for value, own in everyone.items() if own._numbers(field)}
+            empty = [own._none_there(f"- {value}") for value, own in everyone.items() if value not in members]
             ordered = grouping.sorted({value: own._total(field) for value, own in members.items()})
+            without = self._of([t for t, found in zip(self.tickets, grouping.values, strict=True) if not found])
+            hidden = len(ordered) - JiraGrouping.MOST_ROWS
+            if without._numbers(field):
+                lines.append(f"{title}, {self._lower(grouping.without_words)}: {without._share(field, part)}.")
             lines += [
                 f"{title} within each {group}{within}:",
                 *(
                     f"- {value}: {members[value]._share(field, part)}"
                     for value in list(ordered)[: JiraGrouping.MOST_ROWS]
                 ),
+                *([f"{hidden} more values are not shown."] if hidden > 0 else []),
+                *(row for row in empty if row),
             ]
         return lines
+
+    def _not_estimated(self, part: set[str]) -> list[str]:
+        """`0 of 8` for bugs nobody estimated would be read as bugs that take no effort."""
+        if not self._without_any:
+            return []
+        share = self.request.share
+        own = self._of([ticket for ticket in self.tickets if ticket.key in part])
+        return [
+            f"{self.tickets[0].project}, without {self._words}: {self._without_any} of "
+            f"{JiraNumberText.tickets(len(self.tickets))}; {own._without_any} of {len(own.tickets)} with "
+            f"{share.field}={share.value}."
+        ]
+
+    @staticmethod
+    def _lower(name: str) -> str:
+        return f"{name[0].lower()}{name[1:]}"
 
     def _share(self, field: JiraCustomField, part: set[str]) -> str:
         whole = self._total(field)
