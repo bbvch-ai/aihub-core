@@ -208,8 +208,8 @@ class JiraExtraFields(BaseModel):
         lines = []
         if self.sprint:
             lines.append(
-                "- The running sprint: sprint in openSprints(). A sprint by its name: "
-                'sprint = "Name", or by its id: sprint = 72.'
+                "- The running sprint: sprint in openSprints(). A sprint by its name as the request has it, without "
+                'a state such as (closed): sprint = "Name". Only if the request says id: sprint = 72.'
             )
         if self.story_points:
             forms = [field.jql for field in self.story_points.fields]

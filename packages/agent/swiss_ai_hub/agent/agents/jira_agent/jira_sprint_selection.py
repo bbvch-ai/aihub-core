@@ -17,7 +17,10 @@ class JiraSprintSelection(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     states: Annotated[frozenset[str], Field(description="From functions such as openSprints().")]
-    names: Annotated[frozenset[str], Field(description="Names and ids, in small letters.")]
+    ids: Annotated[frozenset[int], Field(description="A number always stands for an id, never for a part of a name.")]
+    texts: Annotated[
+        frozenset[str], Field(description="Names in small letters. Jira finds every sprint whose name contains one.")
+    ]
 
     @classmethod
     def of(
@@ -34,19 +37,22 @@ class JiraSprintSelection(BaseModel):
         beside = [clause for clause in named if clause not in clauses]
         if not clauses or any(clause.about_the_past or not clause.excludes for clause in beside):
             return None
-        if cls._stands_beside_another(read, field) or (beside and cls._is_a_choice(read, field)):
+        if cls.stands_beside_another(read, field) or (beside and cls.is_a_choice(read, field)):
             return None
         functions = [function.name.lower() for clause in clauses for function in clause.functions]
+        values = [value for clause in clauses for value in clause.values]
         return cls(
             states=frozenset(_STATES[name] for name in functions),
-            names=frozenset(cls._one_spaced(value) for clause in clauses for value in clause.values),
+            ids=frozenset(int(value) for value in values if value.isdecimal()),
+            texts=frozenset(cls.one_spaced(value) for value in values if not value.isdecimal()),
         )
 
     def holds(self, sprint: Annotated[JiraSprint, "A sprint of a ticket"]) -> bool:
-        return sprint.state in self.states or not self.names.isdisjoint({self._one_spaced(sprint.name), str(sprint.id)})
+        name = self.one_spaced(sprint.name)
+        return sprint.state in self.states or sprint.id in self.ids or any(text in name for text in self.texts)
 
     @staticmethod
-    def _one_spaced(name: str) -> str:
+    def one_spaced(name: Annotated[str, "The name of a sprint, or a part of it"]) -> str:
         """In small letters; Jira may find a sprint whose name is written with other spaces."""
         return " ".join(name.casefold().split())
 
@@ -57,19 +63,28 @@ class JiraSprintSelection(BaseModel):
         return not unclear and functions <= _STATES.keys() and bool(functions or clause.values)
 
     @classmethod
-    def _is_a_choice(cls, part: JiraCondition, field: JiraExtraField) -> bool:
+    def is_a_choice(
+        cls,
+        part: Annotated[JiraCondition, "The condition or a part of it"],
+        field: Annotated[JiraExtraField, "The sprint field"],
+    ) -> bool:
         """Whether a sprint is named within an OR."""
         if part.clause is not None:
             return False
         if len(part.alternatives) > 1 and any(field.is_named_by(clause) for clause in part.clauses):
             return True
-        return any(cls._is_a_choice(inner, field) for parts in part.alternatives for inner in parts)
+        return any(cls.is_a_choice(inner, field) for parts in part.alternatives for inner in parts)
 
     @classmethod
-    def _stands_beside_another(cls, part: JiraCondition, field: JiraExtraField) -> bool:
+    def stands_beside_another(
+        cls,
+        part: Annotated[JiraCondition, "The condition or a part of it"],
+        field: Annotated[JiraExtraField, "The sprint field"],
+    ) -> bool:
+        """Whether another field in the same OR lets tickets in for another reason."""
         if part.clause is not None:
             return False
         named = [field.is_named_by(clause) for clause in part.clauses]
         if len(part.alternatives) > 1 and any(named) and not all(named):
             return True
-        return any(cls._stands_beside_another(inner, field) for parts in part.alternatives for inner in parts)
+        return any(cls.stands_beside_another(inner, field) for parts in part.alternatives for inner in parts)

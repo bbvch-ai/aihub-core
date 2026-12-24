@@ -107,7 +107,7 @@ class JiraTicketCount(BaseModel):
         """Over several running sprints also for each of them, the points as well."""
         request, several = self.request, []
         if not request.by_sprint:
-            several = JiraSprintLines.several_running(self.sprints, tickets, self.condition, self.profile)
+            several = JiraSprintLines.of_each(self.sprints, tickets, self.condition, self.profile)
         if several and not request.fields:
             request = request.model_copy(update={"groups": [self.sprints]})
         if request.leave_out and not request.groups:

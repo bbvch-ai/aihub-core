@@ -210,6 +210,9 @@ messages:
     Zu %{name}: Die Textsuche von Jira findet nur ganze Wörter.
   typed_status_of_today: >-
     %{name} wählt nach dem heutigen Status aus; später zurückgesetzte Tickets fehlen deshalb.
+  typed_sprints: >-
+    Zu %{name}: Jira findet einen Sprint auch über einen Teil seines Namens. "%{text}" umfasst
+    %{sprints}.
   typed_name_unknown: >-
     %{name} hat kein Ticket gefunden. Vielleicht kennt Jira den Namen darin nicht in dieser
     Schreibweise. Fragen Sie mit dem Namen der Person in normalen Worten, dann suche ich nach dem
@@ -257,6 +260,11 @@ messages:
     Jira lässt keine Suche nach dem zusätzlichen Feld "%{name}" zu, deshalb kann dieser
     Assistent es nicht verwenden. Bitten Sie eine Administratorin oder einen Administrator, es
     aus den Einstellungen zu entfernen.
+  sprint_longer_name: >-
+    Kein Sprint heisst genau "%{name}", deshalb habe ich "%{sprint}" genommen.
+  sprint_unclear: >-
+    Ich kann nicht erkennen, welcher Sprint mit "%{name}" gemeint ist. Sprints mit diesem Text
+    im Namen: %{sprints}. Bitte nennen Sie den ganzen Namen.
   sprint_missing: >-
     Dieses Jira hat kein Sprint-Feld, deshalb kann ich nicht nach Sprint antworten.
   sprint_ambiguous: >-

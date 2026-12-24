@@ -42,9 +42,13 @@ class JiraSprintField(JiraExtraField):
         return ticket.is_readable(self.fields[0])
 
     def sprints_of(self, ticket: Annotated[JiraTicketOverview, "A ticket with its sprints loaded"]) -> list[JiraSprint]:
-        """Those that count, each once."""
-        every = {sprint.id: sprint for sprint in self.value_in(ticket, self.fields[0])}.values()
-        return [sprint for sprint in every if self.selection is None or self.selection.holds(sprint)]
+        """Those that count, each once. Where Jira found a ticket by a name and none of its sprints seems to be called
+        so, it matched the name in a way of its own: all are shown then, as "without a sprint" would be wrong."""
+        every = list({sprint.id: sprint for sprint in self.value_in(ticket, self.fields[0])}.values())
+        if self.selection is None:
+            return every
+        held = [sprint for sprint in every if self.selection.holds(sprint)]
+        return held or (every if self.selection.texts else [])
 
     def among(self, tickets: Annotated[Sequence[JiraTicketOverview], "The tickets"]) -> list[JiraSprint]:
         """Every sprint of the tickets that counts: running, future, then closed ones, newest first. A ticket whose

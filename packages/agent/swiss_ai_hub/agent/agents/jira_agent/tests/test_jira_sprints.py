@@ -21,7 +21,7 @@ def bench(monkeypatch: pytest.MonkeyPatch) -> JiraAgileBench:
 
 
 def _in_b(bench: JiraAgileBench) -> None:
-    """The fake Jira does not read a sprint in a condition, so only its tickets are there."""
+    """Only tickets of B, one of them carried over from A."""
     bench.add("ENG-2", bench.A, bench.B, points=2)
     bench.add("ENG-3", bench.B, points=2, done=True)
     bench.add("ENG-4", bench.B, points=7)
@@ -63,7 +63,7 @@ class TestGroups:
         """Results tell two sprints of one name apart by their ids."""
         await bench.asked("sprint = 72")
 
-        assert 'sprint = "Name", or by its id: sprint = 72.' in bench.model.prompts[-1][0].content
+        assert 'sprint = "Name". Only if the request says id: sprint = 72.' in bench.model.prompts[-1][0].content
 
     @pytest.mark.parametrize("name", ["Sprint A", "sprint a (closed)", "Sprint A*"])
     async def test_a_sprint_left_out_is_left_out(self, bench: JiraAgileBench, name: str):
@@ -101,7 +101,8 @@ class TestGroups:
 
         lines = await bench.asked(condition, group_by=["sprint"])
 
-        assert lines[1:3] == [B_HEAD, JiraSprintLines.NO_VELOCITY]
+        named = 1 if " b" in condition.casefold() else 0
+        assert lines[1 + named : 3 + named] == [B_HEAD, JiraSprintLines.NO_VELOCITY]
         assert lines[-3:] == [
             "1 of these tickets was also in an earlier sprint.",
             "Tickets per sprint (for shares call again with share_of):",

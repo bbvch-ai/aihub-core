@@ -6,6 +6,7 @@ from swiss_ai_hub.core.jira import JiraSprint, JiraTicketOverview
 from swiss_ai_hub.agent.agents.jira_agent.jira_done_count import JiraDoneCount
 from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_selection import JiraSprintSelection
 
 
 class JiraSprintLines:
@@ -49,37 +50,33 @@ class JiraSprintLines:
         ]
 
     @classmethod
-    def several_running(
+    def of_each(
         cls,
         field: Annotated[JiraSprintField | None, "Narrowed to the sprints the condition asks for"],
         tickets: Annotated[Sequence[JiraTicketOverview], "The tickets one number was given for"],
         condition: Annotated[str, "The condition that selected them"],
         profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
     ) -> list[str]:
-        """`openSprints()` belongs to no board, so one total would cover the sprints of two teams unnoticed."""
-        if field is None or not cls.are_several_running(field, tickets):
+        """`openSprints()` belongs to no board and two teams can each have a "Sprint 1", so one total would cover the
+        sprints of both unnoticed."""
+        if field is None or field.selection is None:
             return []
         sprints = field.among(tickets)
+        running = sum(sprint.state == "active" for sprint in sprints)
+        of_one_name = len({JiraSprintSelection.one_spaced(sprint.name) for sprint in sprints}) < len(sprints)
+        if running < 2 and not of_one_name:
+            return []
         labels = field.labels(sprints)
         lines = []
         for sprint in sprints:
             members = [ticket for ticket in tickets if sprint.id in cls._ids(field, ticket)]
             lines.append(f"- {labels[sprint.id]}: {JiraDoneCount.of(members, condition, profile).of_row}")
-        running = sum(sprint.state == "active" for sprint in sprints)
-        return [f"These tickets are over {running} running sprints, not in one. By sprint:", *lines]
+        title = f"over {running} running sprints, not in one" if running > 1 else "in several sprints of one name"
+        return [f"These tickets are {title}. By sprint:", *lines]
 
     @staticmethod
     def _ids(field: JiraSprintField, ticket: JiraTicketOverview) -> set[int]:
         return {sprint.id for sprint in field.sprints_of(ticket)} if field.is_readable(ticket) else set()
-
-    @staticmethod
-    def are_several_running(
-        field: Annotated[JiraSprintField | None, "Narrowed to the sprints the condition asks for"],
-        tickets: Annotated[Sequence[JiraTicketOverview], "The tickets one number was given for"],
-    ) -> bool:
-        if field is None or field.selection is None:
-            return False
-        return sum(sprint.state == "active" for sprint in field.among(tickets)) > 1
 
     @classmethod
     def _about(cls, sprint: JiraSprint) -> str:

@@ -36,13 +36,18 @@ class JiraConditionClause(BaseModel):
     @property
     def values(self) -> list[str]:
         """The values the clause names: not EMPTY, no function and no date after AFTER, BEFORE, DURING or ON."""
-        return self._values(self.tokens)
+        return [token.value for token in self.value_tokens]
+
+    @property
+    def value_tokens(self) -> list[JiraJqlToken]:
+        """The same with where each stands in the condition."""
+        return self._value_tokens(self.tokens)
 
     @property
     def changed_by(self) -> list[str]:
         """The people of `status CHANGED BY "Anna"` or `status WAS Done BY "Anna"`."""
         start = next((index for index, token in enumerate(self.tokens) if token.keyword == "by"), len(self.tokens))
-        return self._values(self.tokens[start:])
+        return [token.value for token in self._value_tokens(self.tokens[start:])]
 
     @property
     def excludes(self) -> bool:
@@ -99,7 +104,7 @@ class JiraConditionClause(BaseModel):
         return len(tokens)
 
     @classmethod
-    def _values(cls, tokens: Sequence[JiraJqlToken]) -> list[str]:
+    def _value_tokens(cls, tokens: Sequence[JiraJqlToken]) -> list[JiraJqlToken]:
         found, dated, index = [], False, 0
         while index < len(tokens):
             token = tokens[index]
@@ -109,7 +114,7 @@ class JiraConditionClause(BaseModel):
                 while index + 1 < len(tokens) and not tokens[index].is_operator(")"):
                     index += 1
             elif token.kind != "operator" and token.keyword not in _SYNTAX and not dated:
-                found.append(token.value)
+                found.append(token)
             index += 1
         return found
 

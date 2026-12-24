@@ -58,8 +58,9 @@ class JiraAgileBench(JiraToolBench):
         self.add("ENG-6", points=5)
 
     async def asked(self, condition: str, tool: str = "count_tickets", **arguments: Any) -> list[str]:
-        """The lines of a call whose request the query model turned into this condition."""
+        """The lines of a call whose request the query model turned into this condition. It says "id", without which a
+        number in a condition is refused."""
         await self.ask("A question")
         self.model._answers.clear()
         self.writes(condition)
-        return (await self.call(tool, request="tickets", **arguments)).split("\n")
+        return (await self.call(tool, **{"request": "tickets, sprints by id", **arguments})).split("\n")

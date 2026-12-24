@@ -60,7 +60,7 @@ class JiraTicketList(BaseModel):
         words, parts = self._parts
         return [
             total,
-            *JiraSprintLines.several_running(self.sprints, self._tickets, self.condition, self.profile),
+            *JiraSprintLines.of_each(self.sprints, self._tickets, self.condition, self.profile),
             *words,
             *self._order,
             f"Link of a ticket: {self._tickets[0].url.removesuffix(self._tickets[0].key)}<key>",
