@@ -37,7 +37,8 @@ class JiraTicketReader:
         """Only the filter goes along, as core adds the projects: a key outside either is answered like one that does
         not exist."""
         clauses = [self._call.config.mandatory_filter]
-        extra = (await self._call.extra_fields()).every
+        fields = await self._call.extra_fields()
+        extra = fields.every
         custom = list({field.id: field for asked in extra for field in asked.fields}.values())
         async with self._call.session() as session:
             found = await session.details(self._request.read, clauses, self._request.include, custom)
@@ -59,6 +60,7 @@ class JiraTicketReader:
             *(["\n".join(latest)] if latest else []),
             *blocks,
             *pictures,
+            *([fields.NOT_READ] if fields.failure else []),
             *self._not_found(came_back),
             *([f"Not ticket keys: {', '.join(self._request.not_keys)}."] if self._request.not_keys else []),
             *self._not_read(waiting, [ticket.key for ticket in others], bool(latest)),

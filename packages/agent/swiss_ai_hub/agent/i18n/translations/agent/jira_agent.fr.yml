@@ -233,6 +233,9 @@ messages:
     additionne des parties, la plateforme n'a pas compté cette somme.
   words_in_comments: >-
     Jira a lui-même cherché les mots dans les commentaires ; ces nombres sont donc approximatifs.
+  fields_not_read: >-
+    Jira n'a pas fourni la liste de ses champs, je ne peux donc pas utiliser les sprints, les
+    story points ni les champs supplémentaires. Veuillez réessayer plus tard.
   field_unknown: >-
     Cet assistant est configuré avec le champ supplémentaire « %{name} », mais ce Jira n'a aucun
     champ de ce nom que ses projets puissent utiliser. Veuillez demander à un administrateur de

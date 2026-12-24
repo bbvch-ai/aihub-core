@@ -236,6 +236,9 @@ messages:
     Antwort Teile zusammenzählt, hat die Plattform diese Summe nicht gezählt.
   words_in_comments: >-
     Jira selbst hat die Kommentare nach Wörtern durchsucht, deshalb sind diese Zahlen ungefähr.
+  fields_not_read: >-
+    Jira hat die Liste seiner Felder gerade nicht herausgegeben, deshalb kann ich Sprints, Story
+    Points und zusätzliche Felder nicht verwenden. Bitte versuchen Sie es später noch einmal.
   field_unknown: >-
     Für diesen Assistenten ist das zusätzliche Feld "%{name}" eingestellt, aber dieses Jira hat
     kein Feld dieses Namens, das seine Projekte verwenden können. Bitten Sie eine

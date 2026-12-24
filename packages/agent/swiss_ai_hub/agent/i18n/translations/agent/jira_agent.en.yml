@@ -214,6 +214,9 @@ messages:
     parts, the platform did not count that sum.
   words_in_comments: >-
     Jira itself searched the comments for words, so those numbers are approximate.
+  fields_not_read: >-
+    Jira did not hand over its list of fields just now, so I cannot use sprints, story points or
+    additional fields. Please try again later.
   field_unknown: >-
     This assistant is set up to use the additional field "%{name}", but this Jira has no field
     of that name that its projects can use. Please ask an administrator to correct the name, or

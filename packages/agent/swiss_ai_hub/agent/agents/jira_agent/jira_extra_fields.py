@@ -1,3 +1,4 @@
+import logging
 import re
 from collections.abc import Collection, Sequence
 from typing import Annotated, ClassVar, Literal, Self
@@ -5,7 +6,7 @@ from typing import Annotated, ClassVar, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.i18n import LocaleHandler
-from swiss_ai_hub.core.jira import JiraCustomField, JiraCustomFieldKind
+from swiss_ai_hub.core.jira import JiraCustomField, JiraCustomFieldKind, JiraError, JiraSearchSession
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
@@ -13,6 +14,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.context.run.run_context import RunContext
+
+logger = logging.getLogger(__name__)
 
 _KEY = "agent.jira_agent.messages"
 _Kind = JiraCustomFieldKind
@@ -49,6 +52,9 @@ class JiraExtraFields(BaseModel):
     call that uses it."""
 
     KEY: ClassVar[str] = "jira_agent:extra_fields"
+    NOT_READ: ClassVar[str] = (
+        "Jira did not hand over its list of fields, so sprint, story points and additional fields cannot be used now."
+    )
 
     model_config = ConfigDict(frozen=True)
 
@@ -60,6 +66,30 @@ class JiraExtraFields(BaseModel):
     problems: Annotated[
         dict[str, str], Field(description="By a name that does not work, why, in the run's language.")
     ] = {}
+    failure: Annotated[
+        RefusalReason | None, Field(description="Why Jira did not hand over its list of fields; None when it did.")
+    ] = None
+
+    @classmethod
+    async def read(
+        cls,
+        names: Annotated[Sequence[str], "What the administrator wrote"],
+        session: Annotated[JiraSearchSession, "Asked for its list of fields"],
+        taken: Annotated[Collection[str], "The names the tools have for the fields every Jira has"],
+        t: Annotated[LocaleHandler, "Translations in the run's language"],
+    ) -> Self:
+        """A list that cannot be read stops only the calls that need it: most questions need none of its fields."""
+        try:
+            fields = await session.custom_fields()
+        except JiraError as failure:
+            logger.warning("Jira did not hand over its list of fields: %s", failure)
+            unread = [name.strip() for name in names if name.strip()]
+            problems = dict.fromkeys([_SPRINT, _POINTS, *unread], t(f"{_KEY}.fields_not_read"))
+            return cls(problems=problems, failure=JiraErrorReply.from_error(failure, t).reason)
+        extra = cls.of(names, fields, taken, t)
+        for name, problem in extra.broken.items():
+            logger.warning("The additional field %r of the profile does not work: %s", name, problem)
+        return extra
 
     @classmethod
     def of(
@@ -153,14 +183,16 @@ class JiraExtraFields(BaseModel):
             if _SEPARATORS.sub("", name.lower()) in {_SEPARATORS.sub("", field) for field in asked}:
                 raise self.refused(problem)
 
-    @staticmethod
-    def refused(problem: Annotated[str, "Why a field does not work"]) -> JiraCallRefusedError:
-        reply = JiraErrorReply(message=problem, reason=RefusalReason.INVALID_CONFIGURATION, detail="")
+    def refused(self, problem: Annotated[str, "Why a field does not work"]) -> JiraCallRefusedError:
+        reason = self.failure or RefusalReason.INVALID_CONFIGURATION
+        reply = JiraErrorReply(message=problem, reason=reason, detail="")
         return JiraCallRefusedError.from_reply(reply, f"Nothing was read. Tell the user: {problem}")
 
     @property
     def for_loop(self) -> str:
         """What the loop's model is told: the administrator's names only, as it always knows the other two."""
+        if self.failure:
+            return self.NOT_READ
         lines = [f"- {field.name}: {self._shown_name(field)}{_KINDS[field.kind]}" for field in self.named]
         broken = ", ".join(self.broken)
         return "\n".join(

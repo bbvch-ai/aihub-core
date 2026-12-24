@@ -80,9 +80,9 @@ class JiraToolBench:
         history = [ChatMessage(role=MessageRole.USER, content=message) for message in messages]
         async with JiraTicketSearch.session(self.config.jira, self.config.projects()) as session:
             question = await JiraLoopQuestion.of(history, session, [])
-            names, fields = self.config.additional_field_names(), await session.custom_fields()
+            names = self.config.additional_field_names()
             profile = await JiraProfileFilter.read(self.config.mandatory_filter, session)
-            extra = JiraExtraFields.of(names, fields, JiraFieldName.every_name(), LocaleHandler("en"))
+            extra = await JiraExtraFields.read(names, session, JiraFieldName.every_name(), LocaleHandler("en"))
         await extra.keep(self.run_context)
         await profile.keep(self.run_context)
         await question.model_copy(update={"today": TODAY}).keep(self.run_context)

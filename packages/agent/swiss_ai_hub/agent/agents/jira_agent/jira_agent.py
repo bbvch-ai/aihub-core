@@ -194,8 +194,8 @@ class JiraAgent(Agent):
                 versions = await session.versions()
                 question = await JiraLoopQuestion.of(ctx.history, session, versions)
                 projects = session.project_details
-                extra = JiraExtraFields.of(
-                    config.additional_field_names(), await session.custom_fields(), JiraFieldName.every_name(), t
+                extra = await JiraExtraFields.read(
+                    config.additional_field_names(), session, JiraFieldName.every_name(), t
                 )
                 profile = await JiraProfileFilter.read(config.mandatory_filter, session)
                 site = session.site
@@ -207,8 +207,6 @@ class JiraAgent(Agent):
             refusal = JiraErrorReply.of("own_name_needed", RefusalReason.UNKNOWN_VALUE, t)
             return await JiraAgentReply.refuse(refusal, ctx.history, displayer, JiraAgent.__name__, t)
         as_json = await RequestedResponseSchema.of(run_context, type(self)) is not None
-        for name, problem in extra.broken.items():
-            logger.warning("The additional field %r of the profile does not work: %s", name, problem)
         await extra.keep(run_context)
         await profile.keep(run_context)
         await question.keep(run_context)

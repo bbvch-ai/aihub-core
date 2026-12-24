@@ -229,6 +229,9 @@ messages:
   words_in_comments: >-
     È stato Jira stesso a cercare le parole nei commenti, quindi questi numeri sono
     approssimativi.
+  fields_not_read: >-
+    Jira non ha fornito l'elenco dei suoi campi, quindi non posso usare sprint, story point e
+    campi aggiuntivi. Riprovare più tardi.
   field_unknown: >-
     Per questo assistente è impostato il campo aggiuntivo "%{name}", ma questo Jira non ha alcun
     campo con questo nome che i suoi progetti possano usare. Chieda a un amministratore di

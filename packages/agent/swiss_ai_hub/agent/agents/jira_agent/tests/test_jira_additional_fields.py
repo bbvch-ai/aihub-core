@@ -12,6 +12,7 @@ from swiss_ai_hub.core.events.agent import (
     RefusalStopEvent,
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
+from swiss_ai_hub.core.jira import JiraMalformedAnswerError, JiraSearchSession
 from swiss_ai_hub.core.testing.auth_utils import fake_user
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent import JiraAgent
@@ -259,7 +260,8 @@ class TestTheLoop:
 
         assert (
             "\nAdditional fields, for columns, group_by and request:\n- Effort: a number, also for sum_of\n"
-            "- Reviewer: a person\nAdditional fields that do not work, so a call with one is refused: Efort.\n"
+            "- Reviewer: a person\n"
+            "Additional fields that do not work, so a call with one is refused: Efort.\n"
         ) in bench.model.decisions[-1][0].content
 
     async def test_without_additional_fields_nothing_is_said(self, monkeypatch: pytest.MonkeyPatch):
@@ -310,6 +312,35 @@ class TestTheLoop:
         assert isinstance(stop, RefusalStopEvent)
         assert stop.reason == RefusalReason.INVALID_CONFIGURATION
         assert bench.text_of(stop).startswith("I cannot add that up.\n\nThis assistant is set up to use the additional")
+
+    async def test_a_field_list_that_cannot_be_read_stops_only_calls_that_need_it(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ):
+        async def unreadable(_: JiraSearchSession) -> Any:
+            raise JiraMalformedAnswerError("The list of fields is no list.")
+
+        monkeypatch.setattr(JiraSearchSession, "custom_fields", unreadable)
+        bench = JiraLoopBench(monkeypatch, additional_fields=["Effort"])
+        bench.jira.add_issue("ENG-1")
+        bench.writes("")
+        count, read = ("count_tickets", {"request": "all"}), ("read_tickets", {"keys": ["ENG-1"]})
+        bench.turn_of([count, read], "1 ticket.")
+
+        stop = await bench.run("How many tickets?")
+
+        assert (type(stop), stop.notes) == (LLMStopEvent, [])
+        assert JiraExtraFields.NOT_READ in bench.model.decisions[0][0].content
+        assert bench.model.decisions[1][-1].content.endswith(JiraExtraFields.NOT_READ)
+        assert caplog.text.count("did not hand over its list of fields") == 1
+
+        bench.writes("sprint in openSprints()")
+        needs = ({"sum_of": "story_points"}, {"group_by": ["sprint"]}, {"share_of": "Effort=3"}, {})
+        bench.turn_of([("count_tickets", {"request": "all", **more}) for more in needs], "")
+        stop = await bench.run("What is the sum?")
+
+        assert (type(stop), stop.reason) == (RefusalStopEvent, RefusalReason.SOURCE_ANSWER_MALFORMED)
+        assert bench.text_of(stop).startswith("Jira did not hand over its list of fields just now")
+        assert [record.failure for record in await bench.records()] == [RefusalReason.SOURCE_ANSWER_MALFORMED] * 4
 
     async def test_the_tools_list_the_names(self, monkeypatch: pytest.MonkeyPatch):
         def listed(bench: JiraAgileBench) -> dict[str, dict[str, Any]]:
