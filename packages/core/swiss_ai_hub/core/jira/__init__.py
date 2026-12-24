@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
     from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
     from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
+    from swiss_ai_hub.core.jira.jira_timestamp import JiraTimestamp
     from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
     from swiss_ai_hub.core.jira.jira_version import JiraVersion
 
@@ -36,6 +37,7 @@ __all__ = [
     "JiraSearchSession",
     "JiraTicket",
     "JiraTicketSearch",
+    "JiraTimestamp",
     "JiraTooManyTicketsError",
     "JiraVersion",
 ]
@@ -59,6 +61,7 @@ _LAZY_IMPORTS = {
     "JiraSearchSession": "swiss_ai_hub.core.jira.jira_search_session",
     "JiraTicket": "swiss_ai_hub.core.jira.jira_ticket",
     "JiraTicketSearch": "swiss_ai_hub.core.jira.jira_ticket_search",
+    "JiraTimestamp": "swiss_ai_hub.core.jira.jira_timestamp",
     "JiraTooManyTicketsError": "swiss_ai_hub.core.jira.jira_too_many_tickets_error",
     "JiraVersion": "swiss_ai_hub.core.jira.jira_version",
 }
