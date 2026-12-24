@@ -65,6 +65,7 @@ class JiraTicketGroups(BaseModel):
             listed = [value for value in zeros if not any(value in values for values in gone.values())]
             counts.append(grouping.sorted(dict.fromkeys(listed, 0) | dict(grouping.counts)))
         alone = groupings[0] if len(groupings) == 1 else None
+        by_epic = next((grouping for grouping in groupings if grouping.field is _EPIC), None)
         has_progress = alone is not None and (alone.field is _EPIC or isinstance(alone.field, JiraSprintField))
         return cls(
             total=len(tickets),
@@ -73,7 +74,7 @@ class JiraTicketGroups(BaseModel):
             share_advised=profile.side is None or groupings[0].field is not JiraFieldName.STATUS,
             selected_by=cls._settled(groupings, condition, profile),
             about_left_out=request.about_left_out(left_out, in_totals=False),
-            types_without_epic=cls._types_without_epic(tickets, alone) if alone and alone.field is _EPIC else {},
+            types_without_epic=cls._types_without_epic(tickets, by_epic) if by_epic else {},
             **(cls._progress(tickets, alone, condition, profile) if has_progress else {}),
         )
 
@@ -134,7 +135,7 @@ class JiraTicketGroups(BaseModel):
     def _without(self, grouping: JiraGrouping) -> str:
         every = " (all)" if grouping.without == self.total else ""
         types = ", ".join(f"{number} {name}" for name, number in self.types_without_epic.items())
-        listed = f" ({types})" if types else ""
+        listed = f" ({types})" if types and grouping.field is _EPIC else ""
         return f"{grouping.without_words}: {JiraNumberText.tickets(grouping.without)}{listed}{every}."
 
     @staticmethod

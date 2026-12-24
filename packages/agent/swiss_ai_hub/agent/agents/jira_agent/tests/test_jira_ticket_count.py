@@ -678,6 +678,19 @@ class TestByEpic:
         T.ticket("ENG-1", status=T.TO_DO, issue_type="Epic", parent=None),
     ]
     WITHOUT = "Without an epic that Jira shows this account: 3 tickets (2 Sub-task, 1 Epic)."
+
+    @pytest.mark.parametrize("fields", [["epic", "status"], ["status", "epic"], ["epic", "type"]])
+    def test_what_has_no_epic_is_told_beside_a_second_field_too(self, fields: list[str]):
+        assert self.WITHOUT in _lines(self.TICKETS, group_by=fields)
+
+    def test_the_types_stand_only_with_the_epic(self):
+        lines = _lines(
+            [T.ticket("ENG-1", status=T.DONE, issue_type="Bug", parent=None, labels=[])], group_by=["label", "epic"]
+        )
+
+        assert "Without a label: 1 ticket (all)." in lines
+        assert "Without an epic that Jira shows this account: 1 ticket (1 Bug) (all)." in lines
+
     NOT_COUNTED = "Sub-tasks, and tickets of projects this assistant cannot read, are not counted with the epic."
 
     def test_each_epic_has_its_done_and_not_done(self):
