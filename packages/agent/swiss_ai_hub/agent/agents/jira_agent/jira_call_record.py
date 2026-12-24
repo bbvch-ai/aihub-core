@@ -3,6 +3,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.events.agent import RefusalReason
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_shown_part import JiraShownPart
 
@@ -32,6 +33,7 @@ class JiraCallRecord(BaseModel):
     ] = False
     notes: Annotated[list[JiraQueryNote], Field(description="How the query read the request.")] = []
     told: Annotated[list[str], Field(description="What the user must know, in their language.")] = []
+    names: Annotated[list[JiraNameSearch], Field(description="Every name of a person it looked for.")] = []
     typed: Annotated[str | None, Field(description="The name of the typed condition it ran, e.g. JQL-1.")] = None
     in_comments: Annotated[bool, Field(description="Whether Jira matched words in comments.")] = False
     counted_in_groups: Annotated[bool, Field(description="Whether it gave numbers per value.")] = False

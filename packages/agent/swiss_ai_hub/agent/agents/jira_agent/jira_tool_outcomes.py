@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.events.agent import RefusalReason, ToolResultEvent
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
+from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_shown_part import JiraShownPart
 from swiss_ai_hub.agent.context.run.run_context import RunContext
@@ -112,6 +113,17 @@ class JiraToolOutcomes(BaseModel):
     @property
     def told(self) -> list[str]:
         return list(dict.fromkeys(sentence for record in self.records for sentence in record.told))
+
+    @property
+    def names_nobody_has(self) -> list[JiraNameSearch]:
+        """Each once. Only after the last call is it known that no other one found the person."""
+        searches = [search for record in self.records for search in record.names]
+        kept: list[JiraNameSearch] = []
+        for search in searches:
+            said = any(other.argument == search.argument and other.name == search.name for other in kept)
+            if not search.found and not said and not any(other.finds(search) for other in searches):
+                kept.append(search)
+        return kept
 
     @property
     def typed(self) -> set[str]:

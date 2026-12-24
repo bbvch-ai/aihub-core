@@ -313,7 +313,7 @@ class TestWithoutAnAnswer:
             (
                 [("count_tickets", {"assignee": "Zoe"})],
                 RefusalReason.UNKNOWN_VALUE,
-                "I found nobody named Zoe on the tickets of your request.",
+                'Among the tickets looked at, nobody whose name matches "Zoe" is assignee.',
             ),
             (
                 [("read_tickets", {"keys": ["ENG-99"]})],
@@ -347,7 +347,8 @@ class TestWithoutAnAnswer:
         assert stop.reason == reason
         assert bench.text_of(stop) == ("I cannot tell, because ..." if answers else sentence)
         assert bench.streamed == bench.text_of(stop)
-        assert stop.notes[-1:] == (["No ticket was read for this answer."] if answers else [])
+        assert ("No ticket was read for this answer." in stop.notes) is answers
+        assert [bench.text_of(stop), *stop.notes].count(sentence) == (not answers or "Zoe" in sentence)
 
     async def test_an_answer_from_earlier_after_a_refused_call_says_so(self, bench: JiraLoopBench):
         bench.writes("")
@@ -515,6 +516,67 @@ class TestNotesBesideAnAnswer:
         stop = await bench.run("Hallo")
 
         assert stop.notes == ["Für diese Antwort wurde kein Ticket gelesen."]
+
+
+class TestNamesNobodyHas:
+    NOTES = {
+        "assignee": 'Among the tickets looked at, nobody whose name matches "Anna" is assignee.',
+        "reporter": 'Among the tickets looked at, nobody whose name matches "Anna" is reporter.',
+        "changed_by": 'Among the tickets looked at, nobody whose name matches "Anna" made this change.',
+    }
+
+    @staticmethod
+    def _call(argument: str, name: str = "Anna", **more: Any) -> tuple[str, dict[str, Any]]:
+        change = {"change": "closed"} if argument == "changed_by" else {}
+        return "count_tickets", {argument: name, **change, **more}
+
+    @pytest.fixture
+    def bench(self, monkeypatch: pytest.MonkeyPatch) -> JiraLoopBench:
+        """Anna Bär has nothing to do with ENG-2; Jan has everything to do with it."""
+        bench = JiraLoopBench(monkeypatch)
+        jan = {"accountId": "j-1", "displayName": "Jan Test"}
+        bench.jira.add_issue("ENG-2", assignee=jan, reporter=jan, labels=["api"])
+        bench.jira.add_change("ENG-2", "2026-08-03T10:00:00.000+0000", jan, ("status", "To Do", "Done"))
+        return bench
+
+    @pytest.mark.parametrize("argument", NOTES)
+    async def test_beside_a_call_that_found_tickets_and_beside_a_refusal(self, bench: JiraLoopBench, argument: str):
+        bench.writes("")
+        bench.turn_of([self._call(argument), self._call(argument), COUNT], "Anna has none, Jan has one.")
+        stop = await bench.run("How many has Anna, and how many are there?")
+        assert (type(stop), stop.notes) == (LLMStopEvent, [self.NOTES[argument]])
+        assert [message for _, message in bench.notices] == stop.notes
+
+        bench.turn_of([self._call(argument)], "Anna has none.")
+        stop = await bench.run("How many has Anna?")
+        assert isinstance(stop, RefusalStopEvent)
+        assert stop.notes.count(self.NOTES[argument]) == 1
+
+    @pytest.mark.parametrize("found_first", [True, False])
+    @pytest.mark.parametrize("together", [True, False])
+    @pytest.mark.parametrize("argument", NOTES)
+    async def test_not_when_another_call_finds_her(
+        self, bench: JiraLoopBench, argument: str, together: bool, found_first: bool
+    ):
+        bench.jira.add_issue("OPS-1", assignee=ANNA, reporter=ANNA, labels=["web"])
+        bench.jira.add_change("OPS-1", "2026-08-03T10:00:00.000+0000", ANNA, ("status", "To Do", "Done"))
+        missed = self._call(argument, typed_jql="JQL-1")
+        found = self._call(argument, "Bär", typed_jql="JQL-2")
+        calls = [found, missed] if found_first else [missed, found]
+        bench.turn_of(*([calls] if together else [[call] for call in calls]), "One.")
+
+        stop = await bench.run("With labels = api and with labels = web, how many has Anna?")
+
+        assert self.NOTES[argument] not in stop.notes
+        assert sorted(search.found for record in await bench.records() for search in record.names) == [[], ["Anna Bär"]]
+
+    async def test_another_argument_or_another_name_does_not_count(self, bench: JiraLoopBench):
+        bench.jira.hit_of("ENG-2")["fields"]["reporter"] = ANNA
+        bench.turn_of([self._call("assignee"), self._call("reporter"), self._call("assignee", "Jan")], "Jan has one.")
+
+        stop = await bench.run("How many has Anna, and how many has Jan?")
+
+        assert stop.notes == [self.NOTES["assignee"]]
 
 
 class TestEarlierResults:

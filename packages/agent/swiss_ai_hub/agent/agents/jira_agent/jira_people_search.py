@@ -13,6 +13,8 @@ from swiss_ai_hub.core.jira import (
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_chosen_person import JiraChosenPerson, PersonField
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
+from swiss_ai_hub.agent.agents.jira_agent.jira_nobody_matched_error import JiraNobodyMatchedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
 
 
@@ -38,7 +40,7 @@ class JiraPeopleSearch:
         if people is None:
             people = await cls._people_of_tickets(field, clauses, session, limit, t)
         if not people:
-            raise JiraCallRefusedError(
+            raise JiraNobodyMatchedError(
                 f"No ticket of this selection has {'an assignee' if field == 'assignee' else 'a reporter'}, so nobody "
                 f"named {name} either.",
                 RefusalReason.NO_MATCHES,
@@ -52,11 +54,11 @@ class JiraPeopleSearch:
         if not matched:
             some = ", ".join(sorted(labels.values())[: cls.MOST_NAMED])
             among = "among them" if len(people) > cls.MOST_NAMED else "namely"
-            raise JiraCallRefusedError(
+            raise JiraNobodyMatchedError(
                 f"Nobody named {name} is {field} of a ticket in this selection. This list is complete: {len(people)} "
                 f"people, {among} {some}.",
                 RefusalReason.UNKNOWN_VALUE,
-                t("agent.jira_agent.messages.person_not_found", name=name),
+                JiraNameSearch(argument=field, name=name, found=[]).nobody(t),
             )
         return sorted(matched, key=lambda chosen: chosen.label)
 

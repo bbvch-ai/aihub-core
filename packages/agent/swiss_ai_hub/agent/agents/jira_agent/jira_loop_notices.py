@@ -35,6 +35,15 @@ class JiraLoopNotices:
             *await self._show(NoticeKind.FIELDS_NOT_READ, self._left_out(), NoticeSeverity.WARNING),
         ]
 
+    async def of_every_ending(
+        self, said: Annotated[str, "A fixed sentence the user reads already, empty without one"] = ""
+    ) -> list[str]:
+        """What must stand beside an answer and a refusal alike, as the model tends to leave it out."""
+        nobody = [search.nobody(self._t) for search in self._outcomes.names_nobody_has]
+        return await self._show(
+            NoticeKind.QUERY_READING, [note for note in nobody if note != said], NoticeSeverity.WARNING
+        )
+
     async def of_queries(self) -> list[str]:
         """How the conditions read the request, which also explains a refusal."""
         sentences = []

@@ -7,6 +7,7 @@ from swiss_ai_hub.core.jira import JiraCustomField, JiraCustomFieldKind, JiraSea
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_changed_tickets import JiraChangedTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_chosen_person import JiraChosenPerson, PersonField
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraConditionCheck
@@ -17,6 +18,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFiel
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
+from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
+from swiss_ai_hub.agent.agents.jira_agent.jira_nobody_matched_error import JiraNobodyMatchedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_people_search import JiraPeopleSearch
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
@@ -90,6 +93,7 @@ class JiraTicketSelection:
             for people in product(*chosen.values())
             for group in await self._group(clauses, people, fields, known, ranked, custom)
         ]
+        self._remember_who_changed(groups)
         releases = JiraReleaseLines.named_in(condition, versions, self._question.today)
         head = [
             *self._selected_by(condition),
@@ -226,12 +230,19 @@ class JiraTicketSelection:
             "reporter": self._arguments.reporter,
         }
         return {
-            f"{field} {name}": await JiraPeopleSearch.matching(
+            f"{field} {name}": await self._people_named(name, field, clauses) for field, name in named.items() if name
+        }
+
+    async def _people_named(self, name: str, field: PersonField, clauses: Sequence[str]) -> list[JiraChosenPerson]:
+        try:
+            found = await JiraPeopleSearch.matching(
                 name, field, clauses, self._session, self.MOST_TICKETS, self._call.t
             )
-            for field, name in named.items()
-            if name
-        }
+        except JiraNobodyMatchedError:
+            self._call.names.append(JiraNameSearch(argument=field, name=name, found=[]))
+            raise
+        self._call.names.append(JiraNameSearch(argument=field, name=name, found=[person.label for person in found]))
+        return found
 
     async def _group(
         self,
@@ -264,6 +275,15 @@ class JiraTicketSelection:
             )
             for changed in change.applied_to(tickets, known)
         ]
+
+    def _remember_who_changed(self, groups: Sequence[JiraSelectedGroup]) -> None:
+        change = self._arguments.change
+        if change is None or change.person is None:
+            return
+        found = [changed.person for group in groups if isinstance(changed := group.selected, JiraChangedTickets)]
+        self._call.names.append(
+            JiraNameSearch(argument="changed_by", name=change.person, found=[name for name in found if name])
+        )
 
     def _selected_by(self, condition: str) -> list[str]:
         notes = [*self._for_the_model, *(note.sentence(self._call.t) for note in self._notes)]

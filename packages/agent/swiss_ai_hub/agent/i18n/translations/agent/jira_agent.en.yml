@@ -171,8 +171,12 @@ messages:
   note_issue_type_read_chosen: The query chose the issue types %{values}, which the
     request does not name.
   not_looked_up: I could not look this up as asked.
-  person_not_found: >-
-    I found nobody named %{name} on the tickets of your request.
+  nobody_assignee: >-
+    Among the tickets looked at, nobody whose name matches "%{name}" is assignee.
+  nobody_reporter: >-
+    Among the tickets looked at, nobody whose name matches "%{name}" is reporter.
+  nobody_changed_by: >-
+    Among the tickets looked at, nobody whose name matches "%{name}" made this change.
   typed_person: >-
     About %{name}: Jira does not report a name it does not know; it then finds no ticket.
   typed_words: >-

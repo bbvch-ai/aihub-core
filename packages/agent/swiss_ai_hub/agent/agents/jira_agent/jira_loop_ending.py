@@ -72,6 +72,7 @@ class JiraLoopEnding:
             notes = await self._notices.of_answer()
         else:
             notes = await self._notices.of_no_lookup(restored, self._text_of(answer))
+        notes += await self._notices.of_every_ending()
         return JiraAgentReply.answered(answer, [*await self._ended_early(finished, response_schema), *notes])
 
     def log_numbers_without_source(
@@ -128,6 +129,7 @@ class JiraLoopEnding:
             notes = await self._notices.of_queries()
         else:
             notes = await self._notices.of_no_lookup(restored) if stands_alone else []
+        notes += await self._notices.of_every_ending(said="" if stands_alone else sentence)
         output = [Message.from_string(role="assistant", content=text, name=answer.chat_model_name)]
         stop = RefusalStopEvent(
             reason=reason, output_messages=output, chat_model_name=answer.chat_model_name, notes=notes
