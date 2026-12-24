@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 6dc679668c0bab5dde96cb74a97bab914235b55dd26b8e13319fcde2a15ae212
+source_sha: 00c29c27ea41e36193718fc1919e9cf634ba4c2c3c1874de667f3bb42de04be3
 ---
 
 # Jira-Assistent
@@ -136,7 +136,9 @@ Jira aus, wenn eine Zahl wichtig ist.
   - Ein Ticket, das in den nächsten Sprint mitgenommen wurde, zählt in jedem Sprint, in dem es war, und *erledigt*
     heisst heute erledigt, nicht am Ende des Sprints.
 - **Backlog:** in der Reihenfolge von Jira. Ihr Board kann einige andere Tickets zeigen, da jedes Board einen eigenen
-  Filter hat.
+  Filter hat. Ordnet jemand ein Backlog mit mehr als 100 Tickets in den Sekunden um, in denen es gelesen wird, kann ein
+  Ticket in der Liste fehlen, oder der Assistent bittet Sie, es noch einmal zu versuchen. Das betrifft nur Listen in der
+  Reihenfolge des Backlogs.
 
 ### Hinweise neben der Antwort
 

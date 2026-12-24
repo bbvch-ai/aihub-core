@@ -124,7 +124,9 @@ matters.
     projects. Each project and field gets its own sum. They are never added up, as each team estimates in its own way.
   - The number of tickets without points is always given.
   - A ticket carried over counts in every sprint it was in, and *done* means done today, not at the end of the sprint.
-- **Backlog:** in the order of Jira. Your board can show a few other tickets, as each board has its own filter.
+- **Backlog:** in the order of Jira. Your board can show a few other tickets, as each board has its own filter. If
+  somebody reorders a backlog of more than 100 tickets in the seconds while it is read, a ticket can be missing from the
+  list, or the assistant asks you to try again. This concerns only lists in backlog order.
 
 ### Notes beside the answer
 
