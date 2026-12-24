@@ -3,10 +3,14 @@
 Needs the dev stack (NATS + Valkey) but neither Jira nor a model. Marked self_hosted so the lean CI skips it.
 """
 
+import asyncio
+import socket
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
+from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events.agent import (
     LLMStopEvent,
     RefusalReason,
@@ -37,7 +41,18 @@ def bench(monkeypatch: pytest.MonkeyPatch) -> JiraToolBench:
 
     monkeypatch.setattr(f"{_CONVERSATION}.generate_title", nothing)
     monkeypatch.setattr(f"{_CONVERSATION}.generate_follow_up_questions", nothing)
+    monkeypatch.setattr(AccessChecker, "from_user", lambda _: AccessChecker([], []))
+    resolve, sleep = socket.getaddrinfo, asyncio.sleep
     bench = JiraToolBench(monkeypatch)
+    fake = socket.getaddrinfo
+    host = urlsplit(bench.jira.site).hostname
+
+    def resolved(name: Any, *args: Any, **kwargs: Any) -> Any:
+        """The fake Jira answers every name lookup of the process, and the broker is a real one."""
+        return fake(name, *args[:1]) if name == host else resolve(name, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolved)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
     bench.jira.add_issue("ENG-1", summary="Log in", status={"name": "Done"})
     bench.jira.add_issue("ENG-2", summary="Log out", issuetype={"name": "Bug"})
     return bench
@@ -51,6 +66,8 @@ async def _run(bench: JiraToolBench, message: str, config: JiraAgentConfig | Non
     async with runner.test_run(delay_before_stop=20) as topic:
         await runner.send_event_from_topic(topic=topic, start_event=start)
     assert not runner.has_exception_event
+    seen = [type(observed.event).__name__ for observed in runner.observed_events]
+    assert runner.has_event_of_class(StopEvent), f"the run never ended, saw {seen}"
     return runner
 
 
