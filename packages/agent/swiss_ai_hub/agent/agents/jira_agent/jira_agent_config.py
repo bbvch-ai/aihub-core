@@ -1,3 +1,5 @@
+import hashlib
+import json
 from typing import Annotated, Self
 
 from pydantic import Field, field_validator
@@ -94,6 +96,13 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
 
     def projects(self) -> list[str]:
         return self.project_keys if isinstance(self.project_keys, list) else []
+
+    def boundary_fingerprint(self) -> str:
+        """Changes with what a profile may show: the site, the projects and the filter. Results read for a chat before
+        such a change must not reach its next answer. It holds nothing of the account, and is hashed as the filter can
+        be long and is not meant to be read."""
+        boundary = [self.jira.base_url.rstrip("/"), sorted(set(self.projects())), self.mandatory_filter.strip()]
+        return hashlib.sha256(json.dumps(boundary).encode()).hexdigest()
 
     def capped_jira(self) -> JiraConnectionConfig:
         return self.jira.model_copy(update={"max_tickets": self.max_tickets})

@@ -406,3 +406,41 @@ class TestNotesBesideAnAnswer:
         stop = await bench.run("Hallo")
 
         assert stop.notes == ["Für diese Antwort wurde kein Ticket gelesen."]
+
+
+class TestEarlierResults:
+    @staticmethod
+    async def _second_turn(bench: JiraLoopBench, **changed: Any) -> str:
+        """What the model reads on a second turn, after the administrator changed the profile."""
+        bench.jira.add_issue("OPS-1", summary="Third")
+        bench.writes("")
+        bench.turn_of([("find_tickets", {"request": "all"})], "Three.")
+        await bench.run("Which tickets?")
+        bench.config = bench.config.model_copy(update=changed)
+        bench.turn_of("Third.")
+        await bench.run("Which tickets?", "Three.", "What is OPS-1?")
+        return str(bench.model.decisions[-1])
+
+    async def test_they_are_at_hand_on_the_next_turn(self, bench: JiraLoopBench):
+        assert "OPS-1 | " in await self._second_turn(bench)
+
+    @pytest.mark.parametrize(
+        "changed", [{"project_keys": ["ENG"]}, {"mandatory_filter": "type = Bug"}], ids=["projects", "filter"]
+    )
+    async def test_they_do_not_survive_a_narrower_profile(self, bench: JiraLoopBench, changed: dict[str, Any]):
+        assert "OPS-1 | " not in await self._second_turn(bench, **changed)
+
+    async def test_they_do_not_survive_another_site(self, bench: JiraLoopBench):
+        other = bench.config.jira.model_copy(update={"base_url": "https://other.example.com"})
+
+        assert bench.config.model_copy(update={"jira": other}).boundary_fingerprint() != (
+            bench.config.boundary_fingerprint()
+        )
+
+    async def test_a_new_token_changes_nothing_and_shows_nowhere(self, bench: JiraLoopBench):
+        renewed = bench.config.jira.model_copy(update={"api_token": "another", "email": "new@example.com"})
+        config = bench.config.model_copy(update={"jira": renewed})
+        assert config.boundary_fingerprint() == bench.config.boundary_fingerprint()
+
+        assert "OPS-1 | " in await self._second_turn(bench, jira=renewed)
+        assert "another" not in str(await bench.thread_context.get_all())

@@ -198,6 +198,7 @@ class JiraAgent(Agent):
         as_json = await RequestedResponseSchema.of(run_context, type(self)) is not None
         await question.keep(run_context)
         await run_context.set(ToolLoop.PLACEHOLDERS_KEY, question.typed.texts_to_put_back(as_json))
+        await run_context.set(ToolLoop.EARLIER_TURNS_SCOPE_KEY, config.boundary_fingerprint())
         prompt = JiraLoopPrompt.message(projects, versions, question.today, config.response_instructions)
         return JiraAgent.tools.run([prompt, *question.conversation(ctx.history)], cite_sources=False)
 

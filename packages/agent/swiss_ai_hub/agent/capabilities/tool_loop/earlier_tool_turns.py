@@ -13,14 +13,17 @@ class EarlierToolTurns:
     again. So each answer's calls and results are kept per thread, keyed by the question they answered, and put back in
     front of that answer on the turns that follow. A question asked again ("continue", "yes") is its own key, counted
     by how often its text was asked, so its calls are put back once and only in front of their own answer.
+
+    Every agent and profile a chat is switched to works on the same thread. A blueprint whose tools read for one
+    profile what another must not see gives a scope: turns kept under one scope are never put back under another.
     """
 
     KEY = "tool_loop:{loop}:earlier_turns"
     KEPT_TURNS = 5
 
-    def __init__(self, thread_context: ThreadContext, loop: str) -> None:
+    def __init__(self, thread_context: ThreadContext, loop: str, scope: str | None = None) -> None:
         self._thread_context = thread_context
-        self._key = self.KEY.format(loop=loop)
+        self._key = self.KEY.format(loop=loop) + (f":{scope}" if scope else "")
 
     async def restore(self, messages: list[Message]) -> list[Message]:
         """The conversation with each earlier answer's tool calls and results back in front of it."""

@@ -110,6 +110,9 @@ class ToolLoop(Capability):
     """Where a blueprint keeps, in the run's context, texts its model must not see, each by the placeholder that stands
     for it in the conversation; they are put back into the answer as it streams."""
 
+    EARLIER_TURNS_SCOPE_KEY: ClassVar[str] = "tool_loop:earlier_turns_scope"
+    """Where a blueprint keeps, in the run's context, the scope of `EarlierToolTurns`, if it needs one."""
+
     RunRequest = RunToolLoopEvent
     Finished = ToolLoopFinishedEvent
 
@@ -160,7 +163,8 @@ class ToolLoop(Capability):
             return ToolLoopFinishedEvent(loop=request.loop)
         await run_context.set(CITE_SOURCES_KEY, request.cite_sources)
         history = [Message.from_llama_index(message) for message in request.history]
-        messages = withheld.into(await EarlierToolTurns(thread_context, request.loop).restore(history), t)
+        earlier = await ToolLoop._earlier_turns(request.loop, run_context, thread_context)
+        messages = withheld.into(await earlier.restore(history), t)
         return ToolLoopIterationEvent(
             state=ToolLoopState(
                 loop=request.loop,
@@ -206,7 +210,8 @@ class ToolLoop(Capability):
         if state.mode == ToolLoopMode.GATHER:
             await ToolLoop._status(displayer, state, t, "stopped_early" if exhausted else "deciding", done=exhausted)
             if exhausted:
-                await EarlierToolTurns(thread_context, state.loop).keep(state.question, state.messages)
+                earlier = await ToolLoop._earlier_turns(state.loop, run_context, thread_context)
+                await earlier.keep(state.question, state.messages)
                 return ToolLoopFinishedEvent(loop=state.loop, block=state.gathered, stopped_early=True)
 
         available = [
@@ -231,7 +236,8 @@ class ToolLoop(Capability):
         assistant = turn.output_messages[-1]
         if not assistant.tool_calls:
             await ToolLoop._keep_answer_prompt(run_context, turn, tools, state.messages, requested)
-            await EarlierToolTurns(thread_context, state.loop).keep(state.question, state.messages)
+            earlier = await ToolLoop._earlier_turns(state.loop, run_context, thread_context)
+            await earlier.keep(state.question, state.messages)
             return await ToolLoop._finish(state, turn, exhausted, displayer, t)
 
         remaining = loop.tool_loop.max_tool_calls - state.tool_calls_made
@@ -245,6 +251,10 @@ class ToolLoop(Capability):
             tool_call_ids=[call.tool_call_id for call in calls],
         )
         return [decided, *calls]
+
+    @staticmethod
+    async def _earlier_turns(loop: str, run_context: RunContext, thread_context: ThreadContext) -> EarlierToolTurns:
+        return EarlierToolTurns(thread_context, loop, await run_context.get(ToolLoop.EARLIER_TURNS_SCOPE_KEY))
 
     @staticmethod
     @step(
