@@ -29,6 +29,17 @@ def test_the_first_reason_of_the_list_decides(reasons: list[RefusalReason], deci
     assert JiraToolOutcomes(records=[*failed, JiraCallRecord(found=True)]).failure is None
 
 
+@pytest.mark.parametrize("newest_first", [False, True])
+def test_of_calls_with_one_reason_the_sentence_the_user_must_read_decides(newest_first: bool):
+    own = JiraCallRecord(failure=R.INVALID_QUERY)
+    named = JiraCallRecord(failure=R.INVALID_QUERY, sentence="Give me your name.")
+    of_jira = JiraCallRecord(failure=R.INVALID_QUERY, sentence="I could not write a query.", always_said=True)
+    step = -1 if newest_first else 1
+
+    assert JiraToolOutcomes(records=[own, named][::step]).failure is named
+    assert JiraToolOutcomes(records=[own, named, of_jira][::step]).failure is of_jira
+
+
 def _outcomes(*calls: list[tuple[str, str, str]]) -> JiraToolOutcomes:
     parts = [[JiraShownPart(key=key, part=part, shown=shown) for key, part, shown in call] for call in calls]
     return JiraToolOutcomes(records=[JiraCallRecord(found=True, parts=call) for call in parts])

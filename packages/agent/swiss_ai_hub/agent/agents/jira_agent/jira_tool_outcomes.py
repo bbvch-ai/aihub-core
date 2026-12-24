@@ -62,11 +62,16 @@ class JiraToolOutcomes(BaseModel):
 
     @property
     def failure(self) -> JiraCallRecord | None:
-        """The call that decides why there is no answer; None when a call found something, or without any call."""
+        """The call that decides why there is no answer; None when a call found something, or without any call. Of calls
+        with the same reason, one whose sentence the user must read in any case, then one that has a sentence."""
         if self.found:
             return None
         failed = [record for record in self.records if record.failure]
-        return min(failed, key=lambda record: self._rank(record.failure), default=None)
+        return min(
+            failed,
+            key=lambda record: (self._rank(record.failure), not record.always_said, not record.sentence),
+            default=None,
+        )
 
     @property
     def jira_failure(self) -> JiraCallRecord | None:
