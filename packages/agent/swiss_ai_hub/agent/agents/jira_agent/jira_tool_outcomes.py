@@ -130,7 +130,7 @@ class JiraToolOutcomes(BaseModel):
         searches = [search for record in self.records for search in record.names]
         kept: list[JiraNameSearch] = []
         for search in searches:
-            said = any(other.argument == search.argument and other.name == search.name for other in kept)
+            said = any(search.repeats(other) for other in kept)
             if not search.found and not said and not any(other.finds(search) for other in searches):
                 kept.append(search)
         return kept

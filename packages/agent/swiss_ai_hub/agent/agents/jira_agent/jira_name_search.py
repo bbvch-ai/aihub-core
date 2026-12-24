@@ -21,6 +21,10 @@ class JiraNameSearch(BaseModel):
             JiraPerson(id=name, name=name).matches(other.name) for name in self.found
         )
 
+    def repeats(self, other: Annotated["JiraNameSearch", "A search already told"]) -> bool:
+        """The same name for the same argument, in capital letters or not, as Jira compares them."""
+        return self.argument == other.argument and self.name.casefold() == other.name.casefold()
+
     def nobody(self, t: Annotated[LocaleHandler, "Translations in the run's language"]) -> str:
         """Also true of a person who exists and has no such ticket."""
         return t(f"agent.jira_agent.messages.nobody_{self.argument}", name=self.name)

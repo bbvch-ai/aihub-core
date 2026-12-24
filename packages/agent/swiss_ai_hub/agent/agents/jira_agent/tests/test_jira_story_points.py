@@ -169,7 +169,7 @@ class TestPerValue:
         lines = await bench.asked("", sum_of="story_points", group_by=["sprint"], leave_out=["Sprint A", "Sprint Z"])
 
         about = lines.index(
-            "Left out of the values: Sprint A. Only the rows are missing: every total still includes these tickets."
+            "Left out of the values: Sprint A. Only the rows are missing: every total still includes their tickets."
         )
         assert lines[about + 1] == "Nothing to leave out, as no ticket has it: Sprint Z."
         assert any(line.startswith("ENG, Story Points: 19 story points") for line in lines[about:])

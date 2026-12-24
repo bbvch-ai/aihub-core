@@ -669,6 +669,14 @@ class TestNamesNobodyHas:
 
         assert stop.notes == [self.NOTES["assignee"]]
 
+    async def test_the_same_name_in_small_letters_is_said_once(self, bench: JiraLoopBench):
+        calls = [self._call("assignee"), self._call("assignee", "anna"), self._call("reporter", "ANNA")]
+        bench.turn_of([*calls, COUNT], "Anna has none.")
+
+        stop = await bench.run("How many has Anna?")
+
+        assert stop.notes == [self.NOTES["assignee"], self.NOTES["reporter"].replace("Anna", "ANNA")]
+
 
 class TestEarlierResults:
     @classmethod

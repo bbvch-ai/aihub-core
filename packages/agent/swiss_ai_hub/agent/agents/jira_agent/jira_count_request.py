@@ -118,7 +118,7 @@ class JiraCountRequest(BaseModel):
         """What was left out, and names nothing fits. Leaving out a value takes away its row, never its tickets."""
         gone = [name for name in self.leave_out if name in meant]
         nowhere = [name for name in self.leave_out if name not in meant]
-        only_rows = " Only the rows are missing: every total still includes these tickets." if in_totals else ""
+        only_rows = " Only the rows are missing: every total still includes their tickets." if in_totals else ""
         return [
             *([f"Left out of the values: {', '.join(gone)}.{only_rows}"] if gone else []),
             *([f"Nothing to leave out, as no ticket has it: {', '.join(nowhere)}."] if nowhere else []),

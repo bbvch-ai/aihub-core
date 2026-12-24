@@ -199,7 +199,7 @@ class TestOneGroup:
         lines = _lines(tickets, share_of="type=Bug", group_by="fix_version", leave_out=["1.0", "Nonsense"])
 
         assert lines[2:5] == [
-            "Left out of the values: 1.0. Only the rows are missing: every total still includes these tickets.",
+            "Left out of the values: 1.0. Only the rows are missing: every total still includes their tickets.",
             "Nothing to leave out, as no ticket has it: Nonsense.",
             "Share of type=Bug in the whole selection: 3 of 4 (75.0 %).",
         ]
