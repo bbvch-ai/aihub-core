@@ -260,7 +260,7 @@ class TestTheLoop:
 
         assert (
             "\nAdditional fields, for columns, group_by and request:\n- Effort: a number, also for sum_of\n"
-            "- Reviewer: a person\n"
+            "- Reviewer: a person, not for request\n"
             "Additional fields that do not work, so a call with one is refused: Efort.\n"
         ) in bench.model.decisions[-1][0].content
 

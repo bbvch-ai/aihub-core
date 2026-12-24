@@ -35,7 +35,7 @@ _KINDS = {
     _Kind.TEXT: "a text",
     _Kind.OPTION: "a choice",
     _Kind.DATE: "a date",
-    _Kind.PERSON: "a person",
+    _Kind.PERSON: "a person, not for request",
 }
 _IN_JQL = {
     _Kind.NUMBER: "a number, e.g. {jql} > 5",
@@ -207,7 +207,10 @@ class JiraExtraFields(BaseModel):
         """How a condition names them: never by the name, which Jira takes in one language only."""
         lines = []
         if self.sprint:
-            lines.append('- The running sprint: sprint in openSprints(). A sprint by its name: sprint = "Name".')
+            lines.append(
+                "- The running sprint: sprint in openSprints(). A sprint by its name: "
+                'sprint = "Name", or by its id: sprint = 72.'
+            )
         if self.story_points:
             forms = [field.jql for field in self.story_points.fields]
             more, none = " OR ".join(f"{jql} > 5" for jql in forms), " AND ".join(f"{jql} is EMPTY" for jql in forms)

@@ -45,6 +45,12 @@ class TestGroups:
             "- Sprint 0 (closed): 1 ticket, 0 done, 1 not done",
         ]
 
+    async def test_the_query_model_learns_both_ways_to_name_a_sprint(self, bench: JiraAgileBench):
+        """Results tell two sprints of one name apart by their ids."""
+        await bench.asked("sprint = 72")
+
+        assert 'sprint = "Name", or by its id: sprint = 72.' in bench.model.prompts[-1][0].content
+
     @pytest.mark.parametrize("name", ["Sprint A", "sprint a (closed)", "Sprint A*"])
     async def test_a_sprint_left_out_is_left_out(self, bench: JiraAgileBench, name: str):
         bench.fill()

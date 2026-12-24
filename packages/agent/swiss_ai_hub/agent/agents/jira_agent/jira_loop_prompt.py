@@ -33,8 +33,8 @@ How to answer:
         "and the type, status or other field conditions. Name versions, labels and projects exactly as the user does.",
         "Several selections are several calls. Make independent calls side by side.",
         "For the running sprint say so in request. For the last or an earlier one, first call count_tickets with "
-        "group_by sprint, which lists the closed sprints newest first, then name the sprint in the next call. Story "
-        "points are added up with sum_of.",
+        "group_by sprint, which lists the closed sprints last, newest first, then name the sprint in the next call. "
+        "Story points are added up with sum_of.",
         "Topics, features and product areas are often no field, only words in the titles. When the user asks about "
         "them, first list the titles with find_tickets, find out which topics there are, then count them with "
         "count_tickets and terms, using the words the titles use. Tickets may be written in another language than the "
