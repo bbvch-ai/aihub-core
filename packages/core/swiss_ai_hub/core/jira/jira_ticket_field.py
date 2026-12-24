@@ -19,3 +19,8 @@ class JiraTicketField(StrEnum):
     UPDATED = "updated"
     RESOLVED = "resolutiondate"
     DUE = "duedate"
+
+    @property
+    def has_history(self) -> bool:
+        """Jira sets these three times itself and never records them as a change."""
+        return self not in (JiraTicketField.CREATED, JiraTicketField.UPDATED, JiraTicketField.RESOLVED)

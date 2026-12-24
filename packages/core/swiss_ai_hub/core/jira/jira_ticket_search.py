@@ -71,7 +71,7 @@ class JiraTicketSearch:
         The configuration, host, credentials and each project are checked once, on entry."""
         projects = cls._configured_projects(connection, project_keys)
         async with cls._checked_client(connection, projects) as (client, details, account):
-            yield JiraSearchSession(client, connection, details, account.get("timeZone") or "UTC")
+            yield JiraSearchSession(client, connection, details, account.get("timeZone"))
 
     @classmethod
     def _configured_projects(cls, connection: JiraConnectionConfig, project_keys: list[str]) -> list[str]:

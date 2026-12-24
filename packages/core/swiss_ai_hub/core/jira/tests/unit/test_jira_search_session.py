@@ -112,14 +112,34 @@ class TestOverviews:
         assert ticket.updated is not None and ticket.updated.hour == 11
 
     @pytest.mark.asyncio
-    async def test_a_zone_unknown_here_stops_only_what_needs_it(self, cloud: FakeJira):
-        cloud.account["timeZone"] = "Mars/Olympus"
+    @pytest.mark.parametrize(
+        ("zone", "problem"),
+        [
+            ("Mars/Olympus", "Mars/Olympus is not known here"),
+            (None, "does not name the time zone"),
+            ("", "does not name the time zone"),
+        ],
+    )
+    async def test_a_zone_missing_or_unknown_stops_only_what_needs_it(
+        self, cloud: FakeJira, zone: str | None, problem: str
+    ):
+        cloud.account["timeZone"] = zone
         cloud.add_issue("AAA-1")
 
         async with _session(cloud) as session:
             assert len(await session.tickets([])) == 1
-            with pytest.raises(JiraMalformedAnswerError, match="Mars/Olympus"):
+            with pytest.raises(JiraMalformedAnswerError, match=problem):
                 await session.overviews([], [], limit=10)
+
+    @pytest.mark.asyncio
+    async def test_an_empty_first_page_hides_no_ticket_and_no_person(self, cloud: FakeJira):
+        cloud.empty_first_page = True
+        for number in (1, 2, 3):
+            cloud.add_issue(f"AAA-{number}", assignee=_ANNA)
+
+        async with _session(cloud) as session:
+            assert len(await session.overviews([], [], limit=10)) == 3
+            assert await session.people([], "assignee") == [JiraPerson(id="a-1", name="Anna Meier")]
 
     @pytest.mark.asyncio
     async def test_the_limit_counts_tickets_before_any_history_is_asked_for(self, cloud: FakeJira):
@@ -252,6 +272,15 @@ class TestChanges:
 
         with pytest.raises(LookupError, match="was not loaded"):
             _ = ticket.history
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("field", [JiraTicketField.CREATED, JiraTicketField.UPDATED, JiraTicketField.RESOLVED])
+    async def test_a_field_without_a_history_is_refused(self, cloud: FakeJira, field: JiraTicketField):
+        async with _session(cloud) as session:
+            with pytest.raises(ValueError, match=f"no changes of {field.value}"):
+                await session.overviews([], [], limit=10, changes=field)
+
+        assert cloud.requests == []
 
     @pytest.mark.asyncio
     async def test_a_history_jira_does_not_hand_out_whole_gives_no_tickets(self, monkeypatch: pytest.MonkeyPatch):

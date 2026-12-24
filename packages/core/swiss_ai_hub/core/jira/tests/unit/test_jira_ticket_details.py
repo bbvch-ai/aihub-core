@@ -15,6 +15,7 @@ from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
 from swiss_ai_hub.core.jira.jira_ticket_details import JiraTicketDetails
 from swiss_ai_hub.core.jira.jira_ticket_part import JiraTicketPart
 from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
+from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
 from swiss_ai_hub.core.jira.tests.unit.fake_jira import FakeJira
 
 _EDITIONS = ["cloud", "data_center"]
@@ -151,6 +152,24 @@ class TestComments:
         assert [comment.text for comment in ticket.comments or []] == [f"Comment {n}" for n in reversed(range(25))]
 
     @pytest.mark.asyncio
+    async def test_comments_that_could_not_be_read_show_in_the_count(self, cloud: FakeJira):
+        cloud.add_issue("AAA-1")
+        for number in range(25):
+            cloud.add_comment("AAA-1", f"Comment {number}")
+
+        async with _session(cloud) as session:
+            client = session._client
+            read_all = client.comments
+
+            async def without_the_last_three(key: str) -> list[dict[str, Any]]:
+                return (await read_all(key))[:22]
+
+            client.comments = without_the_last_three  # type: ignore[method-assign]
+            [ticket] = await session.details(["AAA-1"], [], [JiraTicketPart.COMMENTS])
+
+        assert (len(ticket.comments or []), ticket.comment_count) == (22, 25)
+
+    @pytest.mark.asyncio
     async def test_internal_and_restricted_comments_are_included(self, jira: FakeJira):
         """Unlike in the sync pipeline: whoever may use the agent sees what its account sees."""
         jira.add_issue("AAA-1")
@@ -214,6 +233,19 @@ class TestRelated:
         assert [child.key for child in first.epic_tickets or []] == ["AAA-3"]
         assert (first.is_epic, second.epic_tickets) == (True, [])
         assert len([jql for jql in cloud.sent_jql() if "parent in" in jql]) == 1
+
+    @pytest.mark.asyncio
+    async def test_epics_that_hold_too_many_tickets_are_named(self, cloud: FakeJira, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(JiraSearchSession, "MOST_TICKETS_OF_EPICS", 2)
+        cloud.add_issue("AAA-1", issuetype={"name": "Epic", "hierarchyLevel": 1})
+        for number in (2, 3, 4):
+            cloud.add_issue(f"AAA-{number}", parent=cloud.embedded("AAA-1"))
+
+        with pytest.raises(JiraTooManyTicketsError, match="in AAA-1; read without related") as refused:
+            await _read(cloud, "AAA-1", "AAA-2", include=[JiraTicketPart.RELATED])
+
+        assert (refused.value.epics, refused.value.limit) == (["AAA-1"], 2)
+        assert len(await _read(cloud, "AAA-1", "AAA-2")) == 2
 
     @pytest.mark.asyncio
     async def test_data_center_never_says_what_an_epic_holds(self, monkeypatch: pytest.MonkeyPatch):

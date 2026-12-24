@@ -22,6 +22,7 @@ from swiss_ai_hub.core.jira.jira_ticket_details import JiraTicketDetails
 from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
 from swiss_ai_hub.core.jira.jira_ticket_overview import JiraTicketOverview
 from swiss_ai_hub.core.jira.jira_ticket_part import JiraTicketPart
+from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
 from swiss_ai_hub.core.jira.jira_version import JiraVersion
 
 _QUERY_TOO_LONG = (400, 414, 431)
@@ -47,7 +48,9 @@ class JiraSearchSession:
         client: Annotated[JiraClient, "A client whose host, credentials and projects have been checked"],
         connection: Annotated[JiraConnectionConfig, "The connection the client was opened with; its ticket cap"],
         projects: Annotated[list[JiraProject], "The projects every ticket must belong to, as Jira described them"],
-        time_zone_name: Annotated[str, "The time zone of the account's Jira profile, e.g. Europe/Zurich"],
+        time_zone_name: Annotated[
+            str | None, "The time zone of the account's Jira profile, e.g. Europe/Zurich; None when Jira names none"
+        ],
     ):
         self._client = client
         self._connection = connection
@@ -61,7 +64,10 @@ class JiraSearchSession:
     @cached_property
     def time_zone(self) -> ZoneInfo:
         """Every time read here is in it, and Jira reads the dates of a query in it. Looked up only when needed, so a
-        zone this system does not know cannot stop a read that shows no times."""
+        zone that is missing or not known here cannot stop a read that shows no times. No other zone stands in for it:
+        days would then begin at another hour than in Jira's own search."""
+        if not self._time_zone_name:
+            raise JiraMalformedAnswerError("Jira does not name the time zone of the account's profile.")
         try:
             return ZoneInfo(self._time_zone_name)
         except (ZoneInfoNotFoundError, ValueError) as unknown:
@@ -167,6 +173,8 @@ class JiraSearchSession:
         With ``changes`` each ticket carries its whole history, limited to that field; a history Jira does not hand
         out whole fails the read. The limit applies to the tickets, before any history is looked at.
         """
+        if isinstance(changes, JiraTicketField) and not changes.has_history:
+            raise ValueError(f"Jira records no changes of {changes.value}; an empty history would read as unchanged.")
         jql = await self._checked(clauses, keys)
         if jql is None:
             return []
@@ -346,8 +354,12 @@ class JiraSearchSession:
         listed = ", ".join(JiraJql.string_literal(key) for key in epics)
         jql = await self.check([*clauses, f"parent in ({listed})"])
         fields = ["summary", "status", "issuetype", "parent"]
+        try:
+            children = await self._hits(jql, fields, limit=self.MOST_TICKETS_OF_EPICS)
+        except JiraTooManyTicketsError as too_many:
+            raise JiraTooManyTicketsError(too_many.limit, too_many.counted, epics) from too_many
         found: dict[str, list[JiraRelatedTicket]] = {key: [] for key in epics}
-        for hit in await self._hits(jql, fields, limit=self.MOST_TICKETS_OF_EPICS):
+        for hit in children:
             found[hit["fields"]["parent"]["key"]].append(
                 JiraRelatedTicket.from_answer("ticket of this epic", hit, self.projects)
             )

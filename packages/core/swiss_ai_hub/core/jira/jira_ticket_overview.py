@@ -20,6 +20,9 @@ class JiraTicketOverview(BaseModel):
 
     Reading a field that was not loaded raises, so it can never be counted as "none". The error is no `JiraError`:
     it is a mistake in our code, not a failure of Jira.
+
+    For use in memory only: read back from JSON, a title such as "2026-01-05" would become a date. Never put one into
+    a run context or an event.
     """
 
     model_config = ConfigDict(frozen=True)
