@@ -30,6 +30,7 @@ def _check(answer: str, *sources: str, grouped: bool = False) -> list[str]:
         ("see https://jira.example.com/issues/99", ""),
         ("in v2.12, 2.12 and 2.6.25", ""),
         ("1. first\n2) second\n  3. third", ""),
+        ("Python 3.11.2 on 127.0.0.1", "ENG-9 | Python 3.11.2 on 127.0.0.1"),
         ("PR 8335", "see https://git.example.com/pull/8335/files"),
     ],
 )

@@ -34,9 +34,14 @@ class JiraAnswerNumbers:
         given = "\n".join([*sources, today.isoformat()])
         written = [*cls._numbers(given, versions), *re.findall(r"\d+", " ".join(_ADDRESS.findall(given)))]
         known = {reading for number in written for reading in cls._readings(number)}
+        as_written = set(written)
         if counted_in_groups:
             known.add(Decimal(0))
-        return [number for number in cls._numbers(answer, versions) if not cls._has_source(number, known)]
+        return [
+            number
+            for number in cls._numbers(answer, versions)
+            if number not in as_written and not cls._has_source(number, known)
+        ]
 
     @classmethod
     def _has_source(cls, number: str, known: set[Decimal]) -> bool:
@@ -64,7 +69,7 @@ class JiraAnswerNumbers:
     @staticmethod
     def _readings(number: str) -> set[Decimal]:
         """What a written number can mean: 1.234 is a thousand to one reader and a fraction to another. None for
-        something like 2.6.25."""
+        something like 3.11.2, which is only compared as it is written."""
         plain = _THOUSANDS.sub("", number)
         readings = {Decimal(re.sub(r"[.,]", "", plain))} if _GROUPED.fullmatch(plain) else set()
         marks = re.findall(r"[.,]", plain)
