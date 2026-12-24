@@ -1,5 +1,7 @@
 """What the tools are told about the question."""
 
+from datetime import UTC, date, datetime, tzinfo
+
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.jira import JiraTicketSearch
@@ -36,3 +38,17 @@ async def test_the_conversation_shows_placeholders_only(monkeypatch: pytest.Monk
     assert first.content.startswith("How many match [JQL-1]?\n\n[JQL-1] stands for")
     assert answer.content == "For [JQL-1] there are 3."
     assert last.content == "And the bugs?"
+
+
+async def test_the_day_is_the_one_where_the_jira_account_is(monkeypatch: pytest.MonkeyPatch):
+    """At 23:30 in London it is already tomorrow in Zurich."""
+
+    class LateEvening(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> datetime:
+            return datetime(2026, 8, 10, 22, 30, tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr("swiss_ai_hub.agent.agents.jira_agent.jira_loop_question.datetime", LateEvening)
+    bench = JiraToolBench(monkeypatch)
+
+    assert (await bench.ask("Which releases are late?")).today == date(2026, 8, 11)
