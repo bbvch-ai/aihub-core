@@ -10,7 +10,8 @@ more than one page of 100). Run from ``packages/core``:
 """
 
 import os
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -21,9 +22,12 @@ from dotenv import dotenv_values
 from swiss_ai_hub.core.jira.jira_authentication_error import JiraAuthenticationError
 from swiss_ai_hub.core.jira.jira_client import JiraClient
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
+from swiss_ai_hub.core.jira.jira_custom_field import JiraCustomField
+from swiss_ai_hub.core.jira.jira_custom_field_kind import JiraCustomFieldKind
 from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
 from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
+from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
 from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
 from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
 from swiss_ai_hub.core.jira.jira_ticket_part import JiraTicketPart
@@ -404,3 +408,75 @@ async def test_releases_carry_their_dates_and_agree_with_jiras_own_overdue_flag(
 
     assert flagged
     assert flagged == {version.id for version in versions.values() if version.is_overdue(today)}
+
+
+async def _agile_fields(session: JiraSearchSession) -> tuple[JiraCustomField, JiraCustomField, JiraCustomField]:
+    """The sprint field, the number field "Story Points" and the field of team-managed projects."""
+    fields = await session.custom_fields()
+    [sprint] = [field for field in fields if field.kind is JiraCustomFieldKind.SPRINT]
+    [points] = [field for field in fields if field.stored_name == "Story Points"]
+    [estimate] = [field for field in fields if field.type == "com.pyxis.greenhopper.jira:jsw-story-points"]
+    return sprint, points, estimate
+
+
+@pytest.mark.asyncio
+async def test_the_custom_fields_of_the_site_are_read_with_their_kinds(connection: JiraConnectionConfig):
+    if connection.deployment != "cloud":
+        pytest.skip("the fields are those of the Cloud test site")
+    async with JiraTicketSearch.session(connection, ["ENG"]) as session:
+        sprint, points, estimate = await _agile_fields(session)
+        readable = [field for field in await session.custom_fields() if field.kind is not None]
+        found = await session.overviews([], [], limit=_MOST, custom_fields=readable)
+        by_id = await session.overviews([f"{points.jql} > 0"], [], limit=_MOST, custom_fields=[points])
+
+    assert (sprint.stored_name, points.kind, estimate.kind) == ("Sprint", "number", "number")
+    assert points.is_called("story points")
+    assert {kind for field in readable if (kind := field.kind)} == set(JiraCustomFieldKind)
+    assert {ticket.key: ticket.custom_value(points) for ticket in by_id} == {
+        ticket.key: value for ticket in found if (value := ticket.custom_value(points)) is not None
+    }
+
+
+@pytest.mark.asyncio
+async def test_sprints_and_story_points_are_read_from_the_tickets(connection: JiraConnectionConfig):
+    """Sprints 71 (closed) and 72 (active) of ENG are test data made for this; one ticket was carried over."""
+    if connection.deployment != "cloud":
+        pytest.skip("the sprints are those of the Cloud test site")
+    async with JiraTicketSearch.session(connection, ["ENG"]) as session:
+        sprint, points, estimate = await _agile_fields(session)
+        asked = [sprint, points, estimate]
+        tickets = await session.overviews(["sprint in (71, 72)"], [], limit=_MOST, custom_fields=asked)
+        whole = await session.details([ticket.key for ticket in tickets], [], [], custom_fields=asked)
+
+    assert {t.key: ([s.id for s in t.custom_value(sprint)], t.custom_value(points)) for t in tickets} == {
+        "ENG-294": ([71], Decimal(3)),
+        "ENG-295": ([71], Decimal(5)),
+        "ENG-296": ([71, 72], Decimal(8)),
+        "ENG-297": ([72], Decimal(2)),
+        "ENG-298": ([72], Decimal(1)),
+        "ENG-299": ([72], None),
+    }
+    assert all(ticket.custom_value(estimate) is None for ticket in tickets)
+    assert [ticket.overview.custom_values for ticket in whole] == [ticket.custom_values for ticket in tickets]
+    sprints = {found.id: found for ticket in tickets for found in ticket.custom_value(sprint)}
+    first, second = sprints[71], sprints[72]
+    assert (first.goal, second.goal) == (
+        "Invoices can be exported",
+        "The start page loads in under a second, and the login page is tidy",
+    )
+    assert (first.start.date(), first.end.date()) == (date(2026, 12, 7), date(2026, 12, 18))
+    assert (second.start.date(), second.end.date()) == (date(2026, 12, 21), date(2027, 1, 8))
+    assert first.state == "closed"
+    assert first.completed.date() == date(2026, 12, 24)
+
+
+@pytest.mark.asyncio
+async def test_a_team_managed_project_has_its_points_in_the_other_field(connection: JiraConnectionConfig):
+    if connection.deployment != "cloud":
+        pytest.skip("PZ is a project of the Cloud test site")
+    async with JiraTicketSearch.session(connection, ["PZ"]) as session:
+        _, points, estimate = await _agile_fields(session)
+        tickets = await session.overviews([], [], limit=_MOST, custom_fields=[points, estimate])
+
+    assert not [ticket.key for ticket in tickets if ticket.custom_value(points) is not None]
+    assert sum(ticket.custom_value(estimate) or 0 for ticket in tickets) > 0
