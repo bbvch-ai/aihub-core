@@ -183,7 +183,7 @@ class JiraTicketGroups(BaseModel):
         rows, columns = self.groupings
         names = list(self.counts[1])[: self.MOST_COLUMNS]
         cells = self._cells
-        title = [rows.field, *names, *([columns.missing_column] if columns.without else []), "all"]
+        title = [str(rows.field), *names, *([columns.missing_column] if columns.without else []), "all"]
         shown = [(value, value, number) for value, number in self.counts[0].items()][: JiraGrouping.MOST_ROWS]
         if rows.without:
             shown.append((rows.missing_column, None, rows.without))

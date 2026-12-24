@@ -45,6 +45,20 @@ class TestGroups:
             "- Sprint 0 (closed): 1 ticket, 0 done, 1 not done",
         ]
 
+    async def test_by_sprint_and_open_or_done(self, bench: JiraAgileBench):
+        bench.fill()
+
+        lines = await bench.asked("", group_by=["sprint", "open_or_done"])
+
+        assert lines[-6:] == [
+            "Tickets per sprint (rows) and open_or_done (columns):",
+            "sprint | open | done | unknown | all",
+            "Sprint B (running) | 3 | 1 | 0 | 4",
+            "Sprint A (closed) | 1 | 1 | 0 | 2",
+            "no sprint | 1 | 0 | 0 | 1",
+            "all | 4 | 2 | 0 | 6",
+        ]
+
     async def test_the_query_model_learns_both_ways_to_name_a_sprint(self, bench: JiraAgileBench):
         """Results tell two sprints of one name apart by their ids."""
         await bench.asked("sprint = 72")
