@@ -43,7 +43,9 @@ answered. The reason joins `WebSearchedEvent.unresponsive_engines` as `staan: <r
 why. When Staan answered none of the queries, `WebSearchedEvent.notice` carries one general sentence in the user's
 language: the premium search is temporarily unavailable and results come from the standard search. The OpenWebUI pipe
 shows it as the search's last status. The sentence names no provider and no error; the reason stays in the trace and the
-logs. When only some queries failed there is no notice, since most of the answer still rests on Staan.
+logs. When only some queries failed there is no notice, since most of the answer still rests on Staan. Nor is there one
+when SearXNG answered none either: the model is told which queries failed. SearXNG answering without hits while engines
+refused counts as failed, because it reports a block that way instead of with an error.
 
 At first every query of the search was repeated on SearXNG when one failed, so that one search never mixed both
 providers' rankings (changed 2026-12-23). That threw away answers that were good and paid for, whenever one of three

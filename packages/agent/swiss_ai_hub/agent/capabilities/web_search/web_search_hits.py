@@ -39,10 +39,10 @@ class WebSearchHits(BaseModel):
         list[str], Field(description="The providers and engines that did not answer, each with its reason.")
     ] = []
     unanswered: Annotated[
-        list[str], Field(description="The queries no provider answered, while another query was answered.")
+        list[str], Field(description="The queries no provider answered, which is not the same as finding nothing.")
     ] = []
     fell_back: Annotated[
-        bool, Field(description="Staan was meant to answer but answered no query, so SearXNG answered them all.")
+        bool, Field(description="Staan was meant to answer but answered no query, so SearXNG answered instead.")
     ] = False
 
     @classmethod
@@ -96,7 +96,7 @@ class WebSearchHits(BaseModel):
             hits=cls._interleaved(rankings, config.max_results),
             unresponsive_engines=[*reasons, *unresponsive],
             unanswered=failed,
-            fell_back=fell_back,
+            fell_back=fell_back and len(failed) < len(queries),
         )
 
     @staticmethod
@@ -121,8 +121,8 @@ class WebSearchHits(BaseModel):
     async def _searxng_rankings(
         cls, queries: list[str], config: WebSearchConfig
     ) -> tuple[list[list[WebSearchHit]], list[str], list[str]]:
-        """Each query's hits, the engines that did not answer, and the queries SearXNG failed on. It fails as a whole
-        only when it answered none of them."""
+        """Each query's hits, the engines that did not answer, and the queries no engine answered. It fails as a whole
+        only when SearXNG itself could not be asked for any of them."""
         client = SearxngClient()
         answers = await asyncio.gather(*(cls._searxng_answer(client, query, config) for query in queries))
         failures = [answer for answer in answers if isinstance(answer, Exception)]
@@ -133,7 +133,7 @@ class WebSearchHits(BaseModel):
             *(engine for answer in answered for engine in answer.unresponsive_engines),
             *(cls._failure(failure) for failure in failures),
         ]
-        failed = [query for query, answer in zip(queries, answers, strict=True) if isinstance(answer, Exception)]
+        failed = [query for query, answer in zip(queries, answers, strict=True) if cls._is_unanswered(answer)]
         rankings = [[WebSearchHit.from_searxng(result) for result in answer.results] for answer in answered]
         return rankings, list(dict.fromkeys(unresponsive)), failed
 
@@ -153,6 +153,12 @@ class WebSearchHits(BaseModel):
             )
         except (httpx.HTTPError, ValueError) as error:
             return error
+
+    @staticmethod
+    def _is_unanswered(answer: SearxngAnswer | httpx.HTTPError | ValueError) -> bool:
+        """SearXNG answers with no hits, not an error, when its engines refuse (a CAPTCHA, a rate limit); the refusing
+        engines are what tells that apart from a search that matched nothing."""
+        return isinstance(answer, Exception) or (not answer.results and bool(answer.unresponsive_engines))
 
     @staticmethod
     def _failure(error: Exception) -> str:

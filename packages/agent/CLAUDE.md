@@ -350,11 +350,11 @@ named `web_search_*`, since `Knowledge` already has `search_*`. Hits without a h
 `WebSearchedEvent.unresponsive_engines` names the engines that refused, so a blocked search does not pass for an empty
 one. The pages and excerpts of one search share `PAGES_CHARACTER_BUDGET` (40,000 characters,
 `WebSearchConfig.page_characters`), because the result carries every page twice and events escape non-ASCII text, while
-NATS refuses an event over 1 MB. A query no provider answered is in `WebSearchHits.unanswered`, and the block names it
-as failed. The tool's `queries` text names the deployment's country (the profile's instructions may name another) and
-asks for no year the user did not mean, because models otherwise write the country of the question's language and the
-years their training ended in. `UniversalAgent` offers it as the `search_web` tool. ADR
-`2026_11_25_agents_search_the_web_through_searxng`.
+NATS refuses an event over 1 MB. A query no provider answered is in `WebSearchHits.unanswered`, also when SearXNG
+answered without hits because its engines refused, and the block names it as failed. The tool's `queries` text names the
+deployment's country (the profile's instructions may name another) and asks for no year the user did not mean, because
+models otherwise write the country of the question's language and the years their training ended in. `UniversalAgent`
+offers it as the `search_web` tool. ADR `2026_11_25_agents_search_the_web_through_searxng`.
 
 **`ToolLoop`** (needs `ToolLoopFields`: iteration and call limits, the per-result token cap, disabled tools and approval
 rules; the runner publishes its form with the blueprint's tools as options, so `as_form()` spreads nothing): the model

@@ -227,6 +227,8 @@ class TestSearch:
 
         assert event.results == []
         assert event.unresponsive_engines == ["duckduckgo: CAPTCHA", "brave: too many requests"]
+        assert "did not work for:\n- one\n- two" in _text(event)
+        assert "found nothing" not in _text(event)
         assert event.notice is None
 
     async def test_a_search_the_backup_answered_tells_the_user_in_general_words(self):

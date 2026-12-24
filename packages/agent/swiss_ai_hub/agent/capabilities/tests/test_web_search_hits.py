@@ -163,6 +163,35 @@ async def test_a_query_searxng_fails_on_does_not_cost_the_others_their_answers(s
     assert found.unresponsive_engines[-1] == "searxng: ReadTimeout"
 
 
+async def test_a_query_every_engine_refused_counts_as_unanswered_beside_staans_answers():
+    """SearXNG answers 200 with no hits when its engines refuse, so only the refusing engines show the failure."""
+    staan = {"one": [_staan("a")], "two": StaanUnavailableError("no answer within 10 s")}
+
+    found, _, _ = await _search(["one", "two"], WITH_STAAN, staan, {}, unresponsive_engines=["duckduckgo: CAPTCHA"])
+
+    assert [hit.url for hit in found.hits] == ["https://a.example"]
+    assert found.unanswered == ["two"]
+
+
+@pytest.mark.parametrize("settings", [WITH_STAAN, WITHOUT_STAAN])
+async def test_when_the_engines_refused_every_query_all_are_unanswered(settings: StaanSettings):
+    """The user is not told of results from the backup search either, since it gave none."""
+    refused = StaanUnavailableError("HTTP 402 INSUFFICIENT_CREDITS")
+
+    found, _, _ = await _search(["one", "two"], settings, refused, {}, unresponsive_engines=["duckduckgo: CAPTCHA"])
+
+    assert (found.hits, found.unanswered, found.fell_back) == ([], ["one", "two"], False)
+
+
+async def test_an_engine_that_refused_does_not_hide_another_engines_hits():
+    found, _, _ = await _search(
+        ["one"], WITHOUT_STAAN, {}, {"one": [_searxng("a")]}, unresponsive_engines=["duckduckgo: CAPTCHA"]
+    )
+
+    assert [hit.url for hit in found.hits] == ["https://a.example"]
+    assert found.unanswered == []
+
+
 async def test_a_hit_with_an_overlong_address_is_left_out():
     long = StaanResult(url="https://a.example/" + "x" * 1_000)
 

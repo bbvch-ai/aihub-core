@@ -117,8 +117,8 @@ no internet access of its own; allow `api.staan.ai` in your egress rules (see
 - **Fallback.** When Staan cannot answer (unreachable, too slow, the key refused, the credit spent), the same search
   runs on SearXNG. The user sees a general notice that the premium search is temporarily unavailable; the reason is in
   the agent's logs and the run's trace (`staan: …` among the engines that did not answer). When only some queries of a
-  search fail, only those run on SearXNG, Staan's other answers are kept and there is no notice. Keep SearXNG deployed
-  for this.
+  search fail, only those run on SearXNG, Staan's other answers are kept and there is no notice. When SearXNG's engines
+  refuse as well, the model is told that the search failed, not that nothing was found. Keep SearXNG deployed for this.
 - **Time limit.** A request may take 10 seconds in total. A query that takes longer counts as failed.
 - **Language.** Staan ranks results for a market: the profile's search language picks it, and `auto` uses the user's
   language. Staan has French, German and English markets only; Italian searches use the English market, which returns
