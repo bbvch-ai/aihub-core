@@ -29,6 +29,12 @@ def bench(monkeypatch: pytest.MonkeyPatch) -> JiraLoopBench:
     return bench
 
 
+ACCOUNTS = [
+    {"accountId": name, "key": name, "name": name, "displayName": "Bot", "timeZone": "Europe/Zurich"}
+    for name in ("first-account", "other-account")
+]
+
+
 def _fill(bench: JiraLoopBench) -> None:
     bench.jira.add_issue("ENG-1", summary="Log in", status={"name": "Done"}, assignee=ANNA)
     bench.jira.add_issue("ENG-2", summary="Log out", issuetype={"name": "Bug"})
@@ -441,13 +447,21 @@ class TestNotesBesideAnAnswer:
 
 
 class TestEarlierResults:
+    @classmethod
+    async def _second_turn(cls, bench: JiraLoopBench, **changed: Any) -> str:
+        await cls._first_turn(bench)
+        return await cls._next_turn(bench, **changed)
+
     @staticmethod
-    async def _second_turn(bench: JiraLoopBench, **changed: Any) -> str:
-        """What the model reads on a second turn, after the administrator changed the profile."""
+    async def _first_turn(bench: JiraLoopBench) -> None:
         bench.jira.add_issue("OPS-1", summary="Third")
         bench.writes("")
         bench.turn_of([("find_tickets", {"request": "all"})], "Three.")
         await bench.run("Which tickets?")
+
+    @staticmethod
+    async def _next_turn(bench: JiraLoopBench, **changed: Any) -> str:
+        """What the model reads then, after the administrator changed the profile."""
         bench.config = bench.config.model_copy(update=changed)
         bench.turn_of("Third.")
         await bench.run("Which tickets?", "Three.", "What is OPS-1?")
@@ -464,25 +478,48 @@ class TestEarlierResults:
 
     async def test_they_do_not_survive_another_site(self, bench: JiraLoopBench):
         other = bench.config.jira.model_copy(update={"base_url": "https://other.example.com"})
+        config = bench.config.model_copy(update={"jira": other})
 
-        assert bench.config.model_copy(update={"jira": other}).boundary_fingerprint() != (
-            bench.config.boundary_fingerprint()
-        )
+        assert config.boundary_fingerprint("a-1") != bench.config.boundary_fingerprint("a-1")
 
-    async def test_they_do_not_survive_another_account(self, bench: JiraLoopBench, caplog: pytest.LogCaptureFixture):
+    @pytest.mark.parametrize("deployment", ["cloud", "data_center"])
+    async def test_they_do_not_survive_another_account(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, deployment: str
+    ):
         """It may have fewer rights."""
         caplog.set_level(logging.DEBUG)
-        other = bench.config.jira.model_copy(update={"email": "other@example.com"})
+        bench = self._signed_in(monkeypatch, deployment)
+        await self._first_turn(bench)
+        bench.jira.account = ACCOUNTS[1]
 
-        assert "OPS-1 | " not in await self._second_turn(bench, jira=other)
-        assert "other@example.com" not in str(await bench.thread_context.get_all())
-        assert "other@example.com" not in str(await bench.run_context.get_all())
-        assert "other@example.com" not in caplog.text
+        assert "OPS-1 | " not in await self._next_turn(bench)
+        events = [event.model_dump_json() for event in bench._published]
+        kept = [await bench.thread_context.get_all(), await bench.run_context.get_all(), *events, caplog.text]
+        assert "other-account" not in str(kept)
 
-    async def test_a_new_token_changes_nothing_and_shows_nowhere(self, bench: JiraLoopBench):
+    @pytest.mark.parametrize("deployment", ["cloud", "data_center"])
+    async def test_a_new_token_changes_nothing_and_shows_nowhere(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str
+    ):
+        bench = self._signed_in(monkeypatch, deployment)
+        await self._first_turn(bench)
         renewed = bench.config.jira.model_copy(update={"api_token": "another"})
-        config = bench.config.model_copy(update={"jira": renewed})
-        assert config.boundary_fingerprint() == bench.config.boundary_fingerprint()
 
-        assert "OPS-1 | " in await self._second_turn(bench, jira=renewed)
+        assert "OPS-1 | " in await self._next_turn(bench, jira=renewed)
         assert "another" not in str(await bench.thread_context.get_all())
+
+    async def test_an_account_without_an_id_is_a_malformed_answer(self, bench: JiraLoopBench):
+        bench.jira.account = {"timeZone": "Europe/Zurich"}
+
+        stop = await bench.run("Which tickets?")
+
+        assert isinstance(stop, RefusalStopEvent)
+        assert stop.reason == RefusalReason.SOURCE_ANSWER_MALFORMED
+        assert bench.streamed.startswith("Jira answered in a way I cannot rely on")
+
+    @staticmethod
+    def _signed_in(monkeypatch: pytest.MonkeyPatch, deployment: str) -> JiraLoopBench:
+        bench = JiraLoopBench(monkeypatch, deployment=deployment)
+        _fill(bench)
+        bench.jira.account = ACCOUNTS[0]
+        return bench

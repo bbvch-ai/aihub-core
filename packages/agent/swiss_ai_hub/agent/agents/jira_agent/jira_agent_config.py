@@ -97,14 +97,12 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
     def projects(self) -> list[str]:
         return self.project_keys if isinstance(self.project_keys, list) else []
 
-    def boundary_fingerprint(self) -> str:
+    def boundary_fingerprint(self, account_id: Annotated[str, "Jira's id of the signed-in account"]) -> str:
         """Changes with what a profile may show: the site, the account, the projects and the filter. Results read for a
-        chat before such a change must not reach its next answer. A new token of the same account changes nothing. On
-        Data Center the token alone names the account, so another account goes unnoticed there. Hashed, as neither the
-        e-mail nor the filter is meant to be read."""
-        account = self.jira.email.strip().lower() if self.jira.deployment == "cloud" else ""
+        chat before such a change must not reach its next answer. A new token of the same account changes nothing.
+        Hashed, as neither the id nor the filter is meant to be read."""
         projects = sorted(set(self.projects()))
-        boundary = [self.jira.base_url.rstrip("/"), account, projects, self.mandatory_filter.strip()]
+        boundary = [self.jira.base_url.rstrip("/"), account_id, projects, self.mandatory_filter.strip()]
         return hashlib.sha256(json.dumps(boundary).encode()).hexdigest()
 
     def capped_jira(self) -> JiraConnectionConfig:

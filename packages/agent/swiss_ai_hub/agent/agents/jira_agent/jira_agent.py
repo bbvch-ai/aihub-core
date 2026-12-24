@@ -189,6 +189,7 @@ class JiraAgent(Agent):
                 versions = await session.versions()
                 question = await JiraLoopQuestion.of(ctx.history, session, versions)
                 projects = session.project_details
+                boundary = config.boundary_fingerprint(session.account_id)
         except JiraError as failure:
             refusal = JiraErrorReply.from_error(failure, t)
             return await JiraAgentReply.refuse(refusal, ctx.history, displayer, JiraAgent.__name__, t)
@@ -198,7 +199,7 @@ class JiraAgent(Agent):
         as_json = await RequestedResponseSchema.of(run_context, type(self)) is not None
         await question.keep(run_context)
         await run_context.set(ToolLoop.PLACEHOLDERS_KEY, question.typed.texts_to_put_back(as_json))
-        await run_context.set(ToolLoop.EARLIER_TURNS_SCOPE_KEY, config.boundary_fingerprint())
+        await run_context.set(ToolLoop.EARLIER_TURNS_SCOPE_KEY, boundary)
         prompt = JiraLoopPrompt.message(projects, versions, question.today, config.response_instructions)
         return JiraAgent.tools.run([prompt, *question.conversation(ctx.history)], cite_sources=False)
 
