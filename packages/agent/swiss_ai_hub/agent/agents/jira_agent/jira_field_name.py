@@ -7,7 +7,7 @@ from typing import Annotated, Self
 from swiss_ai_hub.core.jira import JiraPerson, JiraTicketField, JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
-from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraConditionClause
+from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
 
 _SEPARATORS = re.compile(r"[\s\-/]+")
@@ -66,7 +66,7 @@ class JiraFieldName(StrEnum):
     @classmethod
     def selected_by(cls, condition: Annotated[str, "A JQL condition"]) -> set[Self]:
         """The fields the condition names anywhere, also under NOT."""
-        fields = {clause.field for clause in JiraConditionClause.read(condition)}
+        fields = {clause.field for clause in JiraCondition.read(condition).clauses}
         return {_OF_CLAUSE[field] for field in fields if field in _OF_CLAUSE}
 
     @classmethod

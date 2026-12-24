@@ -14,9 +14,8 @@ from swiss_ai_hub.core.jira import (
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_changed_tickets import JiraChangedTickets
-from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraConditionClause
+from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import CHANGEABLE, JiraFieldName
-from swiss_ai_hub.agent.agents.jira_agent.jira_jql_token import JiraJqlToken
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
 
@@ -104,7 +103,7 @@ class JiraChangeFilter(BaseModel):
     ) -> str:
         sentence = f"Only tickets with this change: {self._what_changed}, {self._period}."
         blind = self.value is None and self.field in (_ANY, *_STATUS_FIELDS)
-        if blind and self._status_ids_today(condition, statuses) is not None:
+        if blind and JiraCondition.read(condition).statuses_allowed(statuses) is not None:
             return f"{sentence} This does not tell who set that status."
         return sentence
 
@@ -117,7 +116,7 @@ class JiraChangeFilter(BaseModel):
         would be missing. One of Jira's three categories is as good as the status itself: "done" and Done."""
         if self.field not in _STATUS_FIELDS or self.value is None:
             return False
-        today = self._status_ids_today(condition, statuses) or set()
+        today = JiraCondition.read(condition).statuses_allowed(statuses) or set()
         categories = {status.category for status in statuses if self._leads_to(status)}
         there = {status.category for status in statuses if status.id in today and status.done is not None}
         return bool(there) and there <= categories
@@ -218,30 +217,6 @@ class JiraChangeFilter(BaseModel):
         if self.field is JiraFieldName.OPEN_OR_DONE:
             return status.done is (self.value == "done")
         return status.name.casefold() == (self.value or "").casefold()
-
-    @staticmethod
-    def _status_ids_today(condition: str, statuses: Sequence[JiraStatus]) -> set[str] | None:
-        """The statuses the condition selects by, or None when it says nothing plain about them."""
-        selected = []
-        for clause in JiraConditionClause.read(condition):
-            if clause.field not in ("status", "statuscategory") or clause.about_the_past or not clause.values:
-                continue
-            names = {value.casefold() for value in clause.values}
-            by_category = clause.field == "statuscategory"
-            hit = {
-                status.id
-                for status in statuses
-                if names
-                & {
-                    (text or "").casefold()
-                    for text in ((status.category, status.category_name) if by_category else (status.name, status.id))
-                }
-            }
-            selected.append({status.id for status in statuses} - hit if clause.excludes else hit)
-        if not selected:
-            return None
-        alternatives = any(token.join == "or" for token in JiraJqlToken.scan(condition))
-        return set.union(*selected) if alternatives else set.intersection(*selected)
 
     def _fitting(self, tickets: Sequence[JiraTicketOverview], known: JiraKnownValues) -> list[JiraTicketOverview]:
         """The tickets with at least one change that fits, their history cut down to those."""

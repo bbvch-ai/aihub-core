@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field
+from swiss_ai_hub.core.jira import JiraStatus
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_jql_token import JiraJqlToken
 
@@ -13,33 +14,23 @@ _SYNTAX = {"is", "in", "not", "was", "changed", "empty", "null"}
 
 
 class JiraConditionClause(BaseModel):
-    """One `field operator value` of a JQL condition, read without Jira. It is used to find out what a condition asks
-    for, never to change it."""
+    """One `field operator value` of a JQL condition, read without Jira."""
 
     model_config = ConfigDict(frozen=True)
 
     field: Annotated[str, Field(description="The field in small letters and without spaces, e.g. fixversion.")]
     tokens: Annotated[list[JiraJqlToken], Field(description="Everything after the field.")]
-    under_not: Annotated[bool, Field(description="Whether a NOT stands right before the clause.")] = False
+    under_not: Annotated[bool, Field(description="Whether the NOTs before it and around it turn it round.")] = False
 
     @classmethod
-    def read(cls, condition: Annotated[str, "A JQL condition"]) -> list[Self]:
-        tokens = JiraJqlToken.scan(condition)
-        clauses, index, under_not = [], 0, False
-        while index < len(tokens):
-            token = tokens[index]
-            if token.join == "not":
-                under_not = not under_not
-            elif not token.is_operator("("):
-                if token.join is None and token.kind != "operator":
-                    end = cls._end(tokens, index + 1)
-                    clauses.append(
-                        cls(field=cls._field(token), tokens=tokens[index + 1 : end], under_not=under_not),
-                    )
-                    index = end - 1
-                under_not = False
-            index += 1
-        return clauses
+    def at(
+        cls,
+        tokens: Annotated[Sequence[JiraJqlToken], "All tokens of the condition"],
+        index: Annotated[int, "Where the field stands"],
+    ) -> tuple[Self, int]:
+        """The clause that begins there, and where the condition goes on."""
+        end = cls._end(tokens, index + 1)
+        return cls(field=_FIELD_NOISE.sub("", tokens[index].value.lower()), tokens=list(tokens[index + 1 : end])), end
 
     @property
     def values(self) -> list[str]:
@@ -54,9 +45,12 @@ class JiraConditionClause(BaseModel):
 
     @property
     def excludes(self) -> bool:
-        """`!=`, `!~` and `not in` exclude, and so does any other operator right after a NOT."""
-        negated = any(token.is_operator("!=", "!~") or token.keyword == "not" for token in self.tokens)
-        return negated != self.under_not
+        """`!=`, `!~` and `not in` exclude, and so does any other operator under a NOT."""
+        return self._operator_excludes != self.under_not
+
+    @property
+    def _operator_excludes(self) -> bool:
+        return any(token.is_operator("!=", "!~") or token.keyword == "not" for token in self.tokens)
 
     @property
     def about_the_past(self) -> bool:
@@ -70,9 +64,19 @@ class JiraConditionClause(BaseModel):
             token.keyword == function and self._opens(self.tokens, index) for index, token in enumerate(self.tokens)
         )
 
-    @staticmethod
-    def _field(token: JiraJqlToken) -> str:
-        return _FIELD_NOISE.sub("", token.value.lower())
+    def statuses_named(self, statuses: Annotated[Sequence[JiraStatus], "Jira's status list"]) -> set[str] | None:
+        """The ids of the statuses the clause itself selects by today, None when it is about something else. A NOT
+        before it is not looked at."""
+        by_category = self.field == "statuscategory"
+        if not (by_category or self.field == "status") or self.about_the_past or not self.values:
+            return None
+        named = {value.casefold() for value in self.values}
+        chosen = set()
+        for status in statuses:
+            texts = (status.category, status.category_name) if by_category else (status.name, status.id)
+            if named & {(text or "").casefold() for text in texts}:
+                chosen.add(status.id)
+        return {status.id for status in statuses} - chosen if self._operator_excludes else chosen
 
     @staticmethod
     def _end(tokens: Sequence[JiraJqlToken], start: int) -> int:

@@ -4,7 +4,7 @@ from typing import Annotated, ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.jira import JiraStatus
 
-from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraConditionClause
+from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 
 
@@ -60,7 +60,7 @@ class JiraKnownValues(BaseModel):
     def _selected_statuses(condition: str) -> list[str]:
         return [
             value
-            for clause in JiraConditionClause.read(condition)
+            for clause in JiraCondition.read(condition).clauses
             if clause.field == "status" and not clause.excludes and not clause.about_the_past
             for value in clause.values
         ]

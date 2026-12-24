@@ -1,6 +1,7 @@
 from typing import Annotated, ClassVar
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraConditionClause
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_problem import JiraConditionProblem
 
@@ -45,7 +46,7 @@ class JiraConditionCheck:
 
     @classmethod
     def problems(cls, condition: Annotated[str, "A JQL condition"]) -> list[JiraConditionProblem]:
-        clauses = JiraConditionClause.read(condition)
+        clauses = JiraCondition.read(condition).clauses
         found = [cls._own_account()] if any(clause.calls("currentuser") for clause in clauses) else []
         for clause in clauses:
             if refusal := cls._person_refusal(clause):

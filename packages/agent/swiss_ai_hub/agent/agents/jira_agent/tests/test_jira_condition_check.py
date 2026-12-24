@@ -4,8 +4,9 @@ import pytest
 from swiss_ai_hub.core.events.agent import RefusalReason
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraConditionCheck
-from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraConditionClause
+from swiss_ai_hub.agent.agents.jira_agent.tests.jira_tickets import JiraTickets as T
 
 
 @pytest.mark.parametrize(
@@ -103,13 +104,13 @@ def test_the_note_on_a_name_offers_the_search_by_name_when_nothing_is_found():
     ],
 )
 def test_a_clause_is_read_as_jira_reads_it(condition: str, field: str, values: list[str], excludes: bool):
-    clause = JiraConditionClause.read(f"{condition} && priority = High")[0]
+    clause = JiraCondition.read(f"{condition} && priority = High").clauses[0]
 
     assert (clause.field, clause.values, clause.excludes) == (field, values, excludes)
 
 
-def test_a_not_belongs_to_the_clause_right_after_it_only():
-    clauses = JiraConditionClause.read("NOT type = Bug AND status = Done OR (priority = High || labels = a)")
+def test_a_not_before_a_clause_belongs_to_that_clause_only():
+    clauses = JiraCondition.read("NOT type = Bug AND status = Done OR (priority = High || labels = a)").clauses
 
     assert [(clause.field, clause.under_not) for clause in clauses] == [
         ("type", True),
@@ -117,3 +118,37 @@ def test_a_not_belongs_to_the_clause_right_after_it_only():
         ("priority", False),
         ("labels", False),
     ]
+
+
+def test_a_not_before_a_group_reaches_everything_inside():
+    clauses = JiraCondition.read("NOT (type = Bug OR NOT (status != Done AND priority = High)) AND labels = a").clauses
+
+    assert [(clause.field, clause.under_not) for clause in clauses] == [
+        ("type", True),
+        ("status", False),
+        ("priority", False),
+        ("labels", False),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("condition", "allowed"),
+    [
+        ("status = Done", "Done"),
+        ("NOT (status = Done OR status = Closed)", "In Progress, Odd, To Do, Won't do"),
+        ("status != Done AND status != Closed AND (type = Bug OR type = Task)", "In Progress, Odd, To Do, Won't do"),
+        ("NOT (type = Bug OR status = Done)", "Closed, In Progress, Odd, To Do, Won't do"),
+        ("NOT (statusCategory != Done AND type = Bug)", "Closed, Done, Won't do"),
+        ("statusCategory = Done AND NOT (status in (Closed, Done))", "Won't do"),
+        ("status = Done OR priority = High", "Done"),
+        ("(" * 3000 + "status = Done" + ")" * 3000, "Done"),
+        ("status = Done) OR (status = Closed", "Closed, Done"),
+        ("project = ENG", None),
+        ("status was Done", None),
+        ("", None),
+    ],
+)
+def test_the_statuses_a_condition_allows(condition: str, allowed: str | None):
+    ids = JiraCondition.read(condition).statuses_allowed(T.STATUSES)
+
+    assert (", ".join(sorted({status.name for status in T.STATUSES if status.id in ids})) if ids else ids) == allowed
