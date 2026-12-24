@@ -24,6 +24,7 @@ from swiss_ai_hub.core.events.agent import (
     AgentInTheLoopExceptionEvent,
     AgentInTheLoopRequestEvent,
     AgentInTheLoopResponseEvent,
+    AgentInTheLoopTimeoutEvent,
     BotInTheLoopRequestEvent,
     ControlEvent,
     DelegatedProgressEvent,
@@ -556,9 +557,8 @@ class AgentDispatcher(BaseDispatcher):
         callee = await self.in_the_loop_deadlines.callee_of(timeout, run_context)
         if callee is None:
             return
-        stop = ExceptionEvent(
-            message=f"{topic.agent_class}/{topic.agent_id} stopped waiting after {timeout.timeout_seconds:g} s"
-        )
+        waited_seconds = cast(AgentInTheLoopTimeoutEvent, timeout).max_timeout_seconds or timeout.timeout_seconds
+        stop = ExceptionEvent(message=f"{topic.agent_class}/{topic.agent_id} stopped waiting after {waited_seconds:g} s")
         await self._publish_on(stop, AgentThreadTopicManager.from_agent_topic(callee))
 
     @override

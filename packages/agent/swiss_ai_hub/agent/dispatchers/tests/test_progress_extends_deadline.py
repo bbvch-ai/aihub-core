@@ -8,7 +8,13 @@ from typing import Any
 
 import pytest
 from swiss_ai_hub.core.displayers import EventDisplayer
-from swiss_ai_hub.core.events.agent import AgentDelegation, AgentDelegationDeadline, AgentInTheLoop, StartEvent
+from swiss_ai_hub.core.events.agent import (
+    AgentDelegation,
+    AgentDelegationDeadline,
+    AgentInTheLoop,
+    AgentInTheLoopTimeoutEvent,
+    StartEvent,
+)
 from swiss_ai_hub.core.topic_managers import AgentClassTopicManager, AgentThreadTopicManager
 from swiss_ai_hub.core.topics import AgentInstanceTopic
 
@@ -246,3 +252,24 @@ async def test_a_steps_displayer_moves_the_deadline_without_a_read_per_token(
 
     assert run_context.reads == 1
     assert len(js.published) == (2 if delegated else 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("max_timeout_seconds", "waited"), [(None, "180 s"), (600, "600 s")])
+async def test_the_stopped_agent_is_told_how_long_its_caller_waited(max_timeout_seconds: float | None, waited: str):
+    published = []
+
+    async def callee_of(timeout, run_context) -> AgentInstanceTopic:
+        return _caller("callee")
+
+    async def publish_on(event, topic_manager) -> None:
+        published.append(event)
+
+    dispatcher = SimpleNamespace(in_the_loop_deadlines=SimpleNamespace(callee_of=callee_of), _publish_on=publish_on)
+    timeout = AgentInTheLoopTimeoutEvent(
+        request_event_id="request", timeout_seconds=180, max_timeout_seconds=max_timeout_seconds
+    )
+
+    await AgentDispatcher._stop_timed_out_callee(dispatcher, timeout, _RunContext(), _caller("run"))
+
+    assert published[0].message == f"LoopAgent/loop stopped waiting after {waited}"
