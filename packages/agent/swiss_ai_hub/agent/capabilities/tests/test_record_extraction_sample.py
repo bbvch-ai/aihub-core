@@ -214,7 +214,7 @@ class TestWhole:
         run = planned[0].run
         assert (run.sample, run.file_count, run.total_documents) == (False, 100, 0)
         assert planning.thoughts() == [
-            "Extracting item, amount from 100 documents, about 5 minutes (path matches `invoices/**`)."
+            "Extracting item, amount from 100 documents, about 2 minutes (path matches `invoices/**`)."
         ]
         planning.matching.assert_not_awaited()
         assert thread.values == {}

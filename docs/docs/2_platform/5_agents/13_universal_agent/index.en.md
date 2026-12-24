@@ -164,7 +164,7 @@ the document itself.
 | **Confirm the Request Before Reading** | off        | Ask the user to confirm each new extraction in a form, and a sample above 100 documents. |
 | **Most Documents per Table**           | `1000`     | Above it nothing is read, and the answer says how to narrow the request.                 |
 | **Longest Fully Read Document**        | `500000`   | Longer documents (in characters) are read in their relevant parts, marked as such.       |
-| **Model Calls at Once**                | `4`        | Extraction calls one agent instance makes at the same time.                              |
+| **Model Calls at Once**                | `12`       | Extraction calls one agent instance makes at the same time.                              |
 
 Extraction behaves as in the [Knowledge Extraction Agent](../14_knowledge_extraction_agent/), and reads the request the
 same way. The model passes the whole request in words, such as *"Collection Finance: invoices from Hooli dated 2025,
@@ -180,6 +180,17 @@ model is told how to narrow it. The same holds when another agent asks this one,
 To ask a Knowledge Extraction Agent profile instead, such as one per purpose for invoices and one for contracts, the
 model sees that profile's name and description only. Describe there what the profile reads, naming its collections; see
 [Asked by the Universal Agent](../14_knowledge_extraction_agent/#asked-by-the-universal-agent).
+
+Two settings of the profile's **Agents** tool say how long the assistant waits for an agent it asks:
+
+| Field                            | Default | Description                                                                                            |
+| -------------------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| **Wait for an Answer (Seconds)** | `180`   | How long the agent may show no progress. Each document it finishes, for example, starts the wait anew. |
+| **Longest Wait (Minutes)**       | `10`    | How long the assistant waits in total, however much progress the agent shows.                          |
+
+When a wait ends without an answer, the assistant says which agent did not finish and what helps. An agent that reads
+many hundreds of documents can need more than 10 minutes: raise **Longest Wait**, or **Model Calls at Once** in that
+agent's profile.
 
 With **Table Extraction > Confirm the Request Before Reading** on, a selection of more than 100 documents first gets a
 sample, and the model asks the user before it extracts them all; an answer that showed a sample extracts nothing more,

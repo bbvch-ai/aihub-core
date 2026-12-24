@@ -437,6 +437,7 @@ class TestCall:
         assert (request.other_agent_topic.agent_class, request.other_agent_topic.agent_id) == ("RAGAgent", "law")
         assert request.tool_call_id == "call-1"
         assert request.timeout_seconds == 60
+        assert request.max_timeout_seconds == 600
         assert not request.share_thread_id
         assert not request.share_display_id
         assert request.start_event.user.id == fake_user().id
@@ -530,7 +531,23 @@ class TestAnswer:
         assert failed.content == T("agent.agent_tools.result.failed")
         assert "db-internal" not in failed.content
         assert silent.is_error
-        assert "30" in silent.content
+        assert "30 s" in silent.content
+        assert "law agent" in silent.content
+
+    @pytest.mark.asyncio
+    async def test_a_maximum_reached_says_so_and_names_the_agent(self):
+        run_context, request_event_id = await self._pending()
+        timeout = AgentInTheLoop.timeout(request_event_id=request_event_id, timeout_seconds=30, max_timeout_seconds=600)
+
+        result = await _answered(timeout, run_context)
+
+        assert result.is_error
+        assert "10 minutes" in result.content
+        assert "law agent" in result.content
+
+    def test_the_longest_wait_never_shortens_the_wait_a_profile_was_saved_with(self):
+        assert AgentToolsConfig(timeout_seconds=900).max_timeout_seconds == 900
+        assert AgentToolsConfig(timeout_seconds=180, max_wait_minutes=60).max_timeout_seconds == 3600
 
     @pytest.mark.asyncio
     async def test_a_second_answer_to_the_same_call_finds_nothing_to_answer(self):
@@ -781,6 +798,7 @@ class TestHandedBackTable:
         kept = await ExtractedTables.load(thread, "assistant")
         assert [(entry.extraction_id, entry.file) for entry in kept] == [("x9", HANDED.file)]
         assert "aggregate_extracted_table with table x9" in result.content
+        assert "1234500" not in result.content
 
     @pytest.mark.asyncio
     async def test_a_caller_without_the_aggregation_tool_is_not_sent_to_it(self):
@@ -792,6 +810,7 @@ class TestHandedBackTable:
 
         assert thread.values == {}
         assert "aggregate_extracted_table" not in result.content
+        assert "1234500" in result.content
 
     @pytest.mark.asyncio
     async def test_a_table_stored_for_someone_else_is_not_taken(self):

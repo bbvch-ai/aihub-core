@@ -421,20 +421,21 @@ the model:
   read `{profile name} ({class}/{id})`. None are offered at `AgentToolsConfig.max_depth` (2, fixed). A typed start event
   of an agent the profile does not list defaults to `EVERY_CALL`, and a tool-loop rule on the whole family meets each
   agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call is an `AgentInTheLoop`
-  delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`; the answer text (a
-  typed stop event's own fields as JSON when it has none; a `RefusalStopEvent` with text as
-  `{"reason": …, "answer": …}`, so the calling model can tell "no tickets match" from "Jira is down" and act on it; an
-  `LLMStopEvent`'s `notes` follow the text under a "not yet shown to the user" line, inside `answer` for a refusal), a
-  fixed failure sentence (the callee's error is logged, never shown to the model) or the timeout is the tool result. A
-  run that answered with an extracted table hands it back on its stop event (`StopEvent.handed_back_table`, the KEA's
-  `ExtractionAnswer.table`), and `HandedBackTables` takes it as the caller's own extraction: only when core's
-  `ExtractionFileStore.owned_by` finds it stored for the asking user and tenant (a table of another user leaves the
-  answer text as the result, an expired one returns `result.table_expired`), kept for `aggregate_extracted_table` where
-  the caller may call it (`AggregatableTables`), displayed as a `RecordsExtractedEvent` under the call's `tool_call_id`
-  (preview and file in the caller's chat) and given to the model as `RecordsToolResult`: summary, sums and the first
-  rows, never the whole table. A start event's `Nats-TTL` is dropped once for a stream an older SDK created without
-  message TTLs (`JSPublisher`). The delegated run's steps reach the caller as `DelegatedProgressEvent`s, and a HITL
-  request in it ends it with an exception. ADR `2026_11_27_agents_called_as_tools_through_tool_families`.
+  delegation with the user, its own thread and display, `timeout_seconds` without progress, `max_timeout_seconds` in
+  total (`max_wait_minutes`) and the `tool_call_id`; the answer text (a typed stop event's own fields as JSON when it
+  has none; a `RefusalStopEvent` with text as `{"reason": …, "answer": …}`, so the calling model can tell "no tickets
+  match" from "Jira is down" and act on it; an `LLMStopEvent`'s `notes` follow the text under a "not yet shown to the
+  user" line, inside `answer` for a refusal), a fixed failure sentence (the callee's error is logged, never shown to the
+  model) or the timeout is the tool result. A run that answered with an extracted table hands it back on its stop event
+  (`StopEvent.handed_back_table`, the KEA's `ExtractionAnswer.table`), and `HandedBackTables` takes it as the caller's
+  own extraction: only when core's `ExtractionFileStore.owned_by` finds it stored for the asking user and tenant (a
+  table of another user leaves the answer text as the result, an expired one returns `result.table_expired`), kept for
+  `aggregate_extracted_table` where the caller may call it (`AggregatableTables`), displayed as a
+  `RecordsExtractedEvent` under the call's `tool_call_id` (preview and file in the caller's chat) and given to the model
+  as `RecordsToolResult`: summary, sums and the first rows, never the whole table. A start event's `Nats-TTL` is dropped
+  once for a stream an older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the
+  caller as `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
+  `2026_11_27_agents_called_as_tools_through_tool_families`.
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
   ending the run. `@ToolOptions.of(...)` on the function sets its label, approval summary, default approval, whether
@@ -621,39 +622,44 @@ the model:
     Then the same steps run; the user sees the preview from the result event itself (the pipe pins it as a block and
     attaches the CSV, the API's `ChatService` turns it into answer text with a download link) and the model reads the
     summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all rows
-    (`ExtractionColumnSums`), and the model is told to answer counts and totals from the summary and those sums, never
-    from the first rows: those are all it sees of the table. The sums are the model's alone, never part of the summary a
-    person reads, since a sum of a year or an id column reads as a figure there. Where the rows hold several currencies
-    or units (`TableUnitColumns`, by column name or values), the sums and every figure of `aggregate_extracted_table`
-    are given per currency or unit, never added up, each amount by its own unit column (net, VAT and gross with a
-    currency each come in a table each), a price also by the currency when its own column holds units, and one whose
-    name states its currency ("Betrag CHF") by none; the spellings of one (CHF, Fr., Franken; Stk., Stück) count as one
-    (`TableUnitColumns.canonical`), in groups and `equals` conditions on such a column too, never on other text (the
-    canton FR is no CHF). A sample has no sums. `ExtractedTableTools` (`aggregate_extracted_table`, offered with the
-    knowledge documents or the agent tools, `ExtractedTableTools.offered_for`) computes counts, sums, minimums, maximums
-    and averages over the stored CSV, filtered by conditions and per group, in code (`TableAggregation`), so a follow-up
-    question needs no new extraction and no figure comes from the model. The tables it reads are the ones
-    `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest five, added in one step
-    with core's `BaseContext.update`, since several extractions of one turn finish side by side), and only where the run
-    may call the tool (`ToolAvailability`: declared, not disabled, toggle on), whose id the result then names. A kept
-    table is marked a sample whenever it is one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where
-    no one can confirm it. Each kept table records the locale it was written in, so its Match and File columns are found
-    on a later turn in another language. A model's pattern is compiled once, at most 500 characters, and matched on the
-    `regex` engine within one `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step` passes
-    the run context to spec tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`.
-    `read_extracted_table_rows`, in the same spec, hands the model the rows of a kept table as numbered CSV pages
-    (`TablePage`; only the columns and rows it asks for, row numbers as in the stored table) for questions about what
-    the rows say, and every page names the rows it covers and where the next one starts, plus the starts of up to five
-    following pages that fit the answer's budget, to be read side by side in one round. An aggregation result names the
-    conditions it counted (values cut), so counts made one call per condition keep their labels. A page stays under
-    `PAGE_SHARE_OF_RESULT` of the loop's `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT` of
-    `ConversationFields.input_budget` (`TableReadingBudget`, counted in the run context in one step, since pages of one
-    round are read side by side); past it the tool names the rows left, because more rows would make the loop condense
-    earlier pages and the answer would no longer know what it covered. `AggregatableTables.keep` returns the tools the
-    run may call on the table, each disabled on its own: the two table tools and the sandbox's `run_command` (Code
-    Interpreter on), and `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places every
-    kept table of the conversation in its sandbox folder as the stored CSV, beside the attached files, once each
-    (recorded as `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. ADR
+    (`ExtractionColumnSums`). `RecordsToolResult` gives them only to a model with neither `aggregate_extracted_table`
+    nor the code sandbox, for questions about every row: one that can compute quoted the sum over all contracts, expired
+    ones included, as the total of the current ones. A model that can compute is told that no total has been computed
+    yet, and `aggregate_extracted_table` says when its figures cover the whole table because no conditions were given.
+    Where the rows hold several currencies or units it is told so, by the event's `unit_columns`: the first rows can all
+    be in CHF, and a model then added the EUR rows to them. No figure comes from the first rows: those are all the model
+    sees of the table. The sums are the model's alone, never part of the summary a person reads, since a sum of a year
+    or an id column reads as a figure there. Where the rows hold several currencies or units (`TableUnitColumns`, by
+    column name or values), the sums and every figure of `aggregate_extracted_table` are given per currency or unit,
+    never added up, each amount by its own unit column (net, VAT and gross with a currency each come in a table each), a
+    price also by the currency when its own column holds units, and one whose name states its currency ("Betrag CHF") by
+    none; the spellings of one (CHF, Fr., Franken; Stk., Stück) count as one (`TableUnitColumns.canonical`), in groups
+    and `equals` conditions on such a column too, never on other text (the canton FR is no CHF). A sample has no sums.
+    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools,
+    `ExtractedTableTools.offered_for`) computes counts, sums, minimums, maximums and averages over the stored CSV,
+    filtered by conditions and per group, in code (`TableAggregation`), so a follow-up question needs no new extraction
+    and no figure comes from the model. The tables it reads are the ones `extract_tool_result_step` kept in the thread
+    (`ExtractedTables`, per profile, the newest five, added in one step with core's `BaseContext.update`, since several
+    extractions of one turn finish side by side), and only where the run may call the tool (`ToolAvailability`:
+    declared, not disabled, toggle on), whose id the result then names. A kept table is marked a sample whenever it is
+    one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where no one can confirm it. Each kept table
+    records the locale it was written in, so its Match and File columns are found on a later turn in another language. A
+    model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one
+    `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step` passes the run context to spec
+    tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `read_extracted_table_rows`, in the
+    same spec, hands the model the rows of a kept table as numbered CSV pages (`TablePage`; only the columns and rows it
+    asks for, row numbers as in the stored table) for questions about what the rows say, and every page names the rows
+    it covers and where the next one starts, plus the starts of up to five following pages that fit the answer's budget,
+    to be read side by side in one round. An aggregation result names the conditions it counted (values cut), so counts
+    made one call per condition keep their labels. A page stays under `PAGE_SHARE_OF_RESULT` of the loop's
+    `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget`
+    (`TableReadingBudget`, counted in the run context in one step, since pages of one round are read side by side); past
+    it the tool names the rows left, because more rows would make the loop condense earlier pages and the answer would
+    no longer know what it covered. `AggregatableTables.keep` returns the tools the run may call on the table, each
+    disabled on its own: the two table tools and the sandbox's `run_command` (Code Interpreter on), and
+    `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places every kept table of the
+    conversation in its sandbox folder as the stored CSV, beside the attached files, once each (recorded as
+    `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. ADR
     `2026_12_17_table_content_read_in_pages_within_one_answers_budget`. `RecordSelectionTools`
     (`select_knowledge_documents`) previews a selection with its estimate; `KnowledgeExtractionAgent` re-resolves its
     last valid call. Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the
@@ -729,7 +735,9 @@ A step a model may run many times in one answer shows it through `RunNotice.show
 for the same items. The text the model reads still says what was not read, but not "tell the user so". An agent another
 agent may ask keeps the sentences on its stop event (`LLMStopEvent.notes`): clients never show them, and `AgentTools`
 hands them to the calling model after the answer under `agent.agent_tools.result.notes` ("not yet shown to the user"),
-since a tool-called run's cards stay on its own thread.
+since a tool-called run's cards stay on its own thread. `RAGAgent` names collections left out for lack of access only
+when the sufficiency guard finally rejects what it could read (`remember_skipped` in `retrieve_step`, `note_remembered`
+in `context_sufficient_guard_step`); with the guard off it has no verdict and names them on every answer.
 
 ## The @step Decorator
 
@@ -967,12 +975,15 @@ constructing NATS subjects at each specificity level. See `packages/core/swiss_a
   a NATS message (`InTheLoopDeadlines`) onto the run's own control subject; a step declaring it takes the fallback path,
   and the first of answer and timeout wins: the loser is dropped before it is stored, so the run's history never holds
   both, and the winner's redelivery passes again. A deadline is rounded up to the whole second and at most
-  `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent streams' 30-day message age). A delegated run's
-  dispatcher answers its caller from `StartEvent.delegated_by` through JetStream when it ends, under the caller's own
-  `response` / `exception` class names. ADR `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`.
-  A run started with a scoped API token hands its own user to every run it delegates to, and the delegate's dispatcher
-  fails a delegated start outside that scope before fetching its config (ADR
-  `2026_12_15_token_scope_travels_into_agent_runs`)
+  `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent streams' 30-day message age). With
+  `max_timeout_seconds` on an `AgentInTheLoopRequestEvent`, every step the delegate starts and every event it displays
+  pushes the deadline back, up to that maximum (`InTheLoopDeadlines.extend`), so a delegate doing long work has to
+  display something at least once per `timeout_seconds` (ADR `2026_12_23_delegation_deadlines_move_with_progress`). A
+  delegated run's dispatcher answers its caller from `StartEvent.delegated_by` through JetStream when it ends, under the
+  caller's own `response` / `exception` class names. ADR
+  `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`. A run started with a scoped API token
+  hands its own user to every run it delegates to, and the delegate's dispatcher fails a delegated start outside that
+  scope before fetching its config (ADR `2026_12_15_token_scope_travels_into_agent_runs`)
 - Custom events: inherit from `ControlEvent`, define payload fields
 
 **`UserMessageEvent` is a chat UI contract.** It is the entry point every chat interface (OpenWebUI, Teams, Slack,

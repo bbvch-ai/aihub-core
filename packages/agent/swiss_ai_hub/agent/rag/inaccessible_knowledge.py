@@ -20,7 +20,10 @@ from swiss_ai_hub.agent.context.run.run_notice import RunNotice
 
 class InaccessibleKnowledge:
     """What a RAG run tells its asking user about collections it may not read: all of them ends the run, some of them
-    is named ahead of the answer. Both as a notice, which chat clients show apart from the answer."""
+    is named ahead of an answer they may be missing from. Both as a notice, which chat clients show apart from the
+    answer."""
+
+    _SKIPPED_LABELS_KEY = "skipped_knowledge_labels"
 
     @staticmethod
     async def answer(
@@ -46,6 +49,18 @@ class InaccessibleKnowledge:
     async def note_skipped(refused: list[KnowledgeReference], displayer: EventDisplayer, t: LocaleHandler) -> None:
         """Names the collections left out, since the answer would otherwise read as complete."""
         await InaccessibleKnowledge.note_labels(await InaccessibleKnowledge.labels_of(refused, t), displayer, t)
+
+    @staticmethod
+    async def remember_skipped(refused: list[KnowledgeReference], run_context: RunContext, t: LocaleHandler) -> None:
+        """Keeps the collections left out until the run knows whether the readable ones answer the question."""
+        labels = await InaccessibleKnowledge.labels_of(refused, t)
+        await run_context.set(InaccessibleKnowledge._SKIPPED_LABELS_KEY, labels)
+
+    @staticmethod
+    async def note_remembered(run_context: RunContext, displayer: EventDisplayer, t: LocaleHandler) -> None:
+        """Names the collections kept by `remember_skipped`, once the readable ones turned out not to be enough."""
+        labels = await run_context.get(InaccessibleKnowledge._SKIPPED_LABELS_KEY, [])
+        await InaccessibleKnowledge.note_labels(labels, displayer, t, run_context)
 
     @staticmethod
     async def labels_of(refused: list[KnowledgeReference], t: LocaleHandler) -> list[str]:

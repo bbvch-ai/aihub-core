@@ -192,6 +192,7 @@ export {
   type AgentConfigDto,
   type AgentConfigDtoWritable,
   type AgentDelegation,
+  type AgentDelegationDeadline,
   type AgentEvent,
   type AgentEventWritable,
   type AgentFileBatchValidationRequest,

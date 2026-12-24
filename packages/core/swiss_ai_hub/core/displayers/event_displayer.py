@@ -1,5 +1,6 @@
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
@@ -75,9 +76,13 @@ class EventDisplayer:
         self,
         publisher: Annotated[JSPublisher, "JSPublisher for sending events to JetStream"],
         topic_manager: Annotated[AgentThreadTopicManager, "Manages event subjects for a thread"],
+        on_displayed: Annotated[
+            Callable[[], Awaitable[None]] | None, "Called after each event, as a sign that the run is progressing"
+        ] = None,
     ):
         self.publisher = publisher
         self.topic_manager = topic_manager
+        self.on_displayed = on_displayed
 
     async def display_event(
         self,
@@ -98,6 +103,8 @@ class EventDisplayer:
         )
 
         await self.publisher.publish_event(event, subject)
+        if self.on_displayed is not None:
+            await self.on_displayed()
 
     async def display_chunk(
         self,

@@ -1,5 +1,6 @@
 """With "Restrict to the user's access" on, a RAG run retrieves only from the collections the asking user may read,
-and says so when that leaves nothing to search instead of answering as if the documents had no answer. The asking
+and says so when that leaves nothing to search instead of answering as if the documents had no answer. Collections left
+out are named when the readable ones do not answer the question, not on every question. The asking
 user's rules arrive as the injected `AccessChecker`, absent on a run without a user. A run started with a scoped API
 token is narrowed to the scope whatever the setting (#2653)."""
 
@@ -9,6 +10,8 @@ import pytest
 from swiss_ai_hub.core.auth import AccessChecker
 from swiss_ai_hub.core.events.agent import (
     CompleteConversationEvent,
+    ContextInsufficientRejectEvent,
+    ContextSufficientAcceptEvent,
     KnowledgeReference,
     NoticeKind,
     NoticeSeverity,
@@ -26,8 +29,14 @@ from swiss_ai_hub.core.persistence.rag.vectors.stores.milvus_vector_store_config
 
 from swiss_ai_hub.agent.agents.expert_rag_agent.configs.expert_rag_agent_config import ExpertRAGAgentConfig
 from swiss_ai_hub.agent.agents.rag_agent.configs.rag_agent_config import RAGAgentConfig
+from swiss_ai_hub.agent.agents.rag_agent.events.context_insufficient_with_query_event import (
+    ContextInsufficientWithQueryEvent,
+)
 from swiss_ai_hub.agent.agents.rag_agent.rag_agent import RAGAgent
 from swiss_ai_hub.agent.agents.tests.test_task_llm_resolution import _rag_config
+from swiss_ai_hub.agent.steps.guards.context_sufficient_guard_step.context_sufficient_guard_step_config import (
+    ContextSufficientGuardStepConfig,
+)
 
 RAG_MODULE = "swiss_ai_hub.agent.agents.rag_agent.rag_agent"
 NOTICE_MODULE = "swiss_ai_hub.agent.rag.inaccessible_knowledge"
@@ -43,12 +52,33 @@ SCOPE = ["aihub.user.service.agent", "aihub.user.knowledge.hr.policies"]
 SCOPED = AccessChecker(["aihub.user.>"], tenant_access_rules=["aihub.user.>"], scope_access_rules=SCOPE)
 
 
-def _config(**overrides) -> RAGAgentConfig:
-    return _rag_config(**overrides).model_copy(update={"retrievers": [HR]})
+def _config(guarded: bool = False, **overrides) -> RAGAgentConfig:
+    guard = ContextSufficientGuardStepConfig(check_context_sufficiency=guarded)
+    return _rag_config(**overrides).model_copy(update={"retrievers": [HR], "context_sufficient_guard": guard})
+
+
+def _run_context() -> MagicMock:
+    stored: dict = {}
+
+    async def set_if_absent(key: str, value: object) -> bool:
+        absent = key not in stored
+        stored.setdefault(key, value)
+        return absent
+
+    return MagicMock(
+        set=AsyncMock(side_effect=stored.__setitem__),
+        get=AsyncMock(side_effect=lambda key, default=None: stored.get(key, default)),
+        set_if_absent=AsyncMock(side_effect=set_if_absent),
+    )
 
 
 async def _retrieve(
-    config: RAGAgentConfig, access, restricted: list, refused: list | None = None, displayer: MagicMock | None = None
+    config: RAGAgentConfig,
+    access,
+    restricted: list,
+    refused: list | None = None,
+    displayer: MagicMock | None = None,
+    run_context: MagicMock | None = None,
 ) -> tuple:
     displayer = displayer or MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
     with (
@@ -69,10 +99,28 @@ async def _retrieve(
             agent_config=config,
             displayer=displayer,
             t=LocaleHandler("en"),
+            run_context=run_context or _run_context(),
             user=None,
             access=access,
         )
     return result, scope, retrieve
+
+
+async def _judge(verdict, config: RAGAgentConfig, displayer: MagicMock, run_context: MagicMock):
+    with patch(f"{RAG_MODULE}.do_context_sufficient_guard", new=AsyncMock(return_value=verdict)):
+        return await RAGAgent().context_sufficient_guard_step(
+            agent_config=config,
+            guard_config=config.context_sufficient_guard,
+            displayer=displayer,
+            t=LocaleHandler("en"),
+            event=MagicMock(),
+            ctx=MagicMock(),
+            memories=MagicMock(blocks=[]),
+            files=MagicMock(),
+            knowledge=MagicMock(),
+            pages=MagicMock(),
+            run_context=run_context,
+        )
 
 
 @pytest.mark.asyncio
@@ -204,7 +252,7 @@ async def test_an_unreadable_whole_database_is_named_by_its_live_collections(
 
 
 @pytest.mark.asyncio
-async def test_collections_left_out_are_named_ahead_of_the_answer():
+async def test_without_the_sufficiency_guard_collections_left_out_are_named_ahead_of_every_answer():
     displayer = MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
     refused = [KnowledgeReference(database="hr", namespace="salaries")]
 
@@ -219,6 +267,60 @@ async def test_collections_left_out_are_named_ahead_of_the_answer():
     assert kind == NoticeKind.SKIPPED_KNOWLEDGE
     assert "do not have access" in message
     assert displayer.display_notice.await_args.kwargs["items"] == ["HR / Salaries"]
+
+
+async def _retrieve_and_judge(*verdicts) -> MagicMock:
+    displayer = MagicMock(display_chunk=AsyncMock(), display_notice=AsyncMock())
+    run_context = _run_context()
+    config = _config(guarded=True, restrict_to_user_access=True)
+    refused = [KnowledgeReference(database="hr", namespace="salaries")]
+    for verdict in verdicts:
+        await _retrieve(config, MagicMock(), [MagicMock()], refused, displayer, run_context)
+        assert await _judge(verdict, config, displayer, run_context) is verdict
+    return displayer
+
+
+@pytest.mark.asyncio
+async def test_collections_left_out_are_not_named_when_the_readable_ones_answer_the_question():
+    displayer = await _retrieve_and_judge(ContextSufficientAcceptEvent(reason="answered"))
+
+    displayer.display_notice.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_collections_left_out_are_named_when_the_readable_ones_do_not_answer_the_question():
+    displayer = await _retrieve_and_judge(ContextInsufficientRejectEvent(reason="nothing on salaries"))
+
+    displayer.display_notice.assert_awaited_once()
+    assert displayer.display_notice.await_args.args[0] == NoticeKind.SKIPPED_KNOWLEDGE
+    assert displayer.display_notice.await_args.kwargs["items"] == ["HR / Salaries"]
+    assert displayer.display_notice.await_args.kwargs["severity"] == NoticeSeverity.WARNING
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("final_verdict", "notices"),
+    [
+        (ContextSufficientAcceptEvent(reason="answered"), 0),
+        (ContextInsufficientRejectEvent(reason="still nothing"), 1),
+    ],
+)
+async def test_another_search_attempt_waits_for_its_own_verdict(final_verdict, notices: int):
+    retry = ContextInsufficientWithQueryEvent(reason="try again", new_query="salary bands")
+
+    displayer = await _retrieve_and_judge(retry, final_verdict)
+
+    assert displayer.display_notice.await_count == notices
+
+
+@pytest.mark.asyncio
+async def test_an_insufficient_answer_names_nothing_when_every_collection_is_readable():
+    displayer = MagicMock(display_notice=AsyncMock())
+    config = _config(guarded=True, restrict_to_user_access=True)
+
+    await _judge(ContextInsufficientRejectEvent(reason="nothing"), config, displayer, _run_context())
+
+    displayer.display_notice.assert_not_awaited()
 
 
 @pytest.mark.asyncio

@@ -1,10 +1,14 @@
+import json
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, cast
 
 from nats.js import JetStreamContext
 from swiss_ai_hub.core.events import BaseEvent
 from swiss_ai_hub.core.events.agent import (
+    AgentDelegation,
+    AgentDelegationDeadline,
     AgentInTheLoopExceptionEvent,
     AgentInTheLoopRequestEvent,
     AgentInTheLoopResponseEvent,
@@ -33,6 +37,9 @@ class InTheLoopDeadlines:
     dispatcher restarted in between. The first of answer and timeout settles the request; the other is dropped.
     """
 
+    _EXTENSION_INTERVAL_SECONDS = 10.0
+    """Progress may come with every streamed token; pushing a deadline back this often is enough."""
+
     _DEADLINE_KEY = "_in_the_loop_deadline:{request_event_id}"
     _SETTLED_KEY = "_in_the_loop_settled:{request_event_id}"
     _CALLEE_KEY = "_in_the_loop_callee:{request_event_id}"
@@ -40,20 +47,19 @@ class InTheLoopDeadlines:
     def __init__(self, js: JetStreamContext, topic_manager: AgentClassTopicManager):
         self.js = js
         self.topic_manager = topic_manager
+        self._extended_at: dict[str, float] = {}
 
     async def arm(
         self,
         request: Annotated[InTheLoopRequest, "A request whose `timeout_seconds` is set."],
         thread_topic_manager: Annotated[AgentThreadTopicManager, "The asking run's topics."],
         run_context: RunContext,
-    ) -> None:
+    ) -> Annotated[AgentDelegationDeadline | None, "What the asked agent needs to push the deadline back, if it may."]:
         """Schedules the request's timeout. Called before the request is published, so no answer can precede it."""
         if request.timeout_seconds is None:
-            return
+            return None
         timeout = request.timed_out()
-        deadline = InTheLoopDeadlines._whole_second_after(
-            datetime.now(UTC) + timedelta(seconds=request.timeout_seconds)
-        )
+        armed_at = datetime.now(UTC)
         deadline_subject = self.topic_manager.get_subject_for_in_the_loop_deadline(request.event_id)
         target = thread_topic_manager.get_subject_for_control_event_in_thread(timeout.event_name, timeout.event_id)
         await run_context.set(self._DEADLINE_KEY.format(request_event_id=request.event_id), deadline_subject)
@@ -62,12 +68,65 @@ class InTheLoopDeadlines:
             await run_context.set(
                 self._CALLEE_KEY.format(request_event_id=request.event_id), callee.model_dump(mode="json")
             )
+        payload = timeout.model_dump_json(serialize_as_any=True)
+        await self._schedule(deadline_subject, target, payload, armed_at + timedelta(seconds=request.timeout_seconds))
+        if not request.is_aitl_request_event:
+            return None
+        max_timeout_seconds = cast(AgentInTheLoopRequestEvent, request).max_timeout_seconds
+        if max_timeout_seconds is None:
+            return None
+        return AgentDelegationDeadline(
+            subject=deadline_subject,
+            target_subject=target,
+            timeout_event=json.loads(payload),
+            timeout_seconds=request.timeout_seconds,
+            max_timeout_seconds=max_timeout_seconds,
+            latest_at=armed_at + timedelta(seconds=max_timeout_seconds),
+        )
+
+    async def extend(
+        self,
+        delegation: Annotated[AgentDelegation, "Who waits for the run that just made progress."],
+    ) -> None:
+        """
+        Starts the caller's wait anew, up to its maximum. A message on the schedule's subject replaces the pending one.
+
+        Progress reported just as the request is settled may arm its timeout again; `settles` drops it. A deadline that
+        cannot be pushed back must not fail the work whose progress it reports, so that is only logged.
+        """
+        deadline = delegation.deadline
+        if deadline is None or not self._is_due(delegation.request_event_id, deadline.timeout_seconds):
+            return
+        now = datetime.now(UTC)
+        if now >= deadline.latest_at:
+            return
+        moment = min(now + timedelta(seconds=deadline.timeout_seconds), deadline.latest_at)
+        maximum = deadline.max_timeout_seconds if moment == deadline.latest_at else None
+        timeout_event = {**deadline.timeout_event, "max_timeout_seconds": maximum}
+        try:
+            await self._schedule(deadline.subject, deadline.target_subject, json.dumps(timeout_event), moment)
+        except Exception:
+            logger.warning("Could not push back the deadline of %s", delegation.request_event_id, exc_info=True)
+
+    def _is_due(self, request_event_id: str, timeout_seconds: float) -> bool:
+        now = time.monotonic()
+        self._extended_at = {
+            request: at for request, at in self._extended_at.items() if now - at < self._EXTENSION_INTERVAL_SECONDS
+        }
+        last = self._extended_at.get(request_event_id)
+        if last is not None and now - last < timeout_seconds / 4:
+            return False
+        self._extended_at[request_event_id] = now
+        return True
+
+    async def _schedule(self, subject: str, target_subject: str, payload: str, moment: datetime) -> None:
+        deadline = InTheLoopDeadlines._whole_second_after(moment)
         await self.js.publish(
-            deadline_subject,
-            timeout.model_dump_json(serialize_as_any=True).encode(),
+            subject,
+            payload.encode(),
             headers={
                 "Nats-Schedule": f"@at {deadline.strftime('%Y-%m-%dT%H:%M:%SZ')}",
-                "Nats-Schedule-Target": target,
+                "Nats-Schedule-Target": target_subject,
             },
         )
 

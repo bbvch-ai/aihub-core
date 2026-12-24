@@ -122,10 +122,12 @@ seeding one: Jira Cloud refuses descriptions over 32,767 characters, far below a
 The Data Center path was checked live against Jira Software Data Center 10.3.26 on a local instance (§4 steps 1–4, 7 and
 8). Internal comments of Jira Service Management were not, since that instance had no Service Management: they are
 covered only by tests on responses shaped after its REST API
-(`swiss_ai_hub/pipeline/source_pipelines/jira/tests/data_center`). To check it again on a throwaway local instance:
+(`swiss_ai_hub/pipeline/source_pipelines/jira/tests/data_center`). The Jira Assistant (§5) was later checked the same
+way on 10.3.29 and 11.3.15, with the context path `/jira`; that run did not test the sync. To check it again on a
+throwaway local instance:
 
-1. Jira 10 has no built-in evaluation database, so it runs next to a PostgreSQL. Put the database settings in an env
-   file outside the repository:
+1. Jira 10 and 11 have no built-in evaluation database, so Jira runs next to a PostgreSQL. Put the database settings in
+   an env file outside the repository:
 
    ```bash
    # ~/.jira-seed/jira-dc-docker.env
@@ -141,33 +143,48 @@ covered only by tests on responses shaped after its REST API
    JVM_MAXIMUM_MEMORY=2048m
    ```
 
-2. Start both. Jira needs about 3 GB of memory, so stop heavy dev-stack services first if the machine is short. Port
-   8090 is often taken by an agent. Use 10.3: the public test licences are reported to be refused by Jira 11.
+2. Start both. With a 2 GB heap Jira used up to about 4.3 GB; `--memory 4500m` keeps it there, so stop heavy dev-stack
+   services first if the machine is short. Port 8090 is often taken by an agent. For Jira 11, use
+   `atlassian/jira-software:11.3.15` and `postgres:17-alpine` (the versions checked) on fresh volumes: remove a 10.3
+   instance first (step 7), since PostgreSQL 17 cannot open the data of 15. The public test licence worked on both.
 
    ```bash
    docker network create jira-dc-net
    docker run -d --name jira-dc-db --network jira-dc-net --env-file ~/.jira-seed/jira-dc-docker.env -v jira-dc-db:/var/lib/postgresql/data postgres:15-alpine
-   docker run -d --name jira-dc --network jira-dc-net --env-file ~/.jira-seed/jira-dc-docker.env -v jira-dc-data:/var/atlassian/application-data/jira -p 8093:8080 atlassian/jira-software:10.3
+   docker run -d --name jira-dc --network jira-dc-net --memory 4500m --env-file ~/.jira-seed/jira-dc-docker.env -e ATL_TOMCAT_CONTEXTPATH=/jira -e JVM_MINIMUM_MEMORY=1024m -v jira-dc-data:/var/atlassian/application-data/jira -p 8093:8080 atlassian/jira-software:10.3.29
    ```
 
-3. Open http://localhost:8093 and complete the setup wizard in one browser session (it keeps its progress there): *I'll
-   set it up myself*, private mode, base URL `http://localhost:8093`, then the 10-user *Jira Software Data Center* key
-   from
+   Jira then answers at http://localhost:8093/jira, and that is the URL for the env file, the wizard and every profile.
+   Leave out `ATL_TOMCAT_CONTEXTPATH` for a Jira without context path; the sync check on 10.3.26 ran that way.
+
+3. Open http://localhost:8093/jira and complete the setup wizard in one browser session (it keeps its progress there):
+   *I'll set it up myself*, private mode, base URL `http://localhost:8093/jira`, then the 10-user *Jira Software Data
+   Center* key from
    [Atlassian's timebomb licences](https://developer.atlassian.com/platform/marketplace/timebomb-licenses-for-testing-server-apps/),
-   an admin account, and no e-mail. The licence expires three hours after Jira starts; restarting the container starts
-   the three hours again.
+   an admin account, and no e-mail. The licence expires three hours after Jira starts, and every start of the container
+   gives a fresh three hours, on 10.3 and 11.3 alike: restart it before a longer run. The wizard's forms can also be
+   posted by a script, in the same order; none ships in the repository.
 
 4. Create two projects, `ENG` and `SD`. To check internal comments, `SD` must be a *Jira Service Management* project,
    which needs that app and its timebomb key as well; without it, use a second software project. Over REST, Data Center
    accepts the template `com.pyxis.greenhopper.jira:gh-scrum-template`, not the Cloud template keys.
 
-5. Create a personal access token: profile → *Personal Access Tokens*. Over REST (`POST /rest/pat/latest/tokens`), send
-   basic auth without a session cookie, or Jira answers 403. Put the token in `~/.jira-seed/dc.env` (see §1), then
-   `seed --projects ENG,SD` with `--env-file ~/.jira-seed/dc.env`.
+5. Create a personal access token: profile → *Personal Access Tokens*. Put it in `~/.jira-seed/dc.env` (see §1), then
+   `seed --projects ENG,SD` with `--env-file ~/.jira-seed/dc.env`. Over REST (`POST /rest/pat/latest/tokens`), Jira 10
+   needs basic auth and no session cookie; with a cookie it answers 403.
 
-6. Create a knowledge database with the Jira source, edition *Jira Data Center*, URL `http://localhost:8093`, the token
-   and both project keys, and work through §4. On a service management project, the `internal-comment` case must show
-   the public reply but never the internal one.
+   Jira 11 differs here:
+
+   - Basic auth is off: a request with it gets 403 *"Basic Authentication has been disabled on this instance."*
+   - A script cannot sign in with `POST /rest/auth/1/session`, which Jira refuses because two-step verification is
+     enabled. `POST /rest/tsv/1.0/authenticate` (under the context path) with `username` and `password` gives a session.
+   - With that session, an administrator first confirms the password again (WebSudo,
+     `/secure/admin/WebSudoAuthenticate.jspa`) before Jira creates a token or a user; send `X-Atlassian-Token: no-check`
+     with each request. The session the setup wizard leaves behind can create the admin's first token directly.
+
+6. Create a knowledge database with the Jira source, edition *Jira Data Center*, URL `http://localhost:8093/jira`, the
+   token and both project keys, and work through §4. On a service management project, the `internal-comment` case must
+   show the public reply but never the internal one.
 
 7. Remove the instance afterwards:
 

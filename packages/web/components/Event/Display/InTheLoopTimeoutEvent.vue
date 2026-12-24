@@ -5,7 +5,7 @@
     icon="mage:clock"
   >
     <p class="pl-6">
-      {{ t('event.inTheLoopTimeout.summary', { seconds: event.event.timeout_seconds }) }}
+      {{ t('event.inTheLoopTimeout.summary', { seconds: waitedSeconds }) }}
     </p>
   </EventDisplayBase>
 </template>
@@ -19,7 +19,7 @@ import type {
   ThreadDto,
 } from '@core/sdk/client'
 
-defineProps<{
+const props = defineProps<{
   event: ContextualizedAgentEvent & {
     event: AgentInTheLoopTimeoutEvent | BotInTheLoopTimeoutEvent | HumanInTheLoopTimeoutEvent
   }
@@ -27,4 +27,9 @@ defineProps<{
 }>()
 
 const { t } = useI18n()
+
+const waitedSeconds = computed(() => {
+  const timeout = props.event.event
+  return ('max_timeout_seconds' in timeout && timeout.max_timeout_seconds) || timeout.timeout_seconds
+})
 </script>

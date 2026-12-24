@@ -85,3 +85,14 @@ The clients differ in what they can show. Each was checked before deciding:
   notes inside `answer`, and an answer given in a response schema stays its JSON alone. Three kinds were added for the
   Jira Assistant: `answer_cut_short`, `fields_not_read` and `query_reading`. Forwarding a tool-called agent's notices to
   the calling agent's user is a separate change.
+- **Amended 2026-12-23 (when RAG names collections left out):** the RAG and Expert RAG agents showed the
+  `skipped_knowledge` notice on every question once a profile held one collection the user may not read, also when the
+  readable ones answered it, so the notice said nothing about the question and people would learn to ignore it. They now
+  show it only when the sufficiency guard finally finds the readable knowledge does not answer the question. The guard
+  already runs, so this adds no model call.
+  - Searching the unreadable collections to see whether they match was rejected: the notice would then tell the user
+    that a collection they may not read holds something on their question.
+  - Accepted cost: an answer the guard judges sufficient can still miss what an unreadable collection adds, and the user
+    is no longer told.
+  - Unchanged: a run that may read none of its collections says so, a collection the user references with `#` is always
+    named when refused, and a profile with the guard off names what was left out on every answer.

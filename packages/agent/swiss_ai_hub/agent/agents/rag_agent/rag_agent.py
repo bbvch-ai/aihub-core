@@ -185,12 +185,16 @@ class RAGAgent(Agent):
         agent_config: RAGAgentConfig,
         displayer: EventDisplayer,
         t: LocaleHandler,
+        run_context: RunContext,
         user: UserIdentity | None = None,
         access: AccessChecker | None = None,
     ) -> RetrieverEvent | Conversation.CompleteRequest:
         """Retrieves relevant nodes from multiple knowledge sources in parallel, from what the asking user may read
         when the profile restricts retrieval to it, and always within the scope of the API token that started the
-        run. A run without a user keeps the profile's knowledge."""
+        run. A run without a user keeps the profile's knowledge.
+
+        Collections left out are named only if the sufficiency guard later finds the readable ones do not answer the
+        question; a profile without that guard has no such verdict, so there they are named right away."""
         if isinstance(start_event, RAGStartEvent):
             runtime_configs = narrow_retrievers(
                 agent_config.retrievers,
@@ -204,7 +208,9 @@ class RAGAgent(Agent):
             runtime_configs, refused = await UserScopedRetrievers.split_by_access(runtime_configs, narrowing)
             if not runtime_configs:
                 return await InaccessibleKnowledge.answer(refused, agent_config.llm.model_name, displayer, t)
-            if refused:
+            if refused and agent_config.context_sufficient_guard.check_context_sufficiency:
+                await InaccessibleKnowledge.remember_skipped(refused, run_context, t)
+            elif refused:
                 await InaccessibleKnowledge.note_skipped(refused, displayer, t)
         return await do_retrieve(event, runtime_configs, t, user)
 
@@ -273,8 +279,9 @@ class RAGAgent(Agent):
         user: UserIdentity | None = None,
     ) -> ContextSufficientAcceptEvent | ContextInsufficientRejectEvent | ContextInsufficientWithQueryEvent:
         """The verdict weighs the retrieved documents against everything else the answer will see: a recalled
-        memory, an attached file, a referenced collection or a linked page may already answer the question."""
-        return await do_context_sufficient_guard(
+        memory, an attached file, a referenced collection or a linked page may already answer the question. When
+        nothing does, the collections the user may not read are named, since the answer may lie there."""
+        verdict = await do_context_sufficient_guard(
             ctx.query,
             event.context_message,
             guard_config.check_context_sufficiency,
@@ -288,6 +295,10 @@ class RAGAgent(Agent):
             conversation=agent_config,
             user=user,
         )
+        searches_again = isinstance(verdict, ContextInsufficientWithQueryEvent)
+        if isinstance(verdict, ContextInsufficientRejectEvent) and not searches_again:
+            await InaccessibleKnowledge.note_remembered(run_context, displayer, t)
+        return verdict
 
     @step(
         name=AgentLocaleString.from_i18n_path("agent.rag_agent.steps.persist_grounding_nodes.name"),

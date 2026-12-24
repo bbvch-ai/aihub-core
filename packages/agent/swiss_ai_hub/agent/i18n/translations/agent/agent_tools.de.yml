@@ -12,8 +12,8 @@ result:
   not_offered: Dieser Agent ist in diesem Gespräch nicht verfügbar.
   invalid_arguments: 'Der Agent wurde nicht gestartet, die Argumente passen nicht zu seinen
     Eingaben: %{problems}. Korrigiere sie und rufe ihn erneut auf.'
-  no_answer: Der Agent hat nicht innerhalb von %{seconds} s geantwortet. Antworte ohne ihn
-    und sage das.
+  no_answer: "%{agent} hat nicht geantwortet: %{seconds} s lang war kein Fortschritt zu sehen. Frage ihn in dieser Antwort nicht noch einmal; antworte ohne ihn. Sage dem Benutzer, dass %{agent} nicht fertig geworden ist, dass eine engere Anfrage helfen kann und dass ein Admin diesen Agenten prüfen und «Auf eine Antwort warten (Sekunden)» im Profil dieses Assistenten erhöhen kann."
+  still_working: "%{agent} war nach %{minutes} Minuten noch an der Arbeit, länger wartet dieser Assistent nicht. Frage ihn in dieser Antwort nicht noch einmal; antworte ohne ihn. Sage dem Benutzer, dass %{agent} nicht fertig geworden ist, dass es hilft, die Anfrage in kleinere aufzuteilen, und dass ein Admin «Längste Wartezeit (Minuten)» im Profil dieses Assistenten erhöhen kann."
   failed: Der Agent ist ohne Antwort gescheitert. Antworte ohne ihn und sage das.
   empty: Der Agent ist ohne Antwort fertig geworden. Antworte ohne ihn und sage das.
   notes: "Hinweise dazu, wie diese Antwort zustande kam, dem Benutzer noch nicht angezeigt:"
@@ -45,7 +45,9 @@ config:
       Freigaberegel der Tool-Schleife für «Einen Agenten fragen» gilt stattdessen.
   timeout_seconds:
     label: Auf eine Antwort warten (Sekunden)
-    help: Wie lange das Modell auf einen Agenten wartet. Danach erfährt es, dass der Agent
-      nicht geantwortet hat, und fährt ohne ihn fort.
+    help: "Wie lange das Modell auf einen Agenten wartet, der keinen Fortschritt zeigt. Alles, was der Agent bei der Arbeit anzeigt, startet die Wartezeit neu, insgesamt höchstens bis zur längsten Wartezeit. Danach erfährt das Modell, dass der Agent nicht geantwortet hat, und fährt ohne ihn fort."
+  max_wait_minutes:
+    label: "Längste Wartezeit (Minuten)"
+    help: "Wie lange das Modell insgesamt auf einen Agenten wartet, auch wenn er Fortschritt zeigt. Erhöhen für Agenten, die viele Dokumente lesen."
   agents_help: Agenten mit eigener Freigabe. Mit «Nur die aufgeführten Agenten» die einzigen,
     die angeboten werden.
