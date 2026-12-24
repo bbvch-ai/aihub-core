@@ -66,7 +66,7 @@ class JiraToolOutcomes(BaseModel):
         with the same reason, one whose sentence the user must read in any case, then one that has a sentence."""
         if self.found:
             return None
-        failed = [record for record in self.records if record.failure]
+        failed = [record for record in self._standing if record.failure]
         return min(
             failed,
             key=lambda record: (self._rank(record.failure), not record.always_said, not record.sentence),
@@ -75,7 +75,20 @@ class JiraToolOutcomes(BaseModel):
 
     @property
     def jira_failure(self) -> JiraCallRecord | None:
-        return next((record for record in self.records if record.failure in _OF_JIRA), None)
+        return next((record for record in self._standing if record.failure in _OF_JIRA), None)
+
+    @property
+    def _standing(self) -> list[JiraCallRecord]:
+        """Without a lookup that failed for a technical reason and worked when the same call was made again."""
+        return [
+            record
+            for index, record in enumerate(self.records)
+            if record.failure not in _OF_JIRA
+            or not any(
+                later.asked and later.asked == record.asked and later.failure not in _OF_JIRA
+                for later in self.records[index + 1 :]
+            )
+        ]
 
     @property
     def was_too_large(self) -> bool:

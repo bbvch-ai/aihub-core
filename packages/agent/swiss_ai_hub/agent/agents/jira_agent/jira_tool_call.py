@@ -25,6 +25,8 @@ class JiraToolCall:
         self.t = context.t
         self.user = context.user
         self.run_context = context.run_context
+        self.asked = ""
+        """What the call asks for, see `JiraCallRecord.asked`; empty until its arguments are read."""
         self.typed: str | None = None
         """The name of the typed condition the call runs, also when it then fails: a condition that selects too many
         tickets was used."""
@@ -45,7 +47,9 @@ class JiraToolCall:
         except Exception:
             logger.exception("A Jira tool call broke off")
             result = JiraToolResult.broken_off(self.t)
-        await JiraToolOutcomes.add(result.record.model_copy(update={"typed": self.typed}), self.run_context)
+        await JiraToolOutcomes.add(
+            result.record.model_copy(update={"typed": self.typed, "asked": self.asked}), self.run_context
+        )
         return result.text
 
     async def question(self) -> JiraLoopQuestion:

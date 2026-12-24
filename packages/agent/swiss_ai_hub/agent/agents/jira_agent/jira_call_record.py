@@ -13,6 +13,9 @@ class JiraCallRecord(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    asked: Annotated[
+        str, Field(description="The arguments as the call read them, which tell the same call made again.")
+    ] = ""
     found: Annotated[
         bool, Field(description="Whether it showed something to answer from: tickets, or the dates of a release.")
     ] = False

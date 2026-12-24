@@ -333,6 +333,22 @@ class TestWithoutAnAnswer:
         assert "sk-abc" in caplog.text
         assert any(record.exc_info for record in caplog.records)
 
+    @pytest.mark.parametrize(
+        ("again", "told"), [({"assignee": " 'Anna' "}, False), ({}, True)], ids=["the same call", "another call"]
+    )
+    async def test_a_lookup_that_worked_when_made_again_is_not_told(
+        self, bench: JiraLoopBench, again: dict[str, str], told: bool
+    ):
+        bench.model._answers = [RuntimeError("no connection")]
+        bench.writes("")
+        first = ("count_tickets", {"request": "all", "assignee": "Anna"})
+        bench.turn_of([first], [("count_tickets", {"request": "all", **again})], "1 ticket.")
+
+        stop = await bench.run("How many tickets?")
+
+        assert isinstance(stop, LLMStopEvent)
+        assert [note.startswith("One lookup failed") for note in stop.notes] == ([True] if told else [])
+
     async def test_a_cancelled_call_stays_cancelled(self, bench: JiraLoopBench):
         bench.model._answers = [asyncio.CancelledError()]
         await bench.ask("How many tickets?")

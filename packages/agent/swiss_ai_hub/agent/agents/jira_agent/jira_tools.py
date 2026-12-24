@@ -168,6 +168,7 @@ class JiraTools(BaseToolSpec):
                 change_since=change_since,
                 change_until=change_until,
             )
+            self._call.asked = repr(("find", arguments, columns, sort_by, oldest_first, page))
             return await JiraTicketFinder.find(self._call, arguments, columns, sort_by, oldest_first, page)
 
         return await self._call.run(find)
@@ -210,6 +211,7 @@ class JiraTools(BaseToolSpec):
             )
             words_in = arguments.place if arguments.terms else None
             counted = JiraCountRequest.from_arguments(group_by, share_of, leave_out, words_in)
+            self._call.asked = repr(("count", arguments, counted))
             return await JiraTicketCounter.count(self._call, arguments, counted)
 
         return await self._call.run(count)
@@ -226,6 +228,8 @@ class JiraTools(BaseToolSpec):
         only there."""
 
         async def read() -> JiraToolResult:
-            return await JiraTicketReader(self._call, JiraReadRequest.of(keys, include), picture_question).read()
+            request = JiraReadRequest.of(keys, include)
+            self._call.asked = repr(("read", request, picture_question))
+            return await JiraTicketReader(self._call, request, picture_question).read()
 
         return await self._call.run(read)
