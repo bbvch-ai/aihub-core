@@ -8,6 +8,7 @@ from swiss_ai_hub.core.jira import JiraTicketField, JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_change_filter import JiraChangeFilter
+from swiss_ai_hub.agent.agents.jira_agent.jira_changed_tickets import JiraChangedTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
@@ -23,9 +24,21 @@ KNOWN = JiraKnownValues(
 NO_SHARES = "The condition already selects by status, so these are not shares of all tickets."
 
 
-def _lines(tickets: list[JiraTicketOverview], condition: str = "", **arguments) -> list[str]:
-    request = JiraCountRequest.from_arguments(**arguments)
-    return JiraTicketCount(tickets=tickets, condition=condition, request=request, known=KNOWN).lines
+def _lines(
+    selected: list[JiraTicketOverview] | JiraChangedTickets,
+    condition: str = "",
+    terms: tuple[str, ...] = (),
+    place: JiraTermPlace = JiraTermPlace.TITLE,
+    **arguments,
+) -> list[str]:
+    return JiraTicketCount(
+        selected=selected,
+        condition=condition,
+        request=JiraCountRequest.from_arguments(**arguments),
+        terms=list(terms),
+        place=place,
+        known=KNOWN,
+    ).lines
 
 
 def _mixed(**values) -> list[JiraTicketOverview]:
@@ -65,7 +78,7 @@ class TestDoneAndNotDone:
 
     def test_nothing_found(self):
         assert _lines([]) == [JiraTicketCount.NOTHING_MATCHES]
-        assert JiraTicketCount(tickets=[], in_comments=True).lines == [JiraTermMatch.COMMENTS_FOUND_NONE]
+        assert _lines([], terms=("mypy",), place=JiraTermPlace.COMMENTS) == [JiraTermMatch.COMMENTS_FOUND_NONE]
 
 
 class TestOneGroup:
@@ -364,13 +377,7 @@ class TestWithWords:
     ]
 
     def _lines(self, term: str, condition: str = "", **arguments) -> list[str]:
-        return JiraTicketCount(
-            tickets=self.TICKETS,
-            condition=condition,
-            request=JiraCountRequest.from_arguments(**arguments, words_in=JiraTermPlace.TITLE),
-            known=KNOWN,
-            words=JiraTermMatch.of(self.TICKETS, [term], JiraTermPlace.TITLE),
-        ).lines
+        return _lines(self.TICKETS, condition, terms=(term,), **arguments)
 
     def test_done_and_not_done_are_about_the_tickets_with_the_words(self):
         assert self._lines("mypy") == [
@@ -397,7 +404,7 @@ class TestWithWords:
         ]
 
     def test_in_comments_the_total_means_matching_tickets(self):
-        assert JiraTicketCount(tickets=self.TICKETS, in_comments=True).lines[0] == "Total: 3 tickets matching."
+        assert _lines(self.TICKETS, terms=("mypy",), place=JiraTermPlace.COMMENTS)[0] == "Total: 3 tickets matching."
 
 
 class TestSelectedByChange:
@@ -428,11 +435,21 @@ class TestSelectedByChange:
     ) -> list[str]:
         tickets = self.TICKETS if tickets is None else tickets
         changed = JiraChangeFilter.from_arguments("status=Done", changed_by=person).applied_to(tickets, KNOWN)
-        request = JiraCountRequest.from_arguments(**arguments)
-        return [
-            line
-            for found in changed
-            for line in JiraTicketCount(tickets=found.tickets, request=request, known=KNOWN, changed=found).lines
+        return [line for found in changed for line in _lines(found, **arguments)]
+
+    def test_words_are_looked_for_among_the_tickets_with_the_change(self):
+        """ENG-4 has the word too, but nobody closed it."""
+        closed = [T.entry("2026-08-01T10:00", T.JAN, T.moved(T.TO_DO, T.DONE))]
+        tickets = [
+            T.ticket("ENG-1", closed, status=T.DONE, summary="mypy fails"),
+            T.ticket("ENG-2", closed, status=T.DONE, summary="Log in"),
+            T.ticket("ENG-4", [], status=T.TO_DO, summary="mypy too"),
+        ]
+
+        assert self._lines(tickets, terms=("mypy",))[1:4] == [
+            "Everything below is about these 2 tickets.",
+            "With at least one of the words in the title: 1 of 2 (50.0 %). With none of them: 1.",
+            "- mypy: 1 ticket (words matched: mypy 1)",
         ]
 
     def test_the_total_says_that_it_is_about_a_change(self):

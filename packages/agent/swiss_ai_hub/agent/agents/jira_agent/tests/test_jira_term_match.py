@@ -151,6 +151,15 @@ def test_something_that_is_no_word_is_refused(term: str):
             search([term])
 
 
+def test_a_search_for_nothing_or_in_texts_that_are_not_loaded_is_a_mistake_of_the_caller():
+    with pytest.raises(ValueError, match="no word to look for"):
+        JiraTermMatch.comment_clause([])
+    with pytest.raises(ValueError, match="no word to look for"):
+        JiraTermMatch.of(_tickets(), [], JiraTermPlace.TITLE)
+    with pytest.raises(ValueError, match="searched by Jira"):
+        JiraTermMatch.of(_tickets(), ["rest"], JiraTermPlace.COMMENTS)
+
+
 def test_the_arguments_take_plain_spellings():
     assert JiraTermMatch.terms("mypy") == ["mypy"]
     assert JiraTermMatch.terms(["mypy ", "", "mypy", "ruff"]) == ["mypy", "ruff"]

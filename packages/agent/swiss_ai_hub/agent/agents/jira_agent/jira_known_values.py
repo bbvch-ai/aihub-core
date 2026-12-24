@@ -16,9 +16,9 @@ class JiraKnownValues(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    issue_types: Annotated[dict[str, list[str]], Field(description="The issue types by project key.")] = {}
-    versions: Annotated[list[str], Field(description="The versions of the permitted projects.")] = []
-    statuses: Annotated[list[JiraStatus], Field(description="Jira's status list; one name can occur twice.")] = []
+    issue_types: Annotated[dict[str, list[str]], Field(description="The issue types by project key.")]
+    versions: Annotated[list[str], Field(description="The versions of the permitted projects.")]
+    statuses: Annotated[list[JiraStatus], Field(description="Jira's status list; one name can occur twice.")]
 
     def names(self, field: Annotated[JiraFieldName, "The field"]) -> list[str]:
         """Empty for a field whose values nobody lists."""
@@ -37,7 +37,7 @@ class JiraKnownValues(BaseModel):
     def other_finished_statuses(
         self,
         condition: Annotated[str, "The condition the tickets are selected by"],
-        asked: Annotated[Iterable[str | None], "Statuses asked for elsewhere, by share_of or change"] = (),
+        asked: Annotated[Iterable[str | None], "Statuses asked for elsewhere, by share_of or change"],
     ) -> str | None:
         """A sentence for a result that is about "Done" on a Jira where tickets are also finished as "Closed": without
         it these tickets would silently count as open. None when nothing is missing."""

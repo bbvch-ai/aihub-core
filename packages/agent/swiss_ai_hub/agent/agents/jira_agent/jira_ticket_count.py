@@ -9,6 +9,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_done_count import JiraDoneCount
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
+from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_groups import JiraTicketGroups
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_shares import JiraTicketShares
 
@@ -24,50 +25,60 @@ class JiraTicketCount(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    tickets: Annotated[
-        list[JiraTicketOverview], Field(description="The selected tickets, with the fields of the request loaded.")
+    selected: Annotated[
+        list[JiraTicketOverview] | JiraChangedTickets,
+        Field(description="The tickets with the fields of the request loaded, or those of them with a past change."),
     ]
-    condition: Annotated[str, Field(description="The whole condition beside the arguments, typed JQL included.")] = ""
-    request: Annotated[JiraCountRequest, Field(description="The groups or the share asked for.")] = JiraCountRequest()
-    known: Annotated[JiraKnownValues, Field(description="The values Jira has.")] = JiraKnownValues()
-    words: Annotated[
-        JiraTermMatch | None, Field(description="The same tickets by the words looked for in title or description.")
-    ] = None
-    in_comments: Annotated[bool, Field(description="Whether Jira selected the tickets by words in comments.")] = False
-    changed: Annotated[
-        JiraChangedTickets | None, Field(description="How the tickets were selected by a past change.")
-    ] = None
+    condition: Annotated[str, Field(description="The whole condition beside the arguments, typed JQL included.")]
+    request: Annotated[JiraCountRequest, Field(description="The groups or the share asked for.")]
+    terms: Annotated[list[str], Field(description="The words looked for, empty without any.")]
+    place: Annotated[JiraTermPlace, Field(description="Where the words were looked for.")]
+    known: Annotated[JiraKnownValues, Field(description="The values Jira has.")]
 
     @classmethod
-    def nothing(cls, in_comments: Annotated[bool, "Whether words were looked for in comments"] = False) -> str:
+    def nothing(cls, in_comments: Annotated[bool, "Whether words were looked for in comments"]) -> str:
         return JiraTermMatch.COMMENTS_FOUND_NONE if in_comments else cls.NOTHING_MATCHES
 
     @property
     def lines(self) -> list[str]:
-        if self.changed is not None and self.changed.looked_at != 0:
-            return [self.changed.summary(self.condition), *(self._about_changed if self.tickets else [])]
-        if not self.tickets:
-            return [self.nothing(self.in_comments)]
-        total = f"Total: {JiraNumberText.tickets(len(self.tickets))}{' matching' if self.in_comments else ''}."
-        done = JiraDoneCount.of(self.tickets, self.condition).line if self.words is None else None
+        if isinstance(self.selected, JiraChangedTickets) and self.selected.looked_at != 0:
+            return [self.selected.summary(self.condition), *(self._about_changed if self._tickets else [])]
+        if not self._tickets:
+            return [self.nothing(self._in_comments)]
+        total = f"Total: {JiraNumberText.tickets(len(self._tickets))}{' matching' if self._in_comments else ''}."
+        done = None if self._words_in_texts else JiraDoneCount.of(self._tickets, self.condition).line
         return [total, *([done] if done else []), *self._details]
 
     @property
+    def _tickets(self) -> list[JiraTicketOverview]:
+        return self.selected.tickets if isinstance(self.selected, JiraChangedTickets) else self.selected
+
+    @property
+    def _in_comments(self) -> bool:
+        """Jira has then selected the tickets by the words."""
+        return bool(self.terms) and self.place is JiraTermPlace.COMMENTS
+
+    @property
+    def _words_in_texts(self) -> bool:
+        return bool(self.terms) and not self._in_comments
+
+    @property
     def _about_changed(self) -> list[str]:
-        if self.words is None and not self.request.fields:
+        if not self._words_in_texts and not self.request.fields:
             return []
-        number = len(self.tickets)
+        number = len(self._tickets)
         these = "this 1 ticket" if number == 1 else f"these {number} tickets"
         return [f"Everything below is about {these}.", *self._details]
 
     @property
     def _details(self) -> list[str]:
         """With words, the groups and shares are about the tickets that have at least one of them."""
-        if self.words is None:
-            return self._numbers(self.tickets)
-        found = self.words.with_words
+        if not self._words_in_texts:
+            return self._numbers(self._tickets)
+        words = JiraTermMatch.of(self._tickets, self.terms, self.place)
+        found = words.with_words
         done = JiraDoneCount.of(found, self.condition).line
-        lines = list(self.words.lines)
+        lines = words.lines
         if done:
             lines.append(
                 f"{done} This counts only the tickets with at least one of the words, not the whole selection."

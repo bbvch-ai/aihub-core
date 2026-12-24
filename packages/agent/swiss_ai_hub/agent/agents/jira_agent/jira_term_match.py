@@ -44,6 +44,10 @@ class JiraTermMatch(BaseModel):
         terms: Annotated[Sequence[str], "The words or phrases, at least one"],
         place: Annotated[JiraTermPlace, "Where to look, not in comments"],
     ) -> Self:
+        """Raises for comments and without a term: both would read as "no ticket has the words"."""
+        if place is JiraTermPlace.COMMENTS:
+            raise ValueError("Words in comments are searched by Jira, not in the loaded tickets.")
+        cls._require(terms)
         texts = [JiraTerm.readable(_BETWEEN_TEXTS.join(cls._texts(ticket, place))) for ticket in tickets]
         searches = {term: JiraTerm(text=term) for term in terms}
         found = {term: [search.matched_in(text) for text in texts] for term, search in searches.items()}
@@ -56,9 +60,11 @@ class JiraTermMatch(BaseModel):
             tickets_per_term={term: sum(map(bool, per_text)) for term, per_text in found.items()},
         )
 
-    @staticmethod
-    def comment_clause(terms: Annotated[Sequence[str], "The words or phrases, at least one"]) -> str:
-        """Any of them, as one condition for Jira's own search."""
+    @classmethod
+    def comment_clause(cls, terms: Annotated[Sequence[str], "The words or phrases, at least one"]) -> str:
+        """Any of them, as one condition for Jira's own search. Raises without a term: an empty condition would select
+        every ticket."""
+        cls._require(terms)
         return " OR ".join(JiraTerm(text=term).comment_clause for term in terms)
 
     @staticmethod
@@ -97,6 +103,11 @@ class JiraTermMatch(BaseModel):
         ranked = sorted(words, key=lambda word: (-words[word], word))
         shown = ", ".join(f"{word} {words[word]}" for word in ranked[: self.MOST_WORDS])
         return f" (words matched: {shown}{', and others' if len(words) > self.MOST_WORDS else ''})"
+
+    @staticmethod
+    def _require(terms: Sequence[str]) -> None:
+        if not terms:
+            raise ValueError("There is no word to look for.")
 
     @staticmethod
     def _texts(ticket: JiraTicketOverview, place: JiraTermPlace) -> list[str]:
