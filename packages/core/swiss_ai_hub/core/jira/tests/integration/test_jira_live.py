@@ -10,6 +10,7 @@ more than one page of 100). Run from ``packages/core``:
 """
 
 import os
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -65,6 +66,21 @@ async def _jira_project(connection: JiraConnectionConfig, key: str) -> dict:
         headers={} if cloud else {"Authorization": f"Bearer {connection.api_token}"},
     ) as http:
         return (await http.get(f"rest/api/2/project/{key}")).json()
+
+
+async def _board_backlog(connection: JiraConnectionConfig, board: int) -> list[str]:
+    """The keys of a board's backlog in the board's own order, asked outside the client under test."""
+    keys: list[str] = []
+    params: dict[str, str | int] = {"maxResults": 100, "fields": "status"}
+    async with httpx.AsyncClient(
+        base_url=f"{connection.base_url.rstrip('/')}/", auth=httpx.BasicAuth(connection.email, connection.api_token)
+    ) as http:
+        while True:
+            page = (await http.get(f"rest/software/1.0/board/{board}/backlog", params=params)).json()
+            keys += [issue["key"] for issue in page["issues"]]
+            if page.get("isLast") or not page.get("nextPageToken"):
+                return keys
+            params["nextPageToken"] = page["nextPageToken"]
 
 
 async def _jira_count(connection: JiraConnectionConfig, jql: str) -> int:
@@ -327,3 +343,64 @@ async def test_a_picture_shown_in_a_ticket_is_read(connection: JiraConnectionCon
             pytest.skip("no ticket shows a picture")
         for ticket, picture in shown:
             assert len(await session.picture(ticket, picture.id)) == picture.size
+
+
+@pytest.mark.asyncio
+async def test_the_backlog_order_is_the_one_of_the_board(connection: JiraConnectionConfig):
+    """Board 1 is the scrum board of ENG. A board can leave a ticket out, so the order of the shared ones counts."""
+    if connection.deployment != "cloud":
+        pytest.skip("the board number is that of the Cloud test site")
+    board = await _board_backlog(connection, board=1)
+    async with JiraTicketSearch.session(connection, ["ENG"]) as session:
+        ranked = [ticket.key for ticket in await session.overviews([], [], limit=_MOST, ranked=True)]
+        by_key = [ticket.key for ticket in await session.overviews([], [], limit=_MOST)]
+
+    assert len(board) > connection.page_size
+    assert set(board) <= set(ranked)
+    assert [key for key in ranked if key in set(board)] == board
+    assert sorted(ranked) == sorted(by_key)
+    assert ranked != by_key
+
+
+@pytest.mark.asyncio
+async def test_a_jira_that_cannot_sort_the_query_says_so(connection: JiraConnectionConfig):
+    """What the check of the backlog order relies on: an unknown order is a problem, not a query without results."""
+    async with JiraClient.connect(connection) as client:
+        problems = await client.jql_problems(
+            ["(project = ENG) ORDER BY Rankk ASC, key ASC", client.in_order("project = ENG", ranked=True)]
+        )
+
+    assert problems[0]
+    assert problems[1] == []
+
+
+@pytest.mark.asyncio
+async def test_the_parents_read_are_the_epics_with_their_tickets(connection: JiraConnectionConfig):
+    if connection.deployment != "cloud":
+        pytest.skip("Data Center ties a ticket to its epic with a custom field")
+    async with JiraTicketSearch.session(connection, ["PZ"]) as session:
+        tickets = await session.overviews([], [JiraTicketField.PARENT, JiraTicketField.SUMMARY], limit=_MOST)
+        summary_of = {ticket.key: ticket.summary for ticket in tickets}
+        epics = {ticket.parent for ticket in tickets if ticket.parent and ticket.parent.level == 1}
+        assert epics
+        for epic in epics:
+            assert (epic.issue_type, epic.summary, epic.in_permitted_project) == ("Epic", summary_of[epic.key], True)
+            children = await session.overviews([f"parent = {epic.key}"], [], limit=_MOST)
+            assert {child.key for child in children} == {
+                ticket.key for ticket in tickets if ticket.parent and ticket.parent.key == epic.key
+            }
+
+
+@pytest.mark.asyncio
+async def test_releases_carry_their_dates_and_agree_with_jiras_own_overdue_flag(connection: JiraConnectionConfig):
+    """Jira sends the flag only for some versions, and by its own day, so only a flag that is set is compared."""
+    if connection.deployment != "cloud":
+        pytest.skip("PZ is a project of the Cloud test site")
+    async with JiraTicketSearch.session(connection, ["PZ"]) as session:
+        versions = {version.id: version for version in await session.versions()}
+        today = datetime.now(session.time_zone).date()
+    async with JiraClient.connect(connection) as client:
+        flagged = {answer["id"] for answer in await client.project_versions("PZ") if answer.get("overdue")}
+
+    assert flagged
+    assert flagged == {version.id for version in versions.values() if version.is_overdue(today)}
