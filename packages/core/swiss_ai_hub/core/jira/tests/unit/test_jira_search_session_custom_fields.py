@@ -1,0 +1,134 @@
+"""Which custom fields a session knows, and their values on tickets.
+
+Data Center is simulated from its API description only; no server was available to check it against.
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from decimal import Decimal
+from typing import Any
+
+import pytest
+
+from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
+from swiss_ai_hub.core.jira.jira_custom_field import JiraCustomField
+from swiss_ai_hub.core.jira.jira_custom_field_kind import JiraCustomFieldKind
+from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
+from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
+from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
+from swiss_ai_hub.core.jira.tests.unit.fake_jira import FakeJira
+
+_NUMBER = "com.atlassian.jira.plugin.system.customfieldtypes:float"
+_SPRINT = "com.pyxis.greenhopper.jira:gh-sprint"
+
+
+@pytest.fixture(params=["cloud", "data_center"])
+def jira(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> FakeJira:
+    monkeypatch.setenv("JIRA_ALLOWED_PRIVATE_HOSTS", "")
+    jira = FakeJira(deployment=request.param, page_size=2)
+    jira.projects = {"AAA", "BBB", "OUT"}
+    points = jira.add_custom_field(10046, "Story Points", _NUMBER, "number")
+    sprint = jira.add_custom_field(10020, "Sprint", _SPRINT, "array", "json")
+    jira.add_issue("AAA-1", **{points: 3.0, sprint: [_sprint(jira, 71, "closed"), _sprint(jira, 72, "active")]})
+    jira.add_issue("AAA-2", **{points: None, sprint: None})
+    jira.add_issue("BBB-1")
+    jira.install(monkeypatch)
+    return jira
+
+
+def _sprint(jira: FakeJira, sprint_id: int, state: str) -> dict[str, Any] | str:
+    if jira.deployment == "cloud":
+        return {"id": sprint_id, "name": f"Sprint {sprint_id}", "state": state, "boardId": 1}
+    return f"…Sprint@1f[goal=<null>,id={sprint_id},name=Sprint {sprint_id},startDate=<null>,state={state.upper()}]"
+
+
+@asynccontextmanager
+async def _session(jira: FakeJira) -> AsyncIterator[JiraSearchSession]:
+    connection = JiraConnectionConfig(
+        base_url=jira.site, deployment=jira.deployment, email="bot@acme.test", api_token="s3cret-token"
+    )
+    async with JiraTicketSearch.session(connection, ["AAA", "BBB"]) as session:
+        yield session
+
+
+async def _field(session: JiraSearchSession, name: str) -> JiraCustomField:
+    return next(field for field in await session.custom_fields() if field.is_called(name))
+
+
+def _paths(jira: FakeJira) -> list[str]:
+    return [request.url.path for request in jira.requests]
+
+
+class TestCustomFields:
+    @pytest.mark.asyncio
+    async def test_the_list_is_asked_for_once_and_only_when_used(self, jira: FakeJira):
+        async with _session(jira) as session:
+            await session.overviews([], [JiraTicketField.STATUS], limit=10)
+            await session.details(["AAA-1"], [], [])
+            assert not [path for path in _paths(jira) if path.endswith("/field")]
+
+            fields = [await session.custom_fields() for _ in range(2)][1]
+
+        assert [field.id for field in fields] == ["customfield_10046", "customfield_10020"]
+        assert [field.kind for field in fields] == [JiraCustomFieldKind.NUMBER, JiraCustomFieldKind.SPRINT]
+        assert len([path for path in _paths(jira) if path.endswith("/rest/api/2/field")]) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_field_of_an_outside_project_is_left_out_where_jira_says_so(self, jira: FakeJira):
+        for number, project in ((1, "AAA"), (2, "BBB"), (3, "OUT")):
+            jira.add_custom_field(number, "Effort", _NUMBER, "number", project=project)
+
+        async with _session(jira) as session:
+            found = {field.id: field.project for field in await session.custom_fields() if field.is_called("effort")}
+
+        on_cloud = {"customfield_1": "AAA", "customfield_2": "BBB"}
+        on_data_center = dict.fromkeys(["customfield_1", "customfield_2", "customfield_3"])
+        assert found == (on_cloud if jira.deployment == "cloud" else on_data_center)
+
+    @pytest.mark.asyncio
+    async def test_a_field_of_a_project_template_is_left_out(self, jira: FakeJira):
+        jira.add_custom_field(1, "Effort", _NUMBER, "number")
+        jira.fields[-1]["scope"] = {"type": "TEMPLATE"}
+
+        async with _session(jira) as session:
+            assert "customfield_1" not in {field.id for field in await session.custom_fields()}
+
+
+class TestValues:
+    @pytest.mark.asyncio
+    async def test_overviews_carry_the_fields_asked_for(self, jira: FakeJira):
+        async with _session(jira) as session:
+            points, sprint = await _field(session, "Story Points"), await _field(session, "sprint")
+            tickets = await session.overviews([], [JiraTicketField.STATUS], limit=10, custom_fields=[points, sprint])
+
+        first, *others = tickets
+        assert first.custom_value(points) == Decimal(3)
+        assert [(s.id, s.state) for s in first.custom_value(sprint)] == [(71, "closed"), (72, "active")]
+        assert [(t.custom_value(points), t.custom_value(sprint)) for t in others] == [(None, []), (None, [])]
+        [fields] = {request.url.params["fields"] for request in jira.requests if "fields" in request.url.params}
+        assert fields == "status,customfield_10046,customfield_10020"
+        assert not [path for path in _paths(jira) if "/agile/" in path or "board" in path]
+
+    @pytest.mark.asyncio
+    async def test_a_field_that_was_not_loaded_raises(self, jira: FakeJira):
+        async with _session(jira) as session:
+            points, sprint = await _field(session, "Story Points"), await _field(session, "Sprint")
+            tickets = await session.overviews([], [], limit=10, custom_fields=[points])
+            [details] = await session.details(["AAA-1"], [], [])
+
+        for ticket, field in ((tickets[0], sprint), (details.overview, points)):
+            with pytest.raises(LookupError, match=f"{field.id} of AAA-1 was not loaded"):
+                ticket.custom_value(field)
+
+    @pytest.mark.asyncio
+    async def test_a_whole_ticket_carries_them_beside_everything_else(self, jira: FakeJira):
+        async with _session(jira) as session:
+            points, sprint = await _field(session, "Story Points"), await _field(session, "Sprint")
+            [ticket] = await session.details(["AAA-1"], [], [], custom_fields=[points, sprint])
+
+        assert ticket.overview.custom_value(points) == Decimal(3)
+        assert [sprint.name for sprint in ticket.overview.custom_value(sprint)] == ["Sprint 71", "Sprint 72"]
+        assert (ticket.overview.summary, ticket.description) == (
+            "Summary of AAA-1",
+            "## Description\n\nRendered text of AAA-1",
+        )

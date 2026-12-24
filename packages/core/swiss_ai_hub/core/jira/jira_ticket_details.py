@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field
 
 from swiss_ai_hub.core.jira.jira_attachment import JiraAttachment
+from swiss_ai_hub.core.jira.jira_custom_field import JiraCustomField
 from swiss_ai_hub.core.jira.jira_history_entry import JiraHistoryEntry
 from swiss_ai_hub.core.jira.jira_html import JiraHtml
 from swiss_ai_hub.core.jira.jira_picture_references import JiraPictureReferences
@@ -64,12 +65,15 @@ class JiraTicketDetails(BaseModel):
         related: Annotated[list[JiraRelatedTicket] | None, "Its related tickets, if asked for"] = None,
         epic_tickets: Annotated[list[JiraRelatedTicket] | None, "The tickets of this epic, if asked for"] = None,
         history: Annotated[list[JiraHistoryEntry] | None, "Its whole history, if asked for"] = None,
+        custom_fields: Annotated[Collection[JiraCustomField], "The custom fields the search asked for"] = (),
     ) -> Self:
         fields, site = hit["fields"], JiraTicket.site_of(hit)
         html, raw = (hit.get("renderedFields") or {}).get("description"), fields.get("description")
         pictures = cls.file_names(hit)
         return cls(
-            overview=JiraTicketOverview.from_search_hit(hit, cls.OVERVIEW_FIELDS, zone, permitted_projects, history),
+            overview=JiraTicketOverview.from_search_hit(
+                hit, cls.OVERVIEW_FIELDS, zone, permitted_projects, history, custom_fields
+            ),
             description=JiraHtml.to_markdown(html, site, pictures) or (raw if isinstance(raw, str) else ""),
             description_picture_ids=[i for i in JiraPictureReferences.shown_in(html, site) if i in pictures],
             attachments=[JiraAttachment.from_answer(answer) for answer in fields.get("attachment") or []],

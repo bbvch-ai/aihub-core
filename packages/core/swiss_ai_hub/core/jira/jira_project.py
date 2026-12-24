@@ -12,6 +12,7 @@ class JiraProject(BaseModel):
     issue_types: Annotated[
         list[str], Field(description="The names of the issue types the project lists; empty when Jira lists none.")
     ] = []
+    id: Annotated[str, Field(description="Jira's id of the project, by which a field says whose it is.")] = ""
 
     @classmethod
     def from_answer(
@@ -24,5 +25,6 @@ class JiraProject(BaseModel):
         return cls(
             key=key,
             name=answer.get("name") or key,
+            id=str(answer.get("id") or ""),
             issue_types=list(dict.fromkeys(name for name in listed if name)),
         )

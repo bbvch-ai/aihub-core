@@ -6,6 +6,8 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.jira.jira_client import JiraClient
     from swiss_ai_hub.core.jira.jira_configuration_error import JiraConfigurationError
     from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig, JiraDeployment
+    from swiss_ai_hub.core.jira.jira_custom_field import JiraCustomField, JiraCustomFieldValue
+    from swiss_ai_hub.core.jira.jira_custom_field_kind import JiraCustomFieldKind
     from swiss_ai_hub.core.jira.jira_error import JiraError
     from swiss_ai_hub.core.jira.jira_field_change import JiraFieldChange
     from swiss_ai_hub.core.jira.jira_history_entry import JiraHistoryEntry
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.jira.jira_related_ticket import JiraRelatedTicket
     from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
     from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
+    from swiss_ai_hub.core.jira.jira_sprint import JiraSprint
     from swiss_ai_hub.core.jira.jira_status import JiraStatus
     from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
     from swiss_ai_hub.core.jira.jira_ticket_comment import JiraTicketComment
@@ -38,6 +41,9 @@ __all__ = [
     "JiraClient",
     "JiraConfigurationError",
     "JiraConnectionConfig",
+    "JiraCustomField",
+    "JiraCustomFieldKind",
+    "JiraCustomFieldValue",
     "JiraDeployment",
     "JiraError",
     "JiraFieldChange",
@@ -53,6 +59,7 @@ __all__ = [
     "JiraRelatedTicket",
     "JiraRequestError",
     "JiraSearchSession",
+    "JiraSprint",
     "JiraStatus",
     "JiraTicket",
     "JiraTicketComment",
@@ -67,6 +74,7 @@ __all__ = [
 ]
 
 _CONNECTION_CONFIG_MODULE = "swiss_ai_hub.core.jira.jira_connection_config"
+_CUSTOM_FIELD_MODULE = "swiss_ai_hub.core.jira.jira_custom_field"
 
 _LAZY_IMPORTS = {
     "JiraAttachment": "swiss_ai_hub.core.jira.jira_attachment",
@@ -74,6 +82,9 @@ _LAZY_IMPORTS = {
     "JiraClient": "swiss_ai_hub.core.jira.jira_client",
     "JiraConfigurationError": "swiss_ai_hub.core.jira.jira_configuration_error",
     "JiraConnectionConfig": _CONNECTION_CONFIG_MODULE,
+    "JiraCustomField": _CUSTOM_FIELD_MODULE,
+    "JiraCustomFieldKind": "swiss_ai_hub.core.jira.jira_custom_field_kind",
+    "JiraCustomFieldValue": _CUSTOM_FIELD_MODULE,
     "JiraDeployment": _CONNECTION_CONFIG_MODULE,
     "JiraError": "swiss_ai_hub.core.jira.jira_error",
     "JiraFieldChange": "swiss_ai_hub.core.jira.jira_field_change",
@@ -89,6 +100,7 @@ _LAZY_IMPORTS = {
     "JiraRelatedTicket": "swiss_ai_hub.core.jira.jira_related_ticket",
     "JiraRequestError": "swiss_ai_hub.core.jira.jira_request_error",
     "JiraSearchSession": "swiss_ai_hub.core.jira.jira_search_session",
+    "JiraSprint": "swiss_ai_hub.core.jira.jira_sprint",
     "JiraStatus": "swiss_ai_hub.core.jira.jira_status",
     "JiraTicket": "swiss_ai_hub.core.jira.jira_ticket",
     "JiraTicketComment": "swiss_ai_hub.core.jira.jira_ticket_comment",

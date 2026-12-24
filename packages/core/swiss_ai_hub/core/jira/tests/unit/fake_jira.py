@@ -71,6 +71,10 @@ class FakeJira:
         self.overcount = 0
         self.backlog: list[str] = []
         self.has_backlog_order = True
+        self.fields: list[dict[str, Any]] = [
+            {"id": "summary", "name": "Summary", "custom": False, "clauseNames": ["summary"]},
+            {"id": "issuekey", "name": "Key", "custom": False, "clauseNames": ["id", "issue", "issuekey", "key"]},
+        ]
         self.leaked_issue: dict[str, Any] | None = None
         self.parse_answer_override: Callable[[list[str]], Any] | None = None
         self.dc_validation_body: dict[str, Any] | None = None
@@ -246,6 +250,43 @@ class FakeJira:
         self.versions.setdefault(project, []).append(version)
         return version
 
+    def add_custom_field(
+        self,
+        number: int,
+        name: str,
+        made_by: str,
+        value_type: str,
+        items: str | None = None,
+        *,
+        shown_as: str | None = None,
+        searchable: bool = True,
+        project: str | None = None,
+    ) -> str:
+        """The id to give values under. ``shown_as`` is the name in the account's language; only Cloud also gives the
+        stored one apart, and the project a field belongs to."""
+        field_id = f"customfield_{number}"
+        schema = {"type": value_type, "custom": made_by, "customId": number} | ({"items": items} if items else {})
+        field: dict[str, Any] = {
+            "id": field_id,
+            "name": shown_as or name,
+            "custom": True,
+            "orderable": True,
+            "navigable": True,
+            "searchable": searchable,
+            "clauseNames": [f"cf[{number}]", f"{name}[Shown type]", name] if searchable else [],
+            "schema": schema,
+        }
+        if self.deployment == "cloud":
+            field |= {"key": field_id, "untranslatedName": name}
+            if project:
+                field["scope"] = {"type": "PROJECT", "project": {"id": self.id_of_project(project)}}
+        self.fields.append(field)
+        return field_id
+
+    @staticmethod
+    def id_of_project(key: str) -> str:
+        return str(int.from_bytes(key.encode()))
+
     def fail_next(
         self,
         status: int,
@@ -285,6 +326,8 @@ class FakeJira:
             return self._issue(issue.group(1), params)
         if path.endswith("/rest/api/2/status"):
             return self._response(200, self.statuses)
+        if path.endswith("/rest/api/2/field"):
+            return self._response(200, self.fields)
         if path.endswith("/rest/api/3/changelog/bulkfetch") and self.deployment == "cloud":
             return self._bulk_histories(json.loads(request.content))
         if attachment := self._content_path.search(path):
@@ -304,6 +347,7 @@ class FakeJira:
         None leave the list out of the answer, as an older Data Center may."""
         if key in self.projects:
             answer: dict[str, Any] = {
+                "id": self.id_of_project(key),
                 "key": self.renamed_projects.get(key, key),
                 "name": self.project_names.get(key, f"Project {key}"),
             }

@@ -544,8 +544,10 @@ class TestSession:
             details = session.project_details
 
         assert details == [
-            JiraProject(key="AAA", name="GitHub aihub-core (import)", issue_types=["Bug", "Story"]),
-            JiraProject(key="BBB", name="Project BBB", issue_types=["Task"]),
+            JiraProject(
+                id=jira.id_of_project("AAA"), key="AAA", name="GitHub aihub-core (import)", issue_types=["Bug", "Story"]
+            ),
+            JiraProject(id=jira.id_of_project("BBB"), key="BBB", name="Project BBB", issue_types=["Task"]),
         ]
         assert len([request for request in jira.requests if "/project/" in request.url.path]) == 2, "no extra request"
 

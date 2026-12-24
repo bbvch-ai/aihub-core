@@ -995,6 +995,21 @@ agent configuration: the agent embeds the group and passes it in.
     (`JiraPictureError` otherwise): PNG, JPEG, GIF or WebP up to 5 MB, from Jira's own host, without a redirect.
   - `statuses()` is asked for once per session. `time_zone` is the zone of the account's profile, in which all times
     above are; an offset taken from one date would be an hour off half of the year.
+- **Sprints, story points and other custom fields come from the tickets; no board is ever asked** (private#598).
+  - `custom_fields()` is Jira's field list, asked for once per session and only when called: a `JiraCustomField` per
+    field that is shared or belongs to one of the projects (`project` holds the key; only Cloud says so, so on Data
+    Center fields of other projects are in the list). `name` follows the language of the account and a name can exist
+    twice: find a field with `is_called` (shown name, stored name, `customfield_N`, `cf[N]`) and always write `jql`
+    (`cf[N]`) into a query. `searchable` is false for a field no query can use.
+  - `kind` decides what a value is read as (`JiraCustomFieldKind`); `None` means it cannot be read. It follows from the
+    form Jira declares for the values, so an app's plain number works too. A sprint field is known by its type
+    `gh-sprint`, and Data Center's Epic Link is text, the key. Numbers are `Decimal`, so sums are exact.
+  - `overviews` and `details` take `custom_fields=[…]`; read a value with `overview.custom_value(field)`, which raises
+    `LookupError` when it was not loaded. An empty value also stands for a field the ticket's project does not use. A
+    value that does not fit the kind fails the read with `JiraMalformedAnswerError` instead of counting as empty.
+  - `JiraSprint` (id, name, state, start, end, completed, goal) reads Cloud's object and Data Center's text
+    `…Sprint@1f[id=7,…]`, in which nothing is escaped: keys inside a name or goal are told apart by placing every part.
+    A ticket keeps every sprint it was in, not in the order of time. The text form is simulated in tests only.
 - **A change history is whole or the read fails.** Cloud's search cuts it short, so `JiraClient.histories` uses
   `POST changelog/bulkfetch` (1,000 tickets per request) and puts an entry split over two pages together by its id. Data
   Center has no such endpoint: the history comes with the search (`for_histories`), is compared with Jira's `total`, and

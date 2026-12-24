@@ -154,6 +154,10 @@ class JiraClient:
         """Every status the account can see, of whatever project; several can share one name."""
         return await self._get_list("rest/api/2/status")
 
+    async def fields(self) -> list[dict[str, Any]]:
+        """Every field the account can see, those of Jira itself and custom ones, of whatever project."""
+        return await self._get_list("rest/api/2/field")
+
     async def attachment_bytes(self, attachment: Annotated[JiraAttachment, "A picture attached to a ticket"]) -> bytes:
         """The picture itself, from Jira's own host only. Type and size are checked again while reading, because what
         the ticket says of a file may be wrong. Not retried: an answer can do without a picture."""
@@ -421,7 +425,7 @@ class JiraClient:
         return answer
 
     async def _get_list(self, path: str) -> list[dict[str, Any]]:
-        """Versions and statuses are JSON arrays; every other answer read here is an object."""
+        """Versions, statuses and fields are JSON arrays; every other answer read here is an object."""
         answer = await self._send("GET", path, params={})
         if not isinstance(answer, list):
             raise JiraMalformedAnswerError(

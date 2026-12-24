@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from swiss_ai_hub.core.jira.jira_custom_field import JiraCustomField, JiraCustomFieldValue
 from swiss_ai_hub.core.jira.jira_history_entry import JiraHistoryEntry
 from swiss_ai_hub.core.jira.jira_person import JiraPerson
 from swiss_ai_hub.core.jira.jira_related_ticket import JiraRelatedTicket
@@ -35,6 +36,10 @@ class JiraTicketOverview(BaseModel):
         dict[JiraTicketField, JiraFieldValue],
         Field(description="The loaded fields. Read them through the properties, which know each one's type."),
     ] = {}
+    custom_values: Annotated[
+        dict[str, JiraCustomFieldValue],
+        Field(description="The loaded custom fields by their id. Read them through `custom_value`."),
+    ] = {}
     loaded_history: Annotated[
         list[JiraHistoryEntry] | None, Field(description="The loaded changes; None when none were asked for.")
     ] = None
@@ -47,6 +52,7 @@ class JiraTicketOverview(BaseModel):
         zone: Annotated[ZoneInfo, "The time zone of the account's Jira profile, for every time"],
         permitted_projects: Annotated[Collection[str], "Keys of the projects tickets may be read from"],
         history: Annotated[list[JiraHistoryEntry] | None, "The loaded changes, newest first"] = None,
+        custom_fields: Annotated[Collection[JiraCustomField], "The custom fields the search asked for"] = (),
     ) -> Self:
         found = hit.get("fields") or {}
         return cls(
@@ -54,6 +60,7 @@ class JiraTicketOverview(BaseModel):
             key=hit["key"],
             url=f"{JiraTicket.site_of(hit)}/browse/{hit['key']}",
             values={field: cls._read(field, found.get(field), zone, permitted_projects) for field in fields},
+            custom_values={field.id: field.read(found.get(field.id), zone) for field in custom_fields},
             loaded_history=history,
         )
 
@@ -143,6 +150,13 @@ class JiraTicketOverview(BaseModel):
         if self.loaded_history is None:
             raise LookupError(f"The change history of {self.key} was not loaded.")
         return self.loaded_history
+
+    def custom_value(self, field: Annotated[JiraCustomField, "A custom field that was loaded"]) -> JiraCustomFieldValue:
+        """What `JiraCustomFieldKind` says for the field's kind. Empty also when the ticket's project does not use the
+        field: Jira does not tell the two apart."""
+        if field.id not in self.custom_values:
+            raise LookupError(f"The field {field.id} of {self.key} was not loaded.")
+        return self.custom_values[field.id]
 
     def _loaded(self, field: JiraTicketField) -> Any:
         if field not in self.values:

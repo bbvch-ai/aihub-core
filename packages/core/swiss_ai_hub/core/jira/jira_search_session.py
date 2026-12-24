@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from swiss_ai_hub.core.jira.jira_client import JiraClient
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
+from swiss_ai_hub.core.jira.jira_custom_field import JiraCustomField
 from swiss_ai_hub.core.jira.jira_history_entry import JiraHistoryEntry
 from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
@@ -58,6 +59,7 @@ class JiraSearchSession:
         self.project_details = list(projects)
         self._time_zone_name = time_zone_name
         self._statuses: list[JiraStatus] | None = None
+        self._custom_fields: list[JiraCustomField] | None = None
         self._problems_of: dict[str, list[str]] = {}
         self._exists_of: dict[str, bool] = {}
 
@@ -80,6 +82,24 @@ class JiraSearchSession:
         if self._statuses is None:
             self._statuses = [JiraStatus.from_answer(answer) for answer in await self._client.statuses()]
         return self._statuses
+
+    async def custom_fields(self) -> list[JiraCustomField]:
+        """The custom fields the projects can use, asked for once: those of one project only if it is among them. Data
+        Center does not say which project a field belongs to, so its list can hold fields of other projects."""
+        if self._custom_fields is None:
+            key_of = {project.id: project.key for project in self.project_details if project.id}
+            self._custom_fields = [
+                JiraCustomField.from_answer(answer, key_of[owner] if owner else None)
+                for answer in await self._client.fields()
+                if answer.get("custom") and ((owner := self._owner_of(answer)) is None or owner in key_of)
+            ]
+        return self._custom_fields
+
+    @staticmethod
+    def _owner_of(field: dict[str, Any]) -> str | None:
+        """The id of the one project a field belongs to; empty when it is of none, but a part of a template."""
+        scope = field.get("scope")
+        return str((scope.get("project") or {}).get("id") or "") if scope else None
 
     async def versions(self) -> list[JiraVersion]:
         """Every version of the projects, archived ones included, project by project in Jira's own order."""
@@ -168,6 +188,7 @@ class JiraSearchSession:
             JiraTicketField | Literal["any"] | None, "Also load the changes of this field, or of every field"
         ] = None,
         ranked: Annotated[bool, "In backlog order, highest first, instead of by project and number"] = False,
+        custom_fields: Annotated[Collection[JiraCustomField], "Of `custom_fields()`, also to load"] = (),
     ) -> list[JiraTicketOverview]:
         """Every matching ticket with just the fields asked for, ordered by project and number.
 
@@ -184,11 +205,13 @@ class JiraSearchSession:
             return []
         if ranked:
             await self._require_backlog_order(jql)
-        loaded = [field.value for field in fields] or ["key"]
+        loaded = [*(field.value for field in fields), *(field.id for field in custom_fields)] or ["key"]
         hits = await self._hits(jql, loaded, limit=limit, for_histories=changes is not None, ranked=ranked)
         histories = await self._histories(hits, changes) if changes is not None else {}
         overviews = [
-            JiraTicketOverview.from_search_hit(hit, fields, self.time_zone, self.projects, histories.get(hit["id"]))
+            JiraTicketOverview.from_search_hit(
+                hit, fields, self.time_zone, self.projects, histories.get(hit["id"]), custom_fields
+            )
             for hit in hits
         ]
         return overviews if ranked else self._in_order(overviews)
@@ -224,6 +247,7 @@ class JiraSearchSession:
         keys: Annotated[Sequence[str], "Ticket keys, e.g. ALPHA-12"],
         clauses: Annotated[Sequence[str], "JQL conditions the tickets must also match, e.g. an admin's filter"],
         include: Annotated[Collection[JiraTicketPart], "The parts to load besides the fields and the description"],
+        custom_fields: Annotated[Collection[JiraCustomField], "Of `custom_fields()`, also to load"] = (),
     ) -> list[JiraTicketDetails]:
         """The tickets among the keys that are within the scope, ordered by project and number. A key that is outside
         it, or names no ticket, is left out alike: a caller cannot tell the two apart, and must not."""
@@ -231,9 +255,8 @@ class JiraSearchSession:
         if jql is None:
             return []
         with_history = JiraTicketPart.HISTORY in include
-        hits = await self._hits(
-            jql, JiraTicketDetails.FIELDS, rendered=True, limit=len(keys), for_histories=with_history
-        )
+        fields = [*JiraTicketDetails.FIELDS, *(field.id for field in custom_fields)]
+        hits = await self._hits(jql, fields, rendered=True, limit=len(keys), for_histories=with_history)
         histories = await self._histories(hits, "any") if with_history else {}
         related = JiraTicketPart.RELATED in include
         epic_tickets = await self._tickets_of_epics(hits, clauses) if related else {}
@@ -246,6 +269,7 @@ class JiraSearchSession:
                 related=JiraRelatedTicket.all_of(hit["fields"], self.projects) if related else None,
                 epic_tickets=epic_tickets.get(hit["key"]),
                 history=histories.get(hit["id"]),
+                custom_fields=custom_fields,
             )
             for hit in hits
         ]
