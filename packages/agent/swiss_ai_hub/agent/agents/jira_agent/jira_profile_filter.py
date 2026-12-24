@@ -101,6 +101,11 @@ class JiraProfileFilter(BaseModel):
         return {self.side, side} == {"finished", "open"}
 
     @property
+    def among_the_visible(self) -> str:
+        """For a 0, which holds only for the tickets the filter leaves."""
+        return " among those this assistant may see" if self.text.strip() else ""
+
+    @property
     def no_share_of_done(self) -> str | None:
         if self.side is None:
             return None

@@ -105,8 +105,10 @@ def test_rows_that_do_not_fit_are_on_the_next_page():
 
 
 def test_nothing_found():
-    assert _lines([]) == [JiraTicketCount.NOTHING_MATCHES]
-    assert _lines([], terms=["mypy"], place=JiraTermPlace.COMMENTS) == [JiraTermMatch.COMMENTS_FOUND_NONE]
+    in_comments = {"terms": ["mypy"], "place": JiraTermPlace.COMMENTS}
+
+    assert _lines([]) == [f"Total: 0 tickets. {JiraTicketCount.NOTHING_MATCHES}"]
+    assert _lines([], **in_comments) == [f"Total: 0 tickets. {JiraTermMatch.COMMENTS_FOUND_NONE}"]
 
 
 class TestWithAChange:
@@ -140,4 +142,4 @@ class TestWithAChange:
 
     def test_nobody_and_nothing(self):
         assert len(_lines(self._changed(self.TICKETS, changed_by="Zoe"))) == 1
-        assert _lines(self._changed([])) == [JiraTicketCount.NOTHING_MATCHES]
+        assert _lines(self._changed([])) == [f"Total: 0 tickets. {JiraTicketCount.NOTHING_MATCHES}"]

@@ -34,6 +34,8 @@ class JiraTicketShares:
         field = request.share.field
         values = field.values_of(tickets)
         meant = cls.meant(request, values, known)
+        if reason := cls.says_nothing(request, values, profile):
+            return [reason]
         has = [not meant.isdisjoint(found) for found in values]
         part = f"{field}={' or '.join(sorted(meant))}"
         within = cls.within(tickets, field, condition, profile)
@@ -70,6 +72,23 @@ class JiraTicketShares:
             f"No share is given: no ticket here has {field} {request.share.value}. Values of {field} in this "
             f"selection: {', '.join(there[:_MOST_VALUES]) or '(none)'}{more}.{advice}",
             RefusalReason.UNKNOWN_VALUE,
+        )
+
+    @staticmethod
+    def says_nothing(
+        request: Annotated[JiraCountRequest, "The part"],
+        values: Annotated[list[list[str]], "Its field in every ticket"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
+    ) -> str | None:
+        """Why there is no share by resolution: where only finished tickets are visible, "100 % fixed" is mostly the
+        filter's doing. With several resolutions it is a finding."""
+        if profile.side is None or request.share.field is not JiraFieldName.RESOLUTION:
+            return None
+        if len({tuple(found) for found in values}) > 1 or not values[0]:
+            return None
+        return (
+            f"No share is given: this profile sees only {profile.side} tickets, and all found have the resolution "
+            f"{values[0][0]}, so a percentage would mislead. Tell the user so."
         )
 
     @staticmethod

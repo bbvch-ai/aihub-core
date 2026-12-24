@@ -17,9 +17,7 @@ class JiraTermMatch(BaseModel):
     """Which tickets hold which of the words in their title or description, matched in code. Comments are searched by
     Jira itself, since loading them all would take far too long."""
 
-    COMMENTS_FOUND_NONE: ClassVar[str] = (
-        "Total: 0 tickets. Jira's search found none. That is no proof that there are none."
-    )
+    COMMENTS_FOUND_NONE: ClassVar[str] = "Jira's search found none. That is no proof that there are none."
     MOST_WORDS: ClassVar[int] = 8
 
     model_config = ConfigDict(frozen=True)

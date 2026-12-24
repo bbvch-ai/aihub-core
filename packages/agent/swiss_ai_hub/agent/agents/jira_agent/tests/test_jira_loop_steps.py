@@ -576,7 +576,7 @@ class TestAProfileThatSeesOneSide:
 
         stop = await bench.run("How many tickets?")
 
-        assert "Total: 0 tickets." in bench.model.decisions[1][-1].content
+        assert "Total: 0 tickets among those this assistant may see." in bench.model.decisions[1][-1].content
         assert stop.notes == [self.NOTE]
 
     async def test_in_the_language_of_the_user(self, monkeypatch: pytest.MonkeyPatch):

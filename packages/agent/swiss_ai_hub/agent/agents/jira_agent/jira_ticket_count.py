@@ -23,8 +23,7 @@ class JiraTicketCount(BaseModel):
     the groups or the share asked for. Never a single ticket."""
 
     NOTHING_MATCHES: ClassVar[str] = (
-        "Total: 0 tickets. No ticket matches this selection. Check it against the question: a condition may be too "
-        "narrow or wrong."
+        "No ticket matches this selection. Check it against the question: a condition may be too narrow or wrong."
     )
 
     model_config = ConfigDict(frozen=True)
@@ -44,8 +43,13 @@ class JiraTicketCount(BaseModel):
     ] = None
 
     @classmethod
-    def nothing(cls, in_comments: Annotated[bool, "Whether words were looked for in comments"]) -> str:
-        return JiraTermMatch.COMMENTS_FOUND_NONE if in_comments else cls.NOTHING_MATCHES
+    def nothing(
+        cls,
+        in_comments: Annotated[bool, "Whether words were looked for in comments"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter"],
+    ) -> str:
+        why = JiraTermMatch.COMMENTS_FOUND_NONE if in_comments else cls.NOTHING_MATCHES
+        return f"Total: 0 tickets{profile.among_the_visible}. {why}"
 
     @property
     def lines(self) -> list[str]:
@@ -55,7 +59,7 @@ class JiraTicketCount(BaseModel):
                 *(self._about_changed if self._tickets else []),
             ]
         if not self._tickets:
-            return [self.nothing(self._in_comments)]
+            return [self.nothing(self._in_comments, self.profile)]
         total = f"Total: {JiraNumberText.tickets(len(self._tickets))}{' matching' if self._in_comments else ''}."
         done = None if self._words_in_texts else JiraDoneCount.of(self._tickets, self.condition, self.profile).line
         return [total, *([done] if done else []), *self._details]

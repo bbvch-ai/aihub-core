@@ -80,8 +80,15 @@ class TestDoneAndNotDone:
         assert _lines(T.tickets(3, status=T.DONE), "project = ENG")[1].startswith("Done: 3 of 3 (100.0 %).")
 
     def test_nothing_found(self):
-        assert _lines([]) == [JiraTicketCount.NOTHING_MATCHES]
-        assert _lines([], terms=("mypy",), place=JiraTermPlace.COMMENTS) == [JiraTermMatch.COMMENTS_FOUND_NONE]
+        in_comments = {"terms": ("mypy",), "place": JiraTermPlace.COMMENTS}
+
+        assert _lines([]) == [f"Total: 0 tickets. {JiraTicketCount.NOTHING_MATCHES}"]
+        assert _lines([], **in_comments) == [f"Total: 0 tickets. {JiraTermMatch.COMMENTS_FOUND_NONE}"]
+
+    def test_nothing_among_what_the_filter_leaves(self):
+        zero = "Total: 0 tickets among those this assistant may see."
+
+        assert _lines([], profile_filter="type = Bug") == [f"{zero} {JiraTicketCount.NOTHING_MATCHES}"]
 
 
 class TestOneGroup:
@@ -515,7 +522,7 @@ class TestSelectedByChange:
         assert line.startswith("Total: 0 tickets. Nobody whose name matches 'Zoe'")
 
     def test_nothing_selected_at_all_is_said_as_without_a_change(self):
-        assert self._lines(tickets=[], person="Jan") == [JiraTicketCount.NOTHING_MATCHES]
+        assert self._lines(tickets=[], person="Jan") == [f"Total: 0 tickets. {JiraTicketCount.NOTHING_MATCHES}"]
 
 
 class TestFixedFilterOfTheProfile:
@@ -661,6 +668,36 @@ class TestAProfileThatSeesOneSide:
         assert two[-2:] == ["- Done: 3", "- Won't do: 1 (2 fewer than the highest)"]
         of_type = _lines(T.tickets(3, status=T.DONE, issue_type="Bug"), profile_filter=profile_filter, group_by="type")
         assert "Tickets per type (for shares call again with share_of):" in of_type
+
+    @pytest.mark.parametrize("profile_filter", ["statusCategory = Done", "resolution is not EMPTY"])
+    def test_one_resolution_is_no_finding(self, profile_filter: str):
+        tickets = T.tickets(3, status=T.DONE, resolution="Fixed", issue_type="Bug")
+
+        grouped = _lines(tickets, profile_filter=profile_filter, group_by="resolution")
+        shared = _lines(tickets, profile_filter=profile_filter, group_by="type", share_of="resolution=Fixed")
+
+        assert grouped[-2:] == ["Tickets per resolution:", "- Fixed: 3"]
+        assert shared[-1].endswith(
+            "and all found have the resolution Fixed, so a percentage would mislead. Tell the user so."
+        )
+        assert "%" not in "\n".join([*grouped, *shared])
+
+    def test_no_resolution_at_all_neither(self):
+        tickets = T.tickets(2, status=T.TO_DO, resolution=None)
+
+        lines = _lines(tickets, profile_filter="statusCategory != Done", group_by="resolution")
+
+        assert "Without a resolution: 2 tickets." in lines
+        assert "all" not in "\n".join(lines)
+
+    def test_several_resolutions_have_shares(self):
+        tickets = [*T.tickets(3, status=T.DONE, resolution="Fixed"), T.ticket("ENG-9", status=T.DONE, resolution="Dup")]
+
+        share = _lines(tickets, profile_filter="statusCategory = Done", share_of="resolution=Fixed")[-1]
+        rows = _lines(tickets, profile_filter="statusCategory = Done", group_by="resolution")
+
+        assert share == "Share of resolution=Fixed in the whole selection: 3 of 4 (75.0 %)."
+        assert "Tickets per resolution (for shares call again with share_of):" in rows
 
     def test_a_profile_that_sees_both_is_not_refused(self):
         for profile_filter in ("", "type = Bug", "status != Done"):

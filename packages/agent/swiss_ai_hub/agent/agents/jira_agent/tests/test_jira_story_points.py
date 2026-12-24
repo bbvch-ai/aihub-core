@@ -238,6 +238,14 @@ class TestShares:
         lines = await bench.asked("", sum_of="story_points", share_of="open_or_done=done")
         assert lines[-2] == "ENG, without story points: 1 of 2 tickets."
 
+    async def test_no_share_of_the_only_resolution_there_is(self, monkeypatch: pytest.MonkeyPatch):
+        bench = JiraAgileBench(monkeypatch, mandatory_filter="statusCategory = Done")
+        bench.add("ENG-1", points=5, done=True, resolution={"name": "Fixed"})
+
+        lines = await bench.asked("", sum_of="story_points", share_of="resolution=Fixed")
+
+        assert lines[-1].startswith("No share is given: this profile sees only finished tickets, and all found have")
+
     async def test_no_share_of_nothing(self, bench: JiraAgileBench):
         bench.add("ENG-1", points=0)
 

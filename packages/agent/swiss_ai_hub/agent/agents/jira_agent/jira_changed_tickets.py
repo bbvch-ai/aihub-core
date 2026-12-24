@@ -35,12 +35,12 @@ class JiraChangedTickets(BaseModel):
     ) -> str:
         """How many tickets, by whom, and how they stand today, since one changed back still counts."""
         if self.nobody_matched:
-            return f"Total: 0 tickets. {' '.join(self.remarks)}"
+            return f"Total: 0 tickets{profile.among_the_visible}. {' '.join(self.remarks)}"
         number = len(self.tickets)
         tickets = "ticket has" if number == 1 else "tickets have"
         found = f"{number} {tickets}" if self.looked_at is None else f"{number} of {self.looked_at} tickets have"
         by = f", made by {self.person}" if self.person else ""
-        total = f"Total: {found} such a change{by}."
+        total = f"Total: {found} such a change{by}{'' if number else profile.among_the_visible}."
         today = JiraDoneCount.of(self.tickets, condition, profile).today
         return " ".join([total, *([today] if today else []), *self.remarks])
 

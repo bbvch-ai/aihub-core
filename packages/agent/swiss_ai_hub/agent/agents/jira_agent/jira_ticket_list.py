@@ -49,7 +49,7 @@ class JiraTicketList(BaseModel):
     @property
     def lines(self) -> list[str]:
         if self._changed is None and not self._tickets:
-            return [JiraTicketCount.nothing(self._in_comments)]
+            return [JiraTicketCount.nothing(self._in_comments, self.profile)]
         total = (
             self._changed.summary(self.condition, self.profile)
             if self._changed is not None

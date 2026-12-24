@@ -31,6 +31,8 @@ class JiraValueSums(BaseModel):
     @property
     def lines(self) -> list[str]:
         """Tickets of the part, if a share is asked for, are told once for all sums."""
+        if self.request.share and (reason := self._share_says_nothing):
+            return [reason]
         part = self._part
         lines, several = [], 0
         for project in self._projects:
@@ -72,6 +74,12 @@ class JiraValueSums(BaseModel):
     def _by_status(self) -> bool:
         """Done and not done would then only repeat the condition, or be a part nobody asked for."""
         return self.profile.done_is_settled_by(self.condition) is not None
+
+    @property
+    def _share_says_nothing(self) -> str | None:
+        return JiraTicketShares.says_nothing(
+            self.request, self.request.share.field.values_of(self.tickets), self.profile
+        )
 
     @property
     def _part(self) -> set[str] | None:

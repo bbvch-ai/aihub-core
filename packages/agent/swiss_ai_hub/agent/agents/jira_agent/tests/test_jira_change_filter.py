@@ -390,6 +390,9 @@ def test_a_value_jira_does_not_list_could_not_be_checked_without_a_ticket():
     )
     [closed] = JiraChangeFilter.from_arguments("closed", **PERIOD).applied_to([], KNOWN)
     assert closed.summary("", JiraProfileFilter()) == "Total: 0 tickets have such a change."
+    assert closed.summary("", JiraProfileFilter(text="type = Bug")) == (
+        "Total: 0 tickets have such a change among those this assistant may see."
+    )
 
 
 def test_a_name_gets_the_same_text_without_a_ticket_to_look_at():

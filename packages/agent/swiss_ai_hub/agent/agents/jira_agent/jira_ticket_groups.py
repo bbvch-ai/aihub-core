@@ -34,9 +34,9 @@ class JiraTicketGroups(BaseModel):
     counts: Annotated[
         list[dict[str, int]], Field(description="By grouping, the tickets per value, highest first, zeros included.")
     ]
-    share_advised: Annotated[
-        bool, Field(description="Whether to name share_of; a profile that sees one side refuses it for the status.")
-    ] = True
+    one_side: Annotated[
+        bool, Field(description="Whether the profile sees finished, open, resolved or unresolved tickets only.")
+    ] = False
     selected_by: Annotated[set[str], Field(description="The fields the tickets were already selected by.")]
     about_left_out: Annotated[list[str], Field(description="Which values were left out as asked.")] = []
     progress: Annotated[
@@ -71,7 +71,7 @@ class JiraTicketGroups(BaseModel):
             total=len(tickets),
             groupings=groupings,
             counts=counts,
-            share_advised=profile.side is None or groupings[0].field is not JiraFieldName.STATUS,
+            one_side=profile.side is not None,
             selected_by=cls._settled(groupings, condition, profile),
             about_left_out=request.about_left_out(left_out, in_totals=False),
             types_without_epic=cls._types_without_epic(tickets, by_epic) if by_epic else {},
@@ -82,13 +82,19 @@ class JiraTicketGroups(BaseModel):
     def _settled(groupings: Sequence[JiraGrouping], condition: str, profile: JiraProfileFilter) -> set[str]:
         selections = (condition, profile.text)
         selected = {field for selection in selections for field in JiraFieldName.selected_by(selection)}
+        """With one side visible, every ticket has the same side, and often one status and one resolution."""
         by_status = profile.side is not None or bool(selected & _STATUS_FIELDS)
         extra = {
             grouping.field.name
             for grouping in groupings
             if isinstance(grouping.field, JiraExtraField) and any(map(grouping.field.is_named_in, selections))
         }
-        return {*selected, *(_STATUS_FIELDS if by_status else ()), *extra}
+        return {
+            *selected,
+            *(_STATUS_FIELDS if by_status else ()),
+            *({JiraFieldName.RESOLUTION} if profile.side else ()),
+            *extra,
+        }
 
     @classmethod
     def _progress(
@@ -133,7 +139,8 @@ class JiraTicketGroups(BaseModel):
         return {value: number for value, number in self.counts[0].items() if number}
 
     def _without(self, grouping: JiraGrouping) -> str:
-        every = " (all)" if grouping.without == self.total else ""
+        settled = self.one_side and grouping.field is JiraFieldName.RESOLUTION
+        every = " (all)" if grouping.without == self.total and not settled else ""
         types = ", ".join(f"{number} {name}" for name, number in self.types_without_epic.items())
         listed = f" ({types})" if types and grouping.field is _EPIC else ""
         return f"{grouping.without_words}: {JiraNumberText.tickets(grouping.without)}{listed}{every}."
@@ -159,7 +166,7 @@ class JiraTicketGroups(BaseModel):
         if not self.counts[0]:
             return []
         rows = list(self.counts[0].items())[: JiraGrouping.MOST_ROWS]
-        advice = " (for shares call again with share_of)" if self.share_advised else ""
+        advice = " (for shares call again with share_of)" if self._gives_shares else ""
         return [
             f"Tickets per {self.groupings[0].field}{advice}:",
             *(
@@ -169,6 +176,13 @@ class JiraTicketGroups(BaseModel):
                 for value, number in rows
             ),
         ]
+
+    @property
+    def _gives_shares(self) -> bool:
+        """Where one side is visible a share of a status is refused, and of a resolution if all have the same."""
+        field = self.groupings[0].field
+        refused = field is JiraFieldName.STATUS or (field is JiraFieldName.RESOLUTION and len(self._with_tickets) < 2)
+        return not (self.one_side and refused)
 
     def _beside(self, number: int) -> str:
         highest = max(self.counts[0].values())
