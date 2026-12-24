@@ -77,6 +77,7 @@ class JiraClient:
         rendered: Annotated[bool, "Also return the HTML Jira renders for rich-text fields"] = False,
         limit: Annotated[int | None, "Fail rather than return more issues than this"] = None,
         for_histories: Annotated[bool, "The issues are passed on to `histories`"] = False,
+        ranked: Annotated[bool, "Highest in the backlog first, instead of by id"] = False,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Every issue the JQL matches, a page at a time.
 
@@ -92,12 +93,21 @@ class JiraClient:
         if expanded:
             params["expand"] = ",".join(expanded)
         pages = (
-            self._search_cloud(jql, params, limit)
+            self._search_cloud(self.in_order(jql, ranked), params, limit)
             if self.deployment == "cloud"
-            else self._search_data_center(jql, params, limit)
+            else self._search_data_center(self.in_order(jql, ranked), params, limit)
         )
         async for page in pages:
             yield page
+
+    @staticmethod
+    def in_order(
+        jql: Annotated[str, "A JQL query without ORDER BY"],
+        ranked: Annotated[bool, "Highest in the backlog first, instead of by id"],
+    ) -> str:
+        """The query as `search` sends it. The key decides between equal ranks, so that pages neither repeat nor lose
+        an issue."""
+        return f"({jql}) ORDER BY {'Rank ASC, key ASC' if ranked else 'id ASC'}"
 
     async def first_page(
         self,
@@ -249,7 +259,7 @@ class JiraClient:
         tokens: set[str] = set()
         seen: set[str] = set()
         while True:
-            page_params = {**params, "jql": f"({jql}) ORDER BY id ASC"}
+            page_params = {**params, "jql": jql}
             if token:
                 page_params["nextPageToken"] = token
             page = await self._get(_SEARCH_PATHS["cloud"], page_params)
@@ -284,7 +294,7 @@ class JiraClient:
     async def _search_data_center(
         self, jql: str, params: dict[str, Any], limit: int | None
     ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Data Center pages by offset, which needs no particular order: its ``ORDER BY id`` sorts by key, so the
+        """Data Center pages by offset, which takes any stable order: its ``ORDER BY id`` sorts by key, so the
         keyset ``id > N`` the pipeline syncs one project with skips issues as soon as a query spans projects.
 
         Offsets past 10,000 fail on Data Center 11 with OpenSearch, and the limit keeps a read below that. The first
@@ -295,9 +305,7 @@ class JiraClient:
         seen: set[str] = set()
         counted: int | None = None
         while True:
-            page = await self._get(
-                _SEARCH_PATHS["data_center"], {**params, "jql": f"({jql}) ORDER BY id ASC", "startAt": start}
-            )
+            page = await self._get(_SEARCH_PATHS["data_center"], {**params, "jql": jql, "startAt": start})
             if counted is None:
                 counted = page.get("total", 0)
                 if limit is not None and counted > limit:

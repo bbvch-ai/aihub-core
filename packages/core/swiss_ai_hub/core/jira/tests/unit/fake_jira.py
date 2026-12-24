@@ -69,6 +69,8 @@ class FakeJira:
         self.empty_first_page = False
         self.withheld_page_token = False
         self.overcount = 0
+        self.backlog: list[str] = []
+        self.has_backlog_order = True
         self.leaked_issue: dict[str, Any] | None = None
         self.parse_answer_override: Callable[[list[str]], Any] | None = None
         self.dc_validation_body: dict[str, Any] | None = None
@@ -221,7 +223,13 @@ class FakeJira:
         return item
 
     def add_version(
-        self, project: str, name: str, released: bool = False, archived: bool = False, release_date: str | None = None
+        self,
+        project: str,
+        name: str,
+        released: bool = False,
+        archived: bool = False,
+        release_date: str | None = None,
+        **more: Any,
     ) -> dict[str, Any]:
         """A version of a project; pass the returned entry in an issue's ``fixVersions`` to put the issue in it."""
         version = {
@@ -230,6 +238,7 @@ class FakeJira:
             "released": released,
             "archived": archived,
             "self": f"{self.site}/rest/api/2/version/{name}",
+            **more,
         }
         if release_date:
             version["releaseDate"] = release_date
@@ -386,7 +395,9 @@ class FakeJira:
             for version in (self._unescaped(raw) for raw in _FIX_VERSION.findall(jql))
             if version not in known_versions
         ]
-        return unknown_fields + unknown_versions + self._unknown_values(jql)
+        no_order = ["Field 'Rank' does not exist or this field cannot be sorted by."]
+        unsortable = no_order if "ORDER BY Rank" in jql and not self.has_backlog_order else []
+        return unknown_fields + unknown_versions + self._unknown_values(jql) + unsortable
 
     def _unknown_values(self, jql: str) -> list[str]:
         """Ticket keys that do not exist, and people Jira no longer takes in a query."""
@@ -457,7 +468,9 @@ class FakeJira:
     def _data_center_search(self, params: dict[str, str]) -> dict[str, Any]:
         """Sorted by key whatever ``ORDER BY id`` says, as Data Center 11 does: ENG-50 (id 10134) before SD-1 (id
         10015)."""
-        matching = sorted(self._matching(params["jql"]), key=self._key_order)
+        matching = self._matching(params["jql"])
+        if "ORDER BY Rank" not in params["jql"]:
+            matching = sorted(matching, key=self._key_order)
         start = int(params.get("startAt", "0"))
         return {
             "startAt": start,
@@ -467,8 +480,8 @@ class FakeJira:
         }
 
     def _matching(self, jql: str) -> list[dict[str, Any]]:
-        """Projects, fix versions and label equality, as far as these tests query them, in id order; labels are
-        matched for test data only, never as evidence of how Jira combines clauses."""
+        """Projects, fix versions and label equality, as far as these tests query them, in id order or in that of the
+        backlog; labels are matched for test data only, never as evidence of how Jira combines clauses."""
         assert jql.startswith("("), "the client parenthesises the query before appending to it"
         match = _PROJECTS.search(jql)
         listed = match.group(1) or f'"{match.group(2)}"'
@@ -487,7 +500,13 @@ class FakeJira:
         ]
         if self.leaked_issue:
             hits.append(self.leaked_issue)
+        if "ORDER BY Rank" in jql:
+            return sorted(hits, key=lambda hit: (self._rank(hit["key"]), hit["key"]))
         return sorted(hits, key=lambda hit: int(hit["id"]))
+
+    def _rank(self, key: str) -> int:
+        """The place in ``backlog``; issues not named there share the last one."""
+        return self.backlog.index(key) if key in self.backlog else len(self.backlog)
 
     def _matches_keys_people_and_comments(self, hit: dict[str, Any], jql: str) -> bool:
         """Conditions on a list of values, and words in comments. Like Jira, ``not in`` leaves out the issues that

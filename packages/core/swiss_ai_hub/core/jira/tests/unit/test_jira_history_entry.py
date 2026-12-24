@@ -70,6 +70,7 @@ class TestChange:
             (_item("duedate", fieldtype="jira"), JiraTicketField.DUE),
             (_item("Attachment", fieldId="attachment", fieldtype="jira"), None),
             (_item("Link", fieldtype="jira"), None),
+            (_item("parent", fieldId="parent", fieldtype="jira"), None),
             (_item("priority", fieldtype="custom"), None),
         ],
     )

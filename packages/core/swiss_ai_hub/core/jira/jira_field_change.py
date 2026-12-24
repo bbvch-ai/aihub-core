@@ -16,7 +16,8 @@ class JiraFieldChange(BaseModel):
 
     field: Annotated[str, Field(description="The field as the history names it, e.g. Fix Version.")]
     ticket_field: Annotated[
-        JiraTicketField | None, Field(description="The same field, or None for one no overview loads, e.g. Link.")
+        JiraTicketField | None,
+        Field(description="The same field, or None for one that cannot be asked for, e.g. Link."),
     ] = None
     old: Annotated[str, Field(description="The value before as text; empty when there was none.")] = ""
     new: Annotated[str, Field(description="The value after as text; empty when there is none.")] = ""
@@ -50,4 +51,4 @@ class JiraFieldChange(BaseModel):
         name = item.get("fieldId") or item["field"]
         if name in _FIELD_OF_HISTORY_NAME:
             return _FIELD_OF_HISTORY_NAME[name]
-        return JiraTicketField(name) if name in JiraTicketField else None
+        return JiraTicketField(name) if name in JiraTicketField and JiraTicketField(name).has_history else None

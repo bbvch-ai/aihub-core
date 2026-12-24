@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from typing import Annotated, Any, ClassVar, Self
 from zoneinfo import ZoneInfo
 
@@ -21,7 +22,7 @@ class JiraTicketDetails(BaseModel):
     OVERVIEW_FIELDS: ClassVar[list[JiraTicketField]] = [
         field for field in JiraTicketField if field is not JiraTicketField.DESCRIPTION
     ]
-    FIELDS: ClassVar[list[str]] = [*JiraTicketField, "attachment", "comment", "parent", "subtasks", "issuelinks"]
+    FIELDS: ClassVar[list[str]] = [*JiraTicketField, "attachment", "comment", "subtasks", "issuelinks"]
 
     model_config = ConfigDict(frozen=True)
 
@@ -58,6 +59,7 @@ class JiraTicketDetails(BaseModel):
         cls,
         hit: Annotated[dict[str, Any], "One issue of a REST v2 search for `FIELDS`, with renderedFields"],
         zone: Annotated[ZoneInfo, "The time zone of the account's Jira profile"],
+        permitted_projects: Annotated[Collection[str], "Keys of the projects tickets may be read from"],
         comments: Annotated[list[JiraTicketComment] | None, "Its comments, if asked for"] = None,
         related: Annotated[list[JiraRelatedTicket] | None, "Its related tickets, if asked for"] = None,
         epic_tickets: Annotated[list[JiraRelatedTicket] | None, "The tickets of this epic, if asked for"] = None,
@@ -67,7 +69,7 @@ class JiraTicketDetails(BaseModel):
         html, raw = (hit.get("renderedFields") or {}).get("description"), fields.get("description")
         pictures = cls.file_names(hit)
         return cls(
-            overview=JiraTicketOverview.from_search_hit(hit, cls.OVERVIEW_FIELDS, zone, history),
+            overview=JiraTicketOverview.from_search_hit(hit, cls.OVERVIEW_FIELDS, zone, permitted_projects, history),
             description=JiraHtml.to_markdown(html, site, pictures) or (raw if isinstance(raw, str) else ""),
             description_picture_ids=[i for i in JiraPictureReferences.shown_in(html, site) if i in pictures],
             attachments=[JiraAttachment.from_answer(answer) for answer in fields.get("attachment") or []],

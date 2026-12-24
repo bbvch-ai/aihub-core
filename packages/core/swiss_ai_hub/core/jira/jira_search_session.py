@@ -167,23 +167,31 @@ class JiraSearchSession:
         changes: Annotated[
             JiraTicketField | Literal["any"] | None, "Also load the changes of this field, or of every field"
         ] = None,
+        ranked: Annotated[bool, "In backlog order, highest first, instead of by project and number"] = False,
     ) -> list[JiraTicketOverview]:
         """Every matching ticket with just the fields asked for, ordered by project and number.
 
         With ``changes`` each ticket carries its whole history, limited to that field; a history Jira does not hand
         out whole fails the read. The limit applies to the tickets, before any history is looked at.
+
+        Only Jira knows the backlog order, so ``ranked`` tickets stay as it returns them. A Jira without that order
+        raises `JiraInvalidQueryError` with ``only_backlog_order``.
         """
         if isinstance(changes, JiraTicketField) and not changes.has_history:
             raise ValueError(f"Jira records no changes of {changes.value}; an empty history would read as unchanged.")
         jql = await self._checked(clauses, keys)
         if jql is None:
             return []
+        if ranked:
+            await self._require_backlog_order(jql)
         loaded = [field.value for field in fields] or ["key"]
-        hits = await self._hits(jql, loaded, limit=limit, for_histories=changes is not None)
+        hits = await self._hits(jql, loaded, limit=limit, for_histories=changes is not None, ranked=ranked)
         histories = await self._histories(hits, changes) if changes is not None else {}
-        return self._in_order(
-            [JiraTicketOverview.from_search_hit(hit, fields, self.time_zone, histories.get(hit["id"])) for hit in hits]
-        )
+        overviews = [
+            JiraTicketOverview.from_search_hit(hit, fields, self.time_zone, self.projects, histories.get(hit["id"]))
+            for hit in hits
+        ]
+        return overviews if ranked else self._in_order(overviews)
 
     async def people(
         self,
@@ -233,6 +241,7 @@ class JiraSearchSession:
             JiraTicketDetails.from_search_hit(
                 hit,
                 self.time_zone,
+                self.projects,
                 comments=await self._comments(hit) if JiraTicketPart.COMMENTS in include else None,
                 related=JiraRelatedTicket.all_of(hit["fields"], self.projects) if related else None,
                 epic_tickets=epic_tickets.get(hit["key"]),
@@ -253,6 +262,13 @@ class JiraSearchSession:
             if attachment.id == attachment_id:
                 return await self._client.attachment_bytes(attachment)
         raise JiraPictureError(f"No picture {attachment_id} is shown in the text read of {ticket.key}.")
+
+    async def _require_backlog_order(self, jql: str) -> None:
+        """Asked about a query already found valid, so what fails now is the order. Cloud would answer the search with
+        no tickets."""
+        [problems] = await self._client.jql_problems([self._client.in_order(jql, ranked=True)])
+        if problems:
+            raise JiraInvalidQueryError(problems, only_backlog_order=True)
 
     async def _checked(self, clauses: Sequence[str], keys: Sequence[str] | None) -> str | None:
         """The composed query, limited to the keys if there are any; None when none of them names a ticket.

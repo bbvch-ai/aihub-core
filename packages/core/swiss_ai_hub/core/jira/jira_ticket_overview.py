@@ -7,12 +7,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from swiss_ai_hub.core.jira.jira_history_entry import JiraHistoryEntry
 from swiss_ai_hub.core.jira.jira_person import JiraPerson
+from swiss_ai_hub.core.jira.jira_related_ticket import JiraRelatedTicket
 from swiss_ai_hub.core.jira.jira_status import JiraStatus
 from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
 from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
 from swiss_ai_hub.core.jira.jira_timestamp import JiraTimestamp
 
-JiraFieldValue = JiraStatus | JiraPerson | datetime | date | list[str] | str | None
+JiraFieldValue = JiraStatus | JiraPerson | JiraRelatedTicket | datetime | date | list[str] | str | None
 
 
 class JiraTicketOverview(BaseModel):
@@ -44,6 +45,7 @@ class JiraTicketOverview(BaseModel):
         hit: Annotated[dict[str, Any], "One issue of a REST v2 search"],
         fields: Annotated[Collection[JiraTicketField], "The fields the search asked for"],
         zone: Annotated[ZoneInfo, "The time zone of the account's Jira profile, for every time"],
+        permitted_projects: Annotated[Collection[str], "Keys of the projects tickets may be read from"],
         history: Annotated[list[JiraHistoryEntry] | None, "The loaded changes, newest first"] = None,
     ) -> Self:
         found = hit.get("fields") or {}
@@ -51,7 +53,7 @@ class JiraTicketOverview(BaseModel):
             id=str(hit["id"]),
             key=hit["key"],
             url=f"{JiraTicket.site_of(hit)}/browse/{hit['key']}",
-            values={field: cls._read(field, found.get(field), zone) for field in fields},
+            values={field: cls._read(field, found.get(field), zone, permitted_projects) for field in fields},
             loaded_history=history,
         )
 
@@ -130,6 +132,12 @@ class JiraTicketOverview(BaseModel):
         return self._loaded(JiraTicketField.DUE)
 
     @property
+    def parent(self) -> JiraRelatedTicket | None:
+        """An epic when its level is 1. A sub-task's parent is a story or task, and Jira does not say that one's
+        epic. Data Center gives a parent to sub-tasks only."""
+        return self._loaded(JiraTicketField.PARENT)
+
+    @property
     def history(self) -> list[JiraHistoryEntry]:
         """The changes that were asked for, newest first; empty when the ticket has none."""
         if self.loaded_history is None:
@@ -142,7 +150,9 @@ class JiraTicketOverview(BaseModel):
         return self.values[field]
 
     @staticmethod
-    def _read(field: JiraTicketField, value: Any, zone: ZoneInfo) -> JiraFieldValue:
+    def _read(
+        field: JiraTicketField, value: Any, zone: ZoneInfo, permitted_projects: Collection[str]
+    ) -> JiraFieldValue:
         match field:
             case JiraTicketField.SUMMARY | JiraTicketField.DESCRIPTION:
                 return value if isinstance(value, str) else ""
@@ -158,5 +168,7 @@ class JiraTicketOverview(BaseModel):
                 return JiraTimestamp.in_zone(value, zone) if value else None
             case JiraTicketField.DUE:
                 return date.fromisoformat(value) if value else None
+            case JiraTicketField.PARENT:
+                return JiraRelatedTicket.from_answer("parent", value, permitted_projects) if value else None
             case _:
                 return (value or {}).get("name")

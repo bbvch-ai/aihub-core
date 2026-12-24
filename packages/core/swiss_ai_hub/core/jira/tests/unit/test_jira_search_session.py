@@ -274,7 +274,9 @@ class TestChanges:
             _ = ticket.history
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("field", [JiraTicketField.CREATED, JiraTicketField.UPDATED, JiraTicketField.RESOLVED])
+    @pytest.mark.parametrize(
+        "field", [JiraTicketField.CREATED, JiraTicketField.UPDATED, JiraTicketField.RESOLVED, JiraTicketField.PARENT]
+    )
     async def test_a_field_without_a_history_is_refused(self, cloud: FakeJira, field: JiraTicketField):
         async with _session(cloud) as session:
             with pytest.raises(ValueError, match=f"no changes of {field.value}"):
@@ -292,6 +294,89 @@ class TestChanges:
         async with _session(jira) as session:
             with pytest.raises(JiraError, match="only part of the change history"):
                 await session.overviews([], [], limit=10, changes="any")
+
+
+class TestParent:
+    @pytest.mark.asyncio
+    async def test_the_epic_comes_with_the_search_and_is_never_asked_for(self, cloud: FakeJira):
+        cloud.add_issue("BBB-1", summary="Outside", issuetype={"name": "Epic", "hierarchyLevel": 1})
+        cloud.add_issue("AAA-1", parent=cloud.embedded("BBB-1"))
+        cloud.add_issue("AAA-2")
+
+        async with _session(cloud) as session:
+            child, orphan = await session.overviews([], [JiraTicketField.PARENT], limit=10)
+
+        assert child.parent is not None and orphan.parent is None
+        assert (child.parent.key, child.parent.summary, child.parent.level) == ("BBB-1", "Outside", 1)
+        assert child.parent.in_permitted_project is False
+        assert [params["fields"] for params in _searches(cloud)] == ["parent"]
+        assert not [request for request in cloud.requests if "BBB-1" in str(request.url)]
+
+
+class TestBacklogOrder:
+    @staticmethod
+    def _backlog(jira: FakeJira) -> None:
+        for number in range(1, 7):
+            jira.add_issue(f"AAA-{number}", labels=[] if number == 3 else ["x"])
+        jira.add_issue("BBB-1", labels=["x"])
+        jira.backlog = ["AAA-5", "BBB-1", "AAA-2", "AAA-3", "AAA-6"]
+
+    @pytest.mark.asyncio
+    async def test_jiras_order_is_kept_over_several_pages(self, jira: FakeJira):
+        """AAA-1 and AAA-4 share the last rank, so the key decides."""
+        self._backlog(jira)
+
+        async with _session(jira) as session:
+            tickets = await session.overviews([_FILTER], [], limit=10, ranked=True, changes="any")
+
+        assert [ticket.key for ticket in tickets] == ["AAA-5", "AAA-2", "AAA-6", "AAA-1", "AAA-4"]
+        assert len(_searches(jira)) == 3
+        assert all(params["jql"].endswith(") ORDER BY Rank ASC, key ASC") for params in _searches(jira))
+
+    @pytest.mark.asyncio
+    async def test_every_other_search_is_still_ordered_by_id(self, jira: FakeJira):
+        self._backlog(jira)
+
+        async with _session(jira) as session:
+            tickets = await session.overviews([_FILTER], [], limit=10)
+            await session.tickets([_FILTER])
+            await session.people([_FILTER], "assignee")
+            await session.details(["AAA-1"], [_FILTER], [])
+
+        assert [ticket.key for ticket in tickets] == ["AAA-1", "AAA-2", "AAA-4", "AAA-5", "AAA-6"]
+        assert all(params["jql"].endswith(") ORDER BY id ASC") for params in _searches(jira))
+        assert not [jql for jql in jira.validated if "ORDER BY" in jql]
+
+    @pytest.mark.asyncio
+    async def test_the_sorted_query_is_validated_before_it_is_searched(self, jira: FakeJira):
+        """Cloud answers a query it cannot sort with no tickets."""
+        self._backlog(jira)
+        jira.has_backlog_order = False
+
+        async with _session(jira) as session:
+            with pytest.raises(JiraInvalidQueryError) as refused:
+                await session.overviews([_FILTER], [], limit=10, ranked=True)
+
+        assert (refused.value.only_backlog_order, refused.value.clause_index) == (True, None)
+        assert _searches(jira) == []
+
+    @pytest.mark.asyncio
+    async def test_a_wrong_condition_is_not_taken_for_a_missing_order(self, jira: FakeJira):
+        jira.unknown_jql_fields = {"statuz"}
+
+        async with _session(jira) as session:
+            with pytest.raises(JiraInvalidQueryError) as refused:
+                await session.overviews(["statuz = 1"], [], limit=10, ranked=True)
+
+        assert (refused.value.only_backlog_order, refused.value.clause_index) == (False, 0)
+
+    @pytest.mark.asyncio
+    async def test_more_tickets_than_the_limit_are_refused_not_cut(self, jira: FakeJira):
+        self._backlog(jira)
+
+        async with _session(jira) as session:
+            with pytest.raises(JiraTooManyTicketsError):
+                await session.overviews([_FILTER], [], limit=4, ranked=True)
 
 
 class TestStatuses:

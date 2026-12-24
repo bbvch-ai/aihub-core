@@ -958,9 +958,9 @@ agent configuration: the agent embeds the group and passes it in.
   clause is parenthesised and ANDed after `project in (…)`. A value taken from a chat message goes through
   `JiraJql.string_literal()`, or it can widen the query.
 - **`JiraTicketSearch.find_versions(connection, project_keys)`** lists every `JiraVersion` (id, name, project, released,
-  archived, release date) after the same checks. Versions belong to a project, so one name can be two versions; search a
-  release with `JiraJql.fix_version_clause(versions)`, which matches by id (`fixVersion in (10200, 10305)`), rather than
-  by a quoted name.
+  archived, start and release date, description, `is_overdue(today)`) after the same checks. Versions belong to a
+  project, so one name can be two versions; search a release with `JiraJql.fix_version_clause(versions)`, which matches
+  by id (`fixVersion in (10200, 10305)`), rather than by a quoted name.
 - **`JiraTicketSearch.session(connection, project_keys)`** is the async context both wrap: one `JiraSearchSession`
   signed in and with its projects checked once, for `versions()`, `check(clauses)` (validates, never searches; returns
   the composed JQL) and `tickets(clauses)`. Use it when a clause is corrected in a loop: clauses Jira accepted are
@@ -973,12 +973,16 @@ agent configuration: the agent embeds the group and passes it in.
   for the session, so a correction naming the same keys asks nothing again; a failing request is raised as itself, not
   as an `ExceptionGroup`.
 - **The session also reads what a question needs, and no more** (private#598), for an agent that lets code count:
-  - `overviews(clauses, fields, *, limit, keys=None, changes=None)` returns `JiraTicketOverview`s holding just the
-    `JiraTicketField`s asked for. **Reading a field that was not loaded raises `LookupError`**, no `JiraError`, so it is
-    never counted as "none". Never store one as JSON: a title that looks like a date comes back as one. `description` is
-    the raw text, since rendering doubles the time of a search. `changes` (a field or `"any"`) adds each ticket's
-    `JiraHistoryEntry` items, newest first and without `Rank`. `keys` narrows the scope; keys that do not exist are
-    dropped.
+  - `overviews(clauses, fields, *, limit, keys=None, changes=None, ranked=False)` returns `JiraTicketOverview`s holding
+    just the `JiraTicketField`s asked for. **Reading a field that was not loaded raises `LookupError`**, no `JiraError`,
+    so it is never counted as "none". Never store one as JSON: a title that looks like a date comes back as one.
+    `description` is the raw text, since rendering doubles the time of a search. `changes` (a field or `"any"`) adds
+    each ticket's `JiraHistoryEntry` items, newest first and without `Rank`. `keys` narrows the scope; keys that do not
+    exist are dropped. `parent` is a `JiraRelatedTicket` the search returns by itself; its `level` is 1 for an epic, 0
+    for the parent of a sub-task, and None on Data Center, where only sub-tasks have a parent.
+  - **`ranked=True` is the backlog order.** Only Jira knows it, so it sorts (`ORDER BY Rank ASC, key ASC`, the key
+    keeping pages stable) and the list is not sorted again. The sorted query is validated once more; a Jira without that
+    order raises `JiraInvalidQueryError` with `only_backlog_order`. Every other search stays ordered by id.
   - `people(clauses, "assignee" | "reporter")` lists everyone in the selection by asking again without the people
     already seen, because Jira answers an unknown name with zero tickets and no error. `None` means no complete list was
     possible; an empty list means nobody. `JiraPerson.matches` compares whole words, so "Jan" is not "Jana".
