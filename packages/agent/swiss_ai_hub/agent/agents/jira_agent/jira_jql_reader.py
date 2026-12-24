@@ -14,7 +14,8 @@ class JiraJqlReader:
 
     `complete` is False when the end may have cut something short, e.g. in `text ~ memory leak`: such a text is no
     condition, because running a part of it would answer another question. `began` says that it did look like JQL:
-    an operator, a list or EMPTY. "Was", "changed" and "is empty" alone are ordinary words: "the list is empty".
+    an operator, a list, or EMPTY, WAS and CHANGED in capitals, which are ordinary words otherwise: "the list is
+    empty". `broken` says that it got past a field name and then went wrong, so what follows it may belong to it.
     """
 
     def __init__(
@@ -30,7 +31,10 @@ class JiraJqlReader:
         self._open_value = False
         self.end = start
         self.began = False
-        self.complete = self._conditions() and self.began and not self._goes_on_attached()
+        self._past_a_field = False
+        read = self._conditions() and not self._goes_on_attached()
+        self.complete = read and self.began
+        self.broken = self._past_a_field and not read
 
     def _next(self) -> JiraJqlToken | None:
         """The token at the current position. The end of a sentence is no part of a value, and nothing after it is."""
@@ -87,18 +91,22 @@ class JiraJqlReader:
 
     def _rest_of_condition(self) -> bool:
         if self._take_operator(*_COMPARISONS):
-            self.began = True
+            self.began = self._past_a_field = True
             return self._list_or_value()
-        if self._take_word("is"):
+        token = self._next()
+        if token is None or token.keyword not in ("is", "was", "changed"):
+            return self._membership()
+        self._take(token)
+        self._past_a_field = True
+        if token.keyword == "is":
             return self._emptiness()
-        if self._take_word("changed"):
+        self.began = self.began or token.text.isupper()
+        if token.keyword == "changed":
             self._open_value = True
             return self._history()
-        if self._take_word("was"):
-            self._take_word("not")
-            self._take_word("in")
-            return self._list_or_value() and self._history()
-        return self._membership()
+        self._take_word("not")
+        self._take_word("in")
+        return self._list_or_value() and self._history()
 
     def _group(self) -> bool:
         self._depth += 1
@@ -122,7 +130,7 @@ class JiraJqlReader:
         if not self._take_word("in"):
             return False
         if self._opens_list():
-            self.began = True
+            self.began = self._past_a_field = True
             return self._list()
         calls_function = self._value() and not self._open_value
         self.began = self.began or calls_function

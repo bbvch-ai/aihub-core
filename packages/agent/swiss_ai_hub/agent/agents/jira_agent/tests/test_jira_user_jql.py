@@ -49,6 +49,12 @@ def _read(*messages: str, refused: tuple[str, ...] = ()) -> JiraUserJql:
         ("status changed after -7d AND project = ENG", ["status changed after -7d AND project = ENG"]),
         ('cf[10016] > 5 and "Story point estimate" >= 8', ['cf[10016] > 5 and "Story point estimate" >= 8']),
         ("created >= -7d.", ["created >= -7d"]),
+        ("Look at the release and project = ENG AND status = Done", ["project = ENG AND status = Done"]),
+        ("How many are urgent and status = Done?", ["status = Done"]),
+        ("Count the bugs or project = ENG", ["project = ENG"]),
+        ("We looked for text ~ memory leak. And project = ENG?", ["project = ENG"]),
+        ("status CHANGED TO Done AFTER -7d", ["status CHANGED TO Done AFTER -7d"]),
+        ("status WAS Done", ["status WAS Done"]),
     ],
 )
 def test_jql_is_found_wherever_it_stands(message: str, conditions: list[str]):
@@ -64,6 +70,10 @@ def test_jql_is_found_wherever_it_stands(message: str, conditions: list[str]):
         "type = Bug or Story AND project = ENG",
         "project = ENG AND status in (In Progress, Done)",
         "status in (In Progress, Done) AND project = ENG",
+        "text ~ memory leak AND project = ENG AND type = Bug",
+        "text ~ memory leak\nAND project = ENG",
+        "assignee is EMTPY AND project = ENG",
+        "status changed to Done",
         "project = ENG AND summary ~",
         "created >= startOfDay( (x) and more",
         "status = (Done was Open",
@@ -118,10 +128,9 @@ def test_text_jira_refuses_stays_text_and_is_not_tried_shorter():
 
 
 def test_names_stay_the_same_over_a_conversation():
-    first, second = "project = ENG?", "And status = Done? Or again project = ENG ORDER BY key?"
-    typed = _read(first, "nofield = 1?", second, refused=("nofield = 1",))
+    first = "project = ENG?"
 
-    assert typed.conditions == {"JQL-1": "project = ENG"}
+    assert _read(first).conditions == {"JQL-1": "project = ENG"}
     typed = _read(
         first, "nofield = 1?", "Now status = Done, then: project = ENG ORDER BY key", refused=("nofield = 1",)
     )

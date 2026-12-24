@@ -19,6 +19,7 @@ _ORDER_BY = re.compile(
 )
 _AFTER_A_JOIN = re.compile(r"(?:\b(?:and|or|not)|&|\||!|[=~<>])[\s(]*$", re.IGNORECASE)
 _LONGEST_JOIN = 40
+_SENTENCE_END = re.compile(r"[.:;?!…]\s")
 _CLOSED_TOO_OFTEN = re.compile(r"[\s)]*\)\s*(?:and|or)\b", re.IGNORECASE)
 _PLACEHOLDER = re.compile(r"(?<![\w/-])\[?(?P<name>JQL-\d+)(?![\w-])\]?", re.IGNORECASE)
 _WIDENS = re.compile(r"\s*(?:or|not|except)\b", re.IGNORECASE)
@@ -148,23 +149,33 @@ class JiraUserJql(BaseModel):
 
     @classmethod
     def _stretches(cls, message: str) -> Iterator[JiraJqlStretch]:
-        """Everything that reads as JQL, from the left, each as long as it goes. Once a text began as JQL and did not
-        end as such, no part of it is tried on its own, also not what follows an AND."""
+        """Everything that reads as JQL, from the left, each as long as it goes. Once a condition went wrong, no part
+        of it is tried on its own, also not what an AND or OR in the same sentence adds to it."""
         readable = _URL.sub(lambda url: " " * len(url[0]), message)
-        position = 0
+        position, broken_until = 0, None
         while start := _START.search(readable, position):
             at = start.start()
             before = readable[at - 1] if at else ""
             reader = JiraJqlReader(readable, at, before if before and before in _QUOTES else None)
+            if reader.broken:
+                broken_until = reader.end
             if not reader.began:
                 word = _WORD.match(readable, at)
                 position = word.end() if word else at + 1
                 continue
             position = max(reader.end, at + 1)
-            is_part = _AFTER_A_JOIN.search(readable[max(0, at - _LONGEST_JOIN) : at])
-            if reader.complete and not is_part and not _CLOSED_TOO_OFTEN.match(readable, reader.end):
-                order = _ORDER_BY.match(readable, reader.end)
-                position = order.end() if order else reader.end
-                yield JiraJqlStretch(
-                    condition=message[at : reader.end], start=at, end=position, ordered=order is not None
-                )
+            if not reader.complete:
+                continue
+            is_part = broken_until is not None and cls._adds_to(readable[broken_until:at])
+            if is_part or _CLOSED_TOO_OFTEN.match(readable, reader.end):
+                broken_until = reader.end
+                continue
+            broken_until = None
+            order = _ORDER_BY.match(readable, reader.end)
+            position = order.end() if order else reader.end
+            yield JiraJqlStretch(condition=message[at : reader.end], start=at, end=position, ordered=order is not None)
+
+    @staticmethod
+    def _adds_to(between: str) -> bool:
+        """Whether what stands between a broken condition and the next one joins them."""
+        return bool(_AFTER_A_JOIN.search(between[-_LONGEST_JOIN:])) and not _SENTENCE_END.search(between)
