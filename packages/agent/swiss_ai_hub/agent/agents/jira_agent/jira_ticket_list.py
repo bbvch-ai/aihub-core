@@ -5,7 +5,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.jira import JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_changed_tickets import JiraChangedTickets
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_lines import JiraSprintLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_count import JiraTicketCount
@@ -26,7 +29,10 @@ class JiraTicketList(BaseModel):
     ]
     condition: Annotated[str, Field(description="The whole condition beside the arguments, typed JQL included.")]
     profile_filter: Annotated[str, Field(description="The profile's fixed filter, empty without one.")]
-    columns: Annotated[list[JiraFieldName], Field(description="Besides key, title, type and status.")]
+    columns: Annotated[
+        list[JiraFieldName | JiraSprintField | JiraExtraField],
+        Field(description="Besides key, title, type and status."),
+    ]
     sort: Annotated[JiraFieldName | None, Field(description="A date, or the backlog order the tickets are in.")]
     oldest_first: Annotated[bool, Field(description="The earliest date first.")]
     page: Annotated[int, Field(description="From 1.")]
@@ -35,6 +41,9 @@ class JiraTicketList(BaseModel):
     time_zone: Annotated[str, Field(description="The zone every time is in.")]
     room: Annotated[int, Field(description="How many tokens the rows may take.")]
     counter: Annotated[Callable[[str], list[int]], Field(description="The model's tokenizer.")]
+    sprints: Annotated[
+        JiraSprintField | None, Field(description="The sprints the condition asks for; None if it asks for none.")
+    ] = None
 
     @property
     def lines(self) -> list[str]:
@@ -50,6 +59,7 @@ class JiraTicketList(BaseModel):
         words, parts = self._parts
         return [
             total,
+            *JiraSprintLines.several_running(self.sprints, self._tickets, self.condition, self.profile_filter),
             *words,
             *self._order,
             f"Link of a ticket: {self._tickets[0].url.removesuffix(self._tickets[0].key)}<key>",
@@ -108,7 +118,9 @@ class JiraTicketList(BaseModel):
         if self._changed is not None:
             by_change = "" if self.sort else f"Sorted by the change, {direction} first. "
             lines.append(f"{by_change}Times of the changes are {zone}")
-        if any(column in _TIMES for column in self.columns):
+        if any(
+            column.shows_times if isinstance(column, JiraExtraField) else column in _TIMES for column in self.columns
+        ):
             lines.append(f"Times are {zone}")
         return lines
 

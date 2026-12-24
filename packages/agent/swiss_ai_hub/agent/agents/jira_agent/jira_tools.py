@@ -1,8 +1,11 @@
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, get_args, override
 
+from llama_index.core.tools import FunctionTool
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
+from pydantic import Field, create_model
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_read_request import JiraReadRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_selection_arguments import JiraSelectionArguments
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_counter import JiraTicketCounter
@@ -30,6 +33,7 @@ Group = Literal[
     "changed_by",
     "month_created",
     "month_resolved",
+    "sprint",
 ]
 Column = Literal[
     "priority",
@@ -44,6 +48,8 @@ Column = Literal[
     "updated",
     "resolved",
     "due",
+    "sprint",
+    "story_points",
 ]
 Sort = Literal["created", "updated", "resolved", "due", "rank"]
 Place = Literal["title", "description", "title_or_description", "comments"]
@@ -51,12 +57,12 @@ Part = Literal["comments", "related", "history"]
 
 _FIND_REQUEST = (
     "Which tickets, in plain words, by their fields: project, version, type, status, open or done, priority, "
-    "label, component, parent, dates. Complete in itself. No person (use assignee, reporter or changed_by), no "
+    "label, component, parent, sprint, dates. Complete in itself. No person (use assignee, reporter or changed_by), no "
     "past change (use change) and no words to look for in the text (use terms)."
 )
 _COUNT_REQUEST = (
     "Which tickets to count over, in plain words, by their fields: project, version, type, status, open or done, "
-    "priority, label, component, parent, dates. Complete in itself. No person (use assignee, reporter or "
+    "priority, label, component, parent, sprint, dates. Complete in itself. No person (use assignee, reporter or "
     "changed_by), no past change (use change), no words to look for in the text (use terms) and no values to "
     "leave out (use leave_out)."
 )
@@ -108,6 +114,10 @@ _SHARE_OF = (
     "With one group_by field it is worked out within each of its values, e.g. the share of bugs of each "
     "fix_version. Select ALL tickets of the whole, never only the ones with that value."
 )
+_SUM_OF = (
+    "A number field to add up instead of counting tickets: story_points, or an additional field. With one group_by "
+    "field per value of it; with share_of the share of the sum."
+)
 _LEAVE_OUT = (
     "Values of the group_by fields to leave out, e.g. import labels. A trailing * matches every value that starts"
     " so, e.g. 'gh-x-*'. The tickets themselves stay counted."
@@ -123,6 +133,7 @@ _PICTURE_QUESTION = (
 )
 
 _LABELS = "agent.jira_agent.tools"
+_NAMES = {"group_by": Group, "columns": Column}
 
 
 class JiraTools(BaseToolSpec):
@@ -133,6 +144,29 @@ class JiraTools(BaseToolSpec):
 
     def __init__(self, context: ToolContext) -> None:
         self._call = JiraToolCall(context)
+
+    @override
+    def to_tool_list(self, *args: Any, **kwargs: Any) -> list[FunctionTool]:
+        """The administrator's fields stand among the names a tool lists, where a model looks for them. Sprint and story
+        points are there already, or are no value of the argument."""
+        tools = super().to_tool_list(*args, **kwargs)
+        named = self._call.config.additional_field_names()
+        names = [name for name in named if not JiraExtraFields.is_always_known(name)]
+        for tool in tools if names else []:
+            schema = tool.metadata.fn_schema
+            listed = {name: field for name, field in schema.model_fields.items() if name in ("group_by", "columns")}
+            tool.metadata.fn_schema = create_model(
+                schema.__name__,
+                __base__=schema,
+                **{
+                    name: (
+                        list[Literal[(*get_args(_NAMES[name]), *names)]] | None,
+                        Field(None, description=field.description),
+                    )
+                    for name, field in listed.items()
+                },
+            )
+        return tools
 
     @ToolOptions.of(label=AgentLocaleString.from_i18n_path(f"{_LABELS}.find_tickets"))
     async def find_tickets(
@@ -180,6 +214,7 @@ class JiraTools(BaseToolSpec):
         typed_jql: Annotated[str | None, _TYPED_JQL] = None,
         group_by: Annotated[list[Group] | None, _GROUP_BY] = None,
         share_of: Annotated[str | None, _SHARE_OF] = None,
+        sum_of: Annotated[str | None, _SUM_OF] = None,
         terms: Annotated[list[str] | None, _COUNT_TERMS] = None,
         terms_in: Annotated[Place, _TERMS_IN] = "title_or_description",
         assignee: Annotated[str | None, _ASSIGNEE] = None,
@@ -196,6 +231,7 @@ class JiraTools(BaseToolSpec):
         group by fix_version, project, assignee or reporter."""
 
         async def count() -> JiraToolResult:
+            extra = await self._call.extra_fields()
             arguments = JiraSelectionArguments.of(
                 request=request,
                 typed_jql=typed_jql,
@@ -207,10 +243,10 @@ class JiraTools(BaseToolSpec):
                 change=change,
                 change_since=change_since,
                 change_until=change_until,
-                grouped_by_person=JiraCountRequest.from_arguments(group_by, share_of).asks_who_changed,
+                grouped_by_person=JiraCountRequest.from_arguments(group_by, share_of, extra=extra).asks_who_changed,
             )
             words_in = arguments.place if arguments.terms else None
-            counted = JiraCountRequest.from_arguments(group_by, share_of, leave_out, words_in)
+            counted = JiraCountRequest.from_arguments(group_by, share_of, leave_out, words_in, sum_of, extra)
             self._call.asked = repr(("count", arguments, counted))
             return await JiraTicketCounter.count(self._call, arguments, counted)
 

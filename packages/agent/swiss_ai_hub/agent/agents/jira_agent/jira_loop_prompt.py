@@ -20,7 +20,7 @@ class JiraLoopPrompt:
 The projects you can read: {projects}. Today is {today}.
 
 {releases}
-
+{fields}
 How to work:
 {rules}
 
@@ -32,6 +32,9 @@ How to answer:
         "Describe the tickets a tool should select completely in each call, in plain words: the project and version, "
         "and the type, status or other field conditions. Name versions, labels and projects exactly as the user does.",
         "Several selections are several calls. Make independent calls side by side.",
+        "For the running sprint say so in request. For the last or an earlier one, first call count_tickets with "
+        "group_by sprint, which lists the closed sprints newest first, then name the sprint in the next call. Story "
+        "points are added up with sum_of.",
         "Topics, features and product areas are often no field, only words in the titles. When the user asks about "
         "them, first list the titles with find_tickets, find out which topics there are, then count them with "
         "count_tickets and terms, using the words the titles use. Tickets may be written in another language than the "
@@ -56,11 +59,13 @@ How to answer:
         versions: Annotated[Sequence[JiraVersion], "All their versions"],
         today: Annotated[date, "The day of the whole answer"],
         instructions: Annotated[str, "The profile's instructions for the answer"],
+        fields: Annotated[str, "The additional fields of the profile, empty without any"] = "",
     ) -> ChatMessage:
         text = cls.FRAME.format(
             projects=JiraQueryPrompt.named_projects(projects),
             today=today.isoformat(),
             releases=JiraReleaseLines.for_prompt(versions, today),
+            fields=f"\n{fields}\n" if fields else "",
             rules="\n".join(f"- {rule}" for rule in cls.RULES),
             instructions=instructions,
         )

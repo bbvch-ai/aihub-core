@@ -7,6 +7,7 @@ from swiss_ai_hub.core.jira import JiraError, JiraSearchSession, JiraTicketSearc
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_result import JiraToolResult
@@ -54,6 +55,9 @@ class JiraToolCall:
 
     async def question(self) -> JiraLoopQuestion:
         return await JiraLoopQuestion.load(self.run_context)
+
+    async def extra_fields(self) -> JiraExtraFields:
+        return await JiraExtraFields.load(self.run_context)
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[JiraSearchSession]:

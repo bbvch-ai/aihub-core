@@ -34,6 +34,7 @@ class JiraErrorReply(BaseModel):
     message: Annotated[str, Field(description="What the user reads, in the run's language.")]
     reason: Annotated[RefusalReason, Field(description="Why there is no answer, for a calling program.")]
     detail: Annotated[str, Field(description="What went wrong in English, for the log; empty when nothing to log.")]
+    condition: Annotated[str, Field(description="The last condition that was tried, empty without one.")] = ""
     notes: Annotated[
         list[JiraQueryNote], Field(description="How the query read the request, shown beside the sentence.")
     ] = []

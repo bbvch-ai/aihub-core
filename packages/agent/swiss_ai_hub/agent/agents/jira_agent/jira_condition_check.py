@@ -1,9 +1,11 @@
+from collections.abc import Sequence
 from typing import Annotated, ClassVar
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraConditionClause
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_problem import JiraConditionProblem
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 
 _PEOPLE = {"assignee", "reporter", "creator", "watcher", "voter", "worklogauthor"}
 _WITH_AN_ARGUMENT = {"assignee", "reporter"}
@@ -48,26 +50,35 @@ class JiraConditionCheck:
     )
 
     @classmethod
-    def refuse_written(cls, condition: Annotated[str, "A condition a model wrote"]) -> None:
+    def refuse_written(
+        cls,
+        condition: Annotated[str, "A condition a model wrote"],
+        people: Annotated[Sequence[JiraExtraField], "Additional fields that hold a person"] = (),
+    ) -> None:
         """Every problem is named at once, so that the next call can avoid them all."""
-        if problems := cls.problems(condition):
+        if problems := cls.problems(condition, people):
             raise JiraCallRefusedError(" ".join(dict.fromkeys(problem.refusal for problem in problems)))
 
     @classmethod
     def notes_on_typed(
         cls,
         condition: Annotated[str, "A condition the user typed"],
+        people: Annotated[Sequence[JiraExtraField], "Additional fields that hold a person"] = (),
         name_needed: Annotated[str, "The sentence that asks the user for their name in Jira, in their language"] = "",
     ) -> list[JiraConditionProblem]:
         """One problem of each kind, for the notes beside the result."""
-        problems = cls.problems(condition)
+        problems = cls.problems(condition, people)
         for problem in problems:
             if problem.kind == "own_account":
                 raise JiraCallRefusedError(problem.refusal, user_sentence=name_needed if problem.asks_for_name else "")
         return list({problem.kind: problem for problem in problems}.values())
 
     @classmethod
-    def problems(cls, condition: Annotated[str, "A JQL condition"]) -> list[JiraConditionProblem]:
+    def problems(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        people: Annotated[Sequence[JiraExtraField], "Additional fields that hold a person"] = (),
+    ) -> list[JiraConditionProblem]:
         clauses = JiraCondition.read(condition).clauses
         found = [
             cls._own_account(function.name)
@@ -78,7 +89,8 @@ class JiraConditionCheck:
             or (function.is_one_of(_OWN_ACCOUNT_WITHOUT_A_NAME) and not function.has_argument)
         ]
         for clause in clauses:
-            if refusal := cls._person_refusal(clause):
+            named = next((field for field in people if field.is_named_by(clause) and clause.values), None)
+            if refusal := cls._additional_person_refusal(named) if named else cls._person_refusal(clause):
                 found.append(JiraConditionProblem(kind="person", refusal=refusal, note=cls.UNKNOWN_NAME))
             if clause.field in _PLACE_OF_WORDS and any(token.is_operator("~", "!~") for token in clause.tokens):
                 found.append(cls._words(_PLACE_OF_WORDS[clause.field]))
@@ -129,6 +141,14 @@ class JiraConditionCheck:
             "Nothing was selected: a person never stands in the request, because Jira answers a name it does not know "
             f"with no ticket. Call again with the name in the argument {clause.field} and the request without the "
             "person."
+        )
+
+    @staticmethod
+    def _additional_person_refusal(field: JiraExtraField) -> str:
+        return (
+            f"Nothing was selected: tickets cannot be asked for by a person in {field.name}, because Jira answers a "
+            f"name it does not know with no ticket. Call again without the person in the request, with {field.name} in "
+            "group_by of count_tickets or in columns of find_tickets."
         )
 
     @classmethod

@@ -196,7 +196,7 @@ class TestFields:
     async def test_an_unknown_name_of_a_field_is_told_with_the_right_ones(self, bench: JiraToolBench):
         await bench.ask("All?")
 
-        assert "group_by cannot be sprints" in await bench.call("count_tickets", request="all", group_by=["sprints"])
+        assert "group_by cannot be teams" in await bench.call("count_tickets", request="all", group_by=["teams"])
         assert "sort_by cannot be key" in await bench.call("find_tickets", request="all", sort_by="key")
         assert bench.jira.sent_jql() == []
 

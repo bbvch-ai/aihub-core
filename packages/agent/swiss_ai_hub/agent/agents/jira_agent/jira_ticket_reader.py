@@ -5,6 +5,7 @@ from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.jira import JiraSearchSession, JiraTicketDetails, JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_latest_changes import JiraLatestChanges
 from swiss_ai_hub.agent.agents.jira_agent.jira_picture_reader import JiraPictureReader
 from swiss_ai_hub.agent.agents.jira_agent.jira_read_request import JiraReadRequest
@@ -35,8 +36,10 @@ class JiraTicketReader:
         """Only the filter goes along, as core adds the projects: a key outside either is answered like one that does
         not exist."""
         clauses = [self._call.config.mandatory_filter]
+        extra = (await self._call.extra_fields()).every
+        custom = list({field.id: field for asked in extra for field in asked.fields}.values())
         async with self._call.session() as session:
-            found = await session.details(self._request.read, clauses, self._request.include)
+            found = await session.details(self._request.read, clauses, self._request.include, custom)
             others = (
                 await session.overviews(
                     clauses, [], limit=len(self._request.latest_only), keys=self._request.latest_only, changes="any"
@@ -47,7 +50,7 @@ class JiraTicketReader:
             time_zone = session.time_zone.key
             tickets = sorted(found, key=self._last_changed, reverse=True)
             latest = self._latest(tickets, others, time_zone)
-            blocks, waiting, parts = self._blocks(tickets, latest, time_zone)
+            blocks, waiting, parts = self._blocks(tickets, latest, time_zone, extra)
             pictures = await self._pictures(session, [ticket for ticket in tickets if ticket.key not in waiting])
         came_back = [ticket.key for ticket in [*tickets, *others]]
         parts += self._parts_of_others(others)
@@ -81,7 +84,11 @@ class JiraTicketReader:
         return JiraLatestChanges.lines([*(ticket.overview for ticket in tickets), *others], time_zone)
 
     def _blocks(
-        self, tickets: Sequence[JiraTicketDetails], latest: Sequence[str], time_zone: str
+        self,
+        tickets: Sequence[JiraTicketDetails],
+        latest: Sequence[str],
+        time_zone: str,
+        extra: Sequence[JiraExtraField],
     ) -> tuple[list[str], list[str], list[JiraShownPart]]:
         """The tickets that fit, the keys of those that do not, and what was shown of each."""
         room = self._room - (len(self._counter("\n".join(latest))) + 2 if latest else 0)
@@ -94,6 +101,7 @@ class JiraTicketReader:
                 time_zone=time_zone,
                 latest_change_above=bool(latest),
                 counter=self._counter,
+                extra=list(extra),
             )
             if blocks and not block.fits(room):
                 waiting.append(ticket.key)

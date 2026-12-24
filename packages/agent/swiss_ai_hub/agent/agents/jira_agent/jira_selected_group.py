@@ -17,8 +17,12 @@ class JiraSelectedGroup(BaseModel):
     ]
 
     @property
+    def tickets(self) -> list[JiraTicketOverview]:
+        return self.selected.tickets if isinstance(self.selected, JiraChangedTickets) else self.selected
+
+    @property
     def number(self) -> int:
-        return len(self.selected.tickets if isinstance(self.selected, JiraChangedTickets) else self.selected)
+        return len(self.tickets)
 
     @property
     def looked_at_any(self) -> bool:

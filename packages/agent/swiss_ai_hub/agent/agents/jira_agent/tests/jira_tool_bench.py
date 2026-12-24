@@ -18,6 +18,8 @@ from swiss_ai_hub.core.testing.auth_utils import fake_user
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_mode import JiraAnswerMode
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
+from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 from swiss_ai_hub.agent.agents.jira_agent.jira_tools import JiraTools
@@ -77,6 +79,9 @@ class JiraToolBench:
         history = [ChatMessage(role=MessageRole.USER, content=message) for message in messages]
         async with JiraTicketSearch.session(self.config.jira, self.config.projects()) as session:
             question = await JiraLoopQuestion.of(history, session, [])
+            names, fields = self.config.additional_field_names(), await session.custom_fields()
+            extra = JiraExtraFields.of(names, fields, list(JiraFieldName), LocaleHandler("en"))
+        await extra.keep(self.run_context)
         await question.model_copy(update={"today": TODAY}).keep(self.run_context)
         self.jira.requests.clear()
         self.jira.validated.clear()

@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from typing import ClassVar
 
@@ -23,6 +24,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_agent_reply import JiraAgentReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_mode import JiraAnswerMode
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
+from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_ending import JiraLoopEnding
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_prompt import JiraLoopPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
@@ -41,6 +44,7 @@ from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 from swiss_ai_hub.agent.workflow.decorators.precondition import precondition
 from swiss_ai_hub.agent.workflow.decorators.step import step
 
+logger = logging.getLogger(__name__)
 _KEY = "agent.jira_agent"
 QUERY_MAX_TOKENS = 1024
 
@@ -189,6 +193,9 @@ class JiraAgent(Agent):
                 versions = await session.versions()
                 question = await JiraLoopQuestion.of(ctx.history, session, versions)
                 projects = session.project_details
+                extra = JiraExtraFields.of(
+                    config.additional_field_names(), await session.custom_fields(), list(JiraFieldName), t
+                )
                 boundary = config.boundary_fingerprint(session.account_id)
         except JiraError as failure:
             refusal = JiraErrorReply.from_error(failure, t)
@@ -197,10 +204,15 @@ class JiraAgent(Agent):
             refusal = JiraErrorReply.of("own_name_needed", RefusalReason.UNKNOWN_VALUE, t)
             return await JiraAgentReply.refuse(refusal, ctx.history, displayer, JiraAgent.__name__, t)
         as_json = await RequestedResponseSchema.of(run_context, type(self)) is not None
+        for name, problem in extra.broken.items():
+            logger.warning("The additional field %r of the profile does not work: %s", name, problem)
+        await extra.keep(run_context)
         await question.keep(run_context)
         await run_context.set(ToolLoop.PLACEHOLDERS_KEY, question.typed.texts_to_put_back(as_json))
         await run_context.set(ToolLoop.EARLIER_TURNS_SCOPE_KEY, boundary)
-        prompt = JiraLoopPrompt.message(projects, versions, question.today, config.response_instructions)
+        prompt = JiraLoopPrompt.message(
+            projects, versions, question.today, config.response_instructions, extra.for_loop
+        )
         return JiraAgent.tools.run([prompt, *question.conversation(ctx.history)], cite_sources=False)
 
     @step(

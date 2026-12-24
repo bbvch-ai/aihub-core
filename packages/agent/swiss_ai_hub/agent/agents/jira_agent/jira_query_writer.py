@@ -15,6 +15,7 @@ from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraConditionCheck
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_issue_type_reading import JiraIssueTypeReading
 from swiss_ai_hub.agent.agents.jira_agent.jira_project_clause import JiraProjectClause
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_correction import CorrectionHeader, JiraQueryCorrection
@@ -59,12 +60,14 @@ class JiraQueryWriter:
         llm: Annotated[LLM, "The query model, its output capped"],
         displayer: Annotated[EventDisplayer, "Where the condition is shown as a thought"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
+        extra: Annotated[JiraExtraFields | None, "The fields a tool call can use beside those every Jira has"] = None,
     ):
         self._session = session
         self._config = config
         self._llm = llm
         self._displayer = displayer
         self._t = t
+        self._extra = extra or JiraExtraFields()
         self._worded: set[str] = set()
         self._excluded: dict[str, list[str]] = {}
         self._rejections: list[JiraRejectedValue] = []
@@ -135,7 +138,8 @@ class JiraQueryWriter:
         instructions = self._config.query_instructions
         if self._user_words is None:
             return instructions
-        return f"{instructions}\n{JiraQueryPrompt.step_by_step_rules(self._config.jira.deployment == 'cloud')}"
+        rules = JiraQueryPrompt.step_by_step_rules(self._config.jira.deployment == "cloud", self._extra.for_query)
+        return f"{instructions}\n{rules}"
 
     async def _check_filter(self) -> None:
         """The fixed filter alone, before any model call: a broken one is the admin's to fix, and no condition could
@@ -174,7 +178,7 @@ class JiraQueryWriter:
             detail=f"No condition Jira accepts after {attempts} attempts; the last was: {last_condition}",
             attempts=attempts,
             condition=last_condition,
-        )
+        ).model_copy(update={"condition": last_condition})
 
     async def _checked(
         self, reading: JqlReading, attempt: int, asked: list[str], versions: list[JiraVersion]
@@ -184,7 +188,7 @@ class JiraQueryWriter:
         condition = reading.condition.strip()
         source = reading.source if condition and self._user_words is None else JqlSource.GENERATED
         if self._user_words is not None:
-            JiraConditionCheck.refuse_written(condition)
+            JiraConditionCheck.refuse_written(condition, self._extra.people)
         by_user = source == JqlSource.USER
         if by_user and not self._verbatim(condition, asked[0]):
             return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.not_verbatim"))

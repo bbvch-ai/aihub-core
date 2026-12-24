@@ -5,8 +5,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.jira import JiraTicketField
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_share_of import JiraShareOf
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
 
 
@@ -15,8 +18,14 @@ class JiraCountRequest(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    groups: Annotated[list[JiraFieldName], Field(description="At most two fields, or one with a share.")] = []
+    groups: Annotated[
+        list[JiraFieldName | JiraSprintField | JiraExtraField],
+        Field(description="At most two fields, or one with a share."),
+    ] = []
     share: Annotated[JiraShareOf | None, Field(description="The part whose share is wanted.")] = None
+    summed: Annotated[
+        JiraExtraField | None, Field(description="A number to add up instead of counting tickets, e.g. story points.")
+    ] = None
     leave_out: Annotated[
         list[str], Field(description="Values of the groups to leave out; a trailing * matches every beginning.")
     ] = []
@@ -28,8 +37,14 @@ class JiraCountRequest(BaseModel):
         share_of: Annotated[Sequence[str] | str | None, "`field=value`"] = None,
         leave_out: Annotated[Sequence[str] | str | None, "Values of the groups"] = None,
         words_in: Annotated[JiraTermPlace | None, "Where words are looked for, None without words"] = None,
+        sum_of: Annotated[str | None, "A number field"] = None,
+        extra: Annotated[JiraExtraFields | None, "The fields beside those every Jira has"] = None,
     ) -> Self:
-        groups, share = JiraFieldName.groups(group_by), JiraShareOf.from_argument(share_of)
+        extra = extra or JiraExtraFields()
+        groups, share = JiraFieldName.groups(group_by, extra), JiraShareOf.from_argument(share_of, extra)
+        summed = extra.summed(sum_of)
+        if summed and len(groups) > 1:
+            raise JiraCallRefusedError("sum_of takes at most one group_by field. Nothing was counted.")
         if share and len(groups) > 1:
             raise JiraCallRefusedError("share_of takes at most one group_by field. Nothing was counted.")
         if share and words_in is JiraTermPlace.COMMENTS:
@@ -38,10 +53,28 @@ class JiraCountRequest(BaseModel):
                 "approximate."
             )
         values = [leave_out] if isinstance(leave_out, str) else [str(value) for value in leave_out or []]
-        return cls(groups=groups, share=share, leave_out=[value.strip() for value in values if value.strip()])
+        return cls(
+            groups=groups, share=share, summed=summed, leave_out=[value.strip() for value in values if value.strip()]
+        )
+
+    def narrowed_to(self, sprints: Annotated[JiraSprintField | None, "Only the sprints that count"]) -> Self:
+        """The same with the sprints the condition asks for, which is known only once it is written."""
+        if sprints is None:
+            return self
+        groups = [sprints if isinstance(field, JiraSprintField) else field for field in self.groups]
+        return self.model_copy(update={"groups": groups})
 
     @property
-    def fields(self) -> list[JiraFieldName]:
+    def extra_fields(self) -> list[JiraExtraField]:
+        found = [field for field in self.fields if isinstance(field, JiraExtraField)]
+        return [*found, *([self.summed] if self.summed else [])]
+
+    @property
+    def by_sprint(self) -> bool:
+        return any(isinstance(field, JiraSprintField) for field in self.fields)
+
+    @property
+    def fields(self) -> list[JiraFieldName | JiraExtraField]:
         return list(dict.fromkeys([*self.groups, *([self.share.field] if self.share else [])]))
 
     @property
@@ -77,12 +110,12 @@ class JiraCountRequest(BaseModel):
         this spares it. Nobody in the chat can change the profile's filter, so there is no advice to leave it out."""
         if self.share is None:
             return
-        if self._share_is_settled_by(profile_filter, JiraFieldName.picked_by(profile_filter)):
+        if self._share_is_settled_by(profile_filter, picked=True):
             raise JiraCallRefusedError(
                 f"No share is given: the fixed filter of this profile itself selects by {self.share.field}, so it "
                 "would be a share of a part. Tell the user so. The tickets can still be counted without a share."
             )
-        if self._share_is_settled_by(condition, JiraFieldName.selected_by(condition)):
+        if self._share_is_settled_by(condition, picked=False):
             raise JiraCallRefusedError(
                 f"No share is given: the condition itself selects by {self.share.field}, so it would be a share of a "
                 f"part. Ask again with the whole in the request, without {self.share.field}."
@@ -106,8 +139,11 @@ class JiraCountRequest(BaseModel):
                 f"would be a share of a part. Ask again without the argument {self.share.field}."
             )
 
-    def _share_is_settled_by(self, selection: str, fields: set[JiraFieldName]) -> bool:
+    def _share_is_settled_by(self, selection: str, picked: bool) -> bool:
         """One status among tickets selected by their category is still a sensible question."""
-        if self.share.field is JiraFieldName.OPEN_OR_DONE:
+        field = self.share.field
+        if isinstance(field, JiraExtraField):
+            return field.is_named_in(selection, picked)
+        if field is JiraFieldName.OPEN_OR_DONE:
             return JiraFieldName.selects_by_status(selection)
-        return self.share.field in fields
+        return field in (JiraFieldName.picked_by(selection) if picked else JiraFieldName.selected_by(selection))

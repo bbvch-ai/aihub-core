@@ -22,19 +22,22 @@ class JiraTicketCounter:
     ) -> JiraToolResult:
         cls._refuse_epics_without_a_parent(call, request)
         fields = [*request.ticket_fields, *(arguments.place.ticket_fields if arguments.terms else [])]
-        question = await call.question()
+        question, extra = await call.question(), await call.extra_fields()
         async with call.session() as session:
-            selected = await JiraTicketSelection(call, session, question, arguments).tickets(fields, request)
+            selected = await JiraTicketSelection(call, session, question, arguments, extra).tickets(
+                fields, request, extra=request.extra_fields
+            )
         lines = list(selected.head)
         for group in selected.groups:
             count = JiraTicketCount(
                 selected=group.selected,
                 condition=selected.condition,
                 profile_filter=call.config.mandatory_filter,
-                request=request,
+                request=request.narrowed_to(selected.sprints),
                 terms=arguments.terms,
                 place=arguments.place,
                 known=selected.known,
+                sprints=selected.sprints,
             )
             lines += [*selected.lines_of(group), *count.lines]
         return JiraToolResult(text="\n".join(lines), record=selected.record)

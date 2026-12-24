@@ -4,6 +4,7 @@ from typing import Annotated
 from swiss_ai_hub.core.jira import JiraTicketField
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_selection_arguments import JiraSelectionArguments
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_list import JiraTicketList
@@ -28,11 +29,13 @@ class JiraTicketFinder:
     ) -> JiraToolResult:
         sort = JiraFieldName.sorting(sort_by)
         number = cls._page(page)
-        shown = cls._columns(JiraFieldName.columns(columns), sort, arguments)
-        question = await call.question()
+        question, extra = await call.question(), await call.extra_fields()
+        shown = cls._columns(JiraFieldName.columns(columns, extra), sort, arguments)
         async with call.session() as session:
-            selected = await JiraTicketSelection(call, session, question, arguments).tickets(
-                cls._fields(shown, arguments), ranked=sort is JiraFieldName.RANK
+            selected = await JiraTicketSelection(call, session, question, arguments, extra).tickets(
+                cls._fields(shown, arguments),
+                ranked=sort is JiraFieldName.RANK,
+                extra=[column for column in shown if isinstance(column, JiraExtraField)],
             )
             time_zone = session.time_zone.key
         lines = list(selected.head)
@@ -50,6 +53,7 @@ class JiraTicketFinder:
                 time_zone=time_zone,
                 room=TableReadingBudget.page_tokens(call.config) // len(selected.groups),
                 counter=TableReadingBudget.counter(call.config),
+                sprints=selected.sprints,
             )
             lines += [*selected.lines_of(group), *tickets.lines]
         return JiraToolResult(text="\n".join(lines), record=selected.record)
@@ -64,8 +68,8 @@ class JiraTicketFinder:
 
     @staticmethod
     def _columns(
-        asked: list[JiraFieldName], sort: JiraFieldName | None, arguments: JiraSelectionArguments
-    ) -> list[JiraFieldName]:
+        asked: list[JiraFieldName | JiraExtraField], sort: JiraFieldName | None, arguments: JiraSelectionArguments
+    ) -> list[JiraFieldName | JiraExtraField]:
         """The date sorted by and the person asked for are always shown, so the answer can be checked."""
         date = [sort] if sort is not None and sort is not JiraFieldName.RANK else []
         people = [
@@ -79,7 +83,10 @@ class JiraTicketFinder:
         return list(dict.fromkeys([*asked, *date, *people]))
 
     @staticmethod
-    def _fields(columns: Sequence[JiraFieldName], arguments: JiraSelectionArguments) -> list[JiraTicketField]:
+    def _fields(
+        columns: Sequence[JiraFieldName | JiraExtraField], arguments: JiraSelectionArguments
+    ) -> list[JiraTicketField]:
         always = [JiraTicketField.SUMMARY, JiraTicketField.ISSUE_TYPE, JiraTicketField.STATUS]
         words = arguments.place.ticket_fields if arguments.terms else []
-        return list(dict.fromkeys([*always, *(column.ticket_field for column in columns), *words]))
+        shown = [column.ticket_field for column in columns if column.ticket_field]
+        return list(dict.fromkeys([*always, *shown, *words]))

@@ -7,6 +7,7 @@ from swiss_ai_hub.core.jira import JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_grouping import JiraGrouping
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
@@ -31,10 +32,10 @@ class JiraTicketShares:
         request.refuse_share_of_a_part(condition, profile_filter)
         field = request.share.field
         values = field.values_of(tickets)
-        meant = cls._meant(request, values, known)
+        meant = cls.meant(request, values, known)
         has = [not meant.isdisjoint(found) for found in values]
         part = f"{field}={' or '.join(sorted(meant))}"
-        within = cls._within(tickets, field, condition, profile_filter)
+        within = cls.within(tickets, field, condition, profile_filter)
         lines = [f"Share of {part} in the whole selection{within}: {JiraNumberText.share(sum(has), len(has))}."]
         for group in request.groups:
             grouping = JiraGrouping.of(group, tickets, request)
@@ -42,7 +43,11 @@ class JiraTicketShares:
         return lines
 
     @staticmethod
-    def _meant(request: JiraCountRequest, values: list[list[str]], known: JiraKnownValues) -> set[str]:
+    def meant(
+        request: Annotated[JiraCountRequest, "The part"],
+        values: Annotated[list[list[str]], "Its field in every ticket"],
+        known: Annotated[JiraKnownValues, "The values Jira has"],
+    ) -> set[str]:
         """0 % is an answer only for a value that exists. "Open" may be no status here, and "0 of 228" would then say
         that nothing is open."""
         field = request.share.field
@@ -63,16 +68,21 @@ class JiraTicketShares:
         )
 
     @staticmethod
-    def _within(
-        tickets: Sequence[JiraTicketOverview], field: JiraFieldName, condition: str, profile_filter: str
+    def within(
+        tickets: Annotated[Sequence[JiraTicketOverview], "The whole"],
+        field: Annotated[JiraFieldName | JiraExtraField, "The field of the part"],
+        condition: Annotated[str, "The condition that selected the tickets"],
+        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
     ) -> str:
         """The share of one status among tickets selected by their category is no share of all tickets, nor is the
         share of bugs where the profile leaves the epics out."""
         by_status = field is JiraFieldName.STATUS
         by_condition = by_status and JiraFieldName.selects_by_status(condition)
-        by_profile = field in JiraFieldName.selected_by(profile_filter) or (
-            by_status and JiraFieldName.selects_by_status(profile_filter)
-        )
+        by_profile = (
+            field.is_named_in(profile_filter)
+            if isinstance(field, JiraExtraField)
+            else field in JiraFieldName.selected_by(profile_filter)
+        ) or (by_status and JiraFieldName.selects_by_status(profile_filter))
         if not (by_condition or by_profile):
             return ""
         if by_status and all(ticket.done is False for ticket in tickets):
@@ -103,7 +113,7 @@ class JiraTicketShares:
         return lines
 
     @staticmethod
-    def _extremes(rates: dict[str, float], ranked: list[str], field: JiraFieldName) -> list[str]:
+    def _extremes(rates: dict[str, float], ranked: list[str], field: JiraFieldName | JiraExtraField) -> list[str]:
         """Without a single ticket of the part nothing is the highest."""
         if not any(rates.values()):
             return [f"Every {field.words} has 0 %."]

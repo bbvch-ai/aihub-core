@@ -3,14 +3,17 @@ from itertools import product
 from typing import Annotated, ClassVar
 
 from swiss_ai_hub.core.events.agent import RefusalReason
-from swiss_ai_hub.core.jira import JiraSearchSession, JiraTicketField, JiraVersion
+from swiss_ai_hub.core.jira import JiraCustomField, JiraCustomFieldKind, JiraSearchSession, JiraTicketField, JiraVersion
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_chosen_person import JiraChosenPerson, PersonField
+from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraConditionCheck
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
@@ -22,6 +25,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_selected_group import JiraSelecte
 from swiss_ai_hub.agent.agents.jira_agent.jira_selected_tickets import JiraSelectedTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_selection_arguments import JiraSelectionArguments
 from swiss_ai_hub.agent.agents.jira_agent.jira_selection_head import JiraSelectionHead
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_lines import JiraSprintLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_call import JiraToolCall
 from swiss_ai_hub.agent.agents.jira_agent.jira_user_jql import JiraUserJql
@@ -40,11 +45,13 @@ class JiraTicketSelection:
         session: Annotated[JiraSearchSession, "A signed-in session over the permitted projects"],
         question: Annotated[JiraLoopQuestion, "The user's words and typed JQL"],
         arguments: Annotated[JiraSelectionArguments, "Which tickets"],
+        extra: Annotated[JiraExtraFields, "The fields beside those every Jira has"],
     ) -> None:
         self._call = call
         self._session = session
         self._question = question
         self._arguments = arguments
+        self._extra = extra
         self._filter = call.config.mandatory_filter
         self._typed: str | None = None
         self._typed_name: str | None = None
@@ -57,6 +64,7 @@ class JiraTicketSelection:
         fields: Annotated[Sequence[JiraTicketField], "What the result shows or counts"],
         count: Annotated[JiraCountRequest | None, "The groups or the share; None for a list"] = None,
         ranked: Annotated[bool, "In backlog order"] = False,
+        extra: Annotated[Sequence[JiraExtraField], "More the result shows or counts"] = (),
     ) -> JiraSelectedTickets:
         self._refuse_what_selects_nothing()
         if count is not None:
@@ -77,16 +85,19 @@ class JiraTicketSelection:
             statuses=await self._session.statuses(),
         )
         self._refuse_a_clash(written, known)
+        sprints = self._sprints(condition)
+        custom = self._to_load([*extra, *([sprints] if sprints else [])])
         clauses = self._clauses(written)
         chosen = await self._chosen_people(clauses)
         groups = [
             group
             for people in product(*chosen.values())
-            for group in await self._group(clauses, people, fields, known, ranked)
+            for group in await self._group(clauses, people, fields, known, ranked, custom)
         ]
         releases = JiraReleaseLines.named_in(condition, versions, self._question.today)
         head = [
             *self._selected_by(condition),
+            *self._about_sprints(sprints, groups, count),
             *JiraSelectionHead.lines(
                 condition,
                 self._filter,
@@ -102,8 +113,36 @@ class JiraTicketSelection:
             *self._typed_name_unknown(groups),
         ]
         return JiraSelectedTickets(
-            condition=condition, head=head, groups=groups, known=known, record=self._record(groups, releases, count)
+            condition=condition,
+            head=head,
+            groups=groups,
+            known=known,
+            record=self._record(groups, releases, count),
+            sprints=sprints,
         )
+
+    def _sprints(self, condition: str) -> JiraSprintField | None:
+        """Loaded whenever the condition or the filter asks for sprints: their dates and goals are part of the answer,
+        and only they say which sprints were meant."""
+        if self._extra.sprint is None:
+            if any(clause.field == "sprint" for clause in JiraCondition.read(condition).clauses):
+                self._extra.find("sprint")
+            return None
+        narrowed = self._extra.sprint.narrowed_by(condition, self._filter)
+        return narrowed if narrowed.selection else None
+
+    @staticmethod
+    def _to_load(extra: Sequence[JiraExtraField]) -> list[JiraCustomField]:
+        return list({field.id: field for asked in extra for field in asked.fields}.values())
+
+    def _about_sprints(
+        self, sprints: JiraSprintField | None, groups: Sequence[JiraSelectedGroup], count: JiraCountRequest | None
+    ) -> list[str]:
+        by_sprint = count is not None and count.by_sprint
+        field = sprints or (self._extra.sprint if by_sprint else None)
+        if field is None:
+            return []
+        return JiraSprintLines.head(field, [ticket for group in groups for ticket in group.tickets], by_sprint)
 
     def _refuse_what_selects_nothing(self) -> None:
         if any(JiraOwnTickets.is_nobody(name) for name in self._arguments.people):
@@ -120,7 +159,7 @@ class JiraTicketSelection:
         """The condition for the words of the request, with the version list the writer read anyway."""
         if self._typed is not None:
             for problem in JiraConditionCheck.notes_on_typed(
-                self._typed, self._call.t("agent.jira_agent.messages.own_name_needed")
+                self._typed, self._extra.people, self._call.t("agent.jira_agent.messages.own_name_needed")
             ):
                 self._tell(f"typed_{problem.kind}", f"{self._typed_name}: {problem.note}")
         if not self._arguments.request:
@@ -128,14 +167,28 @@ class JiraTicketSelection:
         config = self._call.config
         async with config.llm.cost_reporting_llm(self._call.displayer, user=self._call.user) as llm:
             llm.max_tokens = self.MOST_QUERY_TOKENS
-            writer = JiraQueryWriter(self._session, config, llm, self._call.displayer, self._call.t)
+            writer = JiraQueryWriter(self._session, config, llm, self._call.displayer, self._call.t, self._extra)
             written = await writer.write(
                 self._arguments.request, [], self._question.today, user_words=self._question.messages
             )
+        self._extra.refuse_broken_in(written.condition)
         if isinstance(written, JiraErrorReply):
-            raise JiraCallRefusedError.from_reply(written)
+            raise JiraCallRefusedError.from_reply(written, self._with_the_values_there_are(written))
         self._notes = written.notes
         return written.condition, writer.versions
+
+    def _with_the_values_there_are(self, refusal: JiraErrorReply) -> str:
+        """Jira refuses a sprint or a value it does not know, but does not list the ones it has."""
+        tried = [
+            field.name
+            for field in self._extra.every
+            if field.kind in (JiraCustomFieldKind.SPRINT, JiraCustomFieldKind.OPTION)
+            and field.is_named_in(refusal.condition)
+        ]
+        advice = (
+            f" To see the values of {tried[0]} there are, call count_tickets with group_by {tried[0]}." if tried else ""
+        )
+        return f"{refusal.message}{advice}"
 
     def _refuse_a_clash(self, written: str, known: JiraKnownValues) -> None:
         """A model can ask again without the status; the user's own condition runs as typed, with a note."""
@@ -187,6 +240,7 @@ class JiraTicketSelection:
         fields: Sequence[JiraTicketField],
         known: JiraKnownValues,
         ranked: bool,
+        custom: Sequence[JiraCustomField],
     ) -> list[JiraSelectedGroup]:
         """One group, or with a past change one for each person of the name asked for."""
         change = self._arguments.change
@@ -197,6 +251,7 @@ class JiraTicketSelection:
             limit=self.MOST_TICKETS,
             changes=change.loads if change else None,
             ranked=ranked,
+            custom_fields=custom,
         )
         for person in people:
             tickets = person.tickets_among(tickets)
@@ -226,7 +281,9 @@ class JiraTicketSelection:
         """Jira does not say that it knows no "Anna": the user is offered the search that does."""
         if self._typed is None or any(group.looked_at_any for group in groups):
             return []
-        if not any(problem.kind == "person" for problem in JiraConditionCheck.problems(self._typed)):
+        if not any(
+            problem.kind == "person" for problem in JiraConditionCheck.problems(self._typed, self._extra.people)
+        ):
             return []
         self._told.append(self._call.t("agent.jira_agent.messages.typed_name_unknown", name=f"[{self._typed_name}]"))
         return [f"Note: {JiraConditionCheck.SEARCH_BY_NAME}"]
@@ -241,5 +298,5 @@ class JiraTicketSelection:
             notes=self._notes,
             told=list(dict.fromkeys(self._told)),
             in_comments=self._arguments.in_comments,
-            counted_in_groups=bool(count and count.fields),
+            counted_in_groups=bool(count and (count.fields or count.summed)),
         )

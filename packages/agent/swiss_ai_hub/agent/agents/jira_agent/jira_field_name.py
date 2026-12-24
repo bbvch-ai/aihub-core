@@ -8,6 +8,8 @@ from swiss_ai_hub.core.jira import JiraPerson, JiraTicketField, JiraTicketOvervi
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
 
 _SEPARATORS = re.compile(r"[\s\-/]+")
@@ -42,17 +44,25 @@ class JiraFieldName(StrEnum):
     RANK = "rank"
 
     @classmethod
-    def groups(cls, asked: Annotated[Sequence[str] | str | None, "The argument group_by"]) -> list[Self]:
-        groups = cls._named(cls._as_list(asked), "group_by", _GROUPS, _GROUP_SPELLINGS)
+    def groups(
+        cls,
+        asked: Annotated[Sequence[str] | str | None, "The argument group_by"],
+        extra: Annotated[JiraExtraFields | None, "The fields beside those here"] = None,
+    ) -> list[Self | JiraExtraField]:
+        groups = cls._named(cls._as_list(asked), "group_by", _GROUPS, _GROUP_SPELLINGS, extra=extra)
         if len(groups) > 2:
             raise JiraCallRefusedError("group_by takes at most 2 fields. Make one call per pair. Nothing was read.")
         return groups
 
     @classmethod
-    def columns(cls, asked: Annotated[Sequence[str] | str | None, "The argument columns"]) -> list[Self]:
+    def columns(
+        cls,
+        asked: Annotated[Sequence[str] | str | None, "The argument columns"],
+        extra: Annotated[JiraExtraFields | None, "The fields beside those here"] = None,
+    ) -> list[Self | JiraExtraField]:
         """Without those every row shows anyway."""
         wanted = [name for name in cls._as_list(asked) if cls._plain(name) not in _ALWAYS_SHOWN]
-        return cls._named(wanted, "columns", _COLUMNS, _COLUMN_SPELLINGS)
+        return cls._named(wanted, "columns", _COLUMNS, _COLUMN_SPELLINGS, extra=extra)
 
     @classmethod
     def sorting(cls, asked: Annotated[str | None, "The argument sort_by"]) -> Self | None:
@@ -60,8 +70,12 @@ class JiraFieldName(StrEnum):
         return next(iter(cls._named(cls._as_list(asked), "sort_by", _SORTS, _SORT_SPELLINGS)), None)
 
     @classmethod
-    def share_field(cls, asked: Annotated[str, "What stands before the = in share_of"]) -> Self:
-        return cls._named([asked], "share_of", _GROUPS, _GROUP_SPELLINGS)[0]
+    def share_field(
+        cls,
+        asked: Annotated[str, "What stands before the = in share_of"],
+        extra: Annotated[JiraExtraFields | None, "The fields beside those here"] = None,
+    ) -> Self | JiraExtraField:
+        return cls._named([asked], "share_of", _GROUPS, _GROUP_SPELLINGS, extra=extra)[0]
 
     @classmethod
     def change_field(cls, asked: Annotated[str, "What stands before the = in change"]) -> Self:
@@ -170,21 +184,38 @@ class JiraFieldName(StrEnum):
         allowed: Sequence[Self],
         spellings: dict[str, Self],
         also: Sequence[str] = (),
-    ) -> list[Self]:
+        extra: JiraExtraFields | None = None,
+    ) -> list[Self | JiraExtraField]:
+        """A field the administrator named wins over a spelling, e.g. one called Release, but not over a name of a field
+        every Jira has; that one is asked for by its id."""
         found, wrong = [], []
         for name in asked:
             plain = cls._plain(name)
-            field = plain if plain in allowed else spellings.get(plain)
-            if field is None:
-                wrong.append(plain or "empty")
+            if plain in allowed:
+                found.append(cls(plain))
+            elif (more := extra.find(name) if extra else None) is not None:
+                cls._refuse_story_points(more, argument, extra)
+                found.append(more)
+            elif plain in spellings:
+                found.append(spellings[plain])
             else:
-                found.append(cls(field))
+                wrong.append(plain or "empty")
         if wrong:
             valid = [*also, *(field.column.replace(" ", "_") if argument == "columns" else field for field in allowed)]
+            if extra:
+                valid += [field.name for field in extra.every] if argument == "columns" else extra.group_names
             raise JiraCallRefusedError(
                 f"{argument} cannot be {', '.join(wrong)}. It can be: {', '.join(valid)}. Nothing was read."
             )
         return list(dict.fromkeys(found))
+
+    @staticmethod
+    def _refuse_story_points(field: JiraExtraField, argument: str, extra: JiraExtraFields) -> None:
+        if field is extra.story_points and argument != "columns":
+            raise JiraCallRefusedError(
+                f"{argument} cannot be story_points. They are added up with sum_of story_points, alone or with one "
+                "group_by field. Nothing was counted."
+            )
 
 
 _F = JiraFieldName

@@ -8,10 +8,13 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountReq
 from swiss_ai_hub.agent.agents.jira_agent.jira_done_count import JiraDoneCount
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_lines import JiraSprintLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_groups import JiraTicketGroups
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_shares import JiraTicketShares
+from swiss_ai_hub.agent.agents.jira_agent.jira_value_sums import JiraValueSums
 
 
 class JiraTicketCount(BaseModel):
@@ -37,6 +40,9 @@ class JiraTicketCount(BaseModel):
     terms: Annotated[list[str], Field(description="The words looked for, empty without any.")]
     place: Annotated[JiraTermPlace, Field(description="Where the words were looked for.")]
     known: Annotated[JiraKnownValues, Field(description="The values Jira has.")]
+    sprints: Annotated[
+        JiraSprintField | None, Field(description="The sprints the condition asks for; None if it asks for none.")
+    ] = None
 
     @classmethod
     def nothing(cls, in_comments: Annotated[bool, "Whether words were looked for in comments"]) -> str:
@@ -72,7 +78,7 @@ class JiraTicketCount(BaseModel):
 
     @property
     def _about_changed(self) -> list[str]:
-        if not self._words_in_texts and not self.request.fields:
+        if not self._words_in_texts and not self._asks_more:
             return []
         number = len(self._tickets)
         these = "this 1 ticket" if number == 1 else f"these {number} tickets"
@@ -91,13 +97,37 @@ class JiraTicketCount(BaseModel):
             lines.append(
                 f"{done} This counts only the tickets with at least one of the words, not the whole selection."
             )
-        if self.request.fields:
+        if self._asks_more:
             lines.append(
                 f"The numbers below are about the {JiraNumberText.tickets(len(found))} with at least one of the words."
             )
         return [*lines, *(self._numbers(found) if found else [])]
 
+    @property
+    def _asks_more(self) -> bool:
+        return bool(self.request.fields or self.request.summed)
+
     def _numbers(self, tickets: list[JiraTicketOverview]) -> list[str]:
+        """Over several running sprints also for each of them, the points as well."""
+        request, several = self.request, []
+        if not request.by_sprint:
+            several = JiraSprintLines.several_running(self.sprints, tickets, self.condition, self.profile_filter)
+        if several and not request.fields:
+            request = request.model_copy(update={"groups": [self.sprints]})
+        if request.summed:
+            return [*several, *self._sums(tickets, request)]
+        return [*several, *self._groups_or_share(tickets)]
+
+    def _sums(self, tickets: list[JiraTicketOverview], request: JiraCountRequest) -> list[str]:
+        return JiraValueSums(
+            tickets=tickets,
+            request=request,
+            condition=self.condition,
+            profile_filter=self.profile_filter,
+            known=self.known,
+        ).lines
+
+    def _groups_or_share(self, tickets: list[JiraTicketOverview]) -> list[str]:
         if self.request.share:
             return JiraTicketShares.lines(tickets, self.request, self.condition, self.profile_filter, self.known)
         if self.request.groups:
