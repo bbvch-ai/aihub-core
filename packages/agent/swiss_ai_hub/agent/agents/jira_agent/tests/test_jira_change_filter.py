@@ -86,7 +86,7 @@ def test_what_was_changed(change: str, keys: list[str]):
 def test_a_ticket_changed_twice_counts_once_and_one_changed_back_still_counts():
     [found] = _run("closed")
 
-    assert found.summary("") == (
+    assert found.summary("", "") == (
         "Total: 3 of 7 tickets have such a change. Today 2 of them are done and 1 is not. Jira no longer has the "
         "status Old; it counts as neither open nor done."
     )
@@ -96,7 +96,7 @@ def test_a_ticket_changed_twice_counts_once_and_one_changed_back_still_counts():
 def test_the_person_is_looked_for_in_the_history_and_named_in_full():
     [found] = _run("status=Done", changed_by="jan")
 
-    assert found.summary("project = ENG") == (
+    assert found.summary("project = ENG", "") == (
         "Total: 1 of 7 tickets have such a change, made by Jan Bär. Today 0 of them are done and 1 is not."
     )
     assert JiraChangedTickets.latest(found.tickets[0]) == "2026-08-02 10:00 Jan Bär: status: To Do → Done"
@@ -126,7 +126,7 @@ def test_an_unknown_name_and_a_person_without_such_a_change_read_the_same(name: 
     [found] = _run("status=Done", changed_by=name)
 
     assert found.nobody_matched
-    assert found.summary("") == (
+    assert found.summary("", "") == (
         f"Total: 0 tickets. Nobody whose name matches '{name}' made such a change. Those who did: Anna Meier, Jan "
         "Bär. Either the name is written differently in Jira, or this person made no such change."
     )
@@ -135,7 +135,7 @@ def test_an_unknown_name_and_a_person_without_such_a_change_read_the_same(name: 
 def test_nobody_at_all_made_such_a_change():
     [found] = _run("priority", changed_by="Zoe")
 
-    assert "Nobody else did either. Either the name" in found.summary("")
+    assert "Nobody else did either. Either the name" in found.summary("", "")
 
 
 def test_at_most_ten_people_are_named():
@@ -149,7 +149,7 @@ def test_at_most_ten_people_are_named():
     ]
     [found] = JiraChangeFilter.from_arguments("title", changed_by="Zoe").applied_to(tickets, KNOWN)
 
-    assert "P09 Doe and 2 more. Either" in found.summary("")
+    assert "P09 Doe and 2 more. Either" in found.summary("", "")
 
 
 def test_a_change_without_an_author_or_a_name_counts_but_matches_nobody():
@@ -182,7 +182,7 @@ def test_a_period_has_whole_days_and_holds_for_the_same_change(days: dict[str, s
 def test_with_a_period_the_number_looked_at_is_not_given():
     [found] = _run("closed", change_since="2026-08-02")
 
-    assert found.summary("") == "Total: 1 ticket has such a change. Today 0 of them are done and 1 is not."
+    assert found.summary("", "") == "Total: 1 ticket has such a change. Today 0 of them are done and 1 is not."
 
 
 def test_the_dates_narrow_the_search_by_one_day_more():
@@ -361,7 +361,7 @@ def test_a_deleted_status_is_neither_open_nor_done():
     [found] = JiraChangeFilter.from_arguments("reopened").applied_to(tickets, KNOWN)
 
     assert found.tickets == []
-    assert found.summary("") == (
+    assert found.summary("", "") == (
         "Total: 0 of 1 tickets have such a change. Jira no longer has the status Old; it counts as neither open nor "
         "done."
     )
@@ -380,18 +380,18 @@ def test_a_misspelt_value_is_refused_also_without_a_ticket_to_look_at(days: dict
 def test_a_value_jira_does_not_list_could_not_be_checked_without_a_ticket():
     [found] = JiraChangeFilter.from_arguments("priority=Hihg", **PERIOD).applied_to([], KNOWN)
 
-    assert found.summary("") == (
+    assert found.summary("", "") == (
         "Total: 0 tickets have such a change. No ticket could be looked at, so it could not be checked whether there "
         "is a priority Hihg. Tell the user so."
     )
     [closed] = JiraChangeFilter.from_arguments("closed", **PERIOD).applied_to([], KNOWN)
-    assert closed.summary("") == "Total: 0 tickets have such a change."
+    assert closed.summary("", "") == "Total: 0 tickets have such a change."
 
 
 def test_a_name_gets_the_same_text_without_a_ticket_to_look_at():
     [found] = JiraChangeFilter.from_arguments("closed", changed_by="Zoe", **PERIOD).applied_to([], KNOWN)
 
-    assert found.summary("") == (
+    assert found.summary("", "") == (
         "Total: 0 tickets. Nobody whose name matches 'Zoe' made such a change. Nobody else did either. Either the "
         "name is written differently in Jira, or this person made no such change."
     )
@@ -412,8 +412,17 @@ def test_tickets_changed_by_two_people_count_under_both():
 def test_what_the_condition_already_says_about_today_is_not_repeated():
     [found] = _run("reopened")
 
-    assert "Today" not in found.summary("statusCategory != Done")
+    assert "Today" not in found.summary("statusCategory != Done", "")
     [found] = _run("status")
     assert "Today 3 of them are done and 1 is not. The condition already selects by status" in found.summary(
-        "status != Done"
+        "status != Done", ""
     )
+
+
+def test_the_profiles_own_filter_on_the_status_is_named_beside_today():
+    [found] = _run("reopened")
+
+    assert (
+        "Today 0 of them are done and 1 is not. The fixed filter of this profile already selects by status, so these "
+        "are not shares of all tickets."
+    ) in found.summary("", "statusCategory != Done")

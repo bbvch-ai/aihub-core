@@ -30,6 +30,9 @@ class JiraTicketCount(BaseModel):
         Field(description="The tickets with the fields of the request loaded, or those of them with a past change."),
     ]
     condition: Annotated[str, Field(description="The whole condition beside the arguments, typed JQL included.")]
+    profile_filter: Annotated[
+        str, Field(description="The profile's fixed filter, empty without one: it is no part of the condition.")
+    ]
     request: Annotated[JiraCountRequest, Field(description="The groups or the share asked for.")]
     terms: Annotated[list[str], Field(description="The words looked for, empty without any.")]
     place: Annotated[JiraTermPlace, Field(description="Where the words were looked for.")]
@@ -42,11 +45,16 @@ class JiraTicketCount(BaseModel):
     @property
     def lines(self) -> list[str]:
         if isinstance(self.selected, JiraChangedTickets) and self.selected.looked_at != 0:
-            return [self.selected.summary(self.condition), *(self._about_changed if self._tickets else [])]
+            return [
+                self.selected.summary(self.condition, self.profile_filter),
+                *(self._about_changed if self._tickets else []),
+            ]
         if not self._tickets:
             return [self.nothing(self._in_comments)]
         total = f"Total: {JiraNumberText.tickets(len(self._tickets))}{' matching' if self._in_comments else ''}."
-        done = None if self._words_in_texts else JiraDoneCount.of(self._tickets, self.condition).line
+        done = (
+            None if self._words_in_texts else JiraDoneCount.of(self._tickets, self.condition, self.profile_filter).line
+        )
         return [total, *([done] if done else []), *self._details]
 
     @property
@@ -77,7 +85,7 @@ class JiraTicketCount(BaseModel):
             return self._numbers(self._tickets)
         words = JiraTermMatch.of(self._tickets, self.terms, self.place)
         found = words.with_words
-        done = JiraDoneCount.of(found, self.condition).line
+        done = JiraDoneCount.of(found, self.condition, self.profile_filter).line
         lines = words.lines
         if done:
             lines.append(
@@ -91,7 +99,7 @@ class JiraTicketCount(BaseModel):
 
     def _numbers(self, tickets: list[JiraTicketOverview]) -> list[str]:
         if self.request.share:
-            return JiraTicketShares.lines(tickets, self.request, self.condition, self.known)
+            return JiraTicketShares.lines(tickets, self.request, self.condition, self.profile_filter, self.known)
         if self.request.groups:
-            return JiraTicketGroups.of(tickets, self.request, self.condition, self.known).lines
+            return JiraTicketGroups.of(tickets, self.request, self.condition, self.profile_filter, self.known).lines
         return []

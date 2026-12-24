@@ -25,15 +25,16 @@ class JiraTicketShares:
         tickets: Annotated[Sequence[JiraTicketOverview], "The whole, at least one ticket"],
         request: Annotated[JiraCountRequest, "The part, and the field to give its share within"],
         condition: Annotated[str, "The condition that selected the tickets"],
+        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
         known: Annotated[JiraKnownValues, "The values Jira has"],
     ) -> list[str]:
-        request.refuse_share_of_a_part(condition)
+        request.refuse_share_of_a_part(condition, profile_filter)
         field = request.share.field
         values = field.values_of(tickets)
         meant = cls._meant(request, values, known)
         has = [not meant.isdisjoint(found) for found in values]
         part = f"{field}={' or '.join(sorted(meant))}"
-        within = cls._within(tickets, field, condition)
+        within = cls._within(tickets, field, condition, profile_filter)
         lines = [f"Share of {part} in the whole selection{within}: {JiraNumberText.share(sum(has), len(has))}."]
         for group in request.groups:
             grouping = JiraGrouping.of(group, tickets, request)
@@ -62,13 +63,16 @@ class JiraTicketShares:
         )
 
     @staticmethod
-    def _within(tickets: Sequence[JiraTicketOverview], field: JiraFieldName, condition: str) -> str:
+    def _within(
+        tickets: Sequence[JiraTicketOverview], field: JiraFieldName, condition: str, profile_filter: str
+    ) -> str:
         """The share of one status among tickets selected by their category is no share of all tickets."""
-        if field is not JiraFieldName.STATUS or JiraFieldName.OPEN_OR_DONE not in JiraFieldName.selected_by(condition):
+        by_condition = JiraFieldName.selects_by_status(condition)
+        if field is not JiraFieldName.STATUS or not (by_condition or JiraFieldName.selects_by_status(profile_filter)):
             return ""
         if all(ticket.done is False for ticket in tickets):
             return ", within the open tickets only"
-        return ", within the tickets this condition selects only"
+        return f", within the tickets this {'condition' if by_condition else 'profile'} selects only"
 
     @classmethod
     def _within_each(cls, grouping: JiraGrouping, has: list[bool], title: str) -> list[str]:

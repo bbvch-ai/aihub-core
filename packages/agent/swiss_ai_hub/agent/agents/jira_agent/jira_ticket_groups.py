@@ -29,7 +29,7 @@ class JiraTicketGroups(BaseModel):
     counts: Annotated[
         list[dict[str, int]], Field(description="By grouping, the tickets per value, highest first, zeros included.")
     ]
-    selected_by: Annotated[set[JiraFieldName], Field(description="The fields the condition already names.")] = set()
+    selected_by: Annotated[set[JiraFieldName], Field(description="The fields the tickets were already selected by.")]
     left_out: Annotated[list[str], Field(description="The values left out as asked.")] = []
 
     @classmethod
@@ -38,10 +38,11 @@ class JiraTicketGroups(BaseModel):
         tickets: Annotated[Sequence[JiraTicketOverview], "The tickets, at least one"],
         request: Annotated[JiraCountRequest, "One or two fields"],
         condition: Annotated[str, "The condition that selected the tickets"],
+        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
         known: Annotated[JiraKnownValues, "The values Jira has"],
     ) -> Self:
         groupings = [JiraGrouping.of(field, tickets, request) for field in request.groups]
-        selected = JiraFieldName.selected_by(condition)
+        by_status = any(JiraFieldName.selects_by_status(text) for text in (condition, profile_filter))
         counts = []
         for grouping in groupings:
             zeros = cls._always_listed(grouping.field, tickets, known)
@@ -51,7 +52,7 @@ class JiraTicketGroups(BaseModel):
             total=len(tickets),
             groupings=groupings,
             counts=counts,
-            selected_by=selected | _STATUS_FIELDS if selected & _STATUS_FIELDS else selected,
+            selected_by=JiraFieldName.selected_by(condition) | (_STATUS_FIELDS if by_status else set()),
             left_out=request.leave_out,
         )
 

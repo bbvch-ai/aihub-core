@@ -27,7 +27,11 @@ class JiraChangedTickets(BaseModel):
     ] = False
     remarks: Annotated[list[str], Field(description="What else to know about the number.")] = []
 
-    def summary(self, condition: Annotated[str, "The condition that selected the tickets looked at"]) -> str:
+    def summary(
+        self,
+        condition: Annotated[str, "The condition that selected the tickets looked at"],
+        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
+    ) -> str:
         """How many tickets, by whom, and how they stand today, since one changed back still counts."""
         if self.nobody_matched:
             return f"Total: 0 tickets. {' '.join(self.remarks)}"
@@ -36,7 +40,7 @@ class JiraChangedTickets(BaseModel):
         found = f"{number} {tickets}" if self.looked_at is None else f"{number} of {self.looked_at} tickets have"
         by = f", made by {self.person}" if self.person else ""
         total = f"Total: {found} such a change{by}."
-        today = JiraDoneCount.of(self.tickets, condition).today
+        today = JiraDoneCount.of(self.tickets, condition, profile_filter).today
         return " ".join([total, *([today] if today else []), *self.remarks])
 
     @staticmethod

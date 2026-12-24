@@ -29,11 +29,13 @@ def _lines(
     condition: str = "",
     terms: tuple[str, ...] = (),
     place: JiraTermPlace = JiraTermPlace.TITLE,
+    profile_filter: str = "",
     **arguments,
 ) -> list[str]:
     return JiraTicketCount(
         selected=selected,
         condition=condition,
+        profile_filter=profile_filter,
         request=JiraCountRequest.from_arguments(**arguments),
         terms=list(terms),
         place=place,
@@ -329,7 +331,7 @@ class TestShares:
         request = JiraCountRequest.from_arguments(share_of=share_of)
 
         with pytest.raises(JiraCallRefusedError, match=f"the condition itself selects by {field}, so"):
-            request.refuse_share_of_a_part(condition)
+            request.refuse_share_of_a_part(condition, "")
         with pytest.raises(JiraCallRefusedError, match="No share is given"):
             _lines(_mixed(issue_type="Bug"), condition, share_of=share_of)
 
@@ -481,6 +483,48 @@ class TestSelectedByChange:
 
     def test_nothing_selected_at_all_is_said_as_without_a_change(self):
         assert self._lines(tickets=[], person="Jan") == [JiraTicketCount.NOTHING_MATCHES]
+
+
+class TestFixedFilterOfTheProfile:
+    """The user does not know it, and the model cannot leave it out."""
+
+    FILTERS = pytest.mark.parametrize("profile_filter", ["statusCategory != Done", 'status in ("To Do", Odd)'])
+    REMARK = "The fixed filter of this profile already selects by status, so these are not shares of all tickets."
+
+    @FILTERS
+    def test_no_percentages_and_the_filter_is_named(self, profile_filter: str):
+        assert _lines(T.tickets(4, status=T.TO_DO), "project = ENG", profile_filter=profile_filter) == [
+            "Total: 4 tickets.",
+            f"Done: 0. Not done: 4. {self.REMARK}",
+        ]
+
+    @FILTERS
+    @pytest.mark.parametrize("condition", ["", "status = Done"])
+    def test_a_share_of_done_is_refused_before_the_search(self, profile_filter: str, condition: str):
+        request = JiraCountRequest.from_arguments(share_of="open_or_done=done")
+
+        with pytest.raises(JiraCallRefusedError, match="the fixed filter of this profile itself selects by status"):
+            request.refuse_share_of_a_part(condition, profile_filter)
+        with pytest.raises(JiraCallRefusedError, match="Tell the user so"):
+            _lines(T.tickets(1, status=T.TO_DO), condition, profile_filter=profile_filter, share_of="open_or_done=done")
+
+    def test_the_share_of_one_status_is_labelled(self):
+        open_only = [*T.tickets(3, status=T.TO_DO), *T.tickets(1, first=4, status=T.IN_PROGRESS)]
+        assert (
+            ", within the open tickets only: 1 of 4"
+            in (_lines(open_only, profile_filter="statusCategory != Done", share_of="status=In Progress")[-1])
+        )
+        assert (
+            ", within the tickets this profile selects only: 2 of 4"
+            in (_lines(_mixed(), profile_filter="status in (Done, Closed)", share_of="status=Done")[-1])
+        )
+
+    def test_all_in_one_group_is_no_100_percent(self):
+        lines = _lines(T.tickets(3, status=T.TO_DO), profile_filter="statusCategory != Done", group_by="open_or_done")
+        assert "%" not in "\n".join(lines)
+
+    def test_a_filter_on_anything_else_changes_nothing(self):
+        assert _lines(_mixed(), profile_filter="type = Bug") == _lines(_mixed())
 
 
 def test_only_the_fields_a_count_needs_are_loaded():

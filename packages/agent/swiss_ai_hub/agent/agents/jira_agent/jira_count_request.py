@@ -66,11 +66,20 @@ class JiraCountRequest(BaseModel):
             for left_out in self.leave_out
         )
 
-    def refuse_share_of_a_part(self, condition: Annotated[str, "The condition that selects the tickets"]) -> None:
+    def refuse_share_of_a_part(
+        self,
+        condition: Annotated[str, "The condition that selects the tickets"],
+        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
+    ) -> None:
         """The share of bugs among bugs is always 100 %: the condition must select the whole. Asked before the search,
-        this spares it."""
+        this spares it. Nobody in the chat can change the profile's filter, so there is no advice to leave it out."""
         if self.share is None:
             return
+        if self.share.field is JiraFieldName.OPEN_OR_DONE and JiraFieldName.selects_by_status(profile_filter):
+            raise JiraCallRefusedError(
+                "No share is given: the fixed filter of this profile itself selects by status, so it would be a share "
+                "of a part. Tell the user so. The numbers of open and done tickets can be counted without a share."
+            )
         selected = JiraFieldName.selected_by(condition)
         if self.share.field is JiraFieldName.OPEN_OR_DONE and JiraFieldName.STATUS in selected:
             selected.add(JiraFieldName.OPEN_OR_DONE)

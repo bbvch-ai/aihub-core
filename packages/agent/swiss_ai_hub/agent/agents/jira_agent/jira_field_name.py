@@ -70,6 +70,10 @@ class JiraFieldName(StrEnum):
         return {_OF_CLAUSE[field] for field in fields if field in _OF_CLAUSE}
 
     @classmethod
+    def selects_by_status(cls, condition: Annotated[str, "A JQL condition"]) -> bool:
+        return not cls.selected_by(condition).isdisjoint({cls.STATUS, cls.OPEN_OR_DONE})
+
+    @classmethod
     def side(cls, value: Annotated[str, "A value of open_or_done as a model writes it, e.g. closed"]) -> str | None:
         """`open`, `done`, or None for anything else."""
         plain = cls._plain(value)

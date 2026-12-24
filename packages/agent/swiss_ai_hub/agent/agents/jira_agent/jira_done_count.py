@@ -13,29 +13,34 @@ class JiraDoneCount(BaseModel):
     """How many tickets are done today, and whether that says anything beside the condition that selected them."""
 
     NO_SHARES: ClassVar[str] = "The condition already selects by status, so these are not shares of all tickets."
+    NO_SHARES_IN_PROFILE: ClassVar[str] = (
+        "The fixed filter of this profile already selects by status, so these are not shares of all tickets."
+    )
 
     model_config = ConfigDict(frozen=True)
 
     done: Annotated[int, Field(description="Tickets whose status is of the category done.")]
     open: Annotated[int, Field(description="Tickets with another category.")]
     unknown: Annotated[int, Field(description="Tickets whose status has no category.")]
-    selected_by_status: Annotated[
-        bool, Field(description="Whether the condition names a status or status category.")
-    ] = False
+    selected_by_status: Annotated[bool, Field(description="Whether the condition names a status or status category.")]
+    profile_selects_by_status: Annotated[
+        bool, Field(description="Whether the profile's fixed filter names a status or status category.")
+    ]
 
     @classmethod
     def of(
         cls,
         tickets: Annotated[Sequence[JiraTicketOverview], "The tickets to count, with their status loaded"],
         condition: Annotated[str, "The condition that selected them"],
+        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
     ) -> Self:
         sides = Counter(ticket.done for ticket in tickets)
-        fields = JiraFieldName.selected_by(condition)
         return cls(
             done=sides[True],
             open=sides[False],
             unknown=sides[None],
-            selected_by_status=bool(fields & {JiraFieldName.STATUS, JiraFieldName.OPEN_OR_DONE}),
+            selected_by_status=JiraFieldName.selects_by_status(condition),
+            profile_selects_by_status=JiraFieldName.selects_by_status(profile_filter),
         )
 
     @property
@@ -48,12 +53,19 @@ class JiraDoneCount(BaseModel):
         return self.selected_by_status and self.total in (self.done, self.open)
 
     @property
+    def _no_shares(self) -> str | None:
+        """The user does not see the profile's filter, so it is named even when all tickets are on one side."""
+        if self.selected_by_status:
+            return self.NO_SHARES
+        return self.NO_SHARES_IN_PROFILE if self.profile_selects_by_status else None
+
+    @property
     def line(self) -> str | None:
         """None when there is nothing to say."""
         if not self.total or self.only_repeats_the_condition:
             return None
-        if self.selected_by_status:
-            return f"Done: {self.done}. Not done: {self.open}.{self._status_unknown} {self.NO_SHARES}"
+        if self._no_shares:
+            return f"Done: {self.done}. Not done: {self.open}.{self._status_unknown} {self._no_shares}"
         return (
             f"Done: {JiraNumberText.share(self.done, self.total)}. "
             f"Not done: {self.open} ({JiraNumberText.percent(self.open, self.total)}).{self._status_unknown}"
@@ -67,7 +79,7 @@ class JiraDoneCount(BaseModel):
         unknown = f", {self.unknown} {self._have(self.unknown)} an unknown status" if self.unknown else ""
         are_done, are_open = self._are(self.done), self._are(self.open)
         sentence = f"Today {self.done} of them {are_done} done and {self.open} {are_open} not{unknown}."
-        return f"{sentence} {self.NO_SHARES}" if self.selected_by_status else sentence
+        return f"{sentence} {self._no_shares}" if self._no_shares else sentence
 
     @property
     def _status_unknown(self) -> str:
