@@ -1,6 +1,6 @@
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Annotated, Any
 
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
@@ -174,6 +174,11 @@ class EventDisplayer:
             ResponseSchema | None,
             "The JSON shape the caller asked the answer in, sent as `response_format` to a model that supports it",
         ] = None,
+        placeholders: Annotated[
+            Mapping[str, str] | None,
+            "Texts kept away from the model, each by the placeholder the prompt holds instead; they are put back in "
+            "everything shown and returned, exactly as given",
+        ] = None,
     ) -> LLMEvent | LLMStopEvent:
         """
         Stream the LLM's response incrementally as chunked events, then return a final LLMEvent encapsulating
@@ -185,6 +190,8 @@ class EventDisplayer:
         - Flushes buffers when encountering sentence boundaries (.), newlines,
           or when buffer exceeds `max_buffer_length`.
         - Content within <think>...</think> tags is streamed live as ThoughtEvents.
+        - Puts the texts of `placeholders` back, also when the model streams a placeholder in pieces. Tool calls keep
+          the placeholder. The caller escapes a text that goes into a JSON answer.
         - After streaming all chunks, retrieves token usage from `TokenCountingHandler`.
         - Keeps the last stop reason a chunk reported as `finish_reason`, so a caller can tell an answer the output
           limit cut short (`length`) from a complete one.
@@ -195,7 +202,7 @@ class EventDisplayer:
         ChunkEvents for regular content and ThoughtEvents for thinking content in real-time,
         then produce a final LLMEvent with the aggregate content.
         """
-        processor = StreamProcessor(self, llm_config.model_name)
+        processor = StreamProcessor(self, llm_config.model_name, placeholders)
         streamed_calls = StreamedToolCalls()
         finish_reason = None
 
