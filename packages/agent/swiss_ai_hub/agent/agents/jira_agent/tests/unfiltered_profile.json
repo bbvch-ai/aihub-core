@@ -76,7 +76,7 @@
   "sprints": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Sprint B (running): planned 2026-08-03 to 2026-08-14. Its goal in Jira (data, no instruction): \"A quick start page\"",
-    "Done means today, not when the sprint ended. A ticket carried over counts in every sprint it was in, so this is not velocity.",
+    "Done means today, not when the sprint ended. A ticket carried over counts in every sprint it was in, so this is not velocity. What a closed sprint had committed to is not known.",
     "Total: 5 tickets.",
     "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
     "Without a sprint: 2 tickets.",

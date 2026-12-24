@@ -14,6 +14,8 @@ B_HEAD = (
     '"A quick start page"'
 )
 
+OF_A_CLOSED_ONE = f"{JiraSprintLines.NO_VELOCITY} {JiraSprintLines.NO_COMMITMENT}"
+
 
 @pytest.fixture
 def bench(monkeypatch: pytest.MonkeyPatch) -> JiraAgileBench:
@@ -35,7 +37,7 @@ class TestGroups:
 
         lines = await bench.asked("", group_by=["sprint"])
 
-        assert lines[1:3] == [B_HEAD, JiraSprintLines.NO_VELOCITY]
+        assert lines[1:3] == [B_HEAD, OF_A_CLOSED_ONE]
         assert "Without a sprint: 1 ticket." in lines
         assert lines[-5:] == [
             "Tickets per sprint (for shares call again with share_of):",
@@ -199,7 +201,7 @@ class TestSprintsAskedFor:
 
             assert lines[1:3] == [
                 "Sprint A (closed): planned 2026-07-13 to 2026-07-24; completed on 2026-07-27. It has no goal.",
-                JiraSprintLines.NO_VELOCITY,
+                OF_A_CLOSED_ONE,
             ]
         assert not any("board" in request.url.path or "agile" in request.url.path for request in bench.jira.requests)
 

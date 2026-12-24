@@ -20,6 +20,7 @@ class JiraSprintLines:
         "Done means today, not when the sprint ended. A ticket carried over counts in every sprint it was in, so this "
         "is not velocity."
     )
+    NO_COMMITMENT: ClassVar[str] = "What a closed sprint had committed to is not known."
     NOTHING_KNOWN: ClassVar[str] = (
         "The dates and goal of a sprint are only known from its tickets, and none was found here. Asking for all "
         "tickets of the sprint can show them."
@@ -46,7 +47,7 @@ class JiraSprintLines:
             *(f"{labels[sprint.id]}: {cls._about(sprint)}" for sprint in described[: cls.MOST_DESCRIBED]),
             *([f"{hidden} more sprints are not described here."] if hidden > 0 else []),
             *cls._not_read(unreadable),
-            cls.NO_VELOCITY,
+            f"{cls.NO_VELOCITY} {cls.NO_COMMITMENT}" if any(s.state == "closed" for s in sprints) else cls.NO_VELOCITY,
         ]
 
     @classmethod

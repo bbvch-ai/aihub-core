@@ -90,7 +90,7 @@ class TestPerValue:
 
         lines = await bench.asked("", sum_of="story_points", group_by=["sprint"])
 
-        assert JiraSprintLines.NO_VELOCITY in lines
+        assert f"{JiraSprintLines.NO_VELOCITY} {JiraSprintLines.NO_COMMITMENT}" in lines
         assert lines[-5:] == [
             "ENG, Story Points, without a sprint: 5 story points (0 done, 5 not done) on 1 ticket.",
             "ENG, Story Points, highest: Sprint B (running) (11). Lowest: Sprint A (closed) (5).",
