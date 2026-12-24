@@ -2,7 +2,7 @@ from swiss_ai_hub.core.generative_ai import LLMConfig, LLMParameter
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.jira import JiraConnectionConfig
 
-from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig, JiraAnswerMode
 
 QUERY_INSTRUCTIONS = """Select the tickets the user's question is about.
 - A release or version is a fix version: fixVersion = "2.0". To compare versions, select the tickets of all of them: \
@@ -30,19 +30,28 @@ def build() -> JiraAgentConfig:
             it="Domande sui ticket",
         ),
         description=LocaleString(
-            en="Answers questions about Jira tickets, such as what changed in a release or how two releases differ. "
-            "Send one complete question per call: each call starts a new conversation. It does not read comments, "
-            "attachments, the history, the reporter or the assignee.",
-            de="Beantwortet Fragen zu Jira-Tickets, etwa was sich in einer Version geändert hat oder worin sich zwei "
-            "Versionen unterscheiden. Senden Sie pro Aufruf eine vollständige Frage: Jeder Aufruf beginnt ein neues "
-            "Gespräch. Kommentare, Anhänge, Änderungsverlauf, Autor und Bearbeiter werden nicht gelesen.",
-            fr="Répond aux questions sur des tickets Jira, par exemple ce qui a changé dans une version ou en quoi "
-            "deux versions diffèrent. Envoyez une question complète par appel : chaque appel ouvre une nouvelle "
-            "conversation. Il ne lit ni les commentaires, ni les pièces jointes, ni l'historique, ni le rapporteur, "
-            "ni le responsable.",
-            it="Risponde a domande sui ticket Jira, ad esempio che cosa è cambiato in una versione o in che cosa "
-            "differiscono due versioni. Inviate una domanda completa per chiamata: ogni chiamata apre una nuova "
-            "conversazione. Non legge commenti, allegati, cronologia, autore né assegnatario.",
+            en="Answers questions about Jira tickets: finds and counts them, reads single tickets with their "
+            "comments, change history and pictures, and knows the dates of releases, the progress of epics "
+            "and the order of the backlog. Send one complete question per call: each call starts a new "
+            "conversation. It cannot tell who the user is in Jira, so name the person for questions such as "
+            '"my tickets". It does not read work logs or the content of attached files.',
+            de="Beantwortet Fragen zu Jira-Tickets: sucht und zählt sie, liest einzelne Tickets mit Kommentaren,"
+            " Änderungsverlauf und Bildern und kennt die Termine der Versionen, den Fortschritt der Epics und"
+            " die Reihenfolge des Backlogs. Senden Sie pro Aufruf eine vollständige Frage: Jeder Aufruf "
+            "beginnt ein neues Gespräch. Der Assistent weiss nicht, wer Sie in Jira sind; nennen Sie bei "
+            "Fragen wie «meine Tickets» die Person. Arbeitsprotokolle und der Inhalt angehängter Dateien "
+            "werden nicht gelesen.",
+            fr="Répond aux questions sur des tickets Jira : les cherche et les compte, lit des tickets avec "
+            "leurs commentaires, leur historique et leurs images, et connaît les dates des versions, "
+            "l'avancement des epics et l'ordre du backlog. Envoyez une question complète par appel : chaque "
+            "appel ouvre une nouvelle conversation. Il ne sait pas qui est l'utilisateur dans Jira ; nommez "
+            "donc la personne pour des questions comme « mes tickets ». Il ne lit ni les journaux de travail "
+            "ni le contenu des pièces jointes.",
+            it="Risponde a domande sui ticket Jira: li cerca e li conta, legge singoli ticket con commenti, "
+            "cronologia e immagini, e conosce le date delle versioni, l'avanzamento delle epic e l'ordine del"
+            " backlog. Inviate una domanda completa per chiamata: ogni chiamata apre una nuova conversazione."
+            " Non sa chi è l'utente in Jira, quindi per domande come «i miei ticket» indicate la persona. Non"
+            " legge i registri di lavoro né il contenuto dei file allegati.",
         ),
         icon="mdi:jira",
         llm=LLMConfig(
@@ -51,6 +60,7 @@ def build() -> JiraAgentConfig:
         ),
         jira=JiraConnectionConfig(),
         project_keys=None,
+        answer_mode=JiraAnswerMode.STEP_BY_STEP,
         query_instructions=QUERY_INSTRUCTIONS,
         response_instructions=RESPONSE_INSTRUCTIONS,
     )

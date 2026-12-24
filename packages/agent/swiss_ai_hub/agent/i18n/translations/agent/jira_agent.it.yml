@@ -15,6 +15,16 @@ config:
       la richiesta, ad es. labels = customer-visible, o issuetype not in subTaskIssueTypes()
       per escludere le sottoattività. Il modello che scrive l'interrogazione non lo
       vede mai.
+  answer_mode:
+    label: Modo di rispondere
+    help: >-
+      Tutti i ticket insieme è adatto alle note di rilascio e alle revisioni: ogni ticket
+      corrispondente viene letto per intero. Passo per passo è adatto alle domande: il modello
+      cerca, conta e legge i ticket con strumenti, compresi i commenti e la cronologia, e ogni
+      conteggio viene dalla piattaforma. Gli utenti vedono allora tutto ciò che questo account
+      Jira vede nei progetti; scegliete quindi un account che veda solo ciò che possono vedere.
+    all_tickets: Tutti i ticket insieme
+    step_by_step: Passo per passo
   query_instructions:
     label: Istruzioni per l'interrogazione
     help: Come una richiesta diventa una condizione JQL, ad es. quali campi usare,
@@ -22,9 +32,10 @@ config:
       i progetti, le loro versioni e la data di oggi.
   response_instructions:
     label: Istruzioni per la risposta
-    help: Come rispondere a partire dai ticket selezionati, ad es. note di rilascio
-      raggruppate per tipo, o una revisione della qualità di ogni ticket. Il modello
-      riceve ogni ticket selezionato per intero.
+    help: >-
+      Come rispondere a partire dai ticket selezionati, ad es. note di rilascio raggruppate per
+      tipo, o una revisione della qualità di ogni ticket. Quando tutti i ticket vengono letti
+      insieme, il modello riceve ogni ticket selezionato per intero.
 steps:
   contextualize:
     name: Leggere la richiesta

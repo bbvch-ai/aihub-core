@@ -14,6 +14,17 @@ config:
     help: JQL facultatif que chaque ticket doit aussi respecter, quelle que soit la
       demande, p. ex. labels = customer-visible, ou issuetype not in subTaskIssueTypes()
       pour exclure les sous-tâches. Le modèle qui écrit la requête ne le voit jamais.
+  answer_mode:
+    label: Manière de répondre
+    help: >-
+      Tous les tickets à la fois convient aux notes de version et aux revues : chaque ticket
+      correspondant est lu en entier. Étape par étape convient aux questions : le modèle
+      cherche, compte et lit des tickets avec des outils, y compris les commentaires et
+      l'historique, et chaque nombre de tickets vient de la plateforme. Les utilisateurs voient
+      alors tout ce que ce compte Jira voit dans les projets ; choisissez donc un compte qui ne
+      voit que ce qu'ils peuvent voir.
+    all_tickets: Tous les tickets à la fois
+    step_by_step: Étape par étape
   query_instructions:
     label: Instructions pour la requête
     help: Comment une demande devient une condition JQL, p. ex. quels champs utiliser,
@@ -21,9 +32,10 @@ config:
       projets, leurs versions et la date du jour.
   response_instructions:
     label: Instructions pour la réponse
-    help: Comment répondre à partir des tickets sélectionnés, p. ex. des notes de
-      version groupées par type, ou une revue de qualité de chaque ticket. Le modèle
-      reçoit chaque ticket sélectionné en entier.
+    help: >-
+      Comment répondre à partir des tickets sélectionnés, p. ex. des notes de version groupées
+      par type, ou une revue de qualité de chaque ticket. Lorsque tous les tickets sont lus à la
+      fois, le modèle reçoit chaque ticket sélectionné en entier.
 steps:
   contextualize:
     name: Lire la demande

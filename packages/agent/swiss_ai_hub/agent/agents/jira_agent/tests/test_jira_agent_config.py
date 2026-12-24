@@ -5,11 +5,13 @@ from pydantic import ValidationError
 from swiss_ai_hub.core.form import ConfigSpecs
 from swiss_ai_hub.core.form.form import Form
 
-from swiss_ai_hub.agent.agents.jira_agent import JiraAgent, JiraAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent import JiraAgent, JiraAgentConfig, JiraAnswerMode
+from swiss_ai_hub.agent.agents.jira_agent.jira_agent import answers_step_by_step, reads_all_tickets_at_once
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import (
     DEFAULT_QUERY_INSTRUCTIONS,
     DEFAULT_RESPONSE_INSTRUCTIONS,
 )
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 
 _FORM = JiraAgentConfig.as_form()
 
@@ -47,6 +49,40 @@ def test_the_admin_configures_the_connection_projects_filter_and_instructions_bu
 
     assert {"jira", "project_keys", "mandatory_filter", "query_instructions", "response_instructions"} <= configurable
     assert not {"max_tickets", "max_answer_tokens", "max_query_attempts"} & configurable
+
+
+def test_a_stored_profile_without_the_setting_keeps_todays_flow():
+    assert _stored().answer_mode == JiraAnswerMode.ALL_TICKETS
+    assert _stored(answer_mode="step_by_step").answer_mode == JiraAnswerMode.STEP_BY_STEP
+    with pytest.raises(ValidationError, match="answer_mode"):
+        _stored(answer_mode="sometimes")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", list(JiraAnswerMode))
+async def test_exactly_one_flow_starts(mode: JiraAnswerMode):
+    config = _stored(answer_mode=mode)
+
+    assert await reads_all_tickets_at_once(config) is (mode is JiraAnswerMode.ALL_TICKETS)
+    assert await answers_step_by_step(config) is (mode is JiraAnswerMode.STEP_BY_STEP)
+
+
+def test_the_form_offers_both_ways_with_todays_as_the_default():
+    [element] = [element for element in _FORM.to_formkit_form() if element.name == "answer_mode"]
+
+    assert element.required
+    assert element.value == "all_tickets"
+    assert [option["value"] for option in element.options] == ["all_tickets", "step_by_step"]
+
+
+def test_a_tool_result_has_room_for_whole_tickets_whatever_the_form_saves():
+    """The published form is the shared loop's, whose own default is a quarter of it."""
+    published = ToolLoop.published_config(_FORM, JiraAgent)
+    [group] = [element for element in published.to_formkit_form() if element.name == "tool_loop"]
+
+    assert group
+    assert _stored().tool_loop.max_result_tokens == 16_000
+    assert _stored(tool_loop={"max_iterations": 5, "max_tool_calls": 9}).tool_loop.max_result_tokens == 16_000
 
 
 def test_the_limits_default_to_the_decided_values():

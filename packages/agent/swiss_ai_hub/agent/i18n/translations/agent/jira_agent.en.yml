@@ -14,6 +14,16 @@ config:
     help: Optional JQL every ticket must also match, whatever the request, e.g. labels
       = customer-visible, or issuetype not in subTaskIssueTypes() to leave out sub-tasks.
       The model writing the query never sees it.
+  answer_mode:
+    label: Way of answering
+    help: >-
+      All tickets at once suits release notes and reviews: every matching ticket is read in
+      full. Step by step suits questions: the model finds, counts and reads tickets with tools,
+      comments and change history included, and every count comes from the platform. Users then
+      see whatever this Jira account sees in the projects, so choose an account that sees only
+      what they may see.
+    all_tickets: All tickets at once
+    step_by_step: Step by step
   query_instructions:
     label: Query instructions
     help: How a request becomes a JQL condition, e.g. which fields to use or an exact
@@ -21,9 +31,10 @@ config:
       projects, their versions and today's date.
   response_instructions:
     label: Response instructions
-    help: How the selected tickets are answered, e.g. release notes grouped by type,
-      or a quality review of each ticket. The model receives every selected ticket
-      in full.
+    help: >-
+      How the selected tickets are answered, e.g. release notes grouped by type, or a quality
+      review of each ticket. When all tickets are read at once, the model receives every
+      selected ticket in full.
 steps:
   contextualize:
     name: Read the request

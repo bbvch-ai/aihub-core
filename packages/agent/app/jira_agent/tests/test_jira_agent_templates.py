@@ -14,7 +14,7 @@ from swiss_ai_hub.core.events.agent import ChunkEvent, NoticeEvent
 from swiss_ai_hub.core.i18n import LocaleHandler, LocaleString
 
 from app.jira_agent.templates import get_all_templates
-from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig, JiraAnswerMode
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_notices import JiraNotices
 from swiss_ai_hub.agent.agents.jira_agent.tests.recording_answer_model import RecordingAnswerModel
@@ -76,7 +76,18 @@ def test_a_calling_agent_is_told_to_send_one_complete_request(template: JiraAgen
 
 def test_a_calling_agent_learns_what_the_assistant_does_not_read(template: JiraAgentConfig):
     """A calling model that does not know comments are left out asks for them and passes on "there are none"."""
-    assert "It does not read comments" in template.description.en
+    step_by_step = template.answer_mode == JiraAnswerMode.STEP_BY_STEP
+    left_out = "work logs or the content of attached files" if step_by_step else "comments"
+
+    assert f"It does not read {left_out}" in template.description.en
+
+
+def test_only_the_questions_are_answered_step_by_step():
+    """Release notes and reviews need every ticket in full."""
+    modes = {template.agent_id: template.answer_mode for template in _TEMPLATES}
+
+    assert modes.pop("ticket-questions") == JiraAnswerMode.STEP_BY_STEP
+    assert set(modes.values()) == {JiraAnswerMode.ALL_TICKETS}
 
 
 def test_the_quality_review_selects_tickets_without_judging_them_in_the_query():

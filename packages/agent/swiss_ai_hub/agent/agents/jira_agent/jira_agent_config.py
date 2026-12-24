@@ -2,7 +2,7 @@ from typing import Annotated, Self
 
 from pydantic import Field, field_validator
 from swiss_ai_hub.core.agents import AgentConfig
-from swiss_ai_hub.core.form import ChipsInput, Textarea
+from swiss_ai_hub.core.form import ChipsInput, Select, Textarea
 from swiss_ai_hub.core.form.constraints import MinLen
 from swiss_ai_hub.core.jira import JiraConnectionConfig
 
@@ -33,7 +33,8 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
 
     The limits are deployment-fixed and live at the top level, because only top-level fields are fixed by the
     deployment: one set inside the Jira group would be whatever the stored profile says. They are bounded in the
-    schema all the same, since a direct API save can set them.
+    schema all the same, since a direct API save can set them. How many tickets and answer tokens fit is only for
+    reading all tickets at once; step by step, the tool loop has limits of its own.
     """
 
     jira: Annotated[JiraConnectionConfig, Field(title="Jira", description="The Jira the tickets are read from.")]
@@ -44,6 +45,10 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
         str | Textarea,
         Field(description="JQL every ticket must also match, whatever the request; the query model never sees it."),
     ] = ""
+    answer_mode: Annotated[
+        JiraAnswerMode | Select,
+        Field(description="Read every matching ticket at once, or let the model look things up step by step."),
+    ] = JiraAnswerMode.ALL_TICKETS
     query_instructions: Annotated[
         str | Textarea,
         Field(description="How a request becomes a JQL condition: which fields and values to use."),
@@ -54,10 +59,6 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
         Field(description="How the tickets a request selects are answered: what to write, and in which form."),
         MinLen(1),
     ] = DEFAULT_RESPONSE_INSTRUCTIONS
-    answer_mode: Annotated[
-        JiraAnswerMode,
-        Field(description="Read every matching ticket at once, or let the model look things up step by step."),
-    ] = JiraAnswerMode.ALL_TICKETS
     tool_loop: Annotated[
         JiraToolLoopConfig, Field(description="How far the model may go step by step.", title="Tools")
     ] = JiraToolLoopConfig()
@@ -110,6 +111,16 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
             project_keys=ChipsInput(**cls._labels("project_keys"), placeholder="ENG", required=True),
             mandatory_filter=Textarea(
                 **cls._labels("mandatory_filter"), placeholder="issuetype not in subTaskIssueTypes()"
+            ),
+            answer_mode=Select(
+                **cls._labels("answer_mode"),
+                options=[
+                    {"label": AgentLocaleString.from_i18n_path(f"{_I18N}.answer_mode.{mode}"), "value": mode.value}
+                    for mode in JiraAnswerMode
+                ],
+                option_label="label",
+                option_value="value",
+                required=True,
             ),
             query_instructions=Textarea(
                 **cls._labels("query_instructions"), rows=8, auto_resize=True, max_length=INSTRUCTIONS_MAX_LENGTH

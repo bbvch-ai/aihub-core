@@ -15,6 +15,17 @@ config:
       der Anfrage, z. B. labels = customer-visible, oder issuetype not in subTaskIssueTypes(),
       um Unteraufgaben auszulassen. Das Modell, das die Abfrage schreibt, sieht ihn
       nie.
+  answer_mode:
+    label: Art der Antwort
+    help: >-
+      Alle Tickets auf einmal eignet sich für Versionshinweise und Prüfungen: Jedes passende
+      Ticket wird vollständig gelesen. Schritt für Schritt eignet sich für Fragen: Das Modell
+      sucht, zählt und liest Tickets mit Werkzeugen, auch Kommentare und Änderungsverlauf, und
+      jede Zählung stammt von der Plattform. Die Benutzerinnen und Benutzer sehen dann alles,
+      was dieses Jira-Konto in den Projekten sieht. Wählen Sie deshalb ein Konto, das nur sieht,
+      was sie sehen dürfen.
+    all_tickets: Alle Tickets auf einmal
+    step_by_step: Schritt für Schritt
   query_instructions:
     label: Anweisungen für die Abfrage
     help: Wie aus einer Anfrage eine JQL-Bedingung wird, z. B. welche Felder zu verwenden
@@ -22,9 +33,10 @@ config:
       Modell erhält ausserdem die Projekte, ihre Versionen und das heutige Datum.
   response_instructions:
     label: Anweisungen für die Antwort
-    help: Wie die ausgewählten Tickets beantwortet werden, z. B. Versionshinweise
-      nach Typ gruppiert oder eine Qualitätsprüfung jedes Tickets. Das Modell erhält
-      jedes ausgewählte Ticket vollständig.
+    help: >-
+      Wie die ausgewählten Tickets beantwortet werden, z. B. Versionshinweise nach Typ gruppiert
+      oder eine Qualitätsprüfung jedes Tickets. Werden alle Tickets auf einmal gelesen, erhält
+      das Modell jedes ausgewählte Ticket vollständig.
 steps:
   contextualize:
     name: Anfrage lesen
