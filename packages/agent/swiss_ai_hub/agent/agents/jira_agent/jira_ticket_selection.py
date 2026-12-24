@@ -66,12 +66,7 @@ class JiraTicketSelection:
         ranked: Annotated[bool, "In backlog order"] = False,
         extra: Annotated[Sequence[JiraExtraField], "More the result shows or counts"] = (),
     ) -> JiraSelectedTickets:
-        self._refuse_what_selects_nothing()
-        if count is not None:
-            change = self._arguments.change
-            count.refuse_share_of_a_person_asked_for(
-                self._arguments.assignee, self._arguments.reporter, change.person if change else None
-            )
+        self._refuse_what_selects_nothing(count)
         self._typed_name = self._question.typed.name_for(self._arguments.typed_jql, self._arguments.request)
         self._typed = self._question.typed.conditions[self._typed_name] if self._typed_name else None
         self._call.typed = self._typed_name
@@ -98,15 +93,7 @@ class JiraTicketSelection:
         head = [
             *self._selected_by(condition),
             *self._about_sprints(sprints, groups, count),
-            *JiraSelectionHead.lines(
-                condition,
-                self._filter,
-                count,
-                self._arguments.change,
-                self._arguments.terms,
-                self._arguments.place,
-                known,
-            ),
+            *self._head_lines(condition, count, known),
             *releases,
             *(f"{asked}: {', '.join(person.label for person in found)}." for asked, found in chosen.items()),
             *self._several_people(groups),
@@ -119,6 +106,12 @@ class JiraTicketSelection:
             known=known,
             record=self._record(groups, releases, count),
             sprints=sprints,
+        )
+
+    def _head_lines(self, condition: str, count: JiraCountRequest | None, known: JiraKnownValues) -> list[str]:
+        arguments = self._arguments
+        return JiraSelectionHead.lines(
+            condition, self._filter, count, arguments.change, arguments.terms, arguments.place, known
         )
 
     def _sprints(self, condition: str) -> JiraSprintField | None:
@@ -144,7 +137,7 @@ class JiraTicketSelection:
             return []
         return JiraSprintLines.head(field, [ticket for group in groups for ticket in group.tickets], by_sprint)
 
-    def _refuse_what_selects_nothing(self) -> None:
+    def _refuse_what_selects_nothing(self, count: JiraCountRequest | None) -> None:
         if any(JiraOwnTickets.is_nobody(name) for name in self._arguments.people):
             sentence = self._call.t("agent.jira_agent.messages.own_name_needed")
             raise JiraCallRefusedError(
@@ -153,6 +146,11 @@ class JiraTicketSelection:
         if not self._arguments.request and not self._arguments.narrows:
             raise JiraCallRefusedError(
                 "Nothing was selected: request is missing. Say in plain words which tickets, e.g. 'all tickets'."
+            )
+        if count is not None:
+            change = self._arguments.change
+            count.refuse_share_of_a_person_asked_for(
+                self._arguments.assignee, self._arguments.reporter, change.person if change else None
             )
 
     async def _written(self) -> tuple[str, list[JiraVersion]]:

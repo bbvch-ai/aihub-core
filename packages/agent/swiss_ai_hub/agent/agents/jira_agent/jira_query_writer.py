@@ -178,7 +178,7 @@ class JiraQueryWriter:
             detail=f"No condition Jira accepts after {attempts} attempts; the last was: {last_condition}",
             attempts=attempts,
             condition=last_condition,
-        ).model_copy(update={"condition": last_condition})
+        ).model_copy(update={"condition": last_condition or ""})
 
     async def _checked(
         self, reading: JqlReading, attempt: int, asked: list[str], versions: list[JiraVersion]

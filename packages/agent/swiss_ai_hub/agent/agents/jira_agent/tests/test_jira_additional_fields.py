@@ -92,6 +92,15 @@ class TestNames:
         assert text.startswith("Nothing was read. Tell the user: This assistant is set up to use the additional field")
         assert (await bench.records())[-1].failure is RefusalReason.INVALID_CONFIGURATION
 
+    async def test_a_query_model_that_never_writes_a_condition_ends_as_before(self, monkeypatch: pytest.MonkeyPatch):
+        bench = _bench(monkeypatch, "Efort")
+        await bench.ask("A question")
+        bench.model._answers += [ValueError("no JSON")] * bench.config.max_query_attempts
+
+        await bench.call("count_tickets", request="tickets")
+
+        assert (await bench.records())[-1].failure is RefusalReason.INVALID_QUERY
+
     async def test_an_invented_name_gets_the_valid_ones(self, monkeypatch: pytest.MonkeyPatch):
         bench = _bench(monkeypatch, "Effort")
         bench.jira.add_custom_field(10050, "Effort", f"{OF_USERS}:float", "number")
