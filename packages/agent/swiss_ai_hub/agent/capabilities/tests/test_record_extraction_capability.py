@@ -72,6 +72,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extractio
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_request import ExtractRecordsRequest
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
     AGGREGATE_EXTRACTED_TABLE_TOOL,
+    READ_EXTRACTED_TABLE_ROWS_TOOL,
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
@@ -368,6 +369,16 @@ class TestTable:
         assert table.sums.startswith("**Sums over all 3 rows:** Amount 120 CHF, 50 EUR The rows hold several")
         assert "(Currency)" in table.sums
         assert "170" not in table.sums
+        assert table.unit_columns == ["Currency"]
+
+    @pytest.mark.asyncio
+    async def test_rows_in_one_currency_name_no_unit_column(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=["item", "amount", "currency"])
+        rows = [{"item": "Rack", "amount": 100, "currency": "CHF"}, {"item": "Desk", "amount": 20, "currency": "CHF"}]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert table.unit_columns == []
 
     @pytest.mark.asyncio
     async def test_the_preview_shows_at_most_its_rows_and_the_file_holds_every_row(self, store: _Store):
@@ -1864,12 +1875,35 @@ class TestAsATool:
 
         assert result.content == "No document matches."
 
-    def test_the_sums_reach_the_model_right_after_the_summary(self):
-        extracted = RecordsExtractedEvent(
-            extraction_id="x", summary="s", sums="**Sums over all 2 rows:** Amount 3", table="| a |", tool_call_id="c"
-        )
+    @pytest.mark.parametrize(
+        "table_tools",
+        [
+            [AGGREGATE_EXTRACTED_TABLE_TOOL],
+            [RUN_COMMAND_TOOL],
+            [AGGREGATE_EXTRACTED_TABLE_TOOL, READ_EXTRACTED_TABLE_ROWS_TOOL, RUN_COMMAND_TOOL],
+        ],
+    )
+    def test_a_model_that_can_compute_a_total_is_given_no_sum_over_all_rows(self, table_tools: list[str]):
+        content = RecordsToolResult.content(_extracted_with_sums(), table_tools)
 
-        assert RecordsToolResult.content(extracted).startswith("s\n\n**Sums over all 2 rows:** Amount 3\n\n")
+        assert "202900" not in content
+        assert "no total has been computed" in content
+
+    @pytest.mark.parametrize("table_tools", [[], [READ_EXTRACTED_TABLE_ROWS_TOOL]])
+    def test_a_model_without_a_way_to_compute_keeps_the_sums_for_questions_about_every_row(
+        self, table_tools: list[str]
+    ):
+        content = RecordsToolResult.content(_extracted_with_sums(), table_tools)
+
+        assert content.startswith("s\n\n**Sums over all 2 rows:** Fee 202900\nThese sums count every row of the table")
+
+    def test_a_sandbox_without_the_tables_file_to_open_computes_nothing(self):
+        extracted = _extracted_with_sums().model_copy(update={"file": None})
+
+        content = RecordsToolResult.content(extracted, [RUN_COMMAND_TOOL])
+
+        assert "Fee 202900" in content
+        assert "compute it in code" not in content
 
     @pytest.mark.parametrize(
         ("table_tools", "told", "not_told"),
@@ -1882,15 +1916,7 @@ class TestAsATool:
     def test_a_figure_the_summary_lacks_goes_to_the_first_tool_that_can_compute_it(
         self, table_tools: list[str], told: str, not_told: str
     ):
-        extracted = RecordsExtractedEvent(
-            extraction_id="x",
-            summary="s",
-            table="| a |",
-            file=ExtractedTableFile(bucket="b", key="k", filename="t.csv", size=1, row_count=1),
-            tool_call_id="c",
-        )
-
-        content = RecordsToolResult.content(extracted, table_tools)
+        content = RecordsToolResult.content(_extracted_with_sums(), table_tools)
 
         assert told in content
         assert not_told not in content
@@ -1900,6 +1926,33 @@ class TestAsATool:
         extracted = RecordsExtractedEvent(extraction_id="x", summary="s", table=rows, row_count=500, tool_call_id="c")
 
         assert len(RecordsToolResult.content(extracted)) < 2_500
+
+
+@pytest.mark.parametrize("table_tools", [["aggregate_extracted_table"], ["run_command"]])
+def test_a_model_that_can_compute_is_told_of_several_currencies(table_tools: list[str]):
+    extracted = _extracted_with_sums().model_copy(update={"unit_columns": ["Currency"]})
+
+    content = RecordsToolResult.content(extracted, table_tools)
+
+    assert "several currencies or units (Currency), so there is no overall total, change or percentage" in content
+    assert "202900" not in content
+
+
+def test_a_model_is_not_told_of_several_currencies_where_the_rows_hold_one():
+    content = RecordsToolResult.content(_extracted_with_sums(), ["aggregate_extracted_table"])
+
+    assert "several currencies" not in content
+
+
+def _extracted_with_sums() -> RecordsExtractedEvent:
+    return RecordsExtractedEvent(
+        extraction_id="x",
+        summary="s",
+        sums="**Sums over all 2 rows:** Fee 202900",
+        table="| a |",
+        file=ExtractedTableFile(bucket="b", key="k", filename="t.csv", size=1, row_count=2),
+        tool_call_id="c",
+    )
 
 
 class TableAgent(Agent):

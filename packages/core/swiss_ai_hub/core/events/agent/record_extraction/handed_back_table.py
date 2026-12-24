@@ -28,6 +28,9 @@ class HandedBackTable(BaseModel):
     file: Annotated[ExtractedTableFile, Field(description="The whole table as a CSV file.")]
     summary: Annotated[str, Field(description="The extraction's summary: what was read, found, left out and why.")]
     sums: Annotated[str, Field(description="The sum of every numeric column over all rows, for a model only.")] = ""
+    unit_columns: Annotated[
+        list[str], Field(description="The columns naming the currency or unit, when the rows hold several of them.")
+    ] = []
     file_count: Annotated[int, Field(description="Documents extracted from.", ge=0)] = 0
     row_count: Annotated[int, Field(description="Rows in the preview.", ge=0)] = 0
     total_row_count: Annotated[int, Field(description="Rows in the file.", ge=0)] = 0
@@ -46,6 +49,7 @@ class HandedBackTable(BaseModel):
             file=extracted.file,
             summary=extracted.summary,
             sums=extracted.sums,
+            unit_columns=extracted.unit_columns,
             file_count=extracted.file_count,
             row_count=rows,
             total_row_count=extracted.total_row_count,
@@ -84,6 +88,7 @@ class HandedBackTable(BaseModel):
             file=self.file,
             summary=self.summary,
             sums=self.sums,
+            unit_columns=self.unit_columns,
             file_count=self.file_count,
             row_count=self.row_count,
             total_row_count=self.total_row_count,

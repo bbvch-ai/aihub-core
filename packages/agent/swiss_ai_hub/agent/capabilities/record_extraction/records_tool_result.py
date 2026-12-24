@@ -12,6 +12,13 @@ from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWor
 # The model reads the summary and only enough rows to describe the table: given most of a table, models retype it
 # below the one the user is already shown, despite being told not to.
 HEAD_CHARACTERS = 1_500
+# Stands right after the sums: a model told the same further down still gave them as the total of the current contracts.
+SUMS_COVER = (
+    "These sums count every row of the table, also expired rows, rows another row replaces and rows the question does "
+    "not mean. They are not the total of the current ones or of any other part, and no such total can be computed "
+    "here: asked for one, say that it was not computed and point to the file. Give these sums only for a question "
+    "about the whole table, and say that they cover all its rows."
+)
 
 
 class RecordsToolResult:
@@ -25,7 +32,13 @@ class RecordsToolResult:
             list[str] | None, "The tools the model may call on this table: the table tools and the code sandbox's."
         ] = None,
     ) -> str:
-        summary = f"{extracted.summary}\n\n{extracted.sums}" if extracted.sums else extracted.summary
+        tools = table_tools or []
+        given = extracted.sums and not RecordsToolResult._computes(extracted, tools)
+        summary = (
+            f"{extracted.summary}\n\n{extracted.sums}\n{SUMS_COVER}"
+            if given
+            else f"{extracted.summary}{RecordsToolResult._units(extracted)}"
+        )
         if not extracted.table:
             return f"{summary}{RecordsToolResult._left(extracted)}"
         head = RecordsToolResult._head(extracted.table)
@@ -35,36 +48,66 @@ class RecordsToolResult:
             f"{RecordsToolResult._file(extracted)}. Do not write a table or a list of its rows yourself: you see only "
             "its first rows, so anything you write would be incomplete or invented. Say in a few sentences what it "
             "holds and point out anything notable. Never add up or count the first rows below, which are only part "
-            f"of the table. {RecordsToolResult._figures(extracted, table_tools or [])}"
-            f"{RecordsToolResult._sandbox(extracted, table_tools or [])} Its first rows:\n"
+            f"of the table. {RecordsToolResult._figures(extracted, tools)}"
+            f"{RecordsToolResult._sandbox(extracted, tools)} Its first rows:\n"
             f"{head}{RecordsToolResult._left(extracted)}"
         )
 
     @staticmethod
-    def _figures(extracted: RecordsExtractedEvent, table_tools: list[str]) -> str:
-        """Where a count or a total comes from, and what the rows say: the summary and the sums cover every row, the
-        aggregation tool every part of them and the row reader every row's content; without the aggregation, a figure
-        the summary does not give is computed in the code sandbox, or left to the file when there is none."""
-        whole = (
-            "A count of all its rows is the number the summary gives, and a total over all its rows a sum given after "
-            "it, which the user does not see. A sum of a column that is no amount or quantity, such as a year or a "
-            "number, means nothing: never report it. Where the sums are given per currency or unit, give one total "
-            "for each, never one adding them."
+    def _computes(extracted: RecordsExtractedEvent, table_tools: list[str]) -> bool:
+        """Whether the model can compute a total itself. It is then given no ready-made one: a sum over all rows,
+        expired contracts included, was quoted as the total of the current ones."""
+        in_sandbox = RUN_COMMAND_TOOL in table_tools and extracted.file is not None
+        return AGGREGATE_EXTRACTED_TABLE_TOOL in table_tools or in_sandbox
+
+    @staticmethod
+    def _units(extracted: RecordsExtractedEvent) -> str:
+        """Said where the sums would name each currency: with only the first rows to read, all in CHF, a model added
+        the EUR rows to them and reported the revenue of both as one figure."""
+        if not extracted.unit_columns:
+            return ""
+        return (
+            f"\n\n**The rows hold several currencies or units ({', '.join(extracted.unit_columns)}), so there is no "
+            "overall total, change or percentage.** A figure over all rows adds amounts such as CHF and EUR and is "
+            "wrong, also when it is called combined. In code, group by that column first; in the answer, give every "
+            "total, change and percentage once per currency or unit, side by side, and no figure for all together."
         )
-        told = [whole]
+
+    @staticmethod
+    def _figures(extracted: RecordsExtractedEvent, table_tools: list[str]) -> str:
+        """Where a count or a total comes from, and what the rows say: the aggregation tool or the code sandbox
+        computes it over exactly the rows asked about; without either, the sums over all rows are what there is."""
+        told: list[str] = []
+        if RecordsToolResult._computes(extracted, table_tools):
+            told.append(
+                "The number of all its rows is in the summary; no total has been computed. Any total you state, in "
+                "this answer or a later one, must come from a computation over exactly the rows the question is "
+                "about. Asked about the whole table (the sum of all fees in the table), add every row, leave none "
+                "out, and only mention that expired or replaced rows are included. Asked about some of it, such as "
+                "the current contracts, first leave out the rows it does not mean, such as expired ones. Then look "
+                "for rows about the same thing, such as one contract number twice: where one replaces the other, "
+                "such as an amendment with a new price, leave out the replaced row before adding, not only in your "
+                "list; where they add up, such as the lines of one invoice or two contracts of one customer, keep "
+                "them all. Give one total for each currency or unit, never one adding them."
+            )
         if AGGREGATE_EXTRACTED_TABLE_TOOL in table_tools:
             told.append(
-                "For a count or a total over only some rows (a product, a size, a period) or per group (a unit, a "
-                f"currency, a month), call aggregate_extracted_table with table {extracted.extraction_id}; never "
-                "extract again for it."
+                "For any total, over all rows or only some (a product, a size, a period), for a count over some rows, "
+                "and for figures per group (a unit, a currency, a month), call aggregate_extracted_table with table "
+                f"{extracted.extraction_id}; never extract again for it."
             )
-        elif RUN_COMMAND_TOOL in table_tools:
+        elif RecordsToolResult._computes(extracted, table_tools):
             told.append(
-                "For a count or a total the summary does not give, compute it in code with run_command over the "
-                "table's file named below."
+                "For any total, and for a count the summary does not give, compute it in code with run_command over "
+                "the table's file named below."
             )
         else:
-            told.append("When the summary gives no figure for what was asked, say so and point to the file.")
+            told.append(
+                "The number of all its rows is in the summary. A sum of a column that is no amount or quantity, such "
+                "as a year or a number, means nothing: never report it. Where the sums are given per currency or unit, "
+                "give one total for each, never one adding them. When the summary gives no figure for what was asked, "
+                "say so and point to the file."
+            )
         if READ_EXTRACTED_TABLE_ROWS_TOOL in table_tools:
             told.append(
                 "For a question about what the rows say (a summary, a comparison, rows that differ from the others, a "

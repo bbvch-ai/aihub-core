@@ -781,6 +781,7 @@ class TestHandedBackTable:
         kept = await ExtractedTables.load(thread, "assistant")
         assert [(entry.extraction_id, entry.file) for entry in kept] == [("x9", HANDED.file)]
         assert "aggregate_extracted_table with table x9" in result.content
+        assert "1234500" not in result.content
 
     @pytest.mark.asyncio
     async def test_a_caller_without_the_aggregation_tool_is_not_sent_to_it(self):
@@ -792,6 +793,7 @@ class TestHandedBackTable:
 
         assert thread.values == {}
         assert "aggregate_extracted_table" not in result.content
+        assert "1234500" in result.content
 
     @pytest.mark.asyncio
     async def test_a_table_stored_for_someone_else_is_not_taken(self):
