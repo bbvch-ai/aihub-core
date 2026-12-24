@@ -43,11 +43,12 @@ class JiraTicketOverview(BaseModel):
         zone: Annotated[ZoneInfo, "The time zone of the account's Jira profile, for every time"],
         history: Annotated[list[JiraHistoryEntry] | None, "The loaded changes, newest first"] = None,
     ) -> Self:
+        found = hit.get("fields") or {}
         return cls(
             id=str(hit["id"]),
             key=hit["key"],
             url=f"{JiraTicket.site_of(hit)}/browse/{hit['key']}",
-            values={field: cls._read(field, hit["fields"].get(field), zone) for field in fields},
+            values={field: cls._read(field, found.get(field), zone) for field in fields},
             loaded_history=history,
         )
 

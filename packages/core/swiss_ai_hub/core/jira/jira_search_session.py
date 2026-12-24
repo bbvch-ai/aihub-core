@@ -1,15 +1,25 @@
 import asyncio
-from collections.abc import Sequence
-from typing import Annotated, Any, ClassVar
+from collections.abc import Collection, Sequence
+from functools import cached_property
+from typing import Annotated, Any, ClassVar, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from swiss_ai_hub.core.jira.jira_client import JiraClient
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
+from swiss_ai_hub.core.jira.jira_history_entry import JiraHistoryEntry
 from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
 from swiss_ai_hub.core.jira.jira_jql import JiraJql
 from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
+from swiss_ai_hub.core.jira.jira_person import JiraPerson
 from swiss_ai_hub.core.jira.jira_project import JiraProject
+from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
+from swiss_ai_hub.core.jira.jira_status import JiraStatus
 from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
+from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
+from swiss_ai_hub.core.jira.jira_ticket_overview import JiraTicketOverview
 from swiss_ai_hub.core.jira.jira_version import JiraVersion
+
+_QUERY_TOO_LONG = (400, 414, 431)
 
 
 class JiraSearchSession:
@@ -24,19 +34,40 @@ class JiraSearchSession:
     """
 
     TICKETS_ASKED_AT_ONCE: ClassVar[int] = 5
+    MOST_ROUNDS_FOR_PEOPLE: ClassVar[int] = 25
 
     def __init__(
         self,
         client: Annotated[JiraClient, "A client whose host, credentials and projects have been checked"],
         connection: Annotated[JiraConnectionConfig, "The connection the client was opened with; its ticket cap"],
         projects: Annotated[list[JiraProject], "The projects every ticket must belong to, as Jira described them"],
+        time_zone_name: Annotated[str, "The time zone of the account's Jira profile, e.g. Europe/Zurich"],
     ):
         self._client = client
         self._connection = connection
         self.projects = [project.key for project in projects]
         self.project_details = list(projects)
+        self._time_zone_name = time_zone_name
+        self._statuses: list[JiraStatus] | None = None
         self._problems_of: dict[str, list[str]] = {}
         self._exists_of: dict[str, bool] = {}
+
+    @cached_property
+    def time_zone(self) -> ZoneInfo:
+        """Every time read here is in it, and Jira reads the dates of a query in it. Looked up only when needed, so a
+        zone this system does not know cannot stop a read that shows no times."""
+        try:
+            return ZoneInfo(self._time_zone_name)
+        except (ZoneInfoNotFoundError, ValueError) as unknown:
+            raise JiraMalformedAnswerError(
+                f"The Jira account's time zone {self._time_zone_name} is not known here."
+            ) from unknown
+
+    async def statuses(self) -> list[JiraStatus]:
+        """Jira's status list, asked for once; the only way to tell whether a status in a change history is done."""
+        if self._statuses is None:
+            self._statuses = [JiraStatus.from_answer(answer) for answer in await self._client.statuses()]
+        return self._statuses
 
     async def versions(self) -> list[JiraVersion]:
         """Every version of the projects, archived ones included, project by project in Jira's own order."""
@@ -56,14 +87,20 @@ class JiraSearchSession:
         for the session, so a correction naming the same keys asks nothing again. A pasted list of 150 keys otherwise
         cost 150 requests one after another on every query attempt.
         """
-        distinct = list(dict.fromkeys(keys))
-        for start in range(0, len(distinct), self.TICKETS_ASKED_AT_ONCE):
-            group = distinct[start : start + self.TICKETS_ASKED_AT_ONCE]
+        for group in self._groups(keys):
             await self._look_up([key for key in group if key not in self._exists_of])
             missing = next((key for key in group if not self._exists_of[key]), None)
             if missing is not None:
                 return missing
         return None
+
+    @classmethod
+    def _groups(cls, keys: Sequence[str]) -> list[list[str]]:
+        distinct = list(dict.fromkeys(keys))
+        return [
+            distinct[start : start + cls.TICKETS_ASKED_AT_ONCE]
+            for start in range(0, len(distinct), cls.TICKETS_ASKED_AT_ONCE)
+        ]
 
     async def _look_up(self, keys: list[str]) -> None:
         """A failing request ends the others and is raised as itself, since callers handle `JiraError`, not a group
@@ -103,23 +140,136 @@ class JiraSearchSession:
     ) -> list[JiraTicket]:
         """Every matching ticket, ordered by project and number, after `check`; more than the connection's
         ``max_tickets`` fails instead of being cut short."""
-        jql = await self.check(clauses)
-        tickets = [
-            self._own_ticket(hit)
-            async for page in self._client.search(
-                jql, JiraTicket.FIELDS, rendered=True, limit=self._connection.max_tickets
-            )
-            for hit in page
-        ]
-        return sorted(tickets, key=lambda ticket: (ticket.project, ticket.number))
+        hits = await self._hits(
+            await self.check(clauses), JiraTicket.FIELDS, rendered=True, limit=self._connection.max_tickets
+        )
+        return self._in_order([JiraTicket.from_search_hit(hit) for hit in hits])
 
-    def _own_ticket(self, hit: dict[str, Any]) -> JiraTicket:
+    async def overviews(
+        self,
+        clauses: Annotated[Sequence[str], "JQL conditions every ticket must match; empty ones are skipped"],
+        fields: Annotated[Collection[JiraTicketField], "The fields to load; no others are asked for"],
+        *,
+        limit: Annotated[int, "More matching tickets than this fail instead of being cut short"],
+        keys: Annotated[Sequence[str] | None, "Only these tickets; those that cannot be read are left out"] = None,
+        changes: Annotated[
+            JiraTicketField | Literal["any"] | None, "Also load the changes of this field, or of every field"
+        ] = None,
+    ) -> list[JiraTicketOverview]:
+        """Every matching ticket with just the fields asked for, ordered by project and number.
+
+        With ``changes`` each ticket carries its whole history, limited to that field; a history Jira does not hand
+        out whole fails the read. The limit applies to the tickets, before any history is looked at.
+        """
+        jql = await self._checked(clauses, keys)
+        if jql is None:
+            return []
+        loaded = [field.value for field in fields] or ["key"]
+        hits = await self._hits(jql, loaded, limit=limit, for_histories=changes is not None)
+        histories = await self._histories(hits, changes) if changes is not None else {}
+        return self._in_order(
+            [JiraTicketOverview.from_search_hit(hit, fields, self.time_zone, histories.get(hit["id"])) for hit in hits]
+        )
+
+    async def people(
+        self,
+        clauses: Annotated[Sequence[str], "JQL conditions of the tickets to look at"],
+        field: Annotated[Literal["assignee", "reporter"], "Whose people to list"],
+    ) -> list[JiraPerson] | None:
+        """Everyone who is assignee or reporter of a matching ticket, or None when a complete list is not possible.
+
+        Jira answers an unknown name with no tickets and no error, so a name can only be checked against everyone
+        there is. Each round leaves out the people already seen, so few searches list them all however many tickets
+        there are. Every round is checked first, because Cloud answers an invalid query with no tickets, which would
+        read as "nobody left".
+        """
+        seen: dict[str, JiraPerson] = {}
+        for _ in range(self.MOST_ROUNDS_FOR_PEOPLE):
+            page = await self._people_besides(seen, clauses, field)
+            if page is None:
+                return None
+            if not page:
+                return list(seen.values())
+            found = [JiraPerson.from_answer((hit.get("fields") or {}).get(field)) for hit in page]
+            new = {person.id: person for person in found if person and person.id not in seen}
+            if not new:
+                return None
+            seen |= new
+        return None
+
+    async def _checked(self, clauses: Sequence[str], keys: Sequence[str] | None) -> str | None:
+        """The composed query, limited to the keys if there are any; None when none of them names a ticket.
+
+        Jira may refuse a query for one key that does not exist. Such keys are then looked up and left out.
+        """
+        if keys is None:
+            return await self.check(clauses)
+        if not keys:
+            return None
+        try:
+            return await self.check([*clauses, self._key_clause(keys)])
+        except JiraInvalidQueryError as refused:
+            if refused.clause_index != len(clauses):
+                raise
+            for group in self._groups(keys):
+                await self._look_up([key for key in group if key not in self._exists_of])
+            existing = [key for key in keys if self._exists_of[key]]
+            if len(existing) == len(keys):
+                raise
+        return await self.check([*clauses, self._key_clause(existing)]) if existing else None
+
+    @staticmethod
+    def _key_clause(keys: Sequence[str]) -> str:
+        return f"key in ({', '.join(JiraJql.string_literal(key) for key in dict.fromkeys(keys))})"
+
+    async def _hits(self, jql: str, fields: list[str], **search: Any) -> list[dict[str, Any]]:
+        hits = [hit async for page in self._client.search(jql, fields, **search) for hit in page]
+        self._require_permitted(hits)
+        return hits
+
+    def _require_permitted(self, hits: list[dict[str, Any]]) -> None:
         """Each clause was validated alone, but a ticket of a project nobody configured must still never reach an
         agent's answer: Jira answered something other than what it was asked."""
-        ticket = JiraTicket.from_search_hit(hit)
-        if ticket.project not in self.projects:
-            raise JiraMalformedAnswerError(
-                f"Jira returned {ticket.key}, which is outside the configured projects; the search was scoped to "
-                f"{', '.join(self.projects)}."
-            )
-        return ticket
+        for hit in hits:
+            if JiraTicket.project_of(hit["key"]) not in self.projects:
+                raise JiraMalformedAnswerError(
+                    f"Jira returned {hit['key']}, which is outside the configured projects; the search was scoped to "
+                    f"{', '.join(self.projects)}."
+                )
+
+    @staticmethod
+    def _in_order[T: (JiraTicket, JiraTicketOverview)](tickets: list[T]) -> list[T]:
+        return sorted(tickets, key=lambda ticket: (ticket.project, ticket.number))
+
+    async def _histories(
+        self, hits: list[dict[str, Any]], changes: JiraTicketField | Literal["any"]
+    ) -> dict[str, list[JiraHistoryEntry]]:
+        field = None if changes == "any" else JiraTicketField(changes)
+        histories = await self._client.histories(hits, field.value if field else None)
+        return {
+            ticket_id: JiraHistoryEntry.newest_first(entries, self.time_zone, field)
+            for ticket_id, entries in histories.items()
+        }
+
+    async def _people_besides(
+        self, seen: dict[str, JiraPerson], clauses: Sequence[str], field: str
+    ) -> list[dict[str, Any]] | None:
+        """A page of tickets of other people; None when Jira refuses the list of those already seen, e.g. for an id it
+        no longer knows, or because the query became too long."""
+        if not seen:
+            jql = await self.check([*clauses, f"{field} IS NOT EMPTY"])
+            return await self._page(jql, field)
+        listed = ", ".join(JiraJql.string_literal(person_id) for person_id in seen)
+        try:
+            return await self._page(await self.check([*clauses, f"{field} not in ({listed})"]), field)
+        except JiraInvalidQueryError:
+            return None
+        except JiraRequestError as refused:
+            if refused.status_code not in _QUERY_TOO_LONG:
+                raise
+            return None
+
+    async def _page(self, jql: str, field: str) -> list[dict[str, Any]]:
+        page = await self._client.first_page(jql, [field])
+        self._require_permitted(page)
+        return page

@@ -614,7 +614,7 @@ _KEYS = [f"AAA-{number}" for number in range(1, 151)]
 
 def _counting_session(missing: set[str], failing: set[str] | None = None) -> tuple[JiraSearchSession, _CountingClient]:
     client = _CountingClient(missing, failing)
-    session = JiraSearchSession(client, _connection(), [JiraProject(key="AAA", name="Project AAA")])  # type: ignore[arg-type]
+    session = JiraSearchSession(client, _connection(), [JiraProject(key="AAA", name="Project AAA")], "UTC")  # type: ignore[arg-type]
     return session, client
 
 

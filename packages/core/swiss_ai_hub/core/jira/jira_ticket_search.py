@@ -1,7 +1,7 @@
 import re
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Any
 
 from swiss_ai_hub.core.infrastructure.jira.jira_settings import JiraSettings
 from swiss_ai_hub.core.jira.jira_authentication_error import JiraAuthenticationError
@@ -70,8 +70,8 @@ class JiraTicketSearch:
         """One signed-in Jira for several reads, e.g. the versions, then a query validated and corrected in a loop.
         The configuration, host, credentials and each project are checked once, on entry."""
         projects = cls._configured_projects(connection, project_keys)
-        async with cls._checked_client(connection, projects) as (client, details):
-            yield JiraSearchSession(client, connection, details)
+        async with cls._checked_client(connection, projects) as (client, details, account):
+            yield JiraSearchSession(client, connection, details, account.get("timeZone") or "UTC")
 
     @classmethod
     def _configured_projects(cls, connection: JiraConnectionConfig, project_keys: list[str]) -> list[str]:
@@ -87,12 +87,14 @@ class JiraTicketSearch:
     @asynccontextmanager
     async def _checked_client(
         cls, connection: JiraConnectionConfig, projects: list[str]
-    ) -> AsyncIterator[tuple[JiraClient, list[JiraProject]]]:
-        """A client whose host, credentials and projects have been checked, with what Jira said of each project."""
+    ) -> AsyncIterator[tuple[JiraClient, list[JiraProject], dict[str, Any]]]:
+        """A client whose host, credentials and projects have been checked, with what Jira said of each project and
+        of the account."""
         await cls._require_public_host(connection.base_url)
         async with JiraClient.connect(connection) as client:
             account = await cls._signed_in_account(client, connection.base_url)
-            yield client, [await cls._require_visible(client, project, account) for project in projects]
+            name = account.get("displayName") or "this account"
+            yield client, [await cls._require_visible(client, project, name) for project in projects], account
 
     @staticmethod
     def _key_problems(projects: list[str]) -> list[str]:
@@ -114,11 +116,11 @@ class JiraTicketSearch:
             raise JiraConfigurationError([str(refused)]) from refused
 
     @staticmethod
-    async def _signed_in_account(client: JiraClient, base_url: str) -> str:
+    async def _signed_in_account(client: JiraClient, base_url: str) -> dict[str, Any]:
         """A 404 or a redirect here means the URL leads to a web server but not to Jira's REST API, e.g. a missing
         or wrong context path; Data Center redirects such a path to its own error page."""
         try:
-            account = await client.myself()
+            return await client.myself()
         except JiraRequestError as refused:
             if refused.status_code in _REFUSED_SIGN_IN:
                 raise JiraAuthenticationError(base_url, refused.status_code) from refused
@@ -132,7 +134,6 @@ class JiraTicketSearch:
             if 300 <= refused.status_code < 400:
                 raise JiraConfigurationError([str(refused)]) from refused
             raise
-        return account.get("displayName") or "this account"
 
     @staticmethod
     async def _require_visible(client: JiraClient, project: str, account: str) -> JiraProject:
