@@ -105,12 +105,12 @@ class JiraUserJql(BaseModel):
         written = self.texts_to_put_back(as_json)
         return _PLACEHOLDER.sub(lambda found: written.get(found["name"].upper(), found[0]), text)
 
-    def condition_for(
+    def name_for(
         self,
         typed_jql: Annotated[str | None, "The argument of a tool call, e.g. JQL-1"],
         request: Annotated[str, "The words beside it"],
     ) -> str | None:
-        """The condition as typed, None when the call names none."""
+        """The name of the condition as `conditions` has it, None when the call names none."""
         if not typed_jql or not typed_jql.strip():
             if self.conditions and _PLACEHOLDER.search(request):
                 raise JiraCallRefusedError(
@@ -126,7 +126,7 @@ class JiraUserJql(BaseModel):
                 "Nothing was selected: beside typed_jql, request can only narrow the selection, e.g. 'only bugs'. It "
                 "cannot add tickets or take the condition away. Two conditions are two calls."
             )
-        return self.conditions[name]
+        return name
 
     def unused(self, used: Annotated[Collection[str], "The names the tool calls gave"]) -> list[str]:
         """Conditions of the newest message that no call used, so the answer is not about them."""

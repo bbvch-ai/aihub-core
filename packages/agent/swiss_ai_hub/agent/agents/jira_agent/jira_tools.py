@@ -157,16 +157,16 @@ class JiraTools(BaseToolSpec):
 
         async def find() -> JiraToolResult:
             arguments = JiraSelectionArguments.of(
-                request,
-                typed_jql,
-                terms,
-                terms_in,
-                assignee,
-                reporter,
-                changed_by,
-                change,
-                change_since,
-                change_until,
+                request=request,
+                typed_jql=typed_jql,
+                terms=terms,
+                terms_in=terms_in,
+                assignee=assignee,
+                reporter=reporter,
+                changed_by=changed_by,
+                change=change,
+                change_since=change_since,
+                change_until=change_until,
             )
             return await JiraTicketFinder.find(self._call, arguments, columns, sort_by, oldest_first, page)
 
@@ -196,16 +196,16 @@ class JiraTools(BaseToolSpec):
 
         async def count() -> JiraToolResult:
             arguments = JiraSelectionArguments.of(
-                request,
-                typed_jql,
-                terms,
-                terms_in,
-                assignee,
-                reporter,
-                changed_by,
-                change,
-                change_since,
-                change_until,
+                request=request,
+                typed_jql=typed_jql,
+                terms=terms,
+                terms_in=terms_in,
+                assignee=assignee,
+                reporter=reporter,
+                changed_by=changed_by,
+                change=change,
+                change_since=change_since,
+                change_until=change_until,
                 grouped_by_person=JiraCountRequest.from_arguments(group_by, share_of).asks_who_changed,
             )
             words_in = arguments.place if arguments.terms else None

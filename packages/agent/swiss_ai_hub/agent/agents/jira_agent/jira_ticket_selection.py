@@ -47,6 +47,7 @@ class JiraTicketSelection:
         self._arguments = arguments
         self._filter = call.config.mandatory_filter
         self._typed: str | None = None
+        self._typed_name: str | None = None
         self._notes: list[JiraQueryNote] = []
         self._for_the_model: list[str] = []
         self._told: list[str] = []
@@ -63,8 +64,9 @@ class JiraTicketSelection:
             count.refuse_share_of_a_person_asked_for(
                 self._arguments.assignee, self._arguments.reporter, change.person if change else None
             )
-        self._typed = self._question.typed.condition_for(self._arguments.typed_jql, self._arguments.request)
-        self._call.typed = self._typed_name if self._typed is not None else None
+        self._typed_name = self._question.typed.name_for(self._arguments.typed_jql, self._arguments.request)
+        self._typed = self._question.typed.conditions[self._typed_name] if self._typed_name else None
+        self._call.typed = self._typed_name
         written, versions = await self._written()
         condition = JiraUserJql.narrowed(self._typed, written)
         if count is not None:
@@ -134,10 +136,6 @@ class JiraTicketSelection:
             raise JiraCallRefusedError.from_reply(written)
         self._notes = written.notes
         return written.condition, writer.versions
-
-    @property
-    def _typed_name(self) -> str:
-        return next(name for name, text in self._question.typed.conditions.items() if text == self._typed)
 
     def _refuse_a_clash(self, written: str, known: JiraKnownValues) -> None:
         """A model can ask again without the status; the user's own condition runs as typed, with a note."""

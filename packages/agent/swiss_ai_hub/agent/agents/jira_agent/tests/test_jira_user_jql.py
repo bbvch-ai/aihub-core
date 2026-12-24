@@ -165,8 +165,10 @@ def test_a_message_reads_the_same_on_every_later_turn():
 def test_a_call_gets_the_condition_character_for_character(name: str):
     message = 'project  =  ENG and Text ~ "Log \\"in\\""'
 
-    assert _read(message).condition_for(name, "") == message
-    assert _read(message).condition_for(name, "only bugs") == message
+    typed = _read(message)
+
+    assert typed.conditions[typed.name_for(name, "")] == message
+    assert typed.name_for(name, "only bugs") == "JQL-1"
 
 
 def test_beside_typed_jql_a_request_narrows():
@@ -179,21 +181,21 @@ def test_beside_typed_jql_a_request_narrows():
 @pytest.mark.parametrize("request_", ["[JQL-1] or stories", "or stories", "Not the bugs", "except bugs", "JQL-1"])
 def test_a_request_that_would_widen_is_refused(request_: str):
     with pytest.raises(JiraCallRefusedError, match="can only narrow the selection"):
-        _read(TYPED).condition_for("JQL-1", request_)
+        _read(TYPED).name_for("JQL-1", request_)
 
 
 def test_a_request_may_begin_with_a_word_that_only_starts_like_one():
-    assert _read(TYPED).condition_for("JQL-1", "orders and notifications") == TYPED
+    assert _read(TYPED).name_for("JQL-1", "orders and notifications") == "JQL-1"
 
 
 def test_other_misuse_is_refused_with_the_way_out():
     with pytest.raises(JiraCallRefusedError, match="goes into typed_jql"):
-        _read(TYPED).condition_for(None, "[JQL-1] and only bugs")
+        _read(TYPED).name_for(None, "[JQL-1] and only bugs")
     with pytest.raises(JiraCallRefusedError, match="there is no JQL-1, JQL-2. typed_jql can be: JQL-1. One per call"):
-        _read(TYPED).condition_for("JQL-1, JQL-2", "")
+        _read(TYPED).name_for("JQL-1, JQL-2", "")
     with pytest.raises(JiraCallRefusedError, match="holds no JQL"):
-        _read("How many bugs?").condition_for("JQL-1", "")
-    assert _read(TYPED).condition_for("", "only bugs") is None
+        _read("How many bugs?").name_for("JQL-1", "")
+    assert _read(TYPED).name_for("", "only bugs") is None
 
 
 @pytest.mark.parametrize("answer", ["17 tickets match [JQL-1].", "17 tickets match JQL-1."])

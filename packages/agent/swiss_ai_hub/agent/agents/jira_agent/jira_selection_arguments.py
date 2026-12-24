@@ -24,6 +24,7 @@ class JiraSelectionArguments(BaseModel):
     @classmethod
     def of(
         cls,
+        *,
         request: str | None,
         typed_jql: str | None,
         terms: Sequence[str] | str | None,
@@ -36,7 +37,7 @@ class JiraSelectionArguments(BaseModel):
         change_until: str | None,
         grouped_by_person: Annotated[bool, "Whether numbers are asked per person who made the change"] = False,
     ) -> Self:
-        """As the model gave them, in the order of the tools' signatures."""
+        """As the model gave them."""
         return cls(
             request=(request or "").strip(),
             typed_jql=typed_jql,

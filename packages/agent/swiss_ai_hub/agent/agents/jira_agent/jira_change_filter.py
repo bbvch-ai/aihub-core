@@ -39,12 +39,6 @@ class JiraChangeFilter(BaseModel):
         "Nothing was selected: changed_by, change_since, change_until and the group changed_by need change. Say which "
         'change: "open_or_done=done" for closed, "status=In Progress", "assignee", or "any" for any change.'
     )
-    NAMES_TODAYS_STATUS: ClassVar[str] = (
-        "Nothing was selected: a status in the request means the status of today, so tickets changed back later would "
-        "be lost. Call again without the status in the request; the result says how many are done today."
-    )
-
-    MISSES_CHANGED_BACK: ClassVar[str] = "It selects by the status of today, so tickets changed back later are missing."
 
     model_config = ConfigDict(frozen=True)
 
