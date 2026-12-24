@@ -20,7 +20,7 @@ _ORDER_BY = re.compile(
 _AFTER_A_JOIN = re.compile(r"(?:\b(?:and|or|not)|&|\||!|[=~<>])[\s(]*$", re.IGNORECASE)
 _LONGEST_JOIN = 40
 _CLOSED_TOO_OFTEN = re.compile(r"[\s)]*\)\s*(?:and|or)\b", re.IGNORECASE)
-_PLACEHOLDER = re.compile(r"(?<![\w-])\[?(?P<name>JQL-\d+)(?![\w-])\]?", re.IGNORECASE)
+_PLACEHOLDER = re.compile(r"(?<![\w/-])\[?(?P<name>JQL-\d+)(?![\w-])\]?", re.IGNORECASE)
 _WIDENS = re.compile(r"\s*(?:or|not|except)\b", re.IGNORECASE)
 
 
