@@ -61,7 +61,7 @@ class RecordExtractionConfig(Form):
         Field(description="How many extraction calls to the model one agent replica makes at once."),
         Ge(1),
         Le(32),
-    ] = 4
+    ] = 12
 
     @classmethod
     def as_form(cls) -> Self:

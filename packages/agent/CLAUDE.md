@@ -404,20 +404,21 @@ the model:
   read `{profile name} ({class}/{id})`. None are offered at `AgentToolsConfig.max_depth` (2, fixed). A typed start event
   of an agent the profile does not list defaults to `EVERY_CALL`, and a tool-loop rule on the whole family meets each
   agent's own policy with the stricter applying (`ToolApprovalPolicy.stricter`). A call is an `AgentInTheLoop`
-  delegation with the user, its own thread and display, `timeout_seconds` and the `tool_call_id`; the answer text (a
-  typed stop event's own fields as JSON when it has none; a `RefusalStopEvent` with text as
-  `{"reason": …, "answer": …}`, so the calling model can tell "no tickets match" from "Jira is down" and act on it; an
-  `LLMStopEvent`'s `notes` follow the text under a "not yet shown to the user" line, inside `answer` for a refusal), a
-  fixed failure sentence (the callee's error is logged, never shown to the model) or the timeout is the tool result. A
-  run that answered with an extracted table hands it back on its stop event (`StopEvent.handed_back_table`, the KEA's
-  `ExtractionAnswer.table`), and `HandedBackTables` takes it as the caller's own extraction: only when core's
-  `ExtractionFileStore.owned_by` finds it stored for the asking user and tenant (a table of another user leaves the
-  answer text as the result, an expired one returns `result.table_expired`), kept for `aggregate_extracted_table` where
-  the caller may call it (`AggregatableTables`), displayed as a `RecordsExtractedEvent` under the call's `tool_call_id`
-  (preview and file in the caller's chat) and given to the model as `RecordsToolResult`: summary, sums and the first
-  rows, never the whole table. A start event's `Nats-TTL` is dropped once for a stream an older SDK created without
-  message TTLs (`JSPublisher`). The delegated run's steps reach the caller as `DelegatedProgressEvent`s, and a HITL
-  request in it ends it with an exception. ADR `2026_11_27_agents_called_as_tools_through_tool_families`.
+  delegation with the user, its own thread and display, `timeout_seconds` without progress, `max_timeout_seconds` in
+  total (`max_wait_minutes`) and the `tool_call_id`; the answer text (a typed stop event's own fields as JSON when it
+  has none; a `RefusalStopEvent` with text as `{"reason": …, "answer": …}`, so the calling model can tell "no tickets
+  match" from "Jira is down" and act on it; an `LLMStopEvent`'s `notes` follow the text under a "not yet shown to the
+  user" line, inside `answer` for a refusal), a fixed failure sentence (the callee's error is logged, never shown to the
+  model) or the timeout is the tool result. A run that answered with an extracted table hands it back on its stop event
+  (`StopEvent.handed_back_table`, the KEA's `ExtractionAnswer.table`), and `HandedBackTables` takes it as the caller's
+  own extraction: only when core's `ExtractionFileStore.owned_by` finds it stored for the asking user and tenant (a
+  table of another user leaves the answer text as the result, an expired one returns `result.table_expired`), kept for
+  `aggregate_extracted_table` where the caller may call it (`AggregatableTables`), displayed as a
+  `RecordsExtractedEvent` under the call's `tool_call_id` (preview and file in the caller's chat) and given to the model
+  as `RecordsToolResult`: summary, sums and the first rows, never the whole table. A start event's `Nats-TTL` is dropped
+  once for a stream an older SDK created without message TTLs (`JSPublisher`). The delegated run's steps reach the
+  caller as `DelegatedProgressEvent`s, and a HITL request in it ends it with an exception. ADR
+  `2026_11_27_agents_called_as_tools_through_tool_families`.
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
   ending the run. `@ToolOptions.of(...)` on the function sets its label, approval summary, default approval, whether
@@ -957,12 +958,15 @@ constructing NATS subjects at each specificity level. See `packages/core/swiss_a
   a NATS message (`InTheLoopDeadlines`) onto the run's own control subject; a step declaring it takes the fallback path,
   and the first of answer and timeout wins: the loser is dropped before it is stored, so the run's history never holds
   both, and the winner's redelivery passes again. A deadline is rounded up to the whole second and at most
-  `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent streams' 30-day message age). A delegated run's
-  dispatcher answers its caller from `StartEvent.delegated_by` through JetStream when it ends, under the caller's own
-  `response` / `exception` class names. ADR `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`.
-  A run started with a scoped API token hands its own user to every run it delegates to, and the delegate's dispatcher
-  fails a delegated start outside that scope before fetching its config (ADR
-  `2026_12_15_token_scope_travels_into_agent_runs`)
+  `InTheLoopTimeoutEvent.MAX_TIMEOUT_SECONDS` (28 days, inside the agent streams' 30-day message age). With
+  `max_timeout_seconds` on an `AgentInTheLoopRequestEvent`, every step the delegate starts and every event it displays
+  pushes the deadline back, up to that maximum (`InTheLoopDeadlines.extend`), so a delegate doing long work has to
+  display something at least once per `timeout_seconds` (ADR `2026_12_23_delegation_deadlines_move_with_progress`). A
+  delegated run's dispatcher answers its caller from `StartEvent.delegated_by` through JetStream when it ends, under the
+  caller's own `response` / `exception` class names. ADR
+  `2026_11_27_in_the_loop_deadlines_and_delegation_answers_through_jetstream`. A run started with a scoped API token
+  hands its own user to every run it delegates to, and the delegate's dispatcher fails a delegated start outside that
+  scope before fetching its config (ADR `2026_12_15_token_scope_travels_into_agent_runs`)
 - Custom events: inherit from `ControlEvent`, define payload fields
 
 **`UserMessageEvent` is a chat UI contract.** It is the entry point every chat interface (OpenWebUI, Teams, Slack,

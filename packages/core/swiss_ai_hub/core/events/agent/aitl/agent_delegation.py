@@ -2,6 +2,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field
 
+from swiss_ai_hub.core.events.agent.aitl.agent_delegation_deadline import AgentDelegationDeadline
 from swiss_ai_hub.core.topics.agents.agent_instance_topic import AgentInstanceTopic
 
 
@@ -31,4 +32,8 @@ class AgentDelegation(BaseModel):
     ]
     tool_call_id: Annotated[
         str | None, Field(description="The caller's tool call, under which this run's progress is shown.")
+    ] = None
+    deadline: Annotated[
+        AgentDelegationDeadline | None,
+        Field(description="The caller's deadline, when this run's progress pushes it back; None when it is fixed."),
     ] = None

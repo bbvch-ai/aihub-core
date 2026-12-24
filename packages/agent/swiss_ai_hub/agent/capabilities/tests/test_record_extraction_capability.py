@@ -8,6 +8,7 @@ import functools
 import json
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -721,6 +722,7 @@ def _request(path: str = "invoices/2025/a.pdf") -> DocumentExtractionRequestedEv
 def _displayer() -> MagicMock:
     displayer = MagicMock(spec=EventDisplayer)
     displayer.display_thought = AsyncMock()
+    displayer.topic_manager = SimpleNamespace(run_id="run")
     return displayer
 
 
@@ -761,6 +763,7 @@ def _redis(done: int = 1) -> MagicMock:
     redis = MagicMock()
     redis.incr = AsyncMock(return_value=done)
     redis.expire = AsyncMock()
+    redis.get = AsyncMock(return_value=None)
     return redis
 
 
@@ -891,6 +894,17 @@ class TestDocumentExtraction:
         await _extract_document(DocumentExtractionResult.succeeded(_provenance(), [], 1), displayer=displayer, done=3)
 
         assert _thoughts(displayer)[0].startswith("1 of 1 ·")
+
+    @pytest.mark.asyncio
+    async def test_a_document_of_a_run_that_ended_is_not_read(self, store: _Store):
+        displayer, redis, load = _displayer(), _redis(), AsyncMock()
+        redis.get = AsyncMock(return_value=b"true")
+        with patch(f"{EXTRACTION}.KnowledgeDocumentReader.load_document", load):
+            result = await DocumentRecordExtraction.extract(_request(), _config(), displayer, T, redis, None)
+
+        load.assert_not_awaited()
+        assert result.failure_reason
+        assert _thoughts(displayer) == [], "a stopped run must not push its caller's next deadline back"
 
     @pytest.mark.asyncio
     async def test_any_error_becomes_the_documents_failure(self, store: _Store):

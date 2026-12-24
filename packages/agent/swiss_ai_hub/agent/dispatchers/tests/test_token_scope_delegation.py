@@ -93,7 +93,7 @@ def dispatcher() -> AgentDispatcher:
         is_execution_context_completed=AsyncMock(return_value=False),
     )
     dispatcher.in_the_loop_deadlines = Mock(
-        settles=AsyncMock(return_value=True), arm=AsyncMock(), cancel_answered=AsyncMock()
+        settles=AsyncMock(return_value=True), arm=AsyncMock(return_value=None), cancel_answered=AsyncMock()
     )
     dispatcher.agent_run_tracer = Mock(
         trace_run_start=AsyncMock(), start_aitl_wrapper_span=AsyncMock(), close_aitl_wrapper_span=MagicMock()

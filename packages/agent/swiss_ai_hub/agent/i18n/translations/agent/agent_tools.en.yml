@@ -12,7 +12,8 @@ result:
   not_offered: This agent is not available in this conversation.
   invalid_arguments: 'The agent was not started, the arguments do not fit its inputs: %{problems}.
     Correct them and call it again.'
-  no_answer: The agent did not answer within %{seconds} s. Answer without it, and say so.
+  no_answer: "%{agent} did not answer: it showed no progress for %{seconds} s. Do not ask it again in this answer; answer without it. Tell the user that %{agent} did not finish, that a narrower request may work, and that an admin can check that agent and raise Wait for an Answer (Seconds) in this assistant's profile."
+  still_working: "%{agent} was still working after %{minutes} minutes, the longest this assistant waits. Do not ask it again in this answer; answer without it. Tell the user that %{agent} did not finish, that splitting the request into smaller ones helps, and that an admin can raise Longest Wait (Minutes) in this assistant's profile."
   failed: The agent failed and gave no answer. Answer without it, and say so.
   empty: The agent finished without an answer. Answer without it, and say so.
   notes: "Notes on how this answer came about, not yet shown to the user:"
@@ -44,7 +45,9 @@ config:
       Ask an Agent applies instead.
   timeout_seconds:
     label: Wait for an Answer (Seconds)
-    help: How long the model waits for an agent. After that it is told the agent did not answer
-      and continues without it.
+    help: "How long the model waits for an agent that shows no progress. Whatever the agent shows while it works starts the wait anew, up to the Longest Wait in total. After that the model is told the agent did not answer and continues without it."
+  max_wait_minutes:
+    label: "Longest Wait (Minutes)"
+    help: "How long the model waits for an agent in total, however much progress it shows. Raise it for agents that read many documents."
   agents_help: Agents with an approval of their own. With Only the Agents Listed on, the only
     ones offered.

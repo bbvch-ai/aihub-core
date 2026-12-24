@@ -1104,6 +1104,18 @@ export const AgentDelegationSchema = {
       description:
         "The caller's tool call, under which this run's progress is shown.",
     },
+    deadline: {
+      anyOf: [
+        {
+          $ref: "#/components/schemas/AgentDelegationDeadline",
+        },
+        {
+          type: "null",
+        },
+      ],
+      description:
+        "The caller's deadline, when this run's progress pushes it back; None when it is fixed.",
+    },
   },
   type: "object",
   required: [
@@ -1116,6 +1128,58 @@ export const AgentDelegationSchema = {
   title: "AgentDelegation",
   description:
     "Who started a run through `AgentInTheLoop`, carried on the delegated run's start event.\n\nThe delegated run's dispatcher answers the caller from it when the run stops or fails, through JetStream, so the\nanswer survives a restart of either side. Its `depth` lets a caller stop a chain of delegations from growing;\nnothing here enforces a limit, so a step that delegates by hand bounds its own chain.",
+} as const;
+
+export const AgentDelegationDeadlineSchema = {
+  properties: {
+    subject: {
+      type: "string",
+      title: "Subject",
+      description:
+        "Schedule subject of the deadline; a new message on it replaces it.",
+    },
+    target_subject: {
+      type: "string",
+      title: "Target Subject",
+      description: "Control subject of the caller the timeout is delivered to.",
+    },
+    timeout_event: {
+      additionalProperties: true,
+      type: "object",
+      title: "Timeout Event",
+      description: "The serialized timeout event of the request.",
+    },
+    timeout_seconds: {
+      type: "number",
+      exclusiveMinimum: 0,
+      title: "Timeout Seconds",
+      description: "How long the run may go without progress.",
+    },
+    max_timeout_seconds: {
+      type: "number",
+      exclusiveMinimum: 0,
+      title: "Max Timeout Seconds",
+      description: "How long the caller waits in total.",
+    },
+    latest_at: {
+      type: "string",
+      format: "date-time",
+      title: "Latest At",
+      description: "When the wait ends whatever the progress.",
+    },
+  },
+  type: "object",
+  required: [
+    "subject",
+    "target_subject",
+    "timeout_event",
+    "timeout_seconds",
+    "max_timeout_seconds",
+    "latest_at",
+  ],
+  title: "AgentDelegationDeadline",
+  description:
+    "The caller's deadline on a delegated run that may push it back while it makes progress.\n\nCarried to the delegated run because only that run knows it is progressing. The timeout event travels as data, since\nits class may be the caller's own and unknown to the delegate.",
 } as const;
 
 export const AgentEventSchema = {
@@ -1544,6 +1608,21 @@ export const AgentInTheLoopRequestEventSchema = {
       description:
         "How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.",
     },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -1695,6 +1774,19 @@ export const AgentInTheLoopTimeoutEventSchema = {
       title: "Timeout Seconds",
       description: "How long the run waited before giving up.",
     },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "The request's maximum, when that ended the wait rather than a lack of progress.",
+    },
     _event_name: {
       type: "string",
       title: "Event Name",
@@ -1723,7 +1815,7 @@ export const AgentInTheLoopTimeoutEventSchema = {
   ],
   title: "AgentInTheLoopTimeoutEvent",
   description:
-    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.",
+    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.\n\nWith a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that\nmaximum was reached.",
 } as const;
 
 export const AgentInstanceTopicSchema = {
@@ -37130,6 +37222,21 @@ export const AgentInTheLoopRequestEventWritableSchema = {
       description:
         "How long to wait for the delegated agent before the run receives an `AgentInTheLoopTimeoutEvent` instead. `None` (the default) waits for as long as the run lives, which suits a chat-facing delegation, where a deadline would only turn a slow answer into a wrong one.",
     },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+          maximum: 2419200,
+          exclusiveMinimum: 0,
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "When set, everything the delegated agent shows while it works starts `timeout_seconds` anew, up to this long in total: an agent with much to do is waited for, one that hangs is not. `None` (the default) keeps `timeout_seconds` fixed.",
+    },
   },
   additionalProperties: true,
   type: "object",
@@ -37237,13 +37344,26 @@ export const AgentInTheLoopTimeoutEventWritableSchema = {
       title: "Timeout Seconds",
       description: "How long the run waited before giving up.",
     },
+    max_timeout_seconds: {
+      anyOf: [
+        {
+          type: "number",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Max Timeout Seconds",
+      description:
+        "The request's maximum, when that ended the wait rather than a lack of progress.",
+    },
   },
   additionalProperties: true,
   type: "object",
   required: ["request_event_id", "timeout_seconds"],
   title: "AgentInTheLoopTimeoutEvent",
   description:
-    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.",
+    "The agent a run delegated to did not stop or fail within the request's `timeout_seconds`.\n\nWith a `max_timeout_seconds` on the request, it showed no progress for that long, or was still working when that\nmaximum was reached.",
 } as const;
 
 export const AgentProcessStepDTOWritableSchema = {

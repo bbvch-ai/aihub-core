@@ -39,6 +39,6 @@ def build() -> KnowledgeExtractionAgentConfig:
             default_parameter=LLMParameter(temperature=0.1, timeout=120.0),
         ),
         task_llm=LLMConfig(model_name="text-generation/gemma-4-31B-it"),
-        record_extraction=RecordExtractionConfig(extraction_model_name="text-generation/gemma-4-31B-it"),
+        record_extraction=RecordExtractionConfig(extraction_model_name="text-generation/Kimi-K2.6"),
         tool_loop=ToolLoopConfig(max_iterations=15, max_tool_calls=30),
     )
