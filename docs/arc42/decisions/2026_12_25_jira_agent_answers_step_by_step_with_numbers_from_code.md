@@ -50,9 +50,11 @@ loaded".
 
 **5. Code tells the user what they must know.** The model tends to leave warnings out. So `JiraLoopNotices` shows them
 as notices (ADR `2026_12_18_notices_shown_apart_from_the_answer`), beside an answer and a refusal alike: a profile that
-sees one side only, a name nobody has, tickets that did not fit, a look-up that failed or was too large, an answer
-without any look-up. `JiraLoopEnding` decides from the recorded calls whether the turn is an answer or a refusal, not
-from the model's words. It uses the existing refusal reasons.
+sees one side only, a question for the side it hides, a question for velocity, burndown or commitment, a name nobody
+has, tickets that did not fit, a look-up that failed or was too large, an answer without any look-up. `JiraLoopEnding`
+decides from the recorded calls whether the turn is an answer or a refusal, not from the model's words. It uses the
+existing refusal reasons. A look-up for tickets the fixed filter hides ends as `out_of_scope`, since "0 tickets" would
+say that there are none.
 
 **6. JQL typed by the user is kept away from the model.** The model rewrote it even when told not to. Code finds it in
 the message, has Jira check it, and gives the model a placeholder such as `[JQL-1]`. The tools run the original text
@@ -68,7 +70,10 @@ and type, as Jira embeds them in a readable ticket. Reading one goes through the
 
 **9. Names are matched in code.** Jira answers a condition on an unknown name with no ticket and no error. So the model
 passes names of people and words in titles as arguments, and code compares them. Who changed a ticket is read from its
-history. Only words in comments are left to Jira's own search, and the result calls them approximate.
+history. The same holds for sprints: Jira finds a sprint by any part of its name, so *Sprint 1* would count *Sprint 10*
+too. Code settles which sprint is meant and puts its id into the condition, or refuses and names those that fit. JQL
+typed by the user is not changed; a note names the sprints it covers. Only words in comments are left to Jira's own
+search, and the result calls them approximate.
 
 **10. Earlier results come back only within the same scope.** The tool loop keeps results per thread for the next turns.
 A profile now adds a fingerprint of the site, the account, the projects, the fixed filter and the additional fields
@@ -113,7 +118,8 @@ Trade-offs:
 - **Pictures go to the profile's model unmasked.** The platform's anonymisation covers text only.
 - **More requests and model calls per answer.** The model decides several times, and each look-up is a query of its own.
 - **Reports over time are out of reach**: velocity, burndown, commitment, time in a status. Jira's tickets tell only
-  today's state of points and sprints. The prompt tells the model to say so instead of estimating.
+  today's state of points and sprints. The prompt tells the model to say so instead of estimating, and code adds a note
+  when the message has a word for velocity, burndown or commitment. A model can still state such a figure above it.
 - **Two flows to maintain** in one agent. They share the connection, the scope, the query writer and the notices.
 - **Jira Data Center was only tested with a simulated Jira** for this way of answering. Tickets cannot be grouped by
   epic there, as the epic is not the parent.

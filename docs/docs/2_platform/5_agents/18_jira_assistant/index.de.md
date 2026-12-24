@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: b5210203c002ac48a8c49f7ae530a7c34ce7a04a84ac03702824b2442d23c2d7
+source_sha: 57f167d570db2d0d1ba706c09ab1a8c2060b5f23ae0cc7b31f59a2a94835b1e8
 ---
 
 # Jira-Assistent
@@ -119,8 +119,9 @@ Jira aus, wenn eine Zahl wichtig ist.
   Zahlen sind darum ungefähr, und ein Hinweis sagt es.
 - **Zeitzone.** Tage und Uhrzeiten richten sich nach der Zeitzone im Profil des Jira-Kontos.
 - **JQL.** Geben Sie eine Bedingung wie `status = Done AND fixVersion = "2.0"` ein, läuft sie genau so, wie Sie sie
-  geschrieben haben, innerhalb der Projekte und des festen Filters des Profils. Setzen Sie sie ans Ende der Nachricht
-  oder auf eine eigene Zeile, damit klar ist, wo sie endet.
+  geschrieben haben, innerhalb der Projekte und des festen Filters des Profils. Der Name eines Sprints darin umfasst wie
+  in Jira jeden Sprint, der den Text enthält, und ein Hinweis nennt sie. Setzen Sie sie ans Ende der Nachricht oder auf
+  eine eigene Zeile, damit klar ist, wo sie endet.
 
 ### Releases, Epics, Sprints und Story Points
 
@@ -129,12 +130,16 @@ Jira aus, wenn eine Zahl wichtig ist.
 - **Epics:** wie viele Tickets eines Epics erledigt sind. Unteraufgaben zählen beim Epic nicht mit.
 - **Sprints und Story Points** brauchen keine Einstellung; der Assistent findet die Felder selbst. Er sagt es, wenn er
   nicht erkennen kann, welches Feld gemeint ist.
+  - **Nennen Sie einen Sprint so, wie Jira ihn anzeigt.** Bei *„Sprint 1"* zählen die Tickets von *Sprint 10* nicht mit,
+    obwohl Jiras eigene Suche sie fände. Passt nur ein längerer Name, etwa *ABC Sprint 1*, nimmt der Assistent diesen,
+    und ein Hinweis sagt es. Passen mehrere, zählt er sie auf. Zwei Sprints mit demselben Namen werden getrennt gezeigt,
+    mit ihren IDs.
   - Jira Cloud hat zwei Felder für Punkte: **Story Points** auf Scrum-Boards und **Story point estimate** in
     team-verwalteten Projekten. Jedes Projekt und jedes Feld erhält eine eigene Summe. Sie werden nie zusammengezählt,
     da jedes Team auf seine Art schätzt.
   - Die Anzahl der Tickets ohne Punkte steht immer dabei.
   - Ein Ticket, das in den nächsten Sprint mitgenommen wurde, zählt in jedem Sprint, in dem es war, und *erledigt*
-    heisst heute erledigt, nicht am Ende des Sprints.
+    heisst heute erledigt, nicht am Ende des Sprints. Was für einen Sprint zugesagt war, ist nicht bekannt.
 - **Backlog:** in der Reihenfolge von Jira. Ihr Board kann einige andere Tickets zeigen, da jedes Board einen eigenen
   Filter hat. Ordnet jemand ein Backlog mit mehr als 100 Tickets in den Sekunden um, in denen es gelesen wird, kann ein
   Ticket in der Liste fehlen, oder der Assistent bittet Sie, es noch einmal zu versuchen. Das betrifft nur Listen in der
@@ -145,31 +150,36 @@ Jira aus, wenn eine Zahl wichtig ist.
 Einiges ist zu wichtig, um es dem Modell zu überlassen. Die Plattform schreibt es selbst, als Hinweis neben die Antwort
 und in der Sprache des Benutzers:
 
-| Wann                                                                              | Der Hinweis                                                                                                    |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Der feste Filter lässt nur erledigte Tickets übrig                                | *Dieser Assistent sieht nur erledigte Tickets, in seinen Zahlen fehlen deshalb die offenen.*                   |
-| Niemand in den Tickets trägt den gefragten Namen                                  | *Keines der angeschauten Tickets ist jemandem zugewiesen, dessen Name zu "Anna" passt.*                        |
-| Tickets hatten keinen Platz                                                       | *Aus Platzgründen nicht gelesen: ABC-12, ABC-15.*                                                              |
-| Eine Abfrage traf auf zu viele Tickets zu                                         | *Eine Abfrage traf auf mehr als 2000 Tickets zu und wurde nicht gezählt. …*                                    |
-| Eine Abfrage ist fehlgeschlagen                                                   | *Eine Abfrage ist fehlgeschlagen, deshalb ist diese Antwort vielleicht unvollständig. …*                       |
-| Jira hat die Kommentare nach Wörtern durchsucht                                   | *Jira selbst hat die Kommentare nach Wörtern durchsucht, deshalb sind diese Zahlen ungefähr.*                  |
-| Es wurde kein Ticket gelesen                                                      | *Für diese Antwort wurde kein Ticket gelesen.*                                                                 |
-| Die Antwort stammt aus der Liste der Releases                                     | *Diese Antwort stützt sich auf die Liste der Versionen in Jira; es wurde kein Ticket gelesen.*                 |
-| Die Antwort stammt aus dem bisherigen Gespräch                                    | *Diese Antwort stützt sich auf das, was früher in diesem Gespräch gelesen wurde. Es wurde nichts neu gelesen.* |
-| Das eingegebene JQL wurde nicht akzeptiert oder nicht verwendet, oder es sortiert | Was damit geschah                                                                                              |
+| Wann                                                                              | Der Hinweis                                                                                                                                                          |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Der feste Filter lässt nur erledigte Tickets übrig                                | *Dieser Assistent sieht nur erledigte Tickets, in seinen Zahlen fehlen deshalb die offenen.*                                                                         |
+| Die Frage gilt Tickets, die der feste Filter ausblendet                           | *Ob es offene Tickets gibt, lässt sich hier nicht sagen: Dieser Assistent sieht nur erledigte Tickets.*                                                              |
+| Die Frage gilt Velocity, Burndown oder Zusage                                     | *Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus den Tickets von Jira nicht ablesen. Die Zahlen hier zeigen den heutigen Stand.* |
+| Ein längerer Sprintname wurde genommen                                            | *Kein Sprint heisst genau "Sprint 1", deshalb habe ich "ABC Sprint 1" genommen.*                                                                                     |
+| Niemand in den Tickets trägt den gefragten Namen                                  | *Keines der angeschauten Tickets ist jemandem zugewiesen, dessen Name zu "Anna" passt.*                                                                              |
+| Tickets hatten keinen Platz                                                       | *Aus Platzgründen nicht gelesen: ABC-12, ABC-15.*                                                                                                                    |
+| Eine Abfrage traf auf zu viele Tickets zu                                         | *Eine Abfrage traf auf mehr als 2000 Tickets zu und wurde nicht gezählt. …*                                                                                          |
+| Eine Abfrage ist fehlgeschlagen                                                   | *Eine Abfrage ist fehlgeschlagen, deshalb ist diese Antwort vielleicht unvollständig. …*                                                                             |
+| Jira hat die Kommentare nach Wörtern durchsucht                                   | *Jira selbst hat die Kommentare nach Wörtern durchsucht, deshalb sind diese Zahlen ungefähr.*                                                                        |
+| Es wurde kein Ticket gelesen, und kein anderer Hinweis sagt, warum                | *Für diese Antwort wurde kein Ticket gelesen.*                                                                                                                       |
+| Die Antwort stammt aus der Liste der Releases                                     | *Diese Antwort stützt sich auf die Liste der Versionen in Jira; es wurde kein Ticket gelesen.*                                                                       |
+| Die Antwort stammt aus dem bisherigen Gespräch                                    | *Diese Antwort stützt sich auf das, was früher in diesem Gespräch gelesen wurde. Es wurde nichts neu gelesen.*                                                       |
+| Das eingegebene JQL wurde nicht akzeptiert oder nicht verwendet, oder es sortiert | Was damit geschah                                                                                                                                                    |
 
-Den ersten Hinweis gibt es auch für Profile, die nur offene Tickets, nur solche mit oder nur solche ohne Lösung sehen.
-Ein solches Profil nennt weder einen Anteil erledigter Tickets noch den eines einzelnen Status, da die Zahl in die Irre
-führen würde. Auch die Hinweise zur Abfrage unter *Was die Antwort über die Abfrage sagt* können erscheinen.
+Die ersten beiden Hinweise gibt es auch für Profile, die nur offene Tickets, nur solche mit oder nur solche ohne Lösung
+sehen. Ein solches Profil nennt weder einen Anteil erledigter Tickets noch den eines einzelnen Status oder einer Lösung,
+die alle seine Tickets haben, da die Zahl in die Irre führen würde. Auch die Hinweise zur Abfrage unter *Was die Antwort
+über die Abfrage sagt* können erscheinen.
 
 Auch Links auf Tickets werden geprüft: Erfindet das Modell die Adresse eines Ticket-Links, setzt die Plattform die
 Adresse Ihres Jira ein.
 
 ### Wenn eine Abfrage nichts liefert
 
-Passt kein Ticket, sagt der Assistent das in eigenen Worten. Ist Jira nicht erreichbar, das Profil falsch eingerichtet
-oder umfasst eine Frage zu viele Tickets, sagt ein fester Satz, was zu tun ist, wie unter *Wenn er nicht antwortet*
-beschrieben. Haben andere Abfragen funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
+Passt kein Ticket, sagt der Assistent das in eigenen Worten. Gilt die Frage Tickets, die der feste Filter ausblendet,
+sagt die Plattform, dass sich das nicht beantworten lässt, statt 0 zu nennen. Ist Jira nicht erreichbar, das Profil
+falsch eingerichtet oder umfasst eine Frage zu viele Tickets, sagt ein fester Satz, was zu tun ist, wie unter *Wenn er
+nicht antwortet* beschrieben. Haben andere Abfragen funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
 
 ### Was er Schritt für Schritt nicht kann
 
@@ -178,12 +188,17 @@ beschrieben. Haben andere Abfragen funktioniert, erhalten Sie deren Antwort mit 
   (siehe unten).
 - **Velocity, Burndown, Zusage gegenüber Erledigtem, Tickets, die in einen Sprint kamen oder herausgenommen wurden,
   Durchlaufzeit und wie lange ein Ticket in einem Status war.** Der Assistent ist angewiesen, das zu sagen, statt zu
-  schätzen.
+  schätzen. Ein Modell kann trotzdem eine Velocity nennen, die es aus den heutigen Punkten errechnet hat. Bei Velocity,
+  Burndown und Zusage steht dann der Hinweis von oben neben der Antwort.
 - **Wie ein Sprint bei seinem Ende aussah.** Punkte und Status sind die von heute. Ein Ticket, das aus einem Sprint
   genommen wurde, nennt ihn nicht mehr.
 - **Ein Sprint ohne Ticket in den Projekten des Profils,** etwa ein leerer künftiger.
 - **Wer einen Sprint, Story Points, das übergeordnete Ticket, eine Verknüpfung, einen Anhang, einen Kommentar oder ein
   zusätzliches Feld geändert hat.** Zu einem einzelnen Ticket kann er den ganzen Verlauf zeigen.
+- **Verhindern, dass ein Modell etwas weglässt, hinzufügt oder folgert.** Es kann einen Teil dessen weglassen, was ihm
+  eine Abfrage gegeben hat, etwa die Tickets ohne Punkte, eine eigene Bemerkung hinzufügen oder etwas folgern, das
+  Tickets nicht zeigen, etwa warum ein Sprint in Rückstand geriet. Was die Abfragen gesagt haben, steht in den Schritten
+  des Laufs.
 - **Jeder Grund in einer langen Diskussion.** Gefragt, warum etwas entschieden wurde, kann das Modell einen Grund nennen
   und einen anderen weglassen.
 - **Mehr als 2000 Tickets in einer Abfrage.** Dann bittet er, die Frage einzugrenzen. Ganze Tickets liest er 20 auf
@@ -467,6 +482,7 @@ oder ein Prozessschritt.
 | `reason`                  | Bedeutung                                                                                                                                                                                       | Was ein Aufrufer tun kann                                  |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `no_matches`              | Kein Ticket passt                                                                                                                                                                               | Melden; die Anfrage erweitern                              |
+| `out_of_scope`            | Die Anfrage gilt Tickets, die der feste Filter ausblendet, z. B. offenen, wo nur erledigte sichtbar sind (nur bei **Schritt für Schritt**)                                                      | Nicht als 0 verstehen; ein Profil fragen, das sie sieht    |
 | `unknown_value`           | Die genannte Version, das Projekt oder Ticket gibt es nicht oder es darf nicht gelesen werden                                                                                                   | Einen der Werte wählen, die die Antwort aufführt           |
 | `invalid_query`           | Keine Abfrage, die Jira akzeptiert, JQL in der Anfrage, das Jira ablehnt, oder eine Projektbedingung, die das Modell nicht schreiben konnte                                                     | Die Anfrage umformulieren oder den Projektschlüssel nennen |
 | `too_many_results`        | Mehr Tickets passen, als das Profil lesen darf                                                                                                                                                  | Die Anfrage eingrenzen                                     |

@@ -111,8 +111,9 @@ matters.
   a note says so.
 - **Time zone.** Days and times follow the time zone in the profile of the Jira account.
 - **JQL.** Type a condition such as `status = Done AND fixVersion = "2.0"`, and it runs exactly as you typed it, within
-  the profile's projects and fixed filter. Put it at the end of the message or on a line of its own, so that it is clear
-  where it ends.
+  the profile's projects and fixed filter. The name of a sprint in it covers every sprint that contains the text, as in
+  Jira, and a note names them. Put it at the end of the message or on a line of its own, so that it is clear where it
+  ends.
 
 ### Releases, epics, sprints and story points
 
@@ -120,10 +121,14 @@ matters.
 - **Epics:** how many tickets of an epic are done. Sub-tasks are not counted with the epic.
 - **Sprints and story points** need no setting; the assistant finds the fields itself. It says when it cannot tell which
   field is meant.
+  - **Name a sprint as Jira shows it.** *"Sprint 1"* does not count the tickets of *Sprint 10*, although Jira's own
+    search would. If only one longer name fits, such as *ABC Sprint 1*, the assistant takes that and a note says so. If
+    several fit, it lists them. Two sprints of the same name are shown apart, with their ids.
   - Jira Cloud has two fields for points: **Story Points** on scrum boards and **Story point estimate** in team-managed
     projects. Each project and field gets its own sum. They are never added up, as each team estimates in its own way.
   - The number of tickets without points is always given.
   - A ticket carried over counts in every sprint it was in, and *done* means done today, not at the end of the sprint.
+    What a sprint had committed to is not known.
 - **Backlog:** in the order of Jira. Your board can show a few other tickets, as each board has its own filter. If
   somebody reorders a backlog of more than 100 tickets in the seconds while it is read, a ticket can be missing from the
   list, or the assistant asks you to try again. This concerns only lists in backlog order.
@@ -133,43 +138,51 @@ matters.
 Some things are too important to leave to the model. The platform writes them itself, as a note beside the answer and in
 the user's language:
 
-| When                                                        | The note                                                                                     |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| The fixed filter leaves only finished tickets               | *This assistant sees only finished tickets, so its numbers leave out open ones.*             |
-| Nobody in the tickets has the name asked for                | *Among the tickets looked at, nobody whose name matches "Anna" is assignee.*                 |
-| Tickets did not fit                                         | *Not read for lack of room: ABC-12, ABC-15.*                                                 |
-| A look-up matched too many tickets                          | *One lookup matched more than 2000 tickets and was not counted. …*                           |
-| A look-up failed                                            | *One lookup failed, so this answer may be incomplete. …*                                     |
-| Jira searched the comments for words                        | *Jira itself searched the comments for words, so those numbers are approximate.*             |
-| No ticket was read                                          | *No ticket was read for this answer.*                                                        |
-| The answer comes from the list of releases                  | *This answer comes from Jira's list of releases; no ticket was read.*                        |
-| The answer comes from earlier in the chat                   | *This answer comes from what was read earlier in this conversation. Nothing was read again.* |
-| The JQL you typed was not accepted or not used, or it sorts | What happened to it                                                                          |
+| When                                                        | The note                                                                                                                                 |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| The fixed filter leaves only finished tickets               | *This assistant sees only finished tickets, so its numbers leave out open ones.*                                                         |
+| The question asks for tickets the fixed filter hides        | *Whether there are open tickets cannot be told here: this assistant sees only finished tickets.*                                         |
+| The question is about velocity, burndown or commitment      | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The figures here show today's state.* |
+| A longer sprint name was taken                              | *No sprint is called exactly "Sprint 1", so I took "ABC Sprint 1".*                                                                      |
+| Nobody in the tickets has the name asked for                | *Among the tickets looked at, nobody whose name matches "Anna" is assignee.*                                                             |
+| Tickets did not fit                                         | *Not read for lack of room: ABC-12, ABC-15.*                                                                                             |
+| A look-up matched too many tickets                          | *One lookup matched more than 2000 tickets and was not counted. …*                                                                       |
+| A look-up failed                                            | *One lookup failed, so this answer may be incomplete. …*                                                                                 |
+| Jira searched the comments for words                        | *Jira itself searched the comments for words, so those numbers are approximate.*                                                         |
+| No ticket was read, and no other note says why              | *No ticket was read for this answer.*                                                                                                    |
+| The answer comes from the list of releases                  | *This answer comes from Jira's list of releases; no ticket was read.*                                                                    |
+| The answer comes from earlier in the chat                   | *This answer comes from what was read earlier in this conversation. Nothing was read again.*                                             |
+| The JQL you typed was not accepted or not used, or it sorts | What happened to it                                                                                                                      |
 
-The first note has a form for profiles that see only open, only resolved or only unresolved tickets. Such a profile
-gives no share of done tickets, nor of one status, since the number would mislead. The notes on the query described
-under *What the answer says about the query* can appear too.
+The first two notes have a form for profiles that see only open, only resolved or only unresolved tickets. Such a
+profile gives no share of done tickets, nor of one status, nor of a resolution that all its tickets have, since the
+number would mislead. The notes on the query described under *What the answer says about the query* can appear too.
 
 Links to tickets are checked as well: when the model makes up the address of a ticket link, the platform puts in the
 address of your Jira.
 
 ### When a look-up gives no answer
 
-When no ticket matches, the assistant says so in its own words. When Jira cannot be reached, the profile is set up
-wrongly or a question covers too many tickets, a fixed sentence says what to do, as described under *When it does not
-answer*. If other look-ups worked, you get their answer with a note.
+When no ticket matches, the assistant says so in its own words. When the question asks for tickets that the fixed filter
+hides, the platform says that it cannot tell, instead of 0. When Jira cannot be reached, the profile is set up wrongly
+or a question covers too many tickets, a fixed sentence says what to do, as described under *When it does not answer*.
+If other look-ups worked, you get their answer with a note.
 
 ### What it cannot do step by step
 
 - **Work logs, branches, pull requests, boards and their columns,** and the content of attached files. Only their names
   are read. Pictures shown in a description or a comment are the exception (see below).
 - **Velocity, burndown, commitment against done, tickets added to or taken out of a sprint, cycle time, and how long a
-  ticket was in a status.** The assistant is told to say so instead of estimating.
+  ticket was in a status.** The assistant is told to say so instead of estimating. A model can still name a velocity it
+  worked out from today's points. For velocity, burndown and commitment, the note above then stands beside the answer.
 - **What a sprint looked like when it ended.** Points and status are those of today. A ticket taken out of a sprint no
   longer names it.
 - **A sprint without a ticket in the profile's projects,** such as an empty future one.
 - **Who changed a sprint, story points, the parent, a link, an attachment, a comment or an additional field.** Asked
   about one ticket, it can show the whole history.
+- **Keep a model from leaving out, adding or concluding.** It can leave out a part of what a look-up gave it, such as
+  the tickets without points, add a remark of its own, or conclude something that tickets do not show, such as why a
+  sprint fell behind. The steps of the run show what the look-ups said.
 - **Every reason in a long discussion.** Asked why something was decided, the model can name one reason and leave out
   another.
 - **More than 2,000 tickets in one look-up.** It then asks to narrow the question. Whole tickets are read 20 at a time.
@@ -427,18 +440,19 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
 - **Act on the reason.** A turn that is not answered ends with a `RefusalStopEvent` whose `reason` says why, next to the
   sentence the user would read:
 
-| `reason`                  | Meaning                                                                                                                                                   | What a caller can do                          |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `no_matches`              | No ticket matches                                                                                                                                         | Report it; widen the request                  |
-| `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                                                          | Pick one of the values the answer lists       |
-| `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, or a project condition the model did not manage to write                                     | Rephrase the request, or name the project key |
-| `too_many_results`        | More tickets match than the profile may read                                                                                                              | Narrow the request                            |
-| `selection_too_large`     | The tickets do not fit the model's input, the JSON answer does not fit its output limit, or the model used the whole output limit before writing any text | Narrow the request, e.g. one type at a time   |
-| `item_too_large`          | One ticket alone does not fit                                                                                                                             | Leave that ticket out                         |
-| `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                                                          | Tell an administrator; retrying will not help |
-| `access_denied`           | Jira rejected the credentials                                                                                                                             | Tell an administrator                         |
-| `source_answer_malformed` | Jira's answer cannot be relied on (e.g. a sign-in page)                                                                                                   | Tell an administrator                         |
-| `source_unavailable`      | Jira could not be reached                                                                                                                                 | Retry later                                   |
+| `reason`                  | Meaning                                                                                                                                                   | What a caller can do                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `no_matches`              | No ticket matches                                                                                                                                         | Report it; widen the request                       |
+| `out_of_scope`            | The request asks for tickets the fixed filter hides, e.g. open ones where only finished ones are visible (**Step by step** only)                          | Do not take it for 0; ask a profile that sees them |
+| `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                                                          | Pick one of the values the answer lists            |
+| `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, or a project condition the model did not manage to write                                     | Rephrase the request, or name the project key      |
+| `too_many_results`        | More tickets match than the profile may read                                                                                                              | Narrow the request                                 |
+| `selection_too_large`     | The tickets do not fit the model's input, the JSON answer does not fit its output limit, or the model used the whole output limit before writing any text | Narrow the request, e.g. one type at a time        |
+| `item_too_large`          | One ticket alone does not fit                                                                                                                             | Leave that ticket out                              |
+| `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                                                          | Tell an administrator; retrying will not help      |
+| `access_denied`           | Jira rejected the credentials                                                                                                                             | Tell an administrator                              |
+| `source_answer_malformed` | Jira's answer cannot be relied on (e.g. a sign-in page)                                                                                                   | Tell an administrator                              |
+| `source_unavailable`      | Jira could not be reached                                                                                                                                 | Retry later                                        |
 
 Whether a caller sees the reason, that an answer was cut off at the output limit (`finish_reason = "length"`), and the
 notes depends on how it calls:
