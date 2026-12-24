@@ -74,6 +74,12 @@ class JiraSearchSession:
             raise JiraMalformedAnswerError("Jira does not say which account signed in.")
         return self._account_id
 
+    @property
+    def site(self) -> str | None:
+        """Where the tickets are, as Jira gave it with the projects: a ticket is at ``<site>/browse/KEY``. None when it
+        gave none, which is no reason to stop a read."""
+        return next((project.site for project in self.project_details if project.site), None)
+
     @cached_property
     def time_zone(self) -> ZoneInfo:
         """Every time read here is in it, and Jira reads the dates of a query in it. Looked up only when needed, so a
@@ -96,13 +102,17 @@ class JiraSearchSession:
 
     async def custom_fields(self) -> list[JiraCustomField]:
         """The custom fields the projects can use, asked for once: those of one project only if it is among them. Data
-        Center does not say which project a field belongs to, so its list can hold fields of other projects."""
+        Center does not say which project a field belongs to, so its list can hold fields of other projects. An entry
+        without an id or a name cannot be used and is left out, so that it does not cost the others."""
         if self._custom_fields is None:
             key_of = {project.id: project.key for project in self.project_details if project.id}
             self._custom_fields = [
                 JiraCustomField.from_answer(answer, key_of[owner] if owner else None)
                 for answer in await self._client.fields()
-                if answer.get("custom") and ((owner := self._owner_of(answer)) is None or owner in key_of)
+                if answer.get("custom")
+                and answer.get("id")
+                and answer.get("name")
+                and ((owner := self._owner_of(answer)) is None or owner in key_of)
             ]
         return self._custom_fields
 

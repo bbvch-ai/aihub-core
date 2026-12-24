@@ -480,3 +480,12 @@ async def test_a_team_managed_project_has_its_points_in_the_other_field(connecti
 
     assert not [ticket.key for ticket in tickets if ticket.custom_value(points) is not None]
     assert sum(ticket.custom_value(estimate) or 0 for ticket in tickets) > 0
+
+
+@pytest.mark.asyncio
+async def test_a_project_tells_the_site_its_tickets_are_at(connection: JiraConnectionConfig):
+    async with JiraTicketSearch.session(connection, ["ENG"]) as session:
+        site = session.site
+        [ticket] = await session.overviews(["key = ENG-1"], [], limit=1)
+
+    assert ticket.url == f"{site}/browse/ENG-1"

@@ -349,6 +349,7 @@ class FakeJira:
         if key in self.projects:
             answer: dict[str, Any] = {
                 "id": self.id_of_project(key),
+                "self": f"{self.site}/rest/api/2/project/{self.id_of_project(key)}",
                 "key": self.renamed_projects.get(key, key),
                 "name": self.project_names.get(key, f"Project {key}"),
             }

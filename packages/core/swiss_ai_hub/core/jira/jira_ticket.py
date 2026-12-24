@@ -67,7 +67,7 @@ class JiraTicket(BaseModel):
         )
 
     @staticmethod
-    def site_of(hit: Annotated[dict[str, Any], "One issue of a REST v2 search"]) -> str:
+    def site_of(hit: Annotated[dict[str, Any], "One issue, project or other answer of REST v2 with `self`"]) -> str:
         """The site Jira reports itself at, with a Data Center context path, e.g. https://jira.acme.ch/jira."""
         return hit["self"].split(_REST_PATH, 1)[0]
 

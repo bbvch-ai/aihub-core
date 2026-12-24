@@ -684,6 +684,9 @@ Real-time event emission for streaming LLM output to the UI:
   mark an answer the output limit cut short (`length`); nothing in the platform marks it on its own.
   `display_llm_stream(placeholders={"[JQL-1]": text})` puts texts back that the prompt kept away from the model, in the
   chunks and in the returned event alike, also when a placeholder arrives in pieces (`PlaceholderRestorer`).
+  `display_llm_stream(ticket_site="https://acme.atlassian.net")` does the same for a link to a Jira ticket with a host
+  the model made up: an address ending in `/browse/KEY` that stands in none of the messages gets that site
+  (`TicketLinkCorrector`). It runs before the placeholders are put back, so those texts stay as given.
 - **StreamProcessor**: Buffers and flushes output by `ContentType` (REGULAR vs THINKING). Call `process_chunk(delta)`
   for each streaming chunk, then `finalize()` to get the aggregate response.
 - **TagParser**: Parses `<think>...</think>` tags from LLM reasoning output, splitting into thinking vs regular content.
@@ -996,7 +999,8 @@ agent configuration: the agent embeds the group and passes it in.
   - `statuses()` is asked for once per session. `time_zone` is the zone of the account's profile, in which all times
     above are; an offset taken from one date would be an hour off half of the year. `account_id` is the stable id of the
     signed-in account (`accountId`, on Data Center the user key), known without a request, to notice that a connection
-    now uses another account. Compare it, never log or show it.
+    now uses another account. Compare it, never log or show it. `site` is where the tickets are, with a Data Center
+    context path, as Jira gives it in its answer about a project (`self`), or None if it gives none.
 - **Sprints, story points and other custom fields come from the tickets; no board is ever asked** (private#598).
   - `custom_fields()` is Jira's field list, asked for once per session and only when called: a `JiraCustomField` per
     field that is shared or belongs to one of the projects (`project` holds the key; only Cloud says so, so on Data

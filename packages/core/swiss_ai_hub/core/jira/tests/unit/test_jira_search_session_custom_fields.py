@@ -94,6 +94,17 @@ class TestCustomFields:
         async with _session(jira) as session:
             assert "customfield_1" not in {field.id for field in await session.custom_fields()}
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("missing", ["id", "name"])
+    async def test_an_entry_without_id_or_name_does_not_cost_the_others(self, jira: FakeJira, missing: str):
+        jira.add_custom_field(1, "Effort", _NUMBER, "number")
+        del jira.fields[-1][missing]
+
+        async with _session(jira) as session:
+            fields = await session.custom_fields()
+
+        assert [field.id for field in fields] == ["customfield_10046", "customfield_10020"]
+
 
 class TestValues:
     @pytest.mark.asyncio

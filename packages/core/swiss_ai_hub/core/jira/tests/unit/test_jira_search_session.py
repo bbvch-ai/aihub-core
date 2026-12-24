@@ -17,6 +17,7 @@ from swiss_ai_hub.core.jira.jira_error import JiraError
 from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
 from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_person import JiraPerson
+from swiss_ai_hub.core.jira.jira_project import JiraProject
 from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
 from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
 from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
@@ -405,6 +406,30 @@ class TestAccountId:
             assert len(await session.overviews([], [], limit=10)) == 1
             with pytest.raises(JiraMalformedAnswerError, match="^Jira does not say which account signed in.$"):
                 _ = session.account_id
+
+
+class TestSite:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("deployment", "site"), [("cloud", "https://acme.atlassian.net"), ("data_center", "https://jira.acme.ch/jira")]
+    )
+    async def test_it_is_the_one_of_the_ticket_links_and_costs_no_request(
+        self, monkeypatch: pytest.MonkeyPatch, deployment: str, site: str
+    ):
+        jira = FakeJira(deployment=deployment, site=site)
+        jira.add_issue("AAA-1")
+        jira.install(monkeypatch)
+
+        async with _session(jira) as session:
+            opened = len(jira.requests)
+            assert session.site == site
+            assert len(jira.requests) == opened
+            [ticket] = await session.overviews([], [], limit=10)
+
+        assert ticket.url == f"{session.site}/browse/AAA-1"
+
+    def test_a_jira_that_does_not_say_where_it_is_stops_nothing(self):
+        assert JiraProject.from_answer({"key": "AAA", "name": "Project AAA"}, "AAA").site is None
 
 
 class TestStatuses:

@@ -2,6 +2,8 @@ from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, Field
 
+from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
+
 
 class JiraProject(BaseModel):
     """One permitted project as Jira describes it, e.g. for an agent to recognise a request that names the product
@@ -13,6 +15,9 @@ class JiraProject(BaseModel):
         list[str], Field(description="The names of the issue types the project lists; empty when Jira lists none.")
     ] = []
     id: Annotated[str, Field(description="Jira's id of the project, by which a field says whose it is.")] = ""
+    site: Annotated[
+        str | None, Field(description="Where Jira says its tickets are, e.g. https://jira.acme.ch/jira.")
+    ] = None
 
     @classmethod
     def from_answer(
@@ -26,5 +31,6 @@ class JiraProject(BaseModel):
             key=key,
             name=answer.get("name") or key,
             id=str(answer.get("id") or ""),
+            site=JiraTicket.site_of(answer) if answer.get("self") else None,
             issue_types=list(dict.fromkeys(name for name in listed if name)),
         )
