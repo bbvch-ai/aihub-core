@@ -12,9 +12,12 @@ import socket
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
+
+from swiss_ai_hub.core.jira.jira_sprint import JiraSprint
 
 PUBLIC_ADDRESS = "93.184.216.34"
 _PROJECTS = re.compile(r'project (?:in \(([^)]*)\)|= "([A-Z][A-Z0-9_]*)")')
@@ -33,6 +36,12 @@ _PARENTS = re.compile(rf"\bparent in {_LISTED}")
 _PEOPLE = re.compile(rf"\b(assignee|reporter) (not in|in) {_LISTED}")
 _ANYBODY = re.compile(r"\b(assignee|reporter) IS NOT EMPTY")
 _COMMENT_TEXT = re.compile(rf"\bcomment ~ ({_STRING})")
+_VALUE = rf"(?:{_STRING}|'(?:[^'\\]|\\.)*'|(?!(?:empty|null)\b)[\w-]+(?!\())"
+_SPRINTS = (
+    r"(?:\bsprint\b|\"sprint\"|{field})\s*"
+    rf"(?:(!=|=)\s*({_VALUE})|(not\s+in|in)\s*\(\s*({_VALUE}(?:\s*,\s*{_VALUE})*)\s*\))"
+)
+_CHOICE = re.compile(rf"{_STRING}|(\bOR\b|\bNOT\b(?!\s+in\b))", re.IGNORECASE)
 _EMBEDDED_COMMENTS = 20
 _STATUSES = [
     ("1", "To Do", "new"),
@@ -97,6 +106,7 @@ class FakeJira:
         self.history_entries_of_an_issue = 100
         self.files: dict[str, tuple[bytes, str]] = {}
         self.rejected_people: set[str] = set()
+        self.sprints_without_tickets: list[dict[str, Any] | str] = []
         self._ids = itertools.count(10001)
         self._version_ids = itertools.count(20001)
 
@@ -453,7 +463,69 @@ class FakeJira:
         return [
             *(f"An issue with key '{key}' does not exist for field 'key'." for key in missing),
             *(f"The value '{person}' does not exist." for person in sorted(people & self.rejected_people)),
+            *(
+                f"Sprint with name '{name}' does not exist or you do not have permission to view it."
+                for _, values in self._sprint_clauses(jql)
+                for name in values
+                if isinstance(name, str) and not self._sprints_meant([name])
+            ),
         ]
+
+    @property
+    def _sprint_field(self) -> str | None:
+        made_by = (
+            (field["id"], (field.get("schema") or {}).get("custom", "")) for field in self.fields if "id" in field
+        )
+        return next((field_id for field_id, custom in made_by if custom.endswith(":gh-sprint")), None)
+
+    def _sprint_clauses(self, jql: str) -> list[tuple[bool, list[str | int]]]:
+        """Each condition on sprints by name or id: whether it asks for them, not against them, and the names as text
+        and the ids as numbers. Conditions with a function such as ``openSprints()`` are not read."""
+        if self._sprint_field is None:
+            return []
+        number = self._sprint_field.removeprefix("customfield_")
+        pattern = _SPRINTS.replace("{field}", rf"cf\[{number}\]")
+        return [
+            (
+                (operator or listing).lower() in ("=", "in"),
+                [self._sprint_value(raw) for raw in re.findall(_VALUE, value or values)],
+            )
+            for operator, value, listing, values in re.findall(pattern, jql, re.IGNORECASE)
+        ]
+
+    @classmethod
+    def _sprint_value(cls, raw: str) -> str | int:
+        return int(raw) if raw.isdigit() else cls._unescaped(raw[1:-1] if raw[0] in "\"'" else raw)
+
+    def _sprints_of(self, hit: dict[str, Any]) -> dict[int, str]:
+        return self._names_by_id(hit["fields"].get(self._sprint_field) or [])
+
+    @staticmethod
+    def _names_by_id(sprints: list[dict[str, Any] | str]) -> dict[int, str]:
+        """An object may lack anything but its id, for tests of a sprint that cannot be read."""
+        read = [JiraSprint.from_answer(sprint, ZoneInfo("UTC")) for sprint in sprints if isinstance(sprint, str)]
+        objects = {sprint["id"]: sprint.get("name") or "" for sprint in sprints if isinstance(sprint, dict)}
+        return {sprint.id: sprint.name for sprint in read} | objects
+
+    def _sprints_meant(self, values: list[str | int]) -> set[int]:
+        """The ids of the sprints a condition finds. As measured on Cloud, a name finds every sprint whose name
+        contains it, whatever the capitals, also one without a ticket in the project. Several spaces count as one
+        here, which was not measured."""
+        known = self._names_by_id(self.sprints_without_tickets)
+        for hit in self.issues:
+            known |= self._sprints_of(hit)
+        texts = [" ".join(value.split()).casefold() for value in values if isinstance(value, str)]
+        return {value for value in values if isinstance(value, int)} | {
+            sprint_id for sprint_id, name in known.items() if any(t in " ".join(name.split()).casefold() for t in texts)
+        }
+
+    def _is_in_sprints(self, hit: dict[str, Any], clauses: list[tuple[bool, list[str | int]]]) -> bool:
+        """Like Jira, ``!=`` and ``not in`` leave out the issues that were never in a sprint. One whose sprint cannot
+        be read here is found, since Jira itself knows which one it is."""
+        own = set(self._sprints_of(hit)) if clauses else set()
+        if any(not isinstance(sprint_id, int) for sprint_id in own):
+            return True
+        return all(own and bool(own & self._sprints_meant(values)) == asked for asked, values in clauses)
 
     @staticmethod
     def _syntax_problems(jql: str) -> list[str]:
@@ -526,8 +598,9 @@ class FakeJira:
         }
 
     def _matching(self, jql: str) -> list[dict[str, Any]]:
-        """Projects, fix versions and label equality, as far as these tests query them, in id order or in that of the
-        backlog; labels are matched for test data only, never as evidence of how Jira combines clauses."""
+        """Projects, fix versions, label equality and sprints, as far as these tests query them, in id order or in that
+        of the backlog; labels are matched for test data only, never as evidence of how Jira combines clauses. A sprint
+        narrows nothing in a query with OR or NOT, which are not read here."""
         assert jql.startswith("("), "the client parenthesises the query before appending to it"
         match = _PROJECTS.search(jql)
         listed = match.group(1) or f'"{match.group(2)}"'
@@ -535,6 +608,8 @@ class FakeJira:
         labels = set(_LABEL.findall(jql))
         versions = {self._unescaped(raw) for raw in _FIX_VERSION.findall(jql)}
         version_ids = {part.strip() for found in _FIX_VERSION_IDS.findall(jql) for part in found.split(",")}
+        combined = any(word for word in _CHOICE.findall(jql))
+        sprints = [] if combined else self._sprint_clauses(jql)
         hits = [
             hit
             for hit in self.issues
@@ -543,6 +618,7 @@ class FakeJira:
             and (not version_ids or version_ids & {version.get("id") for version in hit["fields"]["fixVersions"]})
             and (not labels or labels <= set(hit["fields"]["labels"]))
             and self._matches_keys_people_and_comments(hit, jql)
+            and self._is_in_sprints(hit, sprints)
         ]
         if self.leaked_issue:
             hits.append(self.leaked_issue)

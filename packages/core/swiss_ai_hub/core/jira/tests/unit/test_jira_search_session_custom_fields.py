@@ -13,6 +13,7 @@ import pytest
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
 from swiss_ai_hub.core.jira.jira_custom_field import JiraCustomField
 from swiss_ai_hub.core.jira.jira_custom_field_kind import JiraCustomFieldKind
+from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
 from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
 from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
@@ -120,6 +121,30 @@ class TestValues:
         [fields] = {request.url.params["fields"] for request in jira.requests if "fields" in request.url.params}
         assert fields == "status,customfield_10046,customfield_10020"
         assert not [path for path in _paths(jira) if "/agile/" in path or "board" in path]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("condition", "found"),
+        [
+            ('sprint = "sprint 7"', ["AAA-1", "AAA-3"]),
+            ('sprint = "Sprint 71"', ["AAA-1"]),
+            ("cf[10020] in ('PRINT 72', \"nt 73\")", ["AAA-1", "AAA-3"]),
+            ('"Sprint" != "Sprint 71"', ["AAA-3"]),
+            ('sprint not in ("Sprint 73")', ["AAA-1"]),
+            ("sprint = 72 AND labels is EMPTY", ["AAA-1"]),
+            ("sprint = Later", []),
+            ('sprint = "Sprint 71" OR type = Bug', ["AAA-1", "AAA-2", "AAA-3", "BBB-1"]),
+        ],
+    )
+    async def test_the_fake_finds_sprints_by_part_of_their_name(self, jira: FakeJira, condition: str, found: list[str]):
+        """As measured on Cloud: anywhere in the name, whatever the capitals, also a sprint without a ticket here."""
+        jira.add_issue("AAA-3", customfield_10020=[_sprint(jira, 73, "future")])
+        jira.sprints_without_tickets = [{"id": 80, "name": "ENG Later", "state": "future"}]
+
+        async with _session(jira) as session:
+            assert [ticket.key for ticket in await session.overviews([condition], [], limit=10)] == found
+            with pytest.raises(JiraInvalidQueryError, match="Sprint with name 'Sprint 9' does not exist"):
+                await session.overviews(['sprint = "Sprint 9"'], [], limit=10)
 
     @pytest.mark.asyncio
     async def test_a_field_that_was_not_loaded_raises(self, jira: FakeJira):
