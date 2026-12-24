@@ -535,6 +535,26 @@ class TestFixedFilterOfTheProfile:
         with pytest.raises(JiraCallRefusedError, match=f"filter of this profile itself selects by {field}, so"):
             request.refuse_share_of_a_part("project = ENG", profile_filter)
 
+    @pytest.mark.parametrize(
+        ("profile_filter", "share_of"),
+        [
+            ("type != Epic", "type=Bug"),
+            ("issuetype not in subTaskIssueTypes()", "type=Bug"),
+            ("labels != internal", "label=ui"),
+        ],
+    )
+    def test_a_filter_that_only_leaves_values_out_allows_the_share(self, profile_filter: str, share_of: str):
+        """The same three filters pass the check before the search."""
+        tickets = [
+            *T.tickets(1, status=T.DONE, issue_type="Bug", labels=["ui"]),
+            *T.tickets(3, first=2, status=T.DONE, issue_type="Task", labels=[]),
+        ]
+
+        assert _lines(tickets, profile_filter=profile_filter, share_of=share_of)[-1] == (
+            f"Share of {share_of} in the whole selection, within the tickets this profile selects only: "
+            "1 of 4 (25.0 %)."
+        )
+
     def test_all_in_one_group_is_no_100_percent(self):
         lines = _lines(T.tickets(3, status=T.TO_DO), profile_filter="statusCategory != Done", group_by="open_or_done")
         assert "%" not in "\n".join(lines)

@@ -66,11 +66,16 @@ class JiraTicketShares:
     def _within(
         tickets: Sequence[JiraTicketOverview], field: JiraFieldName, condition: str, profile_filter: str
     ) -> str:
-        """The share of one status among tickets selected by their category is no share of all tickets."""
-        by_condition = JiraFieldName.selects_by_status(condition)
-        if field is not JiraFieldName.STATUS or not (by_condition or JiraFieldName.selects_by_status(profile_filter)):
+        """The share of one status among tickets selected by their category is no share of all tickets, nor is the
+        share of bugs where the profile leaves the epics out."""
+        by_status = field is JiraFieldName.STATUS
+        by_condition = by_status and JiraFieldName.selects_by_status(condition)
+        by_profile = field in JiraFieldName.selected_by(profile_filter) or (
+            by_status and JiraFieldName.selects_by_status(profile_filter)
+        )
+        if not (by_condition or by_profile):
             return ""
-        if all(ticket.done is False for ticket in tickets):
+        if by_status and all(ticket.done is False for ticket in tickets):
             return ", within the open tickets only"
         return f", within the tickets this {'condition' if by_condition else 'profile'} selects only"
 

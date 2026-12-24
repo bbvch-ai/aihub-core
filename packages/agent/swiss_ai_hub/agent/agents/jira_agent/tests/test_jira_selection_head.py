@@ -55,7 +55,7 @@ def test_the_change_comes_first_then_the_words_in_comments():
             "status in (Done, Closed) AND type = Bug",
             "tickets that are open today, such as those closed and opened again,",
         ),
-        ("statusCategory != Done AND statusCategory != Undefined", "tickets that are done today"),
+        ("statusCategory != Done", "tickets that are done today"),
         ("status != Done", "other tickets with such a change"),
         ("status was Done", "other tickets with such a change"),
     ],

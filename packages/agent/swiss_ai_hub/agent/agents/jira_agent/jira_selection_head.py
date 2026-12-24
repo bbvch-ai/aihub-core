@@ -42,7 +42,7 @@ class JiraSelectionHead:
         if not JiraFieldName.selects_by_status(profile_filter):
             return None
         allowed = JiraCondition.read(profile_filter).statuses_allowed(known.statuses) or set()
-        sides = {status.done for status in known.statuses if status.id in allowed}
+        sides = {status.done for status in known.statuses if status.id in allowed and status.done is not None}
         if sides == {True}:
             hidden = "tickets that are open today, such as those closed and opened again,"
         elif sides == {False}:

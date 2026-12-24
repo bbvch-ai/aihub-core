@@ -75,19 +75,19 @@ class JiraCountRequest(BaseModel):
         this spares it. Nobody in the chat can change the profile's filter, so there is no advice to leave it out."""
         if self.share is None:
             return
-        if self._share_is_settled_by(profile_filter):
+        if self._share_is_settled_by(profile_filter, JiraFieldName.picked_by(profile_filter)):
             raise JiraCallRefusedError(
                 f"No share is given: the fixed filter of this profile itself selects by {self.share.field}, so it "
                 "would be a share of a part. Tell the user so. The tickets can still be counted without a share."
             )
-        if self._share_is_settled_by(condition):
+        if self._share_is_settled_by(condition, JiraFieldName.selected_by(condition)):
             raise JiraCallRefusedError(
                 f"No share is given: the condition itself selects by {self.share.field}, so it would be a share of a "
                 f"part. Ask again with the whole in the request, without {self.share.field}."
             )
 
-    def _share_is_settled_by(self, selection: str) -> bool:
+    def _share_is_settled_by(self, selection: str, fields: set[JiraFieldName]) -> bool:
         """One status among tickets selected by their category is still a sensible question."""
         if self.share.field is JiraFieldName.OPEN_OR_DONE:
             return JiraFieldName.selects_by_status(selection)
-        return self.share.field in JiraFieldName.selected_by(selection)
+        return self.share.field in fields

@@ -70,6 +70,12 @@ class JiraFieldName(StrEnum):
         return {_OF_CLAUSE[field] for field in fields if field in _OF_CLAUSE}
 
     @classmethod
+    def picked_by(cls, condition: Annotated[str, "A JQL condition"]) -> set[Self]:
+        """The fields of which the condition picks values. `type != Epic` only leaves some out."""
+        clauses = JiraCondition.read(condition).clauses
+        return {_OF_CLAUSE[clause.field] for clause in clauses if clause.field in _OF_CLAUSE and not clause.excludes}
+
+    @classmethod
     def selects_by_status(cls, condition: Annotated[str, "A JQL condition"]) -> bool:
         return not cls.selected_by(condition).isdisjoint({cls.STATUS, cls.OPEN_OR_DONE})
 
