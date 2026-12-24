@@ -1,0 +1,51 @@
+from typing import Annotated, Self
+
+from pydantic import BaseModel, ConfigDict, Field
+from swiss_ai_hub.core.events.agent import RefusalReason
+from swiss_ai_hub.core.i18n import LocaleHandler
+from swiss_ai_hub.core.jira import JiraError, JiraInvalidQueryError, JiraTooManyTicketsError
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
+from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
+from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+
+
+class JiraToolResult(BaseModel):
+    """The text the model reads, and what the end of the turn must know of the call. Never an exception: the loop
+    would publish its raw text."""
+
+    model_config = ConfigDict(frozen=True)
+
+    text: Annotated[str, Field(description="The result.")]
+    record: Annotated[JiraCallRecord, Field(description="For the end of the turn.")]
+
+    @classmethod
+    def refused(cls, refusal: Annotated[JiraCallRefusedError, "Why the call selects nothing"]) -> Self:
+        return cls(text=str(refusal), record=JiraCallRecord(failure=refusal.reason, sentence=refusal.user_sentence))
+
+    @classmethod
+    def failed(
+        cls,
+        failure: Annotated[JiraError, "What kept Jira from answering"],
+        t: Annotated[LocaleHandler, "Translations in the run's language"],
+    ) -> Self:
+        """Jira's own words stay in the log, except for epics with too many tickets, whose text names only them."""
+        reply = JiraErrorReply.from_error(failure, t)
+        text = reply.message
+        if isinstance(failure, JiraTooManyTicketsError):
+            text = (
+                f"Nothing was read. {failure}"
+                if failure.epics
+                else f"{text} Narrow the request by project, version, type, status or dates, for a past change by "
+                "change_since and change_until, or tell the user how to."
+            )
+        elif isinstance(failure, JiraInvalidQueryError) and failure.only_backlog_order:
+            text = (
+                "Nothing was listed: this Jira has no backlog order. Tell the user so, or call again with a date in "
+                "sort_by."
+            )
+        return cls(text=text, record=JiraCallRecord(failure=reply.reason, sentence=reply.message))
+
+    @classmethod
+    def nothing_found(cls, text: Annotated[str, "What the model reads"]) -> Self:
+        return cls(text=text, record=JiraCallRecord(failure=RefusalReason.NO_MATCHES))

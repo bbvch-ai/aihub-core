@@ -6,6 +6,7 @@ from swiss_ai_hub.core.jira import (
     JiraFieldChange,
     JiraHistoryEntry,
     JiraPerson,
+    JiraRelatedTicket,
     JiraStatus,
     JiraTicketField,
     JiraTicketOverview,
@@ -45,6 +46,10 @@ class JiraTickets:
     @classmethod
     def tickets(cls, number: int, project: str = "ENG", first: int = 1, **values: Any) -> list[JiraTicketOverview]:
         return [cls.ticket(f"{project}-{index}", **values) for index in range(first, first + number)]
+
+    @classmethod
+    def parent(cls, key: str, title: str, level: int, here: bool = True) -> JiraRelatedTicket:
+        return JiraRelatedTicket(relation="parent", key=key, summary=title, level=level, in_permitted_project=here)
 
     @classmethod
     def change(cls, field: str, old: str = "", new: str = "", **ids: str) -> JiraFieldChange:

@@ -51,6 +51,22 @@ class JiraQueryPrompt:
         kept = NewestTurns.within(asked, cls.EARLIER_REQUESTS_TOKENS, counter)
         return [message.content or "" for message in reversed(kept)]
 
+    @staticmethod
+    def step_by_step_rules(on_cloud: Annotated[bool, "Whether the Jira is Cloud, where an epic is a parent"]) -> str:
+        """Added to the profile's instructions when a tool call is turned into a condition. Code refuses a person or a
+        text search and names the right argument; it could not see a clause that was left out."""
+        epic = "parent" if on_cloud else '"Epic Link"'
+        return "\n".join(
+            [
+                "- Never leave out a part of the request. When it names a person or words to look for in the text, "
+                'write that clause too, e.g. assignee = "Name" or text ~ "word", even if it may be refused.',
+                f"- The tickets of an epic: {epic} = ABC-1, with the epic's key.",
+                "- The backlog: statusCategory != Done AND issuetype not in subTaskIssueTypes() AND (sprint is EMPTY "
+                "OR sprint not in (openSprints(), futureSprints())), also without the epics, by the name the projects "
+                "list for that type.",
+            ]
+        )
+
     @classmethod
     def messages(
         cls,

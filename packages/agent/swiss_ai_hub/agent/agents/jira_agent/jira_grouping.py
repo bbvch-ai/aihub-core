@@ -43,7 +43,7 @@ class JiraGrouping(BaseModel):
     @property
     def remarks(self) -> list[str]:
         """What to know about the numbers per value."""
-        return [line for line in (self._several_values, self._mixed_versions) if line]
+        return [line for line in (self._several_values, self._mixed_versions, self._not_with_the_epic) if line]
 
     @property
     def counts(self) -> Counter[str]:
@@ -91,6 +91,13 @@ class JiraGrouping(BaseModel):
             f"Versions of one name in several projects, counted together here: {named}"
             f"{f' and {hidden} more' if hidden else ''}. Group by project too to tell them apart."
         )
+
+    @property
+    def _not_with_the_epic(self) -> str | None:
+        """Jira names the epic only as the parent of a story or task, not for the sub-tasks below it."""
+        if self.field is not JiraFieldName.EPIC:
+            return None
+        return "Sub-tasks, and tickets of projects this assistant cannot read, are not counted with the epic."
 
     @staticmethod
     def _may_mix_versions(field: JiraFieldName, request: JiraCountRequest) -> bool:

@@ -1,17 +1,19 @@
 from collections import Counter
 from collections.abc import Sequence
-from typing import Annotated, ClassVar, Self
+from typing import Annotated, Any, ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.jira import JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
+from swiss_ai_hub.agent.agents.jira_agent.jira_done_count import JiraDoneCount
 from swiss_ai_hub.agent.agents.jira_agent.jira_extremes import JiraExtremes
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_grouping import JiraGrouping
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
 
+_EPIC = JiraFieldName.EPIC
 _STATUS_FIELDS = {JiraFieldName.STATUS, JiraFieldName.OPEN_OR_DONE}
 
 
@@ -31,6 +33,11 @@ class JiraTicketGroups(BaseModel):
     ]
     selected_by: Annotated[set[JiraFieldName], Field(description="The fields the tickets were already selected by.")]
     left_out: Annotated[list[str], Field(description="The values left out as asked.")] = []
+    progress: Annotated[
+        dict[str, JiraDoneCount], Field(description="By epic, how many are done; only for epics alone.")
+    ] = {}
+    no_progress: Annotated[str | None, Field(description="Why the epics have no numbers of done tickets.")] = None
+    types_without_epic: Annotated[dict[str, int], Field(description="The types of the tickets without an epic.")] = {}
 
     @classmethod
     def of(
@@ -54,7 +61,27 @@ class JiraTicketGroups(BaseModel):
             counts=counts,
             selected_by=selected | _STATUS_FIELDS if selected & _STATUS_FIELDS else selected,
             left_out=request.leave_out,
+            **(cls._epics(tickets, groupings[0], condition, profile_filter) if request.groups == [_EPIC] else {}),
         )
+
+    @classmethod
+    def _epics(
+        cls, tickets: Sequence[JiraTicketOverview], grouping: JiraGrouping, condition: str, profile_filter: str
+    ) -> dict[str, Any]:
+        """Among the open tickets alone every epic has 0 done, which would be read as its progress."""
+        without = [ticket for ticket, found in zip(tickets, grouping.values, strict=True) if not found]
+        types = Counter(name for found in JiraFieldName.TYPE.values_of(without) for name in found)
+        epics = {"types_without_epic": dict(sorted(types.items(), key=lambda item: (-item[1], item[0])))}
+        for selection, name in ((condition, "condition"), (profile_filter, "fixed filter of this profile")):
+            if JiraFieldName.selects_by_status(selection):
+                reason = f"The {name} selects by status, so this is not the progress of the epic."
+                return epics | {"no_progress": reason}
+        members: dict[str, list[JiraTicketOverview]] = {}
+        for ticket, found in zip(tickets, grouping.values, strict=True):
+            for epic in found:
+                members.setdefault(epic, []).append(ticket)
+        done = {epic: JiraDoneCount.of(found, condition, profile_filter) for epic, found in members.items()}
+        return epics | {"progress": done}
 
     @property
     def lines(self) -> list[str]:
@@ -64,6 +91,7 @@ class JiraTicketGroups(BaseModel):
             *(self._without(grouping) for grouping in self.groupings if grouping.without),
             *JiraExtremes.lines(self._with_tickets),
             *(remark for grouping in self.groupings for remark in grouping.remarks),
+            *([self.no_progress] if self.no_progress else []),
             *(self._table if len(self.groupings) > 1 else self._list),
             *([f"{more} more values are not shown."] if more > 0 else []),
         ]
@@ -75,7 +103,9 @@ class JiraTicketGroups(BaseModel):
 
     def _without(self, grouping: JiraGrouping) -> str:
         every = " (all)" if grouping.without == self.total else ""
-        return f"{grouping.without_words}: {JiraNumberText.tickets(grouping.without)}{every}."
+        types = ", ".join(f"{number} {name}" for name, number in self.types_without_epic.items())
+        listed = f" ({types})" if types else ""
+        return f"{grouping.without_words}: {JiraNumberText.tickets(grouping.without)}{listed}{every}."
 
     @staticmethod
     def _always_listed(
@@ -100,7 +130,12 @@ class JiraTicketGroups(BaseModel):
         rows = list(self.counts[0].items())[: JiraGrouping.MOST_ROWS]
         return [
             f"Tickets per {self.groupings[0].field} (for shares call again with share_of):",
-            *(f"- {value}: {number}{self._beside(number)}" for value, number in rows),
+            *(
+                f"- {value}: {self.progress[value].of_epic}"
+                if value in self.progress
+                else f"- {value}: {number}{self._beside(number)}"
+                for value, number in rows
+            ),
         ]
 
     def _beside(self, number: int) -> str:

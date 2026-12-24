@@ -32,8 +32,25 @@ def test_columns_leave_out_what_every_row_shows():
         JiraFieldName.LABEL,
         JiraFieldName.CREATED,
     ]
-    assert JiraFieldName.sort_date("due date") is JiraFieldName.DUE
-    assert JiraFieldName.sort_date(None) is None
+    assert JiraFieldName.columns("epic") == [JiraFieldName.PARENT]
+
+
+@pytest.mark.parametrize(
+    ("asked", "sort"),
+    [("due date", "due"), ("rank", "rank"), ("backlog order", "rank"), (None, None), ("", None)],
+)
+def test_a_list_is_sorted_by_a_date_or_by_the_backlog(asked: str | None, sort: str | None):
+    assert JiraFieldName.sorting(asked) == sort
+
+
+def test_only_a_parent_of_the_epic_level_is_an_epic():
+    story, epic = T.parent("ENG-5", "Log in", level=0), T.parent("ENG-1", "Checkout", level=1)
+    tickets = [T.ticket(f"ENG-{number}", parent=parent) for number, parent in ((7, story), (8, epic), (9, None))]
+
+    assert JiraFieldName.EPIC.values_of(tickets) == [[], ["ENG-1 Checkout"], []]
+    assert [JiraFieldName.PARENT.cell(ticket) for ticket in tickets] == ["ENG-5 Log in", "ENG-1 Checkout", "-"]
+    for value in ("eng-1", "Checkout", "ENG-1 Checkout"):
+        assert JiraFieldName.EPIC.spelled(value, ["ENG-1 Checkout", "ENG-2 Search"]) == {"ENG-1 Checkout"}
 
 
 @pytest.mark.parametrize(
@@ -47,9 +64,12 @@ def test_columns_leave_out_what_every_row_shows():
         (
             lambda: JiraFieldName.columns("colour"),
             "columns cannot be colour. It can be: priority, resolution, assignee, reporter, labels, components, "
-            "fix_versions, created, updated, resolved, due. Nothing was read.",
+            "fix_versions, created, updated, resolved, due, parent. Nothing was read.",
         ),
-        (lambda: JiraFieldName.sort_date("priority"), "sort_by cannot be priority. It can be: created, updated"),
+        (
+            lambda: JiraFieldName.sorting("priority"),
+            "sort_by cannot be priority. It can be: created, updated, resolved, due, rank. Nothing was read.",
+        ),
         (lambda: JiraFieldName.share_field("sprint"), "share_of cannot be sprint."),
     ],
 )
@@ -62,7 +82,7 @@ def test_only_the_field_needed_is_loaded_and_another_one_raises():
     ticket = T.ticket("ENG-1", [], status=T.DONE)
 
     for field in JiraFieldName:
-        if field in (JiraFieldName.TITLE, JiraFieldName.DESCRIPTION):
+        if field in (JiraFieldName.TITLE, JiraFieldName.DESCRIPTION, JiraFieldName.RANK):
             continue
         if field.ticket_field in (None, JiraTicketField.STATUS):
             assert isinstance(field.cell(ticket), str)

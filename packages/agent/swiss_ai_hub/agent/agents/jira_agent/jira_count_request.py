@@ -46,9 +46,11 @@ class JiraCountRequest(BaseModel):
 
     @property
     def ticket_fields(self) -> list[JiraTicketField]:
-        """What Jira has to load. Always the status: every count says how many are done."""
-        loaded = (field.ticket_field for field in self.fields)
-        return list(dict.fromkeys([JiraTicketField.STATUS, *(field for field in loaded if field)]))
+        """What Jira has to load. Always the status: every count says how many are done. Tickets without an epic are
+        listed by their types."""
+        loaded = [field.ticket_field for field in self.fields]
+        types = [JiraTicketField.ISSUE_TYPE] if JiraFieldName.EPIC in self.groups else []
+        return list(dict.fromkeys([JiraTicketField.STATUS, *(field for field in loaded if field), *types]))
 
     @property
     def asks_who_changed(self) -> bool:

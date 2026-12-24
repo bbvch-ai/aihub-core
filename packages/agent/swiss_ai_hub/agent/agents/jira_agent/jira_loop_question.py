@@ -1,0 +1,65 @@
+from collections.abc import Sequence
+from datetime import date, datetime
+from typing import Annotated, ClassVar, Self
+
+from llama_index.core.base.llms.types import ChatMessage, MessageRole
+from pydantic import BaseModel, ConfigDict, Field
+from swiss_ai_hub.core.jira import JiraInvalidQueryError, JiraSearchSession
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_user_jql import JiraUserJql
+from swiss_ai_hub.agent.context.run.run_context import RunContext
+
+
+class JiraLoopQuestion(BaseModel):
+    """What every tool call of a run must know about the question, since a tool gets no user message. One day for the
+    whole answer: a run over midnight must not call a release overdue in one place and not in another."""
+
+    KEY: ClassVar[str] = "jira_agent:question"
+
+    model_config = ConfigDict(frozen=True)
+
+    messages: Annotated[list[str], Field(description="The user's messages as written, newest first.")]
+    typed: Annotated[JiraUserJql, Field(description="The JQL in them that Jira accepts.")]
+    today: Annotated[date, Field(description="In the time zone of the account's Jira profile.")]
+
+    @classmethod
+    async def of(
+        cls,
+        history: Annotated[Sequence[ChatMessage], "The conversation, the current message last"],
+        session: Annotated[JiraSearchSession, "Accepts or refuses what reads as JQL"],
+    ) -> Self:
+        messages = [message.content or "" for message in history if message.role == MessageRole.USER]
+        candidates = JiraUserJql.candidates(messages)
+        refused = [condition for condition in candidates if not await cls._is_accepted(condition, session)]
+        return cls(
+            messages=messages[::-1],
+            typed=JiraUserJql.of(messages, refused),
+            today=datetime.now(session.time_zone).date(),
+        )
+
+    @classmethod
+    async def load(cls, run_context: Annotated[RunContext, "The run's context"]) -> Self:
+        return cls.model_validate(await run_context.get(cls.KEY))
+
+    async def keep(self, run_context: Annotated[RunContext, "The run's context"]) -> None:
+        await run_context.set(self.KEY, self.model_dump(mode="json"))
+
+    def conversation(
+        self, history: Annotated[Sequence[ChatMessage], "The conversation, the current message last"]
+    ) -> list[ChatMessage]:
+        """The same with placeholders for typed JQL, in earlier answers too."""
+        hide = {MessageRole.USER: self.typed.hidden_in_message, MessageRole.ASSISTANT: self.typed.hidden_in_answer}
+        return [
+            ChatMessage(role=message.role, content=hide[message.role](message.content or ""))
+            if message.role in hide
+            else message
+            for message in history
+        ]
+
+    @staticmethod
+    async def _is_accepted(condition: str, session: JiraSearchSession) -> bool:
+        try:
+            await session.check([condition])
+        except JiraInvalidQueryError:
+            return False
+        return True

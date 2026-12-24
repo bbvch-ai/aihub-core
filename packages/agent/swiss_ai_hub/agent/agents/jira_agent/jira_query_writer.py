@@ -13,6 +13,7 @@ from swiss_ai_hub.core.jira import JiraInvalidQueryError, JiraProject, JiraSearc
 
 from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import JiraQueryWrittenEvent
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraConditionCheck
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_issue_type_reading import JiraIssueTypeReading
 from swiss_ai_hub.agent.agents.jira_agent.jira_project_clause import JiraProjectClause
@@ -68,22 +69,33 @@ class JiraQueryWriter:
         self._excluded: dict[str, list[str]] = {}
         self._rejections: list[JiraRejectedValue] = []
         self._word_readings: list[JiraProjectClause] = []
+        self._user_words: Sequence[str] | None = None
+        self.versions: list[JiraVersion] = []
 
     async def write(
         self,
         request: Annotated[str, "The user's message"],
         earlier: Annotated[Sequence[str], "The user's earlier requests, newest first"],
         today: Annotated[date, "Today's date, for relative dates"],
+        user_words: Annotated[
+            Sequence[str] | None,
+            "The user's own messages, newest first, when the request is a tool call a model wrote from them",
+        ] = None,
     ) -> JiraQueryWrittenEvent | JiraErrorReply:
-        """Raises `JiraError` for what no correction can fix: the connection, the projects or the fixed filter."""
+        """Raises `JiraError` for what no correction can fix: the connection, the projects or the fixed filter.
+
+        With ``user_words`` everything is written by a model, so `JiraCallRefusedError` ends the call for a condition
+        that would give a wrong number, and the notes compare with what the user said, not with the model's wording."""
         await self._check_filter()
+        self._user_words = user_words
         self._worded = set()
         self._excluded = {}
         self._rejections = []
         self._word_readings = []
-        versions = JiraQueryPrompt.newest_versions(await self._session.versions())
+        self.versions = await self._session.versions()
+        versions = JiraQueryPrompt.newest_versions(self.versions)
         messages = JiraQueryPrompt.messages(
-            self._config.query_instructions,
+            self._instructions,
             self._session.project_details,
             versions,
             today,
@@ -110,13 +122,20 @@ class JiraQueryWriter:
                 retry_thought = "correcting_unreadable"
                 continue
             last_condition = reading.condition.strip()
-            outcome = await self._checked(reading, attempt, [request, *earlier], versions)
+            outcome = await self._checked(reading, attempt, [request, *(user_words or earlier)], versions)
             if not isinstance(outcome, JiraQueryCorrection):
                 return outcome
             unresolved = outcome.unresolved
             retry_thought = _RETRY_THOUGHTS[outcome.header_key]
             messages = [*messages, *self._correction(reading, outcome.problems, outcome.header_key)]
         return unresolved or self._gave_up(last_condition, attempts)
+
+    @property
+    def _instructions(self) -> str:
+        instructions = self._config.query_instructions
+        if self._user_words is None:
+            return instructions
+        return f"{instructions}\n{JiraQueryPrompt.step_by_step_rules(self._config.jira.deployment == 'cloud')}"
 
     async def _check_filter(self) -> None:
         """The fixed filter alone, before any model call: a broken one is the admin's to fix, and no condition could
@@ -163,7 +182,9 @@ class JiraQueryWriter:
         """The written condition, a reply ending the turn, or what the model is told to correct. An empty condition
         is the model's own whatever it is marked: it is in every message, so it cannot be a copy of the user's JQL."""
         condition = reading.condition.strip()
-        source = reading.source if condition else JqlSource.GENERATED
+        source = reading.source if condition and self._user_words is None else JqlSource.GENERATED
+        if self._user_words is not None:
+            JiraConditionCheck.refuse_written(condition)
         by_user = source == JqlSource.USER
         if by_user and not self._verbatim(condition, asked[0]):
             return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.not_verbatim"))
@@ -209,7 +230,8 @@ class JiraQueryWriter:
             if note.field.casefold() in ("issuetype", "type")
             for issue_type in [*note.values, *note.used]
         ]
-        read = JiraIssueTypeReading.unnamed(condition, asked[0], asked[1:], projects, covered)
+        said = list(self._user_words) if self._user_words else asked
+        read = JiraIssueTypeReading.unnamed(condition, said[0], said[1:], projects, covered)
         return [*notes, read] if read is not None else notes
 
     def _project_outcome(self, condition: str, request: str) -> JiraQueryCorrection | None:

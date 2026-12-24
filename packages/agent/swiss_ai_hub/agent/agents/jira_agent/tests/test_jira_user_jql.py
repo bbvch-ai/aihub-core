@@ -14,6 +14,11 @@ def _read(*messages: str, refused: tuple[str, ...] = ()) -> JiraUserJql:
     return JiraUserJql.of(messages, refused)
 
 
+def _shown(typed: JiraUserJql, message: str) -> str:
+    """Without the explanation of the placeholders below it."""
+    return typed.hidden_in_message(message).split("\n\n[JQL-")[0]
+
+
 @pytest.mark.parametrize(
     ("message", "conditions"),
     [
@@ -104,7 +109,7 @@ def test_a_message_made_to_be_hard_to_read_is_ordinary_text(message: str):
 def test_and_are_open_after_it_stays_text():
     message = "Which match project = ENG AND type = Bug and are open?"
 
-    assert _read(message).hidden_in_message(message) == "Which match [JQL-1] and are open?"
+    assert _shown(_read(message), message) == "Which match [JQL-1] and are open?"
 
 
 def test_order_by_is_left_out_with_a_note_but_kept_inside_quotes():
@@ -113,7 +118,7 @@ def test_order_by_is_left_out_with_a_note_but_kept_inside_quotes():
 
     assert typed.conditions == {"JQL-1": 'text ~ "please ORDER BY date"'}
     assert typed.sorted_by_user == ["JQL-1"]
-    assert typed.hidden_in_message(message) == "[JQL-1], which are new?"
+    assert _shown(typed, message) == "[JQL-1], which are new?"
 
 
 def test_text_jira_refuses_stays_text_and_is_not_tried_shorter():
@@ -124,7 +129,6 @@ def test_text_jira_refuses_stays_text_and_is_not_tried_shorter():
     typed = _read(message, refused=(whole,))
     assert (typed.conditions, typed.not_accepted) == ({}, [whole])
     assert typed.hidden_in_message(message) == message
-    assert typed.explanation == ""
 
 
 def test_names_stay_the_same_over_a_conversation():
@@ -142,10 +146,19 @@ def test_names_stay_the_same_over_a_conversation():
 
 
 def test_the_model_is_told_what_the_placeholder_stands_for():
-    assert _read(TYPED).explanation == (
-        f"[JQL-1] stands for this condition the user typed: {TYPED}\n"
+    assert _read(TYPED).hidden_in_message(TYPED) == (
+        f"[JQL-1]\n\n[JQL-1] stands for this condition the user typed: {TYPED}\n"
         'To use it, give typed_jql="JQL-1"; it then runs exactly as typed.'
     )
+
+
+def test_a_message_reads_the_same_on_every_later_turn():
+    first, second = "project = ENG", "Now: status = Done"
+    both = _read(first, second)
+
+    assert both.hidden_in_message(first) == _read(first).hidden_in_message(first)
+    assert "[JQL-1]" not in both.hidden_in_message(second)
+    assert "[JQL-2] stands for this condition the user typed: status = Done" in both.hidden_in_message(second)
 
 
 @pytest.mark.parametrize("name", ["JQL-1", "[JQL-1]", " jql-1 "])

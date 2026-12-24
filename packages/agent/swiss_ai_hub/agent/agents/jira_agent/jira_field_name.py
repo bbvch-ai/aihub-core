@@ -37,6 +37,9 @@ class JiraFieldName(StrEnum):
     DUE = "due"
     TITLE = "title"
     DESCRIPTION = "description"
+    EPIC = "epic"
+    PARENT = "parent"
+    RANK = "rank"
 
     @classmethod
     def groups(cls, asked: Annotated[Sequence[str] | str | None, "The argument group_by"]) -> list[Self]:
@@ -52,8 +55,9 @@ class JiraFieldName(StrEnum):
         return cls._named(wanted, "columns", _COLUMNS, _COLUMN_SPELLINGS)
 
     @classmethod
-    def sort_date(cls, asked: Annotated[str | None, "The argument sort_by"]) -> Self | None:
-        return next(iter(cls._named(cls._as_list(asked), "sort_by", _DATES, _COLUMN_SPELLINGS)), None)
+    def sorting(cls, asked: Annotated[str | None, "The argument sort_by"]) -> Self | None:
+        """A date, or the backlog order, which only Jira knows."""
+        return next(iter(cls._named(cls._as_list(asked), "sort_by", _SORTS, _SORT_SPELLINGS)), None)
 
     @classmethod
     def share_field(cls, asked: Annotated[str, "What stands before the = in share_of"]) -> Self:
@@ -136,7 +140,10 @@ class JiraFieldName(StrEnum):
         value: Annotated[str, "A value as a model writes it"],
         there: Annotated[Sequence[str], "The values there are"],
     ) -> set[str]:
-        """The same value as Jira writes it, ignoring case; a version also without its v, if no other fits better."""
+        """The same value as Jira writes it, ignoring case; a version also without its v, if no other fits better; an
+        epic also by its key or its title alone."""
+        if self is JiraFieldName.EPIC:
+            return {name for name in there if value.casefold() in (name.casefold(), *name.casefold().split(" ", 1))}
         same = {name for name in there if name.casefold() == value.casefold()}
         if same or self is not JiraFieldName.FIX_VERSION:
             return same
@@ -199,6 +206,7 @@ _GROUPS = [
     _F.CHANGED_BY,
     _F.MONTH_CREATED,
     _F.MONTH_RESOLVED,
+    _F.EPIC,
 ]
 _COLUMNS = [
     _F.PRIORITY,
@@ -212,6 +220,7 @@ _COLUMNS = [
     _F.UPDATED,
     _F.RESOLVED,
     _F.DUE,
+    _F.PARENT,
 ]
 CHANGEABLE = [
     _F.STATUS,
@@ -256,14 +265,25 @@ _GROUP_SPELLINGS = _SPELLINGS | {
     "created_month": _F.MONTH_CREATED,
     "month": _F.MONTH_CREATED,
     "resolved": _F.MONTH_RESOLVED,
+    "epics": _F.EPIC,
+    "parent": _F.EPIC,
+    "epic_link": _F.EPIC,
 }
 _COLUMN_SPELLINGS = _SPELLINGS | {
+    "epic": _F.PARENT,
+    "epics": _F.PARENT,
+    "epic_link": _F.PARENT,
     "created_date": _F.CREATED,
     "updated_date": _F.UPDATED,
     "resolved_date": _F.RESOLVED,
     "resolutiondate": _F.RESOLVED,
     "due_date": _F.DUE,
     "duedate": _F.DUE,
+}
+_SORT_SPELLINGS = _COLUMN_SPELLINGS | {
+    "backlog": _F.RANK,
+    "backlog_order": _F.RANK,
+    "ranking": _F.RANK,
 }
 _CHANGE_SPELLINGS = _SPELLINGS | {
     "status_category": _F.OPEN_OR_DONE,
@@ -291,6 +311,8 @@ _OF_CLAUSE = {
     "createddate": _F.MONTH_CREATED,
     "resolved": _F.MONTH_RESOLVED,
     "resolutiondate": _F.MONTH_RESOLVED,
+    "parent": _F.EPIC,
+    "epiclink": _F.EPIC,
 }
 _LOADED = {
     _F.TYPE: JiraTicketField.ISSUE_TYPE,
@@ -311,13 +333,17 @@ _LOADED = {
     _F.DUE: JiraTicketField.DUE,
     _F.TITLE: JiraTicketField.SUMMARY,
     _F.DESCRIPTION: JiraTicketField.DESCRIPTION,
+    _F.EPIC: JiraTicketField.PARENT,
+    _F.PARENT: JiraTicketField.PARENT,
 }
 _SEVERAL = {_F.LABEL: "labels", _F.COMPONENT: "components", _F.FIX_VERSION: "fix versions"}
 _WITHOUT = {
     _F.CHANGED_BY: "a named author of the change",
     _F.MONTH_CREATED: "a date of creation",
     _F.MONTH_RESOLVED: "a date of resolution",
+    _F.EPIC: "an epic that Jira shows this account",
 }
+_EPIC_LEVEL = 1
 _SIDES = {True: "done", False: "open", None: "unknown"}
 _VALUES: dict[JiraFieldName, Callable[[JiraTicketOverview], list[str]]] = {
     _F.PROJECT: lambda ticket: [ticket.project],
@@ -331,6 +357,14 @@ _VALUES: dict[JiraFieldName, Callable[[JiraTicketOverview], list[str]]] = {
     _F.FIX_VERSION: lambda ticket: list(dict.fromkeys(ticket.fix_versions)),
     _F.MONTH_CREATED: lambda ticket: [f"{ticket.created:%Y-%m}"] if ticket.created else [],
     _F.MONTH_RESOLVED: lambda ticket: [f"{ticket.resolved:%Y-%m}"] if ticket.resolved else [],
+    _F.EPIC: lambda ticket: (
+        [" ".join(f"{ticket.parent.key} {ticket.parent.summary}".split())]
+        if ticket.parent is not None and ticket.parent.level == _EPIC_LEVEL
+        else []
+    ),
+    _F.PARENT: lambda ticket: (
+        [" ".join(f"{ticket.parent.key} {ticket.parent.summary}".split())] if ticket.parent is not None else []
+    ),
 }
 _PEOPLE: dict[JiraFieldName, Callable[[JiraTicketOverview], list[JiraPerson]]] = {
     _F.ASSIGNEE: lambda ticket: [ticket.assignee] if ticket.assignee else [],
@@ -343,3 +377,4 @@ _DATES: dict[JiraFieldName, Callable[[JiraTicketOverview], datetime | date | Non
     _F.RESOLVED: lambda ticket: ticket.resolved,
     _F.DUE: lambda ticket: ticket.due,
 }
+_SORTS = [*_DATES, _F.RANK]

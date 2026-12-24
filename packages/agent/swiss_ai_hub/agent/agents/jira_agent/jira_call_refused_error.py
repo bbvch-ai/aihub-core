@@ -11,6 +11,8 @@ class JiraCallRefusedError(ValueError):
         self,
         message: Annotated[str, "What the loop's model reads as the result of its call"],
         reason: Annotated[RefusalReason, "Why, for a turn that ends with nothing better"] = RefusalReason.INVALID_QUERY,
+        user_sentence: Annotated[str, "What the user reads then, in their language; empty for the general one"] = "",
     ) -> None:
         super().__init__(message)
         self.reason = reason
+        self.user_sentence = user_sentence

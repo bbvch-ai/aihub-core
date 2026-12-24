@@ -37,6 +37,10 @@ steps:
     name: Répondre à partir des tickets
     description: Lit chaque ticket correspondant dans Jira et répond à la demande
       à partir de ceux-ci, comme le prévoient les instructions pour la réponse.
+tools:
+  find_tickets: Rechercher des tickets
+  count_tickets: Compter des tickets
+  read_tickets: Lire des tickets
 thoughts:
   condition: 'Requête : %{condition}'
   condition_empty: 'Requête : tous les tickets de %{projects}'
@@ -48,6 +52,8 @@ thoughts:
     lui est reposée (tentative %{attempt} sur %{attempts}).
   tickets_found: '%{count} tickets lus dans Jira.'
 messages:
+  own_name_needed: >-
+    Je ne sais pas qui vous êtes dans Jira. Indiquez-moi votre nom tel que Jira l'affiche, et je pourrai chercher vos tickets.
   invalid_configuration: La connexion Jira de cet assistant n'est pas correctement
     configurée. Veuillez la faire vérifier par un administrateur.
   access_denied: Jira a refusé les identifiants de cet assistant, je ne peux donc

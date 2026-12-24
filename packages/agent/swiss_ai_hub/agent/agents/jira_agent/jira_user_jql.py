@@ -68,23 +68,23 @@ class JiraUserJql(BaseModel):
             not_accepted=list(dict.fromkeys(stretch.condition for stretch in newest if stretch not in typed)),
         )
 
-    @property
-    def explanation(self) -> str:
-        """What the placeholders stand for, to be added to the newest message; empty without typed JQL."""
-        return "\n".join(
-            f"[{name}] stands for this condition the user typed: {condition}\n"
-            f'To use it, give typed_jql="{name}"; it then runs exactly as typed.'
-            for name, condition in self.conditions.items()
-        )
-
     def hidden_in_message(self, message: Annotated[str, "A message of the user"]) -> str:
+        """With what the placeholders stand for below it. Every message explains its own, so a message reads the same
+        on every later turn, by which the tool results kept for it are found again."""
         names = {condition: name for name, condition in self.conditions.items()}
-        shown, position = [], 0
+        shown, position, used = [], 0, {}
         for stretch in self._stretches(message):
             if stretch.condition in names:
-                shown += [message[position : stretch.start], f"[{names[stretch.condition]}]"]
+                name = names[stretch.condition]
+                used[name] = stretch.condition
+                shown += [message[position : stretch.start], f"[{name}]"]
                 position = stretch.end
-        return "".join([*shown, message[position:]])
+        explained = [
+            f"[{name}] stands for this condition the user typed: {condition}\n"
+            f'To use it, give typed_jql="{name}"; it then runs exactly as typed.'
+            for name, condition in used.items()
+        ]
+        return "".join([*shown, message[position:], *(["\n\n", "\n".join(explained)] if explained else [])])
 
     def hidden_in_answer(self, answer: Annotated[str, "An earlier answer, with the conditions put back"]) -> str:
         """The longest condition first, as a short one may be a part of it."""

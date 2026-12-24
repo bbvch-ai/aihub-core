@@ -565,6 +565,49 @@ class TestFixedFilterOfTheProfile:
         assert _lines(_mixed(), profile_filter="type = Bug") == _lines(_mixed())
 
 
+class TestByEpic:
+    CHECKOUT, SEARCH = T.parent("ENG-1", "Checkout", level=1), T.parent("OPS-2", "Search", level=1, here=False)
+    TICKETS = [
+        *T.tickets(2, status=T.DONE, issue_type="Story", parent=CHECKOUT),
+        *T.tickets(1, first=3, status=T.TO_DO, issue_type="Bug", parent=CHECKOUT),
+        T.ticket("ENG-4", status=T.ODD, issue_type="Story", parent=SEARCH),
+        *T.tickets(2, first=5, status=T.TO_DO, issue_type="Sub-task", parent=T.parent("ENG-3", "Pay", level=0)),
+        T.ticket("ENG-1", status=T.TO_DO, issue_type="Epic", parent=None),
+    ]
+    WITHOUT = "Without an epic that Jira shows this account: 3 tickets (2 Sub-task, 1 Epic)."
+    NOT_COUNTED = "Sub-tasks, and tickets of projects this assistant cannot read, are not counted with the epic."
+
+    def test_each_epic_has_its_done_and_not_done(self):
+        assert _lines(self.TICKETS, group_by="epic")[2:] == [
+            self.WITHOUT,
+            "Most: ENG-1 Checkout (3). Fewest: OPS-2 Search (1).",
+            self.NOT_COUNTED,
+            "Tickets per epic (for shares call again with share_of):",
+            "- ENG-1 Checkout: 3 tickets, 2 done, 1 not done",
+            "- OPS-2 Search: 1 ticket, 0 done, 0 not done, 1 with an unknown status",
+        ]
+
+    @pytest.mark.parametrize(
+        ("selections", "who"),
+        [
+            ({"condition": "statusCategory != Done"}, "condition"),
+            ({"profile_filter": "status != Closed"}, "fixed filter of this profile"),
+        ],
+    )
+    def test_a_selection_by_status_shows_no_progress(self, selections: dict[str, str], who: str):
+        lines = _lines(self.TICKETS, group_by="epic", **selections)
+
+        assert f"The {who} selects by status, so this is not the progress of the epic." in lines
+        assert lines[-2:] == ["- ENG-1 Checkout: 3", "- OPS-2 Search: 1 (2 fewer than the highest)"]
+
+    def test_in_a_table_and_within_a_share(self):
+        table = _lines(self.TICKETS, group_by=["epic", "type"])
+        assert table[-2:] == ["no epic that Jira shows this account | 0 | 2 | 0 | 1 | 3", "all | 3 | 2 | 1 | 1 | 7"]
+        shares = _lines(self.TICKETS, group_by="epic", share_of="open_or_done=done")
+        assert "- ENG-1 Checkout: 2 of 3 (66.7 %)" in shares
+        assert self.NOT_COUNTED in shares
+
+
 def test_only_the_fields_a_count_needs_are_loaded():
     def loads(**arguments) -> list[JiraTicketField]:
         return JiraCountRequest.from_arguments(**arguments).ticket_fields
@@ -579,3 +622,4 @@ def test_only_the_fields_a_count_needs_are_loaded():
     assert JiraCountRequest.from_arguments(group_by="changed_by").asks_who_changed
     assert JiraCountRequest.from_arguments(share_of="status=Done").asked_status == "Done"
     assert JiraCountRequest.from_arguments(share_of="type=Bug").asked_status is None
+    assert loads(group_by="epic") == [JiraTicketField.STATUS, JiraTicketField.PARENT, JiraTicketField.ISSUE_TYPE]

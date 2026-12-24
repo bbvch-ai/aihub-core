@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from typing import Annotated, ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field
-from swiss_ai_hub.core.jira import JiraTicketOverview
+from swiss_ai_hub.core.jira import JiraStatus, JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
@@ -34,7 +34,16 @@ class JiraDoneCount(BaseModel):
         condition: Annotated[str, "The condition that selected them"],
         profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
     ) -> Self:
-        sides = Counter(ticket.done for ticket in tickets)
+        return cls.of_statuses([ticket.status for ticket in tickets], condition, profile_filter)
+
+    @classmethod
+    def of_statuses(
+        cls,
+        statuses: Annotated[Sequence[JiraStatus | None], "The status of each ticket"],
+        condition: Annotated[str, "The condition that selected them"],
+        profile_filter: Annotated[str, "The profile's fixed filter, which the user did not write"],
+    ) -> Self:
+        sides = Counter(status.done if status else None for status in statuses)
         return cls(
             done=sides[True],
             open=sides[False],
@@ -80,6 +89,12 @@ class JiraDoneCount(BaseModel):
         are_done, are_open = self._are(self.done), self._are(self.open)
         sentence = f"Today {self.done} of them {are_done} done and {self.open} {are_open} not{unknown}."
         return f"{sentence} {self._no_shares}" if self._no_shares else sentence
+
+    @property
+    def of_epic(self) -> str:
+        """`8 tickets, 5 done, 3 not done`, for a row; without percentages, which stand nowhere else in a list."""
+        unknown = f", {self.unknown} with an unknown status" if self.unknown else ""
+        return f"{JiraNumberText.tickets(self.total)}, {self.done} done, {self.open} not done{unknown}"
 
     @property
     def _status_unknown(self) -> str:

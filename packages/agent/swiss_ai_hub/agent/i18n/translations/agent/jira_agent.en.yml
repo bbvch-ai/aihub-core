@@ -38,6 +38,10 @@ steps:
     name: Answer from the tickets
     description: Reads every matching ticket from Jira and answers the request from
       them, as the response instructions say.
+tools:
+  find_tickets: Find tickets
+  count_tickets: Count tickets
+  read_tickets: Read tickets
 thoughts:
   condition: 'Query: %{condition}'
   condition_empty: 'Query: every ticket in %{projects}'
@@ -49,6 +53,8 @@ thoughts:
     (attempt %{attempt} of %{attempts}).
   tickets_found: Read %{count} tickets from Jira.
 messages:
+  own_name_needed: >-
+    I do not know who you are in Jira. Please tell me your name as Jira shows it, then I can look for your tickets.
   invalid_configuration: This assistant's Jira connection is not set up correctly.
     Please ask an administrator to check it.
   access_denied: Jira rejected this assistant's credentials, so I cannot read the

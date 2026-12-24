@@ -6,7 +6,10 @@ from swiss_ai_hub.core.form import ChipsInput, Textarea
 from swiss_ai_hub.core.form.constraints import MinLen
 from swiss_ai_hub.core.jira import JiraConnectionConfig
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_answer_mode import JiraAnswerMode
+from swiss_ai_hub.agent.agents.jira_agent.jira_tool_loop_config import JiraToolLoopConfig
 from swiss_ai_hub.agent.capabilities.conversation.conversation_fields import ConversationFields
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
 _I18N = "agent.jira_agent.config"
@@ -24,7 +27,7 @@ DEFAULT_RESPONSE_INSTRUCTIONS = """Answer the user's request from the tickets, i
 - Keep the answer short and structured: a list or a table when there are several tickets."""
 
 
-class JiraAgentConfig(ConversationFields, AgentConfig):
+class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
     """A Jira connection, the projects it may read, a filter every ticket must match, and two instructions: how a
     request becomes a JQL condition, and how the tickets it selects are answered.
 
@@ -51,6 +54,13 @@ class JiraAgentConfig(ConversationFields, AgentConfig):
         Field(description="How the tickets a request selects are answered: what to write, and in which form."),
         MinLen(1),
     ] = DEFAULT_RESPONSE_INSTRUCTIONS
+    answer_mode: Annotated[
+        JiraAnswerMode,
+        Field(description="Read every matching ticket at once, or let the model look things up step by step."),
+    ] = JiraAnswerMode.ALL_TICKETS
+    tool_loop: Annotated[
+        JiraToolLoopConfig, Field(description="How far the model may go step by step.", title="Tools")
+    ] = JiraToolLoopConfig()
     max_tickets: Annotated[
         int,
         Field(ge=1, le=1000, description="Deployment-fixed: a selection with more tickets is refused, not cut short."),
