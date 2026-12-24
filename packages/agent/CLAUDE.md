@@ -1044,6 +1044,38 @@ identity as non-configurable primitives in `as_form()` (agent_id/name/descriptio
 elements), so `deep_merge(non_configurable, {})` yields a valid runtime config with no `agent_configs` DB record — no
 config seeder needed.
 
+### Jira Assistant: two ways of answering
+
+`JiraAgentConfig.answer_mode` picks the flow by step preconditions. The table row above describes `all_tickets` (the
+default, for release notes and reviews). `step_by_step` (Ticket Questions template, ADR
+`2026_12_25_jira_agent_answers_step_by_step_with_numbers_from_code`) is `start_loop_step` → `ToolLoop` →
+`complete_loop_step`, with the three read-only tools of `JiraTools`: `find_tickets`, `count_tickets`, `read_tickets`.
+When you change this flow, keep to these rules:
+
+- **Every number comes from code.** Totals, groups, shares, differences and sums (`JiraTicketCount`, `JiraTicketGroups`,
+  `JiraTicketShares`, `JiraValueSums`) leave a tool as finished lines, with what they do not cover beside them. A number
+  that would mislead is refused (`JiraCallRefusedError`), and a value that cannot be read fails the call. Name in a
+  result only advice the next call accepts.
+- **A field that was not loaded is an error, never "empty".** A tool's arguments decide which `JiraTicketField`s Jira is
+  asked for; add a field to `JiraCountRequest.ticket_fields` (or the finder's) before you read it from a ticket.
+- **The model says which tickets in plain words.** `JiraTicketSelection` lets the same `JiraQueryWriter` write the JQL.
+  Names of people, words in titles and past changes are arguments that code compares, because Jira answers an unknown
+  name with no ticket and no error.
+- **What a user must know is a notice from code** (`JiraLoopNotices`), never left to the model. Each call leaves a
+  `JiraCallRecord` in the run context, and `JiraLoopEnding` decides from those (`JiraToolOutcomes`) between an answer
+  and a refusal.
+- **The fixed filter counts too.** `JiraProfileFilter.side` says that it leaves only finished or only open tickets; then
+  no number of done tickets is given, nor a share by status.
+- **JQL a user typed never reaches the model.** `JiraUserJql` leaves a placeholder such as `[JQL-1]`, and the tools run
+  the original.
+
+`start_loop_step` sets three keys that `ToolLoop` reads from the run context, open to any blueprint:
+`ToolLoop.PLACEHOLDERS_KEY` (texts put back into the answer as it streams), `ToolLoop.TICKET_SITE_KEY` (the address a
+ticket link must have; a link to another one is corrected) and `ToolLoop.EARLIER_TURNS_SCOPE_KEY` (earlier results of
+the thread come back only while it is the same: here the site, account, projects, filter and additional fields). Tests
+script the model and Jira (`tests/jira_tool_bench.py`, `jira_loop_bench.py`, `jira_agile_bench.py`);
+`tests/unfiltered_profile.json` records the exact results of a profile without a filter.
+
 ## Playground
 
 - `playground/agent/` — Production-like agents (bot_in_the_loop_agent, hitl_demo_agent, cron_demo_agent)
