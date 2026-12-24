@@ -260,3 +260,51 @@ async def test_a_stream_without_placeholders_is_shown_chunk_by_chunk_as_before(
     assert result.output_messages[0].content == "<think>why.</think>[JQL-1]. End"
     events = [call.args[0] for call in publisher.publish_event.call_args_list]
     assert [event.content for event in events if type(event) is ChunkEvent] == ["[JQL-1].", " End"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pieces", [1, 5, 1_000])
+async def test_a_made_up_ticket_link_is_corrected_in_what_is_shown_and_returned(
+    displayer, publisher, llm_config, pieces: int
+):
+    """The text put back for a placeholder stays as typed, and so do the links of a tool result and the question."""
+    typed = 'text ~ "https://jira.example.com/browse/ENG-9"'
+    seen = ["https://other.test/browse/ABC-1", "https://old.test/browse/ABC-2"]
+    answer = (
+        f"[JQL-1]: {seen[0]}, {seen[1]} and [ENG-7](https://jira.example.com/browse/ENG-7), https://x.test/browse/ENG-8"
+    )
+
+    result = await displayer.display_llm_stream(
+        llm_config,
+        make_llm([answer[start : start + pieces] for start in range(0, len(answer), pieces)]),
+        [
+            ChatMessage(role=MessageRole.USER, content=f"What of {seen[0]}?"),
+            ChatMessage(role=MessageRole.ASSISTANT, content=None, additional_kwargs={"tool_calls": []}),
+            ChatMessage(role=MessageRole.TOOL, content=f"ENG-7 copies {seen[1]}"),
+        ],
+        as_stop_step=True,
+        placeholders={"[JQL-1]": typed},
+        ticket_site="https://acme.atlassian.net",
+    )
+
+    expected = (
+        f"{typed}: {seen[0]}, {seen[1]} and [ENG-7](https://acme.atlassian.net/browse/ENG-7), "
+        "https://acme.atlassian.net/browse/ENG-8"
+    )
+    assert result.output_messages[0].content == expected
+    assert published_chunk_contents(publisher) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ticket_site", [None, ""])
+async def test_without_a_ticket_site_links_and_chunks_stay_as_the_model_sent_them(
+    displayer, publisher, llm_config, ticket_site: str | None
+):
+    llm = make_llm(["See https://x.test/browse/EN", "G-7. ", "End h"])
+
+    result = await displayer.display_llm_stream(
+        llm_config, llm, [ChatMessage(role=MessageRole.USER, content="hi")], ticket_site=ticket_site
+    )
+
+    assert result.output_messages[0].content == "See https://x.test/browse/ENG-7. End h"
+    assert published_chunk_contents(publisher) == "See https://x.test/browse/ENG-7. End h"

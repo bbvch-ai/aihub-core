@@ -11,6 +11,7 @@ from opentelemetry import trace
 from swiss_ai_hub.core.auth.identity.user_identity import UserIdentity
 from swiss_ai_hub.core.displayers.stream.stream_processor import StreamProcessor
 from swiss_ai_hub.core.displayers.stream.streamed_tool_calls import StreamedToolCalls
+from swiss_ai_hub.core.displayers.stream.ticket_link_corrector import TicketLinkCorrector
 from swiss_ai_hub.core.events.agent.cost.llm_cost_event import LLMCostEvent
 from swiss_ai_hub.core.events.agent.display.chunk_event import ChunkEvent
 from swiss_ai_hub.core.events.agent.display.display_event import DisplayEvent
@@ -179,6 +180,11 @@ class EventDisplayer:
             "Texts kept away from the model, each by the placeholder the prompt holds instead; they are put back in "
             "everything shown and returned, exactly as given",
         ] = None,
+        ticket_site: Annotated[
+            str | None,
+            "Where the tickets of the Jira behind the answer are, e.g. https://jira.acme.ch/jira. A link to a ticket "
+            "that stands in none of the `messages` gets this address",
+        ] = None,
     ) -> LLMEvent | LLMStopEvent:
         """
         Stream the LLM's response incrementally as chunked events, then return a final LLMEvent encapsulating
@@ -192,6 +198,7 @@ class EventDisplayer:
         - Content within <think>...</think> tags is streamed live as ThoughtEvents.
         - Puts the texts of `placeholders` back, also when the model streams a placeholder in pieces. Tool calls keep
           the placeholder. The caller escapes a text that goes into a JSON answer.
+        - With a `ticket_site`, corrects links to Jira tickets whose address the model made up. Tool calls keep them.
         - After streaming all chunks, retrieves token usage from `TokenCountingHandler`.
         - Keeps the last stop reason a chunk reported as `finish_reason`, so a caller can tell an answer the output
           limit cut short (`length`) from a complete one.
@@ -202,7 +209,10 @@ class EventDisplayer:
         ChunkEvents for regular content and ThoughtEvents for thinking content in real-time,
         then produce a final LLMEvent with the aggregate content.
         """
-        processor = StreamProcessor(self, llm_config.model_name, placeholders)
+        link_corrector = (
+            TicketLinkCorrector(ticket_site, [message.content or "" for message in messages]) if ticket_site else None
+        )
+        processor = StreamProcessor(self, llm_config.model_name, placeholders, link_corrector)
         streamed_calls = StreamedToolCalls()
         finish_reason = None
 

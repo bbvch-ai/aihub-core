@@ -5,6 +5,7 @@ from swiss_ai_hub.core.displayers.buffer.stream_buffer import StreamBuffer
 from swiss_ai_hub.core.displayers.parser.tag_parser import TagParser
 from swiss_ai_hub.core.displayers.stream.content_type import ContentType
 from swiss_ai_hub.core.displayers.stream.placeholder_restorer import PlaceholderRestorer
+from swiss_ai_hub.core.displayers.stream.ticket_link_corrector import TicketLinkCorrector
 
 if TYPE_CHECKING:
     from swiss_ai_hub.core.displayers.event_displayer import EventDisplayer
@@ -18,6 +19,7 @@ class StreamProcessor:
         displayer: "EventDisplayer",
         model_name: str,
         placeholders: Annotated[Mapping[str, str] | None, "Texts to put back for placeholders in the output"] = None,
+        link_corrector: Annotated[TicketLinkCorrector | None, "Corrects links to tickets in the output"] = None,
     ):
         self.displayer = displayer
         self.model_name = model_name
@@ -25,10 +27,14 @@ class StreamProcessor:
         self.regular_buffer = StreamBuffer()
         self.thinking_buffer = StreamBuffer()
         self.restorer = PlaceholderRestorer(placeholders) if placeholders else None
+        self.link_corrector = link_corrector
         self.aggregate = ""
 
     async def process_chunk(self, chunk_content: str) -> None:
-        """Process a single chunk of streamed content."""
+        """Process a single chunk of streamed content. Links are corrected first, so that a text put back for a
+        placeholder stays exactly as given."""
+        if self.link_corrector:
+            chunk_content = self.link_corrector.feed(chunk_content)
         await self._show(self.restorer.feed(chunk_content) if self.restorer else chunk_content)
 
     async def _show(self, chunk_content: str) -> None:
@@ -38,6 +44,9 @@ class StreamProcessor:
 
     async def finalize(self) -> str:
         """Flush remaining content and return aggregate."""
+        if self.link_corrector:
+            rest = self.link_corrector.finish()
+            await self._show(self.restorer.feed(rest) if self.restorer else rest)
         if self.restorer:
             await self._show(self.restorer.finish())
         for content_type, char in self.parser.flush_remaining():
