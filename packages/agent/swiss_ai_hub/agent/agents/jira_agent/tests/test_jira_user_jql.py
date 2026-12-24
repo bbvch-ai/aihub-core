@@ -65,6 +65,8 @@ def test_jql_is_found_wherever_it_stands(message: str, conditions: list[str]):
         "project = ENG AND status in (In Progress, Done)",
         "status in (In Progress, Done) AND project = ENG",
         "project = ENG AND summary ~",
+        "created >= startOfDay( (x) and more",
+        "status = (Done was Open",
         "assignee = O'Brien",
         "component = R&D",
         "labels = a,b",

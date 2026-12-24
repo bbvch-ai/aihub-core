@@ -83,7 +83,22 @@ class JiraJqlReader:
         if token is None or token.kind == "operator" or token.join is not None:
             return False
         self._take(token)
-        return self._comparison() or self._emptiness() or self._membership() or self._past()
+        return self._rest_of_condition()
+
+    def _rest_of_condition(self) -> bool:
+        if self._take_operator(*_COMPARISONS):
+            self.began = True
+            return self._list_or_value()
+        if self._take_word("is"):
+            return self._emptiness()
+        if self._take_word("changed"):
+            self._open_value = True
+            return self._history()
+        if self._take_word("was"):
+            self._take_word("not")
+            self._take_word("in")
+            return self._list_or_value() and self._history()
+        return self._membership()
 
     def _group(self) -> bool:
         self._depth += 1
@@ -92,15 +107,7 @@ class JiraJqlReader:
         self._open_value = False
         return read
 
-    def _comparison(self) -> bool:
-        if not self._take_operator(*_COMPARISONS):
-            return False
-        self.began = True
-        return self._list() if self._opens_list() else self._value()
-
     def _emptiness(self) -> bool:
-        if not self._take_word("is"):
-            return False
         self._take_word("not")
         token = self._next()
         if token is None or token.keyword not in ("empty", "null"):
@@ -111,10 +118,8 @@ class JiraJqlReader:
 
     def _membership(self) -> bool:
         """`in` followed by a plain word is ordinary language: "tickets in project = ENG"."""
-        kept = self.end
         self._take_word("not")
         if not self._take_word("in"):
-            self.end = kept
             return False
         if self._opens_list():
             self.began = True
@@ -123,21 +128,14 @@ class JiraJqlReader:
         self.began = self.began or calls_function
         return calls_function
 
-    def _past(self) -> bool:
-        if self._take_word("changed"):
-            self._open_value = True
-            return self._history()
-        if not self._take_word("was"):
-            return False
-        self._take_word("not")
-        self._take_word("in")
-        return (self._list() if self._opens_list() else self._value()) and self._history()
-
     def _history(self) -> bool:
         while self._take_word(*_HISTORY):
-            if not (self._list() if self._opens_list() else self._value()):
+            if not self._list_or_value():
                 return False
         return True
+
+    def _list_or_value(self) -> bool:
+        return self._list() if self._opens_list() else self._value()
 
     def _opens_list(self) -> bool:
         token = self._next()
@@ -162,12 +160,11 @@ class JiraJqlReader:
         self._open_value = token.kind == "word"
         if not self._open_value or not self._text.startswith("(", self.end):
             return True
-        while (inner := self._next()) is not None:
+        self._take_operator("(")
+        while (inner := self._next()) is not None and (inner.kind != "operator" or inner.is_operator(",")):
             self._take(inner)
-            if inner.is_operator(")"):
-                self._open_value = False
-                return True
-        return False
+        self._open_value = False
+        return self._take_operator(")")
 
     def _value_goes_on(self, token: JiraJqlToken | None) -> bool:
         """Whether an unquoted last value is followed by another word on the same line."""
