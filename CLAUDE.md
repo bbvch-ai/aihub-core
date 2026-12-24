@@ -187,9 +187,12 @@ instead. Keep docstrings concise, one or two sentences max.
 **What you MUST run manually:**
 
 - **Before a commit**: Run the tests your change affects, from the scope's folder:
-  `uv run pytest -m "not flaky and not external" <paths>`.
-- **Before opening a PR**: Run `make test` once in all modified scopes. It can include tests that call a real LLM, which
-  cost time and money, so do not run it for every commit.
+  `uv run pytest -m "not flaky and not external" <paths>`. In `packages/core` and `packages/backup`, use
+  `-m "unit and not flaky and not external"`, because their integration tests need the Docker dev stack.
+- **Before opening a PR**: Run `make test` once in the folder of each modified scope, e.g.,
+  `cd packages/api && make test`. It can include tests that call a real LLM, which cost time and money, so do not run it
+  for every commit. The root `make test` runs every scope, not only the modified ones.
+- **Both times**, a change in `packages/core` also affects the scopes that use the changed code: run their tests too.
 
 No hook automates these.
 
@@ -197,11 +200,11 @@ No hook automates these.
 
 Run from the workspace root:
 
-| Command        | What it does                                        |
-| -------------- | --------------------------------------------------- |
-| `make test`    | Run pytest suite (MUST pass before opening a PR)    |
-| `uv add <pkg>` | Add dependency (NEVER edit pyproject.toml manually) |
-| `uv sync`      | Sync all packages from lockfile                     |
+| Command        | What it does                                                                     |
+| -------------- | -------------------------------------------------------------------------------- |
+| `make test`    | Run the tests of every scope; before a PR, run it in each modified scope instead |
+| `uv add <pkg>` | Add dependency (NEVER edit pyproject.toml manually)                              |
+| `uv sync`      | Sync all packages from lockfile                                                  |
 
 ## Development Workflow
 
@@ -210,9 +213,10 @@ Run from the workspace root:
 **Branch naming** (CI-enforced via `branchlint`):
 
 - Feature branches: `^([a-z]{2,})\/([a-z-0-9]{2,})$` — e.g., `feat/add-auth`, `fix/login-bug`
-- Claude branches: `^claude\/[a-zA-Z0-9-]+$` — e.g., `claude/fix-issue-42`. CI accepts them, but for a PR prefer a
-  feature branch name that describes the change, e.g., `feat/sandbox-mirror-size-cap`. Rename an auto-generated name
-  such as `claude/silly-lichterman-a39804` before the first push.
+- Claude branches: `^claude\/[a-zA-Z0-9-]+$` — e.g., `claude/fix-issue-42`. CI accepts them, but for a PR prefer
+  `<type>/<description>` with the type that matches the change, e.g., `feat/sandbox-mirror-size-cap` or
+  `fix/login-redirect`. Rename an auto-generated local name such as `claude/silly-lichterman-a39804` before the first
+  push; never rename a branch that is already on the remote.
 - No uppercase, no underscores in branch names. Prefix must be all-lowercase (`feat`, `fix`, `chore`, `test`, `doc`).
 
 **Commits**: Conventional Commits: `<type>(<scope>): <subject>` (e.g., `feat(swiss-ai-hub): Add new agent workflow`)
@@ -235,7 +239,7 @@ frontend lint).
 
 Before marking task complete (`make pr-ready` runs automatically via stop hook):
 
-1. Run the affected tests before each commit, and `make test` in all modified scopes once before opening a PR (not
+1. Run the affected tests before each commit, and `make test` in each modified scope once before opening a PR (not
    automated by any hook)
 2. Update docstrings for new/changed code
 3. Update scope `README.md` if changes affect architecture/usage
