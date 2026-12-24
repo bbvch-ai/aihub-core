@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 60f1757141e0bd87bdc517fad62fdde6a2959f0776826cafe618c4d66829ae3a
+source_sha: 1b537e5123d0ed5ed798c718a23025e0bd25014f04c5a49c0642c4efe0bde066
 ---
 
 # Jira-Assistent
@@ -16,7 +16,7 @@ Anweisungen: Versionshinweise für Kunden, eine Qualitätsprüfung vor der Sprin
 Vorlagen werden mitgeliefert.
 
 Er funktioniert mit **Jira Cloud** und **Jira Data Center** gleichermassen und liest nur: In Jira wird nie etwas
-geschrieben.
+geschrieben. Jira Data Center wurde mit Version 10.3.29 getestet, Verbindung und Abfragen auch mit 11.3.15.
 
 ## Was er tut
 
@@ -144,9 +144,11 @@ Typ nennt, behält die Typen, die die frühere Anfrage genannt hat.
 
 Grenzen:
 
-- **Nur englische Jira-Meldungen.** Die Hinweise werden aus den englischen Fehlermeldungen von Jira gelesen. Stellen Sie
-  die Sprache des Jira-Kontos des Profils auf Englisch; in einer anderen Sprache wird kein Hinweis gezeigt, und die
-  Antwort verlässt sich allein auf das Modell.
+- **Nur englische Jira-Meldungen.** Die Hinweise werden aus den englischen Fehlermeldungen von Jira gelesen. Ist das
+  Jira-Konto des Profils auf eine andere Sprache gestellt, wird kein Hinweis gezeigt, und die Antwort verlässt sich
+  allein auf das Modell (siehe *Einrichtung*).
+- **Zwei unbekannte Felder auf Data Center.** Verwendet eine Anfrage zwei Felder, die Jira Data Center nicht kennt,
+  erhält nur das erste einen Hinweis.
 - **Aufrufer mit JSON.** Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält die Hinweise ebenfalls als Hinweise,
   nie im JSON. Ein aufrufender Agent, der JSON verlangt, erhält nur das JSON, ohne die Hinweise.
 - **Clients, die nur den Text der Antwort lesen.** Ein einfacher OpenAI-Client, der `aihub_notices` übergeht (ein
@@ -185,6 +187,8 @@ Autor (Reporter).
   *Getestete Grössen und Modelleinstellungen*). Wenn jedes Ticket zählt, vergleichen Sie die Antwort mit der Anzahl
   gelesener Tickets, die als Gedanke des Laufs erscheint, oder mit der Liste in Jira, oder fragen Sie nach einem
   kleineren Teil, etwa nach einem Vorgangstyp nach dem anderen.
+- **Er zählt keine Tickets pro Projekt.** Das Modell erhält die Anzahl pro Vorgangstyp und Status; eine Anzahl pro
+  Projekt zählt es selbst, und diese kann falsch sein.
 - **Er beantwortet keine Fragen über sich selbst.** Jede Nachricht gilt als Anfrage zu Tickets; *„Was hat sich in 2.0
   geändert?"* liest die Tickets von 2.0.
 - **Ein Jira pro Profil.** Ein Profil liest eine Jira-Site und die dort aufgeführten Projekte.
@@ -209,6 +213,11 @@ Autor (Reporter).
      und ein **Personal Access Token**.
    - Verwenden Sie ein Konto, das die Projekte des Profils sieht und sonst nichts. Der Assistent liest mit dessen
      Berechtigungen, und Jiras Fehlermeldungen können Werte aus jedem Projekt nennen, das das Konto sieht.
+   - Stellen Sie die Sprache dieses Kontos auf Englisch. Jira führt Vorgangstypen in der Sprache des Kontos auf, lehnt
+     die übersetzten Namen in einer Abfrage aber ab (beobachtet auf Jira Data Center 10.3 und 11.3); eine Frage zu einem
+     Typ kann dann scheitern oder ohne Hinweis andere Typen umfassen. Auch die Hinweise neben einer Antwort brauchen
+     Jiras Meldungen auf Englisch (siehe *Was die Antwort über die Abfrage sagt*). Massgebend ist die Sprache des
+     Jira-Kontos hinter dem Token, nicht die des Chat-Benutzers.
 4. **Projekte aufführen** und bei Bedarf einen **festen JQL-Filter**, den jedes Ticket erfüllen muss, z. B.
    `labels = customer-visible` oder `issuetype not in subTaskIssueTypes()`. Das Modell, das die Abfrage schreibt, sieht
    den Filter nie und kann ihn nicht entfernen.
@@ -218,7 +227,9 @@ Autor (Reporter).
    Jira-Namen und lehnt ein Produktwort ab, das er keinem Projekt zuordnen kann. Die **Anweisungen für die Antwort**
    sagen, was zu antworten ist: Format, Zielgruppe, Sprache.
 6. **Modell wählen** und speichern. Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen:
-   Jedes Verbindungsproblem wird im Chat beantwortet.
+   Jedes Verbindungsproblem beendet die Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine
+   Data-Center-URL ohne ihren Kontextpfad und ein Host, den die Plattform ablehnt (siehe unten); das Log des Agenten
+   nennt die Ursache.
 
 ::: warning Ein Jira im Firmennetz
 Die Plattform verweigert Verbindungen zu internen Adressen — Docker-Servicenamen, `localhost`, private IP-Bereiche —,
@@ -304,21 +315,27 @@ Die Abfrage wird mit höchstens **1024** Ausgabe-Tokens geschrieben.
 Versionshinweise auf Englisch und Deutsch aus der Vorlage **Versionshinweise**, mit `gemma-4-31B-it` (91 824 Eingabe-
 und 8192 Ausgabe-Tokens; Temperatur 0,2, Timeout 300 s, das jedes Warten auf den nächsten Teil des Modells begrenzt,
 nicht die ganze Antwort; Eingabebudget 78 050). Jedes Ticket war in jeder Sprache einmal verlinkt, und eine Frage über
-die 120 Tickets fand die Angabe am Ende jeder der 12 längsten Beschreibungen. Eingabe- und Ausgabe-Tokens sind die der
-Antwort, wie LiteLLM sie gezählt hat; die Dauer reicht vom Senden der Anfrage bis zum letzten Wort. Die Zeilen für Jira
-Data Center folgen noch.
+die 120 Tickets fand die Angabe am Ende jeder der 12 längsten Beschreibungen, in beiden Editionen. Eingabe- und
+Ausgabe-Tokens sind die der Antwort, wie LiteLLM sie gezählt hat; die Dauer reicht vom Senden der Anfrage bis zum Ende
+der Runde und enthält daher den Aufruf für die Folgefragen nach der Antwort. Die Zeilen für Jira Data Center wurden auf
+Version 10.3.29 gemessen.
 
-| Tickets | Modell         | Edition    | Eingabe-Tokens | Antwort vollständig | Dauer |
-| ------- | -------------- | ---------- | -------------- | ------------------- | ----- |
-| 10      | gemma-4-31B-it | Jira Cloud | 2432           | ja (776 Tokens)     | 29 s  |
-| 30      | gemma-4-31B-it | Jira Cloud | 6548           | ja (1968 Tokens)    | 45 s  |
-| 60      | gemma-4-31B-it | Jira Cloud | 12 657         | ja (3939 Tokens)    | 67 s  |
-| 120     | gemma-4-31B-it | Jira Cloud | 24 962         | ja (7845 Tokens)    | 302 s |
+| Tickets | Modell         | Edition               | Eingabe-Tokens | Antwort vollständig | Dauer |
+| ------- | -------------- | --------------------- | -------------- | ------------------- | ----- |
+| 10      | gemma-4-31B-it | Jira Cloud            | 2432           | ja (776 Tokens)     | 29 s  |
+| 30      | gemma-4-31B-it | Jira Cloud            | 6548           | ja (1968 Tokens)    | 45 s  |
+| 60      | gemma-4-31B-it | Jira Cloud            | 12 657         | ja (3939 Tokens)    | 67 s  |
+| 120     | gemma-4-31B-it | Jira Cloud            | 24 962         | ja (7845 Tokens)    | 302 s |
+| 10      | gemma-4-31B-it | Jira Data Center 10.3 | 2582           | ja (727 Tokens)     | 14 s  |
+| 30      | gemma-4-31B-it | Jira Data Center 10.3 | 6659           | ja (1845 Tokens)    | 33 s  |
+| 60      | gemma-4-31B-it | Jira Data Center 10.3 | 12 710         | ja (3698 Tokens)    | 85 s  |
+| 120     | gemma-4-31B-it | Jira Data Center 10.3 | 24 896         | ja (7528 Tokens)    | 87 s  |
 
-Die Dauer hängt am ehesten von der Auslastung des Anbieters ab und weniger von der Version: Dieselbe Antwort über 120
-Tickets brauchte in einem früheren Lauf 99 s und in zwei späteren 302 s und 354 s, die den Grossteil dieser Zeit mit
-Warten zwischen den Teilstücken verbrachten. Der Lauf mit 354 s schlug nicht fehl, weil das Timeout von 300 s jedes
-Warten auf den nächsten Teil des Modells begrenzt, nicht die ganze Antwort.
+Die 87 s auf Jira Data Center gegenüber 302 s auf Jira Cloud bei 120 Tickets sagen nichts über die Editionen aus: Auf
+Jira Cloud brauchte dieselbe Antwort einmal auch nur 99 s. Die Dauer hängt am ehesten von der Auslastung des Anbieters
+ab und weniger von der Version: Zwei spätere Läufe dieser Antwort auf Jira Cloud brauchten 302 s und 354 s und
+verbrachten den Grossteil dieser Zeit mit Warten zwischen den Teilstücken. Der Lauf mit 354 s schlug nicht fehl, weil
+das Timeout von 300 s jedes Warten auf den nächsten Teil des Modells begrenzt, nicht die ganze Antwort.
 
 Bei 120 Tickets brauchen die beiden Sprachen fast alle 8192 Ausgabe-Tokens des Modells; eine grössere Version oder eine
 dritte Sprache wird abgeschnitten, und ein Hinweis sagt, dass sie unvollständig ist. Fragen Sie nach einer Sprache oder

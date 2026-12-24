@@ -14,7 +14,8 @@ What it answers is up to the administrator. One blueprint covers many uses, each
 release notes for customers, a quality review before sprint planning, questions about a release. Three templates ship
 with it.
 
-It works with **Jira Cloud** and **Jira Data Center** alike, and it only reads: nothing is ever written to Jira.
+It works with **Jira Cloud** and **Jira Data Center** alike, and it only reads: nothing is ever written to Jira. Jira
+Data Center was tested with version 10.3.29, and the connection and queries also with 11.3.15.
 
 ## What it does
 
@@ -132,8 +133,10 @@ or gives the German, French or Italian name of one of Jira's default types (*Feh
 
 Limits:
 
-- **English Jira messages only.** The notes are read from Jira's English error messages. Set the language of the
-  profile's Jira account to English; in another language no note is shown, and the answer relies on the model alone.
+- **English Jira messages only.** The notes are read from Jira's English error messages. With the profile's Jira account
+  in another language no note is shown, and the answer relies on the model alone (see *Setting it up*).
+- **Two unknown fields on Data Center.** When a request uses two fields Jira Data Center does not know, only the first
+  gets a note.
 - **JSON callers.** A caller that asks for a JSON response schema gets the notes as notices too, never inside the JSON.
   A calling agent that asks for JSON gets the JSON alone, without the notes.
 - **Clients that read only the answer text.** A plain OpenAI client that ignores `aihub_notices` (a script, n8n), the
@@ -167,6 +170,8 @@ the answer can name it next to the note, since it is the description's text, not
   them to the model, but in a long answer the model may leave a few out, and nothing says so (see *Tested sizes and
   model settings*). When every ticket counts, compare the answer with the number of tickets read, shown as a thought of
   the run, or with the list in Jira, or ask for a smaller part, such as one issue type at a time.
+- **It does not count tickets per project.** The model is given the counts per issue type and status; a count per
+  project it tallies itself, and that count can be wrong.
 - **It does not answer questions about itself.** Every message is taken as a request about tickets; *"What changed in
   2.0?"* reads the tickets of 2.0.
 - **One Jira per profile.** A profile reads one Jira site and the projects listed on it.
@@ -188,6 +193,10 @@ the answer can name it next to the note, since it is the description's text, not
      token**.
    - Use an account that sees the profile's projects and nothing more. The assistant reads with its permissions, and
      Jira's error messages can name values from any project the account sees.
+   - Set that account's language to English. Jira lists issue types in the account's language but refuses the translated
+     names in a query (seen on Jira Data Center 10.3 and 11.3), so a question about a type can fail, or cover other
+     types without a note. The notes beside an answer also need Jira's messages in English (see *What the answer says
+     about the query*). What counts is the language of the Jira account behind the token, not the chat user's.
 4. **List the projects** and, if needed, a **fixed JQL filter** every ticket must match, e.g.
    `labels = customer-visible` or `issuetype not in subTaskIssueTypes()`. The model writing the query never sees the
    filter and cannot remove it.
@@ -196,7 +205,8 @@ the answer can name it next to the note, since it is the description's text, not
    project GHC"*: the assistant recognises words of the Jira name only, and refuses a product word it cannot match. The
    **response instructions** say what to answer: the format, the audience, the language.
 6. **Choose the model** and save. Ask the profile something you know the answer to, to check the connection: every
-   connection problem is answered in the chat.
+   connection problem ends the turn with a sentence in the chat. Some causes share one sentence, e.g. a Data Center URL
+   without its context path and a host the platform refuses (see below); the agent's log names the cause.
 
 ::: warning A Jira on your company network
 The platform refuses to connect to internal addresses — Docker service names, `localhost`, private IP ranges — so that a
@@ -279,18 +289,24 @@ model's own limit, if lower), and **3** attempts to write a query Jira accepts. 
 Release notes in English and German from the **Release Notes** template, with `gemma-4-31B-it` (91,824 input and 8,192
 output tokens; temperature 0.2, timeout 300 s, which bounds each wait for the model's next part, not the whole answer;
 input budget 78,050). Every ticket was linked once in each language, and a question over the 120 tickets found the fact
-at the end of each of the 12 longest descriptions. Input and output tokens are those of the answer, as LiteLLM counted
-them; the duration runs from sending the request to the last word. The Jira Data Center rows are still to come.
+at the end of each of the 12 longest descriptions, on both editions. Input and output tokens are those of the answer, as
+LiteLLM counted them; the duration runs from sending the request until the turn ends, so it includes the call for the
+follow-up suggestions after the answer. The Jira Data Center rows were measured on version 10.3.29.
 
-| Tickets | Model          | Edition    | Input tokens | Answer complete    | Duration |
-| ------- | -------------- | ---------- | ------------ | ------------------ | -------- |
-| 10      | gemma-4-31B-it | Jira Cloud | 2,432        | yes (776 tokens)   | 29 s     |
-| 30      | gemma-4-31B-it | Jira Cloud | 6,548        | yes (1,968 tokens) | 45 s     |
-| 60      | gemma-4-31B-it | Jira Cloud | 12,657       | yes (3,939 tokens) | 67 s     |
-| 120     | gemma-4-31B-it | Jira Cloud | 24,962       | yes (7,845 tokens) | 302 s    |
+| Tickets | Model          | Edition               | Input tokens | Answer complete    | Duration |
+| ------- | -------------- | --------------------- | ------------ | ------------------ | -------- |
+| 10      | gemma-4-31B-it | Jira Cloud            | 2,432        | yes (776 tokens)   | 29 s     |
+| 30      | gemma-4-31B-it | Jira Cloud            | 6,548        | yes (1,968 tokens) | 45 s     |
+| 60      | gemma-4-31B-it | Jira Cloud            | 12,657       | yes (3,939 tokens) | 67 s     |
+| 120     | gemma-4-31B-it | Jira Cloud            | 24,962       | yes (7,845 tokens) | 302 s    |
+| 10      | gemma-4-31B-it | Jira Data Center 10.3 | 2,582        | yes (727 tokens)   | 14 s     |
+| 30      | gemma-4-31B-it | Jira Data Center 10.3 | 6,659        | yes (1,845 tokens) | 33 s     |
+| 60      | gemma-4-31B-it | Jira Data Center 10.3 | 12,710       | yes (3,698 tokens) | 85 s     |
+| 120     | gemma-4-31B-it | Jira Data Center 10.3 | 24,896       | yes (7,528 tokens) | 87 s     |
 
-The duration most likely depends on the provider's load more than on the release: the same 120-ticket answer took 99 s
-in an earlier run and 302 s and 354 s in two later ones, which spent most of that time waiting between chunks. The 354 s
+The 87 s on Jira Data Center against 302 s on Jira Cloud for 120 tickets says nothing about the editions: on Jira Cloud,
+the same answer also took 99 s once. The duration most likely depends on the provider's load more than on the release:
+two later Cloud runs of that answer took 302 s and 354 s and spent most of that time waiting between chunks. The 354 s
 run did not fail, because the 300 s timeout bounds each wait for the model's next part, not the whole answer.
 
 At 120 tickets the two languages take nearly all of the model's 8,192 output tokens; a larger release, or a third
