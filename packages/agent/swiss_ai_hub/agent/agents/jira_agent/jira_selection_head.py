@@ -30,6 +30,6 @@ class JiraSelectionHead:
             change.description(condition, known.statuses) if change else None,
             profile.missing_beside_a_change if change else None,
             JiraTermMatch.comment_note(terms) if in_comments else None,
-            known.other_finished_statuses(condition, asked),
+            known.other_finished_statuses(condition, asked, one_side=profile.side is not None),
         ]
         return [line for line in found if line]

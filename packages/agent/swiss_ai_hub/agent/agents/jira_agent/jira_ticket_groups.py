@@ -34,6 +34,9 @@ class JiraTicketGroups(BaseModel):
     counts: Annotated[
         list[dict[str, int]], Field(description="By grouping, the tickets per value, highest first, zeros included.")
     ]
+    share_advised: Annotated[
+        bool, Field(description="Whether to name share_of; a profile that sees one side refuses it for the status.")
+    ] = True
     selected_by: Annotated[set[str], Field(description="The fields the tickets were already selected by.")]
     left_out: Annotated[list[str], Field(description="The values left out as asked.")] = []
     nowhere: Annotated[list[str], Field(description="Those to leave out that no ticket has.")] = []
@@ -68,6 +71,7 @@ class JiraTicketGroups(BaseModel):
             total=len(tickets),
             groupings=groupings,
             counts=counts,
+            share_advised=profile.side is None or groupings[0].field is not JiraFieldName.STATUS,
             selected_by=cls._settled(groupings, condition, profile),
             left_out=[name for name in request.leave_out if name in left_out],
             nowhere=[name for name in request.leave_out if name not in left_out],
@@ -79,12 +83,13 @@ class JiraTicketGroups(BaseModel):
     def _settled(groupings: Sequence[JiraGrouping], condition: str, profile: JiraProfileFilter) -> set[str]:
         selections = (condition, profile.text)
         selected = {field for selection in selections for field in JiraFieldName.selected_by(selection)}
+        by_status = profile.side is not None or bool(selected & _STATUS_FIELDS)
         extra = {
             grouping.field.name
             for grouping in groupings
             if isinstance(grouping.field, JiraExtraField) and any(map(grouping.field.is_named_in, selections))
         }
-        return {*selected, *(_STATUS_FIELDS if selected & _STATUS_FIELDS else ()), *extra}
+        return {*selected, *(_STATUS_FIELDS if by_status else ()), *extra}
 
     @classmethod
     def _progress(
@@ -156,8 +161,9 @@ class JiraTicketGroups(BaseModel):
         if not self.counts[0]:
             return []
         rows = list(self.counts[0].items())[: JiraGrouping.MOST_ROWS]
+        advice = " (for shares call again with share_of)" if self.share_advised else ""
         return [
-            f"Tickets per {self.groupings[0].field} (for shares call again with share_of):",
+            f"Tickets per {self.groupings[0].field}{advice}:",
             *(
                 f"- {value}: {self.progress[value].of_row}"
                 if value in self.progress

@@ -38,6 +38,7 @@ class JiraKnownValues(BaseModel):
         self,
         condition: Annotated[str, "The condition the tickets are selected by"],
         asked: Annotated[Iterable[str | None], "Statuses asked for elsewhere, by share_of or change"],
+        one_side: Annotated[bool, "Whether the profile refuses to count by open_or_done"] = False,
     ) -> str | None:
         """A sentence for a result that is about "Done" on a Jira where tickets are also finished as "Closed": without
         it these tickets would silently count as open. None when nothing is missing."""
@@ -52,10 +53,10 @@ class JiraKnownValues(BaseModel):
         if not covered or not others:
             return None
         more = f" and {len(others) - self.MOST_NAMED} more" if len(others) > self.MOST_NAMED else ""
+        advice = "" if one_side else " For all of them, ask for finished tickets (open_or_done=done)."
         return (
             f"Of the finished statuses, this covers only {' and '.join(sorted(covered))}. Other finished "
-            f"statuses in Jira: {', '.join(others[: self.MOST_NAMED])}{more}. For all of them, ask for "
-            "finished tickets (open_or_done=done)."
+            f"statuses in Jira: {', '.join(others[: self.MOST_NAMED])}{more}.{advice}"
         )
 
     def _finished_selected(self, condition: str, finished: dict[str, str]) -> set[str]:

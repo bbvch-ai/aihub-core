@@ -523,11 +523,6 @@ class TestFixedFilterOfTheProfile:
             _lines(T.tickets(1, status=T.TO_DO), condition, profile_filter=profile_filter, share_of="open_or_done=done")
 
     def test_the_share_of_one_status_is_labelled(self):
-        open_only = [*T.tickets(3, status=T.TO_DO), *T.tickets(1, first=4, status=T.IN_PROGRESS)]
-        assert (
-            ", within the open tickets only: 1 of 4"
-            in (_lines(open_only, profile_filter="statusCategory != Done", share_of="status=In Progress")[-1])
-        )
         assert (
             ", within the tickets this profile selects only: 2 of 4"
             in (_lines(_mixed(), profile_filter='statusCategory in (Done, "To Do")', share_of="status=Done")[-1])
@@ -614,28 +609,37 @@ class TestAProfileThatSeesOneSide:
         [
             ("status = Done", {"group_by": "open_or_done"}, "finished tickets"),
             ("resolution is EMPTY", {"share_of": "open_or_done=open"}, "unresolved tickets"),
+            ("statusCategory = Done", {"share_of": "status=Done"}, "finished tickets"),
+            ("statusCategory != Done", {"share_of": "status=Done"}, "open tickets"),
+            ("resolution is not EMPTY", {"share_of": "status=Done", "group_by": "type"}, "resolved tickets"),
+            ("statusCategory = Done", {"share_of": "type=Bug", "group_by": "open_or_done"}, "finished tickets"),
             ("status = Done", {"group_by": ["type", "status"]}, "tickets with the status Done"),
-            ("status = Done", {"share_of": "status=Done"}, "tickets with the status Done"),
+            ("status = Done", {"share_of": "status=Done"}, "finished tickets"),
         ],
     )
     def test_what_is_the_same_for_every_ticket_is_refused(self, profile_filter: str, arguments: dict, seen: str):
         request = JiraCountRequest.from_arguments(**arguments)
 
-        with pytest.raises(JiraCallRefusedError, match=f"only {seen} are visible to this profile"):
+        with pytest.raises(JiraCallRefusedError, match=f"only {seen} are visible to this profile") as refused:
             request.refuse_what_the_profile_settles(JiraProfileFilter.of(profile_filter, T.STATUSES))
+        assert "share_of" not in str(refused.value)
 
     @pytest.mark.parametrize(
         "profile_filter", ["statusCategory = Done", 'status in (Done, "Won\'t do")', "resolution = Fixed"]
     )
-    def test_one_of_several_finished_statuses_stays_a_question(self, profile_filter: str):
-        for arguments in ({"group_by": "status"}, {"share_of": "status=Done"}):
-            request = JiraCountRequest.from_arguments(**arguments)
-            request.refuse_what_the_profile_settles(JiraProfileFilter.of(profile_filter, T.STATUSES))
-        tickets = [*T.tickets(3, status=T.DONE), T.ticket("ENG-9", status=T.WONT_DO)]
+    def test_how_many_have_each_finished_status_stays_a_question(self, profile_filter: str):
+        """Without a share, and without the advice to ask for one."""
+        request = JiraCountRequest.from_arguments(group_by="status")
+        request.refuse_what_the_profile_settles(JiraProfileFilter.of(profile_filter, T.STATUSES))
+        tickets = T.tickets(3, status=T.DONE)
 
-        lines = _lines(tickets, profile_filter=profile_filter, share_of="status=Done")
+        alone = _lines(tickets, profile_filter=profile_filter, group_by="status")
+        two = _lines([*tickets, T.ticket("ENG-9", status=T.WONT_DO)], profile_filter=profile_filter, group_by="status")
 
-        assert lines[-1].endswith(": 3 of 4 (75.0 %).")
+        assert alone[-2:] == ["Tickets per status:", "- Done: 3"]
+        assert two[-2:] == ["- Done: 3", "- Won't do: 1 (2 fewer than the highest)"]
+        of_type = _lines(T.tickets(3, status=T.DONE, issue_type="Bug"), profile_filter=profile_filter, group_by="type")
+        assert "Tickets per type (for shares call again with share_of):" in of_type
 
     def test_a_profile_that_sees_both_is_not_refused(self):
         for profile_filter in ("", "type = Bug", "status != Done"):

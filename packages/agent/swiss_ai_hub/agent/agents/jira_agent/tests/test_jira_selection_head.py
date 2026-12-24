@@ -40,6 +40,13 @@ def test_other_finished_statuses_are_named_wherever_one_is_asked_for():
     assert _head(change=JiraChangeFilter.from_arguments("status=Done"))[1:] == [ONLY_DONE]
 
 
+@pytest.mark.parametrize("profile_filter", ["statusCategory = Done", "statusCategory != Done", "resolution = Fixed"])
+def test_no_advice_that_a_profile_with_one_side_refuses(profile_filter: str):
+    [line] = _head("status = Done", profile_filter)
+
+    assert ONLY_DONE == f"{line} For all of them, ask for finished tickets (open_or_done=done)."
+
+
 def test_the_change_comes_first_then_the_words_in_comments():
     change = JiraChangeFilter.from_arguments("closed")
 
