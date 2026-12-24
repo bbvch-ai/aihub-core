@@ -126,6 +126,42 @@ class TestAnAnswer:
         assert stop.notes == []
 
 
+class TestLinksToTickets:
+    SITE = "https://acme.atlassian.net/browse/"
+
+    async def test_a_made_up_address_becomes_the_one_of_this_jira(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([COUNT], "See [ENG-1](https://jira.made-up.example/browse/ENG-1).")
+
+        stop = await bench.run("Which ticket is done?")
+
+        assert bench.text_of(stop) == bench.streamed == f"See [ENG-1]({self.SITE}ENG-1)."
+
+    async def test_an_address_the_model_read_stays(self, bench: JiraLoopBench):
+        other = "https://jira.partner.example/browse/ENG-7"
+        bench.jira.add_issue("ENG-3", summary=f"As in {other}")
+        bench.writes("")
+        bench.turn_of([("find_tickets", {"request": "all"})], f"See {other}.")
+
+        stop = await bench.run("What does ENG-3 refer to?")
+
+        assert bench.text_of(stop) == f"See {other}."
+
+    async def test_rows_per_epic_come_with_the_address(self, bench: JiraLoopBench):
+        epic = bench.jira.add_issue("ENG-9", summary="Checkout", issuetype={"name": "Epic", "hierarchyLevel": 1})
+        parent = {"key": "ENG-9", "fields": {k: epic["fields"][k] for k in ("summary", "status", "issuetype")}}
+        bench.jira.hit_of("ENG-1")["fields"]["parent"] = parent
+        bench.writes("", "")
+        by_epic = ("count_tickets", {"request": "all", "group_by": ["epic"]})
+        bench.turn_of([by_epic, COUNT], "One epic.")
+
+        await bench.run("How far are the epics?")
+
+        with_epics, without = (message.content for message in bench.model.decisions[1][-2:])
+        assert f"Link of a ticket: {self.SITE}<key>" in with_epics
+        assert "Link of a ticket" not in without
+
+
 class TestTypedJql:
     TYPED = 'project = ENG AND summary ~ "log \\"in\\""'
 

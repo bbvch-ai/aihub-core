@@ -14,6 +14,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountReq
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
+from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
@@ -98,6 +99,7 @@ class JiraTicketSelection:
             *(f"{asked}: {', '.join(person.label for person in found)}." for asked, found in chosen.items()),
             *self._several_people(groups),
             *self._typed_name_unknown(groups),
+            *self._link_of_a_ticket(groups, count),
         ]
         return JiraSelectedTickets(
             condition=condition,
@@ -269,6 +271,13 @@ class JiraTicketSelection:
             f"Tickets selected by: {condition or '(every ticket)'}. Projects: {', '.join(self._session.projects)}.",
             *(f"Note: {note}" for note in dict.fromkeys(notes)),
         ]
+
+    def _link_of_a_ticket(self, groups: Sequence[JiraSelectedGroup], count: JiraCountRequest | None) -> list[str]:
+        """Rows per epic name tickets by their keys only; without the address the model makes one up."""
+        site = self._session.site
+        if site is None or count is None or JiraFieldName.EPIC not in count.fields:
+            return []
+        return [f"Link of a ticket: {site}/browse/<key>"] if any(group.number for group in groups) else []
 
     def _several_people(self, groups: Sequence[JiraSelectedGroup]) -> list[str]:
         if len(groups) < 2:

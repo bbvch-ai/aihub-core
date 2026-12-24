@@ -54,6 +54,7 @@
   ],
   "epics": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Link of a ticket: https://acme.atlassian.net/browse/<key>",
     "Total: 5 tickets.",
     "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
     "Without an epic that Jira shows this account: 3 tickets (1 Bug, 1 Epic, 1 Story).",
@@ -63,6 +64,7 @@
   ],
   "open_epics": [
     "Tickets selected by: statusCategory != Done. Projects: ENG, OPS.",
+    "Link of a ticket: https://acme.atlassian.net/browse/<key>",
     "Total: 5 tickets.",
     "Done: 2. Not done: 3. The condition already selects by status, so these are not shares of all tickets.",
     "Without an epic that Jira shows this account: 3 tickets (1 Bug, 1 Epic, 1 Story).",

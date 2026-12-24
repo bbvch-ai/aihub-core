@@ -110,6 +110,10 @@ class ToolLoop(Capability):
     """Where a blueprint keeps, in the run's context, texts its model must not see, each by the placeholder that stands
     for it in the conversation; they are put back into the answer as it streams."""
 
+    TICKET_SITE_KEY: ClassVar[str] = "tool_loop:ticket_site"
+    """Where a blueprint keeps, in the run's context, the address of the Jira its answers link to; a link to a ticket
+    whose address the model made up gets this one as the answer streams."""
+
     EARLIER_TURNS_SCOPE_KEY: ClassVar[str] = "tool_loop:earlier_turns_scope"
     """Where a blueprint keeps, in the run's context, the scope of `EarlierToolTurns`, if it needs one."""
 
@@ -229,8 +233,17 @@ class ToolLoop(Capability):
             await RequestedResponseSchema.of(run_context, type(agent)) if state.mode == ToolLoopMode.ANSWER else None
         )
         placeholders = await run_context.get(ToolLoop.PLACEHOLDERS_KEY)
+        ticket_site = await run_context.get(ToolLoop.TICKET_SITE_KEY)
         turn = await ToolLoop._turn(
-            messages, tools, state.mode, conversation, displayer, user, None if tools else requested, placeholders
+            messages,
+            tools,
+            state.mode,
+            conversation,
+            displayer,
+            user,
+            None if tools else requested,
+            placeholders,
+            ticket_site,
         )
 
         assistant = turn.output_messages[-1]
@@ -713,6 +726,7 @@ class ToolLoop(Capability):
         user: UserIdentity | None,
         response_schema: ResponseSchema | None = None,
         placeholders: dict[str, str] | None = None,
+        ticket_site: str | None = None,
     ) -> LLMEvent:
         """The model's turn: streamed when it may be the reply, silent when the loop only gathers."""
         async with conversation.llm.cost_reporting_llm(displayer, user=user) as llm:
@@ -724,6 +738,7 @@ class ToolLoop(Capability):
                     tools=tools,
                     response_schema=response_schema,
                     placeholders=placeholders,
+                    ticket_site=ticket_site,
                 )
             response = await (llm.achat(messages, tools=tools) if tools else llm.achat(messages))
         return LLMEvent(

@@ -196,6 +196,7 @@ class JiraAgent(Agent):
                 extra = JiraExtraFields.of(
                     config.additional_field_names(), await session.custom_fields(), list(JiraFieldName), t
                 )
+                site = session.site
                 boundary = config.boundary_fingerprint(session.account_id)
         except JiraError as failure:
             refusal = JiraErrorReply.from_error(failure, t)
@@ -209,6 +210,7 @@ class JiraAgent(Agent):
         await extra.keep(run_context)
         await question.keep(run_context)
         await run_context.set(ToolLoop.PLACEHOLDERS_KEY, question.typed.texts_to_put_back(as_json))
+        await run_context.set(ToolLoop.TICKET_SITE_KEY, site)
         await run_context.set(ToolLoop.EARLIER_TURNS_SCOPE_KEY, boundary)
         prompt = JiraLoopPrompt.message(
             projects, versions, question.today, config.response_instructions, extra.for_loop
