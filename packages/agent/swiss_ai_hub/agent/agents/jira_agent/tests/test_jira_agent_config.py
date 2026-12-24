@@ -140,3 +140,12 @@ def test_a_profile_whose_last_project_was_removed_has_none():
 
 def test_only_the_jira_token_is_a_secret():
     assert set(_FORM.secret_field_paths()) == {"jira.api_token"}
+
+
+def test_additional_fields_are_a_list_of_names_and_none_by_default():
+    [element] = [element for element in _FORM.to_formkit_form() if element.name == "additional_fields"]
+
+    assert not element.required
+    assert _stored().additional_field_names() == []
+    assert _stored(additional_fields="").additional_field_names() == []
+    assert _stored(additional_fields=["Effort", " Team ", "", "Effort"]).additional_field_names() == ["Effort", "Team"]

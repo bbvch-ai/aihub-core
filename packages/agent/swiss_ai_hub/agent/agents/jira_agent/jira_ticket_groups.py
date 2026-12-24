@@ -7,11 +7,13 @@ from swiss_ai_hub.core.jira import JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_done_count import JiraDoneCount
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_extremes import JiraExtremes
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_grouping import JiraGrouping
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 
 _EPIC = JiraFieldName.EPIC
 _STATUS_FIELDS = {JiraFieldName.STATUS, JiraFieldName.OPEN_OR_DONE}
@@ -31,12 +33,14 @@ class JiraTicketGroups(BaseModel):
     counts: Annotated[
         list[dict[str, int]], Field(description="By grouping, the tickets per value, highest first, zeros included.")
     ]
-    selected_by: Annotated[set[JiraFieldName], Field(description="The fields the tickets were already selected by.")]
+    selected_by: Annotated[set[str], Field(description="The fields the tickets were already selected by.")]
     left_out: Annotated[list[str], Field(description="The values left out as asked.")] = []
     progress: Annotated[
-        dict[str, JiraDoneCount], Field(description="By epic, how many are done; only for epics alone.")
+        dict[str, JiraDoneCount], Field(description="By epic or sprint, how many are done; only for those alone.")
     ] = {}
-    no_progress: Annotated[str | None, Field(description="Why the epics have no numbers of done tickets.")] = None
+    no_progress: Annotated[
+        str | None, Field(description="Why the epics or sprints have no numbers of done tickets.")
+    ] = None
     types_without_epic: Annotated[dict[str, int], Field(description="The types of the tickets without an epic.")] = {}
 
     @classmethod
@@ -49,39 +53,60 @@ class JiraTicketGroups(BaseModel):
         known: Annotated[JiraKnownValues, "The values Jira has"],
     ) -> Self:
         groupings = [JiraGrouping.of(field, tickets, request) for field in request.groups]
-        selected = JiraFieldName.selected_by(condition) | JiraFieldName.selected_by(profile_filter)
         counts = []
         for grouping in groupings:
             zeros = cls._always_listed(grouping.field, tickets, known)
             numbers = {value: 0 for value in zeros if not request.leaves_out(value)} | dict(grouping.counts)
-            counts.append(dict(sorted(numbers.items(), key=lambda item: (-item[1], item[0]))))
+            counts.append(grouping.sorted(numbers))
+        alone = groupings[0] if len(groupings) == 1 else None
+        has_progress = alone is not None and (alone.field is _EPIC or isinstance(alone.field, JiraSprintField))
         return cls(
             total=len(tickets),
             groupings=groupings,
             counts=counts,
-            selected_by=selected | _STATUS_FIELDS if selected & _STATUS_FIELDS else selected,
+            selected_by=cls._settled(groupings, condition, profile_filter),
             left_out=request.leave_out,
-            **(cls._epics(tickets, groupings[0], condition, profile_filter) if request.groups == [_EPIC] else {}),
+            types_without_epic=cls._types_without_epic(tickets, alone) if alone and alone.field is _EPIC else {},
+            **(cls._progress(tickets, alone, condition, profile_filter) if has_progress else {}),
         )
 
+    @staticmethod
+    def _settled(groupings: Sequence[JiraGrouping], condition: str, profile_filter: str) -> set[str]:
+        selections = (condition, profile_filter)
+        selected = {field for selection in selections for field in JiraFieldName.selected_by(selection)}
+        extra = {
+            grouping.field.name
+            for grouping in groupings
+            if isinstance(grouping.field, JiraExtraField) and any(map(grouping.field.is_named_in, selections))
+        }
+        return {*selected, *(_STATUS_FIELDS if selected & _STATUS_FIELDS else ()), *extra}
+
     @classmethod
-    def _epics(
-        cls, tickets: Sequence[JiraTicketOverview], grouping: JiraGrouping, condition: str, profile_filter: str
+    def _progress(
+        cls,
+        tickets: Sequence[JiraTicketOverview],
+        grouping: JiraGrouping,
+        condition: str,
+        profile_filter: str,
     ) -> dict[str, Any]:
-        """Among the open tickets alone every epic has 0 done, which would be read as its progress."""
-        without = [ticket for ticket, found in zip(tickets, grouping.values, strict=True) if not found]
-        types = Counter(name for found in JiraFieldName.TYPE.values_of(without) for name in found)
-        epics = {"types_without_epic": dict(sorted(types.items(), key=lambda item: (-item[1], item[0])))}
+        """Of each epic or sprint. Among the open tickets alone every one has 0 done, which would be read as its
+        progress."""
         for selection, name in ((condition, "condition"), (profile_filter, "fixed filter of this profile")):
             if JiraFieldName.selects_by_status(selection):
-                reason = f"The {name} selects by status, so this is not the progress of the epic."
-                return epics | {"no_progress": reason}
+                return {
+                    "no_progress": f"The {name} selects by status, so this is not the progress of the {grouping.field}."
+                }
         members: dict[str, list[JiraTicketOverview]] = {}
         for ticket, found in zip(tickets, grouping.values, strict=True):
-            for epic in found:
-                members.setdefault(epic, []).append(ticket)
-        done = {epic: JiraDoneCount.of(found, condition, profile_filter) for epic, found in members.items()}
-        return epics | {"progress": done}
+            for value in found:
+                members.setdefault(value, []).append(ticket)
+        return {"progress": {value: JiraDoneCount.of(own, condition, profile_filter) for value, own in members.items()}}
+
+    @staticmethod
+    def _types_without_epic(tickets: Sequence[JiraTicketOverview], grouping: JiraGrouping) -> dict[str, int]:
+        without = [ticket for ticket, found in zip(tickets, grouping.values, strict=True) if not found]
+        types = Counter(name for found in JiraFieldName.TYPE.values_of(without) for name in found)
+        return dict(sorted(types.items(), key=lambda item: (-item[1], item[0])))
 
     @property
     def lines(self) -> list[str]:
@@ -109,7 +134,7 @@ class JiraTicketGroups(BaseModel):
 
     @staticmethod
     def _always_listed(
-        field: JiraFieldName, tickets: Sequence[JiraTicketOverview], known: JiraKnownValues
+        field: JiraFieldName | JiraExtraField, tickets: Sequence[JiraTicketOverview], known: JiraKnownValues
     ) -> list[str]:
         """Values that are named with 0: a release without bugs shall say "Bug: 0"."""
         if field is JiraFieldName.OPEN_OR_DONE:
@@ -131,7 +156,7 @@ class JiraTicketGroups(BaseModel):
         return [
             f"Tickets per {self.groupings[0].field} (for shares call again with share_of):",
             *(
-                f"- {value}: {self.progress[value].of_epic}"
+                f"- {value}: {self.progress[value].of_row}"
                 if value in self.progress
                 else f"- {value}: {number}{self._beside(number)}"
                 for value, number in rows
@@ -142,7 +167,7 @@ class JiraTicketGroups(BaseModel):
         highest = max(self.counts[0].values())
         if self._comparable and number < highest:
             return f" ({highest - number} fewer than the highest)"
-        if number == self.total and self.groupings[0].field not in self.selected_by:
+        if number == self.total and str(self.groupings[0].field) not in self.selected_by:
             return " (all, 100 %)"
         return ""
 

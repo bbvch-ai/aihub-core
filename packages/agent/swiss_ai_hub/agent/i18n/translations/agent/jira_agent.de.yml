@@ -26,6 +26,13 @@ config:
       was sie sehen dürfen.
     all_tickets: Alle Tickets auf einmal
     step_by_step: Schritt für Schritt
+  additional_fields:
+    label: Zusätzliche Felder
+    help: >-
+      Nur für Schritt für Schritt: weitere Jira-Felder, die der Assistent anzeigen, durchsuchen,
+      zum Gruppieren verwenden und bei Zahlen zusammenzählen darf. Geben Sie den Namen ein, wie
+      Jira ihn anzeigt, oder die ID, z. B. customfield_10046, wenn zwei Felder gleich heissen.
+      Sprint und Story Points werden ohne Eintrag gefunden.
   query_instructions:
     label: Anweisungen für die Abfrage
     help: Wie aus einer Anfrage eine JQL-Bedingung wird, z. B. welche Felder zu verwenden
@@ -213,6 +220,37 @@ messages:
     Antwort Teile zusammenzählt, hat die Plattform diese Summe nicht gezählt.
   words_in_comments: >-
     Jira selbst hat die Kommentare nach Wörtern durchsucht, deshalb sind diese Zahlen ungefähr.
+  field_unknown: >-
+    Für diesen Assistenten ist das zusätzliche Feld "%{name}" eingestellt, aber dieses Jira hat
+    kein Feld dieses Namens, das seine Projekte verwenden können. Bitten Sie eine
+    Administratorin oder einen Administrator, den Namen zu korrigieren oder die ID einzutragen,
+    z. B. customfield_10046.
+  field_ambiguous: >-
+    Dieses Jira hat mehrere Felder mit dem Namen "%{name}", deshalb weiss ich nicht, welches
+    gemeint ist. Bitten Sie eine Administratorin oder einen Administrator, die ID des richtigen
+    Felds einzutragen, z. B. customfield_10046.
+  field_unsupported: >-
+    Das zusätzliche Feld "%{name}" enthält Werte einer Art, die dieser Assistent nicht lesen
+    kann. Bitten Sie eine Administratorin oder einen Administrator, es aus den Einstellungen zu
+    entfernen.
+  field_unsearchable: >-
+    Jira lässt keine Suche nach dem zusätzlichen Feld "%{name}" zu, deshalb kann dieser
+    Assistent es nicht verwenden. Bitten Sie eine Administratorin oder einen Administrator, es
+    aus den Einstellungen zu entfernen.
+  sprint_missing: >-
+    Dieses Jira hat kein Sprint-Feld, deshalb kann ich nicht nach Sprint antworten.
+  sprint_ambiguous: >-
+    Dieses Jira hat mehrere Sprint-Felder, deshalb weiss ich nicht, welches gemeint ist. Bitten
+    Sie eine Administratorin oder einen Administrator, die ID des richtigen Felds bei den
+    zusätzlichen Feldern einzutragen.
+  story_points_missing: >-
+    Ich habe in diesem Jira kein Feld für Story Points gefunden. Heisst das Feld des Teams
+    anders, kann eine Administratorin oder ein Administrator es bei den zusätzlichen Feldern
+    eintragen.
+  story_points_ambiguous: >-
+    Dieses Jira hat mehrere Felder mit dem Namen Story Points, deshalb weiss ich nicht, welches
+    gemeint ist. Bitten Sie eine Administratorin oder einen Administrator, die ID des richtigen
+    Felds bei den zusätzlichen Feldern einzutragen.
   no_ticket_read: >-
     Für diese Antwort wurde kein Ticket gelesen.
   answered_from_earlier: >-

@@ -1,5 +1,8 @@
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import Annotated
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
 
 
 class JiraExtremes:
@@ -8,16 +11,21 @@ class JiraExtremes:
 
     @classmethod
     def lines(
-        cls, counts: Annotated[Mapping[str, int], "How many tickets by value, only values that have some"]
+        cls,
+        counts: Annotated[
+            Mapping[str, int | Decimal], "How many tickets or points by value, only values that have some"
+        ],
+        most: Annotated[str, "The word for the highest"] = "Most",
+        fewest: Annotated[str, "The word for the lowest"] = "Fewest",
     ) -> list[str]:
         """Nothing to compare below two values."""
         if len(counts) < 2:
             return []
         return [
-            f"Most: {cls._named(counts, max(counts.values()))}. Fewest: {cls._named(counts, min(counts.values()))}."
+            f"{most}: {cls._named(counts, max(counts.values()))}. {fewest}: {cls._named(counts, min(counts.values()))}."
         ]
 
     @staticmethod
-    def _named(counts: Mapping[str, int], number: int) -> str:
+    def _named(counts: Mapping[str, int | Decimal], number: int | Decimal) -> str:
         names = [name for name, count in counts.items() if count == number]
-        return f"{', '.join(names)} ({number}{' each, a tie' if len(names) > 1 else ''})"
+        return f"{', '.join(names)} ({JiraNumberText.plain(number)}{' each, a tie' if len(names) > 1 else ''})"

@@ -1,12 +1,15 @@
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from typing import Annotated, ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.jira import JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
+from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 
 
 class JiraGrouping(BaseModel):
@@ -18,17 +21,23 @@ class JiraGrouping(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    field: Annotated[JiraFieldName, Field(description="The field.")]
+    field: Annotated[JiraFieldName | JiraSprintField | JiraExtraField, Field(description="The field.")]
     values: Annotated[list[list[str]], Field(description="The values of each ticket, in the order of the tickets.")]
     leaves_out: Annotated[bool, Field(description="Whether some values were left out as asked.")] = False
     projects_of_value: Annotated[
         dict[str, list[str]], Field(description="Values whose tickets are in several projects, told only for versions.")
     ] = {}
+    order: Annotated[
+        list[str], Field(description="Sprints in the order of time; empty for values ordered by their numbers.")
+    ] = []
+    also_elsewhere: Annotated[
+        str | None, Field(description="How many tickets were in sprints that are not listed.")
+    ] = None
 
     @classmethod
     def of(
         cls,
-        field: Annotated[JiraFieldName, "The field to group by"],
+        field: Annotated[JiraFieldName | JiraExtraField, "The field to group by"],
         tickets: Annotated[Sequence[JiraTicketOverview], "The tickets, with the field loaded"],
         request: Annotated[JiraCountRequest, "Which values to leave out"],
     ) -> Self:
@@ -38,12 +47,21 @@ class JiraGrouping(BaseModel):
             values=values,
             leaves_out=bool(request.leave_out),
             projects_of_value=cls._shared(tickets, values) if cls._may_mix_versions(field, request) else {},
+            order=field.order(tickets) if isinstance(field, JiraSprintField) else [],
+            also_elsewhere=field.also_elsewhere(tickets) if isinstance(field, JiraSprintField) else None,
         )
 
     @property
     def remarks(self) -> list[str]:
         """What to know about the numbers per value."""
-        return [line for line in (self._several_values, self._mixed_versions, self._not_with_the_epic) if line]
+        found = (self._several_values, self.also_elsewhere, self._mixed_versions, self._not_with_the_epic)
+        return [line for line in found if line]
+
+    def sorted(self, numbers: Annotated[Mapping[str, int | Decimal], "By value"]) -> dict[str, int | Decimal]:
+        """The highest number first, sprints by time."""
+        if self.order:
+            return {value: numbers[value] for value in self.order if value in numbers}
+        return dict(sorted(numbers.items(), key=lambda item: (-item[1], item[0])))
 
     @property
     def counts(self) -> Counter[str]:
@@ -66,10 +84,11 @@ class JiraGrouping(BaseModel):
 
     @property
     def _several_values(self) -> str | None:
-        """How the numbers per value add up, for a field or a change of which a ticket can have several."""
+        """How the numbers per value add up, for a field or a change of which a ticket can have several. Whether a field
+        of the administrator can have several shows only in the tickets."""
         numbers = [len(found) for found in self.values]
-        if self.field.plural:
-            several = sum(number > 1 for number in numbers)
+        several = sum(number > 1 for number in numbers)
+        if self.field.plural and (several or isinstance(self.field, JiraFieldName)):
             other = ", other than those left out" if self.leaves_out else ""
             return (
                 f"Tickets by how many {self.field.plural} they have{other}: none {numbers.count(0)}, exactly one "

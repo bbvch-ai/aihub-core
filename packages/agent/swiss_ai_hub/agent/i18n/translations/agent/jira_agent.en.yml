@@ -24,6 +24,12 @@ config:
       what they may see.
     all_tickets: All tickets at once
     step_by_step: Step by step
+  additional_fields:
+    label: Additional fields
+    help: >-
+      Only for step by step: further Jira fields the assistant may show, search, group by and,
+      for numbers, add up. Enter the name as Jira shows it, or the id, e.g. customfield_10046,
+      when two fields share a name. Sprint and story points are found without an entry here.
   query_instructions:
     label: Query instructions
     help: How a request becomes a JQL condition, e.g. which fields to use or an exact
@@ -194,6 +200,30 @@ messages:
     parts, the platform did not count that sum.
   words_in_comments: >-
     Jira itself searched the comments for words, so those numbers are approximate.
+  field_unknown: >-
+    This assistant is set up to use the additional field "%{name}", but this Jira has no field
+    of that name that its projects can use. Please ask an administrator to correct the name, or
+    to enter the id, e.g. customfield_10046.
+  field_ambiguous: >-
+    This Jira has several fields called "%{name}", so I cannot tell which one is meant. Please
+    ask an administrator to enter the id of the right one, e.g. customfield_10046.
+  field_unsupported: >-
+    The additional field "%{name}" holds values of a kind this assistant cannot read. Please ask
+    an administrator to remove it from the settings.
+  field_unsearchable: >-
+    Jira does not allow searching by the additional field "%{name}", so this assistant cannot
+    use it. Please ask an administrator to remove it from the settings.
+  sprint_missing: >-
+    This Jira has no sprint field, so I cannot answer by sprint.
+  sprint_ambiguous: >-
+    This Jira has several sprint fields, so I cannot tell which one is meant. Please ask an
+    administrator to add the id of the right one to the additional fields.
+  story_points_missing: >-
+    I found no story point field in this Jira. If the team's field has another name, an
+    administrator can add it to the additional fields.
+  story_points_ambiguous: >-
+    This Jira has several fields called Story Points, so I cannot tell which one is meant.
+    Please ask an administrator to add the id of the right one to the additional fields.
   no_ticket_read: >-
     No ticket was read for this answer.
   answered_from_earlier: >-

@@ -91,8 +91,16 @@ class JiraDoneCount(BaseModel):
         return f"{sentence} {self._no_shares}" if self._no_shares else sentence
 
     @property
-    def of_epic(self) -> str:
-        """`8 tickets, 5 done, 3 not done`, for a row; without percentages, which stand nowhere else in a list."""
+    def names_a_status(self) -> bool:
+        """Then the tickets of an epic or a sprint are not all of its tickets."""
+        return self.selected_by_status or self.profile_selects_by_status
+
+    @property
+    def of_row(self) -> str:
+        """`8 tickets, 5 done, 3 not done`, for an epic or a sprint; without percentages, which stand nowhere else in a
+        list."""
+        if self.names_a_status:
+            return JiraNumberText.tickets(self.total)
         unknown = f", {self.unknown} with an unknown status" if self.unknown else ""
         return f"{JiraNumberText.tickets(self.total)}, {self.done} done, {self.open} not done{unknown}"
 

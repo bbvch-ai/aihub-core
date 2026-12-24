@@ -51,6 +51,10 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
         JiraAnswerMode | Select,
         Field(description="Read every matching ticket at once, or let the model look things up step by step."),
     ] = JiraAnswerMode.ALL_TICKETS
+    additional_fields: Annotated[
+        list[str] | ChipsInput | None,
+        Field(description="Names of further Jira fields the step-by-step mode may show, group by and add up."),
+    ] = None
     query_instructions: Annotated[
         str | Textarea,
         Field(description="How a request becomes a JQL condition: which fields and values to use."),
@@ -82,7 +86,7 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
         Field(ge=1, le=5, description="Deployment-fixed: how often a condition Jira rejects is written again."),
     ] = 3
 
-    @field_validator("project_keys", mode="before")
+    @field_validator("project_keys", "additional_fields", mode="before")
     @classmethod
     def _blank_means_none(cls, value: object) -> object:
         """The chips input submits an empty string once its last chip is removed."""
@@ -96,6 +100,10 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
 
     def projects(self) -> list[str]:
         return self.project_keys if isinstance(self.project_keys, list) else []
+
+    def additional_field_names(self) -> list[str]:
+        named = self.additional_fields if isinstance(self.additional_fields, list) else []
+        return list(dict.fromkeys(name.strip() for name in named if name.strip()))
 
     def boundary_fingerprint(self, account_id: Annotated[str, "Jira's id of the signed-in account"]) -> str:
         """Changes with what a profile may show: the site, the account, the projects and the filter. Results read for a
@@ -132,6 +140,7 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
                 option_value="value",
                 required=True,
             ),
+            additional_fields=ChipsInput(**cls._labels("additional_fields"), placeholder="Effort"),
             query_instructions=Textarea(
                 **cls._labels("query_instructions"), rows=8, auto_resize=True, max_length=INSTRUCTIONS_MAX_LENGTH
             ),

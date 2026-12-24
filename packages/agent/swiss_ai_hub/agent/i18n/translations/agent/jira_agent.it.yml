@@ -25,6 +25,13 @@ config:
       Jira vede nei progetti; scegliete quindi un account che veda solo ciò che possono vedere.
     all_tickets: Tutti i ticket insieme
     step_by_step: Passo per passo
+  additional_fields:
+    label: Campi aggiuntivi
+    help: >-
+      Solo per la modalità passo per passo: altri campi Jira che l'assistente può mostrare,
+      cercare, usare per raggruppare e, per i numeri, sommare. Inserite il nome come lo mostra
+      Jira, oppure l'ID, ad es. customfield_10046, se due campi hanno lo stesso nome. Sprint e
+      story point vengono trovati senza inserirli qui.
   query_instructions:
     label: Istruzioni per l'interrogazione
     help: Come una richiesta diventa una condizione JQL, ad es. quali campi usare,
@@ -203,6 +210,30 @@ messages:
   words_in_comments: >-
     È stato Jira stesso a cercare le parole nei commenti, quindi questi numeri sono
     approssimativi.
+  field_unknown: >-
+    Per questo assistente è impostato il campo aggiuntivo "%{name}", ma questo Jira non ha alcun
+    campo con questo nome che i suoi progetti possano usare. Chieda a un amministratore di
+    correggere il nome o di inserire l'ID, ad es. customfield_10046.
+  field_ambiguous: >-
+    Questo Jira ha più campi con il nome "%{name}", quindi non posso sapere quale si intende.
+    Chieda a un amministratore di inserire l'ID di quello giusto, ad es. customfield_10046.
+  field_unsupported: >-
+    Il campo aggiuntivo "%{name}" contiene valori di un tipo che questo assistente non può
+    leggere. Chieda a un amministratore di rimuoverlo dalle impostazioni.
+  field_unsearchable: >-
+    Jira non permette di cercare in base al campo aggiuntivo "%{name}", quindi questo assistente
+    non può usarlo. Chieda a un amministratore di rimuoverlo dalle impostazioni.
+  sprint_missing: >-
+    Questo Jira non ha un campo sprint, quindi non posso rispondere per sprint.
+  sprint_ambiguous: >-
+    Questo Jira ha più campi sprint, quindi non posso sapere quale si intende. Chieda a un
+    amministratore di aggiungere l'ID di quello giusto ai campi aggiuntivi.
+  story_points_missing: >-
+    Non ho trovato alcun campo per gli story point in questo Jira. Se il campo del team ha un
+    altro nome, un amministratore può aggiungerlo ai campi aggiuntivi.
+  story_points_ambiguous: >-
+    Questo Jira ha più campi con il nome Story Points, quindi non posso sapere quale si intende.
+    Chieda a un amministratore di aggiungere l'ID di quello giusto ai campi aggiuntivi.
   no_ticket_read: >-
     Per questa risposta non è stato letto alcun ticket.
   answered_from_earlier: >-
