@@ -4,11 +4,14 @@ from typing import Annotated
 _WORDS = re.compile(
     r"""velocity | velocities | v[ée]locit[éeà] | velozität
     | burn[\s-]?down
-    | commitment | \bcommitt?ed\b | \bcommitt?et\b
+    | commitment | \bcommitt?ed\b | \bcommitt?e(?:n|t|te|ten)?\b
+    | \bcommit(?:s|ting)?\s+(?:(?:it|them|our|your)sel(?:f|ves)\s+)?to\b
     | \b(?:sprint|team)geschwindigkeit
-    | \bzugesagt | \bzusagen?\b
-    | \bengag[ée]e?s?\b | (?:l'|d'|\b(?:un|notre|votre|leur|cet|les|nos|vos|des)\s)engagements?\b
-    | \bimpegn(?:o|i|at[oaie])\b""",
+    | \bzu(?:ge|zu)?sag | \bsag(?:en|t|te|ten)\b[^.?!]*\bzu\s*(?:[.?!,]|$)
+    | \bverpflicht(?:en|et|ete|eten|ung|ungen)\b
+    | \bengag(?:é|ées?\b|ees?\b) | (?:\b[mst]'(?:y\s)?|\b(?:nous|vous)\s)engag(?!ement)
+    | (?:l'|d'|\b(?:un|notre|votre|leur|cet|les|nos|vos|des)\s)engagements?\b
+    | \bimpegn(?!ativ)""",
     re.IGNORECASE | re.VERBOSE,
 )
 
