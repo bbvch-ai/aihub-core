@@ -22,7 +22,8 @@ config:
       cherche, compte et lit des tickets avec des outils, y compris les commentaires et
       l'historique, et chaque nombre de tickets vient de la plateforme. Les utilisateurs voient
       alors tout ce que ce compte Jira voit dans les projets ; choisissez donc un compte qui ne
-      voit que ce qu'ils peuvent voir.
+      voit que ce qu'ils peuvent voir. Les réglages sous Tools ne valent que pour le mode étape
+      par étape.
     all_tickets: Tous les tickets à la fois
     step_by_step: Étape par étape
   additional_fields:
@@ -30,8 +31,9 @@ config:
     help: >-
       Uniquement pour le mode étape par étape : autres champs Jira que l'assistant peut
       afficher, rechercher, utiliser pour regrouper et, pour les nombres, additionner. Saisissez
-      le nom tel que Jira l'affiche, ou l'identifiant, p. ex. customfield_10046, si deux champs
-      portent le même nom. Le sprint et les story points sont trouvés sans saisie.
+      le nom tel que Jira l'affiche, ou l'identifiant, p. ex. customfield_10046. Saisissez
+      l'identifiant si deux champs portent le même nom, et aussi si Jira a déjà un champ intégré de
+      ce nom, comme Priority. Le sprint et les story points sont trouvés sans saisie.
   query_instructions:
     label: Instructions pour la requête
     help: Comment une demande devient une condition JQL, p. ex. quels champs utiliser,

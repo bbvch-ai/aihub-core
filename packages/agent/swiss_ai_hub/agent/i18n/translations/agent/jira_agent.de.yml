@@ -23,7 +23,7 @@ config:
       sucht, zählt und liest Tickets mit Werkzeugen, auch Kommentare und Änderungsverlauf, und
       jede Zählung stammt von der Plattform. Die Benutzerinnen und Benutzer sehen dann alles,
       was dieses Jira-Konto in den Projekten sieht. Wählen Sie deshalb ein Konto, das nur sieht,
-      was sie sehen dürfen.
+      was sie sehen dürfen. Die Einstellungen unter Tools gelten nur für Schritt für Schritt.
     all_tickets: Alle Tickets auf einmal
     step_by_step: Schritt für Schritt
   additional_fields:
@@ -31,8 +31,9 @@ config:
     help: >-
       Nur für Schritt für Schritt: weitere Jira-Felder, die der Assistent anzeigen, durchsuchen,
       zum Gruppieren verwenden und bei Zahlen zusammenzählen darf. Geben Sie den Namen ein, wie
-      Jira ihn anzeigt, oder die ID, z. B. customfield_10046, wenn zwei Felder gleich heissen.
-      Sprint und Story Points werden ohne Eintrag gefunden.
+      Jira ihn anzeigt, oder die ID, z. B. customfield_10046. Geben Sie die ID ein, wenn
+      zwei Felder gleich heissen, und auch, wenn Jira schon ein eingebautes Feld dieses Namens hat,
+      etwa Priority. Sprint und Story Points werden ohne Eintrag gefunden.
   query_instructions:
     label: Anweisungen für die Abfrage
     help: Wie aus einer Anfrage eine JQL-Bedingung wird, z. B. welche Felder zu verwenden

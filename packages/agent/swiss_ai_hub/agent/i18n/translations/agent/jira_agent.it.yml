@@ -22,7 +22,8 @@ config:
       corrispondente viene letto per intero. Passo per passo è adatto alle domande: il modello
       cerca, conta e legge i ticket con strumenti, compresi i commenti e la cronologia, e ogni
       conteggio viene dalla piattaforma. Gli utenti vedono allora tutto ciò che questo account
-      Jira vede nei progetti; scegliete quindi un account che veda solo ciò che possono vedere.
+      Jira vede nei progetti; scegliete quindi un account che veda solo ciò che possono vedere. Le
+      impostazioni sotto Tools valgono solo per la modalità passo per passo.
     all_tickets: Tutti i ticket insieme
     step_by_step: Passo per passo
   additional_fields:
@@ -30,7 +31,8 @@ config:
     help: >-
       Solo per la modalità passo per passo: altri campi Jira che l'assistente può mostrare,
       cercare, usare per raggruppare e, per i numeri, sommare. Inserite il nome come lo mostra
-      Jira, oppure l'ID, ad es. customfield_10046, se due campi hanno lo stesso nome. Sprint e
+      Jira, oppure l'ID, ad es. customfield_10046. Inserite l'ID se due campi hanno lo stesso nome, e
+      anche se Jira ha già un campo integrato con quel nome, come Priority. Sprint e
       story point vengono trovati senza inserirli qui.
   query_instructions:
     label: Istruzioni per l'interrogazione

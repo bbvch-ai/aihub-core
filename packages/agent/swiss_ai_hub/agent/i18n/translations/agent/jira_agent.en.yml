@@ -21,15 +21,16 @@ config:
       full. Step by step suits questions: the model finds, counts and reads tickets with tools,
       comments and change history included, and every count comes from the platform. Users then
       see whatever this Jira account sees in the projects, so choose an account that sees only
-      what they may see.
+      what they may see. The settings under Tools apply only to step by step.
     all_tickets: All tickets at once
     step_by_step: Step by step
   additional_fields:
     label: Additional fields
     help: >-
       Only for step by step: further Jira fields the assistant may show, search, group by and,
-      for numbers, add up. Enter the name as Jira shows it, or the id, e.g. customfield_10046,
-      when two fields share a name. Sprint and story points are found without an entry here.
+      for numbers, add up. Enter the name as Jira shows it, or the id, e.g. customfield_10046.
+      Enter the id when two fields share a name, and also when Jira already has a built-in field
+      of that name, such as Priority. Sprint and story points are found without an entry here.
   query_instructions:
     label: Query instructions
     help: How a request becomes a JQL condition, e.g. which fields to use or an exact
