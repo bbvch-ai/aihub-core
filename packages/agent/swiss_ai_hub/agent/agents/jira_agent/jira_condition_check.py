@@ -7,6 +7,14 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_condition_problem import JiraCond
 
 _PEOPLE = {"assignee", "reporter", "creator", "watcher", "voter", "worklogauthor"}
 _WITH_AN_ARGUMENT = {"assignee", "reporter"}
+_OWN_ACCOUNT = {
+    "currentuser": "currentUser() is this assistant's own account in Jira, not the user. Ask the user for the name as "
+    "Jira shows it.",
+    "watchedissues": "watchedIssues() means what this assistant's own account in Jira watches, not the user. Tickets "
+    "cannot be asked for by who watches them. Tell the user so.",
+    "votedissues": "votedIssues() means what this assistant's own account in Jira voted for, not the user. Tickets "
+    "cannot be asked for by who voted for them. Tell the user so.",
+}
 _PLACE_OF_WORDS = {
     "text": "title_or_description",
     "summary": "title",
@@ -17,10 +25,11 @@ _PLACE_OF_WORDS = {
 
 class JiraConditionCheck:
     """Finds what would give a wrong number although Jira accepts it: a name Jira does not know finds no ticket and
-    no error, its word search finds whole words only, and `currentUser()` is the assistant's own account.
+    no error, its word search finds whole words only, and functions such as `currentUser()` mean the assistant's own
+    account.
 
     A model that wrote such a condition is told which argument to use. The user's own JQL runs as typed, with a note,
-    except for `currentUser()`. Everything else is left to Jira.
+    except for these functions. Everything else is left to Jira.
     """
 
     UNKNOWN_NAME: ClassVar[str] = "Jira does not report a name it does not know: it then finds no ticket."
@@ -47,7 +56,11 @@ class JiraConditionCheck:
     @classmethod
     def problems(cls, condition: Annotated[str, "A JQL condition"]) -> list[JiraConditionProblem]:
         clauses = JiraCondition.read(condition).clauses
-        found = [cls._own_account()] if any(clause.calls("currentuser") for clause in clauses) else []
+        found = [
+            JiraConditionProblem(kind="own_account", refusal=f"Nothing was selected: {reason}")
+            for function, reason in _OWN_ACCOUNT.items()
+            if any(clause.calls(function) for clause in clauses)
+        ]
         for clause in clauses:
             if refusal := cls._person_refusal(clause):
                 found.append(JiraConditionProblem(kind="person", refusal=refusal, note=cls.UNKNOWN_NAME))
@@ -81,14 +94,6 @@ class JiraConditionCheck:
             "Nothing was selected: a person never stands in the request, because Jira answers a name it does not know "
             f"with no ticket. Call again with the name in the argument {clause.field} and the request without the "
             "person."
-        )
-
-    @staticmethod
-    def _own_account() -> JiraConditionProblem:
-        return JiraConditionProblem(
-            kind="own_account",
-            refusal="Nothing was selected: currentUser() is this assistant's own account in Jira, not the user. Ask "
-            "the user for the name as Jira shows it.",
         )
 
     @classmethod

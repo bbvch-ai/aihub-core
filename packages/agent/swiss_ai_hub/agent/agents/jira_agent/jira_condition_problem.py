@@ -10,7 +10,7 @@ class JiraConditionProblem(BaseModel):
 
     kind: Annotated[
         Literal["own_account", "person", "words"],
-        Field(description="currentUser(), a person by name, or Jira's own word search."),
+        Field(description="currentUser() and the like, a person by name, or Jira's own word search."),
     ]
     refusal: Annotated[str, Field(description="For the loop's model: what to do instead.")]
     note: Annotated[str, Field(description="What to know about the result when the condition runs as typed.")] = ""

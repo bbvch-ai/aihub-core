@@ -54,6 +54,13 @@ def test_the_assistants_own_account_is_refused_whoever_wrote_it(condition: str):
             check(condition)
 
 
+@pytest.mark.parametrize("function", ["watchedIssues", "votedIssues"])
+def test_what_the_assistants_own_account_watches_or_voted_for_is_not_the_users(function: str):
+    for check in (JiraConditionCheck.refuse_written, JiraConditionCheck.notes_on_typed):
+        with pytest.raises(JiraCallRefusedError, match=rf"{function}\(\) means what this assistant's own account"):
+            check(f"project = ENG AND issue in {function}()")
+
+
 @pytest.mark.parametrize(
     "condition",
     [
