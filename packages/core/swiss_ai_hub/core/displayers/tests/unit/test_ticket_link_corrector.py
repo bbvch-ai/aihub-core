@@ -51,6 +51,18 @@ class TestMadeUpAddress:
 
         assert _in_every_piece_size(text) == text.replace(_MADE_UP, f"{_SITE}/browse")
 
+    @pytest.mark.parametrize("separator", [",", ";", ""])
+    def test_each_of_two_that_are_joined_without_a_space(self, separator: str):
+        right = [f"{_SITE}/browse/ENG-{number}" for number in range(1, 4)]
+        written = [right[0], f"{_MADE_UP}/ENG-2", right[2]]
+
+        assert _in_every_piece_size(separator.join(written), *right) == separator.join(right)
+
+    def test_one_inside_another_address_leaves_the_part_before_it(self):
+        before = "https://a.test/login?next="
+
+        assert _in_every_piece_size(f"{before}{_MADE_UP}/ENG-9") == f"{before}{_SITE}/browse/ENG-9"
+
     def test_one_whose_beginning_was_seen_with_a_longer_number_only(self):
         assert _in_every_piece_size(f"{_MADE_UP}/ENG-1", f"See {_MADE_UP}/ENG-12") == f"{_SITE}/browse/ENG-1"
 
@@ -77,6 +89,10 @@ class TestUnchanged:
             "https://example.com/browse/ENG-7?focusedCommentId=5",
             f"{_SITE}/browse/ENG-7",
             "ENG-7 and /browse/ENG-7",
+            f"{_SITE}/browse/ENG-1,{_SITE}/browse/ENG-2",
+            f"{_SITE}/browse/ENG-1;{_SITE}/browse/ENG-2",
+            f"{_SITE}/browse/ENG-1&{_SITE}/browse/ENG-2",
+            f"https://a.test/login?next={_SITE}/browse/ENG-9",
             "https://",
         ],
     )

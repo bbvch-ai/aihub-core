@@ -8,12 +8,13 @@ class TicketLinkCorrector:
 
     Only an address that ends in ``/browse/KEY`` and stands in no text the model saw is changed, so a link to another
     Jira from a ticket's text or a question stays. An address can arrive in pieces, so its start is kept back until
-    it is complete. Whether the ticket exists is not checked.
+    it is complete; it also ends where the next one begins, as in a list without spaces. Whether the ticket exists is
+    not checked.
     """
 
     _SCHEMES: ClassVar[tuple[str, ...]] = ("https://", "http://")
     _START: ClassVar[re.Pattern[str]] = re.compile(r"https?://")
-    _END: ClassVar[re.Pattern[str]] = re.compile(r"[\s\"<>()\[\]{}|\\`^]|[^\x00-\x7f]")
+    _END: ClassVar[re.Pattern[str]] = re.compile(r"[\s\"<>()\[\]{}|\\`^]|[^\x00-\x7f]|(?=https?://)")
     _TICKET: ClassVar[re.Pattern[str]] = re.compile(
         r"(?P<address>.*/browse/(?P<key>[A-Z][A-Z0-9_]*-\d+))(?P<rest>[.,;:!?'*_~]*)"
     )
