@@ -1,0 +1,158 @@
+from collections.abc import Collection
+from datetime import date, datetime
+from typing import Annotated, Any, Self
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from swiss_ai_hub.core.jira.jira_history_entry import JiraHistoryEntry
+from swiss_ai_hub.core.jira.jira_person import JiraPerson
+from swiss_ai_hub.core.jira.jira_status import JiraStatus
+from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
+from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
+from swiss_ai_hub.core.jira.jira_timestamp import JiraTimestamp
+
+JiraFieldValue = JiraStatus | JiraPerson | datetime | date | list[str] | str | None
+
+
+class JiraTicketOverview(BaseModel):
+    """One ticket with only the fields a question needs, for selecting and counting many of them.
+
+    Reading a field that was not loaded raises, so it can never be counted as "none". The error is no `JiraError`:
+    it is a mistake in our code, not a failure of Jira.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    id: Annotated[str, Field(description="Jira's id of the ticket, which a move to another project does not change.")]
+    key: Annotated[str, Field(description="Issue key, e.g. ABC-123.")]
+    url: Annotated[str, Field(description="Where a person opens the ticket.")] = ""
+    values: Annotated[
+        dict[JiraTicketField, JiraFieldValue],
+        Field(description="The loaded fields. Read them through the properties, which know each one's type."),
+    ] = {}
+    loaded_history: Annotated[
+        list[JiraHistoryEntry] | None, Field(description="The loaded changes; None when none were asked for.")
+    ] = None
+
+    @classmethod
+    def from_search_hit(
+        cls,
+        hit: Annotated[dict[str, Any], "One issue of a REST v2 search"],
+        fields: Annotated[Collection[JiraTicketField], "The fields the search asked for"],
+        zone: Annotated[ZoneInfo, "The time zone of the account's Jira profile, for every time"],
+        history: Annotated[list[JiraHistoryEntry] | None, "The loaded changes, newest first"] = None,
+    ) -> Self:
+        return cls(
+            id=str(hit["id"]),
+            key=hit["key"],
+            url=f"{JiraTicket.site_of(hit)}/browse/{hit['key']}",
+            values={field: cls._read(field, hit["fields"].get(field), zone) for field in fields},
+            loaded_history=history,
+        )
+
+    @property
+    def project(self) -> str:
+        return JiraTicket.project_of(self.key)
+
+    @property
+    def number(self) -> int:
+        return int(self.key.rsplit("-", 1)[1])
+
+    @property
+    def summary(self) -> str:
+        return self._loaded(JiraTicketField.SUMMARY)
+
+    @property
+    def description(self) -> str:
+        """The raw text as Jira stores it, wiki markup included: a search with rendered text takes far longer."""
+        return self._loaded(JiraTicketField.DESCRIPTION)
+
+    @property
+    def issue_type(self) -> str | None:
+        return self._loaded(JiraTicketField.ISSUE_TYPE)
+
+    @property
+    def status(self) -> JiraStatus | None:
+        return self._loaded(JiraTicketField.STATUS)
+
+    @property
+    def done(self) -> bool | None:
+        """Whether the status is of the category done; None when Jira does not say. Needs the status."""
+        return self.status.done if self.status else None
+
+    @property
+    def priority(self) -> str | None:
+        return self._loaded(JiraTicketField.PRIORITY)
+
+    @property
+    def resolution(self) -> str | None:
+        return self._loaded(JiraTicketField.RESOLUTION)
+
+    @property
+    def assignee(self) -> JiraPerson | None:
+        return self._loaded(JiraTicketField.ASSIGNEE)
+
+    @property
+    def reporter(self) -> JiraPerson | None:
+        return self._loaded(JiraTicketField.REPORTER)
+
+    @property
+    def labels(self) -> list[str]:
+        return self._loaded(JiraTicketField.LABELS)
+
+    @property
+    def components(self) -> list[str]:
+        return self._loaded(JiraTicketField.COMPONENTS)
+
+    @property
+    def fix_versions(self) -> list[str]:
+        return self._loaded(JiraTicketField.FIX_VERSIONS)
+
+    @property
+    def created(self) -> datetime | None:
+        return self._loaded(JiraTicketField.CREATED)
+
+    @property
+    def updated(self) -> datetime | None:
+        return self._loaded(JiraTicketField.UPDATED)
+
+    @property
+    def resolved(self) -> datetime | None:
+        return self._loaded(JiraTicketField.RESOLVED)
+
+    @property
+    def due(self) -> date | None:
+        return self._loaded(JiraTicketField.DUE)
+
+    @property
+    def history(self) -> list[JiraHistoryEntry]:
+        """The changes that were asked for, newest first; empty when the ticket has none."""
+        if self.loaded_history is None:
+            raise LookupError(f"The change history of {self.key} was not loaded.")
+        return self.loaded_history
+
+    def _loaded(self, field: JiraTicketField) -> Any:
+        if field not in self.values:
+            raise LookupError(f"The field {field.value} of {self.key} was not loaded.")
+        return self.values[field]
+
+    @staticmethod
+    def _read(field: JiraTicketField, value: Any, zone: ZoneInfo) -> JiraFieldValue:
+        match field:
+            case JiraTicketField.SUMMARY | JiraTicketField.DESCRIPTION:
+                return value if isinstance(value, str) else ""
+            case JiraTicketField.STATUS:
+                return JiraStatus.from_answer(value) if value else None
+            case JiraTicketField.ASSIGNEE | JiraTicketField.REPORTER:
+                return JiraPerson.from_answer(value)
+            case JiraTicketField.LABELS:
+                return sorted(value or [])
+            case JiraTicketField.COMPONENTS | JiraTicketField.FIX_VERSIONS:
+                return sorted(entry["name"] for entry in value or [])
+            case JiraTicketField.CREATED | JiraTicketField.UPDATED | JiraTicketField.RESOLVED:
+                return JiraTimestamp.in_zone(value, zone) if value else None
+            case JiraTicketField.DUE:
+                return date.fromisoformat(value) if value else None
+            case _:
+                return (value or {}).get("name")

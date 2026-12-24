@@ -6,15 +6,21 @@ if TYPE_CHECKING:
     from swiss_ai_hub.core.jira.jira_configuration_error import JiraConfigurationError
     from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig, JiraDeployment
     from swiss_ai_hub.core.jira.jira_error import JiraError
+    from swiss_ai_hub.core.jira.jira_field_change import JiraFieldChange
+    from swiss_ai_hub.core.jira.jira_history_entry import JiraHistoryEntry
     from swiss_ai_hub.core.jira.jira_html import JiraHtml
     from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
     from swiss_ai_hub.core.jira.jira_jql import JiraJql
     from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
+    from swiss_ai_hub.core.jira.jira_person import JiraPerson
     from swiss_ai_hub.core.jira.jira_project import JiraProject
     from swiss_ai_hub.core.jira.jira_project_not_found_error import JiraProjectNotFoundError
     from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
     from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
+    from swiss_ai_hub.core.jira.jira_status import JiraStatus
     from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
+    from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
+    from swiss_ai_hub.core.jira.jira_ticket_overview import JiraTicketOverview
     from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
     from swiss_ai_hub.core.jira.jira_timestamp import JiraTimestamp
     from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
@@ -27,15 +33,21 @@ __all__ = [
     "JiraConnectionConfig",
     "JiraDeployment",
     "JiraError",
+    "JiraFieldChange",
+    "JiraHistoryEntry",
     "JiraHtml",
     "JiraInvalidQueryError",
     "JiraJql",
     "JiraMalformedAnswerError",
+    "JiraPerson",
     "JiraProject",
     "JiraProjectNotFoundError",
     "JiraRequestError",
     "JiraSearchSession",
+    "JiraStatus",
     "JiraTicket",
+    "JiraTicketField",
+    "JiraTicketOverview",
     "JiraTicketSearch",
     "JiraTimestamp",
     "JiraTooManyTicketsError",
@@ -51,15 +63,21 @@ _LAZY_IMPORTS = {
     "JiraConnectionConfig": _CONNECTION_CONFIG_MODULE,
     "JiraDeployment": _CONNECTION_CONFIG_MODULE,
     "JiraError": "swiss_ai_hub.core.jira.jira_error",
+    "JiraFieldChange": "swiss_ai_hub.core.jira.jira_field_change",
+    "JiraHistoryEntry": "swiss_ai_hub.core.jira.jira_history_entry",
     "JiraHtml": "swiss_ai_hub.core.jira.jira_html",
     "JiraInvalidQueryError": "swiss_ai_hub.core.jira.jira_invalid_query_error",
     "JiraJql": "swiss_ai_hub.core.jira.jira_jql",
     "JiraMalformedAnswerError": "swiss_ai_hub.core.jira.jira_malformed_answer_error",
+    "JiraPerson": "swiss_ai_hub.core.jira.jira_person",
     "JiraProject": "swiss_ai_hub.core.jira.jira_project",
     "JiraProjectNotFoundError": "swiss_ai_hub.core.jira.jira_project_not_found_error",
     "JiraRequestError": "swiss_ai_hub.core.jira.jira_request_error",
     "JiraSearchSession": "swiss_ai_hub.core.jira.jira_search_session",
+    "JiraStatus": "swiss_ai_hub.core.jira.jira_status",
     "JiraTicket": "swiss_ai_hub.core.jira.jira_ticket",
+    "JiraTicketField": "swiss_ai_hub.core.jira.jira_ticket_field",
+    "JiraTicketOverview": "swiss_ai_hub.core.jira.jira_ticket_overview",
     "JiraTicketSearch": "swiss_ai_hub.core.jira.jira_ticket_search",
     "JiraTimestamp": "swiss_ai_hub.core.jira.jira_timestamp",
     "JiraTooManyTicketsError": "swiss_ai_hub.core.jira.jira_too_many_tickets_error",
