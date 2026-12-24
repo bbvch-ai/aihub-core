@@ -62,10 +62,14 @@ class JiraSprintLines:
         labels = field.labels(sprints)
         lines = []
         for sprint in sprints:
-            members = [ticket for ticket in tickets if field.is_readable(ticket) and sprint in field.sprints_of(ticket)]
+            members = [ticket for ticket in tickets if sprint.id in cls._ids(field, ticket)]
             lines.append(f"- {labels[sprint.id]}: {JiraDoneCount.of(members, condition, profile_filter).of_row}")
         running = sum(sprint.state == "active" for sprint in sprints)
         return [f"These tickets are over {running} running sprints, not in one. By sprint:", *lines]
+
+    @staticmethod
+    def _ids(field: JiraSprintField, ticket: JiraTicketOverview) -> set[int]:
+        return {sprint.id for sprint in field.sprints_of(ticket)} if field.is_readable(ticket) else set()
 
     @staticmethod
     def are_several_running(
