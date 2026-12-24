@@ -1,0 +1,82 @@
+from collections import Counter
+from collections.abc import Sequence
+from typing import Annotated, ClassVar, Self
+
+from pydantic import BaseModel, ConfigDict, Field
+from swiss_ai_hub.core.jira import JiraTicketOverview
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
+from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
+
+
+class JiraDoneCount(BaseModel):
+    """How many tickets are done today, and whether that says anything beside the condition that selected them."""
+
+    NO_SHARES: ClassVar[str] = "The condition already selects by status, so these are not shares of all tickets."
+
+    model_config = ConfigDict(frozen=True)
+
+    done: Annotated[int, Field(description="Tickets whose status is of the category done.")]
+    open: Annotated[int, Field(description="Tickets with another category.")]
+    unknown: Annotated[int, Field(description="Tickets whose status has no category.")]
+    selected_by_status: Annotated[
+        bool, Field(description="Whether the condition names a status or status category.")
+    ] = False
+
+    @classmethod
+    def of(
+        cls,
+        tickets: Annotated[Sequence[JiraTicketOverview], "The tickets to count, with their status loaded"],
+        condition: Annotated[str, "The condition that selected them"],
+    ) -> Self:
+        sides = Counter(ticket.done for ticket in tickets)
+        fields = JiraFieldName.selected_by(condition)
+        return cls(
+            done=sides[True],
+            open=sides[False],
+            unknown=sides[None],
+            selected_by_status=bool(fields & {JiraFieldName.STATUS, JiraFieldName.OPEN_OR_DONE}),
+        )
+
+    @property
+    def total(self) -> int:
+        return self.done + self.open + self.unknown
+
+    @property
+    def only_repeats_the_condition(self) -> bool:
+        """`status != Done` with only open tickets. With "Closed" beside "Done" there are both, and it does not."""
+        return self.selected_by_status and self.total in (self.done, self.open)
+
+    @property
+    def line(self) -> str | None:
+        """None when there is nothing to say."""
+        if not self.total or self.only_repeats_the_condition:
+            return None
+        if self.selected_by_status:
+            return f"Done: {self.done}. Not done: {self.open}.{self._status_unknown} {self.NO_SHARES}"
+        return (
+            f"Done: {JiraNumberText.share(self.done, self.total)}. "
+            f"Not done: {self.open} ({JiraNumberText.percent(self.open, self.total)}).{self._status_unknown}"
+        )
+
+    @property
+    def today(self) -> str | None:
+        """The same beside a change of the past: a ticket closed and reopened is not done today."""
+        if not self.total or self.only_repeats_the_condition:
+            return None
+        unknown = f", {self.unknown} {self._have(self.unknown)} an unknown status" if self.unknown else ""
+        are_done, are_open = self._are(self.done), self._are(self.open)
+        sentence = f"Today {self.done} of them {are_done} done and {self.open} {are_open} not{unknown}."
+        return f"{sentence} {self.NO_SHARES}" if self.selected_by_status else sentence
+
+    @property
+    def _status_unknown(self) -> str:
+        return f" Status unknown: {self.unknown}." if self.unknown else ""
+
+    @staticmethod
+    def _are(number: int) -> str:
+        return "is" if number == 1 else "are"
+
+    @staticmethod
+    def _have(number: int) -> str:
+        return "has" if number == 1 else "have"
