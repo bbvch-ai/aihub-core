@@ -45,7 +45,7 @@ class JiraLoopNotices:
         nobody = [note for note in self._names_nobody_has if note != said]
         return [
             *await self._show(NoticeKind.QUERY_READING, nobody, NoticeSeverity.WARNING),
-            *await self._show(NoticeKind.QUERY_READING, self._what_the_profile_sees),
+            *await self._show(NoticeKind.QUERY_READING, [note for note in self._what_the_profile_sees if note != said]),
         ]
 
     @property
@@ -54,6 +54,9 @@ class JiraLoopNotices:
 
     @property
     def _what_the_profile_sees(self) -> list[str]:
+        """That a side cannot be seen says more than which one is seen."""
+        if self._outcomes.unseen:
+            return [self._profile.note_on_unseen(side, self._t) for side in self._outcomes.unseen]
         note = self._profile.note(self._t) if self._outcomes.selected_tickets else None
         return [note] if note else []
 

@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from functools import reduce
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.jira import JiraStatus
@@ -37,6 +37,20 @@ class JiraStatusesLeft(BaseModel):
             for alternative in condition.alternatives
         ]
         return reduce(outer, parts) if parts else cls._any()
+
+    def among(self, statuses: Annotated[Sequence[JiraStatus], "Jira's status list"]) -> list[JiraStatus]:
+        """The statuses left, none when the condition says nothing about them."""
+        return [status for status in statuses if self.statuses is not None and status.id in self.statuses]
+
+    def sides(
+        self, statuses: Annotated[Sequence[JiraStatus], "Jira's status list"]
+    ) -> list[Literal["finished", "open", "resolved", "unresolved"]]:
+        """What all tickets surely are, by the status first. A status without a category does not make open tickets
+        unclear: none of them is finished."""
+        done = {status.done for status in self.among(statuses)}
+        by_status = ["finished"] if done == {True} else ["open"] if False in done and True not in done else []
+        by_resolution = {True: ["resolved"], False: ["unresolved"], None: []}[self.resolved]
+        return [*by_status, *by_resolution]
 
     @classmethod
     def _any(cls) -> Self:

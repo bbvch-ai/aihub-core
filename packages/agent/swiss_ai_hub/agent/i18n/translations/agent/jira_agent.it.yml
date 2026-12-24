@@ -199,6 +199,16 @@ messages:
   sees_only_unresolved: >-
     Questo assistente vede solo i ticket non risolti, quindi i suoi numeri non comprendono
     quelli risolti.
+  side_not_seen: >-
+    Qui non si può dire se ci siano %{unseen}: questo assistente vede solo %{seen}.
+  tickets_finished: >-
+    ticket completati
+  tickets_open: >-
+    ticket aperti
+  tickets_resolved: >-
+    ticket risolti
+  tickets_unresolved: >-
+    ticket non risolti
   typed_person: >-
     A proposito di %{name}: Jira non segnala un nome che non conosce; in quel caso non trova alcun
     ticket.

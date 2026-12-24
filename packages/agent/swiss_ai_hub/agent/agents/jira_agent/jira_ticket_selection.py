@@ -22,7 +22,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
 from swiss_ai_hub.agent.agents.jira_agent.jira_nobody_matched_error import JiraNobodyMatchedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_people_search import JiraPeopleSearch
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter, JiraSide
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseLines
@@ -70,6 +70,7 @@ class JiraTicketSelection:
         self._told: list[str] = []
         self._sprints_meant: list[str] = []
         self._sprint_names: dict[str, str] = {}
+        self._unseen: JiraSide | None = None
 
     async def tickets(
         self,
@@ -83,12 +84,13 @@ class JiraTicketSelection:
         self._typed = self._question.typed.conditions[self._typed_name] if self._typed_name else None
         self._call.typed = self._typed_name
         written, versions = await self._written()
-        written = await self._with_the_sprints_meant(written)
-        condition = JiraUserJql.narrowed(self._typed, written)
         if count is not None:
-            count.refuse_share_of_a_part(condition, self._profile)
+            count.refuse_share_of_a_part(JiraUserJql.narrowed(self._typed, written), self._profile)
         known = await self._known(versions)
         self._refuse_a_clash(written, known)
+        self._refuse_a_side_never_seen(JiraUserJql.narrowed(self._typed, written), known)
+        written = await self._with_the_sprints_meant(written)
+        condition = JiraUserJql.narrowed(self._typed, written)
         sprints = self._sprints(condition)
         needed = sprints or (self._extra.sprint if self._typed_sprints else None)
         custom = self._to_load([*extra, *([needed] if needed else [])])
@@ -99,6 +101,8 @@ class JiraTicketSelection:
             for people in product(*chosen.values())
             for group in await self._group(clauses, people, fields, known, ranked, custom)
         ]
+        if self._unseen and not any(group.looked_at_any for group in groups):
+            raise self._cannot_see(self._unseen)
         self._remember_who_changed(groups)
         self._note_typed_sprints(groups)
         releases = JiraReleaseLines.named_in(condition, versions, self._question.today)
@@ -281,6 +285,21 @@ class JiraTicketSelection:
                 f"{self._typed_name} selects by the status of today, so tickets changed back later are missing.",
             )
 
+    def _refuse_a_side_never_seen(self, condition: str, known: JiraKnownValues) -> None:
+        """Before the people are searched for, or a person whose open tickets are hidden would be called unknown."""
+        self._unseen = self._profile.unseen_side(condition, known.statuses)
+        if self._unseen and self._profile.can_never_see(self._unseen):
+            raise self._cannot_see(self._unseen)
+
+    def _cannot_see(self, side: JiraSide) -> JiraCallRefusedError:
+        self._call.unseen = side
+        return JiraCallRefusedError(
+            f"Nothing was selected: only {self._profile.side} tickets are visible to this profile, so whether there "
+            f"are {side} ones cannot be told, and 0 would be wrong. Tell the user so.",
+            RefusalReason.OUT_OF_SCOPE,
+            self._profile.note_on_unseen(side, self._call.t),
+        )
+
     def _tell(self, key: str, for_the_model: str, **values: str) -> None:
         """The same fact twice: in the result, and as a sentence the user reads whatever the model says."""
         self._for_the_model.append(for_the_model)
@@ -313,7 +332,9 @@ class JiraTicketSelection:
             found = await JiraPeopleSearch.matching(
                 name, field, clauses, self._session, self.MOST_TICKETS, self._call.t
             )
-        except JiraNobodyMatchedError:
+        except JiraNobodyMatchedError as nobody:
+            if self._unseen and nobody.reason is RefusalReason.NO_MATCHES:
+                raise self._cannot_see(self._unseen) from nobody
             self._call.names.append(JiraNameSearch(argument=field, name=name, found=[]))
             raise
         self._call.names.append(JiraNameSearch(argument=field, name=name, found=[person.label for person in found]))

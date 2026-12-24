@@ -10,6 +10,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_statuses_left import JiraStatusesLeft
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 
+type JiraSide = Literal["finished", "open", "resolved", "unresolved"]
+_DONE_SIDES = ("finished", "resolved")
 _HIDDEN_TODAY = {
     "finished": "tickets that are open today, such as those closed and opened again,",
     "open": "tickets that are done today",
@@ -28,7 +30,7 @@ class JiraProfileFilter(BaseModel):
 
     text: Annotated[str, Field(description="The JQL condition, empty without one.")] = ""
     side: Annotated[
-        Literal["finished", "open", "resolved", "unresolved"] | None,
+        JiraSide | None,
         Field(description="The only tickets it leaves; None when both sides are there, or it cannot be told."),
     ] = None
     only_status: Annotated[
@@ -43,14 +45,11 @@ class JiraProfileFilter(BaseModel):
     ) -> Self:
         """A status without a category does not make open tickets unclear: none of them is finished."""
         left = JiraStatusesLeft.by(JiraCondition.read(text), statuses)
-        there = [status for status in statuses if left.statuses is not None and status.id in left.statuses]
-        sides = {status.done for status in there}
-        if sides == {True} or False in sides and True not in sides:
-            names = {status.name.casefold(): status.name for status in there}
-            only_status = next(iter(names.values())) if len(names) == 1 else None
-            return cls(text=text, side="finished" if True in sides else "open", only_status=only_status)
-        by_resolution = {True: "resolved", False: "unresolved", None: None}[left.resolved]
-        return cls(text=text, side=by_resolution)
+        sides = left.sides(statuses)
+        names = {status.name.casefold(): status.name for status in left.among(statuses)}
+        by_status = bool(sides) and sides[0] in ("finished", "open")
+        only_status = next(iter(names.values())) if by_status and len(names) == 1 else None
+        return cls(text=text, side=next(iter(sides), None), only_status=only_status)
 
     @classmethod
     async def read(
@@ -85,6 +84,22 @@ class JiraProfileFilter(BaseModel):
             return f"The fixed filter of this profile selects by {by}"
         return None
 
+    def unseen_side(
+        self,
+        condition: Annotated[str, "The condition that selects the tickets"],
+        statuses: Annotated[Sequence[JiraStatus], "Jira's status list"],
+    ) -> JiraSide | None:
+        """The side the condition asks for and this filter hides. None when the condition also asks for the side that
+        is seen: "resolved tickets that are still open" can truly be 0 where only resolved ones are visible."""
+        asked = JiraStatusesLeft.by(JiraCondition.read(condition), statuses).sides(statuses)
+        if self.side is None or self.side in asked:
+            return None
+        return next((side for side in asked if (side in _DONE_SIDES) != (self.side in _DONE_SIDES)), None)
+
+    def can_never_see(self, side: Annotated[JiraSide, "A side the condition asks for"]) -> bool:
+        """Only a status is one or the other. An open ticket can have a resolution, so there a search must tell."""
+        return {self.side, side} == {"finished", "open"}
+
     @property
     def no_share_of_done(self) -> str | None:
         if self.side is None:
@@ -99,6 +114,15 @@ class JiraProfileFilter(BaseModel):
             return None
         hidden = _HIDDEN_TODAY.get(self.side or "", "other tickets with such a change")
         return f"This profile only sees tickets that match its fixed filter today, so {hidden} can be missing."
+
+    def note_on_unseen(
+        self,
+        side: Annotated[JiraSide, "The side asked for"],
+        t: Annotated[LocaleHandler, "Translations in the run's language"],
+    ) -> str:
+        """Instead of "0 tickets", which would say that there are none."""
+        unseen, seen = (t(f"agent.jira_agent.messages.tickets_{name}") for name in (side, self.side))
+        return t("agent.jira_agent.messages.side_not_seen", unseen=unseen, seen=seen)
 
     def note(self, t: Annotated[LocaleHandler, "Translations in the run's language"]) -> str | None:
         """What the user must know below every answer about this profile's tickets."""

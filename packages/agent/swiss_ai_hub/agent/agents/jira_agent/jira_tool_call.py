@@ -10,7 +10,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCal
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
+from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter, JiraSide
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_result import JiraToolResult
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
@@ -37,6 +37,8 @@ class JiraToolCall:
         tickets was used."""
         self.names: list[JiraNameSearch] = []
         """What the call found for the names in it, also when it is then refused."""
+        self.unseen: JiraSide | None = None
+        """The side the call was refused for, as the profile hides it."""
 
     async def run(
         self, work: Annotated[Callable[[], Awaitable[JiraToolResult]], "Reads the arguments and Jira"]
@@ -56,7 +58,13 @@ class JiraToolCall:
             result = JiraToolResult.broken_off(self.t)
         await JiraToolOutcomes.add(
             result.record.model_copy(
-                update={"typed": self.typed, "asked": self.asked, "names": self.names, "selects": self.selects}
+                update={
+                    "typed": self.typed,
+                    "asked": self.asked,
+                    "names": self.names,
+                    "selects": self.selects,
+                    "unseen": self.unseen,
+                }
             ),
             self.run_context,
         )

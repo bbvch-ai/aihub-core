@@ -186,6 +186,16 @@ messages:
     This assistant sees only resolved tickets, so its numbers leave out unresolved ones.
   sees_only_unresolved: >-
     This assistant sees only unresolved tickets, so its numbers leave out resolved ones.
+  side_not_seen: >-
+    Whether there are %{unseen} cannot be told here: this assistant sees only %{seen}.
+  tickets_finished: >-
+    finished tickets
+  tickets_open: >-
+    open tickets
+  tickets_resolved: >-
+    resolved tickets
+  tickets_unresolved: >-
+    unresolved tickets
   typed_person: >-
     About %{name}: Jira does not report a name it does not know; it then finds no ticket.
   typed_words: >-
