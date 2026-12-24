@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 5f159bfa36b9509f9deef94c7fcce5d0c1ef814cfacd46417ed223fcefd62735
+source_sha: 6dc679668c0bab5dde96cb74a97bab914235b55dd26b8e13319fcde2a15ae212
 ---
 
 # Jira-Assistent
@@ -162,6 +162,12 @@ Abfrage unter *Was die Antwort über die Abfrage sagt* können erscheinen.
 
 Auch Links auf Tickets werden geprüft: Erfindet das Modell die Adresse eines Ticket-Links, setzt die Plattform die
 Adresse Ihres Jira ein.
+
+### Wenn eine Abfrage nichts liefert
+
+Passt kein Ticket, sagt der Assistent das in eigenen Worten. Ist Jira nicht erreichbar, das Profil falsch eingerichtet
+oder umfasst eine Frage zu viele Tickets, sagt ein fester Satz, was zu tun ist, wie unter *Wenn er nicht antwortet*
+beschrieben. Haben andere Abfragen funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
 
 ### Was er Schritt für Schritt nicht kann
 

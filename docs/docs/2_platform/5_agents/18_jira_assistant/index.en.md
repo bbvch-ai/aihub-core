@@ -151,6 +151,12 @@ says about the query* can appear too.
 Links to tickets are checked as well: when the model makes up the address of a ticket link, the platform puts in the
 address of your Jira.
 
+### When a look-up gives no answer
+
+When no ticket matches, the assistant says so in its own words. When Jira cannot be reached, the profile is set up
+wrongly or a question covers too many tickets, a fixed sentence says what to do, as described under *When it does not
+answer*. If other look-ups worked, you get their answer with a note.
+
 ### What it cannot do step by step
 
 - **Work logs, branches, pull requests, boards and their columns,** and the content of attached files. Only their names
