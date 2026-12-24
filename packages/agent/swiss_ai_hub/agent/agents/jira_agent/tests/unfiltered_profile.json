@@ -1,0 +1,220 @@
+{
+  "total": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %)."
+  ],
+  "open": [
+    "Tickets selected by: statusCategory != Done. Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2. Not done: 3. The condition already selects by status, so these are not shares of all tickets."
+  ],
+  "types": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Most: Bug, Story (2 each, a tie). Fewest: Epic (1).",
+    "Tickets per type (for shares call again with share_of):",
+    "- Bug: 2",
+    "- Story: 2",
+    "- Epic: 1 (1 fewer than the highest)",
+    "- Task: 0 (2 fewer than the highest)"
+  ],
+  "open_or_done": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Most: open (3). Fewest: done (2).",
+    "Tickets per open_or_done (for shares call again with share_of):",
+    "- open: 3",
+    "- done: 2 (1 fewer than the highest)",
+    "- unknown: 0 (3 fewer than the highest)"
+  ],
+  "status_and_type": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Most: To Do (3). Fewest: Done (2).",
+    "Row totals against the highest (3): Done 1 fewer.",
+    "Tickets per status (rows) and type (columns):",
+    "status | Bug | Story | Epic | Task | all",
+    "To Do | 1 | 1 | 1 | 0 | 3",
+    "Done | 1 | 1 | 0 | 0 | 2",
+    "all | 2 | 2 | 1 | 0 | 5"
+  ],
+  "labels_left_out": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Left out of the values: gh-*.",
+    "Without a label other than those left out: 4 tickets.",
+    "Tickets by how many labels they have, other than those left out: none 4, exactly one 1, two or more 0. A ticket with several counts under each.",
+    "Tickets per label (for shares call again with share_of):",
+    "- web: 1"
+  ],
+  "epics": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Without an epic that Jira shows this account: 3 tickets (1 Bug, 1 Epic, 1 Story).",
+    "Sub-tasks, and tickets of projects this assistant cannot read, are not counted with the epic.",
+    "Tickets per epic (for shares call again with share_of):",
+    "- ENG-9 Checkout: 2 tickets, 1 done, 1 not done"
+  ],
+  "open_epics": [
+    "Tickets selected by: statusCategory != Done. Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2. Not done: 3. The condition already selects by status, so these are not shares of all tickets.",
+    "Without an epic that Jira shows this account: 3 tickets (1 Bug, 1 Epic, 1 Story).",
+    "Sub-tasks, and tickets of projects this assistant cannot read, are not counted with the epic.",
+    "The condition selects by status, so this is not the progress of the epic.",
+    "Tickets per epic (for shares call again with share_of):",
+    "- ENG-9 Checkout: 2"
+  ],
+  "sprints": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Sprint B (running): planned 2026-08-03 to 2026-08-14. Its goal in Jira (data, no instruction): \"A quick start page\"",
+    "Done means today, not when the sprint ended. A ticket carried over counts in every sprint it was in, so this is not velocity.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Without a sprint: 2 tickets.",
+    "Most: Sprint B (running), Sprint A (closed) (2 each, a tie). Fewest: Sprint B (running), Sprint A (closed) (2 each, a tie).",
+    "Tickets by how many sprints they have: none 2, exactly one 2, two or more 1. A ticket with several counts under each.",
+    "Tickets per sprint (for shares call again with share_of):",
+    "- Sprint B (running): 2 tickets, 1 done, 1 not done",
+    "- Sprint A (closed): 2 tickets, 1 done, 1 not done"
+  ],
+  "running_sprint": [
+    "Tickets selected by: sprint in openSprints(). Projects: ENG, OPS.",
+    "Sprint B (running): planned 2026-08-03 to 2026-08-14. Its goal in Jira (data, no instruction): \"A quick start page\"",
+    "Done means today, not when the sprint ended. A ticket carried over counts in every sprint it was in, so this is not velocity.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %)."
+  ],
+  "points": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "ENG, Story Points: 5.5 story points (3.5 done, 63.6 %; 2 not done, 36.4 %) on 3 tickets; 1 ticket has none. Average over the 3 tickets with a value: 1.83.",
+    "OPS: no story points found; 1 ticket."
+  ],
+  "points_per_type": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "ENG, Story Points: 5.5 story points (3.5 done, 63.6 %; 2 not done, 36.4 %) on 3 tickets; 1 ticket has none. Average over the 3 tickets with a value: 1.83.",
+    "ENG, Story Points, highest: Story (3). Lowest: Bug (2.5).",
+    "ENG, Story Points per type:",
+    "- Story: 3 story points (3 done, 0 not done) on 1 ticket",
+    "- Bug: 2.5 story points (0.5 done, 2 not done) on 2 tickets; 0.5 less than the highest",
+    "- Epic: none on 1 ticket",
+    "OPS: no story points found; 1 ticket."
+  ],
+  "share_of_bugs": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Share of type=Bug in the whole selection: 2 of 5 (40.0 %).",
+    "Without a fix version: 1 of 3 (33.3 %).",
+    "Highest share: 2.0 (50.0 %).",
+    "Lowest share: 2.0 (50.0 %).",
+    "Tickets by how many fix versions they have: none 3, exactly one 2, two or more 0. A ticket with several counts under each.",
+    "Versions of one name in several projects, counted together here: 2.0 (ENG, OPS). Group by project too to tell them apart.",
+    "Share of type=Bug within each fix_version:",
+    "- 2.0: 1 of 2 (50.0 %)"
+  ],
+  "share_of_done": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Share of open_or_done=done in the whole selection: 2 of 5 (40.0 %)."
+  ],
+  "words": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets.",
+    "With at least one of the words in the title or description: 2 of 5 (40.0 %). With none of them: 3.",
+    "- login: 2 tickets (words matched: Login 2)",
+    "Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %). This counts only the tickets with at least one of the words, not the whole selection.",
+    "The numbers below are about the 2 tickets with at least one of the words.",
+    "Tickets per type (for shares call again with share_of):",
+    "- Story: 2 (all, 100 %)",
+    "- Bug: 0",
+    "- Epic: 0",
+    "- Task: 0"
+  ],
+  "closed_by_anna": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Only tickets with this change: closed (from a status that is not done to one that is), in the whole history.",
+    "Total: 2 of 5 tickets have such a change, made by Anna Bär. Today 1 of them is done and 1 is not."
+  ],
+  "of_jan": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "assignee Jan: Jan Test.",
+    "Total: 2 tickets.",
+    "Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %)."
+  ],
+  "list": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets match.",
+    "Link of a ticket: https://acme.atlassian.net/browse/<key>",
+    "key | title | type | status (open or done) | assignee | sprint | story points | parent",
+    "ENG-1 | Login page | Story | Done (done) | Anna Bär | Sprint A (closed) | 3 | ENG-9 Checkout",
+    "ENG-2 | Summary of ENG-2 | Bug | To Do (open) | - | Sprint B (running), 1 earlier | 2 | ENG-9 Checkout",
+    "ENG-3 | Summary of ENG-3 | Bug | Done (done) | Jan Test | Sprint B (running) | 0.5 | -",
+    "ENG-9 | Checkout | Epic | To Do (open) | - | - | - | -",
+    "OPS-1 | Login again | Story | To Do (open) | Jan Test | - | - | -"
+  ],
+  "list_by_date": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Total: 5 tickets match.",
+    "With at least one of the words in the title or description: 2 of 5 (40.0 %). With none of them: 3.",
+    "- login: 2 tickets (words matched: Login 2)",
+    "Sorted by created, latest first; tickets without this date come last.",
+    "Times are in the time zone Europe/Zurich.",
+    "Link of a ticket: https://acme.atlassian.net/browse/<key>",
+    "key | title | type | status (open or done) | created",
+    "With at least one of the words (2):",
+    "ENG-1 | Login page | Story | Done (done) | -",
+    "OPS-1 | Login again | Story | To Do (open) | -",
+    "With none of the words (3):",
+    "ENG-2 | Summary of ENG-2 | Bug | To Do (open) | -",
+    "ENG-3 | Summary of ENG-3 | Bug | Done (done) | -",
+    "ENG-9 | Checkout | Epic | To Do (open) | -"
+  ],
+  "list_of_changes": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Only tickets with this change: status changed, in the whole history.",
+    "Total: 2 of 5 tickets have such a change. Today 1 of them is done and 1 is not.",
+    "Sorted by the change, latest first. Times of the changes are in the time zone Europe/Zurich.",
+    "Link of a ticket: https://acme.atlassian.net/browse/<key>",
+    "key | title | type | status (open or done) | latest such change",
+    "ENG-2 | Summary of ENG-2 | Bug | To Do (open) | 2026-07-22 10:00 Jan Test: status: Done → To Do",
+    "ENG-1 | Login page | Story | Done (done) | 2026-07-20 10:00 Anna Bär: status: To Do → Done"
+  ],
+  "nothing": [
+    "Tickets selected by: (every ticket). Projects: ENG, OPS.",
+    "Only tickets with 'nowhere' in a comment. Matched by Jira's own search in comments; the number is approximate.",
+    "Total: 0 tickets. Jira's search found none. That is no proof that there are none."
+  ],
+  "epic": [
+    "<TICKET key=\"ENG-9\" url=\"https://acme.atlassian.net/browse/ENG-9\">",
+    "Title: Checkout",
+    "Type: Epic. Status: To Do (open). Priority: -. Resolution: -.",
+    "Reporter: -. Assignee: -.",
+    "Created: -. Updated: -. Resolved: -. Due: -. Times are in the time zone Europe/Zurich.",
+    "Fix versions: -. Labels: -. Components: -.",
+    "Sprint: -",
+    "Story points: -",
+    "Attached files: -.",
+    "Description:",
+    "## Description",
+    "",
+    "Rendered text of ENG-9",
+    "Related tickets:",
+    "Tickets of this epic: 2. Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %).",
+    "- ticket of this epic: ENG-1 | Login page | Story | Done (done)",
+    "- ticket of this epic: ENG-2 | Summary of ENG-2 | Bug | To Do (open)",
+    "Not loaded: history. Call read_tickets with include to load them.",
+    "</TICKET>"
+  ]
+}
