@@ -40,10 +40,19 @@ async def _asked(bench: JiraAgileBench, question: str, *steps: tuple[str, str]) 
     [
         ('sprint = "Sprint 9"', SPRINT_9, ""),
         ('type = Bug AND sprint = "Sprint 9"', SPRINT_9, "type = Bug"),
-        ('sprint in ("Sprint 9", openSprints())', SPRINT_9, "sprint in openSprints()"),
         ('cf[10020] = "Sprint 9"', SPRINT_9, "type = Bug"),
         ('issuetype = "Defect"', _unknown("Defect", "issuetype"), ""),
-        ('status = "Shipped" AND statusCategory = Done', _unknown("Shipped", "status"), "statusCategory = Done"),
+        ('status = "Shipped" AND statusCategory = Done', _unknown("Shipped", "status"), "type = Bug"),
+        ('component = "Login"', "La valeur « Login » n’existe pas pour le champ « component ».", ""),
+        (
+            'component = "Login"',
+            "La valeur «\u00a0Login\u00a0» n'existe pas pour le champ «\u00a0component\u00a0».",
+            "",
+        ),
+        ('component = "Login"', "Der Wert „Login“ ist für das Feld „component“ nicht vorhanden.", ""),
+        ('component = "Login"', "The value ‘Login’ does not exist for the field ‘component’.", ""),
+        ('"Story Size" is EMPTY', "Le champ « Story Size » n'existe pas.", ""),
+        ('component = "O\'Neil"', _unknown("O'Neil", "component"), ""),
         ('component = "Login" OR type = Bug', _unknown("Login", "component"), "type = Bug"),
         ('component != "Login"', _unknown("Login", "component"), ""),
         ('NOT priority = "Huge"', _unknown("Huge", "priority"), ""),
@@ -80,6 +89,32 @@ def test_something_did(condition: str, problem: str, accepted: str):
 
     assert refused
     assert not any(value.is_lost_in(accepted) for value in refused)
+
+
+@pytest.mark.parametrize(
+    ("condition", "problem", "accepted", "kept"),
+    [
+        ('sprint = "Sprint 9"', SPRINT_9, 'sprint = "ENG Sprint 9"', True),
+        ('sprint = "Sprint 9 (closed)"', SPRINT_9.replace("9", "9 (closed)"), 'sprint = "sprint 9"', True),
+        ('sprint = "Sprint 9"', SPRINT_9, 'sprint = "Sprint 90"', False),
+        ('sprint = "Sprint 9"', SPRINT_9, "sprint is not EMPTY", False),
+        ('status = "In-Progress"', _unknown("In-Progress", "status"), 'status = "In Progress"', True),
+        ("status ~ Done", "The operator '~' is not supported by the 'status' field.", "status = Done", True),
+        ("severity = High", f"Field {GONE.format('severity')}", "priority = High", True),
+        (
+            "severity = High AND priority = High",
+            f"Field {GONE.format('severity')}",
+            "priority = High AND project = ENG",
+            False,
+        ),
+        ("epic is EMPTY", f"Field {GONE.format('epic')}", "parent is EMPTY", True),
+        ("flagged is not EMPTY", f"Field {GONE.format('flagged')}", "sprint is not EMPTY", False),
+    ],
+)
+def test_what_is_only_written_in_another_way(condition: str, problem: str, accepted: str, kept: bool):
+    [refused] = JiraRefusedValue.all_in(condition, [problem])
+
+    assert refused.is_kept_in(accepted) is kept
 
 
 def test_only_what_jira_names_is_refused():
@@ -166,12 +201,56 @@ class TestACall:
         [note] = (await bench.records())[-1].notes
         assert (note.kind, note.values, note.used) == ("value_replaced", ["Sprint 9"], ["Sprint A"])
 
-    async def test_one_of_several_that_was_left_out_with_a_note(self, bench: JiraAgileBench):
+    @pytest.mark.parametrize(
+        ("condition", "problem", "accepted", "told"),
+        [
+            ('sprint = "Sprint 9"', SPRINT_9, "sprint is not EMPTY", 'the sprint "Sprint 9"'),
+            ('sprint = "Sprint 9"', SPRINT_9, "sprint in openSprints()", 'the sprint "Sprint 9"'),
+            ('sprint = "Sprint 9"', SPRINT_9, 'sprint != "Sprint A"', 'the sprint "Sprint 9"'),
+            ('sprint in ("Sprint A", "Sprint 9")', SPRINT_9, 'sprint = "Sprint A"', 'the sprint "Sprint 9"'),
+            ("status in (Done, Closed)", _unknown("Closed", "status"), "status = Done", 'the status "Closed"'),
+            ("status = Closed", _unknown("Closed", "status"), "statusCategory = Done", 'the status "Closed"'),
+            (
+                "flagged is not EMPTY",
+                f"Field {GONE.format('flagged')}",
+                "statusCategory != Done",
+                "the condition on the field flagged",
+            ),
+        ],
+    )
+    async def test_the_user_reads_what_was_replaced(
+        self, bench: JiraAgileBench, condition: str, problem: str, accepted: str, told: str
+    ):
+        """The question does not have the value as the model wrote it, so no other note says it."""
+        text = await _asked(bench, "How many are there?", (condition, problem), (accepted, ""))
+
+        assert "Total: " in text
+        assert f"Note: Jira did not accept {told}." in text
+        assert (await bench.records())[-1].told == [f"Jira did not accept {told}."]
+
+    @pytest.mark.parametrize(
+        ("condition", "problem", "accepted"),
+        [
+            ("status ~ Done", "The operator '~' is not supported by the 'status' field.", "status = Done"),
+            ("epic is EMPTY", f"Field {GONE.format('epic')}", "parent is EMPTY"),
+            ("sprint = Sprint A", "Expecting either 'OR' or 'AND' but got 'A'.", 'sprint = "Sprint A"'),
+            ('sprint = "Sprint A (closed)"', SPRINT_9.replace("9", "A (closed)"), 'sprint = "Sprint A"'),
+        ],
+    )
+    async def test_a_right_correction_stays_silent(
+        self, bench: JiraAgileBench, condition: str, problem: str, accepted: str
+    ):
+        text = await _asked(bench, "How many are in Sprint A?", (condition, problem), (accepted, ""))
+
+        record = (await bench.records())[-1]
+        assert "Total: " in text
+        assert (record.told, record.notes) == ([], [])
+
+    async def test_one_sentence_is_enough(self, bench: JiraAgileBench):
         steps = (('sprint in ("Sprint A", "Sprint 9")', SPRINT_9), ('sprint = "Sprint A"', ""))
 
-        told = await _asked(bench, "How many in Sprint A and Sprint 9?", *steps)
-        silent = await _asked(bench, "How many in sprints A and 9?", *steps)
+        await _asked(bench, "How many in Sprint A and Sprint 9?", *steps)
 
-        assert "Total: 2 tickets." in told
-        assert (await bench.records())[0].notes[0].kind == "narrowed"
-        assert silent.startswith('Nothing was selected: Jira did not accept sprint "Sprint 9"')
+        record = (await bench.records())[-1]
+        assert [note.kind for note in record.notes] == ["narrowed"]
+        assert record.told == []

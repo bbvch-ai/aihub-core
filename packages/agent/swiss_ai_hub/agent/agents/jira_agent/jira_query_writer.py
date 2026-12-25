@@ -38,9 +38,6 @@ _RETRY_THOUGHTS: dict[CorrectionHeader, str] = {
 }
 
 
-_KEEPS_PART = {"value_is_project", "narrowed"}
-
-
 class JiraQueryWriter:
     """Turns a request into a JQL condition Jira accepts within the permitted projects and the fixed filter.
 
@@ -80,6 +77,8 @@ class JiraQueryWriter:
         self._word_readings: list[JiraProjectClause] = []
         self._user_words: Sequence[str] | None = None
         self.versions: list[JiraVersion] = []
+        self.replaced: list[JiraRefusedValue] = []
+        """What Jira refused and the condition replaced, where no note says so."""
         self._asked_about: list[JiraProject] = []
 
     async def write(
@@ -103,6 +102,7 @@ class JiraQueryWriter:
         self._excluded = {}
         self._rejections = []
         self._refused = []
+        self.replaced = []
         self._word_readings = []
         self.versions = await self._session.versions()
         versions = JiraQueryPrompt.newest_versions(self.versions)
@@ -226,7 +226,7 @@ class JiraQueryWriter:
             return self._rejected(invalid, condition, by_user, asked, versions)
         selected = [] if by_user else JiraUnknownValue.missing_selected_versions(condition, versions)
         if selected:
-            self._remember_refused(condition, [f"'{version.value}'" for version in selected], asked)
+            self._remember_refused(condition, [f"'{version.value}'" for version in selected])
             return self._versions_missing(selected, versions)
         notes = [] if by_user else self._notes(condition, asked)
         self._stop_at_a_lost_value(condition, notes)
@@ -234,18 +234,27 @@ class JiraQueryWriter:
         return JiraQueryWrittenEvent(condition=condition, source=source, attempts=attempt, notes=notes)
 
     def _stop_at_a_lost_value(self, condition: str, notes: Sequence[JiraQueryNote]) -> None:
-        """Only in a tool call, whose number nobody can check against the tickets. A note that says how the value was
-        read, or which of several was left out, is enough."""
-        told = {value.casefold() for note in notes if note.kind in _KEEPS_PART for value in note.values}
+        """Only in a tool call, whose number nobody can check against the tickets. Where something else took the place
+        of a refused value, maybe something wider, the user must read it, unless a note says it already."""
+        extra = self._extra.every
+        as_project = {value.casefold() for note in notes if note.kind == "value_is_project" for value in note.values}
+        noted = {text.casefold() for note in notes for text in (*note.values, note.field if not note.values else "")}
         for refused in self._refused:
-            if refused.value.casefold() not in told and refused.is_lost_in(condition, self._extra.every):
+            if refused.value.casefold() not in as_project and refused.is_lost_in(condition, extra):
                 raise JiraLostValueError(refused)
+        self.replaced = [
+            refused
+            for refused in self._refused
+            if (refused.value or refused.clause.field).casefold() not in noted
+            and not refused.is_kept_in(condition, extra)
+        ]
 
     def _notes(self, condition: str, asked: list[str]) -> list[JiraQueryNote]:
         """The issue types a rejection's note already names are not named again."""
         projects = self._session.project_details
+        rejections = [*self._rejections, *self._refused_in_other_words(condition, asked)]
         notes = [
-            *JiraQueryNote.for_rejections(self._rejections, condition, projects),
+            *JiraQueryNote.for_rejections(rejections, condition, projects),
             *JiraQueryNote.for_word_readings(self._word_readings, projects),
         ]
         covered = [
@@ -374,23 +383,24 @@ class JiraQueryWriter:
                 problems=self._t(f"{_KEY}.prompt.combination_invalid"), header_key="correct_query_problems"
             )
         logger.info("Jira rejected the condition %r: %s", condition, detail)
-        self._remember_refused(condition, invalid.problems, asked)
+        self._remember_refused(condition, invalid.problems)
         return JiraQueryCorrection(problems="\n".join(invalid.problems), header_key="correct_query_problems")
 
-    def _remember_refused(self, condition: str, problems: Sequence[str], asked: list[str]) -> None:
-        """A value the user named that Jira refused in words `JiraUnknownValue` does not read, such as a sprint, gets
-        its note as well when another one took its place."""
-        if self._user_words is None:
-            return
-        found = JiraRefusedValue.all_in(condition, problems)
-        self._refused += found
+    def _remember_refused(self, condition: str, problems: Sequence[str]) -> None:
+        if self._user_words is not None:
+            self._refused += JiraRefusedValue.all_in(condition, problems)
+
+    def _refused_in_other_words(self, condition: str, asked: list[str]) -> list[JiraRejectedValue]:
+        """What the user named and Jira refused in words `JiraUnknownValue` does not read, such as a sprint. Not a
+        value that was only written wrongly: of `sprint = Sprint 9` without quotes Jira refuses the 9."""
         read = {rejection.value.casefold() for rejection in self._rejections}
-        self._rejections += [
+        return [
             rejection
-            for refused in found
+            for refused in self._refused
             if refused.value
             and refused.value.casefold() not in read
             and (rejection := refused.as_rejected).named_in(asked)
+            and not refused.is_kept_in(condition, self._extra.every)
         ]
 
     def _versions_missing(self, missing: list[JiraUnknownValue], versions: list[JiraVersion]) -> JiraQueryCorrection:

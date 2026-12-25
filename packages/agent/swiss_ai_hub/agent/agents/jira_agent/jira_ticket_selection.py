@@ -287,6 +287,9 @@ class JiraTicketSelection:
         if isinstance(written, JiraErrorReply):
             raise JiraCallRefusedError.from_reply(written, self._with_the_values_there_are(written))
         self._notes = written.notes
+        not_accepted = [JiraValuesThere.sentence_on(refused, self._extra, self._call.t) for refused in writer.replaced]
+        self._for_the_model += not_accepted
+        self._told += not_accepted
         return written.condition, writer.versions
 
     async def _refusal_of(self, refused: JiraRefusedValue) -> JiraCallRefusedError:

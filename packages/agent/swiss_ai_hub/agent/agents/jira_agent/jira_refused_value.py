@@ -9,14 +9,16 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraCondi
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_rejected_value import JiraRejectedValue
 
-_QUOTED = re.compile(r"'([^']+)'|\"([^\"]+)\"")
-_FIELD_NOISE = re.compile(r"\s+|/s$")
+_WORDS = re.compile(r"[^\W_]+")
+_IN_PARENTHESES_AT_THE_END = re.compile(r"\s*\([^()]*\)$")
+_ONE_QUOTE = str.maketrans(dict.fromkeys('"«»‹›„“”‚‘’', "'"))
+_EMPTY = "empty"
 _ONE_FIELD = [
     {"type", "issuetype"},
     {"status", "statuscategory"},
     {"component", "components"},
     {"fixversion", "fixversions"},
-    {"parent", "epiclink"},
+    {"parent", "epiclink", "epic"},
 ]
 
 
@@ -42,12 +44,12 @@ class JiraRefusedValue(BaseModel):
         clauses = JiraCondition.read(condition).clauses
         found = []
         for problem in problems:
-            named = [clause for clause in clauses if cls._names_the_field(problem, clause)]
+            named = [clause for clause in clauses if cls._names(problem, clause.field, f"{clause.field}/s")]
             by_value = [
                 cls(clause=clause, value=value, beside=clauses)
                 for clause in clauses
                 for value in cls._written_in(clause)
-                if cls._names(problem, value)
+                if cls._names(problem, value, f"{value}()")
             ]
             at_the_field = [refused for refused in by_value if refused.clause in named]
             found += at_the_field or by_value or [cls(clause=clause, beside=clauses) for clause in named]
@@ -58,16 +60,31 @@ class JiraRefusedValue(BaseModel):
         condition: Annotated[str, "The condition Jira accepted in the end"],
         extra: Annotated[Sequence[JiraExtraField], "The fields beside those every Jira has"] = (),
     ) -> bool:
-        """Whether nothing took its place: another value of the field, so a spelling can be corrected, or the same
-        value of another field. For a field Jira does not know, a field that was not there before is enough."""
-        own = {self._folded(self.value)} if self.value else self._operands(self.clause)
+        """Whether nothing is left of the field and nothing took its place: the same value of another field, or, for a
+        field Jira does not know, a field that was not there before."""
         now = JiraCondition.read(condition).clauses
-        before = {(clause.field, operand) for clause in self.beside for operand in self._operands(clause)}
-        if any((clause.field, operand) not in before for clause in now for operand in self._operands(clause) & own):
+        if any(self._is_of_the_field(clause, extra) for clause in now):
             return False
-        if not self.value and {clause.field for clause in now} - {clause.field for clause in self.beside}:
+        own = {self._folded(self.value)} if self.value else self._operands(self.clause)
+        if any(operand in own for clause in now for operand in self._new_in(clause)):
             return False
-        return self._of_the_field(now, extra) <= self._of_the_field(self.beside, extra) - own
+        return bool(self.value) or {clause.field for clause in now} <= {clause.field for clause in self.beside}
+
+    def is_kept_in(
+        self,
+        condition: Annotated[str, "The condition Jira accepted in the end"],
+        extra: Annotated[Sequence[JiraExtraField], "The fields beside those every Jira has"] = (),
+    ) -> bool:
+        """Whether it only got another spelling, operator or field: "Sprint 9" is kept in "ENG Sprint 9", not in
+        "Sprint 90". EMPTY says nothing about another field."""
+        own = {self.value} if self.value else self._operands(self.clause)
+        texts = {self._words(form) for text in own for form in (text, _IN_PARENTHESES_AT_THE_END.sub("", text))}
+        for clause in JiraCondition.read(condition).clauses:
+            same = self._is_of_the_field(clause, extra)
+            for operand in self._operands(clause) if same else self._new_in(clause) - {_EMPTY}:
+                if any(text in self._words(operand) for text in texts):
+                    return True
+        return False
 
     @property
     def as_rejected(self) -> JiraRejectedValue:
@@ -78,15 +95,20 @@ class JiraRefusedValue(BaseModel):
             clause_values=self.clause.values,
         )
 
-    def _of_the_field(self, clauses: Sequence[JiraConditionClause], extra: Sequence[JiraExtraField]) -> set[str]:
+    def _is_of_the_field(self, clause: JiraConditionClause, extra: Sequence[JiraExtraField]) -> bool:
         own = next((field for field in extra if field.is_named_by(self.clause)), None)
         names = next((names for names in _ONE_FIELD if self.clause.field in names), {self.clause.field})
-        same = [clause for clause in clauses if clause.field in names or (own is not None and own.is_named_by(clause))]
-        return {operand for clause in same for operand in self._operands(clause)}
+        return clause.field in names or (own is not None and own.is_named_by(clause))
+
+    def _new_in(self, clause: JiraConditionClause) -> set[str]:
+        """The values that did not stand at this field before."""
+        return self._operands(clause).difference(
+            *(self._operands(earlier) for earlier in self.beside if earlier.field == clause.field)
+        )
 
     @classmethod
     def _operands(cls, clause: JiraConditionClause) -> set[str]:
-        empty = {"empty"} if clause.has("empty", "null") else set()
+        empty = {_EMPTY} if clause.has("empty", "null") else set()
         return {cls._folded(value) for value in cls._written_in(clause)} | empty
 
     @staticmethod
@@ -94,15 +116,21 @@ class JiraRefusedValue(BaseModel):
         return [*clause.values, *(function.name for function in clause.functions)]
 
     @classmethod
-    def _names(cls, problem: str, value: str) -> bool:
-        folded, value = cls._folded(problem), cls._folded(value)
-        return any(f"{quote}{value}{end}" in folded for quote in "'\"" for end in (quote, f"(){quote}"))
+    def _names(cls, problem: str, *texts: str) -> bool:
+        """Whether one of them stands in quotes of any kind."""
+        said = cls._squeezed(problem)
+        return any(f"'{cls._squeezed(text)}'" in said for text in texts)
 
     @staticmethod
-    def _names_the_field(problem: str, clause: JiraConditionClause) -> bool:
-        quoted = (single or double for single, double in _QUOTED.findall(problem))
-        return clause.field in {_FIELD_NOISE.sub("", name.lower()) for name in quoted}
+    def _squeezed(text: str) -> str:
+        """Without spaces: a clause has its field so, and French puts some inside the quotes."""
+        return "".join(text.casefold().translate(_ONE_QUOTE).split())
 
     @staticmethod
     def _folded(text: str) -> str:
         return " ".join(text.casefold().split())
+
+    @staticmethod
+    def _words(text: str) -> str:
+        """With a space on each side, so that only whole words are found in it."""
+        return f" {' '.join(_WORDS.findall(text.casefold()))} "

@@ -70,9 +70,8 @@ class JiraValuesThere(BaseModel):
         refused: Annotated[JiraRefusedValue, "What Jira refused and the query then left out"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
     ) -> JiraCallRefusedError:
-        name = refused.clause.field if self.field is None else self.field.words
-        value = " ".join(refused.value.split())
-        sentence = t(f"{_KEY}.{'value' if value else 'condition'}_not_accepted", field=name, value=value)
+        name, value = self._words_of(refused, self.field), " ".join(refused.value.split())
+        sentence = self._not_accepted(refused, self.field, t)
         listed = self._listed
         if listed:
             sentence = f"{sentence} {t(f'{_KEY}.values_there', values=listed)}"
@@ -88,6 +87,28 @@ class JiraValuesThere(BaseModel):
             f"Nothing was selected: Jira did not accept {what}, and without it other tickets would be counted "
             f"than asked for.{there}{advice} Call again with a value there is, or tell the user.",
         )
+
+    @classmethod
+    def sentence_on(
+        cls,
+        refused: Annotated[JiraRefusedValue, "What Jira refused"],
+        extra: Annotated[JiraExtraFields, "The fields beside those every Jira has"],
+        t: Annotated[LocaleHandler, "Translations in the run's language"],
+    ) -> str:
+        """For a result that was found with something else in its place."""
+        return cls._not_accepted(refused, cls._field(refused.clause, extra), t)
+
+    @classmethod
+    def _not_accepted(
+        cls, refused: JiraRefusedValue, field: JiraFieldName | JiraExtraField | None, t: LocaleHandler
+    ) -> str:
+        key = "value" if refused.value else "condition"
+        value = " ".join(refused.value.split())
+        return t(f"{_KEY}.{key}_not_accepted", field=cls._words_of(refused, field), value=value)
+
+    @staticmethod
+    def _words_of(refused: JiraRefusedValue, field: JiraFieldName | JiraExtraField | None) -> str:
+        return refused.clause.field if field is None else field.words
 
     @property
     def _listed(self) -> str:
