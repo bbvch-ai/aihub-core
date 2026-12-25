@@ -97,7 +97,7 @@ class TestOneGroup:
 
         assert _lines(tickets, group_by="project")[2:] == [
             "Most: ENG (3). Fewest: SD (1).",
-            "Tickets per project (for shares call again with share_of):",
+            "Tickets per project:",
             "- ENG: 3",
             "- SD: 1 (2 fewer than the highest)",
         ]
@@ -110,7 +110,7 @@ class TestOneGroup:
 
         assert _lines(tickets, group_by="type")[2:] == [
             "Most: Story (2). Fewest: Epic (1).",
-            "Tickets per type (for shares call again with share_of):",
+            "Tickets per type:",
             "- Story: 2",
             "- Epic: 1 (1 fewer than the highest)",
             "- Bug: 0 (2 fewer than the highest)",
@@ -128,9 +128,7 @@ class TestOneGroup:
             T.ticket(f"ENG-{n}", status=T.DONE, priority=p) for n, p in enumerate(["High", "High", "Low", "Low"])
         ]
 
-        assert "Most: High, Low (2 each, a tie). Fewest: High, Low (2 each, a tie)." in _lines(
-            tickets, group_by="priority"
-        )
+        assert "Most and fewest: a tie, each has 2." in _lines(tickets, group_by="priority")
 
     def test_tickets_without_a_value_are_no_entry_of_the_list(self):
         tickets = [
@@ -142,9 +140,8 @@ class TestOneGroup:
         assert _lines(tickets, group_by="fix_version")[2:] == [
             "Without a fix version: 5 tickets.",
             "Most: 1.0 (2). Fewest: 2.0 (1).",
-            "Tickets by how many fix versions they have: none 5, exactly one 1, two or more 1. A ticket with several "
-            "counts under each.",
-            "Tickets per fix_version (for shares call again with share_of):",
+            "With exactly one fix version: 1 ticket. With several, counted under each: 1.",
+            "Tickets per fix_version:",
             "- 1.0: 2",
             "- 2.0: 1 (1 fewer than the highest)",
         ]
@@ -181,9 +178,7 @@ class TestOneGroup:
 
         lines = _lines(tickets, group_by="label", leave_out="gh-*")
         assert lines[2:4] == ["Left out of the values: gh-*.", "Without a label other than those left out: 1 ticket."]
-        assert "Tickets by how many labels they have, other than those left out: none 1, exactly one 1" in "\n".join(
-            lines
-        )
+        assert "With exactly one label other than those left out: 1 ticket." in "\n".join(lines)
         assert lines[-1] == "- ui: 1"
 
     def test_a_value_is_left_out_as_a_share_would_name_it(self):
@@ -426,14 +421,15 @@ class TestWithWords:
             "Total: 3 tickets.",
             "With at least one of the words in the title: 2 of 3 (66.7 %). With none of them: 1.",
             "- mypy: 2 tickets (words matched: Mypy 1, mypy 1)",
-            "Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %). This counts only the tickets with at least one of the "
-            "words, not the whole selection.",
+            "Everything below is about the 2 tickets with at least one of the words.",
+            "Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %).",
         ]
 
     def test_shares_and_groups_too_and_the_result_says_so(self):
         lines = self._lines("mypy", share_of="type=Bug")
-        assert lines[-2:] == [
-            "The numbers below are about the 2 tickets with at least one of the words.",
+        assert lines[-3:] == [
+            "Everything below is about the 2 tickets with at least one of the words.",
+            "Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %).",
             "Share of type=Bug in the whole selection: 1 of 2 (50.0 %).",
         ]
         assert "- Bug: 1" in self._lines("mypy", group_by="type")
@@ -442,7 +438,6 @@ class TestWithWords:
         assert self._lines("ruff", group_by="type")[1:] == [
             "With at least one of the words in the title: 0 of 3 (0.0 %). With none of them: 3.",
             "- ruff: 0 tickets",
-            "The numbers below are about the 0 tickets with at least one of the words.",
         ]
 
     def test_in_comments_the_total_means_matching_tickets(self):
@@ -505,7 +500,7 @@ class TestSelectedByChange:
             "Without a named author of the change: 1 ticket.",
             "Most: Jan Bär (2). Fewest: Anna Meier (1).",
             "A ticket changed by several people counts under each.",
-            "Tickets per changed_by (for shares call again with share_of):",
+            "Tickets per changed_by:",
             "- Jan Bär: 2",
             "- Anna Meier: 1 (1 fewer than the highest)",
         ]
@@ -667,7 +662,7 @@ class TestAProfileThatSeesOneSide:
         assert alone[-2:] == ["Tickets per status:", "- Done: 3"]
         assert two[-2:] == ["- Done: 3", "- Won't do: 1 (2 fewer than the highest)"]
         of_type = _lines(T.tickets(3, status=T.DONE, issue_type="Bug"), profile_filter=profile_filter, group_by="type")
-        assert "Tickets per type (for shares call again with share_of):" in of_type
+        assert "Tickets per type:" in of_type
 
     @pytest.mark.parametrize("profile_filter", ["statusCategory = Done", "resolution is not EMPTY"])
     def test_one_resolution_is_no_finding(self, profile_filter: str):
@@ -720,7 +715,7 @@ class TestAProfileThatSeesOneSide:
         rows = _lines(tickets, profile_filter="statusCategory = Done", group_by="resolution")
 
         assert share == "Share of resolution=Fixed in the whole selection: 3 of 4 (75.0 %)."
-        assert "Tickets per resolution (for shares call again with share_of):" in rows
+        assert "Tickets per resolution:" in rows
         assert "Give no percentage" not in "\n".join(rows)
 
     def test_a_profile_that_sees_both_is_not_refused(self):
@@ -759,7 +754,7 @@ class TestByEpic:
             self.WITHOUT,
             "Most: ENG-1 Checkout (3). Fewest: OPS-2 Search (1).",
             self.NOT_COUNTED,
-            "Tickets per epic (for shares call again with share_of):",
+            "Tickets per epic:",
             "- ENG-1 Checkout: 3 tickets, 2 done, 1 not done",
             "- OPS-2 Search: 1 ticket, 0 done, 0 not done, 1 with an unknown status",
         ]

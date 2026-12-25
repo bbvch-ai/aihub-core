@@ -110,19 +110,17 @@ class JiraTicketList(BaseModel):
     @property
     def _order(self) -> list[str]:
         direction = "earliest" if self.oldest_first else "latest"
-        zone = f"in the time zone {self.time_zone}."
         lines = []
         if self.sort is JiraFieldName.RANK:
             lines.append("In backlog order, highest first.")
         elif self.sort is not None:
-            lines.append(f"Sorted by {self.sort.words}, {direction} first; tickets without this date come last.")
-        if self._changed is not None:
-            by_change = "" if self.sort else f"Sorted by the change, {direction} first. "
-            lines.append(f"{by_change}Times of the changes are {zone}")
-        if any(
+            lines.append(f"Sorted by {self.sort.words}, {direction} first.")
+        elif self._changed is not None:
+            lines.append(f"Sorted by the change, {direction} first.")
+        if self._changed is not None or any(
             column.shows_times if isinstance(column, JiraExtraField) else column in _TIMES for column in self.columns
         ):
-            lines.append(f"Times are {zone}")
+            lines.append(f"Times are in the time zone {self.time_zone}.")
         return lines
 
     @property

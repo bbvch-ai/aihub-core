@@ -13,6 +13,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
 from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_shares import JiraTicketShares
 
+_UNKNOWN = "with an unknown status"
+
 
 class JiraValueSums(BaseModel):
     """Story points, or another number field, added up: one sum for each project and field, since teams estimate in
@@ -98,7 +100,7 @@ class JiraValueSums(BaseModel):
         for group in self.request.groups:
             grouping = JiraGrouping.of(group, self.tickets, self.request)
             in_totals = group is not JiraFieldName.PROJECT
-            lines += [*self.request.about_left_out(grouping.left_out, in_totals), *grouping.remarks]
+            lines += [*self.request.about_left_out(grouping.left_out, in_totals), *grouping.remarks(summed=True)]
         if reason := self._not_split:
             lines.append(reason)
         if self.request.share:
@@ -131,20 +133,22 @@ class JiraValueSums(BaseModel):
         numbers = self._numbers(field)
         average = JiraNumberText.plain((sum(numbers) / len(numbers)).quantize(Decimal("0.01")))
         over = "the 1 ticket" if len(numbers) == 1 else f"the {len(numbers)} tickets"
-        lines = [
-            f"{self._label(field)}: {self._amount(field, percent=True)}. Average over {over} with a value: {average}."
-        ]
+        lines = [f"{self._label(field)}: {self._amount(field)}. Average over {over} with a value: {average}."]
         for group in self.request.groups:
             lines += self._per_value(field, group) if group is not JiraFieldName.PROJECT else []
         return lines
 
-    def _amount(self, field: JiraCustomField, percent: bool = False) -> str:
-        """`11 story points (2 done, 9 not done) on 3 tickets; 1 ticket has none`. None means in no field, as the points
-        may stand in the other one."""
+    def _amount(self, field: JiraCustomField) -> str:
+        """`11 story points (2 done, 18.2 %; 9 not done, 81.8 %) on 3 tickets; 1 ticket has none`. None means in no
+        field, as the points may stand in the other one."""
         total, without = self._total(field), self._without_any
         none = f"; {JiraNumberText.tickets(without)} {'has' if without == 1 else 'have'} none" if without else ""
+        sides = "; ".join(
+            f"{JiraNumberText.plain(number)} {words}{f', {JiraNumberText.percent(number, total)}' if total > 0 else ''}"
+            for words, number in self._sides(field).items()
+        )
         return (
-            f"{self._with_unit(total)}{self._sides(field, total, percent)} on "
+            f"{self._with_unit(total)}{f' ({sides})' if sides else ''} on "
             f"{JiraNumberText.tickets(len(self._numbers(field)))}{none}"
         )
 
@@ -160,15 +164,15 @@ class JiraValueSums(BaseModel):
         without = self._without_any
         return f"{name}: none on {JiraNumberText.tickets(without)}" if without else None
 
-    def _sides(self, field: JiraCustomField, total: Decimal, percent: bool) -> str:
+    def _sides(self, field: JiraCustomField) -> dict[str, Decimal]:
+        """Tickets whose status has no category only where there are some."""
         if self._by_status:
-            return ""
-        listed = []
-        for side, words in ((True, "done"), (False, "not done"), (None, "with an unknown status")):
-            number = self._of([ticket for ticket in self.tickets if ticket.done is side])._total(field)
-            share = f", {JiraNumberText.percent(number, total)}" if percent and total > 0 else ""
-            listed += [f"{JiraNumberText.plain(number)} {words}{share}"] if number or side is not None else []
-        return f" ({'; '.join(listed) if percent else ', '.join(listed)})"
+            return {}
+        sides = {
+            words: self._of([ticket for ticket in self.tickets if ticket.done is side])._total(field)
+            for side, words in ((True, "done"), (False, "not done"), (None, _UNKNOWN))
+        }
+        return {words: number for words, number in sides.items() if number or words != _UNKNOWN}
 
     def _members(self, grouping: JiraGrouping) -> dict[str, Self]:
         members: dict[str, list[JiraTicketOverview]] = {}
@@ -178,35 +182,41 @@ class JiraValueSums(BaseModel):
         return {value: self._of(own) for value, own in members.items()}
 
     def _per_value(self, field: JiraCustomField, group: JiraFieldName) -> list[str]:
-        """The highest and the lowest among the values that have a number at all."""
+        """The highest and the lowest are among the values that have a number at all."""
         grouping = JiraGrouping.of(group, self.tickets, self.request)
         members = self._members(grouping)
         numbers = grouping.sorted({value: own._total(field) for value, own in members.items() if own._numbers(field)})
-        empty = {value: own for value, own in members.items() if value not in numbers}
-        highest = max(numbers.values(), default=Decimal(0))
-        compared = 1 < len(numbers) <= self.MOST_COMPARED
-        rows = [
-            f"- {value}: {members[value]._amount(field)}"
-            + (
-                f"; {JiraNumberText.plain(highest - number)} less than the highest"
-                if compared and number < highest
-                else ""
-            )
-            for value, number in numbers.items()
-        ]
-        rows += [row for value, own in empty.items() if (row := own._none_there(f"- {value}"))]
+        empty = [value for value, own in members.items() if value not in numbers and own._without_any]
+        rows = {value: members[value] for value in [*numbers, *empty][: JiraGrouping.MOST_ROWS]}
         without = self._of([ticket for ticket, found in zip(self.tickets, grouping.values, strict=True) if not found])
-        hidden = len(rows) - JiraGrouping.MOST_ROWS
+        if without._numbers(field) or without._without_any:
+            rows[grouping.missing_column] = without
+        compared = 1 < len(numbers) <= self.MOST_COMPARED and not grouping.order
+        hidden = len(numbers) + len(empty) - JiraGrouping.MOST_ROWS
         label = self._label(field)
-        name = f"{label}, {self._lower(grouping.without_words)}"
-        rest = f"{name}: {without._amount(field)}" if without._numbers(field) else without._none_there(name)
         return [
-            *([f"{rest}."] if rest else []),
             *JiraExtremes.lines(numbers, f"{label}, highest", "Lowest"),
             *([f"{label} per {group}:"] if rows else []),
-            *rows[: JiraGrouping.MOST_ROWS],
+            *self._table(field, str(group), rows, max(numbers.values()) if compared else None),
             *([f"{hidden} more values are not shown."] if hidden > 0 else []),
         ]
+
+    def _table(self, field: JiraCustomField, group: str, rows: dict[str, Self], highest: Decimal | None) -> list[str]:
+        """Every column says what it adds up: from "2 done" in a row of text the tickets done were given as the points.
+        A dash where nothing was estimated, as 0 would be read as an estimate."""
+        sides = list(self._sides(field))
+        titles = [group, self._words, *(f"{self._words} {side}" for side in sides)]
+        some_without = any(own._without_any for own in rows.values())
+        table = []
+        for name, own in rows.items():
+            split = own._sides(field)
+            numbers = [own._total(field), *(split.get(side, Decimal(0)) for side in sides)]
+            numbers += [highest - numbers[0]] if highest is not None else []
+            cells = [JiraNumberText.plain(number) if own._numbers(field) else "-" for number in numbers]
+            table.append(" | ".join([name, *cells, *([str(own._without_any)] if some_without else [])]))
+        titles += ["less than the highest"] if highest is not None else []
+        titles += [f"tickets without {self._words}"] if some_without else []
+        return [" | ".join(titles), *table] if table else []
 
     def _shares(self, field: JiraCustomField, part: set[str]) -> list[str]:
         """Of each value too, with a group."""

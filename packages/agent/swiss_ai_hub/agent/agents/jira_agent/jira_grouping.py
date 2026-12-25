@@ -9,6 +9,7 @@ from swiss_ai_hub.core.jira import JiraTicketOverview
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
+from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 
 
@@ -56,10 +57,12 @@ class JiraGrouping(BaseModel):
             also_elsewhere=field.also_elsewhere(tickets) if isinstance(field, JiraSprintField) else None,
         )
 
-    @property
-    def remarks(self) -> list[str]:
+    def remarks(
+        self, summed: Annotated[bool, "Whether numbers are added up, beside which one of tickets confuses"] = False
+    ) -> list[str]:
         """What to know about the numbers per value."""
-        found = (self._several_values, self.also_elsewhere, self._mixed_versions, self._not_with_the_epic)
+        several = self._several_in_a_sum if summed else self._several_values
+        found = (several, self.also_elsewhere, self._mixed_versions, self._not_with_the_epic)
         return [line for line in found if line]
 
     def sorted(self, numbers: Annotated[Mapping[str, int | Decimal], "By value"]) -> dict[str, int | Decimal]:
@@ -85,23 +88,34 @@ class JiraGrouping(BaseModel):
     @property
     def missing_column(self) -> str:
         """`no fix version`, for the last row or column of a table."""
-        return f"no {self.field.missing.split(' ', 1)[1]}"
+        return f"no {self._singular}"
 
     @property
     def _several_values(self) -> str | None:
         """How the numbers per value add up, for a field or a change of which a ticket can have several. Whether a field
         of the administrator can have several shows only in the tickets."""
-        numbers = [len(found) for found in self.values]
-        several = sum(number > 1 for number in numbers)
-        if self.field.plural and (several or isinstance(self.field, JiraFieldName)):
-            other = ", other than those left out" if self.left_out else ""
+        if self.field.plural and (self._several or isinstance(self.field, JiraFieldName)):
+            other = " other than those left out" if self.left_out else ""
+            one = sum(len(found) == 1 for found in self.values)
             return (
-                f"Tickets by how many {self.field.plural} they have{other}: none {numbers.count(0)}, exactly one "
-                f"{numbers.count(1)}, two or more {several}. A ticket with several counts under each."
+                f"With exactly one {self._singular}{other}: {JiraNumberText.tickets(one)}. With several, counted under "
+                f"each: {self._several}."
             )
-        if self.field is JiraFieldName.CHANGED_BY and any(number > 1 for number in numbers):
+        if self.field is JiraFieldName.CHANGED_BY and self._several:
             return "A ticket changed by several people counts under each."
         return None
+
+    @property
+    def _several(self) -> int:
+        return sum(len(found) > 1 for found in self.values)
+
+    @property
+    def _several_in_a_sum(self) -> str | None:
+        return "A ticket with several of the values counts under each." if self._several else None
+
+    @property
+    def _singular(self) -> str:
+        return self.field.missing.split(" ", 1)[1]
 
     @property
     def _mixed_versions(self) -> str | None:

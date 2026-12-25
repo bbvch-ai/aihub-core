@@ -210,8 +210,8 @@ class TestTwoOfOneName:
             assert "Sprint 1 means: Sprint 1 (id 3001, closed), Sprint 1 (id 1001, closed)." in lines
             assert [line for line in lines if line in apart] == apart
         summed = "\n".join(await bench.asked('sprint = "Sprint 1"', sum_of="story_points"))
-        assert "- Sprint 1 (id 3001, closed): 5 story points" in summed
-        assert "- Sprint 1 (id 1001, closed): 1 story point" in summed
+        assert "Sprint 1 (id 3001, closed) | 5 | 5 | 0" in summed
+        assert "Sprint 1 (id 1001, closed) | 1 | 0 | 1" in summed
 
 
 class TestABareNumber:

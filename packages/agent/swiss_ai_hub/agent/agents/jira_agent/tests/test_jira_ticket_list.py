@@ -65,7 +65,7 @@ def test_sorted_by_a_date_with_tickets_without_it_last():
 
     newest = _lines(**created)
     assert newest[1:3] == [
-        "Sorted by created, latest first; tickets without this date come last.",
+        "Sorted by created, latest first.",
         "Times are in the time zone Europe/Zurich.",
     ]
     assert newest[-3:] == [
@@ -125,7 +125,8 @@ class TestWithAChange:
     def test_the_latest_change_is_shown_and_the_newest_comes_first(self):
         assert _lines(self._changed(self.TICKETS)) == [
             "Total: 2 of 3 tickets have such a change. Today 2 of them are done and 0 are not.",
-            "Sorted by the change, latest first. Times of the changes are in the time zone Europe/Zurich.",
+            "Sorted by the change, latest first.",
+            "Times are in the time zone Europe/Zurich.",
             "Link of a ticket: https://jira.example.com/browse/<key>",
             "key | title | type | status (open or done) | latest such change",
             "ENG-2 | Log in | Bug | Done (done) | 2026-08-02 10:00 unknown: status: To Do → Done",
@@ -136,7 +137,7 @@ class TestWithAChange:
         lines = _lines(self._changed(self.TICKETS), sort=JiraFieldName.RANK)
         assert lines[1:3] == [
             "In backlog order, highest first.",
-            "Times of the changes are in the time zone Europe/Zurich.",
+            "Times are in the time zone Europe/Zurich.",
         ]
         assert lines[-2].startswith("ENG-1")
 

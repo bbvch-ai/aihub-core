@@ -135,8 +135,7 @@ def test_words_in_comments_are_left_to_jira(term: str, clause: str):
 def test_any_of_several_words_in_a_comment():
     assert JiraTermMatch.comment_clause(["API", "AI"]) == r'comment ~ "\"API\"" OR comment ~ "\"AI\""'
     assert JiraTermMatch.comment_note(["API", "AI"]) == (
-        "Only tickets with 'API' or 'AI' in a comment. Matched by Jira's own search in comments; the number is "
-        "approximate."
+        "Only tickets with 'API' or 'AI' in a comment, found by Jira's own search; the number is approximate."
     )
     assert "no proof that there are none" in JiraTermMatch.COMMENTS_FOUND_NONE
 

@@ -37,10 +37,10 @@ class TestGroups:
 
         lines = await bench.asked("", group_by=["sprint"])
 
-        assert lines[1:3] == [B_HEAD, OF_A_CLOSED_ONE]
+        assert lines[1] == OF_A_CLOSED_ONE
         assert "Without a sprint: 1 ticket." in lines
         assert lines[-5:] == [
-            "Tickets per sprint (for shares call again with share_of):",
+            "Tickets per sprint:",
             "- Sprint B (running): 4 tickets, 1 done, 3 not done",
             "- Sprint C (future): 1 ticket, 0 done, 1 not done",
             "- Sprint A (closed): 2 tickets, 1 done, 1 not done",
@@ -107,7 +107,7 @@ class TestGroups:
         assert lines[1 + named : 3 + named] == [B_HEAD, JiraSprintLines.NO_VELOCITY]
         assert lines[-3:] == [
             "1 of these tickets was also in an earlier sprint.",
-            "Tickets per sprint (for shares call again with share_of):",
+            "Tickets per sprint:",
             "- Sprint B (running): 3 tickets, 1 done, 2 not done",
         ]
 
@@ -240,8 +240,9 @@ class TestSprintsAskedFor:
             lines = await bench.asked("sprint in openSprints()", tool)
             assert sorted(line for line in lines if line in apart) == sorted(apart)
         lines = await bench.asked("sprint in openSprints()", sum_of="story_points")
-        assert "- Sprint B (running): 11 story points (2 done, 9 not done) on 3 tickets" in lines
-        assert "- Ops 7 (running): 3 story points (0 done, 3 not done) on 1 ticket" in lines
+        assert "Sprint B (running) | 11 | 2 | 9" in lines
+        assert "Ops 7 (running) | 3 | 0 | 3" in lines
+        assert apart[0] in lines
 
 
 class TestSingleTickets:

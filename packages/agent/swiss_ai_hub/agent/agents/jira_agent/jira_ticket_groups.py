@@ -143,7 +143,7 @@ class JiraTicketGroups(BaseModel):
             *([self.no_percentage] if self.no_percentage else []),
             *(self._without(grouping) for grouping in self.groupings if grouping.without),
             *JiraExtremes.lines(self._with_tickets),
-            *(remark for grouping in self.groupings for remark in grouping.remarks),
+            *(remark for grouping in self.groupings for remark in grouping.remarks()),
             *([self.no_progress] if self.no_progress else []),
             *(self._table if len(self.groupings) > 1 else self._list),
             *([f"{more} more values are not shown."] if more > 0 else []),
@@ -182,9 +182,8 @@ class JiraTicketGroups(BaseModel):
         if not self.counts[0]:
             return []
         rows = list(self.counts[0].items())[: JiraGrouping.MOST_ROWS]
-        advice = " (for shares call again with share_of)" if self._gives_shares else ""
         return [
-            f"Tickets per {self.groupings[0].field}{advice}:",
+            f"Tickets per {self.groupings[0].field}:",
             *(
                 f"- {value}: {self.progress[value].of_row}"
                 if value in self.progress
@@ -192,13 +191,6 @@ class JiraTicketGroups(BaseModel):
                 for value, number in rows
             ),
         ]
-
-    @property
-    def _gives_shares(self) -> bool:
-        """Where one side is visible a share of a status is refused, and of a resolution if all have the same."""
-        field = self.groupings[0].field
-        refused = field is JiraFieldName.STATUS or (field is JiraFieldName.RESOLUTION and len(self._with_tickets) < 2)
-        return not (self.one_side and refused)
 
     def _beside(self, number: int) -> str:
         highest = max(self.counts[0].values())

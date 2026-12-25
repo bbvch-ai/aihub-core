@@ -21,9 +21,10 @@ class JiraExtremes:
         """Nothing to compare below two values."""
         if len(counts) < 2:
             return []
-        return [
-            f"{most}: {cls._named(counts, max(counts.values()))}. {fewest}: {cls._named(counts, min(counts.values()))}."
-        ]
+        highest, lowest = max(counts.values()), min(counts.values())
+        if highest == lowest:
+            return [f"{most} and {fewest.lower()}: a tie, each has {JiraNumberText.plain(highest)}."]
+        return [f"{most}: {cls._named(counts, highest)}. {fewest}: {cls._named(counts, lowest)}."]
 
     @staticmethod
     def _named(counts: Mapping[str, int | Decimal], number: int | Decimal) -> str:

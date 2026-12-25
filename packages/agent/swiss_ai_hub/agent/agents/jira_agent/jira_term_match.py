@@ -68,10 +68,7 @@ class JiraTermMatch(BaseModel):
     @staticmethod
     def comment_note(terms: Annotated[Sequence[str], "The words or phrases, at least one"]) -> str:
         named = " or ".join(f"'{term}'" for term in terms)
-        return (
-            f"Only tickets with {named} in a comment. Matched by Jira's own search in comments; the number is "
-            "approximate."
-        )
+        return f"Only tickets with {named} in a comment, found by Jira's own search; the number is approximate."
 
     @property
     def lines(self) -> list[str]:

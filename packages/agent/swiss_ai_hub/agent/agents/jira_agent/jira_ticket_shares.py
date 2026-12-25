@@ -132,7 +132,7 @@ class JiraTicketShares:
         rates = {value: part[value] / number for value, number in whole.items()}
         ranked = sorted(rates, key=lambda value: (-rates[value], value))
         lines += cls._extremes(rates, ranked, grouping.field)
-        lines += grouping.remarks
+        lines += grouping.remarks()
         lines += [
             title,
             *(
@@ -149,6 +149,8 @@ class JiraTicketShares:
         """Without a single ticket of the part nothing is the highest."""
         if not any(rates.values()):
             return [f"Every {field.words} has 0 %."]
+        if len(set(rates.values())) == 1:
+            return [f"Every {field.words} has {JiraNumberText.rate(rates[ranked[0]])}."] if len(ranked) > 1 else []
         lines = []
         for word, rate in (("Highest", max(rates.values())), ("Lowest", min(rates.values()))):
             values = ", ".join(value for value in ranked if rates[value] == rate)

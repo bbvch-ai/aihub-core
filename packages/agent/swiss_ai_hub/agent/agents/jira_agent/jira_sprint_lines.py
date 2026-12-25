@@ -22,8 +22,7 @@ class JiraSprintLines:
     )
     NO_COMMITMENT: ClassVar[str] = "What a closed sprint had committed to is not known."
     NOTHING_KNOWN: ClassVar[str] = (
-        "The dates and goal of a sprint are only known from its tickets, and none was found here. Asking for all "
-        "tickets of the sprint can show them."
+        "No ticket was found, so the dates and goal of the sprint are not known here. All its tickets can show them."
     )
 
     @classmethod
@@ -33,13 +32,13 @@ class JiraSprintLines:
         tickets: Annotated[Sequence[JiraTicketOverview], "Every ticket of the result, with its sprints loaded"],
         grouped: Annotated[bool, "Whether the numbers are asked per sprint"],
     ) -> list[str]:
-        """The sprints asked for, or the running ones when all are listed anyway."""
+        """The sprints asked for; where all are listed, only what the rows cannot say."""
         if field.selection is None and not grouped:
             return []
         if not tickets:
             return [cls.NOTHING_KNOWN] if field.selection else []
         sprints = field.among(tickets)
-        described = sprints if field.selection else [sprint for sprint in sprints if sprint.state == "active"]
+        described = sprints if field.selection else []
         labels = field.labels(sprints)
         hidden = len(described) - cls.MOST_DESCRIBED
         unreadable = [ticket.key for ticket in tickets if not field.is_readable(ticket)]

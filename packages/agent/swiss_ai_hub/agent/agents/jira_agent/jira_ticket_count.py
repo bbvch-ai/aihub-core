@@ -22,9 +22,7 @@ class JiraTicketCount(BaseModel):
     """Every number an answer may need about one selection, worked out in code: the total, done and not done, then
     the groups or the share asked for. Never a single ticket."""
 
-    NOTHING_MATCHES: ClassVar[str] = (
-        "No ticket matches this selection. Check it against the question: a condition may be too narrow or wrong."
-    )
+    NOTHING_MATCHES: ClassVar[str] = "No ticket matches this selection; a condition in it may be too narrow or wrong."
 
     model_config = ConfigDict(frozen=True)
 
@@ -61,8 +59,12 @@ class JiraTicketCount(BaseModel):
         if not self._tickets:
             return [self.nothing(self._in_comments, self.profile)]
         total = f"Total: {JiraNumberText.tickets(len(self._tickets))}{' matching' if self._in_comments else ''}."
-        done = None if self._words_in_texts else JiraDoneCount.of(self._tickets, self.condition, self.profile).line
-        return [total, *([done] if done else []), *self._details]
+        return [total, *([] if self._words_in_texts else self._done(self._tickets)), *self._details]
+
+    def _done(self, tickets: list[JiraTicketOverview]) -> list[str]:
+        """Not beside a sum, where a model gave the number of done tickets as the points done."""
+        line = None if self.request.summed else JiraDoneCount.of(tickets, self.condition, self.profile).line
+        return [line] if line else []
 
     @property
     def _tickets(self) -> list[JiraTicketOverview]:
@@ -92,16 +94,11 @@ class JiraTicketCount(BaseModel):
             return self._numbers(self._tickets)
         words = JiraTermMatch.of(self._tickets, self.terms, self.place)
         found = words.with_words
-        done = JiraDoneCount.of(found, self.condition, self.profile).line
-        lines = words.lines
-        if done:
-            only = "This counts only the tickets with at least one of the words, not the whole selection."
-            lines.append(done if self.profile.side else f"{done} {only}")
-        if self._asks_more:
-            lines.append(
-                f"The numbers below are about the {JiraNumberText.tickets(len(found))} with at least one of the words."
-            )
-        return [*lines, *(self._numbers(found) if found else [])]
+        if not found:
+            return words.lines
+        below = [*self._done(found), *self._numbers(found)]
+        only = f"Everything below is about the {JiraNumberText.tickets(len(found))} with at least one of the words."
+        return [*words.lines, *([only, *below] if below else [])]
 
     @property
     def _asks_more(self) -> bool:
@@ -112,8 +109,8 @@ class JiraTicketCount(BaseModel):
         request, several = self.request, []
         if not request.by_sprint:
             several = JiraSprintLines.of_each(self.sprints, tickets, self.condition, self.profile)
-        if several and not request.fields:
-            request = request.model_copy(update={"groups": [self.sprints]})
+        if several and request.summed and not request.fields:
+            request, several = request.model_copy(update={"groups": [self.sprints]}), several[:1]
         if request.leave_out and not request.groups:
             several.append("Nothing was left out: leave_out is only for the values of a group_by field.")
         if request.summed:
