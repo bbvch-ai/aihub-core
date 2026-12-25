@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: dc731239c29499ec25f45434fd7c4f897b122af4483167a22caf402532c727e2
+source_sha: 406ccd1c038be3576f0c2de01c4c7c5bf360583df0153d36670925b6aa5fa7e4
 ---
 
 # Jira-Assistent
@@ -179,10 +179,12 @@ Adresse Ihres Jira ein.
 
 Passt kein Ticket, sagt der Assistent das in eigenen Worten. Gilt die Frage Tickets, die der feste Filter ausblendet,
 sagt die Plattform, dass sich das nicht beantworten lässt, statt 0 zu nennen. Akzeptiert Jira einen Wert nicht, etwa
-einen Sprint oder eine Komponente, die es nicht kennt, wird nichts ohne ihn gezählt: Die Plattform nennt den Wert und
-jene, die es gibt. Ist Jira nicht erreichbar, das Profil falsch eingerichtet oder umfasst eine Frage zu viele Tickets,
-sagt ein fester Satz, was zu tun ist, wie unter *Wenn er nicht antwortet* beschrieben. Haben andere Abfragen
-funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
+einen Sprint oder eine Komponente, die es nicht kennt, und ist nichts an seine Stelle getreten, wird nichts gezählt: Die
+Plattform nennt den Wert und jene, die es gibt. Ist etwas anderes an seine Stelle getreten oder fiel nur einer von
+mehreren Werten weg, erhalten Sie das Ergebnis mit einem Hinweis, der den abgelehnten Wert nennt. Ist Jira nicht
+erreichbar, das Profil falsch eingerichtet oder umfasst eine Frage zu viele Tickets, sagt ein fester Satz, was zu tun
+ist, wie unter *Wenn er nicht antwortet* beschrieben. Haben andere Abfragen funktioniert, erhalten Sie deren Antwort mit
+einem Hinweis.
 
 ### Was er Schritt für Schritt nicht kann
 

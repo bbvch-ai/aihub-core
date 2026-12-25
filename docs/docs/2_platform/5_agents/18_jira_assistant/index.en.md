@@ -167,9 +167,11 @@ address of your Jira.
 
 When no ticket matches, the assistant says so in its own words. When the question asks for tickets that the fixed filter
 hides, the platform says that it cannot tell, instead of 0. When Jira does not accept a value, such as a sprint or a
-component it does not know, nothing is counted without it: the platform names the value, and those there are. When Jira
-cannot be reached, the profile is set up wrongly or a question covers too many tickets, a fixed sentence says what to
-do, as described under *When it does not answer*. If other look-ups worked, you get their answer with a note.
+component it does not know, and nothing took its place, nothing is counted: the platform names the value, and those
+there are. If something else took its place, or one value of several was left out, you get the result with a note that
+names the refused value. When Jira cannot be reached, the profile is set up wrongly or a question covers too many
+tickets, a fixed sentence says what to do, as described under *When it does not answer*. If other look-ups worked, you
+get their answer with a note.
 
 ### What it cannot do step by step
 
