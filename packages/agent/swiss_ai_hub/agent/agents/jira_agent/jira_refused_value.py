@@ -7,10 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraConditionClause
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
+from swiss_ai_hub.agent.agents.jira_agent.jira_jql_token import JiraJqlToken
 from swiss_ai_hub.agent.agents.jira_agent.jira_rejected_value import JiraRejectedValue
 
-_WORDS = re.compile(r"[^\W_]+")
-_IN_PARENTHESES_AT_THE_END = re.compile(r"\s*\([^()]*\)$")
+_HYPHENS = re.compile(r"(?<=\w)[-\u2010-\u2015]+(?=\w)")
+_STATE_OF_A_SPRINT = re.compile(r"\s*\(\s*(?:id \d+, )?(?:running|active|future|closed)\s*\)$")
+_BEFORE_A_VALUE = {"is", "was", "not"}
 _ONE_QUOTE = str.maketrans(dict.fromkeys('"«»‹›„“”‚‘’', "'"))
 _EMPTY = "empty"
 _ONE_FIELD = [
@@ -75,16 +77,33 @@ class JiraRefusedValue(BaseModel):
         condition: Annotated[str, "The condition Jira accepted in the end"],
         extra: Annotated[Sequence[JiraExtraField], "The fields beside those every Jira has"] = (),
     ) -> bool:
-        """Whether it only got another spelling, operator or field: "Sprint 9" is kept in "ENG Sprint 9", not in
-        "Sprint 90". EMPTY says nothing about another field."""
-        own = {self.value} if self.value else self._operands(self.clause)
-        texts = {self._words(form) for text in own for form in (text, _IN_PARENTHESES_AT_THE_END.sub("", text))}
-        for clause in JiraCondition.read(condition).clauses:
-            same = self._is_of_the_field(clause, extra)
-            for operand in self._operands(clause) if same else self._new_in(clause) - {_EMPTY}:
-                if any(text in self._words(operand) for text in texts):
-                    return True
-        return False
+        """Whether it only got another spelling, or another field where Jira refused the field. Anything else, a longer
+        value too, can select other tickets, which the user must know."""
+        now = [clause for clause in JiraCondition.read(condition).clauses if self._asks_alike(clause)]
+        there = {text for clause in now if self._is_of_the_field(clause, extra) for text in self._texts_of(clause)}
+        if not self.value:
+            before = {(clause.field, text) for clause in self.beside for text in self._texts_of(clause)}
+            elsewhere = {(clause.field, text) for clause in now for text in self._texts_of(clause)} - before
+            there |= {text for _, text in elsewhere} - {_EMPTY}
+        return bool(self._meant) and all(
+            text in there or _STATE_OF_A_SPRINT.sub("", text) in there for text in self._meant
+        )
+
+    @property
+    def _meant(self) -> list[str]:
+        """The whole text Jira refused: of one without quotes it names a word, of a function the name."""
+        texts, value = self._texts_of(self.clause), self._spelled(self.value)
+        if not value or value in texts:
+            return [value] if value else texts
+        return [text for text in texts if f" {value} " in f" {text} "]
+
+    def _asks_alike(self, clause: JiraConditionClause) -> bool:
+        """`!=` and `not in` ask for the opposite, and so does `<` in place of `>`."""
+        own, other = (
+            {token.text[0] for token in each.tokens if token.is_operator("<", ">", "<=", ">=")}
+            for each in (self.clause, clause)
+        )
+        return clause.excludes == self.clause.excludes and own == other
 
     @property
     def as_rejected(self) -> JiraRejectedValue:
@@ -130,7 +149,29 @@ class JiraRefusedValue(BaseModel):
     def _folded(text: str) -> str:
         return " ".join(text.casefold().split())
 
+    @classmethod
+    def _texts_of(cls, clause: JiraConditionClause) -> list[str]:
+        """Everything it asks for: words without quotes as the one text they were meant to be, and a function with its
+        arguments."""
+        tokens, texts, words, depth = list(clause.tokens), [], [], 0
+        while tokens and (tokens[0].keyword in _BEFORE_A_VALUE or cls._begins_a_list(tokens)):
+            tokens.pop(0)
+        for token in tokens:
+            depth += (token.is_operator("(") and bool(words)) - (token.is_operator(")") and depth > 0)
+            if depth or token.kind == "word" or (token.is_operator(")") and "(" in words):
+                words.append(token.value)
+                continue
+            texts += [" ".join(words), token.value if token.kind == "quoted" else ""]
+            words = []
+        spelled = [cls._spelled(text) for text in [*texts, " ".join(words)] if text]
+        return [_EMPTY if text == "null" else text for text in spelled]
+
     @staticmethod
-    def _words(text: str) -> str:
-        """With a space on each side, so that only whole words are found in it."""
-        return f" {' '.join(_WORDS.findall(text.casefold()))} "
+    def _begins_a_list(tokens: Sequence[JiraJqlToken]) -> bool:
+        """The "in" of "status was In Progress" does not."""
+        return tokens[0].keyword == "in" and len(tokens) > 1 and tokens[1].is_operator("(")
+
+    @classmethod
+    def _spelled(cls, text: str) -> str:
+        """Capitals, spaces and hyphens between words make no difference."""
+        return cls._folded(_HYPHENS.sub(" ", text))

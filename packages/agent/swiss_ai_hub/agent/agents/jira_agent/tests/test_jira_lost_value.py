@@ -10,6 +10,8 @@ from swiss_ai_hub.agent.agents.jira_agent.tests.jira_agile_bench import JiraAgil
 
 GONE = "'{}' does not exist or you do not have permission to view it."
 SPRINT_9 = f"Sprint with name {GONE.format('Sprint 9')}"
+OPTION_HIGH = "The option 'High' for field 'severity' does not exist."
+START_OF_WEEK = "Function 'startOfWeek' expected between '0' and '1' arguments but received '2'."
 AND_SO = "and without it other tickets would be counted than asked for."
 
 
@@ -94,13 +96,31 @@ def test_something_did(condition: str, problem: str, accepted: str):
 @pytest.mark.parametrize(
     ("condition", "problem", "accepted", "kept"),
     [
-        ('sprint = "Sprint 9"', SPRINT_9, 'sprint = "ENG Sprint 9"', True),
+        ('sprint = "Sprint 9"', SPRINT_9, 'sprint = "ENG Sprint 9"', False),
+        ('sprint = "Sprint 9"', SPRINT_9, 'sprint in ("sprint  9", "Sprint 8")', True),
+        ("sprint = Sprint 9", "Expecting either 'OR' or 'AND' but got '9'.", 'sprint = "Sprint 9"', True),
+        ("severity = Very High", "Expecting either 'OR' or 'AND' but got 'High'.", 'severity = "High"', False),
+        ("status was In Progress", "Expecting 'AND' but got 'Progress'.", 'status was "In Progress"', True),
+        ("severity = High", OPTION_HIGH, 'severity = "Very High"', False),
+        ("severity = High", OPTION_HIGH, 'severity != "High"', False),
+        ("severity = High", OPTION_HIGH, 'priority = "High"', False),
+        ('component = "Login"', _unknown("Login", "component"), 'component = "Login Page"', False),
+        ('component = "Login (old)"', _unknown("Login (old)", "component"), "component = Login", False),
+        ('component = "C++"', _unknown("C++", "component"), 'component = "C#"', False),
+        ("points = -5", _unknown("-5", "points"), "points = 5", False),
         ('sprint = "Sprint 9 (closed)"', SPRINT_9.replace("9", "9 (closed)"), 'sprint = "sprint 9"', True),
         ('sprint = "Sprint 9"', SPRINT_9, 'sprint = "Sprint 90"', False),
         ('sprint = "Sprint 9"', SPRINT_9, "sprint is not EMPTY", False),
         ('status = "In-Progress"', _unknown("In-Progress", "status"), 'status = "In Progress"', True),
         ("status ~ Done", "The operator '~' is not supported by the 'status' field.", "status = Done", True),
         ("severity = High", f"Field {GONE.format('severity')}", "priority = High", True),
+        ("severity in (High, Low)", f"Field {GONE.format('severity')}", "priority = High", False),
+        ("severity = High", f"Field {GONE.format('severity')}", "priority != High", False),
+        ("effort > 5", f"Field {GONE.format('effort')}", "cf[10046] > 5", True),
+        ("effort > 5", f"Field {GONE.format('effort')}", "cf[10046] < 5", False),
+        ("epic is EMPTY", f"Field {GONE.format('epic')}", "parent is not EMPTY", False),
+        ("created >= startOfWeek(-1, 2)", START_OF_WEEK, "created >= startOfWeek()", False),
+        ("created >= startOfWeek(-1)", START_OF_WEEK, 'created >= startOfWeek("-1")', True),
         (
             "severity = High AND priority = High",
             f"Field {GONE.format('severity')}",
@@ -209,6 +229,13 @@ class TestACall:
             ('sprint = "Sprint 9"', SPRINT_9, 'sprint != "Sprint A"', 'the sprint "Sprint 9"'),
             ('sprint in ("Sprint A", "Sprint 9")', SPRINT_9, 'sprint = "Sprint A"', 'the sprint "Sprint 9"'),
             ("status in (Done, Closed)", _unknown("Closed", "status"), "status = Done", 'the status "Closed"'),
+            ("priority = High", _unknown("High", "priority"), 'priority = "Very High"', 'the priority "High"'),
+            (
+                'component = "Login"',
+                "Der Wert 'Login' existiert nicht für das Feld 'component'.",
+                'labels = "Login"',
+                'the component "Login"',
+            ),
             ("status = Closed", _unknown("Closed", "status"), "statusCategory = Done", 'the status "Closed"'),
             (
                 "flagged is not EMPTY",
