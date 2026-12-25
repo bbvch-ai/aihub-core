@@ -54,6 +54,24 @@ class JiraEmptyLeftOut:
         missing = " or ".join(cls.fields(condition, extra).values())
         return f'Tickets without {missing} can be missing here: Jira leaves them out for "not".' if missing else None
 
+    @classmethod
+    def keeps_all(
+        cls,
+        before: Annotated[str, "The condition that was sent back"],
+        after: Annotated[str, "What the model wrote instead"],
+        extra: Annotated[JiraExtraFields, "The fields beside those every Jira has"],
+    ) -> bool:
+        """Whether the model only said what it means, and lost or turned round nothing else."""
+        asked, now = (
+            {
+                (cls._field(clause, extra), clause.excludes, text.casefold())
+                for clause in JiraCondition.read(condition).clauses
+                for text in [*clause.values, *(function.name for function in clause.functions)] or [""]
+            }
+            for condition in (before, after)
+        )
+        return asked <= now
+
     @staticmethod
     def _field(clause: JiraConditionClause, extra: JiraExtraFields) -> JiraExtraField | JiraFieldName | str:
         """One field has several names in JQL."""

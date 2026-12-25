@@ -44,8 +44,9 @@ How to answer:
     ]
 
     SPRINT_REPORT: ClassVar[str] = (
-        "The user asks for a velocity, a burndown or a commitment. Begin by saying that Jira's tickets cannot tell it, "
-        "and give no figure under that name. Then answer the rest of the question as usual."
+        "If the question is about the velocity, burndown or commitment of a sprint or a team, begin by saying that "
+        "Jira's tickets cannot tell it, and give no figure under that name. Then answer the rest of the question. "
+        "Tickets that only mention such a word are an ordinary question."
     )
 
     @classmethod

@@ -81,6 +81,8 @@ class JiraQueryWriter:
         self.replaced: list[JiraRefusedValue] = []
         """What Jira refused and the condition replaced, where no note says so."""
         self._asked_about: list[JiraProject] = []
+        self._unclear: JiraQueryWrittenEvent | None = None
+        """The first condition Jira accepted that went back only for not saying whether empty fields are meant."""
 
     async def write(
         self,
@@ -103,6 +105,7 @@ class JiraQueryWriter:
         self._excluded = {}
         self._rejections = []
         self._refused = []
+        self._unclear = None
         self.replaced = []
         self._word_readings = []
         self.versions = await self._session.versions()
@@ -137,11 +140,11 @@ class JiraQueryWriter:
             last_condition = reading.condition.strip()
             outcome = await self._checked(reading, attempt, [request, *(user_words or earlier)], versions)
             if not isinstance(outcome, JiraQueryCorrection):
-                return outcome
+                return self._unclear or outcome if isinstance(outcome, JiraErrorReply) else outcome
             unresolved = outcome.unresolved
             retry_thought = _RETRY_THOUGHTS[outcome.header_key]
             messages = [*messages, *self._correction(reading, outcome.problems, outcome.header_key)]
-        return unresolved or self._gave_up(last_condition, attempts)
+        return self._unclear or unresolved or self._gave_up(last_condition, attempts)
 
     @property
     def _instructions(self) -> str:
@@ -229,13 +232,19 @@ class JiraQueryWriter:
         if selected:
             self._remember_refused(condition, [f"'{version.value}'" for version in selected])
             return self._versions_missing(selected, versions)
+        if self._unclear and not JiraEmptyLeftOut.keeps_all(self._unclear.condition, condition, self._extra):
+            return self._unclear
         unclear = [] if self._user_words is None else [*JiraEmptyLeftOut.fields(condition, self._extra)]
-        if unclear and attempt < self._config.max_query_attempts:
-            return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.empty_unclear", fields=", ".join(unclear)))
-        notes = [] if by_user else self._notes(condition, asked)
-        self._stop_at_a_lost_value(condition, notes)
-        await self._show(condition)
-        return JiraQueryWrittenEvent(condition=condition, source=source, attempts=attempt, notes=notes)
+        goes_back = bool(unclear) and attempt < self._config.max_query_attempts
+        if not (goes_back and self._unclear):
+            notes = [] if by_user else self._notes(condition, asked)
+            self._stop_at_a_lost_value(condition, notes)
+            await self._show(condition)
+            written = JiraQueryWrittenEvent(condition=condition, source=source, attempts=attempt, notes=notes)
+            if not goes_back:
+                return written
+            self._unclear = written
+        return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.empty_unclear", fields=", ".join(unclear)))
 
     def _stop_at_a_lost_value(self, condition: str, notes: Sequence[JiraQueryNote]) -> None:
         """Only in a tool call, whose number nobody can check against the tickets. Where something else took the place

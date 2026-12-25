@@ -69,7 +69,8 @@ class JiraQueryPrompt:
                 "list for that type.",
                 "- For !=, not in and NOT, Jira leaves out tickets where the field is empty. So always write which you "
                 'mean. "Does not have X" includes them: (component != "X" OR component is EMPTY). "Has another value", '
-                'such as a version that is not released, does not: (fixVersion != "X" AND fixVersion is not EMPTY).',
+                'such as a version that is not released, does not: (fixVersion != "X" AND fixVersion is not EMPTY). '
+                "Type, status and project are never empty.",
                 *extra,
             ]
         )

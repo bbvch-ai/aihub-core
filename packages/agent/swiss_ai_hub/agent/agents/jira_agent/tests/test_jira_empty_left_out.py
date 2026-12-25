@@ -105,6 +105,49 @@ class TestACall:
 
             assert f"Tickets without a component or a value of story points {CAN_BE_MISSING}" in lines
 
+    @pytest.mark.parametrize(
+        "corrected",
+        [
+            "type = Bug",
+            '(component != "Web" OR component is EMPTY)',
+            "component is EMPTY AND type = Bug",
+            'type = Bug AND (component = "Web" OR component is EMPTY)',
+        ],
+    )
+    async def test_the_first_condition_counts_when_the_corrected_one_lost_a_part(
+        self, bench: JiraAgileBench, corrected: str
+    ):
+        first = 'type = Bug AND component != "Web"'
+        await bench.ask("How many bugs are not in Web?")
+        bench.writes(first, corrected)
+
+        lines = (await bench.call("count_tickets", request="bugs not in component Web")).split("\n")
+
+        assert lines[0].startswith(f"Tickets selected by: {first}. ")
+        assert f"Tickets without a component {CAN_BE_MISSING}" in lines
+        assert len(bench.model.prompts) == 2
+
+    async def test_the_first_condition_counts_when_jira_refuses_the_corrected_ones(self, bench: JiraAgileBench):
+        first = 'type = Bug AND component != "Web"'
+        await bench.ask("How many bugs are not in Web?")
+        bench.jira._unknown_values = lambda jql: ["Error in the JQL Query."] if "EMPTY" in jql else []
+        bench.writes(first, f"{first} OR component is EMPTY)", f"({first} OR component EMPTY")
+
+        lines = (await bench.call("count_tickets", request="bugs not in component Web")).split("\n")
+
+        assert lines[0].startswith(f"Tickets selected by: {first}. ")
+        assert f"Tickets without a component {CAN_BE_MISSING}" in lines
+        assert len(bench.model.prompts) == 3
+
+    async def test_another_name_of_a_field_is_no_lost_part(self, bench: JiraAgileBench):
+        stated = 'issuetype = "bug" AND (components != "Web" OR components is EMPTY)'
+        await bench.ask("How many bugs are not in Web?")
+        bench.writes('type = Bug AND component != "Web"', stated)
+
+        lines = (await bench.call("count_tickets", request="bugs not in component Web")).split("\n")
+
+        assert lines[0].startswith(f"Tickets selected by: {stated}. ")
+
     async def test_released_ones_left_out_need_no_empty_ones(self, bench: JiraAgileBench):
         bench.jira.add_version("ENG", "1.0", released=True)
         condition = 'fixVersion not in ("1.0") AND fixVersion is not EMPTY'
