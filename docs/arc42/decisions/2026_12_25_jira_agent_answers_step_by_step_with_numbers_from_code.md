@@ -40,6 +40,9 @@ finished text. The model passes them on.
 - When the fixed filter leaves only finished or only open tickets (`JiraProfileFilter`), no number of done tickets is
   given at all, and no share of a status. When it is unclear whether it does, the filter counts as leaving both.
 - When a value that a number needs cannot be read, the call fails. There is never a partial number.
+- For `!=`, `not in` and `NOT`, Jira leaves out tickets where the field is empty. Whether they are meant depends on the
+  question, so code does not add them: `JiraEmptyLeftOut` sends a query that does not say it back to the model. If it
+  still does not say it, or the user typed it, the result says that such tickets can be missing.
 - `JiraAnswerNumbers` compares the numbers of the answer with the tool results and writes what it cannot find to the log
   only, as it cannot tell a wrong number from one the model worked out correctly.
 
@@ -120,8 +123,9 @@ Trade-offs:
 - **Pictures go to the profile's model unmasked.** The platform's anonymisation covers text only.
 - **More requests and model calls per answer.** The model decides several times, and each look-up is a query of its own.
 - **Reports over time are out of reach**: velocity, burndown, commitment, time in a status. Jira's tickets tell only
-  today's state of points and sprints. The prompt tells the model to say so instead of estimating, and code adds a note
-  when the message has a word for velocity, burndown or commitment. A model can still state such a figure above it.
+  today's state of points and sprints. The prompt tells the model to say so instead of estimating. When the message has
+  a word for velocity, burndown or commitment, it also tells the model to begin with that, and code adds a note. A model
+  can still state such a figure above it.
 - **Two flows to maintain** in one agent. They share the connection, the scope, the query writer and the notices.
 - **Jira Data Center was only tested with a simulated Jira** for this way of answering. Tickets cannot be grouped by
   epic there, as the epic is not the parent.

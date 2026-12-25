@@ -114,6 +114,9 @@ matters.
   the profile's projects and fixed filter. The name of a sprint in it covers every sprint that contains the text, as in
   Jira, and a note names them. Put it at the end of the message or on a line of its own, so that it is clear where it
   ends.
+- **Not X.** *"Bugs without component A"* includes the bugs that have no component at all, and *"not released"* means
+  tickets that have a version. In JQL that you type, Jira leaves out tickets where the field is empty: `component != A`
+  finds none without a component.
 
 ### Releases, epics, sprints and story points
 
@@ -178,8 +181,9 @@ get their answer with a note.
 - **Work logs, branches, pull requests, boards and their columns,** and the content of attached files. Only their names
   are read. Pictures shown in a description or a comment are the exception (see below).
 - **Velocity, burndown, commitment against done, tickets added to or taken out of a sprint, cycle time, and how long a
-  ticket was in a status.** The assistant is told to say so instead of estimating. A model can still name a velocity it
-  worked out from today's points. For velocity, burndown and commitment, the note above then stands beside the answer.
+  ticket was in a status.** The assistant is told to say so instead of estimating. Asked for a velocity, a burndown or a
+  commitment, it is told to begin with that and to give no such figure. A model can still name a velocity it worked out
+  from today's points; the note above stands beside the answer in any case.
 - **What a sprint looked like when it ended.** Points and status are those of today. A ticket taken out of a sprint no
   longer names it.
 - **A sprint without a ticket in the profile's projects,** such as an empty future one.

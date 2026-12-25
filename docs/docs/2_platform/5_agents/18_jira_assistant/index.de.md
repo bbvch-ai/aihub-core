@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 406ccd1c038be3576f0c2de01c4c7c5bf360583df0153d36670925b6aa5fa7e4
+source_sha: ad7963e15980ef90e3f5b3e1a95780d269e5f70bd6818f623a57bf0443373b4f
 ---
 
 # Jira-Assistent
@@ -122,6 +122,9 @@ Jira aus, wenn eine Zahl wichtig ist.
   geschrieben haben, innerhalb der Projekte und des festen Filters des Profils. Der Name eines Sprints darin umfasst wie
   in Jira jeden Sprint, der den Text enthält, und ein Hinweis nennt sie. Setzen Sie sie ans Ende der Nachricht oder auf
   eine eigene Zeile, damit klar ist, wo sie endet.
+- **Nicht X.** *„Bugs ohne Komponente A"* umfasst auch die Bugs, die gar keine Komponente haben, und *„nicht
+  veröffentlicht"* meint Tickets, die eine Version haben. Im JQL, das Sie eingeben, lässt Jira Tickets weg, bei denen
+  das Feld leer ist: `component != A` findet keines ohne Komponente.
 
 ### Releases, Epics, Sprints und Story Points
 
@@ -193,8 +196,9 @@ einem Hinweis.
   (siehe unten).
 - **Velocity, Burndown, Zusage gegenüber Erledigtem, Tickets, die in einen Sprint kamen oder herausgenommen wurden,
   Durchlaufzeit und wie lange ein Ticket in einem Status war.** Der Assistent ist angewiesen, das zu sagen, statt zu
-  schätzen. Ein Modell kann trotzdem eine Velocity nennen, die es aus den heutigen Punkten errechnet hat. Bei Velocity,
-  Burndown und Zusage steht dann der Hinweis von oben neben der Antwort.
+  schätzen. Gilt die Frage Velocity, Burndown oder Zusage, soll er damit beginnen und keine solche Zahl nennen. Ein
+  Modell kann trotzdem eine Velocity nennen, die es aus den heutigen Punkten errechnet hat; der Hinweis von oben steht
+  in jedem Fall neben der Antwort.
 - **Wie ein Sprint bei seinem Ende aussah.** Punkte und Status sind die von heute. Ein Ticket, das aus einem Sprint
   genommen wurde, nennt ihn nicht mehr.
 - **Ein Sprint ohne Ticket in den Projekten des Profils,** etwa ein leerer künftiger.
