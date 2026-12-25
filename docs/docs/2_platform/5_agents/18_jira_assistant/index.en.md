@@ -123,7 +123,8 @@ matters.
   field is meant.
   - **Name a sprint as Jira shows it.** *"Sprint 1"* does not count the tickets of *Sprint 10*, although Jira's own
     search would. If only one longer name fits, such as *ABC Sprint 1*, the assistant takes that and a note says so. If
-    several fit, it lists them. Two sprints of the same name are shown apart, with their ids.
+    several fit, it lists them. Two sprints of the same name are shown apart, with their ids. To choose one by its id,
+    say so: *"sprint id 72"*.
   - Jira Cloud has two fields for points: **Story Points** on scrum boards and **Story point estimate** in team-managed
     projects. Each project and field gets its own sum. They are never added up, as each team estimates in its own way.
   - The number of tickets without points is always given.
@@ -142,8 +143,9 @@ the user's language:
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | The fixed filter leaves only finished tickets               | *This assistant sees only finished tickets, so its numbers leave out open ones.*                                                         |
 | The question asks for tickets the fixed filter hides        | *Whether there are open tickets cannot be told here: this assistant sees only finished tickets.*                                         |
-| The question is about velocity, burndown or commitment      | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The figures here show today's state.* |
-| A longer sprint name was taken                              | *No sprint is called exactly "Sprint 1", so I took "ABC Sprint 1".*                                                                      |
+| The question is about velocity, burndown or commitment      | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets show only today's state.* |
+| A longer sprint name was taken                              | *I see no ticket in a sprint called exactly "Sprint 1", so I took "ABC Sprint 1".*                                                       |
+| A sprint was chosen by its id                               | *The sprint with the id 72 is "ABC Sprint 1".*                                                                                           |
 | Nobody in the tickets has the name asked for                | *Among the tickets looked at, nobody whose name matches "Anna" is assignee.*                                                             |
 | Tickets did not fit                                         | *Not read for lack of room: ABC-12, ABC-15.*                                                                                             |
 | A look-up matched too many tickets                          | *One lookup matched more than 2000 tickets and was not counted. …*                                                                       |
@@ -164,9 +166,10 @@ address of your Jira.
 ### When a look-up gives no answer
 
 When no ticket matches, the assistant says so in its own words. When the question asks for tickets that the fixed filter
-hides, the platform says that it cannot tell, instead of 0. When Jira cannot be reached, the profile is set up wrongly
-or a question covers too many tickets, a fixed sentence says what to do, as described under *When it does not answer*.
-If other look-ups worked, you get their answer with a note.
+hides, the platform says that it cannot tell, instead of 0. When Jira does not accept a value, such as a sprint or a
+component it does not know, nothing is counted without it: the platform names the value, and those there are. When Jira
+cannot be reached, the profile is set up wrongly or a question covers too many tickets, a fixed sentence says what to
+do, as described under *When it does not answer*. If other look-ups worked, you get their answer with a note.
 
 ### What it cannot do step by step
 

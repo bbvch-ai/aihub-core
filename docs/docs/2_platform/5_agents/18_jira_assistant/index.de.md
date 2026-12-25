@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: a56e61cd99e5d325b3d2aaaa599bf9ef1719898ab6f168ddea627795b744cf93
+source_sha: dc731239c29499ec25f45434fd7c4f897b122af4483167a22caf402532c727e2
 ---
 
 # Jira-Assistent
@@ -133,7 +133,7 @@ Jira aus, wenn eine Zahl wichtig ist.
   - **Nennen Sie einen Sprint so, wie Jira ihn anzeigt.** Bei *„Sprint 1"* zählen die Tickets von *Sprint 10* nicht mit,
     obwohl Jiras eigene Suche sie fände. Passt nur ein längerer Name, etwa *ABC Sprint 1*, nimmt der Assistent diesen,
     und ein Hinweis sagt es. Passen mehrere, zählt er sie auf. Zwei Sprints mit demselben Namen werden getrennt gezeigt,
-    mit ihren IDs.
+    mit ihren IDs. Wählen Sie einen über seine ID, sagen Sie es dazu: *„Sprint-ID 72"*.
   - Jira Cloud hat zwei Felder für Punkte: **Story Points** auf Scrum-Boards und **Story point estimate** in
     team-verwalteten Projekten. Jedes Projekt und jedes Feld erhält eine eigene Summe. Sie werden nie zusammengezählt,
     da jedes Team auf seine Art schätzt.
@@ -154,8 +154,9 @@ und in der Sprache des Benutzers:
 | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Der feste Filter lässt nur erledigte Tickets übrig                                | *Dieser Assistent sieht nur erledigte Tickets, in seinen Zahlen fehlen deshalb die offenen.*                                                                         |
 | Die Frage gilt Tickets, die der feste Filter ausblendet                           | *Ob es offene Tickets gibt, lässt sich hier nicht sagen: Dieser Assistent sieht nur erledigte Tickets.*                                                              |
-| Die Frage gilt Velocity, Burndown oder Zusage                                     | *Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus den Tickets von Jira nicht ablesen. Die Zahlen hier zeigen den heutigen Stand.* |
-| Ein längerer Sprintname wurde genommen                                            | *Kein Sprint heisst genau "Sprint 1", deshalb habe ich "ABC Sprint 1" genommen.*                                                                                     |
+| Die Frage gilt Velocity, Burndown oder Zusage                                     | *Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus den Tickets von Jira nicht ablesen. Die Tickets zeigen nur den heutigen Stand.* |
+| Ein längerer Sprintname wurde genommen                                            | *Ich sehe kein Ticket in einem Sprint, der genau "Sprint 1" heisst, deshalb habe ich "ABC Sprint 1" genommen.*                                                       |
+| Ein Sprint wurde über seine ID gewählt                                            | *Der Sprint mit der ID 72 heisst "ABC Sprint 1".*                                                                                                                    |
 | Niemand in den Tickets trägt den gefragten Namen                                  | *Keines der angeschauten Tickets ist jemandem zugewiesen, dessen Name zu "Anna" passt.*                                                                              |
 | Tickets hatten keinen Platz                                                       | *Aus Platzgründen nicht gelesen: ABC-12, ABC-15.*                                                                                                                    |
 | Eine Abfrage traf auf zu viele Tickets zu                                         | *Eine Abfrage traf auf mehr als 2000 Tickets zu und wurde nicht gezählt. …*                                                                                          |
@@ -177,9 +178,11 @@ Adresse Ihres Jira ein.
 ### Wenn eine Abfrage nichts liefert
 
 Passt kein Ticket, sagt der Assistent das in eigenen Worten. Gilt die Frage Tickets, die der feste Filter ausblendet,
-sagt die Plattform, dass sich das nicht beantworten lässt, statt 0 zu nennen. Ist Jira nicht erreichbar, das Profil
-falsch eingerichtet oder umfasst eine Frage zu viele Tickets, sagt ein fester Satz, was zu tun ist, wie unter *Wenn er
-nicht antwortet* beschrieben. Haben andere Abfragen funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
+sagt die Plattform, dass sich das nicht beantworten lässt, statt 0 zu nennen. Akzeptiert Jira einen Wert nicht, etwa
+einen Sprint oder eine Komponente, die es nicht kennt, wird nichts ohne ihn gezählt: Die Plattform nennt den Wert und
+jene, die es gibt. Ist Jira nicht erreichbar, das Profil falsch eingerichtet oder umfasst eine Frage zu viele Tickets,
+sagt ein fester Satz, was zu tun ist, wie unter *Wenn er nicht antwortet* beschrieben. Haben andere Abfragen
+funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
 
 ### Was er Schritt für Schritt nicht kann
 

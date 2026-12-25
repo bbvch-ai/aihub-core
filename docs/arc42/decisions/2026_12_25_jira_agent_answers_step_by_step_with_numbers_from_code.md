@@ -71,9 +71,11 @@ and type, as Jira embeds them in a readable ticket. Reading one goes through the
 **9. Names are matched in code.** Jira answers a condition on an unknown name with no ticket and no error. So the model
 passes names of people and words in titles as arguments, and code compares them. Who changed a ticket is read from its
 history. The same holds for sprints: Jira finds a sprint by any part of its name, so *Sprint 1* would count *Sprint 10*
-too. Code settles which sprint is meant and puts its id into the condition, or refuses and names those that fit. JQL
-typed by the user is not changed; a note names the sprints it covers. Only words in comments are left to Jira's own
-search, and the result calls them approximate.
+too. Code settles which sprint is meant and puts its id into the condition, or refuses and names those that fit. A
+number counts as an id only if the user calls it one. If Jira refuses a value and the model then leaves it out, the
+look-up is refused: its number would be over other tickets than asked. JQL typed by the user is not changed; a note
+names the sprints it covers. Only words in comments are left to Jira's own search, and the result calls them
+approximate.
 
 **10. Earlier results come back only within the same scope.** The tool loop keeps results per thread for the next turns.
 A profile now adds a fingerprint of the site, the account, the projects, the fixed filter and the additional fields
