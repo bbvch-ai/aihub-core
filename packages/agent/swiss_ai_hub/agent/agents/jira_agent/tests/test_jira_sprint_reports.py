@@ -3,6 +3,7 @@
 import pytest
 from swiss_ai_hub.core.events.agent import LLMStopEvent, RefusalStopEvent
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_loop_prompt import JiraLoopPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_reports import JiraSprintReports
 from swiss_ai_hub.agent.agents.jira_agent.tests.jira_loop_bench import JiraLoopBench
 
@@ -95,6 +96,7 @@ class TestTheNote:
         assert [message for _, message in bench.notices] == [NOTE]
         assert len(await bench.records()) == 2
         assert bench.model.asked == []
+        assert bench.model.decisions[0][0].content.endswith(JiraLoopPrompt.SPRINT_REPORT)
 
     async def test_beside_a_refusal(self, bench: JiraLoopBench):
         bench.writes("")
@@ -111,6 +113,7 @@ class TestTheNote:
         bench.turn_of([COUNT], "1 ticket.")
 
         assert (await bench.run("What is our velocity?", "I cannot tell.", "How many tickets are there?")).notes == []
+        assert JiraLoopPrompt.SPRINT_REPORT not in bench.model.decisions[0][0].content
 
     @pytest.mark.parametrize(
         ("locale", "beginning"),

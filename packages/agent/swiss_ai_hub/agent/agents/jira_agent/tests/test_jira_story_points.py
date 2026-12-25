@@ -85,12 +85,12 @@ class TestSums:
 
 
 class TestPerValue:
-    async def test_per_sprint_with_the_sentence_on_velocity(self, bench: JiraAgileBench):
+    async def test_per_sprint_with_what_done_means(self, bench: JiraAgileBench):
         bench.fill()
 
         lines = await bench.asked("", sum_of="story_points", group_by=["sprint"])
 
-        assert f"{JiraSprintLines.NO_VELOCITY} {JiraSprintLines.NO_COMMITMENT}" in lines
+        assert JiraSprintLines.DONE_TODAY in lines
         assert lines[-6:] == [
             "ENG, Story Points, highest: Sprint B (running) (11). Lowest: Sprint A (closed) (5).",
             "ENG, Story Points per sprint:",

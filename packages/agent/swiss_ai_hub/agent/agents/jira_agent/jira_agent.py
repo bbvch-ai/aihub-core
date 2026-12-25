@@ -34,6 +34,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfile
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_short_answer import JiraShortAnswer
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_reports import JiraSprintReports
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 from swiss_ai_hub.agent.agents.jira_agent.jira_tools import JiraTools
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
@@ -213,7 +214,12 @@ class JiraAgent(Agent):
         await run_context.set(ToolLoop.TICKET_SITE_KEY, site)
         await run_context.set(ToolLoop.EARLIER_TURNS_SCOPE_KEY, boundary)
         prompt = JiraLoopPrompt.message(
-            projects, versions, question.today, config.response_instructions, extra.for_loop
+            projects,
+            versions,
+            question.today,
+            config.response_instructions,
+            extra.for_loop,
+            sprint_report=JiraSprintReports.are_asked_for(question.messages[0]),
         )
         return JiraAgent.tools.run([prompt, *question.conversation(ctx.history)], cite_sources=False)
 
