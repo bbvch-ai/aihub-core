@@ -56,82 +56,53 @@ Sort = Literal["created", "updated", "resolved", "due", "rank"]
 Place = Literal["title", "description", "title_or_description", "comments"]
 Part = Literal["comments", "related", "history"]
 
-_FIND_REQUEST = (
-    "Which tickets, in plain words, by their fields: project, version, type, status, open or done, priority, "
-    "label, component, parent, sprint, dates. Complete in itself. No person (use assignee, reporter or changed_by), no "
-    "past change (use change) and no words to look for in the text (use terms)."
-)
-_COUNT_REQUEST = (
-    "Which tickets to count over, in plain words, by their fields: project, version, type, status, open or done, "
-    "priority, label, component, parent, sprint, dates. Complete in itself. No person (use assignee, reporter or "
-    "changed_by), no past change (use change), no words to look for in the text (use terms) and no values to "
-    "leave out (use leave_out)."
+_REQUEST = (
+    "Which tickets, in plain words: project, version, type, status, open or done, priority, label, component, parent, "
+    "sprint, dates. People, past changes and words to look for have arguments of their own."
 )
 _TYPED_JQL = (
-    "Only when the user's message holds [JQL-1] or the like: that name, e.g. JQL-1. The user's own condition then"
-    " runs exactly as typed. One per call: two conditions are two calls. request may then stay empty; it can only"
-    " narrow the selection."
+    "Only for a name such as [JQL-1] in the user's message: that name. It runs as typed; request can narrow it or stay "
+    "empty. One per call."
 )
-_COLUMNS = "Fields to show besides key, title, type and status. Only those the question needs."
-_FIND_TERMS = (
-    "Words or phrases to look for in the tickets, whole words in their singular or basic form, in each language "
-    "the tickets may use. The tickets with at least one of them and those with none are listed apart."
+_COLUMNS = "Fields to show besides key, title, type and status."
+_TERMS = (
+    "Words or phrases to look for, in their basic form and in each language the tickets may use. Tickets with one of "
+    "them and with none are given apart."
 )
-_COUNT_TERMS = (
-    "Words or phrases to count the tickets that mention them, one number per term. Whole words in their singular "
-    "or basic form, in each language the tickets may use."
-)
-_TERMS_IN = (
-    "Where terms are looked for. Use title for the topic or product area of a ticket. In comments Jira itself "
-    "searches, and the number is approximate."
-)
-_ASSIGNEE = (
-    "The name, or a part of it, of the person the tickets are assigned to; not who closed or changed them, use "
-    "changed_by."
-)
-_REPORTER = (
-    "The name, or a part of it, of the person who reported (created) the tickets; not who closed or changed them,"
-    " use changed_by."
-)
-_CHANGED_BY = "The name, or a part of it, of the person who changed the tickets, e.g. who closed them. Needs change."
+_TERMS_IN = "Title for a topic. Comments are searched by Jira itself, approximately."
+_ASSIGNEE = "Name, or part of it, of who the tickets are assigned to."
+_REPORTER = "Name, or part of it, of who created them."
+_CHANGED_BY = "Name, or part of it, of who made the change, e.g. closed them. Needs change."
 _CHANGE = (
-    "Select by a past change: a field, or field=new value. open_or_done=done for closed, open_or_done=open for "
-    "reopened, status=In Progress, assignee, any."
+    "A past change: field or field=new value, e.g. open_or_done=done for closed, open_or_done=open for reopened, "
+    "status=In Progress, assignee, any."
 )
-_CHANGE_SINCE = "First day of the change, YYYY-MM-DD. Needs change."
-_CHANGE_UNTIL = "Last day of the change, YYYY-MM-DD. Needs change."
-_SORT_BY = (
-    "The date to sort by, e.g. created for the oldest or newest tickets. rank for the order of the backlog, "
-    "highest first."
-)
-_OLDEST_FIRST = "True for the earliest date first; otherwise the latest comes first."
-_PAGE = "The page to show, from 1."
+_CHANGE_SINCE = "First day of the change, YYYY-MM-DD."
+_CHANGE_UNTIL = "Last day of the change, YYYY-MM-DD."
+_SORT_BY = "A date, or rank for the order of the backlog."
+_OLDEST_FIRST = "The earliest date first, not the latest."
+_PAGE = "From 1."
 _GROUP_BY = (
-    "Up to two fields to give the numbers per value of, e.g. ['type', 'status'] for a table of types by status. "
-    "['epic'] gives the done and not done of each epic."
+    "Up to two fields to give the numbers per value of, e.g. ['type', 'status']. ['epic'] and ['sprint'] also give "
+    "done and not done."
 )
 _SHARE_OF = (
-    "For every share or percentage: the field and value whose share is wanted, as field=value, e.g. 'type=Bug'. "
-    "With one group_by field it is worked out within each of its values, e.g. the share of bugs of each "
-    "fix_version. Select ALL tickets of the whole, never only the ones with that value."
+    "For every percentage: the part as field=value, e.g. 'type=Bug'. request selects the WHOLE, never only the part. "
+    "With one group_by field the share within each value."
 )
 _SUM_OF = (
-    "A number field to add up instead of counting tickets: story_points, or an additional field. With one group_by "
-    "field per value of it; with share_of the share of the sum."
+    "A number field to add up instead of counting tickets: story_points, or an additional field. Gives what is done "
+    "and not done of it. Works with one group_by field, and with share_of."
 )
 _LEAVE_OUT = (
-    "Values of the group_by fields to leave out, e.g. import labels. A trailing * matches every value that starts"
-    " so, e.g. 'gh-x-*'. The tickets themselves stay counted."
+    "Values of group_by to leave out, e.g. import labels; 'gh-x-*' for all that start so. Their tickets still count."
 )
-_KEYS = "Ticket keys, e.g. ['ABC-12'], at most 20. With history in include, the latest change is shown for up to 100."
+_KEYS = "Ticket keys, e.g. ['ABC-12'], at most 20; with history the latest change of up to 100."
 _INCLUDE = (
-    "What to load besides the fields and the description: comments; related for parent, sub-tasks, linked tickets"
-    " and the tickets of an epic, with their status; history for who changed what and when."
+    "What to load besides fields and description: comments; related for parent, sub-tasks, links and the tickets of "
+    "an epic; history for who changed what and when."
 )
-_PICTURE_QUESTION = (
-    "What to find out from the pictures shown in the tickets, as a complete question. Only when the question "
-    "needs a picture."
-)
+_PICTURE_QUESTION = "What to find out from pictures, as a complete question. Only if needed."
 
 _LABELS = "agent.jira_agent.tools"
 _NAMES = {"group_by": Group, "columns": Column}
@@ -173,10 +144,10 @@ class JiraTools(BaseToolSpec):
     @ToolOptions.of(label=AgentLocaleString.from_i18n_path(f"{_LABELS}.find_tickets"))
     async def find_tickets(
         self,
-        request: Annotated[str | None, _FIND_REQUEST] = None,
+        request: Annotated[str | None, _REQUEST] = None,
         typed_jql: Annotated[str | None, _TYPED_JQL] = None,
         columns: Annotated[list[Column] | None, _COLUMNS] = None,
-        terms: Annotated[list[str] | None, _FIND_TERMS] = None,
+        terms: Annotated[list[str] | None, _TERMS] = None,
         terms_in: Annotated[Place, _TERMS_IN] = "title_or_description",
         assignee: Annotated[str | None, _ASSIGNEE] = None,
         reporter: Annotated[str | None, _REPORTER] = None,
@@ -188,8 +159,7 @@ class JiraTools(BaseToolSpec):
         oldest_first: Annotated[bool, _OLDEST_FIRST] = False,
         page: Annotated[int, _PAGE] = 1,
     ) -> str:
-        """Lists tickets, one row each: key, title, type, status, and the columns asked for. Use it to see which tickets
-        there are or what they are about. Never count the rows: use count_tickets for every number."""
+        """Lists tickets, one row each, to see which there are or what they are about."""
 
         self._call.selects = True
 
@@ -214,12 +184,12 @@ class JiraTools(BaseToolSpec):
     @ToolOptions.of(label=AgentLocaleString.from_i18n_path(f"{_LABELS}.count_tickets"))
     async def count_tickets(
         self,
-        request: Annotated[str | None, _COUNT_REQUEST] = None,
+        request: Annotated[str | None, _REQUEST] = None,
         typed_jql: Annotated[str | None, _TYPED_JQL] = None,
         group_by: Annotated[list[Group] | None, _GROUP_BY] = None,
         share_of: Annotated[str | None, _SHARE_OF] = None,
         sum_of: Annotated[str | None, _SUM_OF] = None,
-        terms: Annotated[list[str] | None, _COUNT_TERMS] = None,
+        terms: Annotated[list[str] | None, _TERMS] = None,
         terms_in: Annotated[Place, _TERMS_IN] = "title_or_description",
         assignee: Annotated[str | None, _ASSIGNEE] = None,
         reporter: Annotated[str | None, _REPORTER] = None,
@@ -229,10 +199,8 @@ class JiraTools(BaseToolSpec):
         change_until: Annotated[str | None, _CHANGE_UNTIL] = None,
         leave_out: Annotated[list[str] | None, _LEAVE_OUT] = None,
     ) -> str:
-        """Counts tickets exactly, in total, per value of up to two fields, or per term they mention, with the highest,
-        the lowest and the differences. Use it for every number, share, ranking or comparison in an answer. For a
-        share or percentage give share_of. To compare versions, projects or people, select all of them in one call and
-        group by fix_version, project, assignee or reporter."""
+        """Counts tickets exactly, with the highest, the lowest and the differences. To compare versions, projects or
+        people, select all of them in one call and group by that field."""
 
         self._call.selects = True
 
@@ -265,9 +233,8 @@ class JiraTools(BaseToolSpec):
         include: Annotated[list[Part] | None, _INCLUDE] = None,
         picture_question: Annotated[str | None, _PICTURE_QUESTION] = None,
     ) -> str:
-        """Reads whole tickets: their fields and description, and what include names. The result says what was not
-        loaded. Include comments when the question is about reasons, decisions, causes or workarounds: they are often
-        only there."""
+        """Reads whole tickets. Include comments when the question is about reasons, decisions, causes or workarounds:
+        they are often only there."""
 
         async def read() -> JiraToolResult:
             request = JiraReadRequest.of(keys, include)
