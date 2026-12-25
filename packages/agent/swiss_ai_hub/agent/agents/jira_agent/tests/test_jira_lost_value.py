@@ -226,7 +226,7 @@ class TestACall:
         [
             ('sprint = "Sprint 9"', SPRINT_9, "sprint is not EMPTY", 'the sprint "Sprint 9"'),
             ('sprint = "Sprint 9"', SPRINT_9, "sprint in openSprints()", 'the sprint "Sprint 9"'),
-            ('sprint = "Sprint 9"', SPRINT_9, 'sprint != "Sprint A"', 'the sprint "Sprint 9"'),
+            ('sprint = "Sprint 9"', SPRINT_9, 'sprint != "Sprint A" OR sprint is EMPTY', 'the sprint "Sprint 9"'),
             ('sprint in ("Sprint A", "Sprint 9")', SPRINT_9, 'sprint = "Sprint A"', 'the sprint "Sprint 9"'),
             ("status in (Done, Closed)", _unknown("Closed", "status"), "status = Done", 'the status "Closed"'),
             ("priority = High", _unknown("High", "priority"), 'priority = "Very High"', 'the priority "High"'),

@@ -350,6 +350,8 @@ prompt:
   correct_local_problems: |-
     Die Bedingung muss geändert werden:
     %{problems}
+  empty_unclear: |-
+    Es steht nicht da, ob auch Tickets gemeint sind, bei denen das Feld leer ist: %{fields}. Schreibe für jedes dieser Felder entweder (field != "X" OR field is EMPTY), wenn Tickets gesucht sind, die X nicht haben, oder (field != "X" AND field is not EMPTY), wenn Tickets mit einem anderen Wert gesucht sind.
   correct_query_rule: |-
     Schreibe die Bedingung neu. Behalte jede Version und jeden Ticketschlüssel, die die Anfrage nennt, genau so: Lass keinen weg und ersetze keinen durch einen anderen. Schreibe ein Wort für einen Vorgangstyp als den aufgeführten Typ, den es meint. Wird ein Wert in einer Bedingung zum Vorgangstyp abgelehnt, ersetze ihn durch einen aufgeführten Typ oder entferne die Bedingung. Wird ein Wert in einer Bedingung zu Status, Label oder Komponente abgelehnt, entferne diese Bedingung; ersetze den Wert nie. Behalte nie eine Bedingung mit weniger Werten als verlangt, und entferne nie eine Bedingung zu einer Version oder einem Ticketschlüssel.
   correct_format: 'Deine Antwort war nicht das verlangte JSON. Antworte mit JSON mit

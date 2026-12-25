@@ -31,7 +31,6 @@ class JiraSprintNames(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     condition: Annotated[str, Field(description="The condition, with ids in place of the names that were found.")]
-    names: Annotated[dict[str, str], Field(description="By id, the name of each sprint found.")] = {}
     lines: Annotated[list[str], Field(description="Which sprint each name means, for the result.")] = []
     told: Annotated[
         list[str], Field(description="What the user must know: a longer name was taken, in their language.")
@@ -70,7 +69,6 @@ class JiraSprintNames(BaseModel):
                 told.append(t(f"{_KEY}.sprint_longer_name", name=name, sprint=whole))
         return cls(
             condition=cls._with_ids(condition, clauses, meant),
-            names={str(sprint.id): " ".join(sprint.name.split()) for found in meant.values() for sprint in found},
             lines=[
                 f"{written[plain]} means: {', '.join(field.labels(found).values())}." for plain, found in meant.items()
             ],

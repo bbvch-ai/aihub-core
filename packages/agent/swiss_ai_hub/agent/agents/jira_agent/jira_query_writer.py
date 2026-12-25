@@ -14,6 +14,7 @@ from swiss_ai_hub.core.jira import JiraInvalidQueryError, JiraProject, JiraSearc
 from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import JiraQueryWrittenEvent
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraConditionCheck
+from swiss_ai_hub.agent.agents.jira_agent.jira_empty_left_out import JiraEmptyLeftOut
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_issue_type_reading import JiraIssueTypeReading
@@ -228,6 +229,9 @@ class JiraQueryWriter:
         if selected:
             self._remember_refused(condition, [f"'{version.value}'" for version in selected])
             return self._versions_missing(selected, versions)
+        unclear = [] if self._user_words is None else [*JiraEmptyLeftOut.fields(condition, self._extra)]
+        if unclear and attempt < self._config.max_query_attempts:
+            return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.empty_unclear", fields=", ".join(unclear)))
         notes = [] if by_user else self._notes(condition, asked)
         self._stop_at_a_lost_value(condition, notes)
         await self._show(condition)

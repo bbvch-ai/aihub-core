@@ -59,6 +59,18 @@ class JiraConditionClause(BaseModel):
         return any(token.is_operator("!=", "!~") or token.keyword == "not" for token in self.tokens)
 
     @property
+    def names_empty(self) -> bool:
+        """`EMPTY`, or the word Jira has for a resolution that is empty."""
+        unresolved = self.field == "resolution" and any(value.casefold() == "unresolved" for value in self.values)
+        return unresolved or self.has("empty", "null")
+
+    @property
+    def leaves_out_values(self) -> bool:
+        """`fixVersion != 1.0`, for which Jira finds no ticket whose field is empty."""
+        named = bool(self.values or self.functions)
+        return self.excludes and named and not self.names_empty and not self.about_the_past
+
+    @property
     def about_the_past(self) -> bool:
         return self.has("was", "changed")
 

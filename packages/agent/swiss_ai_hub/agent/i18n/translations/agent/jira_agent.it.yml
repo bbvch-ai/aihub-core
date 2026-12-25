@@ -337,6 +337,8 @@ prompt:
   correct_local_problems: |-
     La condizione va modificata:
     %{problems}
+  empty_unclear: |-
+    Non è detto se sono intesi anche i ticket in cui il campo è vuoto: %{fields}. Per ciascuno di questi campi scrivi (field != "X" OR field is EMPTY), se la richiesta cerca i ticket che non hanno X, oppure (field != "X" AND field is not EMPTY), se cerca i ticket con un altro valore.
   correct_query_rule: |-
     Riscrivi la condizione. Mantieni esattamente ogni versione e ogni chiave di ticket che la richiesta nomina: non ometterne nessuna e non sostituirne nessuna con un'altra. Scrivi una parola che indica un tipo di ticket come il tipo elencato che intende. Se un valore in una clausola sul tipo di ticket viene rifiutato, sostituiscilo con un tipo elencato o rimuovi la clausola. Se un valore in una clausola su stato, etichetta o componente viene rifiutato, rimuovi quella clausola; non sostituire mai il valore. Non mantenere mai una clausola con meno valori di quelli richiesti, e non rimuovere mai una clausola su una versione o una chiave di ticket.
   correct_format: 'La tua risposta non era il JSON richiesto. Rispondi con JSON con

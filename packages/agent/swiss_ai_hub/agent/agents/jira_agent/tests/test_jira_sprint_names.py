@@ -292,64 +292,15 @@ class TestABareNumber:
 
 
 class TestLeftOut:
-    @pytest.mark.parametrize(
-        ("condition", "line"),
-        [
-            (
-                'sprint != "Sprint 1"',
-                "Tickets without a sprint are not included, nor tickets that were also in Sprint 1.",
-            ),
-            (
-                'type = Story AND sprint not in ("Sprint 1", 9)',
-                "Tickets without a sprint are not included, nor tickets that were also in Sprint 1 or the sprint with "
-                "id 9.",
-            ),
-            (
-                'NOT sprint = "Sprint 1"',
-                "Tickets without a sprint are not included, nor tickets that were also in Sprint 1.",
-            ),
-            (
-                'NOT (sprint = "Sprint 1" OR sprint = "Sprint 10")',
-                "Tickets without a sprint are not included, nor tickets that were also in Sprint 1 or Sprint 10.",
-            ),
-            (
-                'NOT (type = Bug OR sprint = "Sprint 1")',
-                "Tickets without a sprint are not included, nor tickets that were also in Sprint 1.",
-            ),
-            (
-                "statusCategory != Done AND (sprint is EMPTY OR sprint not in (openSprints(), futureSprints()))",
-                "Tickets that were also in a running sprint or a future sprint are not included.",
-            ),
-            (
-                'sprint in openSprints() AND sprint != "Sprint 1"',
-                "Tickets that were also in Sprint 1 are not included.",
-            ),
-        ],
-    )
-    async def test_what_is_missing_is_said(self, bench: JiraAgileBench, condition: str, line: str):
+    CARRIED_OVER = "Tickets that were also in a sprint left out can be missing from every row."
+
+    async def test_a_row_can_lack_what_was_carried_over(self, bench: JiraAgileBench):
         _fill(bench)
+        condition = "sprint != 1001 OR sprint is EMPTY"
 
-        for tool in ("count_tickets", "find_tickets"):
-            assert line in await bench.asked(condition, tool)
-
-    @pytest.mark.parametrize(
-        "condition",
-        [
-            "sprint = 1001",
-            "sprint is not EMPTY",
-            "type = Bug OR sprint != 1001",
-            "sprint != 1001 OR sprint != 1010",
-            "NOT (sprint = 1001 AND type = Bug)",
-            "NOT (type = Bug AND (sprint = 1001 OR sprint = 1010))",
-            "NOT (sprint != 1001 OR type = Bug)",
-            "sprint = 1010 OR sprint != 1001",
-            "sprint is EMPTY",
-        ],
-    )
-    async def test_nothing_is_said_where_it_would_be_wrong(self, bench: JiraAgileBench, condition: str):
-        _fill(bench)
-
-        assert "not included" not in "\n".join(await bench.asked(condition))
+        assert self.CARRIED_OVER in await bench.asked(condition, group_by=["sprint"])
+        assert self.CARRIED_OVER not in await bench.asked(condition)
+        assert self.CARRIED_OVER not in await bench.asked("sprint is not EMPTY", group_by=["sprint"])
 
 
 class TestTypedJql:
@@ -395,10 +346,7 @@ class TestTypedJql:
 
         lines = await self._typed(bench, 'sprint != "Sprint 1"')
 
-        assert (
-            "Tickets without a sprint are not included, nor tickets that were also in a sprint whose name contains "
-            '"Sprint 1".'
-        ) in lines
+        assert 'Tickets without a sprint can be missing here: Jira leaves them out for "not".' in lines
 
     async def test_no_note_for_one_sprint(self, bench: JiraAgileBench):
         _fill(bench)
