@@ -68,12 +68,8 @@ class JiraSprintSelection(BaseModel):
         part: Annotated[JiraCondition, "The condition or a part of it"],
         field: Annotated[JiraExtraField, "The sprint field"],
     ) -> bool:
-        """Whether a sprint is named within an OR."""
-        if part.clause is not None:
-            return False
-        if len(part.alternatives) > 1 and any(field.is_named_by(clause) for clause in part.clauses):
-            return True
-        return any(cls.is_a_choice(inner, field) for parts in part.alternatives for inner in parts)
+        """Whether a sprint is named within an OR, or within an AND that a NOT turns into one."""
+        return any(any(named) for named in cls._choices(part, field))
 
     @classmethod
     def stands_beside_another(
@@ -82,9 +78,23 @@ class JiraSprintSelection(BaseModel):
         field: Annotated[JiraExtraField, "The sprint field"],
     ) -> bool:
         """Whether another field in the same OR lets tickets in for another reason."""
+        return any(any(named) and not all(named) for named in cls._choices(part, field))
+
+    @classmethod
+    def _choices(cls, part: JiraCondition, field: JiraExtraField, under_not: bool = False) -> list[list[bool]]:
+        """For each group of which one part is enough, whether each clause in it names a sprint. `NOT (a AND b)` is
+        such a group, as NOT turns AND into OR; `NOT (a OR b)` is none."""
         if part.clause is not None:
-            return False
-        named = [field.is_named_by(clause) for clause in part.clauses]
-        if len(part.alternatives) > 1 and any(named) and not all(named):
-            return True
-        return any(cls.stands_beside_another(inner, field) for parts in part.alternatives for inner in parts)
+            return []
+        under_not = under_not != part.negated
+        groups = part.alternatives if under_not else [[inner for parts in part.alternatives for inner in parts]]
+        chosen = [parts for parts in groups if len(parts) > 1] if under_not or len(part.alternatives) > 1 else []
+        return [
+            *([field.is_named_by(clause) for inner in parts for clause in inner.clauses] for parts in chosen),
+            *(
+                named
+                for parts in part.alternatives
+                for inner in parts
+                for named in cls._choices(inner, field, under_not)
+            ),
+        ]

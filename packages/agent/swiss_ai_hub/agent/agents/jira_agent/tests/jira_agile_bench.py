@@ -1,5 +1,6 @@
 """The tools on a Jira with sprints and story points, as Jira Cloud has them on a new site."""
 
+import re
 from typing import Any
 
 import pytest
@@ -57,10 +58,13 @@ class JiraAgileBench(JiraToolBench):
         self.add("ENG-5", self.B)
         self.add("ENG-6", points=5)
 
-    async def asked(self, condition: str, tool: str = "count_tickets", **arguments: Any) -> list[str]:
-        """The lines of a call whose request the query model turned into this condition. It says "id", without which a
-        number in a condition is refused."""
-        await self.ask("A question")
+    async def asked(
+        self, condition: str, tool: str = "count_tickets", question: str = "", **arguments: Any
+    ) -> list[str]:
+        """The lines of a call whose request the query model turned into this condition. Without a question the user
+        calls every number in it an id, without which it is refused."""
+        numbers = ", ".join(re.findall(r"(?<![\w\[])\d+", condition))
+        await self.ask(question or f"Tickets of the sprint ids {numbers}")
         self.model._answers.clear()
         self.writes(condition)
-        return (await self.call(tool, **{"request": "tickets, sprints by id", **arguments})).split("\n")
+        return (await self.call(tool, **{"request": "tickets", **arguments})).split("\n")

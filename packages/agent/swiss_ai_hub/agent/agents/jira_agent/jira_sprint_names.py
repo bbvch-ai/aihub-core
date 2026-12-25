@@ -15,7 +15,10 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintFie
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_selection import JiraSprintSelection
 
 _KEY = "agent.jira_agent.messages"
-_SAYS_ID = re.compile(r"\bids?\b", re.IGNORECASE)
+_ID = r"(?<![^\W_])(?:ids?|identifiants?|identificativ[oi])(?![^\W_])"
+_UP_TO_THE_NUMBER = (
+    r"""(?:[\s:=#,&/()"'-]|\d++|\b(?:is|number|numbers|and|or|ist|nummer|nr|und|oder|est|et|ou|è|e|o)\b)*"""
+)
 
 
 class JiraSprintNames(BaseModel):
@@ -38,7 +41,7 @@ class JiraSprintNames(BaseModel):
     async def settled(
         cls,
         condition: Annotated[str, "A condition a model wrote and Jira accepts"],
-        request: Annotated[str, "The words it was written for"],
+        user_words: Annotated[Sequence[str], "What the user wrote, never what a model made of it"],
         field: Annotated[JiraSprintField, "The sprint field"],
         profile_filter: Annotated[str, "The profile's fixed filter: no sprint outside it is ever named"],
         session: Annotated[JiraSearchSession, "A signed-in session"],
@@ -52,7 +55,7 @@ class JiraSprintNames(BaseModel):
             if field.is_named_by(clause) and not clause.about_the_past
         ]
         written = {cls._plain(value): " ".join(value.split()) for clause in clauses for value in clause.values}
-        cls._refuse_bare_numbers(list(written.values()), request)
+        cls._refuse_bare_numbers(list(written.values()), user_words)
         meant: dict[str, list[JiraSprint]] = {}
         told = []
         for plain, name in written.items():
@@ -79,14 +82,18 @@ class JiraSprintNames(BaseModel):
         return JiraSprintSelection.one_spaced(name)
 
     @staticmethod
-    def _refuse_bare_numbers(values: Sequence[str], request: str) -> None:
-        """For "sprint 12" a model may write `sprint = 12`, which is the sprint with that id: another one."""
-        number = next((value for value in values if value.isdecimal()), None)
-        if number is not None and not _SAYS_ID.search(request):
-            raise JiraCallRefusedError(
-                f"Nothing was selected: the number {number} alone would be the id of another sprint. Give the whole "
-                f"name, such as Sprint {number}, or say sprint id {number}."
-            )
+    def _refuse_bare_numbers(values: Sequence[str], user_words: Sequence[str]) -> None:
+        """For "sprint 12" a model may write `sprint = 12`, which is the sprint with that id: another one. Nothing here
+        may offer the id, or the model says it is one."""
+        for number in values:
+            if not number.isdecimal():
+                continue
+            named = re.compile(rf"{_ID}{_UP_TO_THE_NUMBER}(?<!\d){number}(?!\w)", re.IGNORECASE)
+            if not any(named.search(text) for text in user_words):
+                raise JiraCallRefusedError(
+                    f"Nothing was selected: {number} alone is not the name of a sprint. Give the whole name, such as "
+                    f"Sprint {number}, or ask the user which sprint they mean."
+                )
 
     @classmethod
     async def _with_this_text(
@@ -110,7 +117,7 @@ class JiraSprintNames(BaseModel):
             raise JiraCallRefusedError.from_reply(
                 JiraErrorReply.from_error(too_many, t),
                 f'Nothing was selected: more than {limit} tickets are in sprints whose name contains "{name}", too '
-                "many to tell which one is meant. Give the whole name of the sprint, or its id with the word id.",
+                "many to tell which one is meant. Give the whole name of the sprint.",
             ) from too_many
         return [sprint for sprint in field.among(tickets) if cls._plain(name) in cls._plain(sprint.name)]
 
@@ -132,9 +139,9 @@ class JiraSprintNames(BaseModel):
         more = f" (+{len(names) - cls.MOST_NAMED})" if len(names) > cls.MOST_NAMED else ""
         listed = f"{', '.join(names[: cls.MOST_NAMED])}{more}"
         raise JiraCallRefusedError(
-            f'Nothing was selected: no sprint is called exactly "{name}", and it is not clear which one is meant. '
-            f"Sprints with this text in their name: {listed}. Call again with one of these names in full, or ask the "
-            "user which one they mean.",
+            f'Nothing was selected: no ticket is visible in a sprint called exactly "{name}", and it is not '
+            f"clear which one is meant. Sprints with this text in their name: {listed}. Call again with one of these "
+            "names in full, or ask the user which one they mean.",
             RefusalReason.UNKNOWN_VALUE,
             t(f"{_KEY}.sprint_unclear", name=name, sprints=listed),
         )

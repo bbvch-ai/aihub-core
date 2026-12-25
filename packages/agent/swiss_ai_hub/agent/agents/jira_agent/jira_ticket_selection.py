@@ -89,10 +89,11 @@ class JiraTicketSelection:
         known = await self._known(versions)
         self._refuse_a_clash(written, known)
         self._refuse_a_side_never_seen(JiraUserJql.narrowed(self._typed, written), known)
+        by_id = self._sprint_ids(JiraUserJql.narrowed(self._typed, written))
         written = await self._with_the_sprints_meant(written)
         condition = JiraUserJql.narrowed(self._typed, written)
         sprints = self._sprints(condition)
-        needed = sprints or (self._extra.sprint if self._typed_sprints else None)
+        needed = sprints or (self._extra.sprint if by_id or self._typed_sprints else None)
         custom = self._to_load([*extra, *([needed] if needed else [])])
         clauses = self._clauses(written)
         chosen = await self._chosen_people(clauses)
@@ -104,6 +105,7 @@ class JiraTicketSelection:
         if self._unseen and not any(group.looked_at_any for group in groups):
             raise self._cannot_see(self._unseen)
         self._remember_who_changed(groups)
+        self._note_sprints_by_id(by_id, groups)
         self._note_typed_sprints(groups)
         releases = JiraReleaseLines.named_in(condition, versions, self._question.today)
         head = [
@@ -155,7 +157,7 @@ class JiraTicketSelection:
             return written
         found = await JiraSprintNames.settled(
             written,
-            self._arguments.request,
+            self._question.messages,
             self._extra.sprint,
             self._profile.text,
             self._session,
@@ -165,6 +167,32 @@ class JiraTicketSelection:
         self._sprints_meant, self._sprint_names = found.lines, found.names
         self._told += found.told
         return found.condition
+
+    def _sprint_ids(self, condition: str) -> list[int]:
+        """The sprints asked for by their id, before code writes ids of its own."""
+        field = self._extra.sprint
+        if field is None:
+            return []
+        asked = [
+            int(value)
+            for clause in JiraCondition.read(condition).clauses
+            if field.is_named_by(clause) and not clause.excludes and not clause.about_the_past
+            for value in clause.values
+            if value.isdecimal()
+        ]
+        return list(dict.fromkeys(asked))
+
+    def _note_sprints_by_id(self, ids: Sequence[int], groups: Sequence[JiraSelectedGroup]) -> None:
+        """An id says nothing to a reader, so a wrong one would go unnoticed. The model reads the name anyway."""
+        if not ids:
+            return
+        there = self._extra.sprint.among([ticket for group in groups for ticket in group.tickets])
+        names = {sprint.id: " ".join(sprint.name.split()) for sprint in there}
+        self._told += [
+            self._call.t("agent.jira_agent.messages.sprint_by_id", id=sprint_id, sprint=names[sprint_id])
+            for sprint_id in ids
+            if sprint_id in names
+        ]
 
     @property
     def _typed_sprints(self) -> list[str]:
@@ -186,7 +214,7 @@ class JiraTicketSelection:
         for name in dict.fromkeys(self._typed_sprints):
             text = JiraSprintSelection.one_spaced(name)
             there = [s for s in self._extra.sprint.among(tickets) if text in JiraSprintSelection.one_spaced(s.name)]
-            if len(there) < 2:
+            if len(there) < 2 and all(JiraSprintSelection.one_spaced(sprint.name) == text for sprint in there):
                 continue
             labels = list(self._extra.sprint.labels(there).values())
             more = f" (+{len(labels) - self.MOST_SPRINTS_NAMED})" if len(labels) > self.MOST_SPRINTS_NAMED else ""

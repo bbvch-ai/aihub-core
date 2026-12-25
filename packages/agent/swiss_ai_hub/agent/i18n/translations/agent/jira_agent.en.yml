@@ -83,6 +83,8 @@ thoughts:
 messages:
   own_name_needed: >-
     I do not know who you are in Jira. Please tell me your name as Jira shows it, then I can look for your tickets.
+  own_tickets_unclear: >-
+    I could not tell whether you mean your own tickets. Please name the person whose tickets you want, or ask without words such as "me" and "my".
   invalid_configuration: This assistant's Jira connection is not set up correctly.
     Please ask an administrator to check it.
   access_denied: Jira rejected this assistant's credentials, so I cannot read the
@@ -247,7 +249,9 @@ messages:
     Jira does not allow searching by the additional field "%{name}", so this assistant cannot
     use it. Please ask an administrator to remove it from the settings.
   sprint_longer_name: >-
-    No sprint is called exactly "%{name}", so I took "%{sprint}".
+    I see no ticket in a sprint called exactly "%{name}", so I took "%{sprint}".
+  sprint_by_id: >-
+    The sprint with the id %{id} is "%{sprint}".
   sprint_unclear: >-
     I cannot tell which sprint "%{name}" means. Sprints with this text in their name:
     %{sprints}. Please give the whole name.

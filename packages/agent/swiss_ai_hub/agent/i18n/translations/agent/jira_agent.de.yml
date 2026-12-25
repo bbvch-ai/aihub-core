@@ -86,6 +86,8 @@ thoughts:
 messages:
   own_name_needed: >-
     Ich weiss nicht, wer Sie in Jira sind. Bitte nennen Sie mir Ihren Namen, wie Jira ihn anzeigt, dann kann ich nach Ihren Tickets suchen.
+  own_tickets_unclear: >-
+    Ich konnte nicht erkennen, ob Sie Ihre eigenen Tickets meinen. Bitte nennen Sie die Person, deren Tickets Sie möchten, oder fragen Sie ohne Wörter wie «mir» und «mein».
   invalid_configuration: Die Jira-Verbindung dieses Assistenten ist nicht richtig
     eingerichtet. Bitte lassen Sie sie von einer Administratorin oder einem Administrator
     prüfen.
@@ -274,7 +276,10 @@ messages:
     Assistent es nicht verwenden. Bitten Sie eine Administratorin oder einen Administrator, es
     aus den Einstellungen zu entfernen.
   sprint_longer_name: >-
-    Kein Sprint heisst genau "%{name}", deshalb habe ich "%{sprint}" genommen.
+    Ich sehe kein Ticket in einem Sprint, der genau "%{name}" heisst, deshalb habe ich
+    "%{sprint}" genommen.
+  sprint_by_id: >-
+    Der Sprint mit der ID %{id} heisst "%{sprint}".
   sprint_unclear: >-
     Ich kann nicht erkennen, welcher Sprint mit "%{name}" gemeint ist. Sprints mit diesem Text
     im Namen: %{sprints}. Bitte nennen Sie den ganzen Namen.

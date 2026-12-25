@@ -134,7 +134,9 @@ class TestAPartOfAName:
 
         assert lines[1] == "Sprint 1 means: ENG Sprint 1 (closed)."
         assert lines[-1] == "- ENG Sprint 1 (closed): 1 ticket, 0 done, 1 not done"
-        assert await _told(bench) == ['No sprint is called exactly "Sprint 1", so I took "ENG Sprint 1".']
+        assert await _told(bench) == [
+            'I see no ticket in a sprint called exactly "Sprint 1", so I took "ENG Sprint 1".'
+        ]
 
     @pytest.mark.parametrize(
         ("sprints", "named"),
@@ -155,9 +157,9 @@ class TestAPartOfAName:
         [refusal] = await bench.asked('sprint = "Sprint 1"', sum_of="story_points")
 
         assert refusal == (
-            'Nothing was selected: no sprint is called exactly "Sprint 1", and it is not clear which one is meant. '
-            f"Sprints with this text in their name: {named}. Call again with one of these names in full, or ask the "
-            "user which one they mean."
+            'Nothing was selected: no ticket is visible in a sprint called exactly "Sprint 1", and it is not clear '
+            f"which one is meant. Sprints with this text in their name: {named}. Call again with one of these names in "
+            "full, or ask the user which one they mean."
         )
         record = (await bench.records())[-1]
         assert record.failure is RefusalReason.UNKNOWN_VALUE
@@ -214,20 +216,79 @@ class TestTwoOfOneName:
 
 class TestABareNumber:
     @pytest.mark.parametrize("condition", ["sprint = 12", 'sprint in ("Sprint 1", "12")', "sprint != 12"])
-    async def test_is_refused_unless_the_request_says_id(self, bench: JiraAgileBench, condition: str):
+    async def test_is_refused_also_when_the_model_calls_it_an_id(self, bench: JiraAgileBench, condition: str):
+        """Nor does the refusal offer an id, which the model would then say by itself."""
         _fill(bench)
 
-        [refusal] = await bench.asked(condition, request="tickets of sprint 12, said, hidden, with ideas")
+        [refusal] = await bench.asked(condition, question="How many are in sprint 12?", request="sprint id 12")
 
         assert refusal == (
-            "Nothing was selected: the number 12 alone would be the id of another sprint. Give the whole name, such as "
-            "Sprint 12, or say sprint id 12."
+            "Nothing was selected: 12 alone is not the name of a sprint. Give the whole name, such as Sprint 12, or "
+            "ask the user which sprint they mean."
         )
 
-    async def test_is_an_id_when_it_does(self, bench: JiraAgileBench):
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Tickets of sprint 12, said, hidden, with ideas",
+            "Show the ids of the tickets in sprint 12",
+            "Show the ids of the 12 tickets in the sprint",
+            "Ticket IDs, sprint 12",
+            "Sprint 12: which ids?",
+            "Everything in the sprint with id 120, 1012",
+            "Sprint id? 12",
+        ],
+    )
+    async def test_the_word_must_stand_at_the_number(self, bench: JiraAgileBench, question: str):
         _fill(bench)
 
-        assert "Total: 2 tickets." in await bench.asked("sprint = 1010", request="tickets of the sprint with ID 1010")
+        assert (await bench.asked("sprint = 12", question=question))[0].startswith("Nothing was selected: 12 alone")
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "How many tickets are in the sprint with ID 1010?",
+            "sprint id 1010",
+            "Sprint-ID: 1010",
+            "sprint_id=1010",
+            "sprint ids 71, 72 and 1010",
+            "The sprint whose id is 1010",
+            "Der Sprint mit der Id (1010)",
+            "Le sprint d'identifiant 1010",
+        ],
+    )
+    async def test_is_an_id_when_the_user_says_so_and_a_note_names_the_sprint(
+        self, bench: JiraAgileBench, question: str
+    ):
+        _fill(bench)
+
+        assert "Total: 2 tickets." in await bench.asked("sprint = 1010", question=question)
+        assert await _told(bench) == ['The sprint with the id 1010 is "Sprint 10".']
+
+    async def test_an_earlier_message_of_the_user_counts(self, bench: JiraAgileBench):
+        _fill(bench)
+        await bench.ask("How many are in the sprint with id 1010?", "And how many of them are done?")
+        bench.writes("sprint = 1010")
+
+        assert "Total: 2 tickets." in await bench.call("count_tickets", request="tickets of the sprint")
+
+    async def test_every_number_must_be_called_an_id(self, bench: JiraAgileBench):
+        _fill(bench)
+
+        [refusal] = await bench.asked("sprint in (1010, 12)", question="Sprint id 1010 and sprint 12")
+
+        assert refusal.startswith("Nothing was selected: 12 alone")
+
+    async def test_the_note_beside_another_field_but_none_for_an_excluded_one(self, bench: JiraAgileBench):
+        _fill(bench)
+
+        await bench.asked("type = Bug OR sprint in (1010, 1001)")
+        assert await _told(bench) == [
+            'The sprint with the id 1010 is "Sprint 10".',
+            'The sprint with the id 1001 is "Sprint 1".',
+        ]
+        await bench.asked("sprint != 1010")
+        assert await _told(bench) == []
 
 
 class TestLeftOut:
@@ -245,6 +306,14 @@ class TestLeftOut:
             ),
             (
                 'NOT sprint = "Sprint 1"',
+                "Tickets without a sprint are not included, nor tickets that were also in Sprint 1.",
+            ),
+            (
+                'NOT (sprint = "Sprint 1" OR sprint = "Sprint 10")',
+                "Tickets without a sprint are not included, nor tickets that were also in Sprint 1 or Sprint 10.",
+            ),
+            (
+                'NOT (type = Bug OR sprint = "Sprint 1")',
                 "Tickets without a sprint are not included, nor tickets that were also in Sprint 1.",
             ),
             (
@@ -270,6 +339,9 @@ class TestLeftOut:
             "sprint is not EMPTY",
             "type = Bug OR sprint != 1001",
             "sprint != 1001 OR sprint != 1010",
+            "NOT (sprint = 1001 AND type = Bug)",
+            "NOT (type = Bug AND (sprint = 1001 OR sprint = 1010))",
+            "NOT (sprint != 1001 OR type = Bug)",
             "sprint = 1010 OR sprint != 1001",
             "sprint is EMPTY",
         ],
@@ -307,6 +379,27 @@ class TestTypedJql:
 
         assert len(await _told(bench)) == 1
 
+    async def test_the_note_for_one_other_sprint(self, bench: JiraAgileBench):
+        """Sprint 1 has no ticket here, so all of them are in Sprint 10."""
+        bench.add("ENG-1", TEN)
+
+        lines = await self._typed(bench, 'sprint = "Sprint 1"')
+
+        assert "Total: 1 ticket." in lines
+        assert await _told(bench) == [
+            'About [JQL-1]: Jira also finds a sprint by a part of its name. "Sprint 1" covers Sprint 10 (closed).'
+        ]
+
+    async def test_what_an_exclusion_leaves_out(self, bench: JiraAgileBench):
+        _fill(bench)
+
+        lines = await self._typed(bench, 'sprint != "Sprint 1"')
+
+        assert (
+            "Tickets without a sprint are not included, nor tickets that were also in a sprint whose name contains "
+            '"Sprint 1".'
+        ) in lines
+
     async def test_no_note_for_one_sprint(self, bench: JiraAgileBench):
         _fill(bench)
 
@@ -320,7 +413,7 @@ class TestTypedJql:
         lines = await self._typed(bench, "sprint = 12", group_by=["sprint"])
 
         assert lines[-1] == "- Pay (closed): 1 ticket, 0 done, 1 not done"
-        assert await _told(bench) == []
+        assert await _told(bench) == ['The sprint with the id 12 is "Pay".']
 
     async def test_the_filter_of_the_profile_follows_jira_too(self, monkeypatch: pytest.MonkeyPatch):
         bench = JiraAgileBench(monkeypatch, mandatory_filter='sprint = "Sprint 1"')

@@ -44,7 +44,12 @@ class JiraSprintsLeftOut:
         return [
             *(_BY_STATE.get(function.name.lower(), f"{function.name}()") for function in clause.functions),
             *(
-                names.get(value, f"the sprint with id {value}" if value.isdecimal() else value)
+                names.get(
+                    value,
+                    f"the sprint with id {value}"
+                    if value.isdecimal()
+                    else f'a sprint whose name contains "{" ".join(value.split())}"',
+                )
                 for value in clause.values
             ),
         ]

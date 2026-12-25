@@ -86,6 +86,8 @@ thoughts:
 messages:
   own_name_needed: >-
     Non so chi è lei in Jira. Mi indichi il suo nome come lo mostra Jira, così posso cercare i suoi ticket.
+  own_tickets_unclear: >-
+    Non sono riuscito a capire se intende i suoi ticket. Indichi la persona di cui vuole i ticket, oppure chieda senza parole come «mi» e «miei».
   invalid_configuration: La connessione Jira di questo assistente non è configurata
     correttamente. Chiedete a un amministratore di verificarla.
   access_denied: Jira ha rifiutato le credenziali di questo assistente, quindi non
@@ -264,7 +266,10 @@ messages:
     Jira non permette di cercare in base al campo aggiuntivo "%{name}", quindi questo assistente
     non può usarlo. Chieda a un amministratore di rimuoverlo dalle impostazioni.
   sprint_longer_name: >-
-    Nessuno sprint si chiama esattamente "%{name}", quindi ho preso "%{sprint}".
+    Non vedo ticket in uno sprint chiamato esattamente "%{name}", quindi ho preso
+    "%{sprint}".
+  sprint_by_id: >-
+    Lo sprint con l'ID %{id} si chiama "%{sprint}".
   sprint_unclear: >-
     Non riesco a capire quale sprint indica "%{name}". Sprint con questo testo nel nome:
     %{sprints}. Indichi il nome completo.
