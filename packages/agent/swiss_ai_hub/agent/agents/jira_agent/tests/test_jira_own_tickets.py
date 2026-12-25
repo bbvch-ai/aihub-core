@@ -69,7 +69,28 @@ async def _asked(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("reply", "own"), [("Yes.", True), ("**yes**", True), ("no", False)])
+@pytest.mark.parametrize(
+    ("reply", "own"),
+    [
+        ("Yes.", True),
+        ("**yes**", True),
+        ("_Yes_", True),
+        ("Ja", True),
+        ("Ja, er meint seine Tickets.", True),
+        ("Oui.", True),
+        ("Sì", True),
+        ("Si.", True),
+        ("The user means their own tickets, so yes", True),
+        ("no", False),
+        ("Nein", False),
+        ("Non.", False),
+        ("Answer: no", False),
+        ('{"answer": "no"}', False),
+        ("The user asks about bugs, so no.", False),
+        ("No\nThe user asks about bugs", False),
+        ("Die Frage geht um Bugs, also nein.", False),
+    ],
+)
 async def test_the_model_decides(monkeypatch: pytest.MonkeyPatch, reply: str, own: bool):
     refusal, model = await _asked(monkeypatch, [reply], "I am Anna Bär.", "What are my tickets?")
 
@@ -80,7 +101,24 @@ async def test_the_model_decides(monkeypatch: pytest.MonkeyPatch, reply: str, ow
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("unclear", ["", None, "Perhaps"])
+@pytest.mark.parametrize(
+    "unclear",
+    [
+        "",
+        None,
+        "Perhaps",
+        "Yes or no: no",
+        "Das kann ich nicht mit ja oder nein beantworten: ja oder nein.",
+        "Je ne peux pas répondre par oui ou non.",
+        "The user gave no name",
+        "No name was given.",
+        "Non ha dato il suo nome.",
+        "Si l'utilisateur parle de lui, il faut son nom.",
+        "L'utente si riferisce ai bug.",
+        "Der Benutzer nennt ja keinen Namen",
+        "Now I know",
+    ],
+)
 async def test_without_a_clear_answer_the_model_is_asked_once_more(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, unclear: str | None
 ):

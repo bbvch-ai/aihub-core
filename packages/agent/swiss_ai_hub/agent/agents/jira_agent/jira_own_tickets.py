@@ -23,6 +23,12 @@ _WORDS = frozenset(
 )
 _ACCOUNT_WORDS = _WORDS | {"i", "current", "user", "currentuser"}
 _LETTERS = re.compile(r"[^\W\d_]+")
+_YES = frozenset({"yes", "ja", "oui", "sì", "si"})
+_NO = frozenset({"no", "nein", "non"})
+# "gave no name", "non ha un nome" and "wie er ja sagt" answer nothing: such a word counts only before a punctuation
+# mark or an end of a line. "si" is an if or a oneself as well, so it counts only as the beginning.
+_ENDS = r"""(?=[*_`"'’»”)\]}]*(?:\s*$|[^\S\n]*\n|[.,;:!?]|\s+[–—-]\s))"""
+_ANSWER = re.compile(rf"(?<![^\W_])(?:yes(?![^\W_])|(?:no|nein|non|ja|oui|sì){_ENDS})|^\W*si{_ENDS}", re.IGNORECASE)
 
 
 class JiraOwnTickets:
@@ -67,13 +73,22 @@ Answer with one word: yes or no."""  # noqa: E501
             JiraShortAnswer.limit(llm)
             for _ in range(cls.ATTEMPTS):
                 reply = (await ReasoningFreeChat.achat(llm, [question])).message.content or ""
-                match next(iter(_LETTERS.findall(reply)), "").lower():
-                    case "yes":
+                match cls._reading(reply):
+                    case True:
                         return JiraErrorReply.of("own_name_needed", RefusalReason.UNKNOWN_VALUE, t)
-                    case "no":
+                    case False:
                         return None
                 logger.warning("Whether the user asks about their own tickets got no clear answer: %r", reply[:300])
         return JiraErrorReply.of("own_tickets_unclear", RefusalReason.INVALID_QUERY, t)
+
+    @staticmethod
+    def _reading(reply: str) -> bool | None:
+        """Models answer in the user's language, or in a sentence. None where both or neither is said."""
+        words = {word.lower() for word in _LETTERS.findall(reply)}
+        answer = _ANSWER.search(reply)
+        if answer is None or (words & _YES and words & _NO):
+            return None
+        return not words & _NO
 
     @staticmethod
     def speaks_of_oneself(message: Annotated[str, "What the user wrote"]) -> bool:
