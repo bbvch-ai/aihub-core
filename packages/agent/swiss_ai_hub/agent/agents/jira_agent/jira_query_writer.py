@@ -232,6 +232,8 @@ class JiraQueryWriter:
         if selected:
             self._remember_refused(condition, [f"'{version.value}'" for version in selected])
             return self._versions_missing(selected, versions)
+        if self._user_words is not None and (loose := JiraEmptyLeftOut.lacks_brackets(condition, self._extra)):
+            return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.empty_unclear", fields=", ".join(loose)))
         if self._unclear and not JiraEmptyLeftOut.keeps_all(self._unclear.condition, condition, self._extra):
             return self._unclear
         unclear = [] if self._user_words is None else [*JiraEmptyLeftOut.fields(condition, self._extra)]

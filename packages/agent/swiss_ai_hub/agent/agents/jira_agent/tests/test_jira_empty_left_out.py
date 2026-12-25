@@ -1,6 +1,7 @@
 """Asked for tickets "not in component A", Jira also leaves out all without a component, and nothing said so."""
 
 import pytest
+from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.jira import JiraCustomField
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_empty_left_out import JiraEmptyLeftOut
@@ -20,6 +21,7 @@ EFFORT = JiraExtraFields(
         )
     ]
 )
+LOOSE = 'type = Bug AND component != "Web" OR component is EMPTY'
 CAN_BE_MISSING = 'can be missing here: Jira leaves them out for "not".'
 
 
@@ -74,6 +76,34 @@ def test_nothing_says_whether_empty_ones_are_meant(condition: str, fields: list[
 )
 def test_the_condition_says_it_or_no_field_can_be_empty(condition: str):
     assert JiraEmptyLeftOut.fields(condition, EFFORT) == {}
+
+
+@pytest.mark.parametrize(
+    ("condition", "fields"),
+    [
+        ('type = Bug AND component != "A" OR component is EMPTY', ["component"]),
+        ('component is EMPTY OR component != "A" AND type = Bug', ["component"]),
+        ('type = Bug AND NOT component = "A" OR component is EMPTY', ["component"]),
+        ('NOT (type != Bug OR component = "A") OR component is EMPTY', ["component"]),
+        ('project = ENG AND (type = Bug AND component != "A" OR component is EMPTY)', ["component"]),
+        ('type = Bug AND (component != "A" OR component is EMPTY)', []),
+        ('(type = Bug AND component != "A") OR (type = Bug AND component is EMPTY)', []),
+        (
+            '(type = Bug AND (component != "A" OR component is EMPTY)) OR (type = Story AND (component != "B" OR '
+            "component is EMPTY))",
+            [],
+        ),
+        ('(component != "A" OR component is EMPTY) AND (fixVersion != "1.0" OR fixVersion is EMPTY)', []),
+        (
+            "statusCategory != Done AND issuetype not in subTaskIssueTypes() AND (sprint is EMPTY OR sprint not in "
+            "(openSprints(), futureSprints()))",
+            [],
+        ),
+        ("type = Bug OR component is EMPTY", []),
+    ],
+)
+def test_brackets_that_were_forgotten(condition: str, fields: list[str]):
+    assert JiraEmptyLeftOut.lacks_brackets(condition, EFFORT) == fields
 
 
 @pytest.fixture
@@ -138,6 +168,36 @@ class TestACall:
         assert lines[0].startswith(f"Tickets selected by: {first}. ")
         assert f"Tickets without a component {CAN_BE_MISSING}" in lines
         assert len(bench.model.prompts) == 3
+
+    @pytest.mark.parametrize("before", [[], ['type = Bug AND component != "Web"']])
+    async def test_forgotten_brackets_go_back(self, bench: JiraAgileBench, before: list[str]):
+        """In a first answer and in a corrected one."""
+        stated = 'type = Bug AND (component != "Web" OR component is EMPTY)'
+        await bench.ask("How many bugs are not in Web?")
+        bench.writes(*before, LOOSE, stated)
+
+        lines = (await bench.call("count_tickets", request="bugs not in component Web")).split("\n")
+
+        assert lines[0].startswith(f"Tickets selected by: {stated}. ")
+        assert "are meant: component." in bench.model.prompts[-1][-1].content
+        assert len(bench.model.prompts) == len(before) + 2
+
+    async def test_brackets_never_added_after_an_accepted_condition(self, bench: JiraAgileBench):
+        first = 'type = Bug AND component != "Web"'
+        await bench.ask("How many bugs are not in Web?")
+        bench.writes(first, LOOSE, LOOSE)
+
+        lines = (await bench.call("count_tickets", request="bugs not in component Web")).split("\n")
+
+        assert lines[0].startswith(f"Tickets selected by: {first}. ")
+        assert f"Tickets without a component {CAN_BE_MISSING}" in lines
+
+    async def test_brackets_never_added_at_all_are_refused(self, bench: JiraAgileBench):
+        await bench.ask("How many bugs are not in Web?")
+        bench.writes(LOOSE, LOOSE, LOOSE)
+
+        assert "Total:" not in await bench.call("count_tickets", request="bugs not in component Web")
+        assert (await bench.records())[-1].failure == RefusalReason.INVALID_QUERY
 
     async def test_another_name_of_a_field_is_no_lost_part(self, bench: JiraAgileBench):
         stated = 'issuetype = "bug" AND (components != "Web" OR components is EMPTY)'

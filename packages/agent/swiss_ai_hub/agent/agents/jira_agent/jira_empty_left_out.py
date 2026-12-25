@@ -72,6 +72,43 @@ class JiraEmptyLeftOut:
         )
         return asked <= now
 
+    @classmethod
+    def lacks_brackets(
+        cls,
+        condition: Annotated[str, "A JQL condition"],
+        extra: Annotated[JiraExtraFields, "The fields beside those every Jira has"],
+    ) -> list[str]:
+        """The fields X of `type = Bug AND X != "A" OR X is EMPTY`: AND binds first, so tickets of every type without X
+        would count as well."""
+        return list(dict.fromkeys(cls._loose(JiraCondition.read(condition), extra)))
+
+    @classmethod
+    def _loose(cls, part: JiraCondition, extra: JiraExtraFields) -> Iterator[str]:
+        choices = [[clause for one in parts for clause in one.clauses] for parts in part.alternatives]
+        for asked, other in product(choices, repeat=2) if not part.negated else ():
+            yield from (clause.field for clause in asked if cls._stands_apart(clause, asked, other, extra))
+        for parts in part.alternatives:
+            for one in parts:
+                yield from cls._loose(one, extra)
+
+    @classmethod
+    def _stands_apart(
+        cls,
+        clause: JiraConditionClause,
+        asked: Sequence[JiraConditionClause],
+        other: Sequence[JiraConditionClause],
+        extra: JiraExtraFields,
+    ) -> bool:
+        """Whether it is the `X is EMPTY` for an `X != "A"` in the other choice, whose further clauses it lacks."""
+        if not clause.names_empty or clause.excludes:
+            return False
+        field = cls._field(clause, extra)
+        excluded, beside = [], []
+        for choice in (asked, other):
+            excluded.append(any(one.leaves_out_values and cls._field(one, extra) == field for one in choice))
+            beside.append({cls._text(one) for one in choice if cls._field(one, extra) != field})
+        return excluded == [False, True] and beside[0] != beside[1]
+
     @staticmethod
     def _field(clause: JiraConditionClause, extra: JiraExtraFields) -> JiraExtraField | JiraFieldName | str:
         """One field has several names in JQL."""
