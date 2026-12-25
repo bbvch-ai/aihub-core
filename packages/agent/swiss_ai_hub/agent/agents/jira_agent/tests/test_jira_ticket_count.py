@@ -676,7 +676,13 @@ class TestAProfileThatSeesOneSide:
         grouped = _lines(tickets, profile_filter=profile_filter, group_by="resolution")
         shared = _lines(tickets, profile_filter=profile_filter, group_by="type", share_of="resolution=Fixed")
 
-        assert grouped[-2:] == ["Tickets per resolution:", "- Fixed: 3"]
+        side = "finished" if "statusCategory" in profile_filter else "resolved"
+        assert grouped[-3:] == [
+            f"Give no percentage: this profile sees only {side} tickets, and all found have the resolution Fixed, so a "
+            "percentage would mislead. If the user wants one, tell them so.",
+            "Tickets per resolution:",
+            "- Fixed: 3",
+        ]
         assert shared[-1].endswith(
             "and all found have the resolution Fixed, so a percentage would mislead. Tell the user so."
         )
@@ -687,8 +693,25 @@ class TestAProfileThatSeesOneSide:
 
         lines = _lines(tickets, profile_filter="statusCategory != Done", group_by="resolution")
 
-        assert "Without a resolution: 2 tickets." in lines
-        assert "all" not in "\n".join(lines)
+        assert lines[-2:] == [
+            "Give no percentage: this profile sees only open tickets, and none found has a resolution, so a percentage "
+            "would mislead. If the user wants one, tell them so.",
+            "Without a resolution: 2 tickets.",
+        ]
+
+    def test_a_table_with_one_resolution_says_so_too(self):
+        tickets = T.tickets(3, status=T.DONE, resolution="Fixed", issue_type="Bug")
+
+        rows = _lines(tickets, profile_filter="statusCategory = Done", group_by=["type", "resolution"])
+
+        assert sum(row.startswith("Give no percentage: ") for row in rows) == 1
+
+    def test_a_resolution_left_out_was_found_all_the_same(self):
+        tickets = [*T.tickets(3, status=T.DONE, resolution="Fixed"), T.ticket("ENG-9", status=T.DONE, resolution="Dup")]
+
+        rows = _lines(tickets, profile_filter="statusCategory = Done", group_by="resolution", leave_out="Dup")
+
+        assert "Give no percentage" not in "\n".join(rows)
 
     def test_several_resolutions_have_shares(self):
         tickets = [*T.tickets(3, status=T.DONE, resolution="Fixed"), T.ticket("ENG-9", status=T.DONE, resolution="Dup")]
@@ -698,6 +721,7 @@ class TestAProfileThatSeesOneSide:
 
         assert share == "Share of resolution=Fixed in the whole selection: 3 of 4 (75.0 %)."
         assert "Tickets per resolution (for shares call again with share_of):" in rows
+        assert "Give no percentage" not in "\n".join(rows)
 
     def test_a_profile_that_sees_both_is_not_refused(self):
         for profile_filter in ("", "type = Bug", "status != Done"):

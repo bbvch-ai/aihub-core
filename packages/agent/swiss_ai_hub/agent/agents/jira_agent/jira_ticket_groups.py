@@ -15,6 +15,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValu
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
 from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
+from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_shares import JiraTicketShares
 
 _EPIC = JiraFieldName.EPIC
 _STATUS_FIELDS = {JiraFieldName.STATUS, JiraFieldName.OPEN_OR_DONE}
@@ -39,6 +40,9 @@ class JiraTicketGroups(BaseModel):
     ] = False
     selected_by: Annotated[set[str], Field(description="The fields the tickets were already selected by.")]
     about_left_out: Annotated[list[str], Field(description="Which values were left out as asked.")] = []
+    no_percentage: Annotated[
+        str | None, Field(description="Why a percentage of a resolution would mislead, when grouped by it.")
+    ] = None
     progress: Annotated[
         dict[str, JiraDoneCount], Field(description="By epic or sprint, how many are done; only for those alone.")
     ] = {}
@@ -74,6 +78,7 @@ class JiraTicketGroups(BaseModel):
             one_side=profile.side is not None,
             selected_by=cls._settled(groupings, condition, profile),
             about_left_out=request.about_left_out(left_out, in_totals=False),
+            no_percentage=cls._no_percentage(tickets, request, profile),
             types_without_epic=cls._types_without_epic(tickets, by_epic) if by_epic else {},
             **(cls._progress(tickets, alone, condition, profile) if has_progress else {}),
         )
@@ -95,6 +100,16 @@ class JiraTicketGroups(BaseModel):
             *({JiraFieldName.RESOLUTION} if profile.side else ()),
             *extra,
         }
+
+    @staticmethod
+    def _no_percentage(
+        tickets: Sequence[JiraTicketOverview], request: JiraCountRequest, profile: JiraProfileFilter
+    ) -> str | None:
+        """A model works out "100 %" from the bare number itself. Judged by all tickets, those left out as well."""
+        if JiraFieldName.RESOLUTION not in request.groups:
+            return None
+        reason = JiraTicketShares.one_resolution(JiraFieldName.RESOLUTION.values_of(tickets), profile)
+        return f"Give no percentage: {reason}. If the user wants one, tell them so." if reason else None
 
     @classmethod
     def _progress(
@@ -125,6 +140,7 @@ class JiraTicketGroups(BaseModel):
         more = len(self.counts[0]) - JiraGrouping.MOST_ROWS
         return [
             *self.about_left_out,
+            *([self.no_percentage] if self.no_percentage else []),
             *(self._without(grouping) for grouping in self.groupings if grouping.without),
             *JiraExtremes.lines(self._with_tickets),
             *(remark for grouping in self.groupings for remark in grouping.remarks),

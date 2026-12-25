@@ -74,22 +74,30 @@ class JiraTicketShares:
             RefusalReason.UNKNOWN_VALUE,
         )
 
-    @staticmethod
+    @classmethod
     def says_nothing(
+        cls,
         request: Annotated[JiraCountRequest, "The part"],
         values: Annotated[list[list[str]], "Its field in every ticket"],
         profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
     ) -> str | None:
-        """Why there is no share by resolution: where only finished tickets are visible, "100 % fixed" is mostly the
-        filter's doing. With several resolutions it is a finding."""
-        if profile.side is None or request.share.field is not JiraFieldName.RESOLUTION:
+        """Why there is no share by resolution."""
+        if request.share.field is not JiraFieldName.RESOLUTION:
             return None
-        if len({tuple(found) for found in values}) > 1 or not values[0]:
+        reason = cls.one_resolution(values, profile) if any(values) else None
+        return f"No share is given: {reason}. Tell the user so." if reason else None
+
+    @staticmethod
+    def one_resolution(
+        values: Annotated[list[list[str]], "The resolution of every ticket, at least one"],
+        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
+    ) -> str | None:
+        """Where only finished tickets are visible, "100 % fixed" is mostly the filter's doing, and so is "0 % resolved"
+        among open ones. With several resolutions a share is a finding."""
+        if profile.side is None or len({tuple(found) for found in values}) > 1:
             return None
-        return (
-            f"No share is given: this profile sees only {profile.side} tickets, and all found have the resolution "
-            f"{values[0][0]}, so a percentage would mislead. Tell the user so."
-        )
+        found = f"all found have the resolution {values[0][0]}" if values[0] else "none found has a resolution"
+        return f"this profile sees only {profile.side} tickets, and {found}, so a percentage would mislead"
 
     @staticmethod
     def within(
