@@ -62,9 +62,9 @@ class JiraAgileBench(JiraToolBench):
         self, condition: str, tool: str = "count_tickets", question: str = "", **arguments: Any
     ) -> list[str]:
         """The lines of a call whose request the query model turned into this condition. Without a question the user
-        calls every number in it an id, without which it is refused. Corrected, the model writes the same again."""
+        calls every number in it an id, without which it is refused."""
         numbers = ", ".join(re.findall(r"(?<![\w\[])\d+", condition))
         await self.ask(question or f"Tickets of the sprint ids {numbers}")
         self.model._answers.clear()
-        self.writes(*[condition] * self.config.max_query_attempts)
+        self.writes(condition)
         return (await self.call(tool, **{"request": "tickets", **arguments})).split("\n")

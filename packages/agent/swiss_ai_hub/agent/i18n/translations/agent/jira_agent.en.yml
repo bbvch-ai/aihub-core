@@ -318,8 +318,6 @@ prompt:
   correct_local_problems: |-
     The condition needs a change:
     %{problems}
-  empty_unclear: |-
-    Nothing says whether tickets where the field is empty are meant: %{fields}. For each of these fields write either (field != "X" OR field is EMPTY), when the request asks for tickets that do not have X, or (field != "X" AND field is not EMPTY), when it asks for tickets with another value.
   correct_query_rule: |-
     Write the condition again. Keep every version and ticket key the user named exactly: never drop one or replace it with another. Write an issue-type word as the listed type it means. When a value in an issue-type clause is rejected, replace it with a listed type or remove the clause. When a value in a status, label or component clause is rejected, remove that clause; never replace the value. Never keep a clause with fewer values than were asked for, and never remove a version or ticket-key clause.
   correct_format: 'Your answer was not the JSON asked for. Answer with JSON with two

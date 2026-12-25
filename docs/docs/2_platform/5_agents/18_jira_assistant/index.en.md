@@ -114,9 +114,6 @@ matters.
   the profile's projects and fixed filter. The name of a sprint in it covers every sprint that contains the text, as in
   Jira. For `=` and `in` a note names them; for `!=` and `not in` Jira leaves all of them out. Put it at the end of the
   message or on a line of its own, so that it is clear where it ends.
-- **Not X.** *"Bugs without component A"* includes the bugs that have no component at all, and *"not released"* means
-  tickets that have a version. In JQL that you type, Jira leaves out tickets where the field is empty: `component != A`
-  finds none without a component.
 
 ### Releases, epics, sprints and story points
 
@@ -184,6 +181,10 @@ get their answer with a note.
   ticket was in a status.** The assistant is told to say so instead of estimating. Asked for a velocity, a burndown or a
   commitment, it is told to begin with that and to give no such figure. A model can still name a velocity it worked out
   from today's points; the note above stands beside the answer in any case.
+- **Notice tickets with an empty field when you exclude a value.** Jira leaves them out: *"without component A"* finds
+  no ticket that has no component at all, and neither does `component != A` in JQL that you type. The same holds for
+  versions, labels, sprints and every other field that can be empty. The answer does not point this out. To include
+  them, ask for *"without component A, or with no component"*.
 - **What a sprint looked like when it ended.** Points and status are those of today. A ticket taken out of a sprint no
   longer names it.
 - **A sprint without a ticket in the profile's projects,** such as an empty future one.

@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 421add86aa724950b8710d3a561007e05fef5c2530e6d6f875b11e5f2c0e93a5
+source_sha: 550f083781bc0ab4d66c27f9491017feab98e8873e21afb72bf8b93b933af68d
 ---
 
 # Jira-Assistent
@@ -123,9 +123,6 @@ Jira aus, wenn eine Zahl wichtig ist.
   in Jira jeden Sprint, der den Text enthält. Bei `=` und `in` nennt ein Hinweis sie; bei `!=` und `not in` lässt Jira
   sie alle weg. Setzen Sie die Bedingung ans Ende der Nachricht oder auf eine eigene Zeile, damit klar ist, wo sie
   endet.
-- **Nicht X.** *„Bugs ohne Komponente A"* umfasst auch die Bugs, die gar keine Komponente haben, und *„nicht
-  veröffentlicht"* meint Tickets, die eine Version haben. Im JQL, das Sie eingeben, lässt Jira Tickets weg, bei denen
-  das Feld leer ist: `component != A` findet keines ohne Komponente.
 
 ### Releases, Epics, Sprints und Story Points
 
@@ -200,6 +197,10 @@ einem Hinweis.
   schätzen. Gilt die Frage Velocity, Burndown oder Zusage, soll er damit beginnen und keine solche Zahl nennen. Ein
   Modell kann trotzdem eine Velocity nennen, die es aus den heutigen Punkten errechnet hat; der Hinweis von oben steht
   in jedem Fall neben der Antwort.
+- **Tickets mit leerem Feld beachten, wenn Sie einen Wert ausschliessen.** Jira lässt sie weg: *„ohne Komponente A"*
+  findet kein Ticket, das gar keine Komponente hat, und `component != A` im JQL, das Sie eingeben, auch nicht. Dasselbe
+  gilt für Versionen, Labels, Sprints und jedes andere Feld, das leer sein kann. Die Antwort weist nicht darauf hin.
+  Sollen sie dabei sein, fragen Sie nach *„ohne Komponente A oder ganz ohne Komponente"*.
 - **Wie ein Sprint bei seinem Ende aussah.** Punkte und Status sind die von heute. Ein Ticket, das aus einem Sprint
   genommen wurde, nennt ihn nicht mehr.
 - **Ein Sprint ohne Ticket in den Projekten des Profils,** etwa ein leerer künftiger.

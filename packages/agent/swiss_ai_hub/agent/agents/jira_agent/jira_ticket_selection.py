@@ -12,7 +12,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_chosen_person import JiraChosenPe
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraConditionCheck
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
-from swiss_ai_hub.agent.agents.jira_agent.jira_empty_left_out import JiraEmptyLeftOut
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
@@ -113,7 +112,6 @@ class JiraTicketSelection:
         head = [
             *self._selected_by(condition),
             *self._about_sprints(sprints, groups, count),
-            *self._left_out(condition, count),
             *self._head_lines(condition, count, known),
             *releases,
             *(f"{asked}: {', '.join(person.label for person in found)}." for asked, found in chosen.items()),
@@ -227,18 +225,6 @@ class JiraTicketSelection:
                 text=name,
                 sprints=listed,
             )
-
-    def _left_out(self, condition: str, count: JiraCountRequest | None) -> list[str]:
-        empty = JiraEmptyLeftOut.line(condition, self._extra)
-        by_sprint = count is not None and count.by_sprint
-        others = by_sprint and any(
-            self._extra.sprint.is_named_by(clause) and clause.leaves_out_values
-            for clause in JiraCondition.read(condition).clauses
-        )
-        return [
-            *([empty] if empty else []),
-            *(["Tickets that were also in a sprint left out can be missing from every row."] if others else []),
-        ]
 
     @staticmethod
     def _to_load(extra: Sequence[JiraExtraField]) -> list[JiraCustomField]:

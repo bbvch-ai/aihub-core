@@ -291,18 +291,6 @@ class TestABareNumber:
         assert await _told(bench) == []
 
 
-class TestLeftOut:
-    CARRIED_OVER = "Tickets that were also in a sprint left out can be missing from every row."
-
-    async def test_a_row_can_lack_what_was_carried_over(self, bench: JiraAgileBench):
-        _fill(bench)
-        condition = "sprint != 1001 OR sprint is EMPTY"
-
-        assert self.CARRIED_OVER in await bench.asked(condition, group_by=["sprint"])
-        assert self.CARRIED_OVER not in await bench.asked(condition)
-        assert self.CARRIED_OVER not in await bench.asked("sprint is not EMPTY", group_by=["sprint"])
-
-
 class TestTypedJql:
     async def _typed(self, bench: JiraAgileBench, condition: str, **arguments: Any) -> list[str]:
         await bench.ask(f"How many match {condition}?")
@@ -340,13 +328,6 @@ class TestTypedJql:
         assert await _told(bench) == [
             'About [JQL-1]: Jira also finds a sprint by a part of its name. "Sprint 1" covers Sprint 10 (closed).'
         ]
-
-    async def test_what_an_exclusion_leaves_out(self, bench: JiraAgileBench):
-        _fill(bench)
-
-        lines = await self._typed(bench, 'sprint != "Sprint 1"')
-
-        assert 'Tickets without a sprint can be missing here: Jira leaves them out for "not".' in lines
 
     async def test_no_note_for_one_sprint(self, bench: JiraAgileBench):
         _fill(bench)
