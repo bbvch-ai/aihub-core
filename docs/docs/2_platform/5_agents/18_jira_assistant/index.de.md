@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: ad7963e15980ef90e3f5b3e1a95780d269e5f70bd6818f623a57bf0443373b4f
+source_sha: 421add86aa724950b8710d3a561007e05fef5c2530e6d6f875b11e5f2c0e93a5
 ---
 
 # Jira-Assistent
@@ -120,8 +120,9 @@ Jira aus, wenn eine Zahl wichtig ist.
 - **Zeitzone.** Tage und Uhrzeiten richten sich nach der Zeitzone im Profil des Jira-Kontos.
 - **JQL.** Geben Sie eine Bedingung wie `status = Done AND fixVersion = "2.0"` ein, läuft sie genau so, wie Sie sie
   geschrieben haben, innerhalb der Projekte und des festen Filters des Profils. Der Name eines Sprints darin umfasst wie
-  in Jira jeden Sprint, der den Text enthält, und ein Hinweis nennt sie. Setzen Sie sie ans Ende der Nachricht oder auf
-  eine eigene Zeile, damit klar ist, wo sie endet.
+  in Jira jeden Sprint, der den Text enthält. Bei `=` und `in` nennt ein Hinweis sie; bei `!=` und `not in` lässt Jira
+  sie alle weg. Setzen Sie die Bedingung ans Ende der Nachricht oder auf eine eigene Zeile, damit klar ist, wo sie
+  endet.
 - **Nicht X.** *„Bugs ohne Komponente A"* umfasst auch die Bugs, die gar keine Komponente haben, und *„nicht
   veröffentlicht"* meint Tickets, die eine Version haben. Im JQL, das Sie eingeben, lässt Jira Tickets weg, bei denen
   das Feld leer ist: `component != A` findet keines ohne Komponente.

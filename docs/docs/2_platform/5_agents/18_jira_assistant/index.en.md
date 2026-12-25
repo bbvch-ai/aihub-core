@@ -112,8 +112,8 @@ matters.
 - **Time zone.** Days and times follow the time zone in the profile of the Jira account.
 - **JQL.** Type a condition such as `status = Done AND fixVersion = "2.0"`, and it runs exactly as you typed it, within
   the profile's projects and fixed filter. The name of a sprint in it covers every sprint that contains the text, as in
-  Jira, and a note names them. Put it at the end of the message or on a line of its own, so that it is clear where it
-  ends.
+  Jira. For `=` and `in` a note names them; for `!=` and `not in` Jira leaves all of them out. Put it at the end of the
+  message or on a line of its own, so that it is clear where it ends.
 - **Not X.** *"Bugs without component A"* includes the bugs that have no component at all, and *"not released"* means
   tickets that have a version. In JQL that you type, Jira leaves out tickets where the field is empty: `component != A`
   finds none without a component.
