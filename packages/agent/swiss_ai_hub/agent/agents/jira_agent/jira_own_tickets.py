@@ -6,7 +6,12 @@ from typing import Annotated, ClassVar
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
+from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.generative_ai import LLMConfig, ReasoningFreeChat
+from swiss_ai_hub.core.i18n import LocaleHandler
+
+from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
+from swiss_ai_hub.agent.agents.jira_agent.jira_short_answer import JiraShortAnswer
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +29,7 @@ class JiraOwnTickets:
     """Notices "my tickets". Nobody knows who the user is in Jira, and a model answered with everybody's tickets, or
     looked for a person called "me"."""
 
-    MOST_TOKENS: ClassVar[int] = 1024
+    ATTEMPTS: ClassVar[int] = 2
     QUESTION: ClassVar[
         str
     ] = """Does the user ask about their own tickets, such as tickets assigned to them or created by them, without having given their own name in this conversation?
@@ -43,26 +48,32 @@ Answer with one word: yes or no."""  # noqa: E501
 """
 
     @classmethod
-    async def are_asked_for(
+    async def refusal(
         cls,
         history: Annotated[Sequence[ChatMessage], "The conversation, the current message last"],
         config: Annotated[LLMConfig, "The profile's model"],
         displayer: Annotated[EventDisplayer, "Where the cost is reported"],
         user: Annotated[UserIdentity | None, "Whose budget pays"],
-    ) -> bool:
+        t: Annotated[LocaleHandler, "Translations in the run's language"],
+    ) -> JiraErrorReply | None:
         """A word list alone cannot tell "my tickets" from "tell me", so the model is asked, but only for a message
-        with such a word. An unclear answer counts as no: the tools still refuse "me" as a name."""
+        with such a word. No clear answer, e.g. because thinking used up the output limit, ends the turn as well:
+        taken as a no, everybody's tickets could be given as the user's own."""
         message = history[-1].content or ""
         if not cls.speaks_of_oneself(message):
-            return False
+            return None
+        question = ChatMessage(role=MessageRole.USER, content=cls._question(history[:-1], message))
         async with config.cost_reporting_llm(displayer, user=user) as llm:
-            llm.max_tokens = cls.MOST_TOKENS
-            question = ChatMessage(role=MessageRole.USER, content=cls._question(history[:-1], message))
-            reply = ((await ReasoningFreeChat.achat(llm, [question])).message.content or "").strip()
-        first = next(iter(_LETTERS.findall(reply)), "").lower()
-        if first not in ("yes", "no"):
-            logger.warning("Whether the user asks about their own tickets got no clear answer: %r", reply[:300])
-        return first == "yes"
+            JiraShortAnswer.limit(llm)
+            for _ in range(cls.ATTEMPTS):
+                reply = (await ReasoningFreeChat.achat(llm, [question])).message.content or ""
+                match next(iter(_LETTERS.findall(reply)), "").lower():
+                    case "yes":
+                        return JiraErrorReply.of("own_name_needed", RefusalReason.UNKNOWN_VALUE, t)
+                    case "no":
+                        return None
+                logger.warning("Whether the user asks about their own tickets got no clear answer: %r", reply[:300])
+        return JiraErrorReply.of("own_tickets_unclear", RefusalReason.INVALID_QUERY, t)
 
     @staticmethod
     def speaks_of_oneself(message: Annotated[str, "What the user wrote"]) -> bool:

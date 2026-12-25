@@ -7,8 +7,11 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
+from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.generative_ai import LLMConfig
+from swiss_ai_hub.core.i18n import LocaleHandler
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
 
 
@@ -40,18 +43,20 @@ def test_a_first_person_word_is_no_name(name: str, nobody: bool):
 
 
 class _Model:
-    def __init__(self, reply: str) -> None:
-        self.reply = reply
+    def __init__(self, replies: list[str | None]) -> None:
+        self.replies = replies
         self.prompts: list[str] = []
-        self.max_tokens = 0
+        self.max_tokens = 32768
 
     async def achat(self, messages: list[ChatMessage], **_: Any) -> Mock:
         self.prompts.append(messages[0].content)
-        return Mock(message=ChatMessage(role=MessageRole.ASSISTANT, content=self.reply))
+        return Mock(message=ChatMessage(role=MessageRole.ASSISTANT, content=self.replies.pop(0)))
 
 
-async def _asked(monkeypatch: pytest.MonkeyPatch, reply: str, *messages: str) -> tuple[bool, _Model]:
-    model = _Model(reply)
+async def _asked(
+    monkeypatch: pytest.MonkeyPatch, replies: list[str | None], *messages: str, language: str = "en"
+) -> tuple[JiraErrorReply | None, _Model]:
+    model = _Model(replies)
 
     @asynccontextmanager
     async def cost_reporting_llm(*_: Any, **__: Any) -> AsyncIterator[_Model]:
@@ -60,30 +65,53 @@ async def _asked(monkeypatch: pytest.MonkeyPatch, reply: str, *messages: str) ->
     monkeypatch.setattr(LLMConfig, "cost_reporting_llm", cost_reporting_llm)
     history = [ChatMessage(role=MessageRole.USER, content=message) for message in messages]
     config = LLMConfig(model_name="text-generation/gemma-4-31B-it")
-    return await JiraOwnTickets.are_asked_for(history, config, AsyncMock(), None), model
+    return await JiraOwnTickets.refusal(history, config, AsyncMock(), None, LocaleHandler(language)), model
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("reply", "own"), [("Yes.", True), ("**yes**", True), ("no", False), ("", False)])
+@pytest.mark.parametrize(("reply", "own"), [("Yes.", True), ("**yes**", True), ("no", False)])
 async def test_the_model_decides(monkeypatch: pytest.MonkeyPatch, reply: str, own: bool):
-    asked, model = await _asked(monkeypatch, reply, "I am Anna Bär.", "What are my tickets?")
+    refusal, model = await _asked(monkeypatch, [reply], "I am Anna Bär.", "What are my tickets?")
 
-    assert asked is own
-    assert model.max_tokens == 1024
+    assert (refusal is not None and refusal.reason is RefusalReason.UNKNOWN_VALUE) is own
+    assert model.max_tokens == 8192
     assert "user: I am Anna Bär." in model.prompts[0]
     assert "<message>\nWhat are my tickets?\n</message>" in model.prompts[0]
 
 
 @pytest.mark.asyncio
-async def test_an_unclear_answer_is_logged(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture):
-    asked, _ = await _asked(monkeypatch, "Perhaps", "What are my tickets?")
+@pytest.mark.parametrize("unclear", ["", None, "Perhaps"])
+async def test_without_a_clear_answer_the_model_is_asked_once_more(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, unclear: str | None
+):
+    refusal, model = await _asked(monkeypatch, [unclear, "no"], "Tell me the open bugs")
 
-    assert not asked
+    assert (refusal, len(model.prompts)) == (None, 2)
     assert "got no clear answer" in caplog.text
 
 
 @pytest.mark.asyncio
-async def test_without_such_a_word_no_model_is_asked(monkeypatch: pytest.MonkeyPatch):
-    asked, model = await _asked(monkeypatch, "yes", "How many bugs are open?")
+@pytest.mark.parametrize(
+    ("language", "start"),
+    [
+        ("en", "I could not tell whether you mean your own tickets."),
+        ("de", "Ich konnte nicht erkennen, ob Sie Ihre eigenen Tickets meinen."),
+        ("fr", "Je n'ai pas pu déterminer si vous parlez de vos propres tickets."),
+        ("it", "Non sono riuscito a capire se intende i suoi ticket."),
+    ],
+)
+async def test_an_answer_that_never_comes_is_no_no(monkeypatch: pytest.MonkeyPatch, language: str, start: str):
+    """Thinking can use up the output limit. Taken as a no, everybody's tickets could be given as the user's own."""
+    refusal, model = await _asked(monkeypatch, ["", ""], "What are my tickets?", language=language)
 
-    assert (asked, model.prompts) == (False, [])
+    assert refusal is not None
+    assert refusal.reason is RefusalReason.INVALID_QUERY
+    assert refusal.message.startswith(start)
+    assert model.replies == []
+
+
+@pytest.mark.asyncio
+async def test_without_such_a_word_no_model_is_asked(monkeypatch: pytest.MonkeyPatch):
+    refusal, model = await _asked(monkeypatch, ["yes"], "How many bugs are open?")
+
+    assert (refusal, model.prompts) == (None, [])

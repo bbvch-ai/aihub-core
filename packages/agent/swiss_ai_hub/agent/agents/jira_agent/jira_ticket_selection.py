@@ -30,6 +30,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_selected_group import JiraSelecte
 from swiss_ai_hub.agent.agents.jira_agent.jira_selected_tickets import JiraSelectedTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_selection_arguments import JiraSelectionArguments
 from swiss_ai_hub.agent.agents.jira_agent.jira_selection_head import JiraSelectionHead
+from swiss_ai_hub.agent.agents.jira_agent.jira_short_answer import JiraShortAnswer
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_lines import JiraSprintLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_names import JiraSprintNames
@@ -45,7 +46,6 @@ class JiraTicketSelection:
     this class to every search, so nothing a model or a user writes can reach beyond them."""
 
     MOST_TICKETS: ClassVar[int] = 2_000
-    MOST_QUERY_TOKENS: ClassVar[int] = 1024
     MOST_SPRINTS_NAMED: ClassVar[int] = 10
 
     def __init__(
@@ -272,7 +272,7 @@ class JiraTicketSelection:
             return "", await self._session.versions()
         config = self._call.config
         async with config.llm.cost_reporting_llm(self._call.displayer, user=self._call.user) as llm:
-            llm.max_tokens = self.MOST_QUERY_TOKENS
+            JiraShortAnswer.limit(llm)
             writer = JiraQueryWriter(self._session, config, llm, self._call.displayer, self._call.t, self._extra)
             written = await writer.write(
                 self._arguments.request, [], self._question.today, user_words=self._question.messages

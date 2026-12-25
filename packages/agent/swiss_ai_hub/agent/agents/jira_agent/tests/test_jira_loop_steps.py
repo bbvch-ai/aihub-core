@@ -253,6 +253,16 @@ class TestMyTickets:
         assert bench.streamed.startswith("I do not know who you are in Jira.")
         assert bench.model.decisions == []
 
+    async def test_without_a_clear_answer_no_ticket_is_read(self, bench: JiraLoopBench):
+        bench.model.replies = ["", ""]
+
+        stop = await bench.run("What are my tickets?")
+
+        assert isinstance(stop, RefusalStopEvent)
+        assert stop.reason == RefusalReason.INVALID_QUERY
+        assert bench.streamed.startswith("I could not tell whether you mean your own tickets. Please name the person")
+        assert bench.model.decisions == []
+
     async def test_a_word_alone_ends_nothing(self, bench: JiraLoopBench):
         bench.model.replies = ["no"]
         bench.writes("")
@@ -388,6 +398,22 @@ class TestWithoutAnAnswer:
 
         assert stop.reason == RefusalReason.INVALID_QUERY
         assert bench.text_of(stop).startswith("I cannot tell.\n\nI could not write a query Jira accepts")
+
+    @pytest.mark.parametrize("answer", ["I cannot tell.", ""])
+    async def test_a_query_that_is_never_written_is_no_empty_answer(self, bench: JiraLoopBench, answer: str):
+        """A model whose thinking uses up the output limit writes no query at all, which reads as malformed."""
+        bench.model.max_tokens = 4096
+        bench.model._answers = [ValueError("no tool call")] * bench.config.max_query_attempts
+        bench.turn_of([COUNT], answer)
+        bench.model.finish_reason = "stop" if answer else "length"
+
+        stop = await bench.run("How many tickets?")
+
+        said = "I could not turn your request into a Jira query."
+        assert isinstance(stop, RefusalStopEvent)
+        assert stop.reason == RefusalReason.INVALID_QUERY
+        assert bench.text_of(stop).startswith(f"{answer}\n\n{said}" if answer else said)
+        assert bench.model.max_tokens == 4096, "what the model allows, not the 8192 a query may take"
 
     @pytest.mark.parametrize("answer", ["I could not count.", ""])
     async def test_a_model_that_cannot_be_reached_is_no_bad_query(

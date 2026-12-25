@@ -6,7 +6,6 @@ from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     LLMStopEvent,
-    RefusalReason,
     RefusalStopEvent,
     StopEvent,
     ToolLoopIterationEvent,
@@ -34,6 +33,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
+from swiss_ai_hub.agent.agents.jira_agent.jira_short_answer import JiraShortAnswer
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 from swiss_ai_hub.agent.agents.jira_agent.jira_tools import JiraTools
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
@@ -47,7 +47,6 @@ from swiss_ai_hub.agent.workflow.decorators.step import step
 
 logger = logging.getLogger(__name__)
 _KEY = "agent.jira_agent"
-QUERY_MAX_TOKENS = 1024
 
 
 @precondition()
@@ -117,7 +116,7 @@ class JiraAgent(Agent):
                 JiraTicketSearch.session(config.jira, config.projects()) as session,
                 config.llm.cost_reporting_llm(displayer, user=user) as llm,
             ):
-                llm.max_tokens = QUERY_MAX_TOKENS
+                JiraShortAnswer.limit(llm)
                 written = await JiraQueryWriter(session, config, llm, displayer, t).write(
                     request, earlier, date.today()
                 )
@@ -203,8 +202,8 @@ class JiraAgent(Agent):
         except JiraError as failure:
             refusal = JiraErrorReply.from_error(failure, t)
             return await JiraAgentReply.refuse(refusal, ctx.history, displayer, JiraAgent.__name__, t)
-        if await JiraOwnTickets.are_asked_for(ctx.history, config.llm, displayer, user):
-            refusal = JiraErrorReply.of("own_name_needed", RefusalReason.UNKNOWN_VALUE, t)
+        refusal = await JiraOwnTickets.refusal(ctx.history, config.llm, displayer, user, t)
+        if refusal is not None:
             return await JiraAgentReply.refuse(refusal, ctx.history, displayer, JiraAgent.__name__, t)
         as_json = await RequestedResponseSchema.of(run_context, type(self)) is not None
         await extra.keep(run_context)
