@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 57f167d570db2d0d1ba706c09ab1a8c2060b5f23ae0cc7b31f59a2a94835b1e8
+source_sha: a56e61cd99e5d325b3d2aaaa599bf9ef1719898ab6f168ddea627795b744cf93
 ---
 
 # Jira-Assistent
@@ -549,8 +549,8 @@ Zeilen pro Zählung.
 
 Vom Deployment festgelegt, nicht vom Profil, für **Alle Tickets auf einmal**: höchstens **300 Tickets** pro Anfrage,
 **16 384 Tokens** pro Antwort (oder die eigene Grenze des Modells, wenn sie tiefer ist). Bei beiden Arten hat das Modell
-**3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert. Die Abfrage wird mit höchstens **1024** Ausgabe-Tokens
-geschrieben.
+**3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert. Die Abfrage wird mit höchstens **8192** Ausgabe-Tokens
+geschrieben (oder der eigenen Grenze des Modells, wenn sie tiefer ist).
 
 ## Getestete Grössen und Modelleinstellungen
 

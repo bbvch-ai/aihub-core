@@ -508,7 +508,7 @@ one count.
 
 Fixed by the deployment, not by the profile, for **All tickets at once**: at most **300 tickets** per request, **16,384
 tokens** per answer (or the model's own limit, if lower). In both ways the model has **3** attempts to write a query
-Jira accepts. The query is written with at most **1,024** output tokens.
+Jira accepts. The query is written with at most **8,192** output tokens (or the model's own limit, if lower).
 
 ## Tested sizes and model settings
 
