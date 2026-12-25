@@ -7,8 +7,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_reports import JiraSprintR
 from swiss_ai_hub.agent.agents.jira_agent.tests.jira_loop_bench import JiraLoopBench
 
 NOTE = (
-    "What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The figures "
-    "here show today's state."
+    "What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets "
+    "show only today's state."
 )
 COUNT = ("count_tickets", {"request": "all tickets"})
 

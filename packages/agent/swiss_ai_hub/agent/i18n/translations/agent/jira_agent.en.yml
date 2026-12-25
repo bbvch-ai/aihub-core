@@ -187,8 +187,8 @@ messages:
   sees_only_unresolved: >-
     This assistant sees only unresolved tickets, so its numbers leave out resolved ones.
   no_sprint_reports: >-
-    What a sprint had committed to, its velocity and its burndown cannot be told from Jira's
-    tickets. The figures here show today's state.
+    What a sprint had committed to, its velocity and its burndown cannot be told from
+    Jira's tickets. The tickets show only today's state.
   side_not_seen: >-
     Whether there are %{unseen} cannot be told here: this assistant sees only %{seen}.
   tickets_finished: >-

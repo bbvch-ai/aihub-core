@@ -205,8 +205,8 @@ messages:
     Dieser Assistent sieht nur Tickets ohne Lösung, in seinen Zahlen fehlen deshalb die mit
     einer Lösung.
   no_sprint_reports: >-
-    Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus den
-    Tickets von Jira nicht ablesen. Die Zahlen hier zeigen den heutigen Stand.
+    Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus
+    den Tickets von Jira nicht ablesen. Die Tickets zeigen nur den heutigen Stand.
   side_not_seen: >-
     Ob es %{unseen} gibt, lässt sich hier nicht sagen: Dieser Assistent sieht nur %{seen}.
   tickets_finished: >-
