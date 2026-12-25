@@ -80,9 +80,9 @@ class JiraTicketGroups(BaseModel):
 
     @staticmethod
     def _settled(groupings: Sequence[JiraGrouping], condition: str, profile: JiraProfileFilter) -> set[str]:
+        """With one side visible, every ticket has the same side, and often one status and one resolution."""
         selections = (condition, profile.text)
         selected = {field for selection in selections for field in JiraFieldName.selected_by(selection)}
-        """With one side visible, every ticket has the same side, and often one status and one resolution."""
         by_status = profile.side is not None or bool(selected & _STATUS_FIELDS)
         extra = {
             grouping.field.name
