@@ -244,14 +244,6 @@ messages:
   field_unsearchable: >-
     Jira non permette di cercare in base al campo aggiuntivo "%{name}", quindi questo assistente
     non può usarlo. Chieda a un amministratore di rimuoverlo dalle impostazioni.
-  sprint_longer_name: >-
-    Non vedo ticket in uno sprint chiamato esattamente "%{name}", quindi ho preso
-    "%{sprint}".
-  sprint_by_id: >-
-    Lo sprint con l'ID %{id} si chiama "%{sprint}".
-  sprint_unclear: >-
-    Non riesco a capire quale sprint indica "%{name}". Sprint con questo testo nel nome:
-    %{sprints}. Indichi il nome completo.
   sprint_missing: >-
     Questo Jira non ha un campo sprint, quindi non posso rispondere per sprint.
   sprint_ambiguous: >-

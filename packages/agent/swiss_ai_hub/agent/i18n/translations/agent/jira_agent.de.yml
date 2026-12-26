@@ -253,14 +253,6 @@ messages:
     Jira lässt keine Suche nach dem zusätzlichen Feld "%{name}" zu, deshalb kann dieser
     Assistent es nicht verwenden. Bitten Sie eine Administratorin oder einen Administrator, es
     aus den Einstellungen zu entfernen.
-  sprint_longer_name: >-
-    Ich sehe kein Ticket in einem Sprint, der genau "%{name}" heisst, deshalb habe ich
-    "%{sprint}" genommen.
-  sprint_by_id: >-
-    Der Sprint mit der ID %{id} heisst "%{sprint}".
-  sprint_unclear: >-
-    Ich kann nicht erkennen, welcher Sprint mit "%{name}" gemeint ist. Sprints mit diesem Text
-    im Namen: %{sprints}. Bitte nennen Sie den ganzen Namen.
   sprint_missing: >-
     Dieses Jira hat kein Sprint-Feld, deshalb kann ich nicht nach Sprint antworten.
   sprint_ambiguous: >-

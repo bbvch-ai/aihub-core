@@ -121,10 +121,10 @@ matters.
 - **Epics:** how many tickets of an epic are done. Sub-tasks are not counted with the epic.
 - **Sprints and story points** need no setting; the assistant finds the fields itself. It says when it cannot tell which
   field is meant.
-  - **Name a sprint as Jira shows it.** *"Sprint 1"* does not count the tickets of *Sprint 10*, although Jira's own
-    search would. If only one longer name fits, such as *ABC Sprint 1*, the assistant takes that and a note says so. If
-    several fit, it lists them. Two sprints of the same name are shown apart, with their ids. To choose one by its id,
-    say so: *"sprint id 72"*.
+  - **Several sprints are counted apart.** Jira finds a sprint by any part of its name, so *"Sprint 1"* can cover
+    *Sprint 10* too. Whenever a count covers more than one sprint, the look-up gives the numbers of each beside the
+    total. The same holds for two sprints of the same name, shown with their ids, and for several running ones. A share
+    is still worked out over all of them. To get one sprint only, choose it by its id: *"sprint id 72"*.
   - Jira Cloud has two fields for points: **Story Points** on scrum boards and **Story point estimate** in team-managed
     projects. Each project and field gets its own sum. They are never added up, as each team estimates in its own way.
   - The number of tickets without points is always given.
@@ -144,8 +144,6 @@ the user's language:
 | The fixed filter leaves only finished tickets          | *This assistant sees only finished tickets, so its numbers leave out open ones.*                                                         |
 | The question asks for tickets the fixed filter hides   | *Whether there are open tickets cannot be told here: this assistant sees only finished tickets.*                                         |
 | The question is about velocity, burndown or commitment | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets show only today's state.* |
-| A longer sprint name was taken                         | *I see no ticket in a sprint called exactly "Sprint 1", so I took "ABC Sprint 1".*                                                       |
-| A sprint was chosen by its id                          | *The sprint with the id 72 is "ABC Sprint 1".*                                                                                           |
 | Nobody of the name asked for made such a change        | *Among the tickets looked at, nobody whose name matches "Anna" made this change.*                                                        |
 | Tickets did not fit                                    | *Not read for lack of room: ABC-12, ABC-15.*                                                                                             |
 | A look-up matched too many tickets                     | *One lookup matched more than 2000 tickets and was not counted. …*                                                                       |

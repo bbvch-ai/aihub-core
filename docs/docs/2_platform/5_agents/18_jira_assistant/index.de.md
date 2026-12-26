@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 74c8b85cbae628e446302c387b25c57b3b19af086d4c8afab72ebda6e0e15f7d
+source_sha: 4faa9a0009212f974556cd2867c0829952d6a409461170478e77399343b93941
 ---
 
 # Jira-Assistent
@@ -131,10 +131,11 @@ Jira aus, wenn eine Zahl wichtig ist.
 - **Epics:** wie viele Tickets eines Epics erledigt sind. Unteraufgaben zählen beim Epic nicht mit.
 - **Sprints und Story Points** brauchen keine Einstellung; der Assistent findet die Felder selbst. Er sagt es, wenn er
   nicht erkennen kann, welches Feld gemeint ist.
-  - **Nennen Sie einen Sprint so, wie Jira ihn anzeigt.** Bei *„Sprint 1"* zählen die Tickets von *Sprint 10* nicht mit,
-    obwohl Jiras eigene Suche sie fände. Passt nur ein längerer Name, etwa *ABC Sprint 1*, nimmt der Assistent diesen,
-    und ein Hinweis sagt es. Passen mehrere, zählt er sie auf. Zwei Sprints mit demselben Namen werden getrennt gezeigt,
-    mit ihren IDs. Wählen Sie einen über seine ID, sagen Sie es dazu: *„Sprint-ID 72"*.
+  - **Mehrere Sprints werden getrennt gezählt.** Jira findet einen Sprint über jeden Teil seines Namens, *„Sprint 1"*
+    kann also auch *Sprint 10* umfassen. Umfasst eine Zählung mehr als einen Sprint, nennt die Abfrage neben dem Total
+    die Zahlen jedes einzelnen. Das gilt auch für zwei Sprints mit demselben Namen, die sie mit ihren IDs zeigt, und für
+    mehrere laufende. Ein Anteil wird trotzdem über alle zusammen berechnet. Wollen Sie nur einen Sprint, wählen Sie ihn
+    über seine ID: *„Sprint-ID 72"*.
   - Jira Cloud hat zwei Felder für Punkte: **Story Points** auf Scrum-Boards und **Story point estimate** in
     team-verwalteten Projekten. Jedes Projekt und jedes Feld erhält eine eigene Summe. Sie werden nie zusammengezählt,
     da jedes Team auf seine Art schätzt.
@@ -156,8 +157,6 @@ und in der Sprache des Benutzers:
 | Der feste Filter lässt nur erledigte Tickets übrig                 | *Dieser Assistent sieht nur erledigte Tickets, in seinen Zahlen fehlen deshalb die offenen.*                                                                         |
 | Die Frage gilt Tickets, die der feste Filter ausblendet            | *Ob es offene Tickets gibt, lässt sich hier nicht sagen: Dieser Assistent sieht nur erledigte Tickets.*                                                              |
 | Die Frage gilt Velocity, Burndown oder Zusage                      | *Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus den Tickets von Jira nicht ablesen. Die Tickets zeigen nur den heutigen Stand.* |
-| Ein längerer Sprintname wurde genommen                             | *Ich sehe kein Ticket in einem Sprint, der genau "Sprint 1" heisst, deshalb habe ich "ABC Sprint 1" genommen.*                                                       |
-| Ein Sprint wurde über seine ID gewählt                             | *Der Sprint mit der ID 72 heisst "ABC Sprint 1".*                                                                                                                    |
 | Niemand mit dem gefragten Namen hat so etwas geändert              | *Niemand, dessen Name zu "Anna" passt, hat diese Änderung an den angeschauten Tickets gemacht.*                                                                      |
 | Tickets hatten keinen Platz                                        | *Aus Platzgründen nicht gelesen: ABC-12, ABC-15.*                                                                                                                    |
 | Eine Abfrage traf auf zu viele Tickets zu                          | *Eine Abfrage traf auf mehr als 2000 Tickets zu und wurde nicht gezählt. …*                                                                                          |

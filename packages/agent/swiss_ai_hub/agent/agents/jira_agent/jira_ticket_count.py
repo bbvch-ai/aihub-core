@@ -105,7 +105,7 @@ class JiraTicketCount(BaseModel):
         return bool(self.request.fields or self.request.summed)
 
     def _numbers(self, tickets: list[JiraTicketOverview]) -> list[str]:
-        """Over several running sprints also for each of them, the points as well."""
+        """Over several sprints also for each of them, the points as well."""
         request, several = self.request, []
         if not request.by_sprint:
             several = JiraSprintLines.of_each(self.sprints, tickets, self.condition, self.profile)

@@ -34,7 +34,6 @@ class JiraCallRecord(BaseModel):
         ),
     ] = False
     notes: Annotated[list[JiraQueryNote], Field(description="How the query read the request.")] = []
-    told: Annotated[list[str], Field(description="What the user must know, in their language.")] = []
     names: Annotated[list[JiraNameSearch], Field(description="Every name it looked for of who made a change.")] = []
     unseen: Annotated[
         JiraSide | None, Field(description="The side it was asked for and the profile hides, e.g. open tickets.")

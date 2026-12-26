@@ -114,10 +114,6 @@ class JiraToolOutcomes(BaseModel):
         return kept
 
     @property
-    def told(self) -> list[str]:
-        return list(dict.fromkeys(sentence for record in self.records for sentence in record.told))
-
-    @property
     def selected_tickets(self) -> bool:
         """Whether any call was to find or count tickets, whatever came of it."""
         return any(record.selects for record in self.records)

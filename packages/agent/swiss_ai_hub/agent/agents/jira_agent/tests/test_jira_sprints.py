@@ -92,6 +92,8 @@ class TestGroups:
         + [
             "sprint in openSprints() AND sprint != 70",
             "sprint = 72 AND sprint is not EMPTY",
+            "sprint = 72 AND (sprint != 70 OR created >= -900d)",
+            "(sprint = 72 AND created >= -900d) AND (updated >= -900d)",
             "sprint in openSprints() AND sprint not in (70, 69) AND (created >= -900d OR updated >= -900d)",
             'sprint = " Sprint   B"',
         ],
@@ -101,8 +103,7 @@ class TestGroups:
 
         lines = await bench.asked(condition, group_by=["sprint"])
 
-        named = 1 if " b" in condition.casefold() else 0
-        assert lines[1 + named] == B_HEAD
+        assert lines[1] == B_HEAD
         assert JiraSprintLines.DONE_TODAY not in lines
         assert lines[-3:] == [
             "1 of these tickets was also in an earlier sprint.",
@@ -117,8 +118,6 @@ class TestGroups:
             "sprint in openSprints() OR type = Bug",
             "NOT (sprint = 71)",
             "sprint = 72 OR sprint != 70",
-            "sprint = 72 AND (sprint != 70 OR type = Bug)",
-            "sprint = 72 AND sprint was 71",
             "(sprint = 72 AND type = Story) OR (sprint = 71 AND type = Bug)",
             "sprint is not EMPTY",
         ],
@@ -164,7 +163,7 @@ class TestGroups:
 
         lines = await bench.asked("sprint in openSprints() AND sprint != 71")
 
-        assert "These tickets are over 2 running sprints, not in one. By sprint:" in lines
+        assert "These tickets are in 2 sprints, not in one. By sprint, a ticket in several under each:" in lines
 
     async def test_two_sprints_of_one_name_stay_apart(self, bench: JiraAgileBench):
         bench.add("ENG-1", bench.B)
@@ -212,6 +211,45 @@ class TestSprintsAskedFor:
 
         assert sum(": planned" in line for line in lines) == 5
         assert "2 more sprints are not described here." in lines
+        assert sum(line.startswith("- S") for line in lines) == 7
+
+    async def test_at_most_twenty_are_told_apart(self, bench: JiraAgileBench):
+        for number in range(1, 23):
+            bench.add(f"ENG-{number}", {**bench.A, "id": number, "name": f"S{number}"})
+
+        lines = await bench.asked("sprint in closedSprints()")
+
+        assert sum(line.startswith("- S") for line in lines) == 20
+        assert lines[-1] == "2 more sprints are not listed here; group_by sprint lists them."
+
+    @pytest.mark.parametrize("arguments", [{}, {"share_of": "type=Story"}])
+    @pytest.mark.parametrize(
+        "condition", ['sprint = "Sprint 1"', "sprint in (1001, 1010)", "sprint = 1001 OR sprint = 1010"]
+    )
+    async def test_a_count_over_several_is_split_by_sprint(
+        self, bench: JiraAgileBench, condition: str, arguments: dict[str, Any]
+    ):
+        """Jira finds Sprint 10 by "Sprint 1" too. The query runs as written, and the result shows what it covers."""
+        one = {**bench.A, "id": 1001, "name": "Sprint 1"}
+        ten = {**bench.A, "id": 1010, "name": "Sprint 10"}
+        bench.add("ENG-1", one, done=True)
+        bench.add("ENG-2", one, ten)
+        bench.add("ENG-3", ten)
+
+        lines = await bench.asked(condition, **arguments)
+
+        assert lines[0].startswith(f"Tickets selected by: {condition}. ")
+        title = lines.index("These tickets are in 2 sprints, not in one. By sprint, a ticket in several under each:")
+        assert sorted(lines[title + 1 : title + 3]) == [
+            "- Sprint 1 (closed): 2 tickets, 1 done, 1 not done",
+            "- Sprint 10 (closed): 2 tickets, 0 done, 2 not done",
+        ]
+
+    async def test_an_id_is_shown_with_its_name(self, bench: JiraAgileBench):
+        """`sprint = 12` can be another one than Sprint 12."""
+        bench.add("ENG-1", {**bench.A, "id": 12, "name": "Pay"})
+
+        assert (await bench.asked("sprint = 12"))[1].startswith("Pay (closed): planned ")
 
     async def test_nothing_found(self, bench: JiraAgileBench):
         lines = await bench.asked("sprint in openSprints()")
@@ -230,7 +268,7 @@ class TestSprintsAskedFor:
         _in_b(bench)
         bench.add("OPS-1", {**bench.B, "id": 80, "name": "Ops 7"}, points=3)
         apart = [
-            "These tickets are over 2 running sprints, not in one. By sprint:",
+            "These tickets are in 2 sprints, not in one. By sprint, a ticket in several under each:",
             "- Ops 7 (running): 1 ticket, 0 done, 1 not done",
             "- Sprint B (running): 3 tickets, 1 done, 2 not done",
         ]

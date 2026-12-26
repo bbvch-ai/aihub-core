@@ -73,7 +73,7 @@ class JiraLoopNotices:
         sentences = []
         for note in self._outcomes.notes:
             sentences += await self._show(NoticeKind.QUERY_READING, [note.sentence(self._t)], note.severity)
-        return [*sentences, *await self._show(NoticeKind.QUERY_READING, self._outcomes.told)]
+        return sentences
 
     async def of_no_lookup(
         self,
@@ -87,7 +87,6 @@ class JiraLoopNotices:
             source = "answered_from_releases"
         says_more = source == "no_ticket_read" and bool(self._names_nobody_has or self._what_the_profile_sees)
         return [
-            *await self._show(NoticeKind.QUERY_READING, self._outcomes.told),
             *await self._show(NoticeKind.FIELDS_NOT_READ, [] if says_more else [self._t(f"{_KEY}.{source}")]),
         ]
 

@@ -54,6 +54,13 @@ class JiraCondition(BaseModel):
         return given[0] if len(given) == 1 else " AND ".join(f"({condition})" for condition in given)
 
     @property
+    def required(self) -> list[Self]:
+        """The parts that every ticket must match."""
+        if len(self.alternatives) != 1 or self.negated:
+            return [self]
+        return [inner for part in self.alternatives[0] for inner in part.required]
+
+    @property
     def clauses(self) -> list[JiraConditionClause]:
         """Every clause, each with the NOTs around it."""
         return self._clauses(under_not=False)

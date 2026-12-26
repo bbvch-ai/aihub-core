@@ -38,7 +38,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_selection_head import JiraSelecti
 from swiss_ai_hub.agent.agents.jira_agent.jira_short_answer import JiraShortAnswer
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_lines import JiraSprintLines
-from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_names import JiraSprintNames
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_call import JiraToolCall
 
@@ -48,7 +47,6 @@ class JiraTicketSelection:
     this class to every search, so nothing a model or a user writes can reach beyond them."""
 
     MOST_TICKETS: ClassVar[int] = 2_000
-    MOST_SPRINTS_NAMED: ClassVar[int] = 10
 
     def __init__(
         self,
@@ -66,8 +64,6 @@ class JiraTicketSelection:
         self._extra = extra
         self._profile = profile
         self._notes: list[JiraQueryNote] = []
-        self._told: list[str] = []
-        self._sprints_meant: list[str] = []
         self._people_found: list[str] = []
         self._unseen: JiraSide | None = None
 
@@ -80,24 +76,19 @@ class JiraTicketSelection:
     ) -> JiraSelectedTickets:
         self._refuse_what_selects_nothing(count)
         await self._check_typed()
-        typed = self._arguments.typed_jql
         written, versions = await self._written()
+        condition = JiraCondition.joined(self._arguments.typed_jql, written)
         if count is not None:
-            count.refuse_share_of_a_part(JiraCondition.joined(typed, written), self._profile)
+            count.refuse_share_of_a_part(condition, self._profile)
         known = await self._known(versions)
         self._refuse_a_clash(written, known)
-        self._refuse_a_side_never_seen(JiraCondition.joined(typed, written), known)
-        by_id = self._sprint_ids(JiraCondition.joined(typed, written))
-        written = await self._with_the_sprints_meant(written)
-        condition = JiraCondition.joined(typed, written)
+        self._refuse_a_side_never_seen(condition, known)
         sprints = self._sprints(condition)
-        needed = sprints or (self._extra.sprint if by_id else None)
-        custom = self._to_load([*extra, *([needed] if needed else [])])
+        custom = self._to_load([*extra, *([sprints] if sprints else [])])
         groups = await self._groups(self._clauses(written), fields, known, ranked, custom)
         if self._unseen and not any(group.looked_at_any for group in groups):
             raise self._cannot_see(self._unseen)
         self._remember_who_changed(groups)
-        self._note_sprints_by_id(by_id, groups)
         releases = JiraReleaseLines.named_in(condition, versions, self._question.today)
         head = [
             *self._selected_by(condition),
@@ -139,49 +130,6 @@ class JiraTicketSelection:
             return None
         narrowed = self._extra.sprint.narrowed_by(condition, self._profile.text)
         return narrowed if narrowed.selection else None
-
-    async def _with_the_sprints_meant(self, written: str) -> str:
-        """Settled before the search, so that the list, every count and every exclusion are about the same sprints."""
-        if self._extra.sprint is None:
-            return written
-        found = await JiraSprintNames.settled(
-            written,
-            self._question.messages,
-            self._extra.sprint,
-            self._profile.text,
-            self._session,
-            self.MOST_TICKETS,
-            self._call.t,
-        )
-        self._sprints_meant = found.lines
-        self._told += found.told
-        return found.condition
-
-    def _sprint_ids(self, condition: str) -> list[int]:
-        """The sprints asked for by their id, before code writes ids of its own."""
-        field = self._extra.sprint
-        if field is None:
-            return []
-        asked = [
-            int(value)
-            for clause in JiraCondition.read(condition).clauses
-            if field.is_named_by(clause) and not clause.excludes and not clause.about_the_past
-            for value in clause.values
-            if value.isdecimal()
-        ]
-        return list(dict.fromkeys(asked))
-
-    def _note_sprints_by_id(self, ids: Sequence[int], groups: Sequence[JiraSelectedGroup]) -> None:
-        """An id says nothing to a reader, so a wrong one would go unnoticed. The model reads the name anyway."""
-        if not ids:
-            return
-        there = self._extra.sprint.among([ticket for group in groups for ticket in group.tickets])
-        names = {sprint.id: " ".join(sprint.name.split()) for sprint in there}
-        self._told += [
-            self._call.t("agent.jira_agent.messages.sprint_by_id", id=sprint_id, sprint=names[sprint_id])
-            for sprint_id in ids
-            if sprint_id in names
-        ]
 
     @staticmethod
     def _to_load(extra: Sequence[JiraExtraField]) -> list[JiraCustomField]:
@@ -363,7 +311,6 @@ class JiraTicketSelection:
         return [
             f"Tickets selected by: {condition or '(every ticket)'}. Projects: {', '.join(self._session.projects)}.",
             *(f"Note: {note}" for note in dict.fromkeys(notes)),
-            *self._sprints_meant,
         ]
 
     def _link_of_a_ticket(self, groups: Sequence[JiraSelectedGroup], count: JiraCountRequest | None) -> list[str]:
@@ -384,6 +331,5 @@ class JiraTicketSelection:
             found=found,
             failure=None if found else RefusalReason.NO_MATCHES,
             notes=self._notes,
-            told=list(dict.fromkeys(self._told)),
             in_comments=self._arguments.in_comments,
         )
