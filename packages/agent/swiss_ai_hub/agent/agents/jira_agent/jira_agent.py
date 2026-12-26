@@ -248,7 +248,6 @@ class JiraAgent(Agent):
         response_schema = await RequestedResponseSchema.of(run_context, type(self))
         profile = await JiraProfileFilter.load(run_context)
         ending = JiraLoopEnding(config, question, outcomes, profile, displayer, t)
-        ending.log_numbers_without_source(finished.answer.output_messages[-1].content or "", results or [], first)
         if response_schema is not None:
             await question.show_typed_jql_in_kept_prompt(run_context)
         restored = first is not None and any(message.role == "tool" for message in first.state.messages)

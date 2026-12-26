@@ -107,10 +107,6 @@ class JiraToolOutcomes(BaseModel):
         return any(record.in_comments for record in self.records)
 
     @property
-    def counted_in_groups(self) -> bool:
-        return any(record.counted_in_groups for record in self.records)
-
-    @property
     def notes(self) -> list[JiraQueryNote]:
         kept: list[JiraQueryNote] = []
         for note in (note for record in self.records for note in record.notes):

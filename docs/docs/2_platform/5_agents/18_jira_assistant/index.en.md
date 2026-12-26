@@ -91,8 +91,6 @@ It does not make every answer right:
 
 - The model can choose the wrong tickets for a question, mix up two numbers, or word an answer badly.
 - It can leave out something that a look-up told it, or add something that no look-up said.
-- The platform compares the numbers in an answer with the look-ups. A number it cannot find goes to the assistant's log,
-  not to the user.
 
 **To check an answer,** open the steps of the run in the chat: every query is shown there. Run it in Jira when a number
 matters.

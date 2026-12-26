@@ -28,7 +28,6 @@ class TestSums:
             "ENG, Story Points: 11 story points (2 done, 18.2 %; 9 not done, 81.8 %) on 3 tickets; 1 ticket has none. "
             "Average over the 3 tickets with a value: 3.67."
         )
-        assert [record.counted_in_groups for record in await bench.records()] == [True]
 
     async def test_two_fields_are_two_sums_and_a_project_without_any_says_so(self, monkeypatch: pytest.MonkeyPatch):
         bench = JiraAgileBench(monkeypatch, project_keys=["ENG", "OPS", "SEC"])

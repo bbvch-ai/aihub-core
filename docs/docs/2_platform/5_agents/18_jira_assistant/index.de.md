@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 25cb144b66bf635d7752952fb48e4cf504993adc5ae9800304599334aa3cf9ee
+source_sha: a8e8586384fae06624a8b7310505001bb1b40936802fdec6a95b10eda188891b
 ---
 
 # Jira-Assistent
@@ -97,8 +97,6 @@ Richtig ist deshalb nicht jede Antwort:
 - Das Modell kann für eine Frage die falschen Tickets auswählen, zwei Zahlen verwechseln oder eine Antwort schlecht
   formulieren.
 - Es kann etwas weglassen, das ihm eine Abfrage gesagt hat, oder etwas hinzufügen, das keine Abfrage gesagt hat.
-- Die Plattform vergleicht die Zahlen einer Antwort mit den Abfragen. Findet sie eine Zahl nicht, steht das im Log des
-  Assistenten, nicht beim Benutzer.
 
 **So prüfen Sie eine Antwort:** Öffnen Sie im Chat die Schritte des Laufs. Dort steht jede Abfrage. Führen Sie sie in
 Jira aus, wenn eine Zahl wichtig ist.

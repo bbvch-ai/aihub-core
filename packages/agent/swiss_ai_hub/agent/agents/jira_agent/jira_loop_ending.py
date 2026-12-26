@@ -1,5 +1,4 @@
 import logging
-from collections.abc import Sequence
 from typing import Annotated
 
 from llama_index.core.base.llms.types import ChatMessage
@@ -13,14 +12,11 @@ from swiss_ai_hub.core.events.agent import (
     RefusalStopEvent,
     ResponseSchema,
     ToolLoopFinishedEvent,
-    ToolLoopIterationEvent,
-    ToolResultEvent,
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_reply import JiraAgentReply
-from swiss_ai_hub.agent.agents.jira_agent.jira_answer_numbers import JiraAnswerNumbers
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import LENGTH_STOP, JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_empty_answer_error import JiraEmptyAnswerError
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
@@ -78,27 +74,6 @@ class JiraLoopEnding:
             notes = await self._notices.of_no_lookup(restored, self._text_of(answer))
         notes += await self._notices.of_every_ending()
         return JiraAgentReply.answered(answer, [*await self._ended_early(finished, response_schema), *notes])
-
-    def log_numbers_without_source(
-        self,
-        answer: Annotated[str, "The answer the user reads"],
-        results: Annotated[Sequence[ToolResultEvent], "Every tool result of the run"],
-        first: Annotated[ToolLoopIterationEvent | None, "The start of the loop, with the prompt and earlier results"],
-    ) -> None:
-        """For the log only: it cannot tell a number the model worked out rightly from a wrong one."""
-        before = first.state.messages if first else []
-        findings = JiraAnswerNumbers.without_source(
-            answer,
-            [
-                *(message.content or "" for message in before if message.role != "assistant"),
-                *(r.content for r in results),
-            ],
-            self._question.versions,
-            self._question.today,
-            self._outcomes.counted_in_groups,
-        )
-        if findings:
-            logger.warning("The answer has numbers that no tool result has: %s", ", ".join(findings))
 
     def _cut_short(self, answer: LLMEvent, response_schema: ResponseSchema | None) -> JiraErrorReply | None:
         """As for an answer from all tickets (`JiraAnswerWriter.stream`): nothing to read is no answer, and JSON the

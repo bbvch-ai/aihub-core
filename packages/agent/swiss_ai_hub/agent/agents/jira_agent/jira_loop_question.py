@@ -23,7 +23,6 @@ class JiraLoopQuestion(BaseModel):
 
     messages: Annotated[list[str], Field(description="The user's messages as written, newest first.")]
     typed: Annotated[JiraUserJql, Field(description="The JQL in them that Jira accepts.")]
-    versions: Annotated[list[str], Field(description="The names of the projects' versions, no numbers of an answer.")]
     listed_releases: Annotated[list[str], Field(description="Those of them the prompt shows with their dates.")] = []
     today: Annotated[date, Field(description="In the time zone of the account's Jira profile.")]
 
@@ -41,7 +40,6 @@ class JiraLoopQuestion(BaseModel):
         return cls(
             messages=messages[::-1],
             typed=JiraUserJql.of(messages, refused),
-            versions=[version.name for version in versions],
             listed_releases=JiraReleaseLines.listed(versions, today),
             today=today,
         )

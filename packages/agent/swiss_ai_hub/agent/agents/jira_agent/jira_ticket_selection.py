@@ -120,7 +120,7 @@ class JiraTicketSelection:
             head=head,
             groups=groups,
             known=known,
-            record=self._record(groups, releases, count),
+            record=self._record(groups, releases),
             sprints=sprints,
         )
 
@@ -421,9 +421,7 @@ class JiraTicketSelection:
         self._told.append(self._call.t("agent.jira_agent.messages.typed_name_unknown", name=f"[{self._typed_name}]"))
         return [f"Note: {JiraConditionCheck.SEARCH_BY_NAME}"]
 
-    def _record(
-        self, groups: Sequence[JiraSelectedGroup], releases: Sequence[str], count: JiraCountRequest | None
-    ) -> JiraCallRecord:
+    def _record(self, groups: Sequence[JiraSelectedGroup], releases: Sequence[str]) -> JiraCallRecord:
         found = bool(releases) or any(group.number for group in groups)
         return JiraCallRecord(
             found=found,
@@ -431,5 +429,4 @@ class JiraTicketSelection:
             notes=self._notes,
             told=list(dict.fromkeys(self._told)),
             in_comments=self._arguments.in_comments,
-            counted_in_groups=bool(count and (count.fields or count.summed)),
         )

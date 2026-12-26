@@ -191,8 +191,6 @@ class TestFields:
 
         assert "- Bug: 1" in text
         assert bench.loaded_fields() == [{"status", "issuetype"}]
-        [record] = await bench.records()
-        assert record.counted_in_groups
 
     async def test_an_unknown_name_of_a_field_is_told_with_the_right_ones(self, bench: JiraToolBench):
         await bench.ask("All?")

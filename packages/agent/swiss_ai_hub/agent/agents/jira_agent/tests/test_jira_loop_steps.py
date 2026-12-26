@@ -154,17 +154,6 @@ class TestAnAnswer:
         assert [kind for kind, _ in bench.notices] == [NoticeKind.STOPPED_EARLY]
         assert stop.notes == [bench.notices[0][1]]
 
-    async def test_a_number_without_a_source_is_only_logged(
-        self, bench: JiraLoopBench, caplog: pytest.LogCaptureFixture
-    ):
-        bench.writes("")
-        bench.turn_of([COUNT], "There are 2 tickets, 17 of them old.")
-
-        stop = await bench.run("How many tickets are there?")
-
-        assert "numbers that no tool result has: 17" in caplog.text
-        assert stop.notes == []
-
 
 class TestLinksToTickets:
     SITE = "https://acme.atlassian.net/browse/"

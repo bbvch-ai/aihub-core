@@ -40,8 +40,6 @@ finished text. The model passes them on.
 - When the fixed filter leaves only finished or only open tickets (`JiraProfileFilter`), no number of done tickets is
   given at all, and no share of a status. When it is unclear whether it does, the filter counts as leaving both.
 - When a value that a number needs cannot be read, the call fails. There is never a partial number.
-- `JiraAnswerNumbers` compares the numbers of the answer with the tool results and writes what it cannot find to the log
-  only, as it cannot tell a wrong number from one the model worked out correctly.
 
 **4. Only the needed fields are loaded, and others are named.** The arguments of the tool decide which fields Jira is
 asked for, never the model directly. A ticket knows which fields were loaded, and reading another one is an error, so
