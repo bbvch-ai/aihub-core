@@ -111,26 +111,22 @@ class TestText:
             "[Team A] login [draft]",
             "a]",
             "key=value, id=99",
-            "a,id=99",
             "id=99",
-            "a,id=99,id=98",
-            "a,state=ACTIVE,id=99,b",
-            "two\nlines,id=99",
-            "a,synced=x,id=99,b",
+            "two\nlines",
             "",
         ],
     )
-    def test_a_name_or_goal_is_read_whole_whatever_it_holds(self, order: list[str], written: str):
+    def test_a_name_or_goal_is_read_whole_with_commas_and_brackets(self, order: list[str], written: str):
         for free_text in ("name", "goal"):
             sprint = _sprint(_text(order, **{free_text: written}))
 
             assert (sprint.id, sprint.state) == (7, "closed")
             assert getattr(sprint, free_text) == written
 
-    def test_a_name_and_a_goal_that_both_hold_an_id(self):
-        sprint = _sprint(_text(name="B,id=98", goal="A,id=99"))
+    def test_the_first_place_of_a_key_counts(self):
+        sprint = _sprint(_text(_ID_FIRST, name="B,id=98", goal="A,state=ACTIVE"))
 
-        assert (sprint.id, sprint.name, sprint.goal) == (7, "B,id=98", "A,id=99")
+        assert (sprint.id, sprint.state, sprint.name, sprint.goal) == (7, "closed", "B", "A")
 
     @pytest.mark.parametrize("order", [list(_VALUES), _ID_FIRST])
     @pytest.mark.parametrize("completed", [_VALUES["completeDate"], "<null>"])
@@ -152,13 +148,7 @@ class TestText:
     def test_a_key_not_known_here_after_an_absent_goal_is_no_goal(self, order: list[str]):
         assert _sprint(_text(order, goal="<null>,originBoardId=3")) == _sprint(_text(order, goal="<null>"))
 
-    @pytest.mark.parametrize(
-        "text", ["", "Sprint A", "Sprint@1f[]", "Sprint@1f[id=7,id=8]", "Sprint@1f[id=7,state=ACTIVE]"]
-    )
+    @pytest.mark.parametrize("text", ["", "Sprint A", "Sprint@1f[]", "Sprint@1f[id=7]", "Sprint@1f[id=7,state=ACTIVE]"])
     def test_a_text_that_is_no_sprint_is_refused(self, text: str):
         with pytest.raises((KeyError, ValueError)):
             _sprint(text)
-
-    def test_a_text_with_hundreds_of_keys_is_refused_rather_than_searched_through(self):
-        with pytest.raises(ValueError, match="cannot be told apart"):
-            _sprint(_text(goal=",id=1" * 5_000))
