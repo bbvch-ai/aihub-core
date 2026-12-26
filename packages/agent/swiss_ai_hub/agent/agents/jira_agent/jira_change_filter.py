@@ -7,7 +7,6 @@ from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.jira import (
     JiraFieldChange,
     JiraHistoryEntry,
-    JiraStatus,
     JiraTicketField,
     JiraTicketOverview,
 )
@@ -174,11 +173,6 @@ class JiraChangeFilter(BaseModel):
         if self.last_day:
             return f"until {self.last_day}, this day included"
         return "in the whole history"
-
-    def _leads_to(self, status: JiraStatus) -> bool:
-        if self.field is JiraFieldName.OPEN_OR_DONE:
-            return status.done is (self.value == "done")
-        return status.name.casefold() == (self.value or "").casefold()
 
     def _fitting(self, tickets: Sequence[JiraTicketOverview], known: JiraKnownValues) -> list[JiraTicketOverview]:
         """The tickets with at least one change that fits, their history cut down to those."""
