@@ -403,8 +403,9 @@ With **All tickets at once** (for the other way see *What it cannot do step by s
    **Step by step** you can also name **Additional fields** (see below).
 6. **Write the instructions.** The **query instructions** say how a request becomes JQL: which fields to use, or an
    exact JQL to fill in. Name the product when its name is not a word of the project's Jira name, e.g. *"aihub-core is
-   project GHC"*: the assistant recognises words of the Jira name only, and refuses a product word it cannot match. The
-   **response instructions** say what to answer: the format, the audience, the language.
+   project GHC"*: the assistant recognises words of the Jira name only, and refuses a product word it cannot match. With
+   **Step by step**, the answering model reads them too, e.g. *"the next release is 4.1"*. The **response instructions**
+   say what to answer: the format, the audience, the language.
 7. **Choose the model** and save. **Step by step** needs a chat model that supports tool calls. Ask the profile
    something you know the answer to, to check the connection: every connection problem ends the turn with a sentence in
    the chat. Some causes share one sentence, e.g. a Data Center URL without its context path and a host the platform

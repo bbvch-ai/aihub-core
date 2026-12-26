@@ -21,6 +21,9 @@ The projects you can read: {projects}. Today is {today}.
 
 {releases}
 {fields}
+What the administrator says about choosing tickets, written for the model that turns a tool's request into a query:
+{query_instructions}
+
 How to work:
 {rules}
 
@@ -65,6 +68,7 @@ How to answer:
         versions: Annotated[Sequence[JiraVersion], "All their versions"],
         today: Annotated[date, "The day of the whole answer"],
         instructions: Annotated[str, "The profile's instructions for the answer"],
+        query_instructions: Annotated[str, "The profile's instructions for the queries, e.g. which release is next"],
         fields: Annotated[str, "The additional fields of the profile, empty without any"] = "",
         sprint_report: Annotated[bool, "Whether the user asks for what tickets cannot tell about a sprint"] = False,
     ) -> ChatMessage:
@@ -75,5 +79,6 @@ How to answer:
             fields=f"\n{fields}\n" if fields else "",
             rules="\n".join(f"- {rule}" for rule in cls.RULES),
             instructions=instructions,
+            query_instructions=query_instructions,
         )
         return ChatMessage(role=MessageRole.SYSTEM, content=f"{text}\n\n{cls.SPRINT_REPORT}" if sprint_report else text)

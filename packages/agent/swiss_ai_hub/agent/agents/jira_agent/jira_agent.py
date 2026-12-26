@@ -218,6 +218,7 @@ class JiraAgent(Agent):
             versions,
             question.today,
             config.response_instructions,
+            config.query_instructions,
             extra.for_loop,
             sprint_report=JiraSprintReports.are_asked_for(question.messages[0]),
         )

@@ -59,7 +59,9 @@ class TestAnAnswer:
     async def test_the_prompt(self, bench: JiraLoopBench):
         bench.jira.add_version("ENG", "9.9", release_date="2020-01-01")
         bench.jira.project_names["OPS"] = "Operations"
-        bench.config = bench.config.model_copy(update={"response_instructions": "Answer {briefly}."})
+        bench.config = bench.config.model_copy(
+            update={"response_instructions": "Answer {briefly}.", "query_instructions": "The next release is {4.1}."}
+        )
         bench.writes("")
         bench.turn_of([COUNT], "2 tickets.")
 
@@ -70,6 +72,8 @@ class TestAnAnswer:
         assert 'The projects you can read: ENG ("Project ENG"), OPS ("Operations"). Today is 20' in system.content
         assert "Overdue, latest first:\n- 9.9 of ENG: not released, overdue; release date 2020-01-01" in system.content
         assert "velocity, burndown" in system.content
+        assert "turns a tool's request into a query:\nThe next release is {4.1}.\n\nHow to work:" in system.content
+        assert "The next release is {4.1}." in bench.model.prompts[0][0].content
         assert system.content.endswith("How to answer:\nAnswer {briefly}.")
         assert question.content == "How many tickets are there?"
 

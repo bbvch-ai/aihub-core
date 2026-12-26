@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 282eb69809d94f8ba35f5ace41f6b4a7184b5460b618a006fac4bfe5ef474d1f
+source_sha: 25cb144b66bf635d7752952fb48e4cf504993adc5ae9800304599334aa3cf9ee
 ---
 
 # Jira-Assistent
@@ -442,8 +442,9 @@ Mit **Alle Tickets auf einmal** (zur anderen Art siehe *Was er Schritt für Schr
 6. **Anweisungen schreiben.** Die **Anweisungen für die Abfrage** sagen, wie aus einer Anfrage JQL wird: welche Felder
    zu verwenden sind oder ein genaues JQL zum Ausfüllen. Nennen Sie das Produkt, wenn sein Name kein Wort aus dem
    Jira-Namen des Projekts ist, z. B. *„aihub-core ist das Projekt GHC"*: Der Assistent erkennt nur Wörter aus dem
-   Jira-Namen und lehnt ein Produktwort ab, das er keinem Projekt zuordnen kann. Die **Anweisungen für die Antwort**
-   sagen, was zu antworten ist: Format, Zielgruppe, Sprache.
+   Jira-Namen und lehnt ein Produktwort ab, das er keinem Projekt zuordnen kann. Mit **Schritt für Schritt** liest auch
+   das antwortende Modell sie, z. B. *„das nächste Release ist 4.1"*. Die **Anweisungen für die Antwort** sagen, was zu
+   antworten ist: Format, Zielgruppe, Sprache.
 7. **Modell wählen** und speichern. **Schritt für Schritt** braucht ein Chat-Modell, das Tool-Aufrufe unterstützt.
    Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen: Jedes Verbindungsproblem beendet
    die Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine Data-Center-URL ohne ihren
