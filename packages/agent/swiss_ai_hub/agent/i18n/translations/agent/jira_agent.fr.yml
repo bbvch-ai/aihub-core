@@ -276,12 +276,6 @@ messages:
     "%{sprint}".
   sprint_by_id: >-
     Le sprint avec l'ID %{id} s'appelle "%{sprint}".
-  value_not_accepted: >-
-    Jira n'a pas accepté la valeur "%{value}" du champ %{field}.
-  condition_not_accepted: >-
-    Jira n'a pas accepté la condition sur le champ %{field}.
-  values_there: >-
-    Dans les tickets que je vois, il y a : %{values}.
   sprint_unclear: >-
     Je ne peux pas dire quel sprint "%{name}" désigne. Sprints dont le nom contient ce texte :
     %{sprints}. Indiquez le nom complet.

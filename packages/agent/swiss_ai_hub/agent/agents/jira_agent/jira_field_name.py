@@ -8,7 +8,6 @@ from swiss_ai_hub.core.jira import JiraPerson, JiraTicketField, JiraTicketOvervi
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
-from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraConditionClause
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
@@ -91,10 +90,6 @@ class JiraFieldName(StrEnum):
     @classmethod
     def change_field(cls, asked: Annotated[str, "What stands before the = in change"]) -> Self:
         return cls._named([asked], "change", CHANGEABLE, _CHANGE_SPELLINGS, also=("any",))[0]
-
-    @classmethod
-    def of_clause(cls, clause: Annotated[JiraConditionClause, "A clause of a condition"]) -> Self | None:
-        return _OF_CLAUSE.get(clause.field)
 
     @classmethod
     def selected_by(cls, condition: Annotated[str, "A JQL condition"]) -> set[Self]:

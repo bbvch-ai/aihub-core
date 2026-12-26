@@ -252,12 +252,6 @@ messages:
     I see no ticket in a sprint called exactly "%{name}", so I took "%{sprint}".
   sprint_by_id: >-
     The sprint with the id %{id} is "%{sprint}".
-  value_not_accepted: >-
-    Jira did not accept the %{field} "%{value}".
-  condition_not_accepted: >-
-    Jira did not accept the condition on the field %{field}.
-  values_there: >-
-    In the tickets I see, there are: %{values}.
   sprint_unclear: >-
     I cannot tell which sprint "%{name}" means. Sprints with this text in their name:
     %{sprints}. Please give the whole name.

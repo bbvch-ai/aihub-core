@@ -3,7 +3,7 @@ from itertools import product
 from typing import Annotated, ClassVar
 
 from swiss_ai_hub.core.events.agent import RefusalReason
-from swiss_ai_hub.core.jira import JiraCustomField, JiraCustomFieldKind, JiraSearchSession, JiraTicketField, JiraVersion
+from swiss_ai_hub.core.jira import JiraCustomField, JiraSearchSession, JiraTicketField, JiraVersion
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
@@ -18,7 +18,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFiel
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
-from swiss_ai_hub.agent.agents.jira_agent.jira_lost_value_error import JiraLostValueError
 from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
 from swiss_ai_hub.agent.agents.jira_agent.jira_nobody_matched_error import JiraNobodyMatchedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
@@ -26,7 +25,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_people_search import JiraPeopleSe
 from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter, JiraSide
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
-from swiss_ai_hub.agent.agents.jira_agent.jira_refused_value import JiraRefusedValue
 from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_selected_group import JiraSelectedGroup
 from swiss_ai_hub.agent.agents.jira_agent.jira_selected_tickets import JiraSelectedTickets
@@ -40,7 +38,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_selection import JiraSprin
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_call import JiraToolCall
 from swiss_ai_hub.agent.agents.jira_agent.jira_user_jql import JiraUserJql
-from swiss_ai_hub.agent.agents.jira_agent.jira_values_there import JiraValuesThere
 
 
 class JiraTicketSelection:
@@ -268,42 +265,13 @@ class JiraTicketSelection:
         async with config.llm.cost_reporting_llm(self._call.displayer, user=self._call.user) as llm:
             JiraShortAnswer.limit(llm)
             writer = JiraQueryWriter(self._session, config, llm, self._call.displayer, self._call.t, self._extra)
-            try:
-                written = await writer.write(
-                    self._arguments.request, [], self._question.today, user_words=self._question.messages
-                )
-            except JiraLostValueError as lost:
-                raise await self._refusal_of(lost.refused) from lost
-        self._extra.refuse_broken_in(written.condition)
+            written = await writer.write(
+                self._arguments.request, [], self._question.today, user_words=self._question.messages
+            )
         if isinstance(written, JiraErrorReply):
-            raise JiraCallRefusedError.from_reply(written, self._with_the_values_there_are(written))
+            raise JiraCallRefusedError.from_reply(written)
         self._notes = written.notes
-        not_accepted = [JiraValuesThere.sentence_on(refused, self._extra, self._call.t) for refused in writer.replaced]
-        self._for_the_model += not_accepted
-        self._told += not_accepted
         return written.condition, writer.versions
-
-    async def _refusal_of(self, refused: JiraRefusedValue) -> JiraCallRefusedError:
-        """Where the field itself does not work, that says more."""
-        for clause in refused.beside:
-            self._extra.refuse_broken_in(clause.field)
-        there = await JiraValuesThere.of(
-            refused.clause, self._extra, self._profile.text, self._session, self.MOST_TICKETS
-        )
-        return there.refusal_of(refused, self._call.t)
-
-    def _with_the_values_there_are(self, refusal: JiraErrorReply) -> str:
-        """Jira refuses a sprint or a value it does not know, but does not list the ones it has."""
-        tried = [
-            field.name
-            for field in self._extra.every
-            if field.kind in (JiraCustomFieldKind.SPRINT, JiraCustomFieldKind.OPTION)
-            and field.is_named_in(refusal.condition)
-        ]
-        advice = (
-            f" To see the values of {tried[0]} there are, call count_tickets with group_by {tried[0]}." if tried else ""
-        )
-        return f"{refusal.message}{advice}"
 
     def _refuse_a_clash(self, written: str, known: JiraKnownValues) -> None:
         """A model can ask again without the status; the user's own condition runs as typed, with a note."""

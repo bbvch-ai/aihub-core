@@ -1,5 +1,8 @@
+import re
 from collections.abc import Sequence
 from typing import Annotated, ClassVar
+
+from swiss_ai_hub.core.events.agent import RefusalReason
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
@@ -32,6 +35,8 @@ _PLACE_OF_WORDS = {
     "description": "description",
     "comment": "comments",
 }
+_QUOTES = "\"'«»‹›„“”‚‘’"
+_FIRST_IN_QUOTES = re.compile(rf"(?<!\w)[{_QUOTES}](.+)")
 
 
 class JiraConditionCheck:
@@ -58,6 +63,29 @@ class JiraConditionCheck:
         """Every problem is named at once, so that the next call can avoid them all."""
         if problems := cls.problems(condition, people):
             raise JiraCallRefusedError(" ".join(dict.fromkeys(problem.refusal for problem in problems)))
+
+    @classmethod
+    def refuse_unknown(
+        cls,
+        condition: Annotated[str, "A condition a model wrote and Jira refused"],
+        problems: Annotated[Sequence[str], "What Jira said about it"],
+    ) -> None:
+        """A value or field Jira does not know: written again, the condition could select other tickets than asked for.
+        In any language Jira quotes such a name first, and of a wrong operator or syntax something else."""
+        names = tuple(
+            f"{cls._without_spaces(name)}{quote}"
+            for clause in JiraCondition.read(condition).clauses
+            for name in (clause.field, *clause.values)
+            for quote in _QUOTES
+        )
+        quoted = [found[1] for problem in problems if (found := _FIRST_IN_QUOTES.search(problem))]
+        if any(cls._without_spaces(text).startswith(names) for text in quoted):
+            said = " ".join(problems)
+            raise JiraCallRefusedError(f"Nothing was selected. Jira said: {said}", RefusalReason.UNKNOWN_VALUE)
+
+    @staticmethod
+    def _without_spaces(text: str) -> str:
+        return "".join(text.casefold().split())
 
     @classmethod
     def notes_on_typed(

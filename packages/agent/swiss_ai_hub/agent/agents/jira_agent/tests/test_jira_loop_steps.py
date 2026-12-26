@@ -390,8 +390,7 @@ class TestWithoutAnAnswer:
         assert bench.streamed == bench.text_of(stop)
 
     async def test_a_query_jira_rejects_is_named_below_what_was_streamed(self, bench: JiraLoopBench):
-        bench.jira.unknown_jql_fields.add("nofield")
-        bench.writes(*["nofield = 1"] * bench.config.max_query_attempts)
+        bench.writes(*["type = Bug)"] * bench.config.max_query_attempts)
         bench.turn_of([COUNT], "I cannot tell.")
 
         stop = await bench.run("How many tickets?")

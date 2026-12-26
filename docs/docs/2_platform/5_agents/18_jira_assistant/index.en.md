@@ -158,7 +158,8 @@ the user's language:
 
 The first two notes have a form for profiles that see only open, only resolved or only unresolved tickets. Such a
 profile gives no share of done tickets, nor of one status, nor of a resolution that all its tickets have, since the
-number would mislead. The notes on the query described under *What the answer says about the query* can appear too.
+number would mislead. Of the notes under *What the answer says about the query*, those on projects and issue types can
+appear too.
 
 Links to tickets are checked as well: when the model makes up the address of a ticket link, the platform puts in the
 address of your Jira.
@@ -166,12 +167,10 @@ address of your Jira.
 ### When a look-up gives no answer
 
 When no ticket matches, the assistant says so in its own words. When the question asks for tickets that the fixed filter
-hides, the platform says that it cannot tell, instead of 0. When Jira does not accept a value, such as a sprint or a
-component it does not know, and nothing took its place, nothing is counted: the platform names the value, and those
-there are. If something else took its place, or one value of several was left out, you get the result with a note that
-names the refused value. When Jira cannot be reached, the profile is set up wrongly or a question covers too many
-tickets, a fixed sentence says what to do, as described under *When it does not answer*. If other look-ups worked, you
-get their answer with a note.
+hides, the platform says that it cannot tell, instead of 0. When Jira does not know a value, such as a sprint or a
+component, nothing is counted: the assistant gets Jira's own words and tells you, or asks again in another way. When
+Jira cannot be reached, the profile is set up wrongly or a question covers too many tickets, a fixed sentence says what
+to do, as described under *When it does not answer*. If other look-ups worked, you get their answer with a note.
 
 ### What it cannot do step by step
 

@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 550f083781bc0ab4d66c27f9491017feab98e8873e21afb72bf8b93b933af68d
+source_sha: 856d554db706cca6ec50f2fa51f21ad45fd6e6da88671e36e8f8eaa58753f12e
 ---
 
 # Jira-Assistent
@@ -170,8 +170,8 @@ und in der Sprache des Benutzers:
 
 Die ersten beiden Hinweise gibt es auch für Profile, die nur offene Tickets, nur solche mit oder nur solche ohne Lösung
 sehen. Ein solches Profil nennt weder einen Anteil erledigter Tickets noch den eines einzelnen Status oder einer Lösung,
-die alle seine Tickets haben, da die Zahl in die Irre führen würde. Auch die Hinweise zur Abfrage unter *Was die Antwort
-über die Abfrage sagt* können erscheinen.
+die alle seine Tickets haben, da die Zahl in die Irre führen würde. Von den Hinweisen unter *Was die Antwort über die
+Abfrage sagt* können auch jene zu Projekten und Vorgangstypen erscheinen.
 
 Auch Links auf Tickets werden geprüft: Erfindet das Modell die Adresse eines Ticket-Links, setzt die Plattform die
 Adresse Ihres Jira ein.
@@ -179,13 +179,11 @@ Adresse Ihres Jira ein.
 ### Wenn eine Abfrage nichts liefert
 
 Passt kein Ticket, sagt der Assistent das in eigenen Worten. Gilt die Frage Tickets, die der feste Filter ausblendet,
-sagt die Plattform, dass sich das nicht beantworten lässt, statt 0 zu nennen. Akzeptiert Jira einen Wert nicht, etwa
-einen Sprint oder eine Komponente, die es nicht kennt, und ist nichts an seine Stelle getreten, wird nichts gezählt: Die
-Plattform nennt den Wert und jene, die es gibt. Ist etwas anderes an seine Stelle getreten oder fiel nur einer von
-mehreren Werten weg, erhalten Sie das Ergebnis mit einem Hinweis, der den abgelehnten Wert nennt. Ist Jira nicht
-erreichbar, das Profil falsch eingerichtet oder umfasst eine Frage zu viele Tickets, sagt ein fester Satz, was zu tun
-ist, wie unter *Wenn er nicht antwortet* beschrieben. Haben andere Abfragen funktioniert, erhalten Sie deren Antwort mit
-einem Hinweis.
+sagt die Plattform, dass sich das nicht beantworten lässt, statt 0 zu nennen. Kennt Jira einen Wert nicht, etwa einen
+Sprint oder eine Komponente, wird nichts gezählt: Der Assistent erhält die Meldung von Jira im Wortlaut und sagt es
+Ihnen oder fragt auf andere Weise nach. Ist Jira nicht erreichbar, das Profil falsch eingerichtet oder umfasst eine
+Frage zu viele Tickets, sagt ein fester Satz, was zu tun ist, wie unter *Wenn er nicht antwortet* beschrieben. Haben
+andere Abfragen funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
 
 ### Was er Schritt für Schritt nicht kann
 

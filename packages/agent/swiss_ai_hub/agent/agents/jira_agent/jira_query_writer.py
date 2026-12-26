@@ -17,12 +17,10 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraCondit
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_issue_type_reading import JiraIssueTypeReading
-from swiss_ai_hub.agent.agents.jira_agent.jira_lost_value_error import JiraLostValueError
 from swiss_ai_hub.agent.agents.jira_agent.jira_project_clause import JiraProjectClause
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_correction import CorrectionHeader, JiraQueryCorrection
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
-from swiss_ai_hub.agent.agents.jira_agent.jira_refused_value import JiraRefusedValue
 from swiss_ai_hub.agent.agents.jira_agent.jira_rejected_value import JiraRejectedValue
 from swiss_ai_hub.agent.agents.jira_agent.jira_unknown_value import JiraUnknownValue
 from swiss_ai_hub.agent.agents.jira_agent.jql_reading import JqlReading
@@ -73,12 +71,9 @@ class JiraQueryWriter:
         self._worded: set[str] = set()
         self._excluded: dict[str, list[str]] = {}
         self._rejections: list[JiraRejectedValue] = []
-        self._refused: list[JiraRefusedValue] = []
         self._word_readings: list[JiraProjectClause] = []
         self._user_words: Sequence[str] | None = None
         self.versions: list[JiraVersion] = []
-        self.replaced: list[JiraRefusedValue] = []
-        """What Jira refused and the condition replaced, where no note says so."""
         self._asked_about: list[JiraProject] = []
 
     async def write(
@@ -94,15 +89,13 @@ class JiraQueryWriter:
         """Raises `JiraError` for what no correction can fix: the connection, the projects or the fixed filter.
 
         With ``user_words`` everything is written by a model, so `JiraCallRefusedError` ends the call for a condition
-        that would give a wrong number, `JiraLostValueError` for one that lost what Jira refused before, and the notes
-        compare with what the user said, not with the model's wording."""
+        that would give a wrong number or has a value Jira does not know, and the notes compare with what the user
+        said, not with the model's wording."""
         await self._check_filter()
         self._user_words = user_words
         self._worded = set()
         self._excluded = {}
         self._rejections = []
-        self._refused = []
-        self.replaced = []
         self._word_readings = []
         self.versions = await self._session.versions()
         versions = JiraQueryPrompt.newest_versions(self.versions)
@@ -187,7 +180,7 @@ class JiraQueryWriter:
             detail=f"No condition Jira accepts after {attempts} attempts; the last was: {last_condition}",
             attempts=attempts,
             condition=last_condition,
-        ).model_copy(update={"condition": last_condition or ""})
+        )
 
     async def _checked(
         self, reading: JqlReading, attempt: int, asked: list[str], versions: list[JiraVersion]
@@ -198,6 +191,7 @@ class JiraQueryWriter:
         source = reading.source if condition and self._user_words is None else JqlSource.GENERATED
         if self._user_words is not None:
             JiraConditionCheck.refuse_written(condition, self._extra.people)
+            self._extra.refuse_broken_in(condition)
         by_user = source == JqlSource.USER
         if by_user and not self._verbatim(condition, asked[0]):
             return JiraQueryCorrection(problems=self._t(f"{_KEY}.prompt.not_verbatim"))
@@ -226,35 +220,17 @@ class JiraQueryWriter:
             return self._rejected(invalid, condition, by_user, asked, versions)
         selected = [] if by_user else JiraUnknownValue.missing_selected_versions(condition, versions)
         if selected:
-            self._remember_refused(condition, [f"'{version.value}'" for version in selected])
-            return self._versions_missing(selected, versions)
+            correction = self._versions_missing(selected, versions)
+            return correction if self._user_words is None else correction.unresolved
         notes = [] if by_user else self._notes(condition, asked)
-        self._stop_at_a_lost_value(condition, notes)
         await self._show(condition)
         return JiraQueryWrittenEvent(condition=condition, source=source, attempts=attempt, notes=notes)
-
-    def _stop_at_a_lost_value(self, condition: str, notes: Sequence[JiraQueryNote]) -> None:
-        """Only in a tool call, whose number nobody can check against the tickets. Where something else took the place
-        of a refused value, maybe something wider, the user must read it, unless a note says it already."""
-        extra = self._extra.every
-        as_project = {value.casefold() for note in notes if note.kind == "value_is_project" for value in note.values}
-        noted = {text.casefold() for note in notes for text in (*note.values, note.field if not note.values else "")}
-        for refused in self._refused:
-            if refused.value.casefold() not in as_project and refused.is_lost_in(condition, extra):
-                raise JiraLostValueError(refused)
-        self.replaced = [
-            refused
-            for refused in self._refused
-            if (refused.value or refused.clause.field).casefold() not in noted
-            and not refused.is_kept_in(condition, extra)
-        ]
 
     def _notes(self, condition: str, asked: list[str]) -> list[JiraQueryNote]:
         """The issue types a rejection's note already names are not named again."""
         projects = self._session.project_details
-        rejections = [*self._rejections, *self._refused_in_other_words(condition, asked)]
         notes = [
-            *JiraQueryNote.for_rejections(rejections, condition, projects),
+            *JiraQueryNote.for_rejections(self._rejections, condition, projects),
             *JiraQueryNote.for_word_readings(self._word_readings, projects),
         ]
         covered = [
@@ -383,25 +359,9 @@ class JiraQueryWriter:
                 problems=self._t(f"{_KEY}.prompt.combination_invalid"), header_key="correct_query_problems"
             )
         logger.info("Jira rejected the condition %r: %s", condition, detail)
-        self._remember_refused(condition, invalid.problems)
-        return JiraQueryCorrection(problems="\n".join(invalid.problems), header_key="correct_query_problems")
-
-    def _remember_refused(self, condition: str, problems: Sequence[str]) -> None:
         if self._user_words is not None:
-            self._refused += JiraRefusedValue.all_in(condition, problems)
-
-    def _refused_in_other_words(self, condition: str, asked: list[str]) -> list[JiraRejectedValue]:
-        """What the user named and Jira refused in words `JiraUnknownValue` does not read, such as a sprint. Not a
-        value that was only written wrongly: of `sprint = Sprint 9` without quotes Jira refuses the 9."""
-        read = {rejection.value.casefold() for rejection in self._rejections}
-        return [
-            rejection
-            for refused in self._refused
-            if refused.value
-            and refused.value.casefold() not in read
-            and (rejection := refused.as_rejected).named_in(asked)
-            and not refused.is_kept_in(condition, self._extra.every)
-        ]
+            JiraConditionCheck.refuse_unknown(condition, invalid.problems)
+        return JiraQueryCorrection(problems="\n".join(invalid.problems), header_key="correct_query_problems")
 
     def _versions_missing(self, missing: list[JiraUnknownValue], versions: list[JiraVersion]) -> JiraQueryCorrection:
         """Versions the model wrote that the permitted projects do not have, sent back once Jira accepted them: Jira

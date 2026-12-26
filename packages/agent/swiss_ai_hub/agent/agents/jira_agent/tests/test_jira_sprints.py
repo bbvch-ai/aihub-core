@@ -305,11 +305,11 @@ class TestSprintsThatCannotBeRead:
         assert (record.failure, record.always_said) == (RefusalReason.INVALID_CONFIGURATION, True)
         assert "Title:" in await bench.call("read_tickets", keys=["ENG-1"])
 
-    async def test_an_unknown_sprint_points_to_the_ones_there_are(self, bench: JiraAgileBench):
+    async def test_an_unknown_sprint_is_not_asked_for_again(self, bench: JiraAgileBench):
         bench.jira.unknown_jql_fields.add("sprint")
         await bench.ask("Sprint Z?")
-        bench.writes(*['sprint = "Sprint Z"'] * bench.config.max_query_attempts)
+        bench.writes('sprint = "Sprint Z"')
 
         text = await bench.call("count_tickets", request="tickets of Sprint Z")
 
-        assert text.endswith("To see the values of sprint there are, call count_tickets with group_by sprint.")
+        assert text.startswith("Nothing was selected. Jira said: Field 'sprint' does not exist")
