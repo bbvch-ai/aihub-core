@@ -169,21 +169,20 @@ class ToolLoop(Capability):
         history = [Message.from_llama_index(message) for message in request.history]
         earlier = await ToolLoop._earlier_turns(request.loop, run_context, thread_context)
         messages = withheld.into(await earlier.restore(history), t)
-        return ToolLoopIterationEvent(
-            state=ToolLoopState(
-                loop=request.loop,
-                messages=messages,
-                question=EarlierToolTurns.last_question(history),
-                tools=offered,
-                mode=request.mode,
-                max_iterations=request.max_iterations,
-                cite_sources=request.cite_sources,
-                hands_back_results=request.hands_back_results,
-                needs_condensing=ToolLoopCondenser.outgrown(
-                    messages, offered, conversation.input_budget, conversation.llm.token_counter
-                ),
-            )
+        state = ToolLoopState(
+            loop=request.loop,
+            messages=messages,
+            question=EarlierToolTurns.last_question(history),
+            tools=offered,
+            mode=request.mode,
+            max_iterations=request.max_iterations,
+            cite_sources=request.cite_sources,
+            hands_back_results=request.hands_back_results,
+            needs_condensing=ToolLoopCondenser.outgrown(
+                messages, offered, conversation.input_budget, conversation.llm.token_counter
+            ),
         )
+        return ToolLoopIterationEvent(state=ToolLoopCondenser.within_an_event(state))
 
     @staticmethod
     @step(
@@ -545,8 +544,8 @@ class ToolLoop(Capability):
         loop: ToolLoopFields,
         conversation: ConversationFields,
     ) -> ToolLoopIterationEvent:
-        """Hand every result of the iteration back to the model, each within the profile's cap; a conversation that
-        outgrew the prompt is condensed before the model decides again."""
+        """Hand every result of the iteration back to the model, each within the profile's cap and all within one event;
+        a conversation that outgrew the prompt is condensed before the model decides again."""
         by_id = {result.tool_call_id: result for result in results}
         answered = [by_id[tool_call_id] for tool_call_id in decided.tool_call_ids]
         state = decided.state
@@ -571,9 +570,9 @@ class ToolLoop(Capability):
             }
         )
         outgrown = ToolLoopCondenser.outgrown(messages, state.tools, conversation.input_budget, counter)
-        return ToolLoopIterationEvent(
-            state=joined.model_copy(update={"needs_condensing": outgrown or ToolLoopCondenser.oversized(joined)})
-        )
+        needs_condensing = outgrown or ToolLoopCondenser.oversized(joined)
+        joined = joined.model_copy(update={"needs_condensing": needs_condensing})
+        return ToolLoopIterationEvent(state=ToolLoopCondenser.within_an_event(joined))
 
     @staticmethod
     async def _offered(

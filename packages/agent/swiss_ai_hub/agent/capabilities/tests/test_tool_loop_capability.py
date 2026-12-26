@@ -4,6 +4,7 @@ once per iteration; at its limits it answers with what it has.
 """
 
 import inspect
+import json
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -1052,6 +1053,31 @@ class TestJoin:
 
         assert "cut to fit" in event.state.messages[-2].content
         assert len(event.state.messages[-2].content.split()) < 80
+
+    @pytest.mark.asyncio
+    async def test_results_too_long_for_one_event_are_cut_the_longest_first(self):
+        """Twenty calls of 16,000 tokens each, once in one round; every text stands in the event twice."""
+        calls = [f"c{number}" for number in range(20)]
+        read = "Die Kündigungsfrist beträgt drei Monate. " * 1_600
+        results = [self._result(call, "Total: 3 tickets." if call == "c0" else read) for call in calls]
+        conversation = _conversation(ANSWER)
+
+        event = await ToolLoop.join_step(
+            LoopAgent(),
+            decided=ToolCallsDecidedEvent(state=_state(ToolLoopMode.ANSWER), tool_call_ids=calls),
+            results=results,
+            loop=_config(max_result_tokens=16_000),
+            conversation=conversation,
+        )
+
+        assert 700_000 < len(json.dumps(event.model_dump(mode="json"))) < 1_000_000
+        assert event.state.needs_condensing
+        short, *long = event.state.messages[-20:]
+        assert short.content == "Total: 3 tickets."
+        assert len({message.content for message in long}) == 1
+        assert long[0].content.endswith(
+            "[…cut: the results together were too long. Ask for less at once to read the rest.]"
+        )
 
 
 class TestKnowledgeAsATool:

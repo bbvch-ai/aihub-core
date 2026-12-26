@@ -680,9 +680,11 @@ model: earlier results summarised in place (every tool call keeps its answer), t
 summary, the oldest results dropped only as a last resort; the request and the latest round are never touched, and
 `ToolLoopCondensedEvent` shows it. The loop also condenses when its serialized state passes `STATE_BYTES` (600,000;
 `ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an event above
-its payload limit silently; then the oldest results are dropped until it fits. A gathering loop whose blueprint reads
-the calls themselves passes `hands_back_results=False`, so `gathered` stays empty (the Knowledge Extraction Agent).
-Examples: `playground/minimal_workflow/tool_loop_workflow/`, `playground/minimal_workflow/agent_tools_workflow/` and
+its payload limit silently; then the oldest results are dropped until it fits. Results that together pass `EVENT_BYTES`
+(900,000) are cut before that event, the longest first, with a note the model reads
+(`ToolLoopCondenser.within_an_event`). A gathering loop whose blueprint reads the calls themselves passes
+`hands_back_results=False`, so `gathered` stays empty (the Knowledge Extraction Agent). Examples:
+`playground/minimal_workflow/tool_loop_workflow/`, `playground/minimal_workflow/agent_tools_workflow/` and
 `UniversalAgent`. ADR `2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
 
 **Inline citations**: every document an agent hands the model carries a short stable id (`CitationId` in core: `s` + six

@@ -13,6 +13,8 @@ SUMMARY_WORDS = 150
 # Every iteration's event carries the whole loop state, and the broker refuses an event above its payload limit (1 MB in
 # development) without an error the caller sees, so the run would wait forever. Condensing starts well below it.
 STATE_BYTES = 600_000
+EVENT_BYTES = 900_000
+_CUT_FOR_THE_EVENT = "\n[…cut: the results together were too long. Ask for less at once to read the rest.]"
 _DROPPED_RESULT = "agent.tool_loop.prompt.dropped_result"
 
 
@@ -49,8 +51,29 @@ class ToolLoopCondenser:
 
     @staticmethod
     def oversized(state: ToolLoopState) -> bool:
-        """The state no longer fits an event comfortably, measured as events serialize it (non-ASCII escaped)."""
-        return len(json.dumps(state.model_dump(mode="json"))) > STATE_BYTES
+        """The state no longer fits an event comfortably."""
+        return ToolLoopCondenser._bytes(state) > STATE_BYTES
+
+    @staticmethod
+    def within_an_event(state: ToolLoopState) -> ToolLoopState:
+        """The state is published before it can be condensed, so results too long for one event are cut first, the
+        longest ones to the same length, and each says so."""
+        room = max((len(message.content) for message in state.messages if message.role == "tool"), default=0)
+        while room and ToolLoopCondenser._bytes(state) > EVENT_BYTES:
+            room = room * 9 // 10
+            messages = [
+                message.model_copy(update={"contents": [TextContent(text=message.content[:room] + _CUT_FOR_THE_EVENT)]})
+                if message.role == "tool" and len(message.content) > room + len(_CUT_FOR_THE_EVENT)
+                else message
+                for message in state.messages
+            ]
+            state = state.model_copy(update={"messages": messages})
+        return state
+
+    @staticmethod
+    def _bytes(state: ToolLoopState) -> int:
+        """As events serialize it, non-ASCII escaped."""
+        return len(json.dumps(state.model_dump(mode="json")))
 
     @staticmethod
     def size(messages: list[Message], tools: list[ToolDefinition], counter: Callable[[str], list[int]]) -> int:
