@@ -36,6 +36,7 @@ _PLACE_OF_WORDS = {
     "comment": "comments",
 }
 _QUOTES = "\"'«»‹›„“”‚‘’"
+_POSITION_OF_A_SYNTAX_ERROR = re.compile(r"\(\D+\d+\D+\d+\)\W*$")
 _FIRST_IN_QUOTES = re.compile(rf"(?<!\w)[{_QUOTES}](.+)")
 
 
@@ -71,14 +72,16 @@ class JiraConditionCheck:
         problems: Annotated[Sequence[str], "What Jira said about it"],
     ) -> None:
         """A value or field Jira does not know: written again, the condition could select other tickets than asked for.
-        In any language Jira quotes such a name first, and of a wrong operator or syntax something else."""
+        In any language Jira quotes such a name first, and of a wrong operator something else. A syntax error can quote
+        a name too, but ends with its place: "(line 1, character 9)"."""
         names = tuple(
             f"{cls._without_spaces(name)}{quote}"
             for clause in JiraCondition.read(condition).clauses
             for name in (clause.field, *clause.values)
             for quote in _QUOTES
         )
-        quoted = [found[1] for problem in problems if (found := _FIRST_IN_QUOTES.search(problem))]
+        unknown = [problem for problem in problems if not _POSITION_OF_A_SYNTAX_ERROR.search(problem)]
+        quoted = [found[1] for problem in unknown if (found := _FIRST_IN_QUOTES.search(problem))]
         if any(cls._without_spaces(text).startswith(names) for text in quoted):
             said = " ".join(problems)
             raise JiraCallRefusedError(f"Nothing was selected. Jira said: {said}", RefusalReason.UNKNOWN_VALUE)

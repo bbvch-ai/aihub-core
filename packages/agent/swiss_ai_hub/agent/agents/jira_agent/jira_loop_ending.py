@@ -61,13 +61,15 @@ class JiraLoopEnding:
         response_schema: Annotated[ResponseSchema | None, "The JSON shape a caller asked for, if any"],
         restored: Annotated[bool, "Whether results of earlier turns were at hand"],
     ) -> Conversation.CompleteRequest:
-        """The answer goes on with the conversation the user wrote, not with the one the model saw."""
+        """The answer goes on with the conversation the user wrote, not with the one the model saw. After refused calls
+        up to the limit a model may make up tickets, so the user is told that nothing was read."""
         conversation = [Message.from_llama_index(message) for message in history]
         answer = finished.answer.model_copy(update={"input_messages": conversation})
         failure = self._outcomes.failure
         if failure and not (failure.failure is RefusalReason.NO_MATCHES and response_schema is not None):
             sentence = failure.sentence or self._general_sentence(failure.failure)
-            return await self._refused(answer, failure.failure, sentence, failure.always_said, restored)
+            always_said = failure.always_said or finished.stopped_early
+            return await self._refused(answer, failure.failure, sentence, always_said, restored)
         if refusal := self._cut_short(answer, response_schema):
             return await self._refused(answer, refusal.reason, refusal.message, True, restored)
         if self._outcomes.records:

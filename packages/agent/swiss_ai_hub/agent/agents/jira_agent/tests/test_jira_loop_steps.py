@@ -10,6 +10,7 @@ from llama_index.core.base.llms.types import MessageRole
 from swiss_ai_hub.core.events.agent import LLMStopEvent, NoticeKind, RefusalReason, RefusalStopEvent, ResponseSchema
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_selection import JiraTicketSelection
+from swiss_ai_hub.agent.agents.jira_agent.jira_tool_loop_config import JiraToolLoopConfig
 from swiss_ai_hub.agent.agents.jira_agent.tests.jira_loop_bench import JiraLoopBench
 from swiss_ai_hub.agent.capabilities.conversation.structured_answer import StructuredAnswer
 
@@ -387,6 +388,16 @@ class TestWithoutAnAnswer:
         assert stop.reason == RefusalReason.TOO_MANY_RESULTS
         assert bench.text_of(stop).startswith("I cannot tell.\n\nMore than 1 tickets match your request")
         assert bench.streamed == bench.text_of(stop)
+
+    async def test_refused_calls_up_to_the_limit_say_that_nothing_was_read(self, bench: JiraLoopBench):
+        bench.config = bench.config.model_copy(update={"tool_loop": JiraToolLoopConfig(max_iterations=2)})
+        refused = [("count_tickets", {"typed_jql": "JQL-3"})]
+        bench.turn_of(refused, refused, "ENG-7 and ENG-9 are open.")
+
+        stop = await bench.run("How many tickets?")
+
+        assert isinstance(stop, RefusalStopEvent)
+        assert bench.text_of(stop) == "ENG-7 and ENG-9 are open.\n\nI could not look this up as asked."
 
     async def test_a_query_jira_rejects_is_named_below_what_was_streamed(self, bench: JiraLoopBench):
         bench.writes(*["type = Bug)"] * bench.config.max_query_attempts)

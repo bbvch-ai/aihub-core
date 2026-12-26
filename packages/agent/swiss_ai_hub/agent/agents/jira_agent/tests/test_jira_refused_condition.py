@@ -9,6 +9,10 @@ from swiss_ai_hub.agent.agents.jira_agent.tests.jira_agile_bench import JiraAgil
 
 NO_FIELD = "Field '{}' does not exist or you do not have permission to view it."
 SPRINT_9 = "Sprint with name 'Sprint 9' does not exist or you do not have permission to view it."
+MISSING_EQUALS = (
+    "Error in the JQL Query: Expecting operator but got 'ENG'. The valid operators are '=', '!=', "
+    "'<', '>', '<=', '>=', '~', '!~', 'IN', 'NOT IN', 'IS' and 'IS NOT'. (line 1, character 9)"
+)
 WRONG_SYNTAX = "Error in the JQL Query: Expecting either 'OR' or 'AND' but got '{}'. (line 1, character 17)"
 
 
@@ -56,6 +60,9 @@ async def test_no_other_tickets_are_counted_instead(bench: JiraAgileBench, condi
     ("condition", "problem"),
     [
         ("sprint = Sprint A", WRONG_SYNTAX.format("A")),
+        ("project ENG AND type = Bug", MISSING_EQUALS),
+        ("project ENG AND type = Bug", "Fehler in der JQL-Anfrage: 'ENG' statt Operator. (Zeile 1, Zeichen 9)."),
+        ("(sprint = 1", "Error in the JQL Query: The query is not complete."),
         ('sprint ~ "Sprint A"', "The operator '~' is not supported by the 'sprint' field."),
     ],
 )
