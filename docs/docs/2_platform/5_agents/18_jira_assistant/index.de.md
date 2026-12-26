@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 14225d78d6af8c8e6a7eeb0ef508bb2d1ab8b52bc78380ae212290c6b429e6de
+source_sha: daee27d5bfeb8c6b3717e330c24762ec65d6f8670c675955493bcece7a40add9
 ---
 
 # Jira-Assistent
@@ -165,7 +165,6 @@ und in der Sprache des Benutzers:
 | Eine Abfrage ist fehlgeschlagen                                    | *Eine Abfrage ist fehlgeschlagen, deshalb ist diese Antwort vielleicht unvollständig. …*                                                                             |
 | Jira hat die Kommentare nach Wörtern durchsucht                    | *Jira selbst hat die Kommentare nach Wörtern durchsucht, deshalb sind diese Zahlen ungefähr.*                                                                        |
 | Es wurde kein Ticket gelesen, und kein anderer Hinweis sagt, warum | *Für diese Antwort wurde kein Ticket gelesen.*                                                                                                                       |
-| Die Antwort stammt aus der Liste der Releases                      | *Diese Antwort stützt sich auf die Liste der Versionen in Jira; es wurde kein Ticket gelesen.*                                                                       |
 | Die Antwort stammt aus dem bisherigen Gespräch                     | *Diese Antwort stützt sich auf das, was früher in diesem Gespräch gelesen wurde. Es wurde nichts neu gelesen.*                                                       |
 
 Der Hinweis auf den festen Filter sagt nicht, wie der Filter lautet. Lesen Sie die Zahlen entsprechend: Sieht ein Profil

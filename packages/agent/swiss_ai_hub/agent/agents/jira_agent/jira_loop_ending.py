@@ -69,7 +69,7 @@ class JiraLoopEnding:
         if self._outcomes.records:
             notes = await self._notices.of_answer()
         else:
-            notes = await self._notices.of_no_lookup(restored, self._text_of(answer))
+            notes = await self._notices.of_no_lookup(restored)
         notes += await self._notices.of_every_ending()
         return JiraAgentReply.answered(answer, [*await self._ended_early(finished, response_schema), *notes])
 

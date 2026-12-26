@@ -1,4 +1,3 @@
-import re
 from collections.abc import Sequence
 from datetime import date
 from typing import Annotated, ClassVar
@@ -14,7 +13,6 @@ class JiraReleaseLines:
     """What the loop's model learns about releases: a short list in its prompt, and a line in a result for each release
     the condition names."""
 
-    MOST_LISTED: ClassVar[int] = 30
     MOST_OVERDUE: ClassVar[int] = 10
     MOST_NEXT: ClassVar[int] = 10
     MOST_WITHOUT_A_DATE: ClassVar[int] = 5
@@ -41,46 +39,20 @@ class JiraReleaseLines:
         )
 
     @classmethod
-    def listed(
-        cls,
-        versions: Annotated[Sequence[JiraVersion], "Every version of the permitted projects"],
-        today: Annotated[date, "The day in the time zone of the account's Jira profile"],
-    ) -> list[str]:
-        """The names the prompt shows, for an answer that needs no tool."""
-        shown = [version.name for _, group, most in cls._groups(versions, today) for version in group[:most]]
-        return list(dict.fromkeys(shown))
-
-    @staticmethod
-    def names_one_of(
-        answer: Annotated[str, "What the user reads"], names: Annotated[Sequence[str], "Names of releases"]
-    ) -> bool:
-        """The name must stand on its own: 2.1 is not in 2.15, 2 not in ENG-2."""
-        return any(
-            re.search(rf"(?<![\w.-])v?{re.escape(name)}(?!\w|[.-]\w)", answer, re.IGNORECASE) for name in names if name
-        )
-
-    @classmethod
     def _groups(cls, versions: Sequence[JiraVersion], today: date) -> list[tuple[str, list[JiraVersion], int]]:
         """Title, releases and places. Each group has places of its own, so many overdue releases cannot push out the
-        next one; what a group does not need goes to the others, first to releases without a date, as nothing else
-        tells of them."""
+        next one."""
         planned = [version for version in versions if not version.released and not version.archived]
-        dated = [version for version in planned if version.release_date]
-        overdue = [version for version in dated if version.is_overdue(today)]
-        coming = [version for version in dated if not version.is_overdue(today)]
+        overdue = [version for version in planned if version.is_overdue(today)]
+        coming = [version for version in planned if version.release_date and not version.is_overdue(today)]
         undated = [version for version in planned if not version.release_date]
         released = [version for version in versions if version.released and not version.archived]
-        groups = {
-            "Overdue, latest first": (cls._latest_first(overdue), cls.MOST_OVERDUE),
-            "Next by date": (sorted(coming, key=cls._day), cls.MOST_NEXT),
-            "Not released, without a date": (undated, cls.MOST_WITHOUT_A_DATE),
-            "Latest released": (cls._latest_first(released), cls.MOST_RELEASED),
-        }
-        places = {title: min(len(group), most) for title, (group, most) in groups.items()}
-        for title in ("Not released, without a date", "Next by date", "Overdue, latest first", "Latest released"):
-            free = cls.MOST_LISTED - sum(places.values())
-            places[title] += min(free, len(groups[title][0]) - places[title])
-        return [(title, group, places[title]) for title, (group, _) in groups.items()]
+        return [
+            ("Overdue, latest first", cls._latest_first(overdue), cls.MOST_OVERDUE),
+            ("Next by date", sorted(coming, key=cls._day), cls.MOST_NEXT),
+            ("Not released, without a date", undated, cls.MOST_WITHOUT_A_DATE),
+            ("Latest released", cls._latest_first(released), cls.MOST_RELEASED),
+        ]
 
     @classmethod
     def named_in(

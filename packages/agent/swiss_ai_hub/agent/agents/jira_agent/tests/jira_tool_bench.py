@@ -78,7 +78,7 @@ class JiraToolBench:
         """The user's messages, oldest first, as the start of the loop keeps them."""
         history = [ChatMessage(role=MessageRole.USER, content=message) for message in messages]
         async with JiraTicketSearch.session(self.config.jira, self.config.projects()) as session:
-            question = JiraLoopQuestion.of(history, session.time_zone, [])
+            question = JiraLoopQuestion.of(history, session.time_zone)
             names = self.config.additional_field_names()
             extra = await JiraExtraFields.read(names, session, JiraFieldName.every_name(), LocaleHandler("en"))
         await extra.keep(self.run_context)

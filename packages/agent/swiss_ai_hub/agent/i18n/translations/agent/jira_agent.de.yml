@@ -252,8 +252,6 @@ messages:
     Felds bei den zusätzlichen Feldern einzutragen.
   no_ticket_read: >-
     Für diese Antwort wurde kein Ticket gelesen.
-  answered_from_releases: >-
-    Diese Antwort stützt sich auf die Liste der Versionen in Jira; es wurde kein Ticket gelesen.
   answered_from_earlier: >-
     Diese Antwort stützt sich auf das, was früher in diesem Gespräch gelesen wurde. Es wurde
     nichts neu gelesen.

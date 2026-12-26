@@ -244,8 +244,6 @@ messages:
     supplémentaires.
   no_ticket_read: >-
     Aucun ticket n'a été lu pour cette réponse.
-  answered_from_releases: >-
-    Cette réponse provient de la liste des versions de Jira ; aucun ticket n'a été lu.
   answered_from_earlier: >-
     Cette réponse repose sur ce qui a été lu plus tôt dans cette conversation. Rien n'a été relu.
 prompt:

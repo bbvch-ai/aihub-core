@@ -152,7 +152,6 @@ the user's language:
 | A look-up failed                                       | *One lookup failed, so this answer may be incomplete. …*                                                                                 |
 | Jira searched the comments for words                   | *Jira itself searched the comments for words, so those numbers are approximate.*                                                         |
 | No ticket was read, and no other note says why         | *No ticket was read for this answer.*                                                                                                    |
-| The answer comes from the list of releases             | *This answer comes from Jira's list of releases; no ticket was read.*                                                                    |
 | The answer comes from earlier in the chat              | *This answer comes from what was read earlier in this conversation. Nothing was read again.*                                             |
 
 The note on the fixed filter does not say what the filter is. Read the numbers with it: where a profile sees only

@@ -2,7 +2,6 @@
 
 from datetime import date, timedelta
 
-import pytest
 from swiss_ai_hub.core.jira import JiraVersion
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseLines
@@ -46,53 +45,6 @@ def test_each_group_keeps_its_places_whatever_the_others_hold():
     assert (out[0], out[5]) == ("- out-1 of ENG: released; release date 2026-08-09", "(2 more are not listed.)")
     assert lines[-1] == "A tool result shows the dates of any release named in request."
     assert "Secret plan" not in "\n".join(lines)
-
-
-@pytest.mark.parametrize(
-    ("overdue", "coming", "undated", "released", "listed"),
-    [
-        (0, 0, 40, 0, (0, 0, 30, 0)),
-        (0, 3, 21, 40, (0, 3, 21, 6)),
-        (40, 0, 7, 40, (18, 0, 7, 5)),
-        (40, 12, 5, 0, (13, 12, 5, 0)),
-        (2, 2, 2, 2, (2, 2, 2, 2)),
-        (40, 40, 40, 40, (10, 10, 5, 5)),
-    ],
-)
-def test_places_a_group_does_not_need_go_to_the_others(
-    overdue: int, coming: int, undated: int, released: int, listed: tuple[int, ...]
-):
-    versions = [
-        *(_version(f"late-{number}", -number) for number in range(1, overdue + 1)),
-        *(_version(f"next-{number}", number) for number in range(1, coming + 1)),
-        *(_version(f"open-{number}") for number in range(1, undated + 1)),
-        *(_version(f"out-{number}", -number, released=True) for number in range(1, released + 1)),
-    ]
-
-    text = JiraReleaseLines.for_prompt(versions, TODAY)
-
-    assert tuple(text.count(f"- {name}-") for name in ("late", "next", "open", "out")) == listed
-    hidden = [there - shown for there, shown in zip((overdue, coming, undated, released), listed, strict=True)]
-    assert [f"({number} more are not listed.)" in text for number in hidden if number] == [True] * sum(
-        map(bool, hidden)
-    )
-    assert len(JiraReleaseLines.listed(versions, TODAY)) == sum(listed)
-
-
-@pytest.mark.parametrize(
-    ("answer", "named"),
-    [
-        ("2.1 is overdue.", True),
-        ("Release v2.1, due in May", True),
-        ("(2.1)", True),
-        ("2.15 is overdue.", False),
-        ("12.1 and 2.1.3 and 2.1-rc1", False),
-        ("ENG-2.1", False),
-        ("Nothing is overdue.", False),
-    ],
-)
-def test_a_release_is_named_only_on_its_own(answer: str, named: bool):
-    assert JiraReleaseLines.names_one_of(answer, ["2.1", ""]) is named
 
 
 def test_an_empty_group_is_left_out():

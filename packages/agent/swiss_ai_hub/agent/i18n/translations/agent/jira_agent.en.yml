@@ -227,8 +227,6 @@ messages:
     Please ask an administrator to add the id of the right one to the additional fields.
   no_ticket_read: >-
     No ticket was read for this answer.
-  answered_from_releases: >-
-    This answer comes from Jira's list of releases; no ticket was read.
   answered_from_earlier: >-
     This answer comes from what was read earlier in this conversation. Nothing was read again.
 prompt:

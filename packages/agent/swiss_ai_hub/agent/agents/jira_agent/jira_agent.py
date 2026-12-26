@@ -191,7 +191,7 @@ class JiraAgent(Agent):
         try:
             async with JiraTicketSearch.session(config.jira, config.projects()) as session:
                 versions = await session.versions()
-                question = JiraLoopQuestion.of(ctx.history, session.time_zone, versions)
+                question = JiraLoopQuestion.of(ctx.history, session.time_zone)
                 projects = session.project_details
                 extra = await JiraExtraFields.read(
                     config.additional_field_names(), session, JiraFieldName.every_name(), t
