@@ -15,7 +15,6 @@ KNOWN = JiraKnownValues(
 def test_the_values_jira_lists():
     assert KNOWN.names(JiraFieldName.TYPE) == ["Bug", "Task", "Incident"]
     assert KNOWN.names(JiraFieldName.FIX_VERSION) == ["1.0"]
-    assert KNOWN.names(JiraFieldName.OPEN_OR_DONE) == ["open", "done"]
     assert KNOWN.names(JiraFieldName.PRIORITY) == []
 
 

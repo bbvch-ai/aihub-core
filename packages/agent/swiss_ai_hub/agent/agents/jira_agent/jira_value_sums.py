@@ -8,7 +8,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountReq
 from swiss_ai_hub.agent.agents.jira_agent.jira_extremes import JiraExtremes
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_grouping import JiraGrouping
-from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_shares import JiraTicketShares
 
@@ -26,7 +25,6 @@ class JiraValueSums(BaseModel):
     tickets: Annotated[list[JiraTicketOverview], Field(description="At least one, with the field and status loaded.")]
     request: Annotated[JiraCountRequest, Field(description="What to add up, and per what.")]
     condition: Annotated[str, Field(description="The condition that selected the tickets.")]
-    known: Annotated[JiraKnownValues, Field(description="The values Jira has.")]
 
     @property
     def lines(self) -> list[str]:
@@ -75,7 +73,7 @@ class JiraValueSums(BaseModel):
             return None
         self.request.refuse_share_of_a_part(self.condition)
         values = self.request.share.field.values_of(self.tickets)
-        meant = JiraTicketShares.meant(self.request, values, self.known)
+        meant = JiraTicketShares.meant(self.request, values)
         return {ticket.key for ticket, found in zip(self.tickets, values, strict=True) if not meant.isdisjoint(found)}
 
     @property
@@ -88,6 +86,8 @@ class JiraValueSums(BaseModel):
             lines += [*self.request.about_left_out(grouping.left_out, in_totals), *grouping.remarks(summed=True)]
         if self.request.share:
             lines.append(f"These are shares of the {self._words}, not of the tickets.")
+            if not self._part:
+                lines.append(f"No ticket here has {self.request.share.field}={self.request.share.value}.")
         return lines
 
     def _value(self, ticket: JiraTicketOverview, field: JiraCustomField) -> Decimal | None:

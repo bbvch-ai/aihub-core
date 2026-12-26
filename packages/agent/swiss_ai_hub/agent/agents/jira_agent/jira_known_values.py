@@ -1,4 +1,4 @@
-from typing import Annotated, ClassVar
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.jira import JiraStatus
@@ -9,8 +9,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 class JiraKnownValues(BaseModel):
     """The values Jira has, whether or not a ticket has them: only for these is "0 tickets" a true answer rather
     than a misspelt name."""
-
-    MOST_NAMED: ClassVar[int] = 10
 
     model_config = ConfigDict(frozen=True)
 
@@ -27,7 +25,5 @@ class JiraKnownValues(BaseModel):
                 return list(dict.fromkeys(self.versions))
             case JiraFieldName.STATUS:
                 return list(dict.fromkeys(status.name for status in self.statuses))
-            case JiraFieldName.OPEN_OR_DONE:
-                return ["open", "done"]
             case _:
                 return []

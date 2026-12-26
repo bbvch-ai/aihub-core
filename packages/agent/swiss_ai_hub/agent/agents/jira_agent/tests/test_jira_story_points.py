@@ -225,6 +225,7 @@ class TestShares:
         lines = await bench.asked("", sum_of="story_points", share_of="open_or_done=done")
 
         assert lines[-1] == "ENG, Story Points, share of open_or_done=done: 0 of 5 (0.0 %)."
+        assert "No ticket here has open_or_done=done." in lines
 
         bench.add("ENG-2")
         lines = await bench.asked("", sum_of="story_points", share_of="open_or_done=done")

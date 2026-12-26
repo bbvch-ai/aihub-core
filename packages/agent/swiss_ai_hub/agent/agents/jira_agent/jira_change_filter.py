@@ -18,6 +18,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import CHANGEABLE, Jir
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
 
+_MOST_NAMES = 10
 _ANY = "any"
 _ANY_SPELLINGS = {_ANY, "all", "anything", "*"}
 _STATUS_FIELDS = (JiraFieldName.STATUS, JiraFieldName.OPEN_OR_DONE)
@@ -248,7 +249,7 @@ class JiraChangeFilter(BaseModel):
 
     def _nobody(self, names: list[str]) -> str:
         """One text for a name nobody has and for a person who never did it: Jira does not tell them apart."""
-        most = JiraKnownValues.MOST_NAMED
+        most = _MOST_NAMES
         more = f" and {len(names) - most} more" if len(names) > most else ""
         did = f"Those who did: {', '.join(names[:most])}{more}." if names else "Nobody else did either."
         return (

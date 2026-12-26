@@ -115,12 +115,11 @@ class JiraTicketCount(BaseModel):
             tickets=tickets,
             request=request,
             condition=self.condition,
-            known=self.known,
         ).lines
 
     def _groups_or_share(self, tickets: list[JiraTicketOverview]) -> list[str]:
         if self.request.share:
-            return JiraTicketShares.lines(tickets, self.request, self.condition, self.known)
+            return JiraTicketShares.lines(tickets, self.request, self.condition)
         if self.request.groups:
             return JiraTicketGroups.of(tickets, self.request, self.condition, self.known).lines
         return []

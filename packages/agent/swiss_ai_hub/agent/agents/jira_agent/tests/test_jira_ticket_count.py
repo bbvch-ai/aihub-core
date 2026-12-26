@@ -3,7 +3,6 @@
 import re
 
 import pytest
-from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.jira import JiraTicketField, JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
@@ -304,30 +303,17 @@ class TestShares:
     @pytest.mark.parametrize(
         ("share_of", "line"),
         [
-            ("type=Epic", "Share of type=Epic in the whole selection: 0 of 4 (0.0 %)."),
-            ("fix_version=3.0", "Share of fix_version=3.0 in the whole selection: 0 of 4 (0.0 %)."),
+            ("type=Epic", "Share of type=Epic in the whole selection: 0 of 4 (0.0 %); no ticket here has it."),
+            (
+                "fix_version=3.0",
+                "Share of fix_version=3.0 in the whole selection: 0 of 4 (0.0 %); no ticket here has it.",
+            ),
+            ("status=Open", "Share of status=Open in the whole selection: 0 of 4 (0.0 %); no ticket here has it."),
             ("open_or_done=closed", "Share of open_or_done=done in the whole selection: 3 of 4 (75.0 %)."),
         ],
     )
-    def test_0_percent_for_a_value_jira_knows(self, share_of: str, line: str):
+    def test_0_percent_says_when_no_ticket_has_the_value(self, share_of: str, line: str):
         assert _lines(_mixed(issue_type="Bug", fix_versions=["1.0"]), share_of=share_of)[-1] == line
-
-    @pytest.mark.parametrize(
-        ("share_of", "message"),
-        [
-            (
-                "status=Open",
-                "no ticket here has status Open. Values of status in this selection: Closed, Done, To Do. For",
-            ),
-            ("status=In Progress", "use share_of open_or_done=open or open_or_done=done"),
-            ("fix_version=9.9", "Values of fix_version in this selection: 1.0."),
-            ("priority=High", "Values of priority in this selection: (none)."),
-        ],
-    )
-    def test_no_share_of_a_value_nobody_has(self, share_of: str, message: str):
-        with pytest.raises(JiraCallRefusedError, match=re.escape(message)) as refused:
-            _lines(_mixed(fix_versions=["1.0"], priority=None), share_of=share_of)
-        assert refused.value.reason is RefusalReason.UNKNOWN_VALUE
 
     @pytest.mark.parametrize(
         ("condition", "share_of", "field"),
