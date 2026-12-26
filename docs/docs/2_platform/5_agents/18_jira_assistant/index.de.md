@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: daee27d5bfeb8c6b3717e330c24762ec65d6f8670c675955493bcece7a40add9
+source_sha: c2b926e8da7b7bd15358d68ebfcd4f9f25c66edbd2a8a59cff757c6e8e909a18
 ---
 
 # Jira-Assistent
@@ -492,7 +492,6 @@ oder ein Prozessschritt.
 | `reason`                  | Bedeutung                                                                                                                                                                                       | Was ein Aufrufer tun kann                                  |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `no_matches`              | Kein Ticket passt                                                                                                                                                                               | Melden; die Anfrage erweitern                              |
-| `out_of_scope`            | Die Anfrage gilt Tickets, die der feste Filter ausblendet, z. B. offenen, wo nur erledigte sichtbar sind (nur bei **Schritt für Schritt**)                                                      | Nicht als 0 verstehen; ein Profil fragen, das sie sieht    |
 | `unknown_value`           | Die genannte Version, das Projekt oder Ticket gibt es nicht oder es darf nicht gelesen werden                                                                                                   | Einen der Werte wählen, die die Antwort aufführt           |
 | `invalid_query`           | Keine Abfrage, die Jira akzeptiert, JQL in der Anfrage, das Jira ablehnt, oder eine Projektbedingung, die das Modell nicht schreiben konnte                                                     | Die Anfrage umformulieren oder den Projektschlüssel nennen |
 | `too_many_results`        | Mehr Tickets passen, als das Profil lesen darf                                                                                                                                                  | Die Anfrage eingrenzen                                     |

@@ -180,7 +180,8 @@ class JiraTicketSelection:
             if invalid.clause_index != 1:
                 raise
             raise JiraCallRefusedError(
-                f"Nothing was selected: Jira does not accept this JQL. Tell the user. Jira said: {invalid}",
+                f"Nothing was selected: Jira does not accept this JQL. Tell the user. Jira said: {invalid} If the user "
+                "wrote plain words, leave typed_jql empty and describe the tickets in request.",
                 RefusalReason.INVALID_QUERY,
             ) from invalid
 

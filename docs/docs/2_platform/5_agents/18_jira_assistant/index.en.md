@@ -448,19 +448,18 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
 - **Act on the reason.** A turn that is not answered ends with a `RefusalStopEvent` whose `reason` says why, next to the
   sentence the user would read:
 
-| `reason`                  | Meaning                                                                                                                                                   | What a caller can do                               |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `no_matches`              | No ticket matches                                                                                                                                         | Report it; widen the request                       |
-| `out_of_scope`            | The request asks for tickets the fixed filter hides, e.g. open ones where only finished ones are visible (**Step by step** only)                          | Do not take it for 0; ask a profile that sees them |
-| `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                                                          | Pick one of the values the answer lists            |
-| `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, or a project condition the model did not manage to write                                     | Rephrase the request, or name the project key      |
-| `too_many_results`        | More tickets match than the profile may read                                                                                                              | Narrow the request                                 |
-| `selection_too_large`     | The tickets do not fit the model's input, the JSON answer does not fit its output limit, or the model used the whole output limit before writing any text | Narrow the request, e.g. one type at a time        |
-| `item_too_large`          | One ticket alone does not fit                                                                                                                             | Leave that ticket out                              |
-| `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                                                          | Tell an administrator; retrying will not help      |
-| `access_denied`           | Jira rejected the credentials                                                                                                                             | Tell an administrator                              |
-| `source_answer_malformed` | Jira's answer cannot be relied on (e.g. a sign-in page)                                                                                                   | Tell an administrator                              |
-| `source_unavailable`      | Jira could not be reached                                                                                                                                 | Retry later                                        |
+| `reason`                  | Meaning                                                                                                                                                   | What a caller can do                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `no_matches`              | No ticket matches                                                                                                                                         | Report it; widen the request                  |
+| `unknown_value`           | A version, project or ticket the request named does not exist or may not be read                                                                          | Pick one of the values the answer lists       |
+| `invalid_query`           | No query Jira accepts, JQL in the request that Jira rejects, or a project condition the model did not manage to write                                     | Rephrase the request, or name the project key |
+| `too_many_results`        | More tickets match than the profile may read                                                                                                              | Narrow the request                            |
+| `selection_too_large`     | The tickets do not fit the model's input, the JSON answer does not fit its output limit, or the model used the whole output limit before writing any text | Narrow the request, e.g. one type at a time   |
+| `item_too_large`          | One ticket alone does not fit                                                                                                                             | Leave that ticket out                         |
+| `invalid_configuration`   | The profile is set up wrongly (connection, projects, fixed filter, instructions)                                                                          | Tell an administrator; retrying will not help |
+| `access_denied`           | Jira rejected the credentials                                                                                                                             | Tell an administrator                         |
+| `source_answer_malformed` | Jira's answer cannot be relied on (e.g. a sign-in page)                                                                                                   | Tell an administrator                         |
+| `source_unavailable`      | Jira could not be reached                                                                                                                                 | Retry later                                   |
 
 Whether a caller sees the reason, that an answer was cut off at the output limit (`finish_reason = "length"`), and the
 notes depends on how it calls:

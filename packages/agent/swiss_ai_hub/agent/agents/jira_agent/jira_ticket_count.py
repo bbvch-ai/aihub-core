@@ -103,7 +103,7 @@ class JiraTicketCount(BaseModel):
         if not request.by_sprint:
             several = JiraSprintLines.of_each(self.sprints, tickets)
         if several and request.summed and not request.fields:
-            request, several = request.model_copy(update={"groups": [self.sprints]}), several[:1]
+            request, several = request.model_copy(update={"groups": [self.sprints]}), [JiraSprintLines.SUMS_OF_EACH]
         if request.leave_out and not request.groups:
             several.append("Nothing was left out: leave_out is only for the values of a group_by field.")
         if request.summed:

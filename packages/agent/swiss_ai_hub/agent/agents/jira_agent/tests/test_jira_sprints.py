@@ -243,6 +243,14 @@ class TestSprintsAskedFor:
             "- Sprint 10 (closed): 2 tickets, 0 done, 2 not done",
         ]
 
+    async def test_points_over_several_announce_no_list_of_their_own(self, bench: JiraAgileBench):
+        bench.fill()
+
+        lines = await bench.asked("sprint in (71, 72)", sum_of="story_points")
+
+        assert "These tickets are in several sprints, not in one. The sums are given for all and for each." in lines
+        assert not any(line.endswith("under each:") for line in lines)
+
     async def test_an_id_is_shown_with_its_name(self, bench: JiraAgileBench):
         """`sprint = 12` can be another one than Sprint 12."""
         bench.add("ENG-1", {**bench.A, "id": 12, "name": "Pay"})
@@ -277,7 +285,7 @@ class TestSprintsAskedFor:
         lines = await bench.asked("sprint in openSprints()", sum_of="story_points")
         assert "Sprint B (running) | 11 | 2 | 9" in lines
         assert "Ops 7 (running) | 3 | 0 | 3" in lines
-        assert apart[0] in lines
+        assert JiraSprintLines.SUMS_OF_EACH in lines
 
 
 class TestSingleTickets:

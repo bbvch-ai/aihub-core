@@ -57,9 +57,10 @@ class ToolLoopCondenser:
     @staticmethod
     def within_an_event(state: ToolLoopState) -> ToolLoopState:
         """The state is published before it can be condensed, so results too long for one event are cut first, the
-        longest ones to the same length, and each says so."""
+        longest ones to the same length, and each says so. Where even that would not make it fit, they stay."""
+        cut = state
         room = max((len(message.content) for message in state.messages if message.role == "tool"), default=0)
-        while room and ToolLoopCondenser._bytes(state) > EVENT_BYTES:
+        while room and ToolLoopCondenser._bytes(cut) > EVENT_BYTES:
             room = room * 9 // 10
             messages = [
                 message.model_copy(update={"contents": [TextContent(text=message.content[:room] + _CUT_FOR_THE_EVENT)]})
@@ -67,8 +68,8 @@ class ToolLoopCondenser:
                 else message
                 for message in state.messages
             ]
-            state = state.model_copy(update={"messages": messages})
-        return state
+            cut = state.model_copy(update={"messages": messages})
+        return cut if ToolLoopCondenser._bytes(cut) <= EVENT_BYTES else state
 
     @staticmethod
     def _bytes(state: ToolLoopState) -> int:

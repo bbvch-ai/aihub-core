@@ -325,6 +325,16 @@ class TestWithoutAnAnswer:
         assert isinstance(stop, RefusalStopEvent)
         assert bench.text_of(stop) == "ENG-7 and ENG-9 are open.\n\nI could not look this up as asked."
 
+    async def test_at_the_limit_nothing_is_added_when_no_ticket_matched(self, bench: JiraLoopBench):
+        bench.config = bench.config.model_copy(update={"tool_loop": JiraToolLoopConfig(max_iterations=1)})
+        bench.writes("labels = nowhere")
+        bench.turn_of([COUNT], "None of them, as I said before.")
+
+        stop = await bench.run("How many tickets?")
+
+        assert stop.reason == RefusalReason.NO_MATCHES
+        assert bench.text_of(stop) == "None of them, as I said before."
+
     async def test_a_query_jira_rejects_is_named_below_what_was_streamed(self, bench: JiraLoopBench):
         bench.writes(*["type = Bug)"] * bench.config.max_query_attempts)
         bench.turn_of([COUNT], "I cannot tell.")

@@ -37,7 +37,7 @@ class ScriptedLoopModel(ScriptedQueryModel):
         return self._chunks(self.turns.pop(0))
 
     async def _chunks(self, turn: Turn) -> AsyncIterator[SimpleNamespace]:
-        """Texts arrive in pieces of five characters, so a placeholder is split over several."""
+        """Texts arrive in pieces of five characters, so the address of a ticket is split over several."""
         if isinstance(turn, str):
             for start in range(0, len(turn), 5):
                 yield self._chunk(turn[start : start + 5])

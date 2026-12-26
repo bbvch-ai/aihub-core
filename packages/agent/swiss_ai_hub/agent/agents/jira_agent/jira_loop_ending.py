@@ -62,7 +62,8 @@ class JiraLoopEnding:
         failure = self._outcomes.failure
         if failure and not (failure.failure is RefusalReason.NO_MATCHES and response_schema is not None):
             sentence = failure.sentence or self._general_sentence(failure.failure)
-            always_said = failure.always_said or finished.stopped_early
+            none_read = finished.stopped_early and failure.failure is not RefusalReason.NO_MATCHES
+            always_said = failure.always_said or none_read
             return await self._refused(answer, failure.failure, sentence, always_said, restored)
         if refusal := self._cut_short(answer, response_schema):
             return await self._refused(answer, refusal.reason, refusal.message, True, restored)

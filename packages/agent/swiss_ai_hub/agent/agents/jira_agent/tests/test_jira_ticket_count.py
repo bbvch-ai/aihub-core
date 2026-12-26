@@ -350,6 +350,10 @@ class TestShares:
         [
             ({"share_of": "status != Done"}, "For all tickets that are not done, use open_or_done=open."),
             ({"share_of": "type != Bug"}, "it cannot leave a value out with !=. Nothing was counted."),
+            (
+                {"share_of": "open_or_done=not done"},
+                "share_of open_or_done can only be open, done or unknown. Nothing was counted.",
+            ),
             ({"share_of": "Bug"}, "share_of is one field=value"),
             ({"share_of": "=Bug"}, "share_of is one field=value"),
             ({"share_of": ["type=Bug", "type=Epic"]}, "share_of is one field=value"),

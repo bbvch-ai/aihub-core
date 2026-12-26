@@ -46,4 +46,8 @@ class JiraShareOf(BaseModel):
                 "share_of is written field=value; it cannot leave a value out with !=. Nothing was counted."
                 f"{advice if field in _STATUS_FIELDS and side == 'done' else ''}"
             )
-        return cls(field=field, value=side or value if field is JiraFieldName.OPEN_OR_DONE else value)
+        if field is not JiraFieldName.OPEN_OR_DONE:
+            return cls(field=field, value=value)
+        if side is None and value.lower() != "unknown":
+            raise JiraCallRefusedError("share_of open_or_done can only be open, done or unknown. Nothing was counted.")
+        return cls(field=field, value=side or "unknown")

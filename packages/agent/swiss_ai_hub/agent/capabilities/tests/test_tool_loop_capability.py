@@ -57,6 +57,7 @@ from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApp
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approvals import ToolApprovals
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop, every_call_answered
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_condenser import ToolLoopCondenser
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
@@ -1078,6 +1079,13 @@ class TestJoin:
         assert long[0].content.endswith(
             "[…cut: the results together were too long. Ask for less at once to read the rest.]"
         )
+
+    def test_results_stay_when_cutting_them_would_not_make_the_event_fit(self):
+        chat = Message.from_string(role="user", content="ü" * 155_000)
+        result = Message.from_string(role="tool", content="a ticket " * 90)
+        state = _state(ToolLoopMode.ANSWER).model_copy(update={"messages": [chat, *[result] * 20]})
+
+        assert ToolLoopCondenser.within_an_event(state) == state
 
 
 class TestKnowledgeAsATool:

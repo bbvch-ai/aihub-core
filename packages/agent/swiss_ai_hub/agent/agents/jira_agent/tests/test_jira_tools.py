@@ -348,6 +348,9 @@ class TestTypedJql:
         text = await bench.call("count_tickets", typed_jql="nofield = 3")
 
         assert text.startswith("Nothing was selected: Jira does not accept this JQL. Tell the user. Jira said: ")
+        assert text.endswith(
+            "If the user wrote plain words, leave typed_jql empty and describe the tickets in request."
+        )
         assert bench.jira.sent_jql() == []
 
 

@@ -16,6 +16,9 @@ class JiraSprintLines:
     MOST_UNREADABLE: ClassVar[int] = 10
     LONGEST_GOAL: ClassVar[int] = 300
     DONE_TODAY: ClassVar[str] = "Done means today, not when the sprint ended."
+    SUMS_OF_EACH: ClassVar[str] = (
+        "These tickets are in several sprints, not in one. The sums are given for all and for each."
+    )
     NOTHING_KNOWN: ClassVar[str] = (
         "No ticket was found, so the dates and goal of the sprint are not known here. All its tickets can show them."
     )
