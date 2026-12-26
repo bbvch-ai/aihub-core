@@ -47,6 +47,12 @@ class JiraCondition(BaseModel):
             groups[-1][1][-1].append(closed)
         return cls._group(*groups[0])
 
+    @staticmethod
+    def joined(*conditions: Annotated[str, "Conditions that must all hold; empty ones are left out"]) -> str:
+        """By AND; a single one stays character for character."""
+        given = [condition for condition in conditions if condition.strip()]
+        return given[0] if len(given) == 1 else " AND ".join(f"({condition})" for condition in given)
+
     @property
     def clauses(self) -> list[JiraConditionClause]:
         """Every clause, each with the NOTs around it."""

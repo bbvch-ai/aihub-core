@@ -1,6 +1,6 @@
 import re
 from collections.abc import Sequence
-from typing import Annotated, ClassVar
+from typing import Annotated
 
 from swiss_ai_hub.core.events.agent import RefusalReason
 
@@ -45,15 +45,9 @@ class JiraConditionCheck:
     no error, its word search finds whole words only, and functions such as `currentUser()` mean the assistant's own
     account.
 
-    A model that wrote such a condition is told which argument to use. The user's own JQL runs as typed, with a note,
-    except for these functions. Everything else is left to Jira.
+    A model that wrote such a condition is told which argument to use. The user's own JQL runs as typed, except for
+    these functions. Everything else is left to Jira.
     """
-
-    UNKNOWN_NAME: ClassVar[str] = "Jira does not report a name it does not know: it then finds no ticket."
-    WHOLE_WORDS: ClassVar[str] = "Jira's text search finds whole words only."
-    SEARCH_BY_NAME: ClassVar[str] = (
-        "Jira finds no ticket for a name it does not know. Offer the user to search by the person's name instead."
-    )
 
     @classmethod
     def refuse_written(
@@ -91,18 +85,14 @@ class JiraConditionCheck:
         return "".join(text.casefold().split())
 
     @classmethod
-    def notes_on_typed(
+    def refuse_own_account(
         cls,
         condition: Annotated[str, "A condition the user typed"],
-        people: Annotated[Sequence[JiraExtraField], "Additional fields that hold a person"] = (),
-        name_needed: Annotated[str, "The sentence that asks the user for their name in Jira, in their language"] = "",
-    ) -> list[JiraConditionProblem]:
-        """One problem of each kind, for the notes beside the result."""
-        problems = cls.problems(condition, people)
-        for problem in problems:
+        name_needed: Annotated[str, "The sentence that asks the user for their name in Jira, in their language"],
+    ) -> None:
+        for problem in cls.problems(condition):
             if problem.kind == "own_account":
                 raise JiraCallRefusedError(problem.refusal, user_sentence=name_needed if problem.asks_for_name else "")
-        return list({problem.kind: problem for problem in problems}.values())
 
     @classmethod
     def problems(
@@ -122,7 +112,7 @@ class JiraConditionCheck:
         for clause in clauses:
             named = next((field for field in people if field.is_named_by(clause) and clause.values), None)
             if refusal := cls._additional_person_refusal(named) if named else cls._person_refusal(clause):
-                found.append(JiraConditionProblem(kind="person", refusal=refusal, note=cls.UNKNOWN_NAME))
+                found.append(JiraConditionProblem(kind="person", refusal=refusal))
             if clause.field in _PLACE_OF_WORDS and any(token.is_operator("~", "!~") for token in clause.tokens):
                 found.append(cls._words(_PLACE_OF_WORDS[clause.field]))
         return found
@@ -189,5 +179,4 @@ class JiraConditionCheck:
             refusal="Nothing was selected: words never stand in the request, because Jira's text search finds whole "
             f"words only. Call again with the words in the argument terms, terms_in {place}, and the request without "
             "them.",
-            note=cls.WHOLE_WORDS,
         )

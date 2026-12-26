@@ -199,23 +199,6 @@ messages:
     resolved tickets
   tickets_unresolved: >-
     unresolved tickets
-  typed_person: >-
-    About %{name}: Jira does not report a name it does not know; it then finds no ticket.
-  typed_words: >-
-    About %{name}: Jira's text search finds whole words only.
-  typed_status_of_today: >-
-    %{name} selects by the status of today, so tickets changed back later are missing.
-  typed_sprints: >-
-    About %{name}: Jira also finds a sprint by a part of its name. "%{text}" covers %{sprints}.
-  typed_name_unknown: >-
-    %{name} found no ticket. Jira may not know the name in it as written. Ask with the person's
-    name in plain words, and I search by name instead.
-  typed_unused: >-
-    No search used the condition you typed: %{name}
-  typed_not_accepted: >-
-    Jira does not accept this as JQL, so I read it as ordinary text: %{condition}
-  typed_sorted: >-
-    I left ORDER BY out of %{name}, since this assistant sets the order itself.
   tickets_not_read: >-
     Not read for lack of room: %{keys}.
   tickets_not_in_full: >-

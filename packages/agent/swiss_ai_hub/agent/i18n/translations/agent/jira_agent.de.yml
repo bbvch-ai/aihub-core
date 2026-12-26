@@ -218,27 +218,6 @@ messages:
     Tickets mit einer Lösung
   tickets_unresolved: >-
     Tickets ohne Lösung
-  typed_person: >-
-    Zu %{name}: Jira meldet einen Namen nicht, den es nicht kennt; es findet dann kein Ticket.
-  typed_words: >-
-    Zu %{name}: Die Textsuche von Jira findet nur ganze Wörter.
-  typed_status_of_today: >-
-    %{name} wählt nach dem heutigen Status aus; später zurückgesetzte Tickets fehlen deshalb.
-  typed_sprints: >-
-    Zu %{name}: Jira findet einen Sprint auch über einen Teil seines Namens. "%{text}" umfasst
-    %{sprints}.
-  typed_name_unknown: >-
-    %{name} hat kein Ticket gefunden. Vielleicht kennt Jira den Namen darin nicht in dieser
-    Schreibweise. Fragen Sie mit dem Namen der Person in normalen Worten, dann suche ich nach dem
-    Namen.
-  typed_unused: >-
-    Keine Suche hat die von Ihnen eingegebene Bedingung verwendet: %{name}
-  typed_not_accepted: >-
-    Jira akzeptiert dies nicht als JQL, deshalb habe ich es als normalen Text gelesen:
-    %{condition}
-  typed_sorted: >-
-    Ich habe ORDER BY aus %{name} weggelassen, da dieser Assistent die Reihenfolge selbst
-    festlegt.
   tickets_not_read: >-
     Aus Platzgründen nicht gelesen: %{keys}.
   tickets_not_in_full: >-

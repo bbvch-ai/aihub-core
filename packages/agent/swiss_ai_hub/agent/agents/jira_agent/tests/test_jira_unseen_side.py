@@ -130,7 +130,7 @@ class TestWhatIsSaid:
         assert stop.notes == [NOTE]
 
     async def test_for_typed_jql(self, bench: JiraLoopBench):
-        bench.turn_of([("count_tickets", {"typed_jql": "JQL-1"})], "I cannot tell.")
+        bench.turn_of([("count_tickets", {"typed_jql": OPEN})], "I cannot tell.")
 
         stop = await bench.run(f"How many match {OPEN}?")
 

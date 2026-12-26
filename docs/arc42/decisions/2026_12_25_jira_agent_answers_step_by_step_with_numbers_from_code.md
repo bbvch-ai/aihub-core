@@ -54,9 +54,10 @@ decides from the recorded calls whether the turn is an answer or a refusal, not 
 existing refusal reasons. A look-up for tickets the fixed filter hides ends as `out_of_scope`, since "0 tickets" would
 say that there are none.
 
-**6. JQL typed by the user is kept away from the model.** The model rewrote it even when told not to. Code finds it in
-the message, has Jira check it, and gives the model a placeholder such as `[JQL-1]`. The tools run the original text
-within the scope, and the placeholder is put back into the answer while it streams.
+**6. JQL typed by the user runs as it was typed.** The model copies it into an argument of the tool, and code checks
+that the copy stands word for word in a message of the user, as the other way of answering does. It runs within the
+scope, and what Jira makes of it holds. An earlier version hid the JQL from the model behind a placeholder, because the
+model sometimes described it in its own words. This took much code, also in the shared displayer, for a rare case.
 
 **7. The permissions of the Jira account decide what can be read, comments included.** The sync pipeline leaves
 restricted comments out, because its result is a knowledge base with access rules of its own. Here everybody who may use
@@ -74,8 +75,8 @@ several searches per question. Who changed a ticket is read from its history. Th
 sprint by any part of its name, so *Sprint 1* would count *Sprint 10* too. Code settles which sprint is meant and puts
 its id into the condition, or refuses and names those that fit. A number counts as an id only if the user calls it one.
 If Jira does not know a value or a field, the look-up ends with Jira's own words. The condition is not written again, as
-its number could then be over other tickets than asked. JQL typed by the user is not changed; a note names the sprints
-it covers. Only words in comments are left to Jira's own search, and the result calls them approximate.
+its number could then be over other tickets than asked. Only words in comments are left to Jira's own search, and the
+result calls them approximate.
 
 **10. Earlier results come back only within the same scope.** The tool loop keeps results per thread for the next turns.
 A profile now adds a fingerprint of the site, the account, the projects, the fixed filter and the additional fields

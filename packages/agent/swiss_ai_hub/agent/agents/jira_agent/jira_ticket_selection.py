@@ -4,6 +4,7 @@ from typing import Annotated, ClassVar
 from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.core.jira import (
     JiraCustomField,
+    JiraInvalidQueryError,
     JiraJql,
     JiraSearchSession,
     JiraTicketField,
@@ -38,10 +39,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_short_answer import JiraShortAnsw
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_lines import JiraSprintLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_names import JiraSprintNames
-from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_selection import JiraSprintSelection
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_call import JiraToolCall
-from swiss_ai_hub.agent.agents.jira_agent.jira_user_jql import JiraUserJql
 
 
 class JiraTicketSelection:
@@ -55,7 +54,7 @@ class JiraTicketSelection:
         self,
         call: Annotated[JiraToolCall, "What the call may use"],
         session: Annotated[JiraSearchSession, "A signed-in session over the permitted projects"],
-        question: Annotated[JiraLoopQuestion, "The user's words and typed JQL"],
+        question: Annotated[JiraLoopQuestion, "The user's words"],
         arguments: Annotated[JiraSelectionArguments, "Which tickets"],
         extra: Annotated[JiraExtraFields, "The fields beside those every Jira has"],
         profile: Annotated[JiraProfileFilter, "The profile's fixed filter"],
@@ -66,10 +65,7 @@ class JiraTicketSelection:
         self._arguments = arguments
         self._extra = extra
         self._profile = profile
-        self._typed: str | None = None
-        self._typed_name: str | None = None
         self._notes: list[JiraQueryNote] = []
-        self._for_the_model: list[str] = []
         self._told: list[str] = []
         self._sprints_meant: list[str] = []
         self._people_found: list[str] = []
@@ -83,27 +79,25 @@ class JiraTicketSelection:
         extra: Annotated[Sequence[JiraExtraField], "More the result shows or counts"] = (),
     ) -> JiraSelectedTickets:
         self._refuse_what_selects_nothing(count)
-        self._typed_name = self._question.typed.name_for(self._arguments.typed_jql, self._arguments.request)
-        self._typed = self._question.typed.conditions[self._typed_name] if self._typed_name else None
-        self._call.typed = self._typed_name
+        await self._check_typed()
+        typed = self._arguments.typed_jql
         written, versions = await self._written()
         if count is not None:
-            count.refuse_share_of_a_part(JiraUserJql.narrowed(self._typed, written), self._profile)
+            count.refuse_share_of_a_part(JiraCondition.joined(typed, written), self._profile)
         known = await self._known(versions)
         self._refuse_a_clash(written, known)
-        self._refuse_a_side_never_seen(JiraUserJql.narrowed(self._typed, written), known)
-        by_id = self._sprint_ids(JiraUserJql.narrowed(self._typed, written))
+        self._refuse_a_side_never_seen(JiraCondition.joined(typed, written), known)
+        by_id = self._sprint_ids(JiraCondition.joined(typed, written))
         written = await self._with_the_sprints_meant(written)
-        condition = JiraUserJql.narrowed(self._typed, written)
+        condition = JiraCondition.joined(typed, written)
         sprints = self._sprints(condition)
-        needed = sprints or (self._extra.sprint if by_id or self._typed_sprints else None)
+        needed = sprints or (self._extra.sprint if by_id else None)
         custom = self._to_load([*extra, *([needed] if needed else [])])
         groups = await self._groups(self._clauses(written), fields, known, ranked, custom)
         if self._unseen and not any(group.looked_at_any for group in groups):
             raise self._cannot_see(self._unseen)
         self._remember_who_changed(groups)
         self._note_sprints_by_id(by_id, groups)
-        self._note_typed_sprints(groups)
         releases = JiraReleaseLines.named_in(condition, versions, self._question.today)
         head = [
             *self._selected_by(condition),
@@ -112,7 +106,6 @@ class JiraTicketSelection:
             *releases,
             *self._people_found,
             *self._several_people(groups),
-            *self._typed_name_unknown(groups),
             *self._link_of_a_ticket(groups, count),
         ]
         return JiraSelectedTickets(
@@ -190,38 +183,6 @@ class JiraTicketSelection:
             if sprint_id in names
         ]
 
-    @property
-    def _typed_sprints(self) -> list[str]:
-        """The names of sprints the user typed as JQL, which Jira also finds as a part of another name."""
-        field = self._extra.sprint
-        if field is None or self._typed is None:
-            return []
-        return [
-            value
-            for clause in JiraCondition.read(self._typed).clauses
-            if field.is_named_by(clause) and not clause.excludes and not clause.about_the_past
-            for value in clause.values
-            if not value.isdecimal()
-        ]
-
-    def _note_typed_sprints(self, groups: Sequence[JiraSelectedGroup]) -> None:
-        """Typed JQL runs as typed, so the user must know which sprints it covers. Only those of the tickets found."""
-        tickets = [ticket for group in groups for ticket in group.tickets]
-        for name in dict.fromkeys(self._typed_sprints):
-            text = JiraSprintSelection.one_spaced(name)
-            there = [s for s in self._extra.sprint.among(tickets) if text in JiraSprintSelection.one_spaced(s.name)]
-            if len(there) < 2 and all(JiraSprintSelection.one_spaced(sprint.name) == text for sprint in there):
-                continue
-            labels = list(self._extra.sprint.labels(there).values())
-            more = f" (+{len(labels) - self.MOST_SPRINTS_NAMED})" if len(labels) > self.MOST_SPRINTS_NAMED else ""
-            listed = f"{', '.join(labels[: self.MOST_SPRINTS_NAMED])}{more}"
-            self._tell(
-                "typed_sprints",
-                f'{self._typed_name}: Jira finds a sprint by a part of its name, so "{name}" covers {listed}.',
-                text=name,
-                sprints=listed,
-            )
-
     @staticmethod
     def _to_load(extra: Sequence[JiraExtraField]) -> list[JiraCustomField]:
         return list({field.id: field for asked in extra for field in asked.fields}.values())
@@ -251,13 +212,30 @@ class JiraTicketSelection:
                 self._arguments.assignee, self._arguments.reporter, change.person if change else None
             )
 
+    async def _check_typed(self) -> None:
+        """What is no copy may select other tickets than the user asked for. Everything else about it is left to
+        Jira."""
+        typed = self._arguments.typed_jql
+        if not typed:
+            return
+        if not self._question.holds(typed):
+            raise JiraCallRefusedError(
+                "Nothing was selected: typed_jql stands in no message of the user like this. Copy it word for word, or "
+                "leave typed_jql empty and describe the tickets in request."
+            )
+        JiraConditionCheck.refuse_own_account(typed, self._call.t("agent.jira_agent.messages.own_name_needed"))
+        try:
+            await self._session.check([self._profile.text, typed])
+        except JiraInvalidQueryError as invalid:
+            if invalid.clause_index != 1:
+                raise
+            raise JiraCallRefusedError(
+                f"Nothing was selected: Jira does not accept this JQL. Tell the user. Jira said: {invalid}",
+                RefusalReason.INVALID_QUERY,
+            ) from invalid
+
     async def _written(self) -> tuple[str, list[JiraVersion]]:
         """The condition for the words of the request, with the version list the writer read anyway."""
-        if self._typed is not None:
-            for problem in JiraConditionCheck.notes_on_typed(
-                self._typed, self._extra.people, self._call.t("agent.jira_agent.messages.own_name_needed")
-            ):
-                self._tell(f"typed_{problem.kind}", f"{self._typed_name}: {problem.note}")
         if not self._arguments.request:
             return "", await self._session.versions()
         config = self._call.config
@@ -273,7 +251,7 @@ class JiraTicketSelection:
         return written.condition, writer.versions
 
     def _refuse_a_clash(self, written: str, known: JiraKnownValues) -> None:
-        """A model can ask again without the status; the user's own condition runs as typed, with a note."""
+        """A model can ask again without the status."""
         change = self._arguments.change
         if change is None:
             return
@@ -282,11 +260,6 @@ class JiraTicketSelection:
                 "Nothing was selected: a status in the request means the status of today, so tickets changed back "
                 "later would be lost. Call again without the status in the request; the result says how many are done "
                 "today."
-            )
-        if self._typed is not None and change.clashes_with(self._typed, known.statuses):
-            self._tell(
-                "typed_status_of_today",
-                f"{self._typed_name} selects by the status of today, so tickets changed back later are missing.",
             )
 
     def _refuse_a_side_never_seen(self, condition: str, known: JiraKnownValues) -> None:
@@ -304,11 +277,6 @@ class JiraTicketSelection:
             self._profile.note_on_unseen(side, self._call.t),
         )
 
-    def _tell(self, key: str, for_the_model: str, **values: str) -> None:
-        """The same fact twice: in the result, and as a sentence the user reads whatever the model says."""
-        self._for_the_model.append(for_the_model)
-        self._told.append(self._call.t(f"agent.jira_agent.messages.{key}", name=f"[{self._typed_name}]", **values))
-
     def _clauses(self, written: str) -> list[str]:
         """The profile's filter first: by its place an error is known to be the administrator's to fix."""
         arguments = self._arguments
@@ -316,7 +284,7 @@ class JiraTicketSelection:
         period = arguments.change.date_clauses if arguments.change else []
         return [
             self._profile.text,
-            *(text for text in (self._typed or "", written) if text.strip()),
+            *(text for text in (arguments.typed_jql, written) if text.strip()),
             *period,
             *comments,
         ]
@@ -391,7 +359,7 @@ class JiraTicketSelection:
         self._call.names.append(JiraNameSearch(name=change.person, found=[name for name in found if name]))
 
     def _selected_by(self, condition: str) -> list[str]:
-        notes = [*self._for_the_model, *(note.sentence(self._call.t) for note in self._notes)]
+        notes = [note.sentence(self._call.t) for note in self._notes]
         return [
             f"Tickets selected by: {condition or '(every ticket)'}. Projects: {', '.join(self._session.projects)}.",
             *(f"Note: {note}" for note in dict.fromkeys(notes)),
@@ -409,17 +377,6 @@ class JiraTicketSelection:
         if len(groups) < 2:
             return []
         return [f"{len(groups)} people have this name. Their tickets are given apart, without a total of both."]
-
-    def _typed_name_unknown(self, groups: Sequence[JiraSelectedGroup]) -> list[str]:
-        """Jira does not say that it knows no "Anna": the user is offered the search that does."""
-        if self._typed is None or any(group.looked_at_any for group in groups):
-            return []
-        if not any(
-            problem.kind == "person" for problem in JiraConditionCheck.problems(self._typed, self._extra.people)
-        ):
-            return []
-        self._told.append(self._call.t("agent.jira_agent.messages.typed_name_unknown", name=f"[{self._typed_name}]"))
-        return [f"Note: {JiraConditionCheck.SEARCH_BY_NAME}"]
 
     def _record(self, groups: Sequence[JiraSelectedGroup], releases: Sequence[str]) -> JiraCallRecord:
         found = bool(releases) or any(group.number for group in groups)

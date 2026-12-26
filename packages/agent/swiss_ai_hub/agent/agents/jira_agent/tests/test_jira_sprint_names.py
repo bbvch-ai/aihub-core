@@ -291,59 +291,7 @@ class TestABareNumber:
         assert await _told(bench) == []
 
 
-class TestTypedJql:
-    async def _typed(self, bench: JiraAgileBench, condition: str, **arguments: Any) -> list[str]:
-        await bench.ask(f"How many match {condition}?")
-        return (await bench.call("count_tickets", typed_jql="JQL-1", **arguments)).split("\n")
-
-    async def test_runs_as_typed_with_a_note_on_what_it_covers(self, bench: JiraAgileBench):
-        _fill(bench)
-
-        lines = await self._typed(bench, 'sprint = "Sprint 1"', group_by=["sprint"])
-
-        assert lines[0].startswith('Tickets selected by: sprint = "Sprint 1". ')
-        covered = "Sprint 12 (running), Sprint 10 (closed), Sprint 1 (closed)"
-        assert lines[1] == f'Note: JQL-1: Jira finds a sprint by a part of its name, so "Sprint 1" covers {covered}.'
-        assert "- Sprint 10 (closed): 2 tickets, 0 done, 2 not done" in lines
-        assert not any(line.startswith("Without a sprint") for line in lines)
-        assert await _told(bench) == [
-            f'About [JQL-1]: Jira also finds a sprint by a part of its name. "Sprint 1" covers {covered}.'
-        ]
-        assert len(bench.jira.sent_jql()) == 1
-
-    async def test_the_note_stands_also_beside_another_field(self, bench: JiraAgileBench):
-        _fill(bench)
-
-        await self._typed(bench, 'type = Bug OR sprint = "Sprint 1"')
-
-        assert len(await _told(bench)) == 1
-
-    async def test_the_note_for_one_other_sprint(self, bench: JiraAgileBench):
-        """Sprint 1 has no ticket here, so all of them are in Sprint 10."""
-        bench.add("ENG-1", TEN)
-
-        lines = await self._typed(bench, 'sprint = "Sprint 1"')
-
-        assert "Total: 1 ticket." in lines
-        assert await _told(bench) == [
-            'About [JQL-1]: Jira also finds a sprint by a part of its name. "Sprint 1" covers Sprint 10 (closed).'
-        ]
-
-    async def test_no_note_for_one_sprint(self, bench: JiraAgileBench):
-        _fill(bench)
-
-        await self._typed(bench, 'sprint = "Sprint 12"')
-
-        assert await _told(bench) == []
-
-    async def test_a_number_is_an_id(self, bench: JiraAgileBench):
-        bench.add("ENG-1", _sprint(12, "Pay"), _sprint(1120, "Sprint 120"))
-
-        lines = await self._typed(bench, "sprint = 12", group_by=["sprint"])
-
-        assert lines[-1] == "- Pay (closed): 1 ticket, 0 done, 1 not done"
-        assert await _told(bench) == ['The sprint with the id 12 is "Pay".']
-
+class TestTheFilterOfTheProfile:
     async def test_the_filter_of_the_profile_follows_jira_too(self, monkeypatch: pytest.MonkeyPatch):
         bench = JiraAgileBench(monkeypatch, mandatory_filter='sprint = "Sprint 1"')
         _fill(bench)

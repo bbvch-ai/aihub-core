@@ -1068,15 +1068,15 @@ When you change this flow, keep to these rules:
   and a refusal.
 - **The fixed filter counts too.** `JiraProfileFilter.side` says that it leaves only finished or only open tickets; then
   no number of done tickets is given, nor a share by status.
-- **JQL a user typed never reaches the model.** `JiraUserJql` leaves a placeholder such as `[JQL-1]`, and the tools run
-  the original.
+- **JQL a user typed is copied, not rewritten.** The model gives it in `typed_jql`; code refuses what does not stand
+  word for word in a message of the user (`JiraLoopQuestion.holds`).
 
-`start_loop_step` sets three keys that `ToolLoop` reads from the run context, open to any blueprint:
-`ToolLoop.PLACEHOLDERS_KEY` (texts put back into the answer as it streams), `ToolLoop.TICKET_SITE_KEY` (the address a
-ticket link must have; a link to another one is corrected) and `ToolLoop.EARLIER_TURNS_SCOPE_KEY` (earlier results of
-the thread come back only while it is the same: here the site, account, projects, filter and additional fields). Tests
-script the model and Jira (`tests/jira_tool_bench.py`, `jira_loop_bench.py`, `jira_agile_bench.py`);
-`tests/unfiltered_profile.json` records the exact results of a profile without a filter.
+`start_loop_step` sets two keys that `ToolLoop` reads from the run context, open to any blueprint:
+`ToolLoop.TICKET_SITE_KEY` (the address a ticket link must have; a link to another one is corrected) and
+`ToolLoop.EARLIER_TURNS_SCOPE_KEY` (earlier results of the thread come back only while it is the same: here the site,
+account, projects, filter and additional fields). Tests script the model and Jira (`tests/jira_tool_bench.py`,
+`jira_loop_bench.py`, `jira_agile_bench.py`); `tests/unfiltered_profile.json` records the exact results of a profile
+without a filter.
 
 ## Playground
 

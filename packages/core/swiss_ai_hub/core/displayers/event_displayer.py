@@ -1,6 +1,6 @@
 import json
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
@@ -175,11 +175,6 @@ class EventDisplayer:
             ResponseSchema | None,
             "The JSON shape the caller asked the answer in, sent as `response_format` to a model that supports it",
         ] = None,
-        placeholders: Annotated[
-            Mapping[str, str] | None,
-            "Texts kept away from the model, each by the placeholder the prompt holds instead; they are put back in "
-            "everything shown and returned, exactly as given",
-        ] = None,
         ticket_site: Annotated[
             str | None,
             "Where the tickets of the Jira behind the answer are, e.g. https://jira.acme.ch/jira. A link to a ticket "
@@ -196,8 +191,6 @@ class EventDisplayer:
         - Flushes buffers when encountering sentence boundaries (.), newlines,
           or when buffer exceeds `max_buffer_length`.
         - Content within <think>...</think> tags is streamed live as ThoughtEvents.
-        - Puts the texts of `placeholders` back, also when the model streams a placeholder in pieces. Tool calls keep
-          the placeholder. The caller escapes a text that goes into a JSON answer.
         - With a `ticket_site`, corrects links to Jira tickets whose address the model made up. Tool calls keep them.
         - After streaming all chunks, retrieves token usage from `TokenCountingHandler`.
         - Keeps the last stop reason a chunk reported as `finish_reason`, so a caller can tell an answer the output
@@ -212,7 +205,7 @@ class EventDisplayer:
         link_corrector = (
             TicketLinkCorrector(ticket_site, [message.content or "" for message in messages]) if ticket_site else None
         )
-        processor = StreamProcessor(self, llm_config.model_name, placeholders, link_corrector)
+        processor = StreamProcessor(self, llm_config.model_name, link_corrector)
         streamed_calls = StreamedToolCalls()
         finish_reason = None
 

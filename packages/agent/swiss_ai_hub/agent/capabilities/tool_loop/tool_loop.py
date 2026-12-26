@@ -106,10 +106,6 @@ class ToolLoop(Capability):
     calls: ClassVar[dict] = {RunToolLoopEvent: (ToolLoopFinishedEvent,)}
     required_config: ClassVar[type[ToolLoopFields]] = ToolLoopFields
 
-    PLACEHOLDERS_KEY: ClassVar[str] = "tool_loop:placeholders"
-    """Where a blueprint keeps, in the run's context, texts its model must not see, each by the placeholder that stands
-    for it in the conversation; they are put back into the answer as it streams."""
-
     TICKET_SITE_KEY: ClassVar[str] = "tool_loop:ticket_site"
     """Where a blueprint keeps, in the run's context, the address of the Jira its answers link to; a link to a ticket
     whose address the model made up gets this one as the answer streams."""
@@ -231,7 +227,6 @@ class ToolLoop(Capability):
         requested = (
             await RequestedResponseSchema.of(run_context, type(agent)) if state.mode == ToolLoopMode.ANSWER else None
         )
-        placeholders = await run_context.get(ToolLoop.PLACEHOLDERS_KEY)
         ticket_site = await run_context.get(ToolLoop.TICKET_SITE_KEY)
         turn = await ToolLoop._turn(
             messages,
@@ -241,7 +236,6 @@ class ToolLoop(Capability):
             displayer,
             user,
             None if tools else requested,
-            placeholders,
             ticket_site,
         )
 
@@ -724,7 +718,6 @@ class ToolLoop(Capability):
         displayer: EventDisplayer,
         user: UserIdentity | None,
         response_schema: ResponseSchema | None = None,
-        placeholders: dict[str, str] | None = None,
         ticket_site: str | None = None,
     ) -> LLMEvent:
         """The model's turn: streamed when it may be the reply, silent when the loop only gathers."""
@@ -736,7 +729,6 @@ class ToolLoop(Capability):
                     messages,
                     tools=tools,
                     response_schema=response_schema,
-                    placeholders=placeholders,
                     ticket_site=ticket_site,
                 )
             response = await (llm.achat(messages, tools=tools) if tools else llm.achat(messages))

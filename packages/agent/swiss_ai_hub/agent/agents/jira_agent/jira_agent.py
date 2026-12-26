@@ -187,12 +187,12 @@ class JiraAgent(Agent):
         t: LocaleHandler,
         user: UserIdentity | None = None,
     ) -> ToolLoop.RunRequest | Conversation.CompleteRequest:
-        """What must be known before the model decides anything: whether Jira can be read at all, the releases, the JQL
-        the user typed, and whether they ask about "my tickets", which nobody can tell here."""
+        """What must be known before the model decides anything: whether Jira can be read at all, the releases, and
+        whether the user asks about "my tickets", which nobody can tell here."""
         try:
             async with JiraTicketSearch.session(config.jira, config.projects()) as session:
                 versions = await session.versions()
-                question = await JiraLoopQuestion.of(ctx.history, session, versions)
+                question = JiraLoopQuestion.of(ctx.history, session.time_zone, versions)
                 projects = session.project_details
                 extra = await JiraExtraFields.read(
                     config.additional_field_names(), session, JiraFieldName.every_name(), t
@@ -206,11 +206,9 @@ class JiraAgent(Agent):
         refusal = await JiraOwnTickets.refusal(ctx.history, config.llm, displayer, user, t)
         if refusal is not None:
             return await JiraAgentReply.refuse(refusal, ctx.history, displayer, JiraAgent.__name__, t)
-        as_json = await RequestedResponseSchema.of(run_context, type(self)) is not None
         await extra.keep(run_context)
         await profile.keep(run_context)
         await question.keep(run_context)
-        await run_context.set(ToolLoop.PLACEHOLDERS_KEY, question.typed.texts_to_put_back(as_json))
         await run_context.set(ToolLoop.TICKET_SITE_KEY, site)
         await run_context.set(ToolLoop.EARLIER_TURNS_SCOPE_KEY, boundary)
         prompt = JiraLoopPrompt.message(
@@ -222,7 +220,7 @@ class JiraAgent(Agent):
             extra.for_loop,
             sprint_report=JiraSprintReports.are_asked_for(question.messages[0]),
         )
-        return JiraAgent.tools.run([prompt, *question.conversation(ctx.history)], cite_sources=False)
+        return JiraAgent.tools.run([prompt, *ctx.history], cite_sources=False)
 
     @step(
         name=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.complete_loop.name"),
@@ -248,7 +246,5 @@ class JiraAgent(Agent):
         response_schema = await RequestedResponseSchema.of(run_context, type(self))
         profile = await JiraProfileFilter.load(run_context)
         ending = JiraLoopEnding(config, question, outcomes, profile, displayer, t)
-        if response_schema is not None:
-            await question.show_typed_jql_in_kept_prompt(run_context)
         restored = first is not None and any(message.role == "tool" for message in first.state.messages)
         return await ending.end(finished, ctx.history, response_schema, restored)

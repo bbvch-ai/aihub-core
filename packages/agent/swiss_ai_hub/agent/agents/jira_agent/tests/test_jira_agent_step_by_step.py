@@ -84,8 +84,8 @@ def _events(runner: AgentTestRunner, event_class: type) -> list[Any]:
 async def test_two_calls_side_by_side_and_typed_jql(bench: JiraToolBench):
     bench.writes("")
     bench.model.turns = [
-        [("count_tickets", {"typed_jql": "JQL-1", "group_by": ["type"]}), ("find_tickets", {"request": "all"})],
-        "For [JQL-1] there are 2 tickets.",
+        [("count_tickets", {"typed_jql": "project = ENG", "group_by": ["type"]}), ("find_tickets", {"request": "all"})],
+        "For project = ENG there are 2 tickets.",
     ]
 
     runner = await _run(bench, "How many match project = ENG?")

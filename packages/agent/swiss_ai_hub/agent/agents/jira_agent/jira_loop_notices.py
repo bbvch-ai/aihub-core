@@ -16,11 +16,11 @@ _KEY = "agent.jira_agent.messages"
 
 class JiraLoopNotices:
     """What code knows about a step-by-step answer and the model may not say: which tickets were left out, which lookup
-    failed, how a condition ran. Shown beside the answer and kept on the stop event, with typed JQL as it was typed."""
+    failed, how a condition ran. Shown beside the answer and kept on the stop event."""
 
     def __init__(
         self,
-        question: Annotated[JiraLoopQuestion, "The user's words and typed JQL"],
+        question: Annotated[JiraLoopQuestion, "The user's words"],
         outcomes: Annotated[JiraToolOutcomes, "What the tool calls came to"],
         profile: Annotated[JiraProfileFilter, "The profile's fixed filter"],
         displayer: Annotated[EventDisplayer, "Where the notices are shown"],
@@ -73,7 +73,7 @@ class JiraLoopNotices:
         sentences = []
         for note in self._outcomes.notes:
             sentences += await self._show(NoticeKind.QUERY_READING, [note.sentence(self._t)], note.severity)
-        return [*sentences, *await self._show(NoticeKind.QUERY_READING, self._about_typed_jql())]
+        return [*sentences, *await self._show(NoticeKind.QUERY_READING, self._outcomes.told)]
 
     async def of_no_lookup(
         self,
@@ -87,18 +87,8 @@ class JiraLoopNotices:
             source = "answered_from_releases"
         says_more = source == "no_ticket_read" and bool(self._names_nobody_has or self._what_the_profile_sees)
         return [
-            *await self._show(NoticeKind.QUERY_READING, self._about_typed_jql()),
+            *await self._show(NoticeKind.QUERY_READING, self._outcomes.told),
             *await self._show(NoticeKind.FIELDS_NOT_READ, [] if says_more else [self._t(f"{_KEY}.{source}")]),
-        ]
-
-    def _about_typed_jql(self) -> list[str]:
-        typed = self._question.typed
-        unused = typed.unused(self._outcomes.typed)
-        return [
-            *(self._t(f"{_KEY}.typed_not_accepted", condition=condition) for condition in typed.not_accepted),
-            *(self._t(f"{_KEY}.typed_unused", name=f"[{name}]") for name in unused),
-            *(self._t(f"{_KEY}.typed_sorted", name=f"[{name}]") for name in typed.sorted_by_user if name not in unused),
-            *self._outcomes.told,
         ]
 
     def _left_out(self) -> list[str]:
@@ -119,7 +109,6 @@ class JiraLoopNotices:
     async def _show(
         self, kind: NoticeKind, sentences: list[str], severity: NoticeSeverity = NoticeSeverity.INFO
     ) -> list[str]:
-        shown = [self._question.typed.put_back(sentence) for sentence in sentences]
-        for sentence in shown:
+        for sentence in sentences:
             await self._displayer.display_notice(kind, sentence, severity=severity)
-        return shown
+        return sentences

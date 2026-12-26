@@ -12,7 +12,6 @@ from swiss_ai_hub.core.events.agent import LLMStopEvent, NoticeKind, RefusalReas
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_selection import JiraTicketSelection
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_loop_config import JiraToolLoopConfig
 from swiss_ai_hub.agent.agents.jira_agent.tests.jira_loop_bench import JiraLoopBench
-from swiss_ai_hub.agent.capabilities.conversation.structured_answer import StructuredAnswer
 
 pytestmark = pytest.mark.asyncio
 COUNT = ("count_tickets", {"request": "all tickets"})
@@ -79,7 +78,7 @@ class TestAnAnswer:
 
     async def test_the_follow_ups_get_the_conversation_of_the_user(self, bench: JiraLoopBench):
         bench.writes("")
-        bench.turn_of([("count_tickets", {"typed_jql": "JQL-1"})], "2 tickets match [JQL-1].")
+        bench.turn_of([("count_tickets", {"typed_jql": "project = ENG"})], "2 tickets match project = ENG.")
 
         await bench.run("How many match project = ENG?")
 
@@ -194,46 +193,15 @@ class TestLinksToTickets:
 class TestTypedJql:
     TYPED = 'project = ENG AND summary ~ "log \\"in\\""'
 
-    async def test_the_model_never_sees_it_as_text_and_the_user_never_sees_the_placeholder(self, bench: JiraLoopBench):
-        bench.turn_of([("count_tickets", {"typed_jql": "JQL-1"})], "For [JQL-1] there are 2 tickets.")
+    async def test_the_model_reads_it_and_the_copy_runs(self, bench: JiraLoopBench):
+        bench.turn_of([("count_tickets", {"typed_jql": self.TYPED})], f"For {self.TYPED} there are 2 tickets.")
 
         stop = await bench.run(f"How many match {self.TYPED}?")
 
-        assert bench.streamed == f"For {self.TYPED} there are 2 tickets."
-        assert bench.text_of(stop) == bench.streamed
-        assert bench.model.decisions[0][-1].content.startswith("How many match [JQL-1]?\n\n[JQL-1] stands for")
+        assert bench.model.decisions[0][-1].content == f"How many match {self.TYPED}?"
         assert f"({self.TYPED})" in bench.jira.sent_jql()[-1]
-        assert not any("[JQL-1]" in note for note in stop.notes)
-
-    async def test_a_condition_no_search_used_is_told(self, bench: JiraLoopBench):
-        bench.writes("")
-        bench.turn_of([COUNT], "2 tickets.")
-
-        stop = await bench.run("How many match type = Bug?")
-
-        assert stop.notes == ["No search used the condition you typed: type = Bug"]
-        assert bench.notices == [(NoticeKind.QUERY_READING, stop.notes[0])]
-
-    async def test_what_jira_refuses_is_told(self, bench: JiraLoopBench):
-        bench.jira.unknown_jql_fields.add("nofield")
-        bench.writes("")
-        bench.turn_of([COUNT], "2 tickets.")
-
-        stop = await bench.run("How many match nofield = 3?")
-
-        assert stop.notes == ["Jira does not accept this as JQL, so I read it as ordinary text: nofield = 3"]
-
-    async def test_in_json_its_quotes_are_escaped_and_the_kept_prompt_shows_it(self, bench: JiraLoopBench):
-        bench.schema = SCHEMA
-        bench.turn_of([("count_tickets", {"typed_jql": "JQL-1"})], '{"tickets": 2, "of": "[JQL-1]"}')
-
-        stop = await bench.run(f"How many match {self.TYPED}?")
-
-        assert '"of": "project = ENG AND summary ~ \\"log' in bench.text_of(stop)
-        assert SCHEMA.validated(bench.text_of(stop))["tickets"] == 2
-        kept = str(await bench.run_context.get(StructuredAnswer.PROMPT_KEY))
-        assert kept
-        assert "[JQL-1]" not in kept
+        assert bench.text_of(stop) == bench.streamed == f"For {self.TYPED} there are 2 tickets."
+        assert stop.notes == []
 
 
 class TestMyTickets:
@@ -325,13 +293,13 @@ class TestWithoutAnAnswer:
                 "Ticket ENG-99 does not exist in ENG, OPS, or this assistant may not read it.",
             ),
             (
-                [("count_tickets", {"typed_jql": "JQL-1"})],
+                [("count_tickets", {"typed_jql": "assignee = currentUser()"})],
                 RefusalReason.INVALID_QUERY,
                 "I do not know who you are in Jira. Please tell me your name as Jira shows it, then I can look "
                 "for your tickets.",
             ),
             (
-                [("count_tickets", {"typed_jql": "JQL-3"})],
+                [("count_tickets", {"typed_jql": "type = Epic"})],
                 RefusalReason.INVALID_QUERY,
                 "I could not look this up as asked.",
             ),
@@ -358,7 +326,7 @@ class TestWithoutAnAnswer:
         bench.writes("")
         bench.turn_of([COUNT], "There are 2 tickets.")
         await bench.run("How many tickets?")
-        bench.turn_of([("count_tickets", {"typed_jql": "JQL-3"})], "From before: 2 tickets, 1 is a bug, so 50 %.")
+        bench.turn_of([("count_tickets", {"typed_jql": "type = Epic"})], "From before: 2 tickets, 1 is a bug, so 50 %.")
 
         stop = await bench.run("How many tickets?", "There are 2 tickets.", "And the share of bugs?")
 
@@ -368,7 +336,7 @@ class TestWithoutAnAnswer:
         assert stop.notes == [sentence]
         assert bench.notices == [(NoticeKind.FIELDS_NOT_READ, sentence)]
 
-    @pytest.mark.parametrize("calls", [[COUNT], [("count_tickets", {"typed_jql": "JQL-3"}), COUNT]])
+    @pytest.mark.parametrize("calls", [[COUNT], [("count_tickets", {"typed_jql": "type = Epic"}), COUNT]])
     async def test_a_limit_is_named_below_what_was_streamed(
         self, bench: JiraLoopBench, monkeypatch: pytest.MonkeyPatch, calls: list[Any]
     ):
@@ -384,7 +352,7 @@ class TestWithoutAnAnswer:
 
     async def test_refused_calls_up_to_the_limit_say_that_nothing_was_read(self, bench: JiraLoopBench):
         bench.config = bench.config.model_copy(update={"tool_loop": JiraToolLoopConfig(max_iterations=2)})
-        refused = [("count_tickets", {"typed_jql": "JQL-3"})]
+        refused = [("count_tickets", {"typed_jql": "type = Epic"})]
         bench.turn_of(refused, refused, "ENG-7 and ENG-9 are open.")
 
         stop = await bench.run("How many tickets?")
@@ -680,7 +648,7 @@ class TestNamesNobodyHas:
     async def test_not_when_another_call_finds_her(self, bench: JiraLoopBench, together: bool, found_first: bool):
         bench.jira.add_issue("OPS-1", labels=["web"])
         bench.jira.add_change("OPS-1", "2026-08-03T10:00:00.000+0000", ANNA, ("status", "To Do", "Done"))
-        missed, found = self._call(typed_jql="JQL-1"), self._call("Bär", typed_jql="JQL-2")
+        missed, found = self._call(typed_jql="labels = api"), self._call("Bär", typed_jql="labels = web")
         calls = [found, missed] if found_first else [missed, found]
         bench.turn_of(*([calls] if together else [[call] for call in calls]), "One.")
 

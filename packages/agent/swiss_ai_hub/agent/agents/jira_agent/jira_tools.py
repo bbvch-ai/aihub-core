@@ -68,9 +68,9 @@ _COUNT_REQUEST = (
     "leave out (use leave_out)."
 )
 _TYPED_JQL = (
-    "Only when the user's message holds [JQL-1] or the like: that name, e.g. JQL-1. The user's own condition then"
-    " runs exactly as typed. One per call: two conditions are two calls. request may then stay empty; it can only"
-    " narrow the selection."
+    "Only when the user's message holds a JQL condition: that condition, copied word for word. It then runs exactly"
+    " as typed. One per call: two conditions are two calls. request may then stay empty; it can only narrow the"
+    " selection."
 )
 _COLUMNS = "Fields to show besides key, title, type and status. Only those the question needs."
 _FIND_TERMS = (

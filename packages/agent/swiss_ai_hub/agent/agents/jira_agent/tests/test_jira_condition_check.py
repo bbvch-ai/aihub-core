@@ -9,6 +9,10 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraCondit
 from swiss_ai_hub.agent.agents.jira_agent.tests.jira_tickets import JiraTickets as T
 
 
+def _refuse_typed(condition: str) -> None:
+    JiraConditionCheck.refuse_own_account(condition, "name")
+
+
 @pytest.mark.parametrize(
     ("condition", "kind", "advice"),
     [
@@ -34,14 +38,13 @@ from swiss_ai_hub.agent.agents.jira_agent.tests.jira_tickets import JiraTickets 
         ('project = ENG AND (type = Bug OR comment ~ "crash")', "words", "terms_in comments"),
     ],
 )
-def test_a_model_is_sent_to_the_argument_and_the_user_gets_a_note(condition: str, kind: str, advice: str):
+def test_a_model_is_sent_to_the_argument_and_the_users_own_jql_runs(condition: str, kind: str, advice: str):
     with pytest.raises(JiraCallRefusedError, match=advice) as refused:
         JiraConditionCheck.refuse_written(condition)
 
     assert refused.value.reason is RefusalReason.INVALID_QUERY
-    notes = JiraConditionCheck.notes_on_typed(condition)
-    assert [problem.kind for problem in notes] == [kind]
-    assert notes[0].note in (JiraConditionCheck.UNKNOWN_NAME, JiraConditionCheck.WHOLE_WORDS)
+    assert {problem.kind for problem in JiraConditionCheck.problems(condition)} == {kind}
+    JiraConditionCheck.refuse_own_account(condition, "name")
 
 
 @pytest.mark.parametrize(
@@ -49,7 +52,7 @@ def test_a_model_is_sent_to_the_argument_and_the_user_gets_a_note(condition: str
     ["assignee = currentUser()", "project = ENG AND reporter in (CURRENTUSER ( ))", "status was Done by currentUser()"],
 )
 def test_the_assistants_own_account_is_refused_whoever_wrote_it(condition: str):
-    for check in (JiraConditionCheck.refuse_written, JiraConditionCheck.notes_on_typed):
+    for check in (JiraConditionCheck.refuse_written, _refuse_typed):
         with pytest.raises(JiraCallRefusedError, match="not the user. Ask the user for the name"):
             check(condition)
 
@@ -64,7 +67,7 @@ def test_the_assistants_own_account_is_refused_whoever_wrote_it(condition: str):
     ],
 )
 def test_a_function_that_means_the_assistants_own_account_is_refused(call: str):
-    for check in (JiraConditionCheck.refuse_written, JiraConditionCheck.notes_on_typed):
+    for check in (JiraConditionCheck.refuse_written, _refuse_typed):
         with pytest.raises(JiraCallRefusedError, match="would mean this assistant's own account in Jira"):
             check(f"project = ENG AND issue in {call}")
 
@@ -81,9 +84,7 @@ def test_a_function_that_means_the_assistants_own_account_is_refused(call: str):
 def test_a_function_that_takes_a_name_is_treated_like_a_person(call: str, advice: str):
     with pytest.raises(JiraCallRefusedError, match=advice):
         JiraConditionCheck.refuse_written(f"issue in {call}")
-    assert [problem.note for problem in JiraConditionCheck.notes_on_typed(f"issue in {call}")] == [
-        JiraConditionCheck.UNKNOWN_NAME
-    ]
+    JiraConditionCheck.refuse_own_account(f"issue in {call}", "name")
 
 
 @pytest.mark.parametrize(
@@ -109,7 +110,7 @@ def test_a_function_that_takes_a_name_is_treated_like_a_person(call: str, advice
 def test_everything_else_is_left_to_jira(condition: str):
     JiraConditionCheck.refuse_written(condition)
 
-    assert JiraConditionCheck.notes_on_typed(condition) == []
+    JiraConditionCheck.refuse_own_account(condition, "name")
 
 
 def test_every_problem_is_named_at_once():
@@ -118,10 +119,6 @@ def test_every_problem_is_named_at_once():
 
     assert str(refused.value).count("argument assignee") == 1
     assert str(refused.value).count("argument terms") == 1
-
-
-def test_the_note_on_a_name_offers_the_search_by_name_when_nothing_is_found():
-    assert "search by the person's name" in JiraConditionCheck.SEARCH_BY_NAME
 
 
 @pytest.mark.parametrize(

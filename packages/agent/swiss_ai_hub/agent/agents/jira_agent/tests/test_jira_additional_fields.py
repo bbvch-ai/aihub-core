@@ -239,17 +239,6 @@ class TestKinds:
 
 
 class TestTheLoop:
-    async def test_a_person_in_typed_jql_is_used_with_a_note(self, monkeypatch: pytest.MonkeyPatch):
-        bench = JiraLoopBench(monkeypatch, additional_fields=["Reviewer"])
-        reviewer = bench.jira.add_custom_field(10050, "Reviewer", f"{OF_USERS}:userpicker", "user")
-        bench.jira.add_issue("ENG-1", **{reviewer: ANNA})
-        bench.turn_of([("count_tickets", {"typed_jql": "JQL-1"})], "One ticket.")
-
-        stop = await bench.run('How many tickets does project = ENG AND Reviewer = "Anna" find?')
-
-        [note] = stop.notes
-        assert 'Reviewer = "Anna"' in note
-
     async def test_the_model_is_told_the_names_and_the_ones_that_do_not_work(self, monkeypatch: pytest.MonkeyPatch):
         bench = JiraLoopBench(monkeypatch, additional_fields=["Effort", "Efort", "Reviewer"])
         bench.jira.add_custom_field(10050, "Effort", f"{OF_USERS}:float", "number")

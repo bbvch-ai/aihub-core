@@ -312,43 +312,50 @@ class TestPeople:
 class TestTypedJql:
     TYPED = 'project = SEC OR assignee = "Anna"'
 
-    async def test_it_runs_as_typed_within_the_projects(self, bench: JiraToolBench):
-        await bench.ask(f"How many match {self.TYPED}?")
+    async def test_a_copy_of_it_runs_within_the_projects(self, bench: JiraToolBench):
+        await bench.ask(f"How many match\n{self.TYPED}?")
 
-        text = await bench.call("find_tickets", typed_jql="JQL-1")
+        text = await bench.call("find_tickets", typed_jql=self.TYPED)
 
         assert bench.model.prompts == []
         assert f"({self.TYPED})" in bench.jira.sent_jql()[-1]
         assert text.startswith(f"Tickets selected by: {self.TYPED}. Projects: ENG, OPS.")
         assert "SEC-1" not in text
-        [record] = await bench.records()
-        assert record.typed == "JQL-1"
 
     async def test_a_request_narrows_it(self, bench: JiraToolBench):
         await bench.ask("Only the bugs of: project = ENG")
         bench.writes("type = Bug")
 
-        text = await bench.call("count_tickets", typed_jql="[JQL-1]", request="only the bugs")
+        text = await bench.call("count_tickets", typed_jql="project = ENG", request="only the bugs")
 
         assert text.startswith("Tickets selected by: (project = ENG) AND (type = Bug).")
         assert "(project = ENG)" in bench.jira.sent_jql()[-1]
         assert "(type = Bug)" in bench.jira.sent_jql()[-1]
 
-    async def test_a_name_that_finds_nothing_offers_the_search_by_name(self, monkeypatch: pytest.MonkeyPatch):
-        bench = JiraToolBench(monkeypatch, mandatory_filter='labels = "none"')
-        _fill(bench)
-        await bench.ask('How many match project = ENG AND assignee = "Zoe"?')
+    @pytest.mark.parametrize("written", ["type = Bug AND status = Open", "type=Bug", "JQL-7"])
+    async def test_what_the_user_did_not_write_is_refused(self, bench: JiraToolBench, written: str):
+        await bench.ask("How many match type = Bug?")
 
-        await bench.call("count_tickets", typed_jql="JQL-1")
+        text = await bench.call("count_tickets", typed_jql=written)
 
-        [record] = await bench.records()
-        assert record.failure is RefusalReason.NO_MATCHES
-        assert record.told[-1].startswith("[JQL-1] found no ticket. Jira may not know the name in it as written")
+        assert text.startswith("Nothing was selected: typed_jql stands in no message of the user like this.")
+        assert bench.jira.sent_jql() == []
 
-    async def test_an_unknown_placeholder_is_refused(self, bench: JiraToolBench):
-        await bench.ask("Which tickets?")
+    @pytest.mark.parametrize("order", ["ORDER BY created DESC", "order by priority, key asc"])
+    async def test_its_order_is_left_out(self, bench: JiraToolBench, order: str):
+        await bench.ask(f"Show project = ENG {order}")
 
-        assert "JQL-7" in await bench.call("count_tickets", typed_jql="JQL-7")
+        text = await bench.call("find_tickets", typed_jql=f"project = ENG {order}")
+
+        assert text.startswith("Tickets selected by: project = ENG. ")
+
+    async def test_what_jira_does_not_accept_ends_the_call(self, bench: JiraToolBench):
+        bench.jira.unknown_jql_fields.add("nofield")
+        await bench.ask("How many match nofield = 3?")
+
+        text = await bench.call("count_tickets", typed_jql="nofield = 3")
+
+        assert text.startswith("Nothing was selected: Jira does not accept this JQL. Tell the user. Jira said: ")
         assert bench.jira.sent_jql() == []
 
 
@@ -386,16 +393,6 @@ class TestPastChanges:
             "would be lost. Call again without the status in the request; the result says how many are done today."
         )
         assert bench.jira.sent_jql() == []
-
-    async def test_the_users_own_condition_runs_with_a_note(self, bench: JiraToolBench):
-        await bench.ask("Who closed statusCategory = Done?")
-
-        text = await bench.call("count_tickets", typed_jql="JQL-1", change="closed")
-
-        note = "JQL-1 selects by the status of today, so tickets changed back later are missing."
-        assert f"Note: {note}" in text
-        [record] = await bench.records()
-        assert f"[{note.replace('JQL-1', 'JQL-1]')}" in record.told
 
 
 class TestShares:

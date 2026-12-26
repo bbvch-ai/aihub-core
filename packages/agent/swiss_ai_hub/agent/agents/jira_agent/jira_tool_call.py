@@ -32,9 +32,6 @@ class JiraToolCall:
         """What the call asks for, see `JiraCallRecord.asked`; empty until its arguments are read."""
         self.selects = False
         """Whether it is a call to find or count tickets, also when its arguments are refused."""
-        self.typed: str | None = None
-        """The name of the typed condition the call runs, also when it then fails: a condition that selects too many
-        tickets was used."""
         self.names: list[JiraNameSearch] = []
         """What the call found for the name of who made a change, also when it is then refused."""
         self.unseen: JiraSide | None = None
@@ -59,7 +56,6 @@ class JiraToolCall:
         await JiraToolOutcomes.add(
             result.record.model_copy(
                 update={
-                    "typed": self.typed,
                     "asked": self.asked,
                     "names": self.names,
                     "selects": self.selects,

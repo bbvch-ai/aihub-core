@@ -1,3 +1,4 @@
+import re
 from collections.abc import Sequence
 from typing import Annotated, Self
 
@@ -7,6 +8,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_change_filter import JiraChangeFi
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
 
+_ORDER_BY = re.compile(r"\border\s+by\b[^\"']*$", re.IGNORECASE)
+
 
 class JiraSelectionArguments(BaseModel):
     """Which tickets a call is about, the same for a list and a count."""
@@ -14,7 +17,7 @@ class JiraSelectionArguments(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     request: Annotated[str, Field(description="In plain words, empty when something else selects.")] = ""
-    typed_jql: Annotated[str | None, Field(description="The name of a condition the user typed.")] = None
+    typed_jql: Annotated[str, Field(description="JQL the user typed, without ORDER BY: a call sorts by itself.")] = ""
     terms: Annotated[list[str], Field(description="Words to look for.")] = []
     place: Annotated[JiraTermPlace, Field(description="Where.")] = JiraTermPlace.TITLE_OR_DESCRIPTION
     assignee: Annotated[str | None, Field(description="A name or a part of it.")] = None
@@ -40,7 +43,7 @@ class JiraSelectionArguments(BaseModel):
         """As the model gave them."""
         return cls(
             request=(request or "").strip(),
-            typed_jql=typed_jql,
+            typed_jql=_ORDER_BY.sub("", typed_jql or "").strip(),
             terms=JiraTermMatch.terms(terms),
             place=JiraTermPlace.named(terms_in),
             assignee=cls._name(assignee),

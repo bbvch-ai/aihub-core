@@ -109,10 +109,11 @@ matters.
   does not find *"Anmeldefehler"*. Words in comments are searched by Jira itself, so those numbers are approximate, and
   a note says so.
 - **Time zone.** Days and times follow the time zone in the profile of the Jira account.
-- **JQL.** Type a condition such as `status = Done AND fixVersion = "2.0"`, and it runs exactly as you typed it, within
-  the profile's projects and fixed filter. The name of a sprint in it covers every sprint that contains the text, as in
-  Jira. For `=` and `in` a note names them; for `!=` and `not in` Jira leaves all of them out. Put it at the end of the
-  message or on a line of its own, so that it is clear where it ends.
+- **JQL.** Type a condition such as `status = Done AND fixVersion = "2.0"`. The model copies it, the platform checks
+  that the copy stands word for word in your message, and it runs within the profile's projects and fixed filter. An
+  `ORDER BY` is left out. Jira's own rules apply: the name of a sprint covers every sprint that contains the text, and a
+  first name alone finds no ticket. A model can also describe your condition in its own words instead of copying it. The
+  steps of the run show which query ran.
 
 ### Releases, epics, sprints and story points
 
@@ -138,22 +139,21 @@ matters.
 Some things are too important to leave to the model. The platform writes them itself, as a note beside the answer and in
 the user's language:
 
-| When                                                        | The note                                                                                                                                 |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| The fixed filter leaves only finished tickets               | *This assistant sees only finished tickets, so its numbers leave out open ones.*                                                         |
-| The question asks for tickets the fixed filter hides        | *Whether there are open tickets cannot be told here: this assistant sees only finished tickets.*                                         |
-| The question is about velocity, burndown or commitment      | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets show only today's state.* |
-| A longer sprint name was taken                              | *I see no ticket in a sprint called exactly "Sprint 1", so I took "ABC Sprint 1".*                                                       |
-| A sprint was chosen by its id                               | *The sprint with the id 72 is "ABC Sprint 1".*                                                                                           |
-| Nobody of the name asked for made such a change             | *Among the tickets looked at, nobody whose name matches "Anna" made this change.*                                                        |
-| Tickets did not fit                                         | *Not read for lack of room: ABC-12, ABC-15.*                                                                                             |
-| A look-up matched too many tickets                          | *One lookup matched more than 2000 tickets and was not counted. …*                                                                       |
-| A look-up failed                                            | *One lookup failed, so this answer may be incomplete. …*                                                                                 |
-| Jira searched the comments for words                        | *Jira itself searched the comments for words, so those numbers are approximate.*                                                         |
-| No ticket was read, and no other note says why              | *No ticket was read for this answer.*                                                                                                    |
-| The answer comes from the list of releases                  | *This answer comes from Jira's list of releases; no ticket was read.*                                                                    |
-| The answer comes from earlier in the chat                   | *This answer comes from what was read earlier in this conversation. Nothing was read again.*                                             |
-| The JQL you typed was not accepted or not used, or it sorts | What happened to it                                                                                                                      |
+| When                                                   | The note                                                                                                                                 |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| The fixed filter leaves only finished tickets          | *This assistant sees only finished tickets, so its numbers leave out open ones.*                                                         |
+| The question asks for tickets the fixed filter hides   | *Whether there are open tickets cannot be told here: this assistant sees only finished tickets.*                                         |
+| The question is about velocity, burndown or commitment | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets show only today's state.* |
+| A longer sprint name was taken                         | *I see no ticket in a sprint called exactly "Sprint 1", so I took "ABC Sprint 1".*                                                       |
+| A sprint was chosen by its id                          | *The sprint with the id 72 is "ABC Sprint 1".*                                                                                           |
+| Nobody of the name asked for made such a change        | *Among the tickets looked at, nobody whose name matches "Anna" made this change.*                                                        |
+| Tickets did not fit                                    | *Not read for lack of room: ABC-12, ABC-15.*                                                                                             |
+| A look-up matched too many tickets                     | *One lookup matched more than 2000 tickets and was not counted. …*                                                                       |
+| A look-up failed                                       | *One lookup failed, so this answer may be incomplete. …*                                                                                 |
+| Jira searched the comments for words                   | *Jira itself searched the comments for words, so those numbers are approximate.*                                                         |
+| No ticket was read, and no other note says why         | *No ticket was read for this answer.*                                                                                                    |
+| The answer comes from the list of releases             | *This answer comes from Jira's list of releases; no ticket was read.*                                                                    |
+| The answer comes from earlier in the chat              | *This answer comes from what was read earlier in this conversation. Nothing was read again.*                                             |
 
 The first two notes have a form for profiles that see only open, only resolved or only unresolved tickets. Such a
 profile gives no share of done tickets, nor of one status, nor of a resolution that all its tickets have, since the

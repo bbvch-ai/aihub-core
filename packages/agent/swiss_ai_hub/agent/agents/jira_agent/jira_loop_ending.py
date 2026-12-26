@@ -37,7 +37,7 @@ class JiraLoopEnding:
     def __init__(
         self,
         config: Annotated[JiraAgentConfig, "The run's profile"],
-        question: Annotated[JiraLoopQuestion, "The user's words and typed JQL"],
+        question: Annotated[JiraLoopQuestion, "The user's words"],
         outcomes: Annotated[JiraToolOutcomes, "What the tool calls came to"],
         profile: Annotated[JiraProfileFilter, "The profile's fixed filter"],
         displayer: Annotated[EventDisplayer, "Where sentences and notices are shown"],

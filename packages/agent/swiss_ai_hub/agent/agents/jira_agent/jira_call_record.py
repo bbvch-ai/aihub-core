@@ -39,6 +39,5 @@ class JiraCallRecord(BaseModel):
     unseen: Annotated[
         JiraSide | None, Field(description="The side it was asked for and the profile hides, e.g. open tickets.")
     ] = None
-    typed: Annotated[str | None, Field(description="The name of the typed condition it ran, e.g. JQL-1.")] = None
     in_comments: Annotated[bool, Field(description="Whether Jira matched words in comments.")] = False
     parts: Annotated[list[JiraShownPart], Field(description="What it showed of the tickets it was asked to read.")] = []

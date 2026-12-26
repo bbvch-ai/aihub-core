@@ -139,10 +139,6 @@ class JiraToolOutcomes(BaseModel):
         return kept
 
     @property
-    def typed(self) -> set[str]:
-        return {record.typed for record in self.records if record.typed}
-
-    @property
     def not_read(self) -> list[str]:
         """Tickets of which no call showed anything it was asked for."""
         missing = self._missing
