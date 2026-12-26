@@ -3406,6 +3406,10 @@ services:
       STAAN_API_KEY: ${STAAN_API_KEY}
       STAAN_PROXY_URL: http://browser-proxy:3128
 
+      # Where the users are: the agent answers country-dependent questions for it and takes today's date from it
+      DEPLOYMENT_COUNTRY: ${DEPLOYMENT_COUNTRY}
+      DEPLOYMENT_TIMEZONE: ${DEPLOYMENT_TIMEZONE}
+
       # MinerU (document parsing)
       MINERU_API_BASE_URL: http://mineru-api:8000
       MINERU_API_TIMEOUT: ${MINERU_API_TIMEOUT}

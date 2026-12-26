@@ -35,8 +35,8 @@ class WebSearchConfig(Form):
     read_top_results: Annotated[
         int | InputNumber,
         Field(
-            description="How many of the best hits are read whole; the model sees only the snippet of the rest. "
-            "0 answers from snippets alone."
+            description="How many of the best hits are read whole; the model sees only excerpts or the snippet of "
+            "the rest. 0 reads none whole."
         ),
         Ge(MIN_READ),
         Le(MAX_READ),
