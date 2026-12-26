@@ -1066,8 +1066,8 @@ When you change this flow, keep to these rules:
 - **What a user must know is a notice from code** (`JiraLoopNotices`), never left to the model. Each call leaves a
   `JiraCallRecord` in the run context, and `JiraLoopEnding` decides from those (`JiraToolOutcomes`) between an answer
   and a refusal.
-- **The fixed filter counts too.** `JiraProfileFilter.side` says that it leaves only finished or only open tickets; then
-  no number of done tickets is given, nor a share by status.
+- **With a fixed filter, one fixed sentence says so,** to the model (`JiraTicketSelection.FILTERED`) and to the user
+  (`sees_filtered`). No number is adapted to what the filter leaves.
 - **JQL a user typed is copied, not rewritten.** The model gives it in `typed_jql`; code refuses what does not stand
   word for word in a message of the user (`JiraLoopQuestion.holds`).
 
@@ -1075,8 +1075,7 @@ When you change this flow, keep to these rules:
 `ToolLoop.TICKET_SITE_KEY` (the address a ticket link must have; a link to another one is corrected) and
 `ToolLoop.EARLIER_TURNS_SCOPE_KEY` (earlier results of the thread come back only while it is the same: here the site,
 account, projects, filter and additional fields). Tests script the model and Jira (`tests/jira_tool_bench.py`,
-`jira_loop_bench.py`, `jira_agile_bench.py`); `tests/unfiltered_profile.json` records the exact results of a profile
-without a filter.
+`jira_loop_bench.py`, `jira_agile_bench.py`); `tests/whole_results.json` records whole results, text for text.
 
 ## Playground
 

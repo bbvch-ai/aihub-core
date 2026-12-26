@@ -6,7 +6,6 @@ from swiss_ai_hub.core.events.agent import RefusalReason, ToolResultEvent
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
 from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraSide
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_shown_part import JiraShownPart
 from swiss_ai_hub.agent.context.run.run_context import RunContext
@@ -28,7 +27,6 @@ class JiraToolOutcomes(BaseModel):
     REASONS: ClassVar[tuple[RefusalReason, ...]] = (
         *_OF_JIRA,
         RefusalReason.TOO_MANY_RESULTS,
-        RefusalReason.OUT_OF_SCOPE,
         RefusalReason.NO_MATCHES,
         RefusalReason.UNKNOWN_VALUE,
         RefusalReason.INVALID_QUERY,
@@ -117,11 +115,6 @@ class JiraToolOutcomes(BaseModel):
     def selected_tickets(self) -> bool:
         """Whether any call was to find or count tickets, whatever came of it."""
         return any(record.selects for record in self.records)
-
-    @property
-    def unseen(self) -> list[JiraSide]:
-        """The sides asked for that the profile hides, each once."""
-        return list(dict.fromkeys(record.unseen for record in self.records if record.unseen))
 
     @property
     def names_nobody_has(self) -> list[JiraNameSearch]:

@@ -8,7 +8,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCal
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_share_of import JiraShareOf
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
@@ -90,11 +89,6 @@ class JiraCountRequest(BaseModel):
     def asks_who_changed(self) -> bool:
         return JiraFieldName.CHANGED_BY in self.fields
 
-    @property
-    def asked_status(self) -> str | None:
-        """The one status whose share is wanted: there may be other finished statuses beside it."""
-        return self.share.value if self.share and self.share.field is JiraFieldName.STATUS else None
-
     def left_out(
         self,
         field: Annotated[JiraFieldName | JiraExtraField, "The field of a group"],
@@ -124,45 +118,10 @@ class JiraCountRequest(BaseModel):
             *([f"Nothing to leave out, as no ticket has it: {', '.join(nowhere)}."] if nowhere else []),
         ]
 
-    def refuse_what_the_profile_settles(
-        self, profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"]
-    ) -> None:
-        """Every ticket is on the one side the profile sees, which a number per side would sell as a finding. So would
-        the share of one finished status: often it is the only one in use, and all tickets have it. How many tickets
-        have each status is still a sensible question."""
-        if profile.side is None:
-            return
-        if self.share and self.share.field in (JiraFieldName.OPEN_OR_DONE, JiraFieldName.STATUS):
-            raise JiraCallRefusedError(
-                f"No share is given: only {profile.side} tickets are visible to this profile, so a share by "
-                f"{self.share.field} would mislead. Tell the user so. The tickets can still be counted without a share."
-            )
-        of_status = [JiraFieldName.STATUS] if profile.only_status else []
-        field = next((field for field in self.groups if field in (JiraFieldName.OPEN_OR_DONE, *of_status)), None)
-        if field is None:
-            return
-        by_name = field is JiraFieldName.STATUS
-        seen = f"tickets with the status {profile.only_status}" if by_name else f"{profile.side} tickets"
-        raise JiraCallRefusedError(
-            f"Nothing was counted by {field}: only {seen} are visible to this profile, so it would say nothing. Tell "
-            f"the user so. The tickets can still be counted without {field}."
-        )
-
-    def refuse_share_of_a_part(
-        self,
-        condition: Annotated[str, "The condition that selects the tickets"],
-        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
-    ) -> None:
+    def refuse_share_of_a_part(self, condition: Annotated[str, "The condition that selects the tickets"]) -> None:
         """The share of bugs among bugs is always 100 %: the condition must select the whole. Asked before the search,
-        this spares it. Nobody in the chat can change the profile's filter, so there is no advice to leave it out."""
-        if self.share is None:
-            return
-        if self._share_is_settled_by(profile.text, picked=True):
-            raise JiraCallRefusedError(
-                f"No share is given: the fixed filter of this profile itself selects by {self.share.field}, so it "
-                "would be a share of a part. Tell the user so. The tickets can still be counted without a share."
-            )
-        if self._share_is_settled_by(condition, picked=False):
+        this spares it."""
+        if self.share is not None and self._share_is_settled_by(condition):
             raise JiraCallRefusedError(
                 f"No share is given: the condition itself selects by {self.share.field}, so it would be a share of a "
                 f"part. Ask again with the whole in the request, without {self.share.field}."
@@ -186,11 +145,11 @@ class JiraCountRequest(BaseModel):
                 f"would be a share of a part. Ask again without the argument {self.share.field}."
             )
 
-    def _share_is_settled_by(self, selection: str, picked: bool) -> bool:
+    def _share_is_settled_by(self, selection: str) -> bool:
         """One status among tickets selected by their category is still a sensible question."""
         field = self.share.field
         if isinstance(field, JiraExtraField):
-            return field.is_named_in(selection, picked)
+            return field.is_named_in(selection)
         if field is JiraFieldName.OPEN_OR_DONE:
             return JiraFieldName.selects_by_status(selection)
-        return field in (JiraFieldName.picked_by(selection) if picked else JiraFieldName.selected_by(selection))
+        return field in JiraFieldName.selected_by(selection)

@@ -191,31 +191,12 @@ messages:
   nobody_changed_by: >-
     Parmi les tickets consultés, personne dont le nom correspond à « %{name} » n'a fait ce
     changement.
-  sees_only_finished: >-
-    Cet assistant ne voit que les tickets terminés ; ses chiffres ne comprennent donc pas les
-    tickets ouverts.
-  sees_only_open: >-
-    Cet assistant ne voit que les tickets ouverts ; ses chiffres ne comprennent donc pas les
-    tickets terminés.
-  sees_only_resolved: >-
-    Cet assistant ne voit que les tickets résolus ; ses chiffres ne comprennent donc pas les
-    tickets non résolus.
-  sees_only_unresolved: >-
-    Cet assistant ne voit que les tickets non résolus ; ses chiffres ne comprennent donc pas les
-    tickets résolus.
+  sees_filtered: >-
+    Cet assistant ne voit que les tickets autorisés par son administrateur ; ses chiffres ne portent
+    que sur ceux-ci.
   no_sprint_reports: >-
     Les tickets de Jira ne permettent pas de connaître l'engagement d'un sprint, sa
     vélocité ni son burndown. Les tickets ne montrent que l'état d'aujourd'hui.
-  side_not_seen: >-
-    Impossible de dire ici s'il existe %{unseen} : cet assistant ne voit que %{seen}.
-  tickets_finished: >-
-    des tickets terminés
-  tickets_open: >-
-    des tickets ouverts
-  tickets_resolved: >-
-    des tickets résolus
-  tickets_unresolved: >-
-    des tickets non résolus
   tickets_not_read: >-
     Non lus faute de place : %{keys}.
   tickets_not_in_full: >-

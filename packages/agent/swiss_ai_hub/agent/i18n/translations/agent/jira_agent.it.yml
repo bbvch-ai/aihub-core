@@ -188,31 +188,12 @@ messages:
   nobody_changed_by: >-
     Tra i ticket esaminati, nessuno il cui nome corrisponda a "%{name}" ha fatto questa
     modifica.
-  sees_only_finished: >-
-    Questo assistente vede solo i ticket completati, quindi i suoi numeri non comprendono quelli
-    aperti.
-  sees_only_open: >-
-    Questo assistente vede solo i ticket aperti, quindi i suoi numeri non comprendono quelli
-    completati.
-  sees_only_resolved: >-
-    Questo assistente vede solo i ticket risolti, quindi i suoi numeri non comprendono quelli
-    non risolti.
-  sees_only_unresolved: >-
-    Questo assistente vede solo i ticket non risolti, quindi i suoi numeri non comprendono
-    quelli risolti.
+  sees_filtered: >-
+    Questo assistente vede solo i ticket consentiti dal suo amministratore; i suoi numeri riguardano
+    solo questi.
   no_sprint_reports: >-
     Dai ticket di Jira non si possono ricavare l'impegno di uno sprint, la sua velocity
     né il suo burndown. I ticket mostrano solo lo stato di oggi.
-  side_not_seen: >-
-    Qui non si può dire se ci siano %{unseen}: questo assistente vede solo %{seen}.
-  tickets_finished: >-
-    ticket completati
-  tickets_open: >-
-    ticket aperti
-  tickets_resolved: >-
-    ticket risolti
-  tickets_unresolved: >-
-    ticket non risolti
   tickets_not_read: >-
     Non letti per mancanza di spazio: %{keys}.
   tickets_not_in_full: >-

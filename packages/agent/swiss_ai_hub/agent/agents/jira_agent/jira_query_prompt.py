@@ -63,6 +63,7 @@ class JiraQueryPrompt:
             [
                 "- Never leave out a part of the request. When it names a person or words to look for in the text, "
                 'write that clause too, e.g. assignee = "Name" or text ~ "word", even if it may be refused.',
+                '- "Finished" means statusCategory = Done.',
                 f"- The tickets of an epic: {epic} = ABC-1, with the epic's key.",
                 "- The backlog: statusCategory != Done AND issuetype not in subTaskIssueTypes() AND (sprint is EMPTY "
                 "OR sprint not in (openSprints(), futureSprints())), also without the epics, by the name the projects "

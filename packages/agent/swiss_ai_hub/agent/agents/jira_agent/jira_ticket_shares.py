@@ -12,7 +12,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_grouping import JiraGrouping
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 
 _ALWAYS_THERE = (JiraFieldName.TYPE, JiraFieldName.FIX_VERSION, JiraFieldName.OPEN_OR_DONE)
 _MOST_VALUES = 40
@@ -27,18 +26,15 @@ class JiraTicketShares:
         tickets: Annotated[Sequence[JiraTicketOverview], "The whole, at least one ticket"],
         request: Annotated[JiraCountRequest, "The part, and the field to give its share within"],
         condition: Annotated[str, "The condition that selected the tickets"],
-        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
         known: Annotated[JiraKnownValues, "The values Jira has"],
     ) -> list[str]:
-        request.refuse_share_of_a_part(condition, profile)
+        request.refuse_share_of_a_part(condition)
         field = request.share.field
         values = field.values_of(tickets)
         meant = cls.meant(request, values, known)
-        if reason := cls.says_nothing(request, values, profile):
-            return [reason]
         has = [not meant.isdisjoint(found) for found in values]
         part = f"{field}={' or '.join(sorted(meant))}"
-        within = cls.within(tickets, field, condition, profile)
+        within = cls.within(tickets, field, condition)
         groupings = [JiraGrouping.of(group, tickets, request) for group in request.groups]
         left_out = [name for grouping in groupings for name in grouping.left_out]
         lines = [
@@ -74,52 +70,18 @@ class JiraTicketShares:
             RefusalReason.UNKNOWN_VALUE,
         )
 
-    @classmethod
-    def says_nothing(
-        cls,
-        request: Annotated[JiraCountRequest, "The part"],
-        values: Annotated[list[list[str]], "Its field in every ticket"],
-        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
-    ) -> str | None:
-        """Why there is no share by resolution."""
-        if request.share.field is not JiraFieldName.RESOLUTION:
-            return None
-        reason = cls.one_resolution(values, profile) if any(values) else None
-        return f"No share is given: {reason}. Tell the user so." if reason else None
-
-    @staticmethod
-    def one_resolution(
-        values: Annotated[list[list[str]], "The resolution of every ticket, at least one"],
-        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
-    ) -> str | None:
-        """Where only finished tickets are visible, "100 % fixed" is mostly the filter's doing, and so is "0 % resolved"
-        among open ones. With several resolutions a share is a finding."""
-        if profile.side is None or len({tuple(found) for found in values}) > 1:
-            return None
-        found = f"all found have the resolution {values[0][0]}" if values[0] else "none found has a resolution"
-        return f"this profile sees only {profile.side} tickets, and {found}, so a percentage would mislead"
-
     @staticmethod
     def within(
         tickets: Annotated[Sequence[JiraTicketOverview], "The whole"],
         field: Annotated[JiraFieldName | JiraExtraField, "The field of the part"],
         condition: Annotated[str, "The condition that selected the tickets"],
-        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
     ) -> str:
-        """The share of one status among tickets selected by their category is no share of all tickets, nor is the
-        share of bugs where the profile leaves the epics out."""
-        by_status = field is JiraFieldName.STATUS
-        by_condition = by_status and JiraFieldName.selects_by_status(condition)
-        by_profile = (
-            field.is_named_in(profile.text)
-            if isinstance(field, JiraExtraField)
-            else field in JiraFieldName.selected_by(profile.text)
-        ) or (by_status and JiraFieldName.selects_by_status(profile.text))
-        if not (by_condition or by_profile):
+        """The share of one status among tickets selected by their category is no share of all tickets."""
+        if field is not JiraFieldName.STATUS or not JiraFieldName.selects_by_status(condition):
             return ""
-        if by_status and all(ticket.done is False for ticket in tickets):
+        if all(ticket.done is False for ticket in tickets):
             return ", within the open tickets only"
-        return f", within the tickets this {'condition' if by_condition else 'profile'} selects only"
+        return ", within the tickets this condition selects only"
 
     @classmethod
     def _within_each(cls, grouping: JiraGrouping, has: list[bool], title: str) -> list[str]:

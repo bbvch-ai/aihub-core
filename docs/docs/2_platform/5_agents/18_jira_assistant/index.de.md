@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 4faa9a0009212f974556cd2867c0829952d6a409461170478e77399343b93941
+source_sha: 6ad396ed50209ea6ffa758bdfd9e9b8c0e1797ea897a97b6524c7e3487395f3b
 ---
 
 # Jira-Assistent
@@ -104,7 +104,8 @@ Jira aus, wenn eine Zahl wichtig ist.
 ### Wie er Ihre Frage liest
 
 - **Erledigt und offen.** Ein Ticket ist erledigt, wenn sein Status in Jira zur Kategorie *Fertig* (*Done*) gehört, egal
-  wie der Status heisst.
+  wie der Status heisst. Nennen Sie einen Status, zählt nur dieser: *„mit dem Status Done"* lässt ein Ticket weg, das
+  *Closed* ist.
 - **Personen findet er über den Namen.** Der Vor- oder der Nachname genügt. Es zählen ganze Namen: *„Jan"* findet
   *„Jana"* nicht. Zwei Personen mit passendem Namen werden getrennt gezeigt. Als Bearbeiter oder Autor werden Personen
   mit einem deaktivierten Konto nicht über den Namen gefunden. Fragen Sie stattdessen nach den Zahlen pro Bearbeiter
@@ -154,8 +155,7 @@ und in der Sprache des Benutzers:
 
 | Wann                                                               | Der Hinweis                                                                                                                                                          |
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Der feste Filter lässt nur erledigte Tickets übrig                 | *Dieser Assistent sieht nur erledigte Tickets, in seinen Zahlen fehlen deshalb die offenen.*                                                                         |
-| Die Frage gilt Tickets, die der feste Filter ausblendet            | *Ob es offene Tickets gibt, lässt sich hier nicht sagen: Dieser Assistent sieht nur erledigte Tickets.*                                                              |
+| Das Profil hat einen festen Filter                                 | *Dieser Assistent sieht nur die Tickets, die seine Administration zulässt. Seine Zahlen gelten nur für diese.*                                                       |
 | Die Frage gilt Velocity, Burndown oder Zusage                      | *Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus den Tickets von Jira nicht ablesen. Die Tickets zeigen nur den heutigen Stand.* |
 | Niemand mit dem gefragten Namen hat so etwas geändert              | *Niemand, dessen Name zu "Anna" passt, hat diese Änderung an den angeschauten Tickets gemacht.*                                                                      |
 | Tickets hatten keinen Platz                                        | *Aus Platzgründen nicht gelesen: ABC-12, ABC-15.*                                                                                                                    |
@@ -166,22 +166,20 @@ und in der Sprache des Benutzers:
 | Die Antwort stammt aus der Liste der Releases                      | *Diese Antwort stützt sich auf die Liste der Versionen in Jira; es wurde kein Ticket gelesen.*                                                                       |
 | Die Antwort stammt aus dem bisherigen Gespräch                     | *Diese Antwort stützt sich auf das, was früher in diesem Gespräch gelesen wurde. Es wurde nichts neu gelesen.*                                                       |
 
-Die ersten beiden Hinweise gibt es auch für Profile, die nur offene Tickets, nur solche mit oder nur solche ohne Lösung
-sehen. Ein solches Profil nennt weder einen Anteil erledigter Tickets noch den eines einzelnen Status oder einer Lösung,
-die alle seine Tickets haben, da die Zahl in die Irre führen würde. Von den Hinweisen unter *Was die Antwort über die
-Abfrage sagt* können auch jene zu Projekten und Vorgangstypen erscheinen.
+Der Hinweis auf den festen Filter sagt nicht, wie der Filter lautet. Lesen Sie die Zahlen entsprechend: Sieht ein Profil
+nur erledigte Tickets, wirkt jedes Release zu 100 % erledigt, und es findet kein offenes Ticket. Von den Hinweisen unter
+*Was die Antwort über die Abfrage sagt* können auch jene zu Projekten und Vorgangstypen erscheinen.
 
 Auch Links auf Tickets werden geprüft: Erfindet das Modell die Adresse eines Ticket-Links, setzt die Plattform die
 Adresse Ihres Jira ein.
 
 ### Wenn eine Abfrage nichts liefert
 
-Passt kein Ticket, sagt der Assistent das in eigenen Worten. Gilt die Frage Tickets, die der feste Filter ausblendet,
-sagt die Plattform, dass sich das nicht beantworten lässt, statt 0 zu nennen. Kennt Jira einen Wert nicht, etwa einen
-Sprint oder eine Komponente, wird nichts gezählt: Der Assistent erhält die Meldung von Jira im Wortlaut und sagt es
-Ihnen oder fragt auf andere Weise nach. Ist Jira nicht erreichbar, das Profil falsch eingerichtet oder umfasst eine
-Frage zu viele Tickets, sagt ein fester Satz, was zu tun ist, wie unter *Wenn er nicht antwortet* beschrieben. Haben
-andere Abfragen funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
+Passt kein Ticket, sagt der Assistent das in eigenen Worten. Kennt Jira einen Wert nicht, etwa einen Sprint oder eine
+Komponente, wird nichts gezählt: Der Assistent erhält die Meldung von Jira im Wortlaut und sagt es Ihnen oder fragt auf
+andere Weise nach. Ist Jira nicht erreichbar, das Profil falsch eingerichtet oder umfasst eine Frage zu viele Tickets,
+sagt ein fester Satz, was zu tun ist, wie unter *Wenn er nicht antwortet* beschrieben. Haben andere Abfragen
+funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
 
 ### Was er Schritt für Schritt nicht kann
 

@@ -4,7 +4,6 @@ from typing import Annotated, ClassVar
 from swiss_ai_hub.core.jira import JiraSprint, JiraTicketOverview
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_done_count import JiraDoneCount
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 
 
@@ -50,8 +49,6 @@ class JiraSprintLines:
         cls,
         field: Annotated[JiraSprintField | None, "Narrowed to the sprints the condition asks for"],
         tickets: Annotated[Sequence[JiraTicketOverview], "The tickets one number was given for"],
-        condition: Annotated[str, "The condition that selected them"],
-        profile: Annotated[JiraProfileFilter, "The profile's fixed filter, which the user did not write"],
     ) -> list[str]:
         """Jira finds a sprint by any part of its name, and `openSprints()` belongs to no board, so one total would
         cover the sprints of several teams, or Sprint 10 beside Sprint 1, unnoticed."""
@@ -62,7 +59,7 @@ class JiraSprintLines:
         lines = []
         for sprint in sprints[: cls.MOST_SPLIT]:
             members = [ticket for ticket in tickets if sprint.id in cls._ids(field, ticket)]
-            lines.append(f"- {labels[sprint.id]}: {JiraDoneCount.of(members, condition, profile).of_row}")
+            lines.append(f"- {labels[sprint.id]}: {JiraDoneCount.of(members).of_row}")
         hidden = len(sprints) - len(lines)
         return [
             f"These tickets are in {len(sprints)} sprints, not in one. By sprint, a ticket in several under each:",

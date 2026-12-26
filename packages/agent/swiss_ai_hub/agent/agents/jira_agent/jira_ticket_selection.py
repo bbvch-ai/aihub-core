@@ -27,14 +27,12 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQues
 from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter, JiraSide
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_selected_group import JiraSelectedGroup
 from swiss_ai_hub.agent.agents.jira_agent.jira_selected_tickets import JiraSelectedTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_selection_arguments import JiraSelectionArguments
-from swiss_ai_hub.agent.agents.jira_agent.jira_selection_head import JiraSelectionHead
 from swiss_ai_hub.agent.agents.jira_agent.jira_short_answer import JiraShortAnswer
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_lines import JiraSprintLines
@@ -47,6 +45,9 @@ class JiraTicketSelection:
     this class to every search, so nothing a model or a user writes can reach beyond them."""
 
     MOST_TICKETS: ClassVar[int] = 2_000
+    FILTERED: ClassVar[str] = (
+        "This assistant sees only the tickets its administrator allows, so its numbers cover only those."
+    )
 
     def __init__(
         self,
@@ -55,17 +56,14 @@ class JiraTicketSelection:
         question: Annotated[JiraLoopQuestion, "The user's words"],
         arguments: Annotated[JiraSelectionArguments, "Which tickets"],
         extra: Annotated[JiraExtraFields, "The fields beside those every Jira has"],
-        profile: Annotated[JiraProfileFilter, "The profile's fixed filter"],
     ) -> None:
         self._call = call
         self._session = session
         self._question = question
         self._arguments = arguments
         self._extra = extra
-        self._profile = profile
         self._notes: list[JiraQueryNote] = []
         self._people_found: list[str] = []
-        self._unseen: JiraSide | None = None
 
     async def tickets(
         self,
@@ -79,21 +77,18 @@ class JiraTicketSelection:
         written, versions = await self._written()
         condition = JiraCondition.joined(self._arguments.typed_jql, written)
         if count is not None:
-            count.refuse_share_of_a_part(condition, self._profile)
+            count.refuse_share_of_a_part(condition)
         known = await self._known(versions)
         self._refuse_a_clash(written, known)
-        self._refuse_a_side_never_seen(condition, known)
         sprints = self._sprints(condition)
         custom = self._to_load([*extra, *([sprints] if sprints else [])])
         groups = await self._groups(self._clauses(written), fields, known, ranked, custom)
-        if self._unseen and not any(group.looked_at_any for group in groups):
-            raise self._cannot_see(self._unseen)
         self._remember_who_changed(groups)
         releases = JiraReleaseLines.named_in(condition, versions, self._question.today)
         head = [
             *self._selected_by(condition),
             *self._about_sprints(sprints, groups, count),
-            *self._head_lines(condition, count, known),
+            *self._head_lines,
             *releases,
             *self._people_found,
             *self._several_people(groups),
@@ -115,11 +110,19 @@ class JiraTicketSelection:
             statuses=await self._session.statuses(),
         )
 
-    def _head_lines(self, condition: str, count: JiraCountRequest | None, known: JiraKnownValues) -> list[str]:
+    @property
+    def _head_lines(self) -> list[str]:
+        """What a number is misread without."""
         arguments = self._arguments
-        return JiraSelectionHead.lines(
-            condition, self._profile, count, arguments.change, arguments.terms, arguments.place, known
-        )
+        return [
+            *([self.FILTERED] if self._filter.strip() else []),
+            *([arguments.change.description] if arguments.change else []),
+            *([JiraTermMatch.comment_note(arguments.terms)] if arguments.in_comments else []),
+        ]
+
+    @property
+    def _filter(self) -> str:
+        return self._call.config.mandatory_filter
 
     def _sprints(self, condition: str) -> JiraSprintField | None:
         """Loaded whenever the condition or the filter asks for sprints: their dates and goals are part of the answer,
@@ -128,7 +131,7 @@ class JiraTicketSelection:
             if any(clause.field == "sprint" for clause in JiraCondition.read(condition).clauses):
                 self._extra.find("sprint")
             return None
-        narrowed = self._extra.sprint.narrowed_by(condition, self._profile.text)
+        narrowed = self._extra.sprint.narrowed_by(condition, self._filter)
         return narrowed if narrowed.selection else None
 
     @staticmethod
@@ -173,7 +176,7 @@ class JiraTicketSelection:
             )
         JiraConditionCheck.refuse_own_account(typed, self._call.t("agent.jira_agent.messages.own_name_needed"))
         try:
-            await self._session.check([self._profile.text, typed])
+            await self._session.check([self._filter, typed])
         except JiraInvalidQueryError as invalid:
             if invalid.clause_index != 1:
                 raise
@@ -210,28 +213,13 @@ class JiraTicketSelection:
                 "today."
             )
 
-    def _refuse_a_side_never_seen(self, condition: str, known: JiraKnownValues) -> None:
-        """Before the people are searched for, or a person whose open tickets are hidden would be called unknown."""
-        self._unseen = self._profile.unseen_side(condition, known.statuses)
-        if self._unseen and self._profile.can_never_see(self._unseen):
-            raise self._cannot_see(self._unseen)
-
-    def _cannot_see(self, side: JiraSide) -> JiraCallRefusedError:
-        self._call.unseen = side
-        return JiraCallRefusedError(
-            f"Nothing was selected: only {self._profile.side} tickets are visible to this profile, so whether there "
-            f"are {side} ones cannot be told, and 0 would be wrong. Tell the user so.",
-            RefusalReason.OUT_OF_SCOPE,
-            self._profile.note_on_unseen(side, self._call.t),
-        )
-
     def _clauses(self, written: str) -> list[str]:
         """The profile's filter first: by its place an error is known to be the administrator's to fix."""
         arguments = self._arguments
         comments = [JiraTermMatch.comment_clause(arguments.terms)] if arguments.in_comments else []
         period = arguments.change.date_clauses if arguments.change else []
         return [
-            self._profile.text,
+            self._filter,
             *(text for text in (arguments.typed_jql, written) if text.strip()),
             *period,
             *comments,

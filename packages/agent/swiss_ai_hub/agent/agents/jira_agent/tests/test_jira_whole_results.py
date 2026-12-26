@@ -1,5 +1,4 @@
-"""What a profile without a fixed filter gets from the tools, text for text. What code adds for a profile that sees only
-some tickets must not change it."""
+"""Whole results of the tools, text for text, so that no change of one goes unnoticed."""
 
 import json
 from pathlib import Path
@@ -12,7 +11,7 @@ from swiss_ai_hub.agent.agents.jira_agent.tests.jira_agile_bench import JiraAgil
 pytestmark = pytest.mark.asyncio
 ANNA = {"accountId": "a-1", "displayName": "Anna Bär"}
 JAN = {"accountId": "a-2", "displayName": "Jan Test"}
-EXPECTED = Path(__file__).with_name("unfiltered_profile.json")
+EXPECTED = Path(__file__).with_name("whole_results.json")
 CALLS: dict[str, tuple[str, str, dict[str, Any]]] = {
     "total": ("", "count_tickets", {}),
     "open": ("statusCategory != Done", "count_tickets", {}),
@@ -57,7 +56,7 @@ def _fill(bench: JiraAgileBench) -> None:
 
 
 @pytest.mark.parametrize("name", CALLS)
-async def test_the_whole_result_is_as_before(monkeypatch: pytest.MonkeyPatch, name: str):
+async def test_the_whole_result(monkeypatch: pytest.MonkeyPatch, name: str):
     bench = JiraAgileBench(monkeypatch)
     _fill(bench)
     condition, tool, arguments = CALLS[name]
@@ -65,7 +64,7 @@ async def test_the_whole_result_is_as_before(monkeypatch: pytest.MonkeyPatch, na
     assert await bench.asked(condition, tool, **arguments) == json.loads(EXPECTED.read_text(encoding="utf-8"))[name]
 
 
-async def test_a_single_ticket_is_as_before(monkeypatch: pytest.MonkeyPatch):
+async def test_a_single_ticket(monkeypatch: pytest.MonkeyPatch):
     bench = JiraAgileBench(monkeypatch)
     _fill(bench)
     await bench.ask("A question")

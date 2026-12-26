@@ -77,13 +77,8 @@ class JiraExtraField(BaseModel):
     def is_named_by(self, clause: Annotated[JiraConditionClause, "A clause of a condition"]) -> bool:
         return clause.field in self._names_in_jql
 
-    def is_named_in(
-        self,
-        condition: Annotated[str, "A JQL condition"],
-        picked: Annotated[bool, "Whether a clause that only leaves values out does not count"] = False,
-    ) -> bool:
-        clauses = JiraCondition.read(condition).clauses
-        return any(self.is_named_by(clause) and not (picked and clause.excludes) for clause in clauses)
+    def is_named_in(self, condition: Annotated[str, "A JQL condition"]) -> bool:
+        return any(map(self.is_named_by, JiraCondition.read(condition).clauses))
 
     def value_in(
         self,

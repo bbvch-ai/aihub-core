@@ -60,21 +60,14 @@ class TestSums:
         assert lines[-1].startswith("ENG, Story point estimate: 1 story point (")
         assert all("on 1 ticket; 1 ticket has none." in line for line in lines[-2:])
 
-    async def test_no_done_and_not_done_when_a_status_is_selected(self, bench: JiraAgileBench):
+    async def test_done_and_not_done_also_when_a_status_is_selected(self, bench: JiraAgileBench):
         bench.add("ENG-1", bench.B, points=2)
         bench.add("ENG-2", bench.B, points=7)
-        condition = "sprint = 72 AND statusCategory != Done"
 
-        assert (await bench.asked(condition, sum_of="story_points"))[-2:] == [
-            "The condition selects by status, so the points are not split into done and not done.",
-            "ENG, Story Points: 9 story points on 2 tickets. Average over the 2 tickets with a value: 4.5.",
-        ]
-        lines = await bench.asked(condition, sum_of="story_points", group_by=["sprint"])
-        assert (
-            "The condition selects by status, so the points are not split into done and not done and this is not all "
-            "of each sprint."
-        ) in lines
-        assert lines[-2:] == ["sprint | story points", "Sprint B (running) | 9"]
+        assert (await bench.asked("sprint = 72 AND statusCategory != Done", sum_of="story_points"))[-1] == (
+            "ENG, Story Points: 9 story points (0 done, 0.0 %; 9 not done, 100.0 %) on 2 tickets. Average over the 2 "
+            "tickets with a value: 4.5."
+        )
 
     async def test_decimals_are_exact(self, bench: JiraAgileBench):
         for number, points in enumerate((0.1, 0.2, 100.0), start=1):
@@ -161,21 +154,6 @@ class TestPerValue:
             ["Sprint A (closed) | - | - | - | 1", "no sprint | 1 | 0 | 1 | 0"],
         ]
 
-    @pytest.mark.parametrize(
-        ("mandatory_filter", "by"), [("status = Done", "status"), ("resolution = Fixed", "resolution")]
-    )
-    async def test_a_profile_that_sees_one_side(self, monkeypatch: pytest.MonkeyPatch, mandatory_filter: str, by: str):
-        bench = JiraAgileBench(monkeypatch, mandatory_filter=mandatory_filter)
-        bench.add("ENG-1", bench.A, points=5, done=True)
-
-        lines = await bench.asked("", sum_of="story_points", group_by=["sprint"])
-
-        assert (
-            f"The fixed filter of this profile selects by {by}, so the points are not split into done and not done and "
-            "this is not all of each sprint."
-        ) in lines
-        assert lines[-2:] == ["sprint | story points", "Sprint A (closed) | 5"]
-
     async def test_a_sum_says_that_it_includes_what_is_left_out(self, bench: JiraAgileBench):
         bench.add("ENG-1", bench.A, points=14)
         bench.add("ENG-2", bench.B, points=5)
@@ -251,14 +229,6 @@ class TestShares:
         bench.add("ENG-2")
         lines = await bench.asked("", sum_of="story_points", share_of="open_or_done=done")
         assert lines[-2] == "ENG, without story points: 1 of 2 tickets."
-
-    async def test_no_share_of_the_only_resolution_there_is(self, monkeypatch: pytest.MonkeyPatch):
-        bench = JiraAgileBench(monkeypatch, mandatory_filter="statusCategory = Done")
-        bench.add("ENG-1", points=5, done=True, resolution={"name": "Fixed"})
-
-        lines = await bench.asked("", sum_of="story_points", share_of="resolution=Fixed")
-
-        assert lines[-1].startswith("No share is given: this profile sees only finished tickets, and all found have")
 
     async def test_no_share_of_nothing(self, bench: JiraAgileBench):
         bench.add("ENG-1", points=0)

@@ -22,7 +22,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_empty_answer_error import JiraEmp
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_notices import JiraLoopNotices
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
 
@@ -39,7 +38,6 @@ class JiraLoopEnding:
         config: Annotated[JiraAgentConfig, "The run's profile"],
         question: Annotated[JiraLoopQuestion, "The user's words"],
         outcomes: Annotated[JiraToolOutcomes, "What the tool calls came to"],
-        profile: Annotated[JiraProfileFilter, "The profile's fixed filter"],
         displayer: Annotated[EventDisplayer, "Where sentences and notices are shown"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
     ) -> None:
@@ -48,7 +46,7 @@ class JiraLoopEnding:
         self._outcomes = outcomes
         self._displayer = displayer
         self._t = t
-        self._notices = JiraLoopNotices(question, outcomes, profile, displayer, t)
+        self._notices = JiraLoopNotices(question, outcomes, bool(config.mandatory_filter.strip()), displayer, t)
 
     async def end(
         self,
@@ -108,7 +106,7 @@ class JiraLoopEnding:
             notes = await self._notices.of_queries()
         else:
             notes = await self._notices.of_no_lookup(restored) if stands_alone else []
-        notes += await self._notices.of_every_ending(said="" if stands_alone else sentence)
+        notes += await self._notices.of_every_ending()
         output = [Message.from_string(role="assistant", content=text, name=answer.chat_model_name)]
         stop = RefusalStopEvent(
             reason=reason, output_messages=output, chat_model_name=answer.chat_model_name, notes=notes

@@ -178,27 +178,12 @@ messages:
     I find nobody named "%{name}" in Jira's people search. It shows only active accounts.
   nobody_changed_by: >-
     Among the tickets looked at, nobody whose name matches "%{name}" made this change.
-  sees_only_finished: >-
-    This assistant sees only finished tickets, so its numbers leave out open ones.
-  sees_only_open: >-
-    This assistant sees only open tickets, so its numbers leave out finished ones.
-  sees_only_resolved: >-
-    This assistant sees only resolved tickets, so its numbers leave out unresolved ones.
-  sees_only_unresolved: >-
-    This assistant sees only unresolved tickets, so its numbers leave out resolved ones.
+  sees_filtered: >-
+    This assistant sees only the tickets its administrator allows, so its numbers cover only
+    those.
   no_sprint_reports: >-
     What a sprint had committed to, its velocity and its burndown cannot be told from
     Jira's tickets. The tickets show only today's state.
-  side_not_seen: >-
-    Whether there are %{unseen} cannot be told here: this assistant sees only %{seen}.
-  tickets_finished: >-
-    finished tickets
-  tickets_open: >-
-    open tickets
-  tickets_resolved: >-
-    resolved tickets
-  tickets_unresolved: >-
-    unresolved tickets
   tickets_not_read: >-
     Not read for lack of room: %{keys}.
   tickets_not_in_full: >-

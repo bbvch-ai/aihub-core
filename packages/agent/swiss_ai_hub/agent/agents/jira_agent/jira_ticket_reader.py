@@ -8,7 +8,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_latest_changes import JiraLatestChanges
 from swiss_ai_hub.agent.agents.jira_agent.jira_picture_reader import JiraPictureReader
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_read_request import JiraReadRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_shown_part import JiraShownPart
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_details_block import JiraTicketDetailsBlock
@@ -52,7 +51,7 @@ class JiraTicketReader:
             time_zone = session.time_zone.key
             tickets = sorted(found, key=self._last_changed, reverse=True)
             latest = self._latest(tickets, others, time_zone)
-            blocks, waiting, parts = self._blocks(tickets, latest, time_zone, extra, await self._call.profile())
+            blocks, waiting, parts = self._blocks(tickets, latest, time_zone, extra)
             pictures = await self._pictures(session, [ticket for ticket in tickets if ticket.key not in waiting])
         came_back = [ticket.key for ticket in [*tickets, *others]]
         parts += self._parts_of_others(others)
@@ -92,7 +91,6 @@ class JiraTicketReader:
         latest: Sequence[str],
         time_zone: str,
         extra: Sequence[JiraExtraField],
-        profile: JiraProfileFilter,
     ) -> tuple[list[str], list[str], list[JiraShownPart]]:
         """The tickets that fit, the keys of those that do not, and what was shown of each."""
         room = self._room - (len(self._counter("\n".join(latest))) + 2 if latest else 0)
@@ -101,7 +99,6 @@ class JiraTicketReader:
             block = JiraTicketDetailsBlock(
                 ticket=ticket,
                 include=self._request.include,
-                profile=profile,
                 time_zone=time_zone,
                 latest_change_above=bool(latest),
                 counter=self._counter,

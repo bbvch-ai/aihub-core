@@ -10,7 +10,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_grouping import JiraGrouping
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_number_text import JiraNumberText
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_shares import JiraTicketShares
 
 _UNKNOWN = "with an unknown status"
@@ -27,14 +26,11 @@ class JiraValueSums(BaseModel):
     tickets: Annotated[list[JiraTicketOverview], Field(description="At least one, with the field and status loaded.")]
     request: Annotated[JiraCountRequest, Field(description="What to add up, and per what.")]
     condition: Annotated[str, Field(description="The condition that selected the tickets.")]
-    profile: Annotated[JiraProfileFilter, Field(description="The profile's fixed filter, no part of the condition.")]
     known: Annotated[JiraKnownValues, Field(description="The values Jira has.")]
 
     @property
     def lines(self) -> list[str]:
         """Tickets of the part, if a share is asked for, are told once for all sums."""
-        if self.request.share and (reason := self._share_says_nothing):
-            return [reason]
         part = self._part
         lines, several = [], 0
         for project in self._projects:
@@ -73,22 +69,11 @@ class JiraValueSums(BaseModel):
         return f"{plain} story point{'' if number == 1 else 's'}"
 
     @property
-    def _by_status(self) -> bool:
-        """Done and not done would then only repeat the condition, or be a part nobody asked for."""
-        return self.profile.done_is_settled_by(self.condition) is not None
-
-    @property
-    def _share_says_nothing(self) -> str | None:
-        return JiraTicketShares.says_nothing(
-            self.request, self.request.share.field.values_of(self.tickets), self.profile
-        )
-
-    @property
     def _part(self) -> set[str] | None:
         """The keys of the tickets that are the part of a share."""
         if self.request.share is None:
             return None
-        self.request.refuse_share_of_a_part(self.condition, self.profile)
+        self.request.refuse_share_of_a_part(self.condition)
         values = self.request.share.field.values_of(self.tickets)
         meant = JiraTicketShares.meant(self.request, values, self.known)
         return {ticket.key for ticket, found in zip(self.tickets, values, strict=True) if not meant.isdisjoint(found)}
@@ -101,21 +86,9 @@ class JiraValueSums(BaseModel):
             grouping = JiraGrouping.of(group, self.tickets, self.request)
             in_totals = group is not JiraFieldName.PROJECT
             lines += [*self.request.about_left_out(grouping.left_out, in_totals), *grouping.remarks(summed=True)]
-        if reason := self._not_split:
-            lines.append(reason)
         if self.request.share:
             lines.append(f"These are shares of the {self._words}, not of the tickets.")
         return lines
-
-    @property
-    def _not_split(self) -> str | None:
-        """Why there is no done and not done, which a user asks for next. A share has no such numbers anyway."""
-        reason = self.profile.done_is_settled_by(self.condition)
-        consequences = [
-            *(["the points are not split into done and not done"] if self.request.share is None else []),
-            *([f"this is not all of each {self.request.groups[0].words}"] if self.request.groups else []),
-        ]
-        return f"{reason}, so {' and '.join(consequences)}." if reason and consequences else None
 
     def _value(self, ticket: JiraTicketOverview, field: JiraCustomField) -> Decimal | None:
         return self.request.summed.value_in(ticket, field)
@@ -166,8 +139,6 @@ class JiraValueSums(BaseModel):
 
     def _sides(self, field: JiraCustomField) -> dict[str, Decimal]:
         """Tickets whose status has no category only where there are some."""
-        if self._by_status:
-            return {}
         sides = {
             words: self._of([ticket for ticket in self.tickets if ticket.done is side])._total(field)
             for side, words in ((True, "done"), (False, "not done"), (None, _UNKNOWN))
@@ -221,7 +192,7 @@ class JiraValueSums(BaseModel):
     def _shares(self, field: JiraCustomField, part: set[str]) -> list[str]:
         """Of each value too, with a group."""
         share = self.request.share
-        within = JiraTicketShares.within(self.tickets, share.field, self.condition, self.profile)
+        within = JiraTicketShares.within(self.tickets, share.field, self.condition)
         title = f"{self._label(field)}, share of {share.field}={share.value}"
         lines = [f"{title}{within}: {self._share(field, part)}."]
         for group in self.request.groups:

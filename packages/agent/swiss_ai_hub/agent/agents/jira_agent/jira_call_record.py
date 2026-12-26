@@ -4,7 +4,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from swiss_ai_hub.core.events.agent import RefusalReason
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraSide
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_shown_part import JiraShownPart
 
@@ -35,8 +34,5 @@ class JiraCallRecord(BaseModel):
     ] = False
     notes: Annotated[list[JiraQueryNote], Field(description="How the query read the request.")] = []
     names: Annotated[list[JiraNameSearch], Field(description="Every name it looked for of who made a change.")] = []
-    unseen: Annotated[
-        JiraSide | None, Field(description="The side it was asked for and the profile hides, e.g. open tickets.")
-    ] = None
     in_comments: Annotated[bool, Field(description="Whether Jira matched words in comments.")] = False
     parts: Annotated[list[JiraShownPart], Field(description="What it showed of the tickets it was asked to read.")] = []

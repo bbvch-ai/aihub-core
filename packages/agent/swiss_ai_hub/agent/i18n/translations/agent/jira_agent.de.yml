@@ -195,29 +195,12 @@ messages:
     aktive Konten.
   nobody_changed_by: >-
     Niemand, dessen Name zu "%{name}" passt, hat diese Änderung an den angeschauten Tickets gemacht.
-  sees_only_finished: >-
-    Dieser Assistent sieht nur erledigte Tickets, in seinen Zahlen fehlen deshalb die offenen.
-  sees_only_open: >-
-    Dieser Assistent sieht nur offene Tickets, in seinen Zahlen fehlen deshalb die erledigten.
-  sees_only_resolved: >-
-    Dieser Assistent sieht nur Tickets mit einer Lösung, in seinen Zahlen fehlen deshalb die
-    ohne Lösung.
-  sees_only_unresolved: >-
-    Dieser Assistent sieht nur Tickets ohne Lösung, in seinen Zahlen fehlen deshalb die mit
-    einer Lösung.
+  sees_filtered: >-
+    Dieser Assistent sieht nur die Tickets, die seine Administration zulässt. Seine Zahlen gelten
+    nur für diese.
   no_sprint_reports: >-
     Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus
     den Tickets von Jira nicht ablesen. Die Tickets zeigen nur den heutigen Stand.
-  side_not_seen: >-
-    Ob es %{unseen} gibt, lässt sich hier nicht sagen: Dieser Assistent sieht nur %{seen}.
-  tickets_finished: >-
-    erledigte Tickets
-  tickets_open: >-
-    offene Tickets
-  tickets_resolved: >-
-    Tickets mit einer Lösung
-  tickets_unresolved: >-
-    Tickets ohne Lösung
   tickets_not_read: >-
     Aus Platzgründen nicht gelesen: %{keys}.
   tickets_not_in_full: >-

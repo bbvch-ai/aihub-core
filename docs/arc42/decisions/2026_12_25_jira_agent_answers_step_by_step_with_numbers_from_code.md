@@ -37,8 +37,11 @@ finished text. The model passes them on.
 - What a number does not cover stands beside it: tickets without a value, tickets that count in several groups, sums
   that must not be added up.
 - A share is refused when the condition already settles it, e.g. the share of bugs among bugs.
-- When the fixed filter leaves only finished or only open tickets (`JiraProfileFilter`), no number of done tickets is
-  given at all, and no share of a status. When it is unclear whether it does, the filter counts as leaving both.
+- A count says how many are done and how many are not, without a percentage, whatever the condition or the fixed filter
+  selects by.
+- With a fixed filter, one sentence stands above every count and list for the model, and one beside the answer for the
+  user: the numbers cover only the tickets the administrator allows. What the filter does to a number, e.g. "100 % done"
+  where only finished tickets are visible, is not worked out: that took code in most classes for a rare profile.
 - When a value that a number needs cannot be read, the call fails. There is never a partial number.
 
 **4. Only the needed fields are loaded, and others are named.** The arguments of the tool decide which fields Jira is
@@ -47,12 +50,10 @@ asked for, never the model directly. A ticket knows which fields were loaded, an
 loaded".
 
 **5. Code tells the user what they must know.** The model tends to leave warnings out. So `JiraLoopNotices` shows them
-as notices (ADR `2026_12_18_notices_shown_apart_from_the_answer`), beside an answer and a refusal alike: a profile that
-sees one side only, a question for the side it hides, a question for velocity, burndown or commitment, a name nobody
-has, tickets that did not fit, a look-up that failed or was too large, an answer without any look-up. `JiraLoopEnding`
-decides from the recorded calls whether the turn is an answer or a refusal, not from the model's words. It uses the
-existing refusal reasons. A look-up for tickets the fixed filter hides ends as `out_of_scope`, since "0 tickets" would
-say that there are none.
+as notices (ADR `2026_12_18_notices_shown_apart_from_the_answer`), beside an answer and a refusal alike: a fixed filter,
+a question for velocity, burndown or commitment, a name nobody has, tickets that did not fit, a look-up that failed or
+was too large, an answer without any look-up. `JiraLoopEnding` decides from the recorded calls whether the turn is an
+answer or a refusal, not from the model's words. It uses the existing refusal reasons.
 
 **6. JQL typed by the user runs as it was typed.** The model copies it into an argument of the tool, and code checks
 that the copy stands word for word in a message of the user, as the other way of answering does. It runs within the

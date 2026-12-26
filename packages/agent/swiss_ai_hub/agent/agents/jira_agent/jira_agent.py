@@ -30,7 +30,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_loop_prompt import JiraLoopPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_notices import JiraNotices
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_short_answer import JiraShortAnswer
@@ -197,7 +196,6 @@ class JiraAgent(Agent):
                 extra = await JiraExtraFields.read(
                     config.additional_field_names(), session, JiraFieldName.every_name(), t
                 )
-                profile = await JiraProfileFilter.read(config.mandatory_filter, session)
                 site = session.site
                 boundary = config.boundary_fingerprint(session.account_id)
         except JiraError as failure:
@@ -207,7 +205,6 @@ class JiraAgent(Agent):
         if refusal is not None:
             return await JiraAgentReply.refuse(refusal, ctx.history, displayer, JiraAgent.__name__, t)
         await extra.keep(run_context)
-        await profile.keep(run_context)
         await question.keep(run_context)
         await run_context.set(ToolLoop.TICKET_SITE_KEY, site)
         await run_context.set(ToolLoop.EARLIER_TURNS_SCOPE_KEY, boundary)
@@ -244,7 +241,6 @@ class JiraAgent(Agent):
         outcomes = await JiraToolOutcomes.load(run_context, results or [])
         first = min(iterations or [], key=lambda iteration: iteration.state.iteration, default=None)
         response_schema = await RequestedResponseSchema.of(run_context, type(self))
-        profile = await JiraProfileFilter.load(run_context)
-        ending = JiraLoopEnding(config, question, outcomes, profile, displayer, t)
+        ending = JiraLoopEnding(config, question, outcomes, displayer, t)
         restored = first is not None and any(message.role == "tool" for message in first.state.messages)
         return await ending.end(finished, ctx.history, response_schema, restored)

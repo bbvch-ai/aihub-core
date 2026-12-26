@@ -87,20 +87,8 @@ class JiraChangeFilter(BaseModel):
         return clauses
 
     @property
-    def asked_status(self) -> str | None:
-        """The status the change must lead to, when it names one: there may be other finished statuses beside it."""
-        return self.value if self.field is JiraFieldName.STATUS else None
-
-    def description(
-        self,
-        condition: Annotated[str, "The condition beside the change"],
-        statuses: Annotated[Sequence[JiraStatus], "Jira's status list"],
-    ) -> str:
-        sentence = f"Only tickets with this change: {self._what_changed}, {self._period}."
-        blind = self.value is None and self.field in (_ANY, *_STATUS_FIELDS)
-        if blind and JiraCondition.read(condition).statuses_allowed(statuses) is not None:
-            return f"{sentence} This does not tell who set that status."
-        return sentence
+    def description(self) -> str:
+        return f"Only tickets with this change: {self._what_changed}, {self._period}."
 
     def clashes_with(
         self,

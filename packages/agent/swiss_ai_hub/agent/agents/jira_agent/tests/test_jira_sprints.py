@@ -140,14 +140,12 @@ class TestGroups:
         assert lines[-1].startswith("- Sprint B (running): 3 tickets")
         assert not any(line.startswith("- Sprint A") for line in lines)
 
-    async def test_a_status_in_the_condition_shows_no_progress(self, bench: JiraAgileBench):
+    async def test_both_numbers_also_beside_a_status_in_the_condition(self, bench: JiraAgileBench):
         _in_b(bench)
 
         lines = await bench.asked("sprint = 72 AND statusCategory != Done", group_by=["sprint"])
 
-        assert "The condition selects by status, so this is not the progress of the sprint." in lines
-        assert lines[-1].startswith("- Sprint B (running): 3")
-        assert "done" not in lines[-1]
+        assert lines[-1].startswith("- Sprint B (running): 3 tickets, 1 done, 2 not done")
 
     async def test_a_name_with_other_spaces_in_jira(self, bench: JiraAgileBench):
         bench.add("ENG-1", {**bench.B, "name": "Sprint  B "})

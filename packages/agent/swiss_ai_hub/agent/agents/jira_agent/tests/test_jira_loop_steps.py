@@ -433,22 +433,6 @@ class TestWithoutAnAnswer:
 
         assert await bench.records() == []
 
-    async def test_a_share_the_profile_settles_keeps_the_correct_answer(self, monkeypatch: pytest.MonkeyPatch):
-        bench = JiraLoopBench(monkeypatch, mandatory_filter="statusCategory != Done")
-        _fill(bench)
-        bench.writes("")
-        bench.turn_of(
-            [("count_tickets", {"request": "all", "share_of": "open_or_done=done"})],
-            "This profile only sees open tickets.",
-        )
-
-        stop = await bench.run("What share is done?")
-
-        assert (stop.reason, bench.text_of(stop)) == (
-            RefusalReason.INVALID_QUERY,
-            "This profile only sees open tickets.",
-        )
-
     async def test_a_call_with_wrong_arguments_counts_as_an_invalid_query(self, bench: JiraLoopBench):
         bench.turn_of([("read_tickets", {})], "I cannot tell.")
 
@@ -515,25 +499,16 @@ class TestNotesBesideAnAnswer:
         assert stop.notes == ["Für diese Antwort wurde kein Ticket gelesen."]
 
 
-class TestAProfileThatSeesOneSide:
-    NOTE = "This assistant sees only finished tickets, so its numbers leave out open ones."
-
-    async def test_the_note_stands_for_the_one_that_no_ticket_was_read(self, monkeypatch: pytest.MonkeyPatch):
-        bench = self._bench(monkeypatch)
-        bench.turn_of([("count_tickets", {"share_of": "open_or_done=done"})], "All of them, as I see no others.")
-
-        stop = await bench.run("What share is done?")
-
-        assert isinstance(stop, RefusalStopEvent)
-        assert stop.notes == [self.NOTE]
+class TestAProfileWithAFixedFilter:
+    NOTE = "This assistant sees only the tickets its administrator allows, so its numbers cover only those."
 
     @staticmethod
-    def _bench(monkeypatch: pytest.MonkeyPatch, mandatory_filter: str = "status = Done", **more: Any) -> JiraLoopBench:
-        bench = JiraLoopBench(monkeypatch, mandatory_filter=mandatory_filter, **more)
+    def _bench(monkeypatch: pytest.MonkeyPatch, mandatory_filter: str = "status = Done") -> JiraLoopBench:
+        bench = JiraLoopBench(monkeypatch, mandatory_filter=mandatory_filter)
         bench.jira.add_issue("ENG-1", status={"name": "Done"}, assignee=ANNA)
         return bench
 
-    async def test_below_an_answer_once(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_below_an_answer_once_and_above_every_result(self, monkeypatch: pytest.MonkeyPatch):
         bench = self._bench(monkeypatch)
         bench.writes("", "")
         bench.turn_of([COUNT, ("find_tickets", {"request": "all"})], "All tickets are done.")
@@ -542,28 +517,8 @@ class TestAProfileThatSeesOneSide:
 
         assert (type(stop), stop.notes) == (LLMStopEvent, [self.NOTE])
         assert [message for _, message in bench.notices] == [self.NOTE]
-        counted, listed = (message.content for message in bench.model.decisions[1][-2:])
-        assert "Only finished tickets are visible to this profile" in counted
-        assert "Done: " not in counted + listed
-
-    @pytest.mark.parametrize(
-        "arguments",
-        [
-            {"request": "all", "group_by": ["open_or_done"]},
-            {"request": "all", "group_by": ["nonsense"]},
-            {"request": "all", "page": 7},
-            {"assignee": "Zoe"},
-        ],
-        ids=["refused for the profile", "a wrong group", "a wrong argument", "an unknown name"],
-    )
-    async def test_beside_a_refusal(self, monkeypatch: pytest.MonkeyPatch, arguments: dict[str, Any]):
-        bench = self._bench(monkeypatch)
-        bench.turn_of([("count_tickets", arguments)], "I cannot tell.")
-
-        stop = await bench.run("How many tickets are open?")
-
-        assert isinstance(stop, RefusalStopEvent)
-        assert stop.notes.count(self.NOTE) == 1
+        assert all(message.content.split("\n")[1] == self.NOTE for message in bench.model.decisions[1][-2:])
+        assert "status = Done" not in " ".join(message.content or "" for message in bench.model.decisions[1])
 
     async def test_when_nothing_was_found(self, monkeypatch: pytest.MonkeyPatch):
         bench = self._bench(monkeypatch)
@@ -572,30 +527,45 @@ class TestAProfileThatSeesOneSide:
 
         stop = await bench.run("How many tickets?")
 
-        assert "Total: 0 tickets among those this assistant may see." in bench.model.decisions[1][-1].content
+        assert stop.reason == RefusalReason.NO_MATCHES
         assert stop.notes == [self.NOTE]
 
-    async def test_in_the_language_of_the_user(self, monkeypatch: pytest.MonkeyPatch):
-        bench = self._bench(monkeypatch, "resolution is EMPTY")
-        bench.locale = "de"
+    @pytest.mark.parametrize(
+        ("locale", "sentence"),
+        [
+            (
+                "de",
+                "Dieser Assistent sieht nur die Tickets, die seine Administration zulässt. Seine Zahlen gelten nur für "
+                "diese.",
+            ),
+            (
+                "fr",
+                "Cet assistant ne voit que les tickets autorisés par son administrateur ; ses chiffres ne portent que "
+                "sur ceux-ci.",
+            ),
+            (
+                "it",
+                "Questo assistente vede solo i ticket consentiti dal suo amministratore; i suoi numeri riguardano solo "
+                "questi.",
+            ),
+        ],
+    )
+    async def test_in_the_language_of_the_user(self, monkeypatch: pytest.MonkeyPatch, locale: str, sentence: str):
+        bench = self._bench(monkeypatch)
+        bench.locale = locale
         bench.writes("")
-        bench.turn_of([COUNT], "Es ist 1 Ticket.")
+        bench.turn_of([COUNT], "1")
 
-        stop = await bench.run("Wie viele Tickets gibt es?")
-
-        assert stop.notes == [
-            "Dieser Assistent sieht nur Tickets ohne Lösung, in seinen Zahlen fehlen deshalb die mit einer Lösung."
-        ]
+        assert (await bench.run("Tickets?")).notes == [sentence]
 
     @pytest.mark.parametrize(
         ("mandatory_filter", "turns"),
         [
-            ("type = Story", [[COUNT], "1 ticket."]),
-            ("status = Done OR type = Story", [[COUNT], "1 ticket."]),
+            ("  ", [[COUNT], "1 ticket."]),
             ("status = Done", ["Hello."]),
             ("status = Done", [[("read_tickets", {"keys": ["ENG-1"]})], "It is done."]),
         ],
-        ids=["another field", "both sides", "no call", "a single ticket"],
+        ids=["no filter", "no call", "a single ticket"],
     )
     async def test_not_without_need(self, monkeypatch: pytest.MonkeyPatch, mandatory_filter: str, turns: list[Any]):
         bench = self._bench(monkeypatch, mandatory_filter)
@@ -604,15 +574,7 @@ class TestAProfileThatSeesOneSide:
 
         stop = await bench.run("What is there?")
 
-        assert "This assistant sees only" not in " ".join(stop.notes)
-
-    async def test_the_status_list_is_read_only_for_a_filter_on_the_status(self):
-        for mandatory_filter, asked in (("resolution = Fixed", False), ("", False), ("status = Done", True)):
-            with pytest.MonkeyPatch.context() as patched:
-                bench = self._bench(patched, mandatory_filter)
-                bench.turn_of("Hello.")
-                await bench.run("Hello")
-                assert any(request.url.path.endswith("/status") for request in bench.jira.requests) is asked
+        assert self.NOTE not in stop.notes
 
 
 class TestNamesNobodyHas:

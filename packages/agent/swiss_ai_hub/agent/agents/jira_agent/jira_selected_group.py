@@ -23,8 +23,3 @@ class JiraSelectedGroup(BaseModel):
     @property
     def number(self) -> int:
         return len(self.tickets)
-
-    @property
-    def looked_at_any(self) -> bool:
-        changed = isinstance(self.selected, JiraChangedTickets)
-        return bool(self.number or (changed and self.selected.looked_at))

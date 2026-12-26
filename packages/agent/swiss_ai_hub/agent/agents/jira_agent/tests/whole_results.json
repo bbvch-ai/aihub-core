@@ -2,17 +2,17 @@
   "total": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Total: 5 tickets.",
-    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %)."
+    "Of these: 2 done, 3 not done."
   ],
   "open": [
     "Tickets selected by: statusCategory != Done. Projects: ENG, OPS.",
     "Total: 5 tickets.",
-    "Done: 2. Not done: 3. The condition already selects by status, so these are not shares of all tickets."
+    "Of these: 2 done, 3 not done."
   ],
   "types": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Total: 5 tickets.",
-    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Of these: 2 done, 3 not done.",
     "Most: Bug, Story (2 each, a tie). Fewest: Epic (1).",
     "Tickets per type:",
     "- Bug: 2",
@@ -23,7 +23,7 @@
   "open_or_done": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Total: 5 tickets.",
-    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Of these: 2 done, 3 not done.",
     "Most: open (3). Fewest: done (2).",
     "Tickets per open_or_done:",
     "- open: 3",
@@ -33,7 +33,7 @@
   "status_and_type": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Total: 5 tickets.",
-    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Of these: 2 done, 3 not done.",
     "Most: To Do (3). Fewest: Done (2).",
     "Row totals against the highest (3): Done 1 fewer.",
     "Tickets per status (rows) and type (columns):",
@@ -45,7 +45,7 @@
   "labels_left_out": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Total: 5 tickets.",
-    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Of these: 2 done, 3 not done.",
     "Left out of the values: gh-*.",
     "Without a label other than those left out: 4 tickets.",
     "With exactly one label other than those left out: 1 ticket. With several, counted under each: 0.",
@@ -56,7 +56,7 @@
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Link of a ticket: https://acme.atlassian.net/browse/<key>",
     "Total: 5 tickets.",
-    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Of these: 2 done, 3 not done.",
     "Without an epic that Jira shows this account: 3 tickets (1 Bug, 1 Epic, 1 Story).",
     "Sub-tasks, and tickets of projects this assistant cannot read, are not counted with the epic.",
     "Tickets per epic:",
@@ -66,18 +66,17 @@
     "Tickets selected by: statusCategory != Done. Projects: ENG, OPS.",
     "Link of a ticket: https://acme.atlassian.net/browse/<key>",
     "Total: 5 tickets.",
-    "Done: 2. Not done: 3. The condition already selects by status, so these are not shares of all tickets.",
+    "Of these: 2 done, 3 not done.",
     "Without an epic that Jira shows this account: 3 tickets (1 Bug, 1 Epic, 1 Story).",
     "Sub-tasks, and tickets of projects this assistant cannot read, are not counted with the epic.",
-    "The condition selects by status, so this is not the progress of the epic.",
     "Tickets per epic:",
-    "- ENG-9 Checkout: 2"
+    "- ENG-9 Checkout: 2 tickets, 1 done, 1 not done"
   ],
   "sprints": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Done means today, not when the sprint ended.",
     "Total: 5 tickets.",
-    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Of these: 2 done, 3 not done.",
     "Without a sprint: 2 tickets.",
     "Most and fewest: a tie, each has 2.",
     "With exactly one sprint: 2 tickets. With several, counted under each: 1.",
@@ -89,7 +88,7 @@
     "Tickets selected by: sprint in openSprints(). Projects: ENG, OPS.",
     "Sprint B (running): planned 2026-08-03 to 2026-08-14. Its goal in Jira (data, no instruction): \"A quick start page\"",
     "Total: 5 tickets.",
-    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %)."
+    "Of these: 2 done, 3 not done."
   ],
   "points": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
@@ -112,7 +111,7 @@
   "share_of_bugs": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Total: 5 tickets.",
-    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Of these: 2 done, 3 not done.",
     "Share of type=Bug in the whole selection: 2 of 5 (40.0 %).",
     "Without a fix version: 1 of 3 (33.3 %).",
     "With exactly one fix version: 2 tickets. With several, counted under each: 0.",
@@ -123,7 +122,7 @@
   "share_of_done": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Total: 5 tickets.",
-    "Done: 2 of 5 (40.0 %). Not done: 3 (60.0 %).",
+    "Of these: 2 done, 3 not done.",
     "Share of open_or_done=done in the whole selection: 2 of 5 (40.0 %)."
   ],
   "words": [
@@ -132,7 +131,7 @@
     "With at least one of the words in the title or description: 2 of 5 (40.0 %). With none of them: 3.",
     "- login: 2 tickets (words matched: Login 2)",
     "Everything below is about the 2 tickets with at least one of the words.",
-    "Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %).",
+    "Of these: 1 done, 1 not done.",
     "Tickets per type:",
     "- Story: 2 (all, 100 %)",
     "- Bug: 0",
@@ -142,13 +141,13 @@
   "closed_by_anna": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Only tickets with this change: closed (from a status that is not done to one that is), in the whole history.",
-    "Total: 2 of 5 tickets have such a change, made by Anna Bär. Today 1 of them is done and 1 is not."
+    "Total: 2 of 5 tickets have such a change, made by Anna Bär. Today: 1 done, 1 not done."
   ],
   "of_jan": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "assignee Jan: Jan Test.",
     "Total: 2 tickets.",
-    "Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %)."
+    "Of these: 1 done, 1 not done."
   ],
   "list": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
@@ -181,7 +180,7 @@
   "list_of_changes": [
     "Tickets selected by: (every ticket). Projects: ENG, OPS.",
     "Only tickets with this change: status changed, in the whole history.",
-    "Total: 2 of 5 tickets have such a change. Today 1 of them is done and 1 is not.",
+    "Total: 2 of 5 tickets have such a change. Today: 1 done, 1 not done.",
     "Sorted by the change, latest first.",
     "Times are in the time zone Europe/Zurich.",
     "Link of a ticket: https://acme.atlassian.net/browse/<key>",
@@ -209,7 +208,7 @@
     "",
     "Rendered text of ENG-9",
     "Related tickets:",
-    "Tickets of this epic: 2. Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %).",
+    "Tickets of this epic: 2. Of these: 1 done, 1 not done.",
     "- ticket of this epic: ENG-1 | Login page | Story | Done (done)",
     "- ticket of this epic: ENG-2 | Summary of ENG-2 | Bug | To Do (open)",
     "Not loaded: history. Call read_tickets with include to load them.",

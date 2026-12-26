@@ -150,7 +150,7 @@ class TestRelatedTickets:
         lines = (await bench.call("read_tickets", keys=["ENG-1"], include=["related"])).split("\n")
 
         start = lines.index("Related tickets:")
-        assert lines[start + 1] == "Tickets of this epic: 2. Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %)."
+        assert lines[start + 1] == "Tickets of this epic: 2. Of these: 1 done, 1 not done."
         assert "- is blocked by: SEC-1 | Key | Story | Done (done) | cannot be opened here" in lines
         assert any(line.endswith("ENG-2 | Pay | Story | Done (done)") for line in lines)
 

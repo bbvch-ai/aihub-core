@@ -59,17 +59,8 @@ class TestTheSelection:
         assert lines[0] == "Tickets selected by: statusCategory = Done. Projects: ENG, OPS."
         assert lines[1:] == [
             "Total: 3 tickets.",
-            "Done: 2. Not done: 1. The condition already selects by status, so these are not shares of all tickets.",
+            "Of these: 2 done, 1 not done.",
         ]
-
-    async def test_the_sentences_on_the_selection_stand_below_the_condition(self, bench: JiraToolBench):
-        """What `JiraSelectionHead` says for a status by name."""
-        await bench.ask("How many done?")
-        bench.writes('status = "Done"')
-
-        lines = (await bench.call("count_tickets", request="done tickets")).split("\n")
-
-        assert any("Closed" in line and "Won't do" in line for line in lines[1:3])
 
     async def test_without_a_request_nothing_is_selected(self, bench: JiraToolBench):
         await bench.ask("Hm")
@@ -120,6 +111,7 @@ class TestTheSelection:
         prompt = "\n".join(str(message.content) for message in bench.model.prompts[0])
         assert "open bugs of the epic ENG-5" in prompt
         assert "Never leave out a part of the request" in prompt
+        assert '- "Finished" means statusCategory = Done.' in prompt
         assert "parent = ABC-1" in prompt
         assert "2026-08-10" in prompt
 
@@ -371,7 +363,7 @@ class TestPastChanges:
 
         text = await bench.call("count_tickets", change="closed", changed_by="Jan", change_since="2026-08-01")
 
-        assert "Total: 1 ticket has such a change, made by Jan Test. Today 0 of them are done and 1 is not." in text
+        assert "Total: 1 ticket has such a change, made by Jan Test. Today: 0 done, 1 not done." in text
         assert 'updated >= "2026-07-31"' in bench.jira.sent_jql()[-1]
 
     async def test_who_closed_them(self, bench: JiraToolBench):
@@ -430,16 +422,16 @@ class TestShares:
 
         assert "1 of 3 (33.3 %)" in text
 
-    async def test_the_filter_of_the_profile_counts_too(self, monkeypatch: pytest.MonkeyPatch):
+    async def test_beside_a_fixed_filter_one_sentence_says_what_it_covers(self, monkeypatch: pytest.MonkeyPatch):
         bench = JiraToolBench(monkeypatch, mandatory_filter='type = "Bug"')
         _fill(bench)
         await bench.ask("Share of bugs?")
         bench.writes("")
 
-        text = await bench.call("count_tickets", request="all", share_of="type=Bug")
+        lines = (await bench.call("count_tickets", request="all", share_of="type=Bug")).split("\n")
 
-        assert "fixed filter" in text
-        assert bench.jira.sent_jql() == []
+        assert lines[1] == JiraTicketSelection.FILTERED
+        assert lines[-1].startswith("Share of type=Bug in the whole selection: ")
 
 
 class TestEpicsReleasesAndTheBacklog:

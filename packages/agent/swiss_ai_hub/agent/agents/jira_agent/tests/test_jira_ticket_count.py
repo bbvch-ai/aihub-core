@@ -11,7 +11,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_change_filter import JiraChangeFi
 from swiss_ai_hub.agent.agents.jira_agent.jira_changed_tickets import JiraChangedTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_place import JiraTermPlace
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_count import JiraTicketCount
@@ -22,7 +21,6 @@ KNOWN = JiraKnownValues(
     versions=["1.0", "2.0", "3.0"],
     statuses=T.STATUSES,
 )
-NO_SHARES = "The condition already selects by status, so these are not shares of all tickets."
 
 
 def _lines(
@@ -30,13 +28,11 @@ def _lines(
     condition: str = "",
     terms: tuple[str, ...] = (),
     place: JiraTermPlace = JiraTermPlace.TITLE,
-    profile_filter: str = "",
     **arguments,
 ) -> list[str]:
     return JiraTicketCount(
         selected=selected,
         condition=condition,
-        profile=JiraProfileFilter.of(profile_filter, T.STATUSES),
         request=JiraCountRequest.from_arguments(**arguments),
         terms=list(terms),
         place=place,
@@ -55,40 +51,22 @@ def _mixed(**values) -> list[JiraTicketOverview]:
 
 class TestDoneAndNotDone:
     def test_every_count_says_how_many_are_done(self):
-        assert _lines(_mixed()) == ["Total: 4 tickets.", "Done: 3 of 4 (75.0 %). Not done: 1 (25.0 %)."]
+        assert _lines(_mixed()) == ["Total: 4 tickets.", "Of these: 3 done, 1 not done."]
 
     def test_a_status_without_a_category_is_neither(self):
         assert _lines([*_mixed(), T.ticket("ENG-9", status=T.ODD), T.ticket("ENG-10", status=None)])[1] == (
-            "Done: 3 of 6 (50.0 %). Not done: 1 (16.7 %). Status unknown: 2."
+            "Of these: 3 done, 1 not done, 2 with an unknown status."
         )
 
-    @pytest.mark.parametrize("condition", ["status != Done", "NOT (status = Done)", "project = ENG AND status != Done"])
-    def test_no_percentages_when_the_condition_names_a_status_and_both_sides_are_there(self, condition: str):
-        """On a Jira with "Closed" beside "Done"."""
-        tickets = [ticket for ticket in _mixed() if ticket.status != T.DONE]
-
-        assert _lines(tickets, condition) == ["Total: 2 tickets.", f"Done: 1. Not done: 1. {NO_SHARES}"]
-
-    @pytest.mark.parametrize(
-        ("condition", "status"),
-        [("statusCategory != Done", T.TO_DO), ("NOT (status = Done)", T.TO_DO), ("status = Done", T.DONE)],
-    )
-    def test_no_line_when_it_would_only_repeat_the_condition(self, condition: str, status):
-        assert _lines(T.tickets(3, status=status), condition) == ["Total: 3 tickets."]
-
-    def test_all_on_one_side_is_said_when_the_condition_does_not_say_it(self):
-        assert _lines(T.tickets(3, status=T.DONE), "project = ENG")[1].startswith("Done: 3 of 3 (100.0 %).")
+    @pytest.mark.parametrize("condition", ["", "statusCategory != Done", "status = Done"])
+    def test_both_numbers_stand_there_whatever_the_condition_says(self, condition: str):
+        assert _lines(T.tickets(3, status=T.TO_DO), condition) == ["Total: 3 tickets.", "Of these: 0 done, 3 not done."]
 
     def test_nothing_found(self):
         in_comments = {"terms": ("mypy",), "place": JiraTermPlace.COMMENTS}
 
         assert _lines([]) == [f"Total: 0 tickets. {JiraTicketCount.NOTHING_MATCHES}"]
         assert _lines([], **in_comments) == [f"Total: 0 tickets. {JiraTermMatch.COMMENTS_FOUND_NONE}"]
-
-    def test_nothing_among_what_the_filter_leaves(self):
-        zero = "Total: 0 tickets among those this assistant may see."
-
-        assert _lines([], profile_filter="type = Bug") == [f"{zero} {JiraTicketCount.NOTHING_MATCHES}"]
 
 
 class TestOneGroup:
@@ -234,7 +212,7 @@ class TestOneGroup:
         tickets = [T.ticket(f"ENG-{n}", status=T.DONE, labels=[f"l{n:03}"]) for n in range(150)]
         lines = _lines([*tickets, T.ticket("ENG-999", status=T.DONE, labels=["l000"])], group_by="label")
 
-        assert [line.split(":")[0] for line in lines[:3]] == ["Total", "Done", "Most"]
+        assert [line.split(":")[0] for line in lines[:3]] == ["Total", "Of these", "Most"]
         assert sum(line.startswith("- ") for line in lines) == 100
         assert "fewer than" not in "\n".join(lines)
         assert lines[-1] == "50 more values are not shown."
@@ -366,7 +344,7 @@ class TestShares:
         request = JiraCountRequest.from_arguments(share_of=share_of)
 
         with pytest.raises(JiraCallRefusedError, match=f"the condition itself selects by {field}, so"):
-            request.refuse_share_of_a_part(condition, JiraProfileFilter())
+            request.refuse_share_of_a_part(condition)
         with pytest.raises(JiraCallRefusedError, match="No share is given"):
             _lines(_mixed(issue_type="Bug"), condition, share_of=share_of)
 
@@ -422,14 +400,14 @@ class TestWithWords:
             "With at least one of the words in the title: 2 of 3 (66.7 %). With none of them: 1.",
             "- mypy: 2 tickets (words matched: Mypy 1, mypy 1)",
             "Everything below is about the 2 tickets with at least one of the words.",
-            "Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %).",
+            "Of these: 1 done, 1 not done.",
         ]
 
     def test_shares_and_groups_too_and_the_result_says_so(self):
         lines = self._lines("mypy", share_of="type=Bug")
         assert lines[-3:] == [
             "Everything below is about the 2 tickets with at least one of the words.",
-            "Done: 1 of 2 (50.0 %). Not done: 1 (50.0 %).",
+            "Of these: 1 done, 1 not done.",
             "Share of type=Bug in the whole selection: 1 of 2 (50.0 %).",
         ]
         assert "- Bug: 1" in self._lines("mypy", group_by="type")
@@ -491,7 +469,7 @@ class TestSelectedByChange:
 
     def test_the_total_says_that_it_is_about_a_change(self):
         assert self._lines() == [
-            "Total: 3 of 4 tickets have such a change. Today 2 of them are done and 1 is not.",
+            "Total: 3 of 4 tickets have such a change. Today: 2 done, 1 not done.",
         ]
 
     def test_by_who_made_it_a_ticket_counts_under_each(self):
@@ -507,7 +485,7 @@ class TestSelectedByChange:
 
     def test_with_a_share_and_a_person(self):
         assert self._lines(person="Jan", share_of="type=Bug") == [
-            "Total: 2 of 4 tickets have such a change, made by Jan Bär. Today 1 of them is done and 1 is not.",
+            "Total: 2 of 4 tickets have such a change, made by Jan Bär. Today: 1 done, 1 not done.",
             "Everything below is about these 2 tickets.",
             "Share of type=Bug in the whole selection: 1 of 2 (50.0 %).",
         ]
@@ -518,210 +496,6 @@ class TestSelectedByChange:
 
     def test_nothing_selected_at_all_is_said_as_without_a_change(self):
         assert self._lines(tickets=[], person="Jan") == [f"Total: 0 tickets. {JiraTicketCount.NOTHING_MATCHES}"]
-
-
-class TestFixedFilterOfTheProfile:
-    """The user does not know it, and the model cannot leave it out."""
-
-    FILTERS = pytest.mark.parametrize("profile_filter", ["status != Done", 'status in ("To Do", Done)'])
-    REMARK = "The fixed filter of this profile already selects by status, so these are not shares of all tickets."
-
-    @FILTERS
-    def test_no_percentages_and_the_filter_is_named(self, profile_filter: str):
-        assert _lines(T.tickets(4, status=T.TO_DO), "project = ENG", profile_filter=profile_filter) == [
-            "Total: 4 tickets.",
-            f"Done: 0. Not done: 4. {self.REMARK}",
-        ]
-
-    @FILTERS
-    @pytest.mark.parametrize("condition", ["", "status = Done"])
-    def test_a_share_of_done_is_refused_before_the_search(self, profile_filter: str, condition: str):
-        request = JiraCountRequest.from_arguments(share_of="open_or_done=done")
-
-        with pytest.raises(
-            JiraCallRefusedError, match="the fixed filter of this profile itself selects by open_or_done"
-        ):
-            request.refuse_share_of_a_part(condition, JiraProfileFilter.of(profile_filter, T.STATUSES))
-        with pytest.raises(JiraCallRefusedError, match="Tell the user so"):
-            _lines(T.tickets(1, status=T.TO_DO), condition, profile_filter=profile_filter, share_of="open_or_done=done")
-
-    def test_the_share_of_one_status_is_labelled(self):
-        assert (
-            ", within the tickets this profile selects only: 2 of 4"
-            in (_lines(_mixed(), profile_filter='statusCategory in (Done, "To Do")', share_of="status=Done")[-1])
-        )
-
-    @pytest.mark.parametrize(
-        ("profile_filter", "share_of", "field"),
-        [
-            ("type = Bug", "type=Bug", "type"),
-            ('status in (Done, "To Do")', "status=Done", "status"),
-            ("fixVersion = 1.0 AND type = Bug", "fix_version=1.0", "fix_version"),
-        ],
-    )
-    def test_a_share_by_any_field_of_the_filter_is_refused(self, profile_filter: str, share_of: str, field: str):
-        request = JiraCountRequest.from_arguments(share_of=share_of)
-
-        with pytest.raises(JiraCallRefusedError, match=f"filter of this profile itself selects by {field}, so"):
-            request.refuse_share_of_a_part("project = ENG", JiraProfileFilter.of(profile_filter, T.STATUSES))
-
-    @pytest.mark.parametrize(
-        ("profile_filter", "share_of"),
-        [
-            ("type != Epic", "type=Bug"),
-            ("issuetype not in subTaskIssueTypes()", "type=Bug"),
-            ("labels != internal", "label=ui"),
-        ],
-    )
-    def test_a_filter_that_only_leaves_values_out_allows_the_share(self, profile_filter: str, share_of: str):
-        """The same three filters pass the check before the search."""
-        tickets = [
-            *T.tickets(1, status=T.DONE, issue_type="Bug", labels=["ui"]),
-            *T.tickets(3, first=2, status=T.DONE, issue_type="Task", labels=[]),
-        ]
-
-        assert _lines(tickets, profile_filter=profile_filter, share_of=share_of)[-1] == (
-            f"Share of {share_of} in the whole selection, within the tickets this profile selects only: "
-            "1 of 4 (25.0 %)."
-        )
-
-    def test_all_in_one_group_is_no_100_percent(self):
-        lines = _lines(T.tickets(3, status=T.TO_DO), profile_filter="status != Done", group_by="open_or_done")
-        assert "%" not in "\n".join(lines)
-        bugs = _lines(T.tickets(3, status=T.DONE, issue_type="Bug"), profile_filter="type = Bug", group_by="type")
-        assert "- Bug: 3" in bugs
-
-    def test_a_filter_on_anything_else_changes_nothing(self):
-        assert _lines(_mixed(), profile_filter="type = Bug") == _lines(_mixed())
-
-
-class TestAProfileThatSeesOneSide:
-    """Every number of done tickets would be true and would mislead."""
-
-    SENTENCE = "Only {} tickets are visible to this profile, so no share of done can be given."
-    SIDES = pytest.mark.parametrize(
-        ("profile_filter", "side"),
-        [("statusCategory = Done", "finished"), ("statusCategory != Done", "open"), ("resolution = Fixed", "resolved")],
-    )
-
-    @SIDES
-    @pytest.mark.parametrize("condition", ["", "statusCategory = Done"])
-    def test_a_sentence_stands_where_the_numbers_would(self, profile_filter: str, side: str, condition: str):
-        lines = _lines(T.tickets(3, status=T.DONE), condition, profile_filter=profile_filter)
-
-        assert lines == ["Total: 3 tickets.", self.SENTENCE.format(side)]
-
-    @SIDES
-    def test_with_words(self, profile_filter: str, side: str):
-        tickets = [*T.tickets(2, status=T.DONE, summary="Login", description=""), *T.tickets(1, first=3, status=T.DONE)]
-
-        lines = _lines(tickets[:2], terms=("login",), profile_filter=profile_filter)
-
-        assert lines[-1] == self.SENTENCE.format(side)
-
-    @SIDES
-    def test_per_epic(self, profile_filter: str, side: str):
-        lines = _lines(TestByEpic.TICKETS, group_by="epic", profile_filter=profile_filter)
-
-        why = "resolution" if side == "resolved" else "status"
-        assert f"The fixed filter of this profile selects by {why}, so this is not the progress of the epic." in lines
-        assert "done" not in "\n".join(lines).replace("share of done", "")
-
-    @pytest.mark.parametrize(
-        ("profile_filter", "arguments", "seen"),
-        [
-            ("status = Done", {"group_by": "open_or_done"}, "finished tickets"),
-            ("resolution is EMPTY", {"share_of": "open_or_done=open"}, "unresolved tickets"),
-            ("statusCategory = Done", {"share_of": "status=Done"}, "finished tickets"),
-            ("statusCategory != Done", {"share_of": "status=Done"}, "open tickets"),
-            ("resolution is not EMPTY", {"share_of": "status=Done", "group_by": "type"}, "resolved tickets"),
-            ("statusCategory = Done", {"share_of": "type=Bug", "group_by": "open_or_done"}, "finished tickets"),
-            ("status = Done", {"group_by": ["type", "status"]}, "tickets with the status Done"),
-            ("status = Done", {"share_of": "status=Done"}, "finished tickets"),
-        ],
-    )
-    def test_what_is_the_same_for_every_ticket_is_refused(self, profile_filter: str, arguments: dict, seen: str):
-        request = JiraCountRequest.from_arguments(**arguments)
-
-        with pytest.raises(JiraCallRefusedError, match=f"only {seen} are visible to this profile") as refused:
-            request.refuse_what_the_profile_settles(JiraProfileFilter.of(profile_filter, T.STATUSES))
-        assert "share_of" not in str(refused.value)
-
-    @pytest.mark.parametrize(
-        "profile_filter", ["statusCategory = Done", 'status in (Done, "Won\'t do")', "resolution = Fixed"]
-    )
-    def test_how_many_have_each_finished_status_stays_a_question(self, profile_filter: str):
-        """Without a share, and without the advice to ask for one."""
-        request = JiraCountRequest.from_arguments(group_by="status")
-        request.refuse_what_the_profile_settles(JiraProfileFilter.of(profile_filter, T.STATUSES))
-        tickets = T.tickets(3, status=T.DONE)
-
-        alone = _lines(tickets, profile_filter=profile_filter, group_by="status")
-        two = _lines([*tickets, T.ticket("ENG-9", status=T.WONT_DO)], profile_filter=profile_filter, group_by="status")
-
-        assert alone[-2:] == ["Tickets per status:", "- Done: 3"]
-        assert two[-2:] == ["- Done: 3", "- Won't do: 1 (2 fewer than the highest)"]
-        of_type = _lines(T.tickets(3, status=T.DONE, issue_type="Bug"), profile_filter=profile_filter, group_by="type")
-        assert "Tickets per type:" in of_type
-
-    @pytest.mark.parametrize("profile_filter", ["statusCategory = Done", "resolution is not EMPTY"])
-    def test_one_resolution_is_no_finding(self, profile_filter: str):
-        tickets = T.tickets(3, status=T.DONE, resolution="Fixed", issue_type="Bug")
-
-        grouped = _lines(tickets, profile_filter=profile_filter, group_by="resolution")
-        shared = _lines(tickets, profile_filter=profile_filter, group_by="type", share_of="resolution=Fixed")
-
-        side = "finished" if "statusCategory" in profile_filter else "resolved"
-        assert grouped[-3:] == [
-            f"Give no percentage: this profile sees only {side} tickets, and all found have the resolution Fixed, so a "
-            "percentage would mislead. If the user wants one, tell them so.",
-            "Tickets per resolution:",
-            "- Fixed: 3",
-        ]
-        assert shared[-1].endswith(
-            "and all found have the resolution Fixed, so a percentage would mislead. Tell the user so."
-        )
-        assert "%" not in "\n".join([*grouped, *shared])
-
-    def test_no_resolution_at_all_neither(self):
-        tickets = T.tickets(2, status=T.TO_DO, resolution=None)
-
-        lines = _lines(tickets, profile_filter="statusCategory != Done", group_by="resolution")
-
-        assert lines[-2:] == [
-            "Give no percentage: this profile sees only open tickets, and none found has a resolution, so a percentage "
-            "would mislead. If the user wants one, tell them so.",
-            "Without a resolution: 2 tickets.",
-        ]
-
-    def test_a_table_with_one_resolution_says_so_too(self):
-        tickets = T.tickets(3, status=T.DONE, resolution="Fixed", issue_type="Bug")
-
-        rows = _lines(tickets, profile_filter="statusCategory = Done", group_by=["type", "resolution"])
-
-        assert sum(row.startswith("Give no percentage: ") for row in rows) == 1
-
-    def test_a_resolution_left_out_was_found_all_the_same(self):
-        tickets = [*T.tickets(3, status=T.DONE, resolution="Fixed"), T.ticket("ENG-9", status=T.DONE, resolution="Dup")]
-
-        rows = _lines(tickets, profile_filter="statusCategory = Done", group_by="resolution", leave_out="Dup")
-
-        assert "Give no percentage" not in "\n".join(rows)
-
-    def test_several_resolutions_have_shares(self):
-        tickets = [*T.tickets(3, status=T.DONE, resolution="Fixed"), T.ticket("ENG-9", status=T.DONE, resolution="Dup")]
-
-        share = _lines(tickets, profile_filter="statusCategory = Done", share_of="resolution=Fixed")[-1]
-        rows = _lines(tickets, profile_filter="statusCategory = Done", group_by="resolution")
-
-        assert share == "Share of resolution=Fixed in the whole selection: 3 of 4 (75.0 %)."
-        assert "Tickets per resolution:" in rows
-        assert "Give no percentage" not in "\n".join(rows)
-
-    def test_a_profile_that_sees_both_is_not_refused(self):
-        for profile_filter in ("", "type = Bug", "status != Done"):
-            request = JiraCountRequest.from_arguments(group_by=["open_or_done", "status"])
-            request.refuse_what_the_profile_settles(JiraProfileFilter.of(profile_filter, T.STATUSES))
 
 
 class TestByEpic:
@@ -759,19 +533,6 @@ class TestByEpic:
             "- OPS-2 Search: 1 ticket, 0 done, 0 not done, 1 with an unknown status",
         ]
 
-    @pytest.mark.parametrize(
-        ("selections", "who"),
-        [
-            ({"condition": "statusCategory != Done"}, "condition"),
-            ({"profile_filter": "status != Closed"}, "fixed filter of this profile"),
-        ],
-    )
-    def test_a_selection_by_status_shows_no_progress(self, selections: dict[str, str], who: str):
-        lines = _lines(self.TICKETS, group_by="epic", **selections)
-
-        assert f"The {who} selects by status, so this is not the progress of the epic." in lines
-        assert lines[-2:] == ["- ENG-1 Checkout: 3", "- OPS-2 Search: 1 (2 fewer than the highest)"]
-
     def test_in_a_table_and_within_a_share(self):
         table = _lines(self.TICKETS, group_by=["epic", "type"])
         assert table[-2:] == ["no epic that Jira shows this account | 0 | 2 | 0 | 1 | 3", "all | 3 | 2 | 1 | 1 | 7"]
@@ -792,6 +553,4 @@ def test_only_the_fields_a_count_needs_are_loaded():
         JiraTicketField.ISSUE_TYPE,
     ]
     assert JiraCountRequest.from_arguments(group_by="changed_by").asks_who_changed
-    assert JiraCountRequest.from_arguments(share_of="status=Done").asked_status == "Done"
-    assert JiraCountRequest.from_arguments(share_of="type=Bug").asked_status is None
     assert loads(group_by="epic") == [JiraTicketField.STATUS, JiraTicketField.PARENT, JiraTicketField.ISSUE_TYPE]

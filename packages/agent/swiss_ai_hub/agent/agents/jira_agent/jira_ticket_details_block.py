@@ -9,7 +9,6 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_done_count import JiraDoneCount
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_shown_part import JiraShownPart
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 
@@ -30,7 +29,6 @@ class JiraTicketDetailsBlock(BaseModel):
 
     ticket: Annotated[JiraTicketDetails, Field(description="The ticket.")]
     include: Annotated[list[JiraTicketPart], Field(description="The parts asked for, empty for the description only.")]
-    profile: Annotated[JiraProfileFilter, Field(description="Its fixed filter, which holds for an epic too.")]
     time_zone: Annotated[str, Field(description="The zone every time is in.")]
     latest_change_above: Annotated[bool, Field(description="Whether a list above the tickets has the latest change.")]
     counter: Annotated[Callable[[str], list[int]], Field(description="The model's tokenizer.")]
@@ -106,8 +104,8 @@ class JiraTicketDetailsBlock(BaseModel):
         return ["Related tickets:", *(self._epic_lines(children) if self.ticket.is_epic else []), *(rows or ["(none)"])]
 
     def _epic_lines(self, children: Sequence[JiraRelatedTicket]) -> list[str]:
-        done = JiraDoneCount.of_statuses([child.status for child in children], "", self.profile).line
-        return [f"Tickets of this epic: {len(children)}.{f' {done}' if done else ''}"]
+        done = f" Of these: {JiraDoneCount.of([child.status for child in children]).text}." if children else ""
+        return [f"Tickets of this epic: {len(children)}.{done}"]
 
     @staticmethod
     def _related_line(related: JiraRelatedTicket) -> str:

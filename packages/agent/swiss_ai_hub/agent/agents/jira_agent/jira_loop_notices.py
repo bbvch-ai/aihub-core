@@ -5,7 +5,6 @@ from swiss_ai_hub.core.events.agent import NoticeKind, NoticeSeverity
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_reports import JiraSprintReports
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_selection import JiraTicketSelection
@@ -22,13 +21,13 @@ class JiraLoopNotices:
         self,
         question: Annotated[JiraLoopQuestion, "The user's words"],
         outcomes: Annotated[JiraToolOutcomes, "What the tool calls came to"],
-        profile: Annotated[JiraProfileFilter, "The profile's fixed filter"],
+        filtered: Annotated[bool, "Whether the profile has a fixed filter"],
         displayer: Annotated[EventDisplayer, "Where the notices are shown"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
     ) -> None:
         self._question = question
         self._outcomes = outcomes
-        self._profile = profile
+        self._filtered = filtered
         self._displayer = displayer
         self._t = t
 
@@ -39,14 +38,11 @@ class JiraLoopNotices:
             *await self._show(NoticeKind.FIELDS_NOT_READ, self._left_out(), NoticeSeverity.WARNING),
         ]
 
-    async def of_every_ending(
-        self, said: Annotated[str, "A fixed sentence the user reads already, empty without one"] = ""
-    ) -> list[str]:
+    async def of_every_ending(self) -> list[str]:
         """What must stand beside an answer and a refusal alike, as the model tends to leave it out."""
-        nobody = [note for note in self._names_nobody_has if note != said]
         return [
-            *await self._show(NoticeKind.QUERY_READING, nobody, NoticeSeverity.WARNING),
-            *await self._show(NoticeKind.QUERY_READING, [note for note in self._what_the_profile_sees if note != said]),
+            *await self._show(NoticeKind.QUERY_READING, self._names_nobody_has, NoticeSeverity.WARNING),
+            *await self._show(NoticeKind.QUERY_READING, self._about_the_filter),
             *await self._show(NoticeKind.QUERY_READING, self._about_sprint_reports),
         ]
 
@@ -61,12 +57,9 @@ class JiraLoopNotices:
         return [search.nobody(self._t) for search in self._outcomes.names_nobody_has]
 
     @property
-    def _what_the_profile_sees(self) -> list[str]:
-        """That a side cannot be seen says more than which one is seen."""
-        if self._outcomes.unseen:
-            return [self._profile.note_on_unseen(side, self._t) for side in self._outcomes.unseen]
-        note = self._profile.note(self._t) if self._outcomes.selected_tickets else None
-        return [note] if note else []
+    def _about_the_filter(self) -> list[str]:
+        """The filter itself stays unsaid."""
+        return [self._t(f"{_KEY}.sees_filtered")] if self._filtered and self._outcomes.selected_tickets else []
 
     async def of_queries(self) -> list[str]:
         """How the conditions read the request, which also explains a refusal."""
@@ -85,7 +78,7 @@ class JiraLoopNotices:
         source = "answered_from_earlier" if from_earlier else "no_ticket_read"
         if not from_earlier and JiraReleaseLines.names_one_of(answer, self._question.listed_releases):
             source = "answered_from_releases"
-        says_more = source == "no_ticket_read" and bool(self._names_nobody_has or self._what_the_profile_sees)
+        says_more = source == "no_ticket_read" and bool(self._names_nobody_has)
         return [
             *await self._show(NoticeKind.FIELDS_NOT_READ, [] if says_more else [self._t(f"{_KEY}.{source}")]),
         ]

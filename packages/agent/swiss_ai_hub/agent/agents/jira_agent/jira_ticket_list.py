@@ -7,7 +7,6 @@ from swiss_ai_hub.core.jira import JiraTicketOverview
 from swiss_ai_hub.agent.agents.jira_agent.jira_changed_tickets import JiraChangedTickets
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_field import JiraExtraField
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
-from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_lines import JiraSprintLines
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
@@ -28,8 +27,6 @@ class JiraTicketList(BaseModel):
         list[JiraTicketOverview] | JiraChangedTickets,
         Field(description="The tickets by project and number, or in backlog order; or those with a past change."),
     ]
-    condition: Annotated[str, Field(description="The whole condition beside the arguments, typed JQL included.")]
-    profile: Annotated[JiraProfileFilter, Field(description="The profile's fixed filter, no part of the condition.")]
     columns: Annotated[
         list[JiraFieldName | JiraSprintField | JiraExtraField],
         Field(description="Besides key, title, type and status."),
@@ -49,18 +46,14 @@ class JiraTicketList(BaseModel):
     @property
     def lines(self) -> list[str]:
         if self._changed is None and not self._tickets:
-            return [JiraTicketCount.nothing(self._in_comments, self.profile)]
-        total = (
-            self._changed.summary(self.condition, self.profile)
-            if self._changed is not None
-            else f"Total: {self._matching}."
-        )
+            return [JiraTicketCount.nothing(self._in_comments)]
+        total = self._changed.summary if self._changed is not None else f"Total: {self._matching}."
         if not self._tickets:
             return [total]
         words, parts = self._parts
         return [
             total,
-            *JiraSprintLines.of_each(self.sprints, self._tickets, self.condition, self.profile),
+            *JiraSprintLines.of_each(self.sprints, self._tickets),
             *words,
             *self._order,
             f"Link of a ticket: {self._tickets[0].url.removesuffix(self._tickets[0].key)}<key>",

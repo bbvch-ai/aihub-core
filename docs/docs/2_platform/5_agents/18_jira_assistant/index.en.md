@@ -97,7 +97,8 @@ matters.
 
 ### How it reads your question
 
-- **Done and open.** A ticket is done when its status is in Jira's *Done* category, whatever the status is called.
+- **Done and open.** A ticket is done when its status is in Jira's *Done* category, whatever the status is called. Name
+  a status, and only that one counts: *"with the status Done"* leaves out a ticket that is *Closed*.
 - **People are found by name.** The first or the last name is enough. Whole names count: *"Jan"* does not find *"Jana"*.
   Two people with matching names are shown apart. As assignee or reporter, people with a deactivated account are not
   found by name. Ask for the numbers per assignee or reporter instead: they include them.
@@ -141,8 +142,7 @@ the user's language:
 
 | When                                                   | The note                                                                                                                                 |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| The fixed filter leaves only finished tickets          | *This assistant sees only finished tickets, so its numbers leave out open ones.*                                                         |
-| The question asks for tickets the fixed filter hides   | *Whether there are open tickets cannot be told here: this assistant sees only finished tickets.*                                         |
+| The profile has a fixed filter                         | *This assistant sees only the tickets its administrator allows, so its numbers cover only those.*                                        |
 | The question is about velocity, burndown or commitment | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets show only today's state.* |
 | Nobody of the name asked for made such a change        | *Among the tickets looked at, nobody whose name matches "Anna" made this change.*                                                        |
 | Tickets did not fit                                    | *Not read for lack of room: ABC-12, ABC-15.*                                                                                             |
@@ -153,18 +153,16 @@ the user's language:
 | The answer comes from the list of releases             | *This answer comes from Jira's list of releases; no ticket was read.*                                                                    |
 | The answer comes from earlier in the chat              | *This answer comes from what was read earlier in this conversation. Nothing was read again.*                                             |
 
-The first two notes have a form for profiles that see only open, only resolved or only unresolved tickets. Such a
-profile gives no share of done tickets, nor of one status, nor of a resolution that all its tickets have, since the
-number would mislead. Of the notes under *What the answer says about the query*, those on projects and issue types can
-appear too.
+The note on the fixed filter does not say what the filter is. Read the numbers with it: where a profile sees only
+finished tickets, every release looks 100 % done, and it finds no open ticket. Of the notes under *What the answer says
+about the query*, those on projects and issue types can appear too.
 
 Links to tickets are checked as well: when the model makes up the address of a ticket link, the platform puts in the
 address of your Jira.
 
 ### When a look-up gives no answer
 
-When no ticket matches, the assistant says so in its own words. When the question asks for tickets that the fixed filter
-hides, the platform says that it cannot tell, instead of 0. When Jira does not know a value, such as a sprint or a
+When no ticket matches, the assistant says so in its own words. When Jira does not know a value, such as a sprint or a
 component, nothing is counted: the assistant gets Jira's own words and tells you, or asks again in another way. When
 Jira cannot be reached, the profile is set up wrongly or a question covers too many tickets, a fixed sentence says what
 to do, as described under *When it does not answer*. If other look-ups worked, you get their answer with a note.
