@@ -167,7 +167,7 @@ class TestFields:
         await bench.ask("All?")
         bench.writes("", "")
 
-        await bench.call("find_tickets", request="all", columns=["due", "epic"], sort_by="created")
+        await bench.call("find_tickets", request="all", columns=["due", "parent"], sort_by="created")
         await bench.call("find_tickets", request="all", terms=["x"], terms_in="description")
 
         assert bench.loaded_fields() == [

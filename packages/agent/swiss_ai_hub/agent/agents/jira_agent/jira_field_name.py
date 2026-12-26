@@ -16,8 +16,8 @@ _SEPARATORS = re.compile(r"[\s\-/]+")
 
 
 class JiraFieldName(StrEnum):
-    """A field as the tools name it: what may be asked of it, how else a model writes it, what Jira has to load for
-    it, and its values in a ticket."""
+    """A field as the tools name it: what may be asked of it, what Jira has to load for it, and its values in a
+    ticket."""
 
     PROJECT = "project"
     TYPE = "type"
@@ -49,7 +49,7 @@ class JiraFieldName(StrEnum):
         asked: Annotated[Sequence[str] | str | None, "The argument group_by"],
         extra: Annotated[JiraExtraFields | None, "The fields beside those here"] = None,
     ) -> list[Self | JiraExtraField]:
-        groups = cls._named(cls._as_list(asked), "group_by", _GROUPS, _GROUP_SPELLINGS, extra=extra)
+        groups = cls._named(cls._as_list(asked), "group_by", _GROUPS, extra=extra)
         if len(groups) > 2:
             raise JiraCallRefusedError("group_by takes at most 2 fields. Make one call per pair. Nothing was read.")
         return groups
@@ -72,12 +72,12 @@ class JiraFieldName(StrEnum):
     ) -> list[Self | JiraExtraField]:
         """Without those every row shows anyway."""
         wanted = [name for name in cls._as_list(asked) if cls._plain(name) not in _ALWAYS_SHOWN]
-        return cls._named(wanted, "columns", _COLUMNS, _COLUMN_SPELLINGS, extra=extra)
+        return cls._named(wanted, "columns", _COLUMNS, extra=extra)
 
     @classmethod
     def sorting(cls, asked: Annotated[str | None, "The argument sort_by"]) -> Self | None:
         """A date, or the backlog order, which only Jira knows."""
-        return next(iter(cls._named(cls._as_list(asked), "sort_by", _SORTS, _SORT_SPELLINGS)), None)
+        return next(iter(cls._named(cls._as_list(asked), "sort_by", _SORTS)), None)
 
     @classmethod
     def share_field(
@@ -85,11 +85,11 @@ class JiraFieldName(StrEnum):
         asked: Annotated[str, "What stands before the = in share_of"],
         extra: Annotated[JiraExtraFields | None, "The fields beside those here"] = None,
     ) -> Self | JiraExtraField:
-        return cls._named([asked], "share_of", _GROUPS, _GROUP_SPELLINGS, extra=extra)[0]
+        return cls._named([asked], "share_of", _GROUPS, extra=extra)[0]
 
     @classmethod
     def change_field(cls, asked: Annotated[str, "What stands before the = in change"]) -> Self:
-        return cls._named([asked], "change", CHANGEABLE, _CHANGE_SPELLINGS, also=("any",))[0]
+        return cls._named([asked], "change", CHANGEABLE, also=("any",))[0]
 
     @classmethod
     def selected_by(cls, condition: Annotated[str, "A JQL condition"]) -> set[Self]:
@@ -186,24 +186,20 @@ class JiraFieldName(StrEnum):
         asked: Sequence[str],
         argument: str,
         allowed: Sequence[Self],
-        spellings: dict[str, Self],
         also: Sequence[str] = (),
         extra: JiraExtraFields | None = None,
     ) -> list[Self | JiraExtraField]:
-        """A field the administrator named wins over a spelling, e.g. one called Release, but not over a name of a field
-        every Jira has; that one is asked for by its id."""
+        """In the singular or the plural, as every Jira has them, else a field the administrator named. Another
+        spelling gets the list."""
+        by_name = {name: field for field in allowed for name in (field.value, field.column.replace(" ", "_"))}
         found, wrong = [], []
         for name in asked:
             plain = cls._plain(name)
-            if plain in allowed:
-                found.append(cls(plain))
-            elif plain in spellings and plain in cls.every_name():
-                found.append(spellings[plain])
+            if plain in by_name:
+                found.append(by_name[plain])
             elif (more := extra.find(name) if extra else None) is not None:
                 cls._refuse_story_points(more, argument, extra)
                 found.append(more)
-            elif plain in spellings:
-                found.append(spellings[plain])
             else:
                 wrong.append(plain or "empty")
         if wrong:
@@ -274,61 +270,6 @@ CHANGEABLE = [
     _F.TITLE,
     _F.DESCRIPTION,
 ]
-_SPELLINGS = {
-    "issue_type": _F.TYPE,
-    "issuetype": _F.TYPE,
-    "types": _F.TYPE,
-    "statuses": _F.STATUS,
-    "state": _F.STATUS,
-    "labels": _F.LABEL,
-    "components": _F.COMPONENT,
-    "fix_versions": _F.FIX_VERSION,
-    "fixversion": _F.FIX_VERSION,
-    "fixversions": _F.FIX_VERSION,
-    "version": _F.FIX_VERSION,
-    "versions": _F.FIX_VERSION,
-    "release": _F.FIX_VERSION,
-}
-_GROUP_SPELLINGS = _SPELLINGS | {
-    "projects": _F.PROJECT,
-    "open_done": _F.OPEN_OR_DONE,
-    "open": _F.OPEN_OR_DONE,
-    "done": _F.OPEN_OR_DONE,
-    "status_category": _F.OPEN_OR_DONE,
-    "statuscategory": _F.OPEN_OR_DONE,
-    "author": _F.REPORTER,
-    "people": _F.ASSIGNEE,
-    "created": _F.MONTH_CREATED,
-    "created_month": _F.MONTH_CREATED,
-    "month": _F.MONTH_CREATED,
-    "resolved": _F.MONTH_RESOLVED,
-    "epics": _F.EPIC,
-    "parent": _F.EPIC,
-    "epic_link": _F.EPIC,
-}
-_COLUMN_SPELLINGS = _SPELLINGS | {
-    "epic": _F.PARENT,
-    "epics": _F.PARENT,
-    "epic_link": _F.PARENT,
-    "created_date": _F.CREATED,
-    "updated_date": _F.UPDATED,
-    "resolved_date": _F.RESOLVED,
-    "resolutiondate": _F.RESOLVED,
-    "due_date": _F.DUE,
-    "duedate": _F.DUE,
-}
-_SORT_SPELLINGS = _COLUMN_SPELLINGS | {
-    "backlog": _F.RANK,
-    "backlog_order": _F.RANK,
-    "ranking": _F.RANK,
-}
-_CHANGE_SPELLINGS = _SPELLINGS | {
-    "status_category": _F.OPEN_OR_DONE,
-    "statuscategory": _F.OPEN_OR_DONE,
-    "due_date": _F.DUE,
-    "duedate": _F.DUE,
-    "summary": _F.TITLE,
-}
 _OF_CLAUSE = {
     "project": _F.PROJECT,
     "issuetype": _F.TYPE,

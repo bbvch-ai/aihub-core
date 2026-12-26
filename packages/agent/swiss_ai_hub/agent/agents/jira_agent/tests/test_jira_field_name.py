@@ -16,28 +16,26 @@ from swiss_ai_hub.agent.agents.jira_agent.tests.jira_tickets import JiraTickets 
     [
         (None, []),
         ("fix version", ["fix_version"]),
-        (["Components", "issue-type"], ["component", "type"]),
-        (["open/done"], ["open_or_done"]),
-        (["created", "resolved"], ["month_created", "month_resolved"]),
+        (["Components", "fix-versions"], ["component", "fix_version"]),
+        (["open or done"], ["open_or_done"]),
         (["status", "Status", ""], ["status"]),
     ],
 )
-def test_groups_take_plain_spellings_and_a_single_string(asked: list[str] | str | None, groups: list[str]):
+def test_groups_take_singular_and_plural_and_a_single_string(asked: list[str] | str | None, groups: list[str]):
     assert JiraFieldName.groups(asked) == groups
 
 
 def test_columns_leave_out_what_every_row_shows():
-    assert JiraFieldName.columns(["key", "Title", "status", "fix version", "labels", "created date"]) == [
+    assert JiraFieldName.columns(["key", "Title", "status", "fix version", "labels", "created"]) == [
         JiraFieldName.FIX_VERSION,
         JiraFieldName.LABEL,
         JiraFieldName.CREATED,
     ]
-    assert JiraFieldName.columns("epic") == [JiraFieldName.PARENT]
 
 
 @pytest.mark.parametrize(
     ("asked", "sort"),
-    [("due date", "due"), ("rank", "rank"), ("backlog order", "rank"), (None, None), ("", None)],
+    [("due", "due"), ("Rank", "rank"), (None, None), ("", None)],
 )
 def test_a_list_is_sorted_by_a_date_or_by_the_backlog(asked: str | None, sort: str | None):
     assert JiraFieldName.sorting(asked) == sort
@@ -60,6 +58,7 @@ def test_only_a_parent_of_the_epic_level_is_an_epic():
             lambda: JiraFieldName.groups(["colour", "type"]),
             "group_by cannot be colour. It can be: project, type, status",
         ),
+        (lambda: JiraFieldName.groups("release"), "group_by cannot be release. It can be: project, type, status"),
         (lambda: JiraFieldName.groups(["type", "status", "label"]), "at most 2 fields. Make one call per pair"),
         (
             lambda: JiraFieldName.columns("colour"),

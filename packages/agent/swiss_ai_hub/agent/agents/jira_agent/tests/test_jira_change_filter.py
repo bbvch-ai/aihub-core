@@ -72,7 +72,7 @@ def _keys(change: str, **arguments: str) -> dict[str | None, list[str]]:
         ("open_or_done", ["ENG-1", "ENG-2", "ENG-3"]),
         ("status", ["ENG-1", "ENG-2", "ENG-3", "ENG-4"]),
         ("fix version = 2.12", ["ENG-5"]),
-        ("release", ["ENG-5"]),
+        ("fix_versions", ["ENG-5"]),
         ("fix_version=v2.13", []),
         ("type=Bug", []),
         ("priority", []),
@@ -329,9 +329,9 @@ def test_a_name_gets_the_same_text_without_a_ticket_to_look_at():
 
 
 def test_only_the_changed_field_is_loaded():
-    loads = {change: JiraChangeFilter.from_arguments(change).loads for change in ("closed", "release=2.12", "any")}
+    loads = {change: JiraChangeFilter.from_arguments(change).loads for change in ("closed", "fix_version=2.12", "any")}
 
-    assert loads == {"closed": JiraTicketField.STATUS, "release=2.12": JiraTicketField.FIX_VERSIONS, "any": "any"}
+    assert loads == {"closed": JiraTicketField.STATUS, "fix_version=2.12": JiraTicketField.FIX_VERSIONS, "any": "any"}
 
 
 def test_tickets_changed_by_two_people_count_under_both():
