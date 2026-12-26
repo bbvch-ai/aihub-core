@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 856d554db706cca6ec50f2fa51f21ad45fd6e6da88671e36e8f8eaa58753f12e
+source_sha: 282eb69809d94f8ba35f5ace41f6b4a7184b5460b618a006fac4bfe5ef474d1f
 ---
 
 # Jira-Assistent
@@ -107,8 +107,10 @@ Jira aus, wenn eine Zahl wichtig ist.
 
 - **Erledigt und offen.** Ein Ticket ist erledigt, wenn sein Status in Jira zur Kategorie *Fertig* (*Done*) gehört, egal
   wie der Status heisst.
-- **Personen findet er über den Namen.** Schreiben Sie den Namen oder einen Teil davon so, wie Jira ihn anzeigt. Es
-  zählen ganze Namen: *„Jan"* findet *„Jana"* nicht. Zwei Personen mit passendem Namen werden getrennt gezeigt.
+- **Personen findet er über den Namen.** Der Vor- oder der Nachname genügt. Es zählen ganze Namen: *„Jan"* findet
+  *„Jana"* nicht. Zwei Personen mit passendem Namen werden getrennt gezeigt. Als Bearbeiter oder Autor werden Personen
+  mit einem deaktivierten Konto nicht über den Namen gefunden. Fragen Sie stattdessen nach den Zahlen pro Bearbeiter
+  oder Autor: Dort sind sie enthalten.
 - **Änderungen.** Sie können fragen, wer Status, Typ, Priorität, Lösung, Bearbeiter, Autor, Versionen, Komponenten,
   Labels, Fälligkeitsdatum, Titel oder Beschreibung geändert hat, und wann. Gezählt werden Tickets, nicht Änderungen:
   Eines, das geschlossen und wieder geöffnet wurde, zählt einmal als geschlossen, und die Abfrage sagt, wie viele der
@@ -158,7 +160,7 @@ und in der Sprache des Benutzers:
 | Die Frage gilt Velocity, Burndown oder Zusage                                     | *Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus den Tickets von Jira nicht ablesen. Die Tickets zeigen nur den heutigen Stand.* |
 | Ein längerer Sprintname wurde genommen                                            | *Ich sehe kein Ticket in einem Sprint, der genau "Sprint 1" heisst, deshalb habe ich "ABC Sprint 1" genommen.*                                                       |
 | Ein Sprint wurde über seine ID gewählt                                            | *Der Sprint mit der ID 72 heisst "ABC Sprint 1".*                                                                                                                    |
-| Niemand in den Tickets trägt den gefragten Namen                                  | *Keines der angeschauten Tickets ist jemandem zugewiesen, dessen Name zu "Anna" passt.*                                                                              |
+| Niemand mit dem gefragten Namen hat so etwas geändert                             | *Niemand, dessen Name zu "Anna" passt, hat diese Änderung an den angeschauten Tickets gemacht.*                                                                      |
 | Tickets hatten keinen Platz                                                       | *Aus Platzgründen nicht gelesen: ABC-12, ABC-15.*                                                                                                                    |
 | Eine Abfrage traf auf zu viele Tickets zu                                         | *Eine Abfrage traf auf mehr als 2000 Tickets zu und wurde nicht gezählt. …*                                                                                          |
 | Eine Abfrage ist fehlgeschlagen                                                   | *Eine Abfrage ist fehlgeschlagen, deshalb ist diese Antwort vielleicht unvollständig. …*                                                                             |
@@ -423,6 +425,9 @@ Mit **Alle Tickets auf einmal** (zur anderen Art siehe *Was er Schritt für Schr
    - Verwenden Sie ein Konto, das nur sieht, was alle Benutzer des Profils sehen dürfen (siehe *Wer sieht was*), und
      kein weiteres Projekt. Der Assistent liest mit dessen Berechtigungen, und Jiras Fehlermeldungen können Werte aus
      jedem Projekt nennen, das das Konto sieht.
+   - Für Fragen zu Personen (**Schritt für Schritt**) braucht das Konto die globale Berechtigung **Browse users and
+     groups** (Benutzer und Gruppen durchsuchen). Ohne sie liefert die Personensuche von Jira niemanden und keinen
+     Fehler, der Assistent findet also keinen Namen.
    - Stellen Sie die Sprache dieses Kontos auf Englisch. Jira führt Vorgangstypen in der Sprache des Kontos auf, lehnt
      die übersetzten Namen in einer Abfrage aber ab (beobachtet auf Jira Data Center 10.3 und 11.3); eine Frage zu einem
      Typ kann dann scheitern oder ohne Hinweis andere Typen umfassen. Auch die Hinweise neben einer Antwort brauchen

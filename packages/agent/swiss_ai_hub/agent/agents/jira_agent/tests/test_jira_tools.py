@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from swiss_ai_hub.core.events.agent import RefusalReason
+from swiss_ai_hub.core.jira.jira_client import JiraClient
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_selection import JiraTicketSelection
 from swiss_ai_hub.agent.agents.jira_agent.tests.jira_tool_bench import JiraToolBench
@@ -46,7 +47,7 @@ class TestTheSelection:
         assert "SEC" not in listed + counted
         assert "OPS-1" not in listed
         searches = bench.jira.sent_jql()
-        assert len(searches) >= 3
+        assert len(searches) == 2
         assert all('project in ("ENG", "OPS")' in jql and 'AND (labels = "web")' in jql for jql in searches)
 
     async def test_the_head_says_what_was_selected(self, bench: JiraToolBench):
@@ -238,23 +239,63 @@ class TestPeople:
         assert all(title.startswith("== assignee Jan Test (") for title in titles)
         assert text.count("Total: 1 ticket.") == 2
 
-    async def test_nobody_of_that_name(self, bench: JiraToolBench):
+    async def test_two_people_of_one_name_and_the_changes_they_made(self, bench: JiraToolBench):
+        bench.jira.add_change("ENG-2", "2026-08-03T10:00:00.000+0000", JAN, ("status", "To Do", "Done"))
+        bench.jira.add_change("OPS-1", "2026-08-03T10:00:00.000+0000", JAN, ("status", "To Do", "Done"))
+        await bench.ask("Tickets of Jan that Jan closed?")
+
+        text = await bench.call("count_tickets", assignee="Jan", change="closed", changed_by="Jan")
+
+        titles = [line for line in text.split("\n") if line.startswith("==")]
+        assert [title.count("changed by Jan Test") for title in titles] == [1, 1]
+        assert text.count("1 of 1 tickets have such a change, made by Jan Test") == 2
+
+    async def test_assignee_and_reporter_together(self, bench: JiraToolBench):
+        await bench.ask("Tickets of Anna that Jan reported?")
+
+        text = await bench.call("count_tickets", assignee="Anna", reporter="Jan")
+
+        assert "assignee Anna: Anna Bär.\nreporter Jan: Jan Test." in text
+        assert "Total: 1 ticket." in text
+        assert "==" not in text
+
+    @pytest.mark.parametrize("name", ["Zoe", "Ann", "Anna Test", "Max"])
+    async def test_nobody_of_that_name(self, bench: JiraToolBench, name: str):
+        """Max has a ticket and a deactivated account; Anna and Jan Test each have a word of "Anna Test"."""
+        bench.jira.add_issue("ENG-3", assignee={"accountId": "m-1", "displayName": "Max Alt", "active": False})
+        await bench.ask("Tickets?")
+
+        text = await bench.call("count_tickets", assignee=name)
+
+        sentence = f'I find nobody named "{name}" in Jira\'s people search. It shows only active accounts.'
+        assert text == f"Nothing was selected. Tell the user: {sentence}"
+        assert bench.jira.sent_jql() == []
+        [record] = await bench.records()
+        assert (record.failure, record.sentence) == (RefusalReason.UNKNOWN_VALUE, sentence)
+
+    async def test_someone_without_such_a_ticket_is_not_named(self, bench: JiraToolBench):
+        """Jira's search also knows the people of projects this profile must not show."""
+        bench.jira.people = [{"accountId": "z-1", "displayName": "Zoe Secret"}]
         await bench.ask("Tickets of Zoe?")
 
         text = await bench.call("count_tickets", assignee="Zoe")
 
-        assert text.startswith("Nobody named Zoe is assignee of a ticket in this selection. This list is complete: 3")
-        [record] = await bench.records()
-        assert record.failure is RefusalReason.UNKNOWN_VALUE
+        assert "assignee Zoe: nobody of this name has such a ticket." in text
+        assert "Total: 0 tickets" in text
+        assert "Secret" not in text
+        assert (await bench.records())[-1].failure is RefusalReason.NO_MATCHES
 
-    async def test_a_person_jira_no_longer_knows_is_filtered_here(self, bench: JiraToolBench):
-        bench.jira.rejected_people.add("a-1")
-        await bench.ask("Tickets of Anna?")
+    @pytest.mark.parametrize("name", ["Jan", "Zoe"])
+    async def test_a_list_jira_cut_off_asks_for_the_full_name(
+        self, bench: JiraToolBench, monkeypatch: pytest.MonkeyPatch, name: str
+    ):
+        monkeypatch.setattr(JiraClient, "MOST_PEOPLE", {"cloud": 1, "data_center": 1})
+        bench.jira.people = [{"accountId": "z-1", "displayName": "Zoey Test"}]
+        await bench.ask("Tickets?")
 
-        text = await bench.call("find_tickets", assignee="Anna")
+        text = await bench.call("count_tickets", assignee=name)
 
-        assert "Total: 1 ticket matches." in text
-        assert "ENG-1" in text
+        assert "Jira's list was cut off, so people can be missing: ask for the full name." in text
 
     @pytest.mark.parametrize(
         "arguments", [{"assignee": "me"}, {"reporter": "I"}, {"change": "any", "changed_by": "ich"}]

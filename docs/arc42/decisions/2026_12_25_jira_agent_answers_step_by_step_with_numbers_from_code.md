@@ -69,13 +69,15 @@ functions such as `currentUser()` are refused, and "my tickets" ends with a ques
 and type, as Jira embeds them in a readable ticket. Reading one goes through the scope check like any other key.
 
 **9. Names are matched in code.** Jira answers a condition on an unknown name with no ticket and no error. So the model
-passes names of people and words in titles as arguments, and code compares them. Who changed a ticket is read from its
-history. The same holds for sprints: Jira finds a sprint by any part of its name, so *Sprint 1* would count *Sprint 10*
-too. Code settles which sprint is meant and puts its id into the condition, or refuses and names those that fit. A
-number counts as an id only if the user calls it one. If Jira does not know a value or a field, the look-up ends with
-Jira's own words. The condition is not written again, as its number could then be over other tickets than asked. JQL
-typed by the user is not changed; a note names the sprints it covers. Only words in comments are left to Jira's own
-search, and the result calls them approximate.
+passes names of people and words in titles as arguments, and code compares them. An assignee or reporter is looked up in
+Jira's people search, and the tickets are selected by the id of the account. The search needs the permission *Browse
+users and groups* and leaves out deactivated accounts. Reading the names from the tickets would find these too, but took
+several searches per question. Who changed a ticket is read from its history. The same holds for sprints: Jira finds a
+sprint by any part of its name, so *Sprint 1* would count *Sprint 10* too. Code settles which sprint is meant and puts
+its id into the condition, or refuses and names those that fit. A number counts as an id only if the user calls it one.
+If Jira does not know a value or a field, the look-up ends with Jira's own words. The condition is not written again, as
+its number could then be over other tickets than asked. JQL typed by the user is not changed; a note names the sprints
+it covers. Only words in comments are left to Jira's own search, and the result calls them approximate.
 
 **10. Earlier results come back only within the same scope.** The tool loop keeps results per thread for the next turns.
 A profile now adds a fingerprint of the site, the account, the projects, the fixed filter and the additional fields

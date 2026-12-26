@@ -185,12 +185,9 @@ messages:
   note_issue_type_read_chosen: La requête a choisi les types de ticket %{values},
     que la demande ne nomme pas.
   not_looked_up: Je n'ai pas pu faire cette recherche comme demandé.
-  nobody_assignee: >-
-    Parmi les tickets consultés, personne dont le nom correspond à « %{name} » n'est responsable
-    d'un ticket.
-  nobody_reporter: >-
-    Parmi les tickets consultés, personne dont le nom correspond à « %{name} » n'est rapporteur
-    d'un ticket.
+  nobody_named: >-
+    Je ne trouve personne du nom de « %{name} » dans la recherche de personnes de Jira. Elle ne
+    montre que les comptes actifs.
   nobody_changed_by: >-
     Parmi les tickets consultés, personne dont le nom correspond à « %{name} » n'a fait ce
     changement.

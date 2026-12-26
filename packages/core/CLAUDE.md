@@ -986,9 +986,10 @@ agent configuration: the agent embeds the group and passes it in.
   - **`ranked=True` is the backlog order.** Only Jira knows it, so it sorts (`ORDER BY Rank ASC, key ASC`, the key
     keeping pages stable) and the list is not sorted again. The sorted query is validated once more; a Jira without that
     order raises `JiraInvalidQueryError` with `only_backlog_order`. Every other search stays ordered by id.
-  - `people(clauses, "assignee" | "reporter")` lists everyone in the selection by asking again without the people
-    already seen, because Jira answers an unknown name with zero tickets and no error. `None` means no complete list was
-    possible; an empty list means nobody. `JiraPerson.matches` compares whole words, so "Jan" is not "Jana".
+  - `people_named(name)` asks Jira's people search, because JQL answers an unknown or a partial name with zero tickets
+    and no error. Jira returns everyone who shares one word, so `JiraPerson.matches` keeps those with every word, whole:
+    "Jan" is not "Jana". Active accounts only, of any project; without the permission "Browse users and groups" the list
+    is empty. The second value says whether the list was cut off (`JiraClient.MOST_PEOPLE`).
   - `details(keys, clauses, include)` returns `JiraTicketDetails` for the keys within the scope. A `JiraTicketPart` not
     asked for is `None`, and the counts say how much there is; fewer `comments` than `comment_count` means that some
     could not be read. Comments include internal and restricted ones, unlike in the pipeline: whoever may use the agent

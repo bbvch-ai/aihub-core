@@ -190,10 +190,9 @@ messages:
   note_issue_type_read_chosen: Die Abfrage hat die Vorgangstypen %{values} gewählt,
     die die Anfrage nicht nennt.
   not_looked_up: Ich konnte das nicht wie gewünscht nachschlagen.
-  nobody_assignee: >-
-    Keines der angeschauten Tickets ist jemandem zugewiesen, dessen Name zu "%{name}" passt.
-  nobody_reporter: >-
-    Keines der angeschauten Tickets hat jemand erstellt, dessen Name zu "%{name}" passt.
+  nobody_named: >-
+    Ich finde in der Personensuche von Jira niemanden mit dem Namen "%{name}". Sie zeigt nur
+    aktive Konten.
   nobody_changed_by: >-
     Niemand, dessen Name zu "%{name}" passt, hat diese Änderung an den angeschauten Tickets gemacht.
   sees_only_finished: >-

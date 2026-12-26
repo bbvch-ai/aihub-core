@@ -15,7 +15,6 @@ from swiss_ai_hub.core.jira.jira_person import JiraPerson
 from swiss_ai_hub.core.jira.jira_picture_error import JiraPictureError
 from swiss_ai_hub.core.jira.jira_project import JiraProject
 from swiss_ai_hub.core.jira.jira_related_ticket import JiraRelatedTicket
-from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
 from swiss_ai_hub.core.jira.jira_status import JiraStatus
 from swiss_ai_hub.core.jira.jira_ticket import JiraTicket
 from swiss_ai_hub.core.jira.jira_ticket_comment import JiraTicketComment
@@ -25,8 +24,6 @@ from swiss_ai_hub.core.jira.jira_ticket_overview import JiraTicketOverview
 from swiss_ai_hub.core.jira.jira_ticket_part import JiraTicketPart
 from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
 from swiss_ai_hub.core.jira.jira_version import JiraVersion
-
-_QUERY_TOO_LONG = (400, 414, 431)
 
 
 class JiraSearchSession:
@@ -41,7 +38,6 @@ class JiraSearchSession:
     """
 
     TICKETS_ASKED_AT_ONCE: ClassVar[int] = 5
-    MOST_ROUNDS_FOR_PEOPLE: ClassVar[int] = 25
     MOST_TICKETS_OF_EPICS: ClassVar[int] = 2_000
 
     def __init__(
@@ -237,31 +233,13 @@ class JiraSearchSession:
         ]
         return overviews if ranked else self._in_order(overviews)
 
-    async def people(
-        self,
-        clauses: Annotated[Sequence[str], "JQL conditions of the tickets to look at"],
-        field: Annotated[Literal["assignee", "reporter"], "Whose people to list"],
-    ) -> list[JiraPerson] | None:
-        """Everyone who is assignee or reporter of a matching ticket, or None when a complete list is not possible.
-
-        Jira answers an unknown name with no tickets and no error, so a name can only be checked against everyone
-        there is. Each round leaves out the people already seen, so few searches list them all however many tickets
-        there are. Every round is checked first, because Cloud answers an invalid query with no tickets, which would
-        read as "nobody left".
-        """
-        seen: dict[str, JiraPerson] = {}
-        for _ in range(self.MOST_ROUNDS_FOR_PEOPLE):
-            page = await self._people_besides(seen, clauses, field)
-            if page is None:
-                return None
-            if not page:
-                return list(seen.values())
-            found = [JiraPerson.from_answer((hit.get("fields") or {}).get(field)) for hit in page]
-            new = {person.id: person for person in found if person and person.id not in seen}
-            if not new:
-                return None
-            seen |= new
-        return None
+    async def people_named(
+        self, name: Annotated[str, "A name or a part of it"]
+    ) -> Annotated[tuple[list[JiraPerson], bool], "The people, and whether Jira may know more than it listed"]:
+        """The active accounts whose display name holds every word of the name, of whatever project."""
+        listed = await self._client.people(name)
+        people = [person for answer in listed if (person := JiraPerson.from_answer(answer)) and person.matches(name)]
+        return people, len(listed) >= self._client.MOST_PEOPLE[self._client.deployment]
 
     async def details(
         self,
@@ -368,29 +346,6 @@ class JiraSearchSession:
             ticket_id: JiraHistoryEntry.newest_first(entries, self.time_zone, field)
             for ticket_id, entries in histories.items()
         }
-
-    async def _people_besides(
-        self, seen: dict[str, JiraPerson], clauses: Sequence[str], field: str
-    ) -> list[dict[str, Any]] | None:
-        """A page of tickets of other people; None when Jira refuses the list of those already seen, e.g. for an id it
-        no longer knows, or because the query became too long."""
-        if not seen:
-            jql = await self.check([*clauses, f"{field} IS NOT EMPTY"])
-            return await self._page(jql, field)
-        listed = ", ".join(JiraJql.string_literal(person_id) for person_id in seen)
-        try:
-            return await self._page(await self.check([*clauses, f"{field} not in ({listed})"]), field)
-        except JiraInvalidQueryError:
-            return None
-        except JiraRequestError as refused:
-            if refused.status_code not in _QUERY_TOO_LONG:
-                raise
-            return None
-
-    async def _page(self, jql: str, field: str) -> list[dict[str, Any]]:
-        page = await self._client.first_page(jql, [field])
-        self._require_permitted(page)
-        return page
 
     async def _comments(self, hit: dict[str, Any]) -> list[JiraTicketComment]:
         """Newest first. A ticket whose search answer holds every comment costs no further request."""

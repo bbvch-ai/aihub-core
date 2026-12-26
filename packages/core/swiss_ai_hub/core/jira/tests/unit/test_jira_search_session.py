@@ -1,4 +1,4 @@
-"""Selecting tickets with only the fields and changes a question needs, and the people of a selection.
+"""Selecting tickets with only the fields and changes a question needs, and finding people by name.
 
 Data Center is simulated from its API description only; no server was available to check it against.
 """
@@ -7,18 +7,17 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from swiss_ai_hub.core.jira.jira_client import JiraClient
 from swiss_ai_hub.core.jira.jira_connection_config import JiraConnectionConfig
 from swiss_ai_hub.core.jira.jira_error import JiraError
 from swiss_ai_hub.core.jira.jira_invalid_query_error import JiraInvalidQueryError
 from swiss_ai_hub.core.jira.jira_malformed_answer_error import JiraMalformedAnswerError
 from swiss_ai_hub.core.jira.jira_person import JiraPerson
 from swiss_ai_hub.core.jira.jira_project import JiraProject
-from swiss_ai_hub.core.jira.jira_request_error import JiraRequestError
 from swiss_ai_hub.core.jira.jira_search_session import JiraSearchSession
 from swiss_ai_hub.core.jira.jira_ticket_field import JiraTicketField
 from swiss_ai_hub.core.jira.jira_ticket_search import JiraTicketSearch
@@ -133,14 +132,13 @@ class TestOverviews:
                 await session.overviews([], [], limit=10)
 
     @pytest.mark.asyncio
-    async def test_an_empty_first_page_hides_no_ticket_and_no_person(self, cloud: FakeJira):
+    async def test_an_empty_first_page_hides_no_ticket(self, cloud: FakeJira):
         cloud.empty_first_page = True
         for number in (1, 2, 3):
-            cloud.add_issue(f"AAA-{number}", assignee=_ANNA)
+            cloud.add_issue(f"AAA-{number}")
 
         async with _session(cloud) as session:
             assert len(await session.overviews([], [], limit=10)) == 3
-            assert await session.people([], "assignee") == [JiraPerson(id="a-1", name="Anna Meier")]
 
     @pytest.mark.asyncio
     async def test_the_limit_counts_tickets_before_any_history_is_asked_for(self, cloud: FakeJira):
@@ -341,7 +339,6 @@ class TestBacklogOrder:
         async with _session(jira) as session:
             tickets = await session.overviews([_FILTER], [], limit=10)
             await session.tickets([_FILTER])
-            await session.people([_FILTER], "assignee")
             await session.details(["AAA-1"], [_FILTER], [])
 
         assert [ticket.key for ticket in tickets] == ["AAA-1", "AAA-2", "AAA-4", "AAA-5", "AAA-6"]
@@ -445,113 +442,52 @@ class TestStatuses:
 
 class TestPeople:
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("field", ["assignee", "reporter"])
-    async def test_everyone_is_listed_in_several_rounds(self, jira: FakeJira, field: Any):
-        """The first two tickets fill a page with one person, and tickets of nobody never hide the others."""
-        for number, person in enumerate([None, _ANNA, _ANNA, None, _JAN], start=1):
-            jira.add_issue(f"AAA-{number}", **{field: person})
+    @pytest.mark.parametrize("name", ["Anna", "meier", "Anna Meier", "Meier Anna"])
+    async def test_every_word_given_must_be_in_the_name(self, jira: FakeJira, name: str):
+        jira.add_issue("AAA-1", assignee=_ANNA, reporter=_JAN)
+        jira.people = [{"accountId": "a-2", "name": "annabel", "displayName": "Annabel Meierhans"}]
 
         async with _session(jira) as session:
-            people = await session.people([], field)
+            found = await session.people_named(name)
 
-        assert people == [
-            JiraPerson(id=_person_id(jira, _ANNA), name="Anna Meier"),
-            JiraPerson(id=_person_id(jira, _JAN), name="Jan Kunz"),
-        ]
-        assert {params["fields"] for params in _searches(jira)} == {field}
-        assert f"{field} IS NOT EMPTY" in _searches(jira)[0]["jql"]
-        assert f'{field} not in ("' in _searches(jira)[1]["jql"]
+        assert found == ([JiraPerson(id=_person_id(jira, _ANNA), name="Anna Meier")], False)
+        [request] = jira.requests
+        path, parameter = ("3", "query") if jira.deployment == "cloud" else ("2", "username")
+        assert request.url.path == f"/rest/api/{path}/user/search"
+        assert request.url.params[parameter] == name
 
     @pytest.mark.asyncio
-    async def test_nobody_is_an_empty_list(self, jira: FakeJira):
-        jira.add_issue("AAA-1", assignee=None)
+    async def test_someone_who_shares_one_word_is_left_out(self, jira: FakeJira):
+        jira.people = [_ANNA, {**_JAN, "displayName": "Jan Meier"}]
 
         async with _session(jira) as session:
-            assert await session.people([], "assignee") == []
+            people, _ = await session.people_named("Jan Meier")
 
-    @pytest.mark.asyncio
-    async def test_only_the_people_of_the_selection_are_listed(self, jira: FakeJira):
-        jira.add_issue("AAA-1", assignee=_ANNA, labels=["x"])
-        jira.add_issue("AAA-2", assignee=_JAN)
-        jira.add_issue("BBB-1", assignee={**_JAN, "displayName": "Outside"}, labels=["x"])
-
-        async with _session(jira) as session:
-            people = await session.people([_FILTER], "assignee")
-
-        assert [person.name for person in people or []] == ["Anna Meier"]
+        assert [person.name for person in people] == ["Jan Meier"]
 
     @pytest.mark.asyncio
     async def test_two_people_of_one_name_stay_two(self, jira: FakeJira):
-        jira.add_issue("AAA-1", assignee=_ANNA)
-        jira.add_issue("AAA-2", assignee={**_ANNA, "accountId": "a-2", "name": "ameier2"})
+        jira.people = [_ANNA, {**_ANNA, "accountId": "a-2", "name": "ameier2"}]
 
         async with _session(jira) as session:
-            people = await session.people([], "assignee")
+            people, _ = await session.people_named("Anna")
 
-        assert len({person.id for person in people or []}) == 2
+        assert len({person.id for person in people}) == 2
 
     @pytest.mark.asyncio
-    async def test_a_username_with_quotes_stays_one_value(self, monkeypatch: pytest.MonkeyPatch):
-        jira = _fake(monkeypatch, "data_center")
-        jira.add_issue("AAA-1", assignee={"name": 'o"neil\\x', "displayName": "Sean"})
+    async def test_nobody_and_a_deactivated_account(self, jira: FakeJira):
+        jira.add_issue("AAA-1", assignee={**_ANNA, "active": False})
 
         async with _session(jira) as session:
-            people = await session.people([], "assignee")
-
-        assert people == [JiraPerson(id='o"neil\\x', name="Sean")]
-        assert '(assignee not in ("o\\"neil\\\\x"))' in jira.validated[-1]
+            assert await session.people_named("Anna") == ([], False)
+            assert await session.people_named("Zoe") == ([], False)
 
     @pytest.mark.asyncio
-    async def test_an_id_jira_rejects_gives_no_list(self, jira: FakeJira):
-        jira.add_issue("AAA-1", assignee=_ANNA)
-        jira.rejected_people = {_person_id(jira, _ANNA)}
+    async def test_a_full_answer_may_lack_people(self, jira: FakeJira, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(JiraClient, "MOST_PEOPLE", dict.fromkeys(_EDITIONS, 1))
+        jira.people = [_ANNA, {**_JAN, "displayName": "Anna Kunz"}]
 
         async with _session(jira) as session:
-            assert await session.people([], "assignee") is None
+            people, cut_off = await session.people_named("Anna")
 
-    @pytest.mark.asyncio
-    async def test_a_page_with_nobody_new_gives_no_list(self, jira: FakeJira):
-        """A person without an id cannot be left out of the next round."""
-        jira.add_issue("AAA-1", assignee={"displayName": "Automation"})
-
-        async with _session(jira) as session:
-            assert await session.people([], "assignee") is None
-
-    @pytest.mark.asyncio
-    async def test_too_many_rounds_give_no_list(self, jira: FakeJira, monkeypatch: pytest.MonkeyPatch):
-        monkeypatch.setattr(JiraSearchSession, "MOST_ROUNDS_FOR_PEOPLE", 2)
-        jira.page_size = 1
-        for number, person in enumerate([_ANNA, _JAN], start=1):
-            jira.add_issue(f"AAA-{number}", assignee=person)
-
-        async with _session(jira) as session:
-            assert await session.people([], "assignee") is None
-
-    @pytest.mark.asyncio
-    async def test_an_invalid_query_is_not_read_as_nobody(self, jira: FakeJira):
-        jira.unknown_jql_fields = {"statuz"}
-
-        async with _session(jira) as session:
-            with pytest.raises(JiraInvalidQueryError):
-                await session.people(["statuz = 1"], "assignee")
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize(("status", "gives_up"), [(414, True), (403, False)])
-    async def test_a_query_too_long_for_jira_gives_no_list_and_other_errors_are_raised(
-        self, cloud: FakeJira, monkeypatch: pytest.MonkeyPatch, status: int, gives_up: bool
-    ):
-        cloud.add_issue("AAA-1", assignee=_ANNA)
-        first_page = JiraSearchSession._page
-
-        async def failing_second_round(session: JiraSearchSession, jql: str, field: str) -> list[dict[str, Any]]:
-            if "not in" in jql:
-                cloud.fail_next(status)
-            return await first_page(session, jql, field)
-
-        monkeypatch.setattr(JiraSearchSession, "_page", failing_second_round)
-        async with _session(cloud) as session:
-            if gives_up:
-                assert await session.people([], "assignee") is None
-            else:
-                with pytest.raises(JiraRequestError):
-                    await session.people([], "assignee")
+        assert (len(people), cut_off) == (1, True)

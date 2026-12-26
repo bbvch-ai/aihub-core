@@ -36,7 +36,7 @@ class JiraToolCall:
         """The name of the typed condition the call runs, also when it then fails: a condition that selects too many
         tickets was used."""
         self.names: list[JiraNameSearch] = []
-        """What the call found for the names in it, also when it is then refused."""
+        """What the call found for the name of who made a change, also when it is then refused."""
         self.unseen: JiraSide | None = None
         """The side the call was refused for, as the profile hides it."""
 

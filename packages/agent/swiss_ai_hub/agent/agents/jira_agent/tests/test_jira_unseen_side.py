@@ -87,8 +87,11 @@ class TestOfOnePerson:
         assert (stop.reason, stop.notes) == (RefusalReason.OUT_OF_SCOPE, [NOTE])
         assert bench.jira.sent_jql() == []
 
-    async def test_an_empty_list_of_people_is_nothing_found(self, monkeypatch: pytest.MonkeyPatch):
-        stop = await _run(JiraLoopBench(monkeypatch, mandatory_filter=RESOLVED), OPEN, assignee="Jan")
+    async def test_no_ticket_of_that_person_is_nothing_found(self, monkeypatch: pytest.MonkeyPatch):
+        bench = JiraLoopBench(monkeypatch, mandatory_filter=RESOLVED)
+        bench.jira.people = [JAN]
+
+        stop = await _run(bench, OPEN, assignee="Jan")
 
         assert stop.reason == RefusalReason.OUT_OF_SCOPE
         assert stop.notes == [NOTE.replace("finished", "resolved")]

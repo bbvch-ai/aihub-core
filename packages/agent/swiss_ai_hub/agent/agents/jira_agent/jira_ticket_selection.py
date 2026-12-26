@@ -1,14 +1,19 @@
 from collections.abc import Sequence
-from itertools import product
 from typing import Annotated, ClassVar
 
 from swiss_ai_hub.core.events.agent import RefusalReason
-from swiss_ai_hub.core.jira import JiraCustomField, JiraSearchSession, JiraTicketField, JiraVersion
+from swiss_ai_hub.core.jira import (
+    JiraCustomField,
+    JiraJql,
+    JiraSearchSession,
+    JiraTicketField,
+    JiraTicketOverview,
+    JiraVersion,
+)
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_changed_tickets import JiraChangedTickets
-from swiss_ai_hub.agent.agents.jira_agent.jira_chosen_person import JiraChosenPerson, PersonField
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraConditionCheck
 from swiss_ai_hub.agent.agents.jira_agent.jira_count_request import JiraCountRequest
@@ -19,9 +24,8 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_loop_question import JiraLoopQuestion
 from swiss_ai_hub.agent.agents.jira_agent.jira_name_search import JiraNameSearch
-from swiss_ai_hub.agent.agents.jira_agent.jira_nobody_matched_error import JiraNobodyMatchedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_own_tickets import JiraOwnTickets
-from swiss_ai_hub.agent.agents.jira_agent.jira_people_search import JiraPeopleSearch
+from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
 from swiss_ai_hub.agent.agents.jira_agent.jira_profile_filter import JiraProfileFilter, JiraSide
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_note import JiraQueryNote
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
@@ -68,6 +72,7 @@ class JiraTicketSelection:
         self._for_the_model: list[str] = []
         self._told: list[str] = []
         self._sprints_meant: list[str] = []
+        self._people_found: list[str] = []
         self._unseen: JiraSide | None = None
 
     async def tickets(
@@ -93,13 +98,7 @@ class JiraTicketSelection:
         sprints = self._sprints(condition)
         needed = sprints or (self._extra.sprint if by_id or self._typed_sprints else None)
         custom = self._to_load([*extra, *([needed] if needed else [])])
-        clauses = self._clauses(written)
-        chosen = await self._chosen_people(clauses)
-        groups = [
-            group
-            for people in product(*chosen.values())
-            for group in await self._group(clauses, people, fields, known, ranked, custom)
-        ]
+        groups = await self._groups(self._clauses(written), fields, known, ranked, custom)
         if self._unseen and not any(group.looked_at_any for group in groups):
             raise self._cannot_see(self._unseen)
         self._remember_who_changed(groups)
@@ -111,7 +110,7 @@ class JiraTicketSelection:
             *self._about_sprints(sprints, groups, count),
             *self._head_lines(condition, count, known),
             *releases,
-            *(f"{asked}: {', '.join(person.label for person in found)}." for asked, found in chosen.items()),
+            *self._people_found,
             *self._several_people(groups),
             *self._typed_name_unknown(groups),
             *self._link_of_a_ticket(groups, count),
@@ -322,69 +321,74 @@ class JiraTicketSelection:
             *comments,
         ]
 
-    async def _chosen_people(self, clauses: Sequence[str]) -> dict[str, list[JiraChosenPerson]]:
-        """By what was asked for, e.g. `assignee Jan`."""
-        named: dict[PersonField, str | None] = {
-            "assignee": self._arguments.assignee,
-            "reporter": self._arguments.reporter,
-        }
-        return {
-            f"{field} {name}": await self._people_named(name, field, clauses) for field, name in named.items() if name
-        }
+    @property
+    def _people_asked_for(self) -> dict[JiraTicketField, str]:
+        named = {JiraTicketField.ASSIGNEE: self._arguments.assignee, JiraTicketField.REPORTER: self._arguments.reporter}
+        return {field: name for field, name in named.items() if name}
 
-    async def _people_named(self, name: str, field: PersonField, clauses: Sequence[str]) -> list[JiraChosenPerson]:
-        try:
-            found = await JiraPeopleSearch.matching(
-                name, field, clauses, self._session, self.MOST_TICKETS, self._call.t
+    async def _person_clause(self, field: JiraTicketField, name: str) -> str:
+        """By their ids: Jira answers a condition on a name it does not know with no ticket and no error."""
+        people, cut_off = await self._session.people_named(name)
+        more = " Jira's list was cut off, so people can be missing: ask for the full name." if cut_off else ""
+        if not people:
+            sentence = self._call.t("agent.jira_agent.messages.nobody_named", name=name)
+            raise JiraCallRefusedError(
+                f"Nothing was selected. Tell the user: {sentence}{more}", RefusalReason.UNKNOWN_VALUE, sentence
             )
-        except JiraNobodyMatchedError as nobody:
-            if self._unseen and nobody.reason is RefusalReason.NO_MATCHES:
-                raise self._cannot_see(self._unseen) from nobody
-            self._call.names.append(JiraNameSearch(argument=field, name=name, found=[]))
-            raise
-        self._call.names.append(JiraNameSearch(argument=field, name=name, found=[person.label for person in found]))
-        return found
+        if more:
+            self._people_found.append(f"{field} {name}:{more}")
+        return f"{field} in ({', '.join(JiraJql.string_literal(person.id) for person in people)})"
 
-    async def _group(
+    async def _groups(
         self,
         clauses: Sequence[str],
-        people: Sequence[JiraChosenPerson],
         fields: Sequence[JiraTicketField],
         known: JiraKnownValues,
         ranked: bool,
         custom: Sequence[JiraCustomField],
     ) -> list[JiraSelectedGroup]:
-        """One group, or with a past change one for each person of the name asked for."""
-        change = self._arguments.change
-        needed = [*fields, *(JiraTicketField(person.field) for person in people)]
+        """One group for each person of a name asked for, with a past change also for each who made it."""
+        change, asked = self._arguments.change, self._people_asked_for
         tickets = await self._session.overviews(
-            [*clauses, *(person.clause for person in people)],
-            list(dict.fromkeys([*needed, *([JiraTicketField.STATUS] if change else [])])),
+            [*clauses, *[await self._person_clause(field, name) for field, name in asked.items()]],
+            list(dict.fromkeys([*fields, *asked, *([JiraTicketField.STATUS] if change else [])])),
             limit=self.MOST_TICKETS,
             changes=change.loads if change else None,
             ranked=ranked,
             custom_fields=custom,
         )
-        for person in people:
-            tickets = person.tickets_among(tickets)
-        titles = [person.title for person in people]
+        apart = self._by_person(tickets)
         if change is None:
-            return [JiraSelectedGroup(people=titles, selected=tickets)]
+            return [JiraSelectedGroup(people=list(people), selected=own) for people, own in apart.items()]
         return [
             JiraSelectedGroup(
-                people=[*titles, *([f"changed by {changed.person}"] if changed.person else [])], selected=changed
+                people=[*people, *([f"changed by {changed.person}"] if changed.person else [])], selected=changed
             )
-            for changed in change.applied_to(tickets, known)
+            for people, own in apart.items()
+            for changed in change.applied_to(own, known)
         ]
+
+    def _by_person(self, tickets: list[JiraTicketOverview]) -> dict[tuple[str, ...], list[JiraTicketOverview]]:
+        """Two people can have one name, and their tickets must never be added up. Only people with such a ticket are
+        named: Jira's search also knows those of other projects."""
+        asked = self._people_asked_for
+        labels = {field: JiraPersonLabels.of(getattr(ticket, field) for ticket in tickets) for field in asked}
+        self._people_found += [
+            f"{field} {name}: {', '.join(sorted(labels[field].values())) or 'nobody of this name has such a ticket'}."
+            for field, name in asked.items()
+        ]
+        apart: dict[tuple[str, ...], list[JiraTicketOverview]] = {} if tickets else {(): []}
+        for ticket in tickets:
+            people = tuple(f"{field} {labels[field][getattr(ticket, field).id]}" for field in asked)
+            apart.setdefault(people, []).append(ticket)
+        return dict(sorted(apart.items()))
 
     def _remember_who_changed(self, groups: Sequence[JiraSelectedGroup]) -> None:
         change = self._arguments.change
         if change is None or change.person is None:
             return
         found = [changed.person for group in groups if isinstance(changed := group.selected, JiraChangedTickets)]
-        self._call.names.append(
-            JiraNameSearch(argument="changed_by", name=change.person, found=[name for name in found if name])
-        )
+        self._call.names.append(JiraNameSearch(name=change.person, found=[name for name in found if name]))
 
     def _selected_by(self, condition: str) -> list[str]:
         notes = [*self._for_the_model, *(note.sentence(self._call.t) for note in self._notes)]

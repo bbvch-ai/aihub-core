@@ -182,10 +182,9 @@ messages:
   note_issue_type_read_chosen: L'interrogazione ha scelto i tipi di ticket %{values},
     che la richiesta non nomina.
   not_looked_up: Non ho potuto fare questa ricerca come richiesto.
-  nobody_assignee: >-
-    Tra i ticket esaminati, nessuno il cui nome corrisponda a "%{name}" è assegnatario.
-  nobody_reporter: >-
-    Tra i ticket esaminati, nessuno il cui nome corrisponda a "%{name}" è segnalatore.
+  nobody_named: >-
+    Non trovo nessuno di nome "%{name}" nella ricerca di persone di Jira. Mostra solo gli account
+    attivi.
   nobody_changed_by: >-
     Tra i ticket esaminati, nessuno il cui nome corrisponda a "%{name}" ha fatto questa
     modifica.

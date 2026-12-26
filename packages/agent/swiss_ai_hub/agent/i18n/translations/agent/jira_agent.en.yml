@@ -174,10 +174,8 @@ messages:
   note_issue_type_read_chosen: The query chose the issue types %{values}, which the
     request does not name.
   not_looked_up: I could not look this up as asked.
-  nobody_assignee: >-
-    Among the tickets looked at, nobody whose name matches "%{name}" is assignee.
-  nobody_reporter: >-
-    Among the tickets looked at, nobody whose name matches "%{name}" is reporter.
+  nobody_named: >-
+    I find nobody named "%{name}" in Jira's people search. It shows only active accounts.
   nobody_changed_by: >-
     Among the tickets looked at, nobody whose name matches "%{name}" made this change.
   sees_only_finished: >-

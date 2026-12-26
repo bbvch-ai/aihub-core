@@ -34,7 +34,6 @@ _LISTED = rf"\(({_STRING}(?:, {_STRING})*)\)"
 _KEYS = re.compile(rf"\bkey in {_LISTED}")
 _PARENTS = re.compile(rf"\bparent in {_LISTED}")
 _PEOPLE = re.compile(rf"\b(assignee|reporter) (not in|in) {_LISTED}")
-_ANYBODY = re.compile(r"\b(assignee|reporter) IS NOT EMPTY")
 _COMMENT_TEXT = re.compile(rf"\bcomment ~ ({_STRING})")
 _VALUE = rf"(?:{_STRING}|'(?:[^'\\]|\\.)*'|(?!(?:empty|null)\b)[\w-]+(?!\())"
 _SPRINTS = (
@@ -105,7 +104,8 @@ class FakeJira:
         self.history_entries_in_a_search = 100
         self.history_entries_of_an_issue = 100
         self.files: dict[str, tuple[bytes, str]] = {}
-        self.rejected_people: set[str] = set()
+        self.people: list[dict[str, Any]] = []
+        """Accounts beside those of assignees and reporters; one with ``active`` false is never found."""
         self.sprints_without_tickets: list[dict[str, Any] | str] = []
         self._ids = itertools.count(10001)
         self._version_ids = itertools.count(20001)
@@ -313,7 +313,7 @@ class FakeJira:
 
     def sent_jql(self) -> list[str]:
         """The searches made for issues, without the zero-result query Data Center validates a query with."""
-        searches = [dict(request.url.params) for request in self.requests if "/search" in request.url.path]
+        searches = [dict(request.url.params) for request in self.requests if "/api/2/search" in request.url.path]
         return [params.get("jql", "") for params in searches if params.get("maxResults") != "0"]
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -335,6 +335,10 @@ class FakeJira:
             return self._response(200, self._comments_page(comments.group(1), params))
         if issue := _ISSUE_PATH.search(path):
             return self._issue(issue.group(1), params)
+        if path.endswith("/rest/api/3/user/search") and self.deployment == "cloud":
+            return self._response(200, self._people_like(params["query"], params))
+        if path.endswith("/rest/api/2/user/search") and self.deployment == "data_center":
+            return self._response(200, self._people_like(params["username"], params))
         if path.endswith("/rest/api/2/status"):
             return self._response(200, self.statuses)
         if path.endswith("/rest/api/2/field"):
@@ -456,13 +460,11 @@ class FakeJira:
         return unknown_fields + unknown_versions + self._unknown_values(jql) + unsortable
 
     def _unknown_values(self, jql: str) -> list[str]:
-        """Ticket keys that do not exist, and people Jira no longer takes in a query."""
+        """Ticket keys and sprints that do not exist."""
         known = {hit["key"] for hit in self.issues}
         missing = [key for listed in _KEYS.findall(jql) for key in self._strings(listed) if key not in known]
-        people = {person for _, _, listed in _PEOPLE.findall(jql) for person in self._strings(listed)}
         return [
             *(f"An issue with key '{key}' does not exist for field 'key'." for key in missing),
-            *(f"The value '{person}' does not exist." for person in sorted(people & self.rejected_people)),
             *(
                 f"Sprint with name '{name}' does not exist or you do not have permission to view it."
                 for _, values in self._sprint_clauses(jql)
@@ -640,7 +642,6 @@ class FakeJira:
         return (
             all(hit["key"] in self._strings(listed) for listed in _KEYS.findall(jql))
             and all(parent in self._strings(listed) for listed in _PARENTS.findall(jql))
-            and all(fields.get(field) for field in _ANYBODY.findall(jql))
             and all(
                 (person := self._person_id(fields.get(field))) is not None
                 and (person in self._strings(listed)) == (operator == "in")
@@ -648,6 +649,23 @@ class FakeJira:
             )
             and (not words or any(word in texts for word in words))
         )
+
+    def _people_like(self, name: str, params: dict[str, str]) -> list[dict[str, Any]]:
+        """Jira Cloud finds everyone who has ANY of the words, or a word that begins with one, and nobody whose account
+        is deactivated."""
+        on_tickets = [hit["fields"].get(field) for hit in self.issues for field in ("assignee", "reporter")]
+        everyone = {self._person_id(one): one for one in map(self._person, [*on_tickets, *self.people]) if one}
+        found = [
+            one
+            for one in everyone.values()
+            if one.get("active", True)
+            and any(there.startswith(word) for word in name.casefold().split() for there in self._words_of(one))
+        ]
+        return found[: int(params["maxResults"])]
+
+    @staticmethod
+    def _words_of(person: dict[str, Any]) -> list[str]:
+        return person.get("displayName", "").casefold().split()
 
     def _person_id(self, person: dict[str, Any] | None) -> str | None:
         return (person or {}).get("accountId" if self.deployment == "cloud" else "name")

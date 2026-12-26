@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Sequence
-from contextlib import aclosing, asynccontextmanager
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Annotated, Any, ClassVar, Self
@@ -19,6 +19,10 @@ from swiss_ai_hub.core.jira.jira_ticket_comment import JiraTicketComment
 from swiss_ai_hub.core.jira.jira_too_many_tickets_error import JiraTooManyTicketsError
 
 _SEARCH_PATHS: dict[str, str] = {"cloud": "rest/api/2/search/jql", "data_center": "rest/api/2/search"}
+_PEOPLE_SEARCHES: dict[str, tuple[str, str]] = {
+    "cloud": ("rest/api/3/user/search", "query"),
+    "data_center": ("rest/api/2/user/search", "username"),
+}
 _BULK_HISTORY_PATH = "rest/api/3/changelog/bulkfetch"
 _NOT_VISIBLE = (403, 404)
 _BACKLOG_CHANGED = "The order of the Jira backlog changed while it was being read; please ask again."
@@ -43,6 +47,7 @@ class JiraClient:
     HISTORIES_ASKED_AT_ONCE: ClassVar[int] = 1_000
     CHANGES_PER_PAGE: ClassVar[int] = 10_000
     COMMENTS_PER_PAGE: ClassVar[int] = 100
+    MOST_PEOPLE: ClassVar[dict[JiraDeployment, int]] = {"cloud": 1_000, "data_center": 100}
 
     def __init__(
         self,
@@ -110,15 +115,6 @@ class JiraClient:
         an issue."""
         return f"({jql}) ORDER BY {'Rank ASC, key ASC' if ranked else 'id ASC'}"
 
-    async def first_page(
-        self,
-        jql: Annotated[str, "A JQL query without ORDER BY"],
-        fields: Annotated[list[str], "Issue fields to return"],
-    ) -> list[dict[str, Any]]:
-        """Some of the issues the JQL matches; none only when nothing matches."""
-        async with aclosing(self.search(jql, fields)) as pages:
-            return await anext(pages, [])
-
     async def comments(self, issue_key: Annotated[str, "Issue key"]) -> list[dict[str, Any]]:
         """Every comment the account may see, each with its ``renderedBody``. A search embeds only the newest 20.
 
@@ -153,6 +149,12 @@ class JiraClient:
     async def statuses(self) -> list[dict[str, Any]]:
         """Every status the account can see, of whatever project; several can share one name."""
         return await self._get_list("rest/api/2/status")
+
+    async def people(self, name: Annotated[str, "A name or a part of it"]) -> list[dict[str, Any]]:
+        """The first ``MOST_PEOPLE`` active accounts Jira finds for the name, those too that share only one word of it.
+        Without the permission "Browse users and groups" Jira answers with nobody, not with an error."""
+        path, parameter = _PEOPLE_SEARCHES[self.deployment]
+        return await self._get_list(path, {parameter: name, "maxResults": self.MOST_PEOPLE[self.deployment]})
 
     async def fields(self) -> list[dict[str, Any]]:
         """Every field the account can see, those of Jira itself and custom ones, of whatever project."""
@@ -424,9 +426,9 @@ class JiraClient:
             )
         return answer
 
-    async def _get_list(self, path: str) -> list[dict[str, Any]]:
-        """Versions, statuses and fields are JSON arrays; every other answer read here is an object."""
-        answer = await self._send("GET", path, params={})
+    async def _get_list(self, path: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        """Versions, statuses, fields and people are JSON arrays; every other answer read here is an object."""
+        answer = await self._send("GET", path, params=params or {})
         if not isinstance(answer, list):
             raise JiraMalformedAnswerError(
                 f"Jira answered GET /{path} with a {type(answer).__name__} instead of a list."

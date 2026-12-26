@@ -100,8 +100,9 @@ matters.
 ### How it reads your question
 
 - **Done and open.** A ticket is done when its status is in Jira's *Done* category, whatever the status is called.
-- **People are found by name.** Write the name, or a part of it, as Jira shows it. Whole names count: *"Jan"* does not
-  find *"Jana"*. Two people with matching names are shown apart.
+- **People are found by name.** The first or the last name is enough. Whole names count: *"Jan"* does not find *"Jana"*.
+  Two people with matching names are shown apart. As assignee or reporter, people with a deactivated account are not
+  found by name. Ask for the numbers per assignee or reporter instead: they include them.
 - **Changes.** You can ask who changed the status, type, priority, resolution, assignee, reporter, versions, components,
   labels, due date, title or description, and when. Tickets are counted, not changes: one that was closed and reopened
   counts as closed once, and the look-up says how many of the tickets are done today.
@@ -146,7 +147,7 @@ the user's language:
 | The question is about velocity, burndown or commitment      | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets show only today's state.* |
 | A longer sprint name was taken                              | *I see no ticket in a sprint called exactly "Sprint 1", so I took "ABC Sprint 1".*                                                       |
 | A sprint was chosen by its id                               | *The sprint with the id 72 is "ABC Sprint 1".*                                                                                           |
-| Nobody in the tickets has the name asked for                | *Among the tickets looked at, nobody whose name matches "Anna" is assignee.*                                                             |
+| Nobody of the name asked for made such a change             | *Among the tickets looked at, nobody whose name matches "Anna" made this change.*                                                        |
 | Tickets did not fit                                         | *Not read for lack of room: ABC-12, ABC-15.*                                                                                             |
 | A look-up matched too many tickets                          | *One lookup matched more than 2000 tickets and was not counted. …*                                                                       |
 | A look-up failed                                            | *One lookup failed, so this answer may be incomplete. …*                                                                                 |
@@ -388,6 +389,8 @@ With **All tickets at once** (for the other way see *What it cannot do step by s
    - Use an account that sees only what every user of the profile may see (see *Who sees what*), and no other project.
      The assistant reads with its permissions, and Jira's error messages can name values from any project the account
      sees.
+   - For questions about people (**Step by step**), the account needs the global permission **Browse users and groups**.
+     Without it, Jira's people search returns nobody and gives no error, so the assistant finds no name.
    - Set that account's language to English. Jira lists issue types in the account's language but refuses the translated
      names in a query (seen on Jira Data Center 10.3 and 11.3), so a question about a type can fail, or cover other
      types without a note. The notes beside an answer also need Jira's messages in English (see *What the answer says

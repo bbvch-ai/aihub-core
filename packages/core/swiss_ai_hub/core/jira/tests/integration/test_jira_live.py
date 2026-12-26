@@ -278,20 +278,17 @@ async def test_overviews_hold_every_ticket_with_only_the_fields_asked_for(connec
 
 
 @pytest.mark.asyncio
-async def test_the_people_listed_account_for_every_assigned_ticket(connection: JiraConnectionConfig):
+async def test_people_are_found_by_name_and_their_tickets_by_id(connection: JiraConnectionConfig):
+    """Deactivated accounts are never found, so not everyone on a ticket must be."""
     async with JiraTicketSearch.session(connection, _PROJECTS) as session:
-        for field, loaded in (("assignee", JiraTicketField.ASSIGNEE), ("reporter", JiraTicketField.REPORTER)):
-            people = await session.people([], field)
-            tickets = await session.overviews([], [loaded], limit=_MOST)
-
-            assert people is not None
-            named = {ticket.values[loaded] for ticket in tickets if ticket.values[loaded]}
-            assert set(people) == named
-            for person in people:
-                chosen = f"{field} in ({JiraJql.string_literal(person.id)})"
-                assert len(await session.overviews([chosen], [], limit=_MOST)) == sum(
-                    ticket.values[loaded] == person for ticket in tickets
-                )
+        tickets = await session.overviews([], [JiraTicketField.ASSIGNEE], limit=_MOST)
+        assigned = {ticket.assignee for ticket in tickets if ticket.assignee and ticket.assignee.name}
+        found = {person for one in assigned for person in (await session.people_named(one.name))[0]} & assigned
+        assert found, "assign a seeded ticket to an active account first"
+        for person in found:
+            chosen = f"assignee in ({JiraJql.string_literal(person.id)})"
+            by_jira = await session.overviews([chosen], [], limit=_MOST)
+            assert len(by_jira) == sum(ticket.assignee == person for ticket in tickets)
 
 
 @pytest.mark.asyncio
