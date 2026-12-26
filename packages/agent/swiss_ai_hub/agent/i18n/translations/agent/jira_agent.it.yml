@@ -86,8 +86,6 @@ thoughts:
 messages:
   own_name_needed: >-
     Non so chi è lei in Jira. Mi indichi il suo nome come lo mostra Jira, così posso cercare i suoi ticket.
-  own_tickets_unclear: >-
-    Non sono riuscito a capire se intende i suoi ticket. Indichi la persona di cui vuole i ticket, oppure chieda senza parole come «mi» e «miei».
   invalid_configuration: La connessione Jira di questo assistente non è configurata
     correttamente. Chiedete a un amministratore di verificarla.
   access_denied: Jira ha rifiutato le credenziali di questo assistente, quindi non

@@ -86,8 +86,6 @@ thoughts:
 messages:
   own_name_needed: >-
     Ich weiss nicht, wer Sie in Jira sind. Bitte nennen Sie mir Ihren Namen, wie Jira ihn anzeigt, dann kann ich nach Ihren Tickets suchen.
-  own_tickets_unclear: >-
-    Ich konnte nicht erkennen, ob Sie Ihre eigenen Tickets meinen. Bitte nennen Sie die Person, deren Tickets Sie möchten, oder fragen Sie ohne Wörter wie «mir» und «mein».
   invalid_configuration: Die Jira-Verbindung dieses Assistenten ist nicht richtig
     eingerichtet. Bitte lassen Sie sie von einer Administratorin oder einem Administrator
     prüfen.

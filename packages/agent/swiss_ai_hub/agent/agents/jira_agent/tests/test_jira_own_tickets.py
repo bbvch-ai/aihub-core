@@ -54,7 +54,7 @@ class _Model:
 
 
 async def _asked(
-    monkeypatch: pytest.MonkeyPatch, replies: list[str | None], *messages: str, language: str = "en"
+    monkeypatch: pytest.MonkeyPatch, replies: list[str | None], *messages: str
 ) -> tuple[JiraErrorReply | None, _Model]:
     model = _Model(replies)
 
@@ -65,12 +65,12 @@ async def _asked(
     monkeypatch.setattr(LLMConfig, "cost_reporting_llm", cost_reporting_llm)
     history = [ChatMessage(role=MessageRole.USER, content=message) for message in messages]
     config = LLMConfig(model_name="text-generation/gemma-4-31B-it")
-    return await JiraOwnTickets.refusal(history, config, AsyncMock(), None, LocaleHandler(language)), model
+    return await JiraOwnTickets.refusal(history, config, AsyncMock(), None, LocaleHandler("en")), model
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("reply", "own"),
+    ("reply", "asks_for_the_name"),
     [
         ("Yes.", True),
         ("**yes**", True),
@@ -81,7 +81,19 @@ async def _asked(
         ("Sì", True),
         ("Si.", True),
         ("The user means their own tickets, so yes", True),
+        ("", True),
+        (None, True),
+        ("Perhaps", True),
+        ("Yes or no: no", True),
+        ("Das kann ich nicht mit ja oder nein beantworten: ja oder nein.", True),
+        ("The user gave no name", True),
+        ("No name was given.", True),
+        ("Non ha dato il suo nome.", True),
+        ("Now I know", True),
+        ("Their own non-bug tickets", True),
         ("no", False),
+        ("**No**", False),
+        ("No, the user asks about bugs.", False),
         ("Nein", False),
         ("Non.", False),
         ("Answer: no", False),
@@ -91,61 +103,13 @@ async def _asked(
         ("Die Frage geht um Bugs, also nein.", False),
     ],
 )
-async def test_the_model_decides(monkeypatch: pytest.MonkeyPatch, reply: str, own: bool):
+async def test_the_model_decides(monkeypatch: pytest.MonkeyPatch, reply: str | None, asks_for_the_name: bool):
     refusal, model = await _asked(monkeypatch, [reply], "I am Anna Bär.", "What are my tickets?")
 
-    assert (refusal is not None and refusal.reason is RefusalReason.UNKNOWN_VALUE) is own
+    assert (refusal is not None and refusal.reason is RefusalReason.UNKNOWN_VALUE) is asks_for_the_name
     assert model.max_tokens == 8192
     assert "user: I am Anna Bär." in model.prompts[0]
     assert "<message>\nWhat are my tickets?\n</message>" in model.prompts[0]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "unclear",
-    [
-        "",
-        None,
-        "Perhaps",
-        "Yes or no: no",
-        "Das kann ich nicht mit ja oder nein beantworten: ja oder nein.",
-        "Je ne peux pas répondre par oui ou non.",
-        "The user gave no name",
-        "No name was given.",
-        "Non ha dato il suo nome.",
-        "Si l'utilisateur parle de lui, il faut son nom.",
-        "L'utente si riferisce ai bug.",
-        "Der Benutzer nennt ja keinen Namen",
-        "Now I know",
-    ],
-)
-async def test_without_a_clear_answer_the_model_is_asked_once_more(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, unclear: str | None
-):
-    refusal, model = await _asked(monkeypatch, [unclear, "no"], "Tell me the open bugs")
-
-    assert (refusal, len(model.prompts)) == (None, 2)
-    assert "got no clear answer" in caplog.text
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("language", "start"),
-    [
-        ("en", "I could not tell whether you mean your own tickets."),
-        ("de", "Ich konnte nicht erkennen, ob Sie Ihre eigenen Tickets meinen."),
-        ("fr", "Je n'ai pas pu déterminer si vous parlez de vos propres tickets."),
-        ("it", "Non sono riuscito a capire se intende i suoi ticket."),
-    ],
-)
-async def test_an_answer_that_never_comes_is_no_no(monkeypatch: pytest.MonkeyPatch, language: str, start: str):
-    """Thinking can use up the output limit. Taken as a no, everybody's tickets could be given as the user's own."""
-    refusal, model = await _asked(monkeypatch, ["", ""], "What are my tickets?", language=language)
-
-    assert refusal is not None
-    assert refusal.reason is RefusalReason.INVALID_QUERY
-    assert refusal.message.startswith(start)
-    assert model.replies == []
 
 
 @pytest.mark.asyncio

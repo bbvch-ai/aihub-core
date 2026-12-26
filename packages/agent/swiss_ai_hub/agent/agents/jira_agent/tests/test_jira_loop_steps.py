@@ -181,13 +181,13 @@ class TestMyTickets:
         assert bench.model.decisions == []
 
     async def test_without_a_clear_answer_no_ticket_is_read(self, bench: JiraLoopBench):
-        bench.model.replies = ["", ""]
+        bench.model.replies = [""]
 
         stop = await bench.run("What are my tickets?")
 
         assert isinstance(stop, RefusalStopEvent)
-        assert stop.reason == RefusalReason.INVALID_QUERY
-        assert bench.streamed.startswith("I could not tell whether you mean your own tickets. Please name the person")
+        assert stop.reason == RefusalReason.UNKNOWN_VALUE
+        assert bench.streamed.startswith("I do not know who you are in Jira.")
         assert bench.model.decisions == []
 
     async def test_a_word_alone_ends_nothing(self, bench: JiraLoopBench):
