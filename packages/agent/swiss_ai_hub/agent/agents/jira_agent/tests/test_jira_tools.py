@@ -280,7 +280,7 @@ class TestPeople:
 
         text = await bench.call("count_tickets", assignee="Zoe")
 
-        assert "assignee Zoe: nobody of this name has such a ticket." in text
+        assert "assignee Zoe: no active account of this name has such a ticket." in text
         assert "Total: 0 tickets" in text
         assert "Secret" not in text
         assert (await bench.records())[-1].failure is RefusalReason.NO_MATCHES

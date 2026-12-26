@@ -40,15 +40,14 @@ class JiraQueryWriter:
     """Turns a request into a JQL condition Jira accepts within the permitted projects and the fixed filter.
 
     The filter is checked first and alone, so a broken filter is the admin's to fix and never sent to the model. A
-    condition the model wrote and Jira rejects goes back to the model with Jira's text, a bounded number of times;
-    Jira's text never reaches the chat, as it can reveal values from any project the account sees. A condition the
-    user wrote is run as written or refused. A version, project or ticket key the user named that does not exist ends
-    the turn, with the versions or projects that do, since a correction could only swap or drop it. A word of a
-    permitted project's name ("aihub-core" for GHC "GitHub aihub-core (import)") is not such a value: the model is
-    told the key it means. When the request names some of several permitted projects, the condition must restrict to
-    them in one clause, checked here, since a condition the model left unrestricted reads every project. What the
-    corrections did to a value the user named, each project word read and the issue types chosen for a request that
-    names none travel with the condition as notes, which the user sees as fixed sentences beside the answer.
+    condition the model wrote and Jira rejects goes back to the model with Jira's text, a bounded number of times.
+    A condition the user wrote is run as written or refused. A version, project or ticket key the user named that does
+    not exist ends the turn, with the versions or projects that do, since a correction could only swap or drop it. A
+    word of a permitted project's name ("aihub-core" for GHC "GitHub aihub-core (import)") is not such a value: the
+    model is told the key it means. When the request names some of several permitted projects, the condition must
+    restrict to them in one clause, checked here, since a condition the model left unrestricted reads every project.
+    What the corrections did to a value the user named, each project word read and the issue types chosen for a request
+    that names none travel with the condition as notes, which the user sees as fixed sentences beside the answer.
     """
 
     KNOWN_VERSIONS_NAMED: ClassVar[int] = 10

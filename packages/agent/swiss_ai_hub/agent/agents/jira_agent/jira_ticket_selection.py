@@ -373,9 +373,9 @@ class JiraTicketSelection:
         named: Jira's search also knows those of other projects."""
         asked = self._people_asked_for
         labels = {field: JiraPersonLabels.of(getattr(ticket, field) for ticket in tickets) for field in asked}
+        nobody = "no active account of this name has such a ticket"
         self._people_found += [
-            f"{field} {name}: {', '.join(sorted(labels[field].values())) or 'nobody of this name has such a ticket'}."
-            for field, name in asked.items()
+            f"{field} {name}: {', '.join(sorted(labels[field].values())) or nobody}." for field, name in asked.items()
         ]
         apart: dict[tuple[str, ...], list[JiraTicketOverview]] = {} if tickets else {(): []}
         for ticket in tickets:
