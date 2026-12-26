@@ -14,7 +14,6 @@ from swiss_ai_hub.core.jira import (
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_changed_tickets import JiraChangedTickets
-from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import CHANGEABLE, JiraFieldName
 from swiss_ai_hub.agent.agents.jira_agent.jira_known_values import JiraKnownValues
 from swiss_ai_hub.agent.agents.jira_agent.jira_person_labels import JiraPersonLabels
@@ -90,20 +89,6 @@ class JiraChangeFilter(BaseModel):
     def description(self) -> str:
         return f"Only tickets with this change: {self._what_changed}, {self._period}."
 
-    def clashes_with(
-        self,
-        condition: Annotated[str, "The condition beside the change"],
-        statuses: Annotated[Sequence[JiraStatus], "Jira's status list"],
-    ) -> bool:
-        """Whether the condition asks for the same category today that the change leads to. Tickets changed back since
-        would be missing. One of Jira's three categories is as good as the status itself: "done" and Done."""
-        if self.field not in _STATUS_FIELDS or self.value is None:
-            return False
-        today = JiraCondition.read(condition).statuses_allowed(statuses) or set()
-        categories = {status.category for status in statuses if self._leads_to(status)}
-        there = {status.category for status in statuses if status.id in today and status.done is not None}
-        return bool(there) and there <= categories
-
     def applied_to(
         self,
         tickets: Annotated[Sequence[JiraTicketOverview], "The selected tickets with their history loaded"],
@@ -112,21 +97,16 @@ class JiraChangeFilter(BaseModel):
         """One entry, or one for each person of that name: two people are never added up."""
         looked_at = None if self.first_day or self.last_day else len(tickets)
         fitting = self._fitting(tickets, known)
-        remarks = [*self._unchecked_value(tickets), *self._deleted_statuses(tickets, known.statuses)]
         if self.person is None:
-            return [JiraChangedTickets(tickets=fitting, looked_at=looked_at, remarks=remarks)]
+            return [JiraChangedTickets(tickets=fitting, looked_at=looked_at)]
         authors = {entry.author.id: entry.author for ticket in fitting for entry in ticket.history if entry.author}
         labels = JiraPersonLabels.of(authors.values())
         matched = sorted((labels[author.id], author.id) for author in authors.values() if author.matches(self.person))
         if not matched:
             nobody = self._nobody(sorted(author.name for author in authors.values() if author.name))
-            return [
-                JiraChangedTickets(tickets=[], looked_at=looked_at, nobody_matched=True, remarks=[nobody, *remarks])
-            ]
+            return [JiraChangedTickets(tickets=[], looked_at=looked_at, nobody=nobody)]
         return [
-            JiraChangedTickets(
-                tickets=self._made_by(author_id, fitting), person=label, looked_at=looked_at, remarks=remarks
-            )
+            JiraChangedTickets(tickets=self._made_by(author_id, fitting), person=label, looked_at=looked_at)
             for label, author_id in matched
         ]
 
@@ -265,32 +245,6 @@ class JiraChangeFilter(BaseModel):
             f"{', '.join(there[:_MOST_VALUES]) or '(none)'}{more}.{advice}",
             RefusalReason.UNKNOWN_VALUE,
         )
-
-    def _unchecked_value(self, tickets: Sequence[JiraTicketOverview]) -> list[str]:
-        """Without a ticket to look at, a misspelt priority finds as little as one nobody was given."""
-        if tickets or self.value is None or self.field in (*_LISTED_BY_JIRA, JiraFieldName.OPEN_OR_DONE):
-            return []
-        return [
-            f"No ticket could be looked at, so it could not be checked whether there is {self.field.missing} "
-            f"{self.value}. Tell the user so."
-        ]
-
-    def _deleted_statuses(self, tickets: Sequence[JiraTicketOverview], statuses: Sequence[JiraStatus]) -> list[str]:
-        if self.field is not JiraFieldName.OPEN_OR_DONE:
-            return []
-        there = {status.id for status in statuses}
-        gone = {
-            name
-            for ticket in tickets
-            for entry in filter(self._in_period, ticket.history)
-            for change in entry.changes
-            if change.ticket_field is JiraTicketField.STATUS
-            for status_id, name in ((change.old_id, change.old), (change.new_id, change.new))
-            if status_id and status_id not in there
-        }
-        if not gone:
-            return []
-        return [f"Jira no longer has the status {', '.join(sorted(gone))}; it counts as neither open nor done."]
 
     def _nobody(self, names: list[str]) -> str:
         """One text for a name nobody has and for a person who never did it: Jira does not tell them apart."""

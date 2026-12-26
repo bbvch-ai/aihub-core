@@ -79,7 +79,6 @@ class JiraTicketSelection:
         if count is not None:
             count.refuse_share_of_a_part(condition)
         known = await self._known(versions)
-        self._refuse_a_clash(written, known)
         sprints = self._sprints(condition)
         custom = self._to_load([*extra, *([sprints] if sprints else [])])
         groups = await self._groups(self._clauses(written), fields, known, ranked, custom)
@@ -200,18 +199,6 @@ class JiraTicketSelection:
             raise JiraCallRefusedError.from_reply(written)
         self._notes = written.notes
         return written.condition, writer.versions
-
-    def _refuse_a_clash(self, written: str, known: JiraKnownValues) -> None:
-        """A model can ask again without the status."""
-        change = self._arguments.change
-        if change is None:
-            return
-        if change.clashes_with(written, known.statuses):
-            raise JiraCallRefusedError(
-                "Nothing was selected: a status in the request means the status of today, so tickets changed back "
-                "later would be lost. Call again without the status in the request; the result says how many are done "
-                "today."
-            )
 
     def _clauses(self, written: str) -> list[str]:
         """The profile's filter first: by its place an error is known to be the administrator's to fix."""

@@ -22,22 +22,21 @@ class JiraChangedTickets(BaseModel):
             description="Of how many tickets; None with a period, as tickets without a recent update are not loaded."
         ),
     ] = None
-    nobody_matched: Annotated[
-        bool, Field(description="Whether a name was given and nobody of that name made such a change.")
-    ] = False
-    remarks: Annotated[list[str], Field(description="What else to know about the number.")] = []
+    nobody: Annotated[
+        str, Field(description="That nobody of the name given made such a change; empty when somebody did.")
+    ] = ""
 
     @property
     def summary(self) -> str:
         """How many tickets, by whom, and how they stand today, since one changed back still counts."""
-        if self.nobody_matched:
-            return f"Total: 0 tickets. {' '.join(self.remarks)}"
+        if self.nobody:
+            return f"Total: 0 tickets. {self.nobody}"
         number = len(self.tickets)
         tickets = "ticket has" if number == 1 else "tickets have"
         found = f"{number} {tickets}" if self.looked_at is None else f"{number} of {self.looked_at} tickets have"
         by = f", made by {self.person}" if self.person else ""
-        today = [f"Today: {JiraDoneCount.of(self.tickets).text}."] if number else []
-        return " ".join([f"Total: {found} such a change{by}.", *today, *self.remarks])
+        today = f" Today: {JiraDoneCount.of(self.tickets).text}." if number else ""
+        return f"Total: {found} such a change{by}.{today}"
 
     @staticmethod
     def latest(ticket: Annotated[JiraTicketOverview, "One of the tickets"]) -> str:

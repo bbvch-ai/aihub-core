@@ -374,18 +374,6 @@ class TestPastChanges:
         assert "- Anna Bär: 1" in text
         assert "- Jan Test: 1" in text
 
-    async def test_a_status_beside_the_change_is_refused_before_the_search(self, bench: JiraToolBench):
-        await bench.ask("Done tickets closed since May?")
-        bench.writes("statusCategory = Done")
-
-        text = await bench.call("count_tickets", request="done tickets", change="closed")
-
-        assert text == (
-            "Nothing was selected: a status in the request means the status of today, so tickets changed back later "
-            "would be lost. Call again without the status in the request; the result says how many are done today."
-        )
-        assert bench.jira.sent_jql() == []
-
 
 class TestShares:
     async def test_a_share_of_a_part_is_refused_before_the_search(self, bench: JiraToolBench):

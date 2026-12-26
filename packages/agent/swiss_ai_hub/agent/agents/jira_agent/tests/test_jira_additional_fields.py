@@ -233,8 +233,8 @@ class TestKinds:
 
         [refusal] = await bench.asked(f'{written} = "Anna"')
 
-        assert refusal.startswith("Nothing was selected: tickets cannot be asked for by a person in Reviewer")
-        assert "with Reviewer in group_by of count_tickets" in refusal
+        assert refusal.startswith("Nothing was selected: a person never stands in the request")
+        assert "group_by of count_tickets gives the numbers per person" in refusal
         assert (await bench.asked(f"{written} is not EMPTY", group_by=["reviewer"]))[-1].startswith("- Anna Bär: 1")
 
 

@@ -3,7 +3,6 @@ from collections.abc import Sequence
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field
-from swiss_ai_hub.core.jira import JiraStatus
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_jql_function import JiraJqlFunction
 from swiss_ai_hub.agent.agents.jira_agent.jira_jql_token import JiraJqlToken
@@ -36,27 +35,18 @@ class JiraConditionClause(BaseModel):
     @property
     def values(self) -> list[str]:
         """The values the clause names: not EMPTY, no function and no date after AFTER, BEFORE, DURING or ON."""
-        return [token.value for token in self.value_tokens]
-
-    @property
-    def value_tokens(self) -> list[JiraJqlToken]:
-        """The same with where each stands in the condition."""
-        return self._value_tokens(self.tokens)
+        return self._values_in(self.tokens)
 
     @property
     def changed_by(self) -> list[str]:
         """The people of `status CHANGED BY "Anna"` or `status WAS Done BY "Anna"`."""
         start = next((index for index, token in enumerate(self.tokens) if token.keyword == "by"), len(self.tokens))
-        return [token.value for token in self._value_tokens(self.tokens[start:])]
+        return self._values_in(self.tokens[start:])
 
     @property
     def excludes(self) -> bool:
         """`!=`, `!~` and `not in` exclude, and so does any other operator under a NOT."""
-        return self._operator_excludes != self.under_not
-
-    @property
-    def _operator_excludes(self) -> bool:
-        return any(token.is_operator("!=", "!~") or token.keyword == "not" for token in self.tokens)
+        return any(token.is_operator("!=", "!~") or token.keyword == "not" for token in self.tokens) != self.under_not
 
     @property
     def about_the_past(self) -> bool:
@@ -77,21 +67,6 @@ class JiraConditionClause(BaseModel):
             if token.keyword and token.keyword not in _SYNTAX and self._opens(self.tokens, index)
         ]
 
-    def names_of(self, status: Annotated[JiraStatus, "A status of Jira's list"]) -> set[str]:
-        """What a clause on the status, or on its category, can call it, in small letters."""
-        by_category = self.field == "statuscategory"
-        texts = (status.category, status.category_name) if by_category else (status.name, status.id)
-        return {(text or "").casefold() for text in texts}
-
-    def statuses_named(self, statuses: Annotated[Sequence[JiraStatus], "Jira's status list"]) -> set[str] | None:
-        """The ids of the statuses the clause itself selects by today, None when it is about something else. A NOT
-        before it is not looked at."""
-        if self.field not in ("status", "statuscategory") or self.about_the_past or not self.values:
-            return None
-        named = {value.casefold() for value in self.values}
-        chosen = {status.id for status in statuses if named & self.names_of(status)}
-        return {status.id for status in statuses} - chosen if self._operator_excludes else chosen
-
     @staticmethod
     def _end(tokens: Sequence[JiraJqlToken], start: int) -> int:
         """Where the clause that began before `start` ends: at an AND or OR, or at the parenthesis around it."""
@@ -104,7 +79,7 @@ class JiraConditionClause(BaseModel):
         return len(tokens)
 
     @classmethod
-    def _value_tokens(cls, tokens: Sequence[JiraJqlToken]) -> list[JiraJqlToken]:
+    def _values_in(cls, tokens: Sequence[JiraJqlToken]) -> list[str]:
         found, dated, index = [], False, 0
         while index < len(tokens):
             token = tokens[index]
@@ -114,7 +89,7 @@ class JiraConditionClause(BaseModel):
                 while index + 1 < len(tokens) and not tokens[index].is_operator(")"):
                     index += 1
             elif token.kind != "operator" and token.keyword not in _SYNTAX and not dated:
-                found.append(token)
+                found.append(token.value)
             index += 1
         return found
 

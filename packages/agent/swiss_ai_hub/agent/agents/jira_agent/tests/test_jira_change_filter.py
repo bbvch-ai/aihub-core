@@ -86,10 +86,7 @@ def test_what_was_changed(change: str, keys: list[str]):
 def test_a_ticket_changed_twice_counts_once_and_one_changed_back_still_counts():
     [found] = _run("closed")
 
-    assert found.summary == (
-        "Total: 3 of 7 tickets have such a change. Today: 2 done, 1 not done. Jira no longer has the "
-        "status Old; it counts as neither open nor done."
-    )
+    assert found.summary == ("Total: 3 of 7 tickets have such a change. Today: 2 done, 1 not done.")
     assert [len(ticket.history) for ticket in found.tickets] == [1, 1, 1]
 
 
@@ -123,7 +120,7 @@ def test_two_people_with_the_same_full_name_are_told_apart_by_the_account():
 def test_an_unknown_name_and_a_person_without_such_a_change_read_the_same(name: str):
     [found] = _run("status=Done", changed_by=name)
 
-    assert found.nobody_matched
+    assert found.nobody
     assert found.summary == (
         f"Total: 0 tickets. Nobody whose name matches '{name}' made such a change. Those who did: Anna Meier, Jan "
         "Bär. Either the name is written differently in Jira, or this person made no such change."
@@ -161,7 +158,7 @@ def test_a_change_without_an_author_or_a_name_counts_but_matches_nobody():
         "2026-08-01 10:00 unknown"
     ] * 2
     [nobody] = JiraChangeFilter.from_arguments("closed", changed_by="unknown").applied_to(tickets, KNOWN)
-    assert nobody.nobody_matched
+    assert nobody.nobody
 
 
 @pytest.mark.parametrize(
@@ -228,42 +225,6 @@ def test_the_period_is_always_named(arguments: dict[str, str], period: str):
 )
 def test_the_result_says_which_change(change: str, said: str):
     assert f"change: {said}, in the" in JiraChangeFilter.from_arguments(change).description
-
-
-@pytest.mark.parametrize(
-    ("condition", "change", "clashes"),
-    [
-        ("status = Done", "status=Done", True),
-        ("status = 3", "status=Done", True),
-        ("statusCategory = Done", "status=Done", True),
-        ("status = Closed", "status=Done", True),
-        ("status = Done", "open_or_done=done", True),
-        ("project = ENG AND statusCategory in (Done)", "closed", True),
-        ("status = Done OR status = Closed", "closed", True),
-        ("NOT statusCategory != Done", "closed", True),
-        ("statusCategory != Done", "reopened", True),
-        ('status = "To Do"', "reopened", True),
-        ('status = "In Progress"', "status=In Progress", True),
-        ('status = "To Do"', "status=In Progress", False),
-        ("statusCategory != Done", "closed", False),
-        ("NOT status = Done", "status=Done", False),
-        ("status != Done", "status=Done", False),
-        ('status = "In Progress"', "closed", False),
-        ("status = Done", "reopened", False),
-        ("NOT (type = Bug OR status = Done)", "closed", False),
-        ("NOT (type = Bug OR statusCategory != Done)", "closed", True),
-        ("NOT (status = Done OR status = Closed)", "closed", False),
-        ('NOT (status = Done OR status = Closed OR status = "Won\'t do")', "reopened", True),
-        ("status = Done", "assignee", False),
-        ("status = Done", "status", False),
-        ("status was Done", "closed", False),
-        ("project = ENG", "status=Done", False),
-        ("resolution = Done", "status=Done", False),
-        ('labels = "status = Done"', "status=Done", False),
-    ],
-)
-def test_the_status_of_today_must_not_be_the_one_the_change_leads_to(condition: str, change: str, clashes: bool):
-    assert JiraChangeFilter.from_arguments(change).clashes_with(condition, KNOWN.statuses) is clashes
 
 
 @pytest.mark.parametrize(
@@ -341,15 +302,11 @@ def test_a_renamed_status_is_found_by_its_id_and_by_its_old_name():
         assert len(found.tickets) == 1
 
 
-def test_a_deleted_status_is_neither_open_nor_done():
+def test_a_change_to_a_deleted_status_is_no_reopening():
     tickets = [T.ticket("ENG-1", [T.entry("2026-08-01T10:00", T.JAN, T.moved(T.DONE, DELETED))], status=T.DONE)]
     [found] = JiraChangeFilter.from_arguments("reopened").applied_to(tickets, KNOWN)
 
-    assert found.tickets == []
-    assert found.summary == (
-        "Total: 0 of 1 tickets have such a change. Jira no longer has the status Old; it counts as neither open nor "
-        "done."
-    )
+    assert found.summary == "Total: 0 of 1 tickets have such a change."
 
 
 PERIOD = {"change_since": "2026-08-01"}
@@ -360,17 +317,6 @@ def test_a_misspelt_value_is_refused_also_without_a_ticket_to_look_at(days: dict
     for change in ("status=Dnoe", "type=Bgu", "fix_version=9.9"):
         with pytest.raises(JiraCallRefusedError, match="No number is given: no .* is known. The values there are: "):
             JiraChangeFilter.from_arguments(change, **days).applied_to([], KNOWN)
-
-
-def test_a_value_jira_does_not_list_could_not_be_checked_without_a_ticket():
-    [found] = JiraChangeFilter.from_arguments("priority=Hihg", **PERIOD).applied_to([], KNOWN)
-
-    assert found.summary == (
-        "Total: 0 tickets have such a change. No ticket could be looked at, so it could not be checked whether there "
-        "is a priority Hihg. Tell the user so."
-    )
-    [closed] = JiraChangeFilter.from_arguments("closed", **PERIOD).applied_to([], KNOWN)
-    assert closed.summary == "Total: 0 tickets have such a change."
 
 
 def test_a_name_gets_the_same_text_without_a_ticket_to_look_at():

@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 6ad396ed50209ea6ffa758bdfd9e9b8c0e1797ea897a97b6524c7e3487395f3b
+source_sha: 14225d78d6af8c8e6a7eeb0ef508bb2d1ab8b52bc78380ae212290c6b429e6de
 ---
 
 # Jira-Assistent
@@ -113,7 +113,9 @@ Jira aus, wenn eine Zahl wichtig ist.
 - **Änderungen.** Sie können fragen, wer Status, Typ, Priorität, Lösung, Bearbeiter, Autor, Versionen, Komponenten,
   Labels, Fälligkeitsdatum, Titel oder Beschreibung geändert hat, und wann. Gezählt werden Tickets, nicht Änderungen:
   Eines, das geschlossen und wieder geöffnet wurde, zählt einmal als geschlossen, und die Abfrage sagt, wie viele der
-  Tickets heute erledigt sind.
+  Tickets heute erledigt sind. Fragen Sie nur nach der Änderung: *„welche erledigten Tickets hat Anna geschlossen"*
+  lässt jene weg, die seither wieder geöffnet wurden. Ein Status, der in Jira gelöscht wurde, zählt weder als offen noch
+  als erledigt.
 - **Wörter.** In Titeln und Beschreibungen sucht die Plattform nach ganzen Wörtern oder ihrem Anfang, in Gross- oder
   Kleinbuchstaben. Wörter mit bis zu drei Buchstaben müssen ganz übereinstimmen. Der zweite Teil eines zusammengesetzten
   Worts wird nicht gefunden: *„Fehler"* findet *„Anmeldefehler"* nicht. Wörter in Kommentaren sucht Jira selbst; diese

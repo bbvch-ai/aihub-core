@@ -1,8 +1,6 @@
-from collections.abc import Sequence
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field
-from swiss_ai_hub.core.jira import JiraStatus
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_clause import JiraConditionClause
 from swiss_ai_hub.agent.agents.jira_agent.jira_jql_token import JiraJqlToken
@@ -64,22 +62,6 @@ class JiraCondition(BaseModel):
     def clauses(self) -> list[JiraConditionClause]:
         """Every clause, each with the NOTs around it."""
         return self._clauses(under_not=False)
-
-    def statuses_allowed(self, statuses: Annotated[Sequence[JiraStatus], "Jira's status list"]) -> set[str] | None:
-        """The ids of the statuses the condition selects by today; None when it says nothing plain about them. What
-        it asks of other fields is left aside, also beside an OR."""
-        if self.clause is not None:
-            chosen = self.clause.statuses_named(statuses)
-        else:
-            stated = [
-                set.intersection(*named)
-                for parts in self.alternatives
-                if (named := [found for part in parts if (found := part.statuses_allowed(statuses)) is not None])
-            ]
-            chosen = set.union(*stated) if stated else None
-        if chosen is None or not self.negated:
-            return chosen
-        return {status.id for status in statuses} - chosen
 
     @classmethod
     def _group(cls, negated: bool, alternatives: list[list[Self]]) -> Self:

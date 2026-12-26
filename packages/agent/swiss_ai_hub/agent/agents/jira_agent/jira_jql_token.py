@@ -4,9 +4,9 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field
 
 _TOKEN = re.compile(
-    r"\s*(?:(?P<quoted>\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')"
+    r"(?P<quoted>\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')"
     r"|(?P<operator>!=|!~|<=|>=|&&|\|\||[=~<>(),!|&])"
-    r"|(?P<word>[^\s\"'()=!~<>,;?`&|“”„«»‹›‘‚]+))",
+    r"|(?P<word>[^\s\"'()=!~<>,;?`&|“”„«»‹›‘‚]+)",
     re.DOTALL,
 )
 _ESCAPED = re.compile(r"\\(.)", re.DOTALL)
@@ -23,38 +23,17 @@ _JOINS: dict[str, Literal["and", "or", "not"]] = {
 
 
 class JiraJqlToken(BaseModel):
-    """One word, quoted string or operator of a JQL condition, with where it stands in the text."""
+    """One word, quoted string or operator of a JQL condition."""
 
     model_config = ConfigDict(frozen=True)
 
     kind: Annotated[Literal["quoted", "operator", "word"], Field(description="What it is.")]
     text: Annotated[str, Field(description="As written, a quoted string with its quotes.")]
-    start: Annotated[int, Field(description="Where it begins in the text.")]
-    end: Annotated[int, Field(description="Where the text goes on after it.")]
-
-    @classmethod
-    def at(
-        cls,
-        text: Annotated[str, "A condition, or a message that may hold one"],
-        position: Annotated[int, "Where to read, whitespace before the token included"],
-    ) -> Self | None:
-        """None at the end and at a character JQL has no use for outside quotes, such as a question mark."""
-        found = _TOKEN.match(text, position)
-        if found is None:
-            return None
-        kind = found.lastgroup
-        return cls(kind=kind, text=found[kind], start=found.start(kind), end=found.end(kind))
 
     @classmethod
     def scan(cls, condition: Annotated[str, "A JQL condition"]) -> list[Self]:
         """Every token of the condition; characters that belong to none are skipped."""
-        tokens, position = [], 0
-        while position < len(condition):
-            token = cls.at(condition, position)
-            if token is not None:
-                tokens.append(token)
-            position = token.end if token is not None else position + 1
-        return tokens
+        return [cls(kind=found.lastgroup, text=found[found.lastgroup]) for found in _TOKEN.finditer(condition)]
 
     @property
     def keyword(self) -> str:

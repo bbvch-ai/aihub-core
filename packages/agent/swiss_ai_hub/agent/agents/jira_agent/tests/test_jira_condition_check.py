@@ -6,7 +6,6 @@ from swiss_ai_hub.core.events.agent import RefusalReason
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_refused_error import JiraCallRefusedError
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition import JiraCondition
 from swiss_ai_hub.agent.agents.jira_agent.jira_condition_check import JiraConditionCheck
-from swiss_ai_hub.agent.agents.jira_agent.tests.jira_tickets import JiraTickets as T
 
 
 def _refuse_typed(condition: str) -> None:
@@ -14,37 +13,46 @@ def _refuse_typed(condition: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("condition", "kind", "advice"),
+    "condition",
     [
-        ('assignee = "Anna"', "person", "name in the argument assignee"),
-        ("Reporter=anna", "person", "name in the argument reporter"),
-        ('"assignee" in (EMPTY, "Anna")', "person", "name in the argument assignee"),
-        ('assignee != "Anna"', "person", "group_by assignee"),
-        ('assignee not in ("Anna")', "person", "group_by assignee"),
-        ('NOT assignee = "Anna"', "person", "group_by assignee"),
-        ('assignee was "Anna"', "person", "in the past cannot be asked for"),
-        ('assignee changed from "Anna"', "person", "in the past cannot be asked for"),
-        ('assignee changed by "Anna"', "person", "argument changed_by"),
-        ('status changed by "Anna"', "person", "argument changed_by"),
-        ('status changed to Done after "2026-01-01" by ("Anna", "Jan")', "person", "argument changed_by"),
-        ('status was Done BY "Anna" AND project = ENG', "person", "argument changed_by"),
-        ("watcher = anna", "person", "cannot be asked for by watcher"),
-        ("creator = anna", "person", "cannot be asked for by creator"),
-        ("voter = anna", "person", "cannot be asked for by voter"),
-        ("worklogAuthor = anna", "person", "cannot be asked for by worklogauthor"),
-        ('description !~ "crash"', "words", "terms_in description"),
-        ('text ~ "crash"', "words", "terms_in title_or_description"),
-        ("summary ~ crash", "words", "terms_in title"),
-        ('project = ENG AND (type = Bug OR comment ~ "crash")', "words", "terms_in comments"),
+        'assignee = "Anna"',
+        "Reporter=anna",
+        '"assignee" in (EMPTY, "Anna")',
+        'NOT assignee = "Anna"',
+        'assignee was "Anna"',
+        'assignee changed by "Anna"',
+        'status changed to Done after "2026-01-01" by ("Anna", "Jan")',
+        'status was Done BY "Anna" AND project = ENG',
+        "watcher = anna",
+        "worklogAuthor = anna",
+        'issue in updatedBy("Anna", "-7d")',
+        "issue in approver(Anna)",
+        'issue in pendingBy("Anna")',
+        'issue in pendingApprovalBy("Anna")',
     ],
 )
-def test_a_model_is_sent_to_the_argument_and_the_users_own_jql_runs(condition: str, kind: str, advice: str):
-    with pytest.raises(JiraCallRefusedError, match=advice) as refused:
+def test_a_model_gives_a_name_in_an_argument_and_the_users_own_jql_runs(condition: str):
+    with pytest.raises(JiraCallRefusedError, match="a person never stands in the request") as refused:
         JiraConditionCheck.refuse_written(condition)
 
     assert refused.value.reason is RefusalReason.INVALID_QUERY
-    assert {problem.kind for problem in JiraConditionCheck.problems(condition)} == {kind}
-    JiraConditionCheck.refuse_own_account(condition, "name")
+    _refuse_typed(condition)
+
+
+@pytest.mark.parametrize(
+    ("condition", "place"),
+    [
+        ('description !~ "crash"', "description"),
+        ('text ~ "crash"', "title_or_description"),
+        ("summary ~ crash", "title"),
+        ('project = ENG AND (type = Bug OR comment ~ "crash")', "comments"),
+    ],
+)
+def test_a_model_gives_words_in_an_argument_and_the_users_own_jql_runs(condition: str, place: str):
+    with pytest.raises(JiraCallRefusedError, match=f"terms_in {place}, and"):
+        JiraConditionCheck.refuse_written(condition)
+
+    _refuse_typed(condition)
 
 
 @pytest.mark.parametrize(
@@ -53,7 +61,7 @@ def test_a_model_is_sent_to_the_argument_and_the_users_own_jql_runs(condition: s
 )
 def test_the_assistants_own_account_is_refused_whoever_wrote_it(condition: str):
     for check in (JiraConditionCheck.refuse_written, _refuse_typed):
-        with pytest.raises(JiraCallRefusedError, match="not the user. Ask the user for the name"):
+        with pytest.raises(JiraCallRefusedError, match="ask for the name as Jira shows it"):
             check(condition)
 
 
@@ -68,23 +76,8 @@ def test_the_assistants_own_account_is_refused_whoever_wrote_it(condition: str):
 )
 def test_a_function_that_means_the_assistants_own_account_is_refused(call: str):
     for check in (JiraConditionCheck.refuse_written, _refuse_typed):
-        with pytest.raises(JiraCallRefusedError, match="would mean this assistant's own account in Jira"):
+        with pytest.raises(JiraCallRefusedError, match="means this assistant's own account in Jira"):
             check(f"project = ENG AND issue in {call}")
-
-
-@pytest.mark.parametrize(
-    ("call", "advice"),
-    [
-        ('updatedBy("Anna", "-7d")', "argument changed_by"),
-        ("approver(Anna)", "cannot be asked for by approver"),
-        ('pendingBy("Anna")', "cannot be asked for by pendingBy"),
-        ('pendingApprovalBy("Anna")', "cannot be asked for by pendingApprovalBy"),
-    ],
-)
-def test_a_function_that_takes_a_name_is_treated_like_a_person(call: str, advice: str):
-    with pytest.raises(JiraCallRefusedError, match=advice):
-        JiraConditionCheck.refuse_written(f"issue in {call}")
-    JiraConditionCheck.refuse_own_account(f"issue in {call}", "name")
 
 
 @pytest.mark.parametrize(
@@ -117,7 +110,7 @@ def test_every_problem_is_named_at_once():
     with pytest.raises(JiraCallRefusedError) as refused:
         JiraConditionCheck.refuse_written('assignee = "Anna" AND text ~ "crash" AND text ~ "leak"')
 
-    assert str(refused.value).count("argument assignee") == 1
+    assert str(refused.value).count("argument assignee, reporter") == 1
     assert str(refused.value).count("argument terms") == 1
 
 
@@ -159,26 +152,3 @@ def test_a_not_before_a_group_reaches_everything_inside():
         ("priority", False),
         ("labels", False),
     ]
-
-
-@pytest.mark.parametrize(
-    ("condition", "allowed"),
-    [
-        ("status = Done", "Done"),
-        ("NOT (status = Done OR status = Closed)", "In Progress, Odd, To Do, Won't do"),
-        ("status != Done AND status != Closed AND (type = Bug OR type = Task)", "In Progress, Odd, To Do, Won't do"),
-        ("NOT (type = Bug OR status = Done)", "Closed, In Progress, Odd, To Do, Won't do"),
-        ("NOT (statusCategory != Done AND type = Bug)", "Closed, Done, Won't do"),
-        ("statusCategory = Done AND NOT (status in (Closed, Done))", "Won't do"),
-        ("status = Done OR priority = High", "Done"),
-        ("(" * 3000 + "status = Done" + ")" * 3000, "Done"),
-        ("status = Done) OR (status = Closed", "Closed, Done"),
-        ("project = ENG", None),
-        ("status was Done", None),
-        ("", None),
-    ],
-)
-def test_the_statuses_a_condition_allows(condition: str, allowed: str | None):
-    ids = JiraCondition.read(condition).statuses_allowed(T.STATUSES)
-
-    assert (", ".join(sorted({status.name for status in T.STATUSES if status.id in ids})) if ids else ids) == allowed

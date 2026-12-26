@@ -104,7 +104,9 @@ matters.
   found by name. Ask for the numbers per assignee or reporter instead: they include them.
 - **Changes.** You can ask who changed the status, type, priority, resolution, assignee, reporter, versions, components,
   labels, due date, title or description, and when. Tickets are counted, not changes: one that was closed and reopened
-  counts as closed once, and the look-up says how many of the tickets are done today.
+  counts as closed once, and the look-up says how many of the tickets are done today. Ask for the change alone: *"which
+  done tickets did Anna close"* leaves out those reopened since. A status that was deleted in Jira counts as neither
+  open nor done.
 - **Words.** In titles and descriptions the platform looks for whole words or their beginning, in capital or small
   letters. Words of up to three letters must match whole. The second half of a German compound is not found: *"Fehler"*
   does not find *"Anmeldefehler"*. Words in comments are searched by Jira itself, so those numbers are approximate, and
