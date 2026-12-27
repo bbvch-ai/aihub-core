@@ -14,27 +14,24 @@ config:
     help: JQL facoltativo che ogni ticket deve rispettare in aggiunta, qualunque sia
       la richiesta, ad es. labels = customer-visible, o issuetype not in subTaskIssueTypes()
       per escludere le sottoattività. Il modello che scrive l'interrogazione non lo
-      vede mai. Con Passo per passo, una nota accanto alla risposta lo mostra a tutti
-      coloro che usano il profilo.
-  answer_mode:
-    label: Modo di rispondere
+      vede mai. Con la modalità a ciclo di strumenti, una nota accanto alla risposta
+      lo mostra a tutti coloro che usano il profilo.
+  use_tool_loop:
+    label: Usare la modalità a ciclo di strumenti
     help: >-
-      Tutti i ticket insieme è adatto alle note di rilascio e alle revisioni: ogni ticket
-      corrispondente viene letto per intero. Passo per passo è adatto alle domande: il modello
-      cerca, conta e legge i ticket con strumenti, compresi i commenti e la cronologia, e ogni
-      conteggio viene dalla piattaforma. Gli utenti vedono allora tutto ciò che questo account
-      Jira vede nei progetti; scegliete quindi un account che veda solo ciò che possono vedere. Le
-      impostazioni sotto Tools valgono solo per la modalità passo per passo.
-    all_tickets: Tutti i ticket insieme
-    step_by_step: Passo per passo
+      Adatta alle domande: il modello cerca, conta e legge i ticket con strumenti, compresi i
+      commenti e la cronologia. Da lasciare disattivata per le note di rilascio e le
+      revisioni, che hanno bisogno di ogni ticket per intero. Serve un modello che supporti le
+      chiamate di strumenti, e gli utenti possono allora vedere tutto ciò che questo account
+      Jira può leggere nei progetti.
   additional_fields:
     label: Campi aggiuntivi
     help: >-
-      Solo per la modalità passo per passo: altri campi Jira che l'assistente può mostrare,
-      cercare, usare per raggruppare e, per i numeri, sommare. Inserite il nome come lo mostra
-      Jira, oppure l'ID, ad es. customfield_10046. Inserite l'ID se due campi hanno lo stesso nome, e
-      anche se Jira ha già un campo integrato con quel nome, come Priority. Sprint e
-      story point vengono trovati senza inserirli qui.
+      Altri campi Jira che l'assistente può mostrare, cercare, usare per raggruppare e, per i
+      numeri, sommare. Inserite il nome come lo mostra Jira, oppure l'ID, ad es.
+      customfield_10046. Inserite l'ID se due campi hanno lo stesso nome, e anche se Jira ha
+      già un campo integrato con quel nome, come Priority. Sprint e story point vengono
+      trovati senza inserirli qui.
   query_instructions:
     label: Istruzioni per l'interrogazione
     help: Come una richiesta diventa una condizione JQL, ad es. quali campi usare,
@@ -43,9 +40,9 @@ config:
   response_instructions:
     label: Istruzioni per la risposta
     help: >-
-      Come rispondere a partire dai ticket selezionati, ad es. note di rilascio raggruppate per
-      tipo, o una revisione della qualità di ogni ticket. Quando tutti i ticket vengono letti
-      insieme, il modello riceve ogni ticket selezionato per intero.
+      Come rispondere a partire dai ticket selezionati, ad es. note di rilascio raggruppate
+      per tipo, o una revisione della qualità di ogni ticket. Senza la modalità a ciclo di
+      strumenti, il modello riceve ogni ticket selezionato per intero.
 steps:
   contextualize:
     name: Leggere la richiesta
@@ -61,7 +58,7 @@ steps:
     description: Legge da Jira ogni ticket corrispondente e risponde alla richiesta
       a partire da essi, come prevedono le istruzioni per la risposta.
   start_loop:
-    name: Iniziare la risposta passo per passo
+    name: Preparare la domanda
     description: >-
       Verifica la connessione a Jira, legge le versioni e il JQL del messaggio e affida la domanda
       al modello con i suoi strumenti.

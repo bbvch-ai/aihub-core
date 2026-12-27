@@ -13,8 +13,8 @@ _KEY = "agent.jira_agent.messages"
 
 
 class JiraLoopNotices:
-    """What code knows about a step-by-step answer and the model may not say: which tickets were left out, which lookup
-    failed, how a condition ran. Shown beside the answer and kept on the stop event."""
+    """What code knows about an answer of the tool loop and the model may not say: which tickets were left out, which
+    lookup failed, how a condition ran. Shown beside the answer and kept on the stop event."""
 
     def __init__(
         self,

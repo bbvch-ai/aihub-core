@@ -1,4 +1,4 @@
-"""The profile's one model as a script for a whole step-by-step turn: it decides on tools and answers, writes the
+"""The profile's one model as a script for a whole turn with tool loop mode: it decides on tools and answers, writes the
 conditions, and answers yes-or-no questions and questions on pictures."""
 
 import json

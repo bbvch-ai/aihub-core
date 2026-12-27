@@ -14,28 +14,24 @@ config:
     help: JQL facultatif que chaque ticket doit aussi respecter, quelle que soit la
       demande, p. ex. labels = customer-visible, ou issuetype not in subTaskIssueTypes()
       pour exclure les sous-tâches. Le modèle qui écrit la requête ne le voit jamais.
-      Avec Étape par étape, une note à côté de la réponse le montre à tous ceux qui utilisent
-      le profil.
-  answer_mode:
-    label: Manière de répondre
+      Avec le mode boucle d'outils, une note à côté de la réponse le montre à tous ceux qui
+      utilisent le profil.
+  use_tool_loop:
+    label: Utiliser le mode boucle d'outils
     help: >-
-      Tous les tickets à la fois convient aux notes de version et aux revues : chaque ticket
-      correspondant est lu en entier. Étape par étape convient aux questions : le modèle
-      cherche, compte et lit des tickets avec des outils, y compris les commentaires et
-      l'historique, et chaque nombre de tickets vient de la plateforme. Les utilisateurs voient
-      alors tout ce que ce compte Jira voit dans les projets ; choisissez donc un compte qui ne
-      voit que ce qu'ils peuvent voir. Les réglages sous Tools ne valent que pour le mode étape
-      par étape.
-    all_tickets: Tous les tickets à la fois
-    step_by_step: Étape par étape
+      Convient aux questions : le modèle cherche, compte et lit des tickets avec des outils, y
+      compris les commentaires et l'historique. À laisser désactivé pour les notes de version
+      et les revues, qui ont besoin de chaque ticket en entier. Il faut un modèle qui prend en
+      charge les appels d'outils, et les utilisateurs peuvent alors voir tout ce que ce compte
+      Jira peut lire dans les projets.
   additional_fields:
     label: Champs supplémentaires
     help: >-
-      Uniquement pour le mode étape par étape : autres champs Jira que l'assistant peut
-      afficher, rechercher, utiliser pour regrouper et, pour les nombres, additionner. Saisissez
-      le nom tel que Jira l'affiche, ou l'identifiant, p. ex. customfield_10046. Saisissez
-      l'identifiant si deux champs portent le même nom, et aussi si Jira a déjà un champ intégré de
-      ce nom, comme Priority. Le sprint et les story points sont trouvés sans saisie.
+      Autres champs Jira que l'assistant peut afficher, rechercher, utiliser pour regrouper
+      et, pour les nombres, additionner. Saisissez le nom tel que Jira l'affiche, ou
+      l'identifiant, p. ex. customfield_10046. Saisissez l'identifiant si deux champs portent
+      le même nom, et aussi si Jira a déjà un champ intégré de ce nom, comme Priority. Le
+      sprint et les story points sont trouvés sans saisie.
   query_instructions:
     label: Instructions pour la requête
     help: Comment une demande devient une condition JQL, p. ex. quels champs utiliser,
@@ -45,8 +41,8 @@ config:
     label: Instructions pour la réponse
     help: >-
       Comment répondre à partir des tickets sélectionnés, p. ex. des notes de version groupées
-      par type, ou une revue de qualité de chaque ticket. Lorsque tous les tickets sont lus à la
-      fois, le modèle reçoit chaque ticket sélectionné en entier.
+      par type, ou une revue de qualité de chaque ticket. Sans le mode boucle d'outils, le
+      modèle reçoit chaque ticket sélectionné en entier.
 steps:
   contextualize:
     name: Lire la demande
@@ -61,7 +57,7 @@ steps:
     description: Lit chaque ticket correspondant dans Jira et répond à la demande
       à partir de ceux-ci, comme le prévoient les instructions pour la réponse.
   start_loop:
-    name: Commencer la réponse par étapes
+    name: Préparer la question
     description: >-
       Vérifie la connexion à Jira, lit les versions et le JQL du message, puis confie la question
       au modèle avec ses outils.

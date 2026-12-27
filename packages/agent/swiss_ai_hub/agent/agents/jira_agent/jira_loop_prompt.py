@@ -10,7 +10,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_release_lines import JiraReleaseL
 
 
 class JiraLoopPrompt:
-    """What the model of the step-by-step mode is told before the conversation. English, as measured; the profile's
+    """What the model is told with tool loop mode, before the conversation. English, as measured; the profile's
     instructions follow it."""
 
     FRAME: ClassVar[

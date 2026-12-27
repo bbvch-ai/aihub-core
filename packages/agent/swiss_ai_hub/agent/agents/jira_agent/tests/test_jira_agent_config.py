@@ -2,18 +2,20 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from swiss_ai_hub.core.form import ConfigSpecs
+from swiss_ai_hub.core.form import Checkbox, ConfigSpecs
 from swiss_ai_hub.core.form.form import Form
 
-from swiss_ai_hub.agent.agents.jira_agent import JiraAgent, JiraAgentConfig, JiraAnswerMode
-from swiss_ai_hub.agent.agents.jira_agent.jira_agent import answers_step_by_step, reads_all_tickets_at_once
+from swiss_ai_hub.agent.agents.jira_agent import JiraAgent, JiraAgentConfig
+from swiss_ai_hub.agent.agents.jira_agent.jira_agent import with_tool_loop_mode, without_tool_loop_mode
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import (
     DEFAULT_QUERY_INSTRUCTIONS,
     DEFAULT_RESPONSE_INSTRUCTIONS,
 )
+from swiss_ai_hub.agent.agents.jira_agent.jira_tool_loop_config import JiraToolLoopConfig
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 
 _FORM = JiraAgentConfig.as_form()
+_PUBLISHED = ToolLoop.published_config(_FORM, JiraAgent)
 
 
 def _stored(**fields: Any) -> JiraAgentConfig:
@@ -51,38 +53,43 @@ def test_the_admin_configures_the_connection_projects_filter_and_instructions_bu
     assert not {"max_tickets", "max_answer_tokens", "max_query_attempts"} & configurable
 
 
-def test_a_stored_profile_without_the_setting_keeps_todays_flow():
-    assert _stored().answer_mode == JiraAnswerMode.ALL_TICKETS
-    assert _stored(answer_mode="step_by_step").answer_mode == JiraAnswerMode.STEP_BY_STEP
-    with pytest.raises(ValidationError, match="answer_mode"):
-        _stored(answer_mode="sometimes")
-
-
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", list(JiraAnswerMode))
-async def test_exactly_one_flow_starts(mode: JiraAnswerMode):
-    config = _stored(answer_mode=mode)
+@pytest.mark.parametrize("saved", [{}, {"use_tool_loop": False}, {"use_tool_loop": True}])
+async def test_only_the_ticked_box_starts_the_tool_loop(saved: dict[str, bool]):
+    """A profile saved before the checkbox existed has no value and keeps its flow."""
+    config, ticked = _stored(**saved), bool(saved.get("use_tool_loop"))
 
-    assert await reads_all_tickets_at_once(config) is (mode is JiraAnswerMode.ALL_TICKETS)
-    assert await answers_step_by_step(config) is (mode is JiraAnswerMode.STEP_BY_STEP)
-
-
-def test_the_form_offers_both_ways_with_todays_as_the_default():
-    [element] = [element for element in _FORM.to_formkit_form() if element.name == "answer_mode"]
-
-    assert element.required
-    assert element.value == "all_tickets"
-    assert [option["value"] for option in element.options] == ["all_tickets", "step_by_step"]
+    assert await with_tool_loop_mode(config) is ticked
+    assert await without_tool_loop_mode(config) is not ticked
 
 
-def test_a_tool_result_has_room_for_whole_tickets_whatever_the_form_saves():
-    """The published form is the shared loop's, whose own default is a quarter of it."""
-    published = ToolLoop.published_config(_FORM, JiraAgent)
-    [group] = [element for element in published.to_formkit_form() if element.name == "tool_loop"]
+def test_the_form_has_one_checkbox_for_the_tool_loop_and_no_settings_of_it():
+    elements = {element.name: element for element in _PUBLISHED.to_formkit_form()}
 
-    assert group
-    assert _stored().tool_loop.max_result_tokens == 16_000
-    assert _stored(tool_loop={"max_iterations": 5, "max_tool_calls": 9}).tool_loop.max_result_tokens == 16_000
+    assert isinstance(_PUBLISHED.use_tool_loop, Checkbox)
+    assert elements["use_tool_loop"].value is False
+    assert elements["additional_fields"].condition_if == f"$get({elements['use_tool_loop'].ref}).value"
+    assert "tool_loop" not in elements
+    assert "tool_loop" not in ConfigSpecs.from_form(_PUBLISHED, JiraAgentConfig.__name__).config_schema["properties"]
+
+
+@pytest.mark.parametrize(
+    "saved",
+    [
+        {"max_iterations": 50, "max_tool_calls": 100, "max_result_tokens": 1},
+        {"disable_tools": True, "disabled_tools": ["count_tickets"]},
+        {"approvals": [{"tool": "count_tickets", "policy": "ask"}]},
+        {"max_iterations": "not a number"},
+        None,
+    ],
+)
+def test_a_saved_tool_loop_never_changes_its_limits(saved: dict[str, Any] | None):
+    limits = _stored(use_tool_loop=True, tool_loop=saved).tool_loop
+
+    assert limits == JiraToolLoopConfig()
+    assert (limits.max_iterations, limits.max_tool_calls, limits.max_result_tokens) == (10, 20, 16_000)
+    assert limits.disabled_tools in (None, [])
+    assert not limits.approvals
 
 
 def test_the_limits_default_to_the_decided_values():

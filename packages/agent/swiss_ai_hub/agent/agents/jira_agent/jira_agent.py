@@ -20,7 +20,6 @@ from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.agents.jira_agent.events.jira_query_written_event import JiraQueryWrittenEvent
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_reply import JiraAgentReply
-from swiss_ai_hub.agent.agents.jira_agent.jira_answer_mode import JiraAnswerMode
 from swiss_ai_hub.agent.agents.jira_agent.jira_answer_writer import JiraAnswerWriter
 from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
@@ -50,25 +49,25 @@ _KEY = "agent.jira_agent"
 
 
 @precondition()
-async def reads_all_tickets_at_once(config: JiraAgentConfig) -> bool:
-    return config.answer_mode != JiraAnswerMode.STEP_BY_STEP
+async def without_tool_loop_mode(config: JiraAgentConfig) -> bool:
+    return not config.use_tool_loop
 
 
 @precondition()
-async def answers_step_by_step(config: JiraAgentConfig) -> bool:
-    return config.answer_mode == JiraAnswerMode.STEP_BY_STEP
+async def with_tool_loop_mode(config: JiraAgentConfig) -> bool:
+    return bool(config.use_tool_loop)
 
 
 class JiraAgent(Agent):
     """Answers a request from the live Jira tickets it selects, as the profile's instructions say.
 
-    A profile picks one of two ways (`JiraAnswerMode`):
+    `JiraAgentConfig.use_tool_loop` picks one of two ways:
 
-    - **All tickets at once**, the default. Each turn the model writes a JQL condition from the request, Jira validates
-      it alone and within the permitted projects and the fixed filter, every matching ticket is read, and the answer
-      streams. A selection that does not fit is refused with what to narrow, never clipped.
-    - **Step by step.** The model answers with three read-only tools that find, count and read tickets within the same
-      projects and filter, so it reads only what the question needs, and code counts every number.
+    - **Without tool loop mode**, the default. Each turn the model writes a JQL condition from the request, Jira
+      validates it alone and within the permitted projects and the fixed filter, every matching ticket is read, and the
+      answer streams. A selection that does not fit is refused with what to narrow, never clipped.
+    - **With tool loop mode.** The model answers with three read-only tools that find, count and read tickets within the
+      same projects and filter, so it reads only what the question needs, and code counts every number.
 
     Every turn without an answer ends as a `RefusalStopEvent` whose reason a calling agent or flow can act on. There is
     no meta-question check: every message is a request for tickets, as the agent is mostly called by other agents and
@@ -98,7 +97,7 @@ class JiraAgent(Agent):
         name=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.write_query.name"),
         description=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.write_query.description"),
         icon="mdi:database-search-outline",
-        precondition=reads_all_tickets_at_once,
+        precondition=without_tool_loop_mode,
     )
     async def write_query_step(
         self,
@@ -175,7 +174,7 @@ class JiraAgent(Agent):
         name=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.start_loop.name"),
         description=AgentLocaleString.from_i18n_path(f"{_KEY}.steps.start_loop.description"),
         icon="mdi:toolbox-outline",
-        precondition=answers_step_by_step,
+        precondition=with_tool_loop_mode,
     )
     async def start_loop_step(
         self,

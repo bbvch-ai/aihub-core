@@ -2,7 +2,7 @@ from swiss_ai_hub.core.generative_ai import LLMConfig, LLMParameter
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.jira import JiraConnectionConfig
 
-from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig, JiraAnswerMode
+from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig
 
 QUERY_INSTRUCTIONS = """Select the tickets the user's question is about.
 - A release or version is a fix version: fixVersion = "2.0". To compare versions, select the tickets of all of them: \
@@ -60,7 +60,7 @@ def build() -> JiraAgentConfig:
         ),
         jira=JiraConnectionConfig(),
         project_keys=None,
-        answer_mode=JiraAnswerMode.STEP_BY_STEP,
+        use_tool_loop=True,
         query_instructions=QUERY_INSTRUCTIONS,
         response_instructions=RESPONSE_INSTRUCTIONS,
     )

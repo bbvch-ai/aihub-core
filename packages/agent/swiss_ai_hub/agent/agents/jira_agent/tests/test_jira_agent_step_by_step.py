@@ -1,4 +1,4 @@
-"""A step-by-step turn on the real dispatcher, next to a profile saved before the mode existed.
+"""A turn with tool loop mode on the real dispatcher, next to a profile saved before the mode existed.
 
 Needs the dev stack (NATS + Valkey) but neither Jira nor a model. Marked self_hosted so the lean CI skips it.
 """
@@ -112,8 +112,8 @@ async def test_a_refusal(bench: JiraToolBench):
 
 
 @async_test
-async def test_a_stored_profile_without_the_setting_reads_all_tickets_at_once(bench: JiraToolBench):
-    stored = bench.config.model_dump(exclude={"answer_mode", "tool_loop"})
+async def test_a_stored_profile_without_the_setting_answers_without_the_tool_loop(bench: JiraToolBench):
+    stored = bench.config.model_dump(exclude={"use_tool_loop", "tool_loop"})
     config = JiraAgentConfig.model_validate(stored)
     bench.writes('project = "ENG"')
     bench.model.turns = ["2 tickets."]

@@ -1,5 +1,5 @@
-"""A step-by-step turn from the message to its end: what the model sees, what the user reads, and what a calling agent
-can act on."""
+"""A turn with tool loop mode from the message to its end: what the model sees, what the user reads, and what a calling
+agent can act on."""
 
 import asyncio
 import logging

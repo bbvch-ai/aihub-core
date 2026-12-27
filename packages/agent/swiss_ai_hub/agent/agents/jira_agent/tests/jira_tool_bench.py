@@ -16,7 +16,6 @@ from swiss_ai_hub.core.jira.tests.unit.fake_jira import FakeJira
 from swiss_ai_hub.core.testing.auth_utils import fake_user
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_agent_config import JiraAgentConfig
-from swiss_ai_hub.agent.agents.jira_agent.jira_answer_mode import JiraAnswerMode
 from swiss_ai_hub.agent.agents.jira_agent.jira_call_record import JiraCallRecord
 from swiss_ai_hub.agent.agents.jira_agent.jira_extra_fields import JiraExtraFields
 from swiss_ai_hub.agent.agents.jira_agent.jira_field_name import JiraFieldName
@@ -60,7 +59,7 @@ class JiraToolBench:
                 "llm": LLMConfig(model_name="text-generation/gemma-4-31B-it"),
                 "jira": connection,
                 "project_keys": ["ENG", "OPS"],
-                "answer_mode": JiraAnswerMode.STEP_BY_STEP,
+                "use_tool_loop": True,
                 **config,
             }
         )

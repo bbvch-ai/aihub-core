@@ -1048,11 +1048,12 @@ config seeder needed.
 
 ### Jira Assistant: two ways of answering
 
-`JiraAgentConfig.answer_mode` picks the flow by step preconditions. The table row above describes `all_tickets` (the
-default, for release notes and reviews). `step_by_step` (Ticket Questions template, ADR
+`JiraAgentConfig.use_tool_loop` picks the flow by step preconditions. The table row above describes a profile without
+tool loop mode (the default, for release notes and reviews). With tool loop mode (Ticket Questions template, ADR
 `2026_12_25_jira_agent_answers_step_by_step_with_numbers_from_code`) is `start_loop_step` → `ToolLoop` →
 `complete_loop_step`, with the three read-only tools of `JiraTools`: `find_tickets`, `count_tickets`, `read_tickets`.
-When you change this flow, keep to these rules:
+The loop's limits are fixed in code: `JiraToolLoopConfig.as_form` keeps them out of the form, and `JiraAgentConfig`
+ignores a stored `tool_loop`. When you change this flow, keep to these rules:
 
 - **Every number comes from code.** Totals, groups, shares, differences and sums (`JiraTicketCount`, `JiraTicketGroups`,
   `JiraTicketShares`, `JiraValueSums`) leave a tool as finished lines, with what they do not cover beside them. A number

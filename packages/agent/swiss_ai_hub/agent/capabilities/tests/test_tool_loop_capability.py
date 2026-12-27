@@ -1225,6 +1225,19 @@ class TestDeclaration:
             "code",
         ]
 
+    def test_a_loop_with_the_shared_settings_publishes_their_whole_form(self):
+        """A blueprint may keep a settings class of its own out of the form, as the Jira Assistant does."""
+        published = ToolLoop.published_config(_config(), LoopAgent)
+
+        assert type(published.tool_loop) is ToolLoopConfig
+        assert set(published.tool_loop.get_configurable_fields()) == {
+            "max_iterations",
+            "max_tool_calls",
+            "disable_tools",
+            "disabled_tools",
+            "approvals",
+        }
+
     def test_the_tool_pickers_can_be_searched(self):
         published = ToolLoop.published_config(_config(), LoopAgent)
 

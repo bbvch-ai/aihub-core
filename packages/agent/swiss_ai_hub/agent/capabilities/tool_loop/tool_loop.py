@@ -122,7 +122,8 @@ class ToolLoop(Capability):
 
     @classmethod
     def published_config[TConfig: AgentConfig](cls, config: TConfig, blueprint: type[Agent]) -> TConfig:
-        """The loop's form offers the blueprint's own tools, which only the blueprint knows."""
+        """The loop's form offers the blueprint's own tools, which only the blueprint knows. Settings of a class of
+        their own bring their own form, or plain values, which are published nowhere."""
         if not isinstance(config, ToolLoopFields):
             return config
         names = list(dict.fromkeys(name for tool_set in blueprint.tool_sets() for name in tool_set.names()))
@@ -130,7 +131,7 @@ class ToolLoop(Capability):
             name: ToolApprovals.policy(name, blueprint.tool_set_offering(name).options(name), ToolLoopConfig())
             for name in names
         }
-        return config.model_copy(update={"tool_loop": ToolLoopConfig.as_form(names, defaults)})
+        return config.model_copy(update={"tool_loop": type(config.tool_loop).as_form(names, defaults)})
 
     @staticmethod
     @step(

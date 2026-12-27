@@ -4,11 +4,10 @@ from typing import Annotated, Self
 
 from pydantic import Field, field_validator
 from swiss_ai_hub.core.agents import AgentConfig
-from swiss_ai_hub.core.form import ChipsInput, Select, Textarea
+from swiss_ai_hub.core.form import Checkbox, ChipsInput, Textarea
 from swiss_ai_hub.core.form.constraints import MinLen
 from swiss_ai_hub.core.jira import JiraConnectionConfig
 
-from swiss_ai_hub.agent.agents.jira_agent.jira_answer_mode import JiraAnswerMode
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_loop_config import JiraToolLoopConfig
 from swiss_ai_hub.agent.capabilities.conversation.conversation_fields import ConversationFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
@@ -37,7 +36,7 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
     The limits are deployment-fixed and live at the top level, because only top-level fields are fixed by the
     deployment: one set inside the Jira group would be whatever the stored profile says. They are bounded in the
     schema all the same, since a direct API save can set them. How many tickets and answer tokens fit is only for
-    reading all tickets at once; step by step, the tool loop has limits of its own.
+    a profile without tool loop mode; the tool loop has limits of its own, which no saved value changes.
     """
 
     jira: Annotated[JiraConnectionConfig, Field(title="Jira", description="The Jira the tickets are read from.")]
@@ -48,13 +47,13 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
         str | Textarea,
         Field(description="JQL every ticket must also match, whatever the request; the query model never sees it."),
     ] = ""
-    answer_mode: Annotated[
-        JiraAnswerMode | Select,
-        Field(description="Read every matching ticket at once, or let the model look things up step by step."),
-    ] = JiraAnswerMode.ALL_TICKETS
+    use_tool_loop: Annotated[
+        bool | Checkbox,
+        Field(description="Let the model look things up with tools instead of reading every matching ticket."),
+    ] = False
     additional_fields: Annotated[
         list[str] | ChipsInput | None,
-        Field(description="Names of further Jira fields the step-by-step mode may show, group by and add up."),
+        Field(description="Names of further Jira fields the tools may show, group by and add up."),
     ] = None
     query_instructions: Annotated[
         str | Textarea,
@@ -66,9 +65,9 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
         Field(description="How the tickets a request selects are answered: what to write, and in which form."),
         MinLen(1),
     ] = DEFAULT_RESPONSE_INSTRUCTIONS
-    tool_loop: Annotated[
-        JiraToolLoopConfig, Field(description="How far the model may go step by step.", title="Tools")
-    ] = JiraToolLoopConfig()
+    tool_loop: Annotated[JiraToolLoopConfig, Field(description="Fixed: how far the model may go with its tools.")] = (
+        JiraToolLoopConfig()
+    )
     max_tickets: Annotated[
         int,
         Field(ge=1, le=1000, description="Deployment-fixed: a selection with more tickets is refused, not cut short."),
@@ -92,6 +91,12 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
     def _blank_means_none(cls, value: object) -> object:
         """The chips input submits an empty string once its last chip is removed."""
         return None if value == "" else value
+
+    @field_validator("tool_loop", mode="before")
+    @classmethod
+    def _fixed(cls, _: object) -> JiraToolLoopConfig:
+        """What a profile has stored is merged over the values the deployment fixes."""
+        return JiraToolLoopConfig()
 
     @field_validator("query_instructions", "response_instructions", mode="before")
     @classmethod
@@ -139,17 +144,12 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
             mandatory_filter=Textarea(
                 **cls._labels("mandatory_filter"), placeholder="issuetype not in subTaskIssueTypes()"
             ),
-            answer_mode=Select(
-                **cls._labels("answer_mode"),
-                options=[
-                    {"label": AgentLocaleString.from_i18n_path(f"{_I18N}.answer_mode.{mode}"), "value": mode.value}
-                    for mode in JiraAnswerMode
-                ],
-                option_label="label",
-                option_value="value",
-                required=True,
+            use_tool_loop=Checkbox(**cls._labels("use_tool_loop"), ref="check_jira_use_tool_loop"),
+            additional_fields=ChipsInput(
+                **cls._labels("additional_fields"),
+                placeholder="Effort",
+                condition_if="$get(check_jira_use_tool_loop).value",
             ),
-            additional_fields=ChipsInput(**cls._labels("additional_fields"), placeholder="Effort"),
             query_instructions=Textarea(
                 **cls._labels("query_instructions"), rows=8, auto_resize=True, max_length=INSTRUCTIONS_MAX_LENGTH
             ),

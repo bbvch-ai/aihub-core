@@ -1,5 +1,5 @@
-"""A whole step-by-step turn in one process: the agent's own steps and those of the shared loop, called in the order
-the dispatcher calls them."""
+"""A whole turn with tool loop mode in one process: the agent's own steps and those of the shared loop, called in the
+order the dispatcher calls them."""
 
 import logging
 from typing import Any

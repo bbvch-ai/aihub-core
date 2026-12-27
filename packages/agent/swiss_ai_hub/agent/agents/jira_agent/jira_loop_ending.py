@@ -30,8 +30,8 @@ _KEY = "agent.jira_agent.messages"
 
 
 class JiraLoopEnding:
-    """Ends a step-by-step turn. What the tool calls came to decides between an answer and a refusal, not the model's
-    words: a calling agent must be able to tell "no ticket matches" from an answer."""
+    """Ends a turn with tool loop mode. What the tool calls came to decides between an answer and a refusal, not the
+    model's words: a calling agent must be able to tell "no ticket matches" from an answer."""
 
     def __init__(
         self,

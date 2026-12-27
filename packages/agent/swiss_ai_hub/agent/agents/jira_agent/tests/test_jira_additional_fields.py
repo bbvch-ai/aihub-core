@@ -276,8 +276,10 @@ class TestTheLoop:
         assert sum(request.url.path.endswith("/api/2/field") for request in bench.jira.requests) == 1
         assert "The additional field 'Efort' of the profile does not work" in caplog.text
 
-    async def test_all_tickets_at_once_never_asks_for_the_field_list(self, monkeypatch: pytest.MonkeyPatch):
-        bench = JiraLoopBench(monkeypatch, additional_fields=["Efort"], answer_mode="all_tickets")
+    async def test_a_profile_without_tool_loop_mode_never_asks_for_the_field_list(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        bench = JiraLoopBench(monkeypatch, additional_fields=["Efort"], use_tool_loop=False)
         bench.jira.add_issue("ENG-1")
         bench.writes("project = ENG")
         bench.turn_of("1 ticket.")

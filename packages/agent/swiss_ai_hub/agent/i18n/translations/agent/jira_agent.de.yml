@@ -14,27 +14,24 @@ config:
     help: Optionales JQL, das jedes Ticket zusätzlich erfüllen muss, unabhängig von
       der Anfrage, z. B. labels = customer-visible, oder issuetype not in subTaskIssueTypes(),
       um Unteraufgaben auszulassen. Das Modell, das die Abfrage schreibt, sieht ihn
-      nie. Bei Schritt für Schritt zeigt ihn ein Hinweis neben der Antwort allen, die
+      nie. Mit Tool-Loop-Modus zeigt ihn ein Hinweis neben der Antwort allen, die
       das Profil benutzen.
-  answer_mode:
-    label: Art der Antwort
+  use_tool_loop:
+    label: Tool-Loop-Modus verwenden
     help: >-
-      Alle Tickets auf einmal eignet sich für Versionshinweise und Prüfungen: Jedes passende
-      Ticket wird vollständig gelesen. Schritt für Schritt eignet sich für Fragen: Das Modell
-      sucht, zählt und liest Tickets mit Werkzeugen, auch Kommentare und Änderungsverlauf, und
-      jede Zählung stammt von der Plattform. Die Benutzerinnen und Benutzer sehen dann alles,
-      was dieses Jira-Konto in den Projekten sieht. Wählen Sie deshalb ein Konto, das nur sieht,
-      was sie sehen dürfen. Die Einstellungen unter Tools gelten nur für Schritt für Schritt.
-    all_tickets: Alle Tickets auf einmal
-    step_by_step: Schritt für Schritt
+      Gut für Fragen: Das Modell sucht, zählt und liest Tickets mit Werkzeugen, auch
+      Kommentare und Änderungsverlauf. Für Versionshinweise und Prüfungen ausgeschaltet
+      lassen, denn sie brauchen jedes Ticket vollständig. Der Modus braucht ein Modell, das
+      Tool-Aufrufe unterstützt, und die Benutzerinnen und Benutzer können dann alles sehen,
+      was dieses Jira-Konto in den Projekten lesen darf.
   additional_fields:
     label: Zusätzliche Felder
     help: >-
-      Nur für Schritt für Schritt: weitere Jira-Felder, die der Assistent anzeigen, durchsuchen,
-      zum Gruppieren verwenden und bei Zahlen zusammenzählen darf. Geben Sie den Namen ein, wie
-      Jira ihn anzeigt, oder die ID, z. B. customfield_10046. Geben Sie die ID ein, wenn
-      zwei Felder gleich heissen, und auch, wenn Jira schon ein eingebautes Feld dieses Namens hat,
-      etwa Priority. Sprint und Story Points werden ohne Eintrag gefunden.
+      Weitere Jira-Felder, die der Assistent anzeigen, durchsuchen, zum Gruppieren verwenden
+      und bei Zahlen zusammenzählen darf. Geben Sie den Namen ein, wie Jira ihn anzeigt, oder
+      die ID, z. B. customfield_10046. Geben Sie die ID ein, wenn zwei Felder gleich heissen,
+      und auch, wenn Jira schon ein eingebautes Feld dieses Namens hat, etwa Priority. Sprint
+      und Story Points werden ohne Eintrag gefunden.
   query_instructions:
     label: Anweisungen für die Abfrage
     help: Wie aus einer Anfrage eine JQL-Bedingung wird, z. B. welche Felder zu verwenden
@@ -43,9 +40,9 @@ config:
   response_instructions:
     label: Anweisungen für die Antwort
     help: >-
-      Wie die ausgewählten Tickets beantwortet werden, z. B. Versionshinweise nach Typ gruppiert
-      oder eine Qualitätsprüfung jedes Tickets. Werden alle Tickets auf einmal gelesen, erhält
-      das Modell jedes ausgewählte Ticket vollständig.
+      Wie die ausgewählten Tickets beantwortet werden, z. B. Versionshinweise nach Typ
+      gruppiert oder eine Qualitätsprüfung jedes Tickets. Ohne Tool-Loop-Modus erhält das
+      Modell jedes ausgewählte Ticket vollständig.
 steps:
   contextualize:
     name: Anfrage lesen
@@ -61,7 +58,7 @@ steps:
     description: Liest jedes passende Ticket aus Jira und beantwortet die Anfrage
       daraus, wie es die Anweisungen für die Antwort vorgeben.
   start_loop:
-    name: Schrittweise Antwort beginnen
+    name: Frage vorbereiten
     description: >-
       Prüft die Verbindung zu Jira, liest die Versionen und JQL in der Nachricht und übergibt die
       Frage dem Modell mit seinen Werkzeugen.

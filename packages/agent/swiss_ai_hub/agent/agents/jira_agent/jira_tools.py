@@ -138,7 +138,7 @@ _NAMES = {"group_by": Group, "columns": Column}
 
 
 class JiraTools(BaseToolSpec):
-    """The three read-only tools of the step-by-step mode. A model sees the texts here as they are; they were measured
+    """The three read-only tools of the tool loop mode. A model sees the texts here as they are; they were measured
     in a trial, so a change of wording needs another measurement. The work is done by the classes they call."""
 
     spec_functions = ["find_tickets", "count_tickets", "read_tickets"]
