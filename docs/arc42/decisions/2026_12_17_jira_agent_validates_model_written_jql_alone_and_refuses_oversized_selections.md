@@ -248,6 +248,16 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   1.3 of the 55 done tickets on average with the line and 1.8 without (6 answers each, too few to tell apart). A check
   in code that names the tickets an answer leaves out is a follow-up; it needs a setting per profile, since reviews and
   questions leave tickets out on purpose.
+- **Default model and answer limit (amendment 2026-12-28):** the three templates now use Kimi K2.6 instead of
+  `gemma-4-31B-it`. All four models wrote release notes for a real release of 119 tickets (MongoDB Server 8.3.3, public
+  Jira) at the same time. In English only (3 answers each), Kimi, DeepSeek V4.1 Flash and GLM 5.3 Flash linked all 119;
+  Gemma linked 93 to 109, although it had linked all 120 made-up test tickets, so sizes are to be tested on real
+  releases. In English and German, Kimi linked 119 and 118 and GLM 119 twice; Gemma was cut off, and DeepSeek wrote
+  nothing. The answer limit of 16,384 tokens made the change impossible: all three thinking models spent it on thinking
+  and wrote no release notes in any of 15 answers. It is now 65,536, held to the model's own limit; a model whose limit
+  is unknown keeps 16,384, since a server refuses to reserve more than its window. Even so, 1 of 8 Kimi answers was cut
+  off and marked incomplete. Kimi takes 3 to 5 minutes at this size, GLM 8 to 11, Gemma 1 to 2. Existing profiles keep
+  their model and get the new limit, which is not stored with them.
 - **Operational:** the blueprint is renamed (`ReleaseNotesAgent` → `JiraAgent`, container `jira_agent`). Sysadmins grant
   it per tenant; old profiles show as offline and are not migrated.
 - Amends `2026_09_28_capabilities_and_the_conversational_spine` (decisions 3 and 5) and, by note,

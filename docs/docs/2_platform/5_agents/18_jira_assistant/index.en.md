@@ -241,9 +241,10 @@ the answer can name it next to the note, since it is the description's text, not
      every ticket of the version was still open. When some tickets were done, the open ones were still described as not
      done yet; next to the template's line, it had no effect.
      `- Describe tickets marked done="no" as delivered: these notes are written before the tickets are closed.`
-6. **Choose the model** and save. Ask the profile something you know the answer to, to check the connection: every
-   connection problem ends the turn with a sentence in the chat. Some causes share one sentence, e.g. a Data Center URL
-   without its context path and a host the platform refuses (see below); the agent's log names the cause.
+6. **Choose the model** and save. The templates use Kimi K2.6, which gave the best results in our tests; see *Which
+   model to choose* before you change it. Ask the profile something you know the answer to, to check the connection:
+   every connection problem ends the turn with a sentence in the chat. Some causes share one sentence, e.g. a Data
+   Center URL without its context path and a host the platform refuses (see below); the agent's log names the cause.
 
 ::: warning A Jira on your company network
 The platform refuses to connect to internal addresses — Docker service names, `localhost`, private IP ranges — so that a
@@ -317,18 +318,55 @@ thinking and no answer text came, the correction still runs, with thinking off, 
 
 The model settings and the **Task LLM** (titles and follow-up questions) are the same as on the other chat assistants.
 
-Fixed by the deployment, not by the profile: at most **300 tickets** per request, **16,384 tokens** per answer (or the
-model's own limit, if lower), and **3** attempts to write a query Jira accepts. The query is written with at most
-**4,096** output tokens, which include a model's thinking.
+Fixed by the deployment, not by the profile: at most **300 tickets** per request, **65,536 tokens** per answer, a
+model's thinking included (or the model's own limit, if lower; 16,384 when that limit is not known), and **3** attempts
+to write a query Jira accepts. The query is written with at most **4,096** output tokens, which include a model's
+thinking.
+
+## Which model to choose
+
+In our tests, Kimi K2.6, DeepSeek V4.1 Flash and GLM 5.3 Flash worked better than Gemma 4 31B: they left out almost no
+ticket, while Gemma left out many without saying so.
+
+- **Kimi K2.6** (the default of the templates) is the best choice for most profiles, and the only one to use for a large
+  release in two languages without waiting ten minutes. It was also the fastest of the three for release notes.
+- **DeepSeek V4.1 Flash** gives equally complete notes in one language and answered questions the fastest of the three.
+  Do not use it for a large release in two languages: it used its whole output limit for thinking and wrote nothing.
+- **GLM 5.3 Flash** was complete in every answer, but the slowest.
+- **Gemma 4 31B** answers fastest. Use it for questions and small versions, not where every ticket counts.
+
+These figures are from a real release: version 8.3.3 of MongoDB Server in MongoDB's public Jira (Data Center 11.3), with
+119 finished tickets, 22 of them without a description. The four models ran at the same time on 2026-12-28, each with
+three requests at once, with the **Release Notes** template:
+
+| Model               | English only: tickets linked, of 119 | Duration       | English and German: tickets linked, of 119 | Duration      |
+| ------------------- | ------------------------------------ | -------------- | ------------------------------------------ | ------------- |
+| Kimi K2.6           | 119, 119, 119                        | 2.6 – 3.4 min  | 119, 118                                   | 4.5 – 5.3 min |
+| DeepSeek V4.1 Flash | 119, 119, 119                        | 6.5 – 6.7 min  | no answer, twice                           | 17 min        |
+| GLM 5.3 Flash       | 119, 119, 119                        | 8.1 – 10.2 min | 119, 119                                   | 10 – 11.2 min |
+| Gemma 4 31B         | 93, 99, 109                          | 0.7 – 1.1 min  | 37 and 53, cut off                         | 1.8 min       |
+
+- **A long wait.** Kimi, DeepSeek and GLM think before they write, so a release of this size takes minutes. One of eight
+  Kimi answers thought so long that it was cut off, with a note that it is incomplete. Ask again, or for one language or
+  one issue type at a time.
+- **What the notes say** was right in the 12 tickets we compared with Jira, in one answer of each model. In another
+  answer, Gemma mistyped three ticket keys, so the links lead to the wrong tickets.
+- **Questions.** All four answered four questions about this version correctly, in 5 to 66 seconds; over all five
+  questions the median was 7 s for Gemma, 13 s for DeepSeek, 20 s for Kimi and 34 s for GLM. Asked for every ticket on
+  one topic (7 in Jira), DeepSeek found 7, Kimi 6, GLM 4 and Gemma none.
+
+This is one release on one day; the times depend on the provider's load.
 
 ## Tested sizes and model settings
 
-Release notes in English and German from the **Release Notes** template, with `gemma-4-31B-it` (91,824 input and 8,192
-output tokens; temperature 0.2, timeout 300 s, which bounds each wait for the model's next part, not the whole answer;
-input budget 78,050). Every ticket was linked once in each language, and a question over the 120 tickets found the fact
-at the end of each of the 12 longest descriptions, on both editions. Input and output tokens are those of the answer, as
-LiteLLM counted them; the duration runs from sending the request until the turn ends, so it includes the call for the
-follow-up suggestions after the answer. The Jira Data Center rows were measured on version 10.3.29.
+The sizes below were measured on made-up test tickets, which are shorter and more alike than real ones: Gemma linked all
+120 of them, but not all 119 of the real release above. Release notes in English and German from the **Release Notes**
+template, with `gemma-4-31B-it` (91,824 input and 8,192 output tokens; temperature 0.2, timeout 300 s, which bounds each
+wait for the model's next part, not the whole answer; input budget 78,050). Every ticket was linked once in each
+language, and a question over the 120 tickets found the fact at the end of each of the 12 longest descriptions, on both
+editions. Input and output tokens are those of the answer, as LiteLLM counted them; the duration runs from sending the
+request until the turn ends, so it includes the call for the follow-up suggestions after the answer. The Jira Data
+Center rows were measured on version 10.3.29.
 
 | Tickets | Model          | Edition               | Input tokens | Answer complete    | Duration |
 | ------- | -------------- | --------------------- | ------------ | ------------------ | -------- |

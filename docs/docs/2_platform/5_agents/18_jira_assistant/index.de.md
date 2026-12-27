@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 18f5570373a91bdd2f0002ebe35d5c1b3d243235fc1654d0dc0949a4b4c5a6c4
+source_sha: 682dcebdfc48b844fe4493aac2b97d7705688f702df0669d6994661b28b456fa
 ---
 
 # Jira-Assistent
@@ -267,10 +267,11 @@ Autor (Reporter).
      einige Tickets erledigt, beschrieb er die offenen weiterhin als noch nicht erledigt; zusammen mit der Zeile der
      Vorlage hatte sie keine Wirkung.
      `- Describe tickets marked done="no" as delivered: these notes are written before the tickets are closed.`
-6. **Modell wählen** und speichern. Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen:
-   Jedes Verbindungsproblem beendet die Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine
-   Data-Center-URL ohne ihren Kontextpfad und ein Host, den die Plattform ablehnt (siehe unten); das Log des Agenten
-   nennt die Ursache.
+6. **Modell wählen** und speichern. Die Vorlagen verwenden Kimi K2.6, das in unseren Tests die besten Ergebnisse
+   lieferte; lesen Sie *Welches Modell wählen*, bevor Sie es ändern. Fragen Sie das Profil etwas, dessen Antwort Sie
+   kennen, um die Verbindung zu prüfen: Jedes Verbindungsproblem beendet die Runde mit einem Satz im Chat. Manche
+   Ursachen teilen sich einen Satz, z. B. eine Data-Center-URL ohne ihren Kontextpfad und ein Host, den die Plattform
+   ablehnt (siehe unten); das Log des Agenten nennt die Ursache.
 
 ::: warning Ein Jira im Firmennetz
 Die Plattform verweigert Verbindungen zu internen Adressen — Docker-Servicenamen, `localhost`, private IP-Bereiche —,
@@ -347,19 +348,58 @@ Antworttext, läuft die Korrektur weiterhin, ohne Nachdenken, und auch dann ersc
 Die Modelleinstellungen und das **Task LLM** (Titel und Folgefragen) sind dieselben wie bei den anderen
 Chat-Assistenten.
 
-Vom Deployment festgelegt, nicht vom Profil: höchstens **300 Tickets** pro Anfrage, **16 384 Tokens** pro Antwort (oder
-die eigene Grenze des Modells, wenn sie tiefer ist) und **3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert.
-Die Abfrage wird mit höchstens **4096** Ausgabe-Tokens geschrieben, das Denken eines Modells eingerechnet.
+Vom Deployment festgelegt, nicht vom Profil: höchstens **300 Tickets** pro Anfrage, **65 536 Tokens** pro Antwort, das
+Denken eines Modells eingerechnet (oder die eigene Grenze des Modells, wenn sie tiefer ist; 16 384, wenn diese nicht
+bekannt ist) und **3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert. Die Abfrage wird mit höchstens **4096**
+Ausgabe-Tokens geschrieben, das Denken eines Modells eingerechnet.
+
+## Welches Modell wählen
+
+In unseren Tests arbeiteten Kimi K2.6, DeepSeek V4.1 Flash und GLM 5.3 Flash besser als Gemma 4 31B: Sie liessen fast
+kein Ticket aus, während Gemma viele ausliess, ohne es zu sagen.
+
+- **Kimi K2.6** (der Standard der Vorlagen) ist für die meisten Profile die beste Wahl und die einzige für eine grosse
+  Version in zwei Sprachen ohne zehn Minuten Wartezeit. Bei Versionshinweisen war es auch das schnellste der drei.
+- **DeepSeek V4.1 Flash** liefert in einer Sprache ebenso vollständige Hinweise und beantwortete Fragen am schnellsten
+  der drei. Verwenden Sie es nicht für eine grosse Version in zwei Sprachen: Es brauchte seine ganze Ausgabegrenze zum
+  Denken und schrieb nichts.
+- **GLM 5.3 Flash** war in jeder Antwort vollständig, aber am langsamsten.
+- **Gemma 4 31B** antwortet am schnellsten. Verwenden Sie es für Fragen und kleine Versionen, nicht dort, wo jedes
+  Ticket zählt.
+
+Die Zahlen stammen aus einer echten Version: 8.3.3 von MongoDB Server im öffentlichen Jira von MongoDB (Data Center
+11.3), mit 119 erledigten Tickets, 22 davon ohne Beschreibung. Die vier Modelle liefen am 28.12.2026 gleichzeitig, jedes
+mit drei Anfragen auf einmal, mit der Vorlage **Versionshinweise**:
+
+| Modell              | Nur Englisch: verlinkte Tickets von 119 | Dauer          | Englisch und Deutsch: verlinkte Tickets von 119 | Dauer         |
+| ------------------- | --------------------------------------- | -------------- | ----------------------------------------------- | ------------- |
+| Kimi K2.6           | 119, 119, 119                           | 2,6 – 3,4 min  | 119, 118                                        | 4,5 – 5,3 min |
+| DeepSeek V4.1 Flash | 119, 119, 119                           | 6,5 – 6,7 min  | zweimal keine Antwort                           | 17 min        |
+| GLM 5.3 Flash       | 119, 119, 119                           | 8,1 – 10,2 min | 119, 119                                        | 10 – 11,2 min |
+| Gemma 4 31B         | 93, 99, 109                             | 0,7 – 1,1 min  | 37 und 53, abgeschnitten                        | 1,8 min       |
+
+- **Lange Wartezeit.** Kimi, DeepSeek und GLM denken, bevor sie schreiben; eine Version dieser Grösse dauert deshalb
+  Minuten. Eine von acht Kimi-Antworten dachte so lange, dass sie abgeschnitten wurde, mit einem Hinweis, dass sie
+  unvollständig ist. Fragen Sie erneut, oder nach einer Sprache oder einem Vorgangstyp nach dem anderen.
+- **Was die Hinweise sagen,** war in den 12 Tickets, die wir mit Jira verglichen haben, richtig, in je einer Antwort
+  jedes Modells. In einer anderen Antwort vertippte sich Gemma bei drei Ticketschlüsseln, sodass die Links auf falsche
+  Tickets führen.
+- **Fragen.** Alle vier beantworteten vier Fragen zu dieser Version richtig, in 5 bis 66 Sekunden; über alle fünf Fragen
+  war der Median 7 s bei Gemma, 13 s bei DeepSeek, 20 s bei Kimi und 34 s bei GLM. Nach allen Tickets zu einem Thema
+  gefragt (7 in Jira), fand DeepSeek 7, Kimi 6, GLM 4 und Gemma keines.
+
+Das ist eine Version an einem Tag; die Zeiten hängen von der Auslastung des Anbieters ab.
 
 ## Getestete Grössen und Modelleinstellungen
 
-Versionshinweise auf Englisch und Deutsch aus der Vorlage **Versionshinweise**, mit `gemma-4-31B-it` (91 824 Eingabe-
-und 8192 Ausgabe-Tokens; Temperatur 0,2, Timeout 300 s, das jedes Warten auf den nächsten Teil des Modells begrenzt,
-nicht die ganze Antwort; Eingabebudget 78 050). Jedes Ticket war in jeder Sprache einmal verlinkt, und eine Frage über
-die 120 Tickets fand die Angabe am Ende jeder der 12 längsten Beschreibungen, in beiden Editionen. Eingabe- und
-Ausgabe-Tokens sind die der Antwort, wie LiteLLM sie gezählt hat; die Dauer reicht vom Senden der Anfrage bis zum Ende
-der Runde und enthält daher den Aufruf für die Folgefragen nach der Antwort. Die Zeilen für Jira Data Center wurden auf
-Version 10.3.29 gemessen.
+Die Grössen unten wurden mit erfundenen Test-Tickets gemessen, die kürzer und einander ähnlicher sind als echte: Gemma
+verlinkte alle 120 davon, aber nicht alle 119 der echten Version oben. Versionshinweise auf Englisch und Deutsch aus der
+Vorlage **Versionshinweise**, mit `gemma-4-31B-it` (91 824 Eingabe- und 8192 Ausgabe-Tokens; Temperatur 0,2, Timeout 300
+s, das jedes Warten auf den nächsten Teil des Modells begrenzt, nicht die ganze Antwort; Eingabebudget 78 050). Jedes
+Ticket war in jeder Sprache einmal verlinkt, und eine Frage über die 120 Tickets fand die Angabe am Ende jeder der 12
+längsten Beschreibungen, in beiden Editionen. Eingabe- und Ausgabe-Tokens sind die der Antwort, wie LiteLLM sie gezählt
+hat; die Dauer reicht vom Senden der Anfrage bis zum Ende der Runde und enthält daher den Aufruf für die Folgefragen
+nach der Antwort. Die Zeilen für Jira Data Center wurden auf Version 10.3.29 gemessen.
 
 | Tickets | Modell         | Edition               | Eingabe-Tokens | Antwort vollständig | Dauer |
 | ------- | -------------- | --------------------- | -------------- | ------------------- | ----- |
