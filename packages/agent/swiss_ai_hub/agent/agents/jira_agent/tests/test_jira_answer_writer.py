@@ -236,7 +236,7 @@ def test_a_selection_that_does_not_fit_is_refused_with_what_to_narrow(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("model_limit", "cap"), [(8192, 8192), (32768, 16384), (None, 16384)])
+@pytest.mark.parametrize(("model_limit", "cap"), [(8192, 8192), (65536, 65536), (131072, 65536), (None, 16384)])
 async def test_the_answer_is_held_to_the_smaller_of_the_two_output_limits(model_limit: int | None, cap: int):
     model = RecordingAnswerModel(["Notes."], max_tokens=model_limit)
 

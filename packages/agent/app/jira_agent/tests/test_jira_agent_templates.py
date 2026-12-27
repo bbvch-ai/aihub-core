@@ -58,6 +58,11 @@ def test_each_template_has_instructions_of_its_own():
     assert len({template.response_instructions for template in _TEMPLATES}) == len(_TEMPLATES)
 
 
+def test_every_template_uses_the_model_that_left_out_the_fewest_tickets(template: JiraAgentConfig):
+    """On a real release of 119 tickets, Kimi left out at most one and Gemma 10 or more (ADR 2026_12_17)."""
+    assert template.llm.model_name == "text-generation/Kimi-K2.6"
+
+
 def test_a_long_answer_has_time_to_stream(template: JiraAgentConfig):
     assert template.llm.default_parameter.timeout == 300.0
 

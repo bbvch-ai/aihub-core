@@ -59,6 +59,7 @@ _NOT_DONE = (
 _FACTS = "Facts about the query: {facts}."
 _LANGUAGE = "Answer in the language of the user's message, unless the instructions above name the language."
 _EVERY_TICKET = "every ticket in the permitted projects"
+_UNKNOWN_LIMIT_TOKENS = 16384
 
 
 class JiraAnswerWriter:
@@ -158,8 +159,9 @@ class JiraAnswerWriter:
         return True
 
     def answer_cap(self, model_limit: Annotated[int | None, "The model's own output limit, if known"]) -> int:
+        """A model whose limit is unknown may have a small window, and a server refuses to reserve more than that."""
         if model_limit is None:
-            return self._config.max_answer_tokens
+            return min(self._config.max_answer_tokens, _UNKNOWN_LIMIT_TOKENS)
         return min(self._config.max_answer_tokens, model_limit)
 
     def _instructions(self, condition: str, block: JiraTicketBlock, notes: Sequence[JiraQueryNote]) -> str:
