@@ -47,7 +47,7 @@ class JiraTicketSelection:
 
     MOST_TICKETS: ClassVar[int] = 2_000
     FILTERED: ClassVar[str] = (
-        "This assistant only sees tickets that match: `{jql}`. Others exist but are not counted, so 0 or 100 % can "
+        "This assistant only sees tickets that match: `{jql}`. Others are not counted, so 0 or 100 % can "
         "come from this filter alone. If a question is about tickets outside it, tell the user that it cannot be "
         "answered beyond this filter."
     )

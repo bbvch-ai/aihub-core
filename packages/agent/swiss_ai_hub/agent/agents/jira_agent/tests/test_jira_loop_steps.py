@@ -497,7 +497,7 @@ class TestAProfileWithAFixedFilter:
         assert (type(stop), stop.notes) == (LLMStopEvent, [self.NOTE])
         assert [message for _, message in bench.notices] == [self.NOTE]
         told = (
-            "This assistant only sees tickets that match: `status = Done`. Others exist but are not counted, so 0 or "
+            "This assistant only sees tickets that match: `status = Done`. Others are not counted, so 0 or "
             "100 % can come from this filter alone. If a question is about tickets outside it, tell the user that it "
             "cannot be answered beyond this filter."
         )
