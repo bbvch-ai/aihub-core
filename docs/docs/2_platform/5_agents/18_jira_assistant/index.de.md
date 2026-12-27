@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 682dcebdfc48b844fe4493aac2b97d7705688f702df0669d6994661b28b456fa
+source_sha: f88f18d274aa6dfe57021f6b15146b2de3cabf1165b57fcacb0061d4d4082ec2
 ---
 
 # Jira-Assistent
@@ -391,6 +391,38 @@ mit drei Anfragen auf einmal, mit der Vorlage **Versionshinweise**:
 Das ist eine Version an einem Tag; die Zeiten hängen von der Auslastung des Anbieters ab.
 
 ## Getestete Grössen und Modelleinstellungen
+
+### Echte Versionen
+
+Versionshinweise auf Englisch und Deutsch für vier Versionen von MongoDB Server aus dem öffentlichen Jira von MongoDB
+(Data Center 11.3.15), gemessen am 28.12.2026 mit der ausgelieferten Vorlage **Versionshinweise**: Kimi K2.6 (184 448
+Eingabe- und 65 536 Ausgabe-Tokens), Temperatur 0,2, Timeout 300 s, fester Filter
+`issuetype not in subTaskIssueTypes()`. Die Anfrage war *„Release notes for 8.3.3"*, jeweils mit der Version.
+
+| Version | Tickets | Verlinkt, Englisch und Deutsch | Eingabe-Tokens | Tokens fürs Denken | Tokens der Antwort | Übrige Ausgabe-Tokens | Dauer |
+| ------- | ------- | ------------------------------ | -------------- | ------------------ | ------------------ | --------------------- | ----- |
+| 9.0.2   | 13      | 13 und 13                      | 4343           | 6121               | 1149               | 58 266                | 83 s  |
+| 8.2.10  | 30      | 30 und 30                      | 9081           | 6877               | 2980               | 55 679                | 102 s |
+| 8.3.8   | 58      | 58 und 58                      | 14 038         | 21 336             | 5024               | 39 176                | 185 s |
+| 8.3.3   | 119     | 119 und 119                    | 26 367         | 30 690             | 10 569             | 24 277                | 319 s |
+
+Die Ausgabegrenze umfasst das Denken und die Antwort zusammen; die Eingabe hat eine eigene Grenze. Für die 119 Tickets
+braucht die Antwort selbst 3800 bis 5200 Tokens auf Englisch und 8000 bis 10 600 in beiden Sprachen. Das Denken nimmt
+den grössten Teil der Grenze ein, und wie viel, unterscheidet sich von Antwort zu Antwort:
+
+| Modell, 119 Tickets | Antworten | Tokens fürs Denken                | Übrige Ausgabe-Tokens                               |
+| ------------------- | --------- | --------------------------------- | --------------------------------------------------- |
+| Kimi K2.6           | 8         | 23 807 – 62 770                   | 12 105 – 37 357; keine in der einen abgeschnittenen |
+| GLM 5.3 Flash       | 5         | 38 034 – 50 800                   | 6700 – 23 683                                       |
+| DeepSeek V4.1 Flash | 5         | 20 095 – 21 569 auf Englisch      | 38 749 – 40 496                                     |
+|                     |           | 65 536 in beiden Sprachen         | keine, und keine Antwort                            |
+| Gemma 4 31B         | 5         | keine, aber seine Grenze ist 8192 | 4279 – 4603 auf Englisch; keine in beiden           |
+
+Die Antwort allein hätte gut Platz, aber langes Denken kann zu wenig davon übrig lassen, und eine grössere Version macht
+das wahrscheinlicher. Mehr lässt die Modellkonfiguration der Plattform für diese Modelle nicht zu. Fragen Sie bei mehr
+Tickets nach einer Sprache oder nach einem Vorgangstyp nach dem anderen.
+
+### Test-Tickets
 
 Die Grössen unten wurden mit erfundenen Test-Tickets gemessen, die kürzer und einander ähnlicher sind als echte: Gemma
 verlinkte alle 120 davon, aber nicht alle 119 der echten Version oben. Versionshinweise auf Englisch und Deutsch aus der

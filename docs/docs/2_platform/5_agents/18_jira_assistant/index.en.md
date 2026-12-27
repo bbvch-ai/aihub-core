@@ -359,6 +359,38 @@ This is one release on one day; the times depend on the provider's load.
 
 ## Tested sizes and model settings
 
+### Real releases
+
+Release notes in English and German for four releases of MongoDB Server from MongoDB's public Jira (Data Center
+11.3.15), measured on 2026-12-28 with the **Release Notes** template as shipped: Kimi K2.6 (184,448 input and 65,536
+output tokens), temperature 0.2, timeout 300 s, fixed filter `issuetype not in subTaskIssueTypes()`. The request was
+*"Release notes for 8.3.3"*, with the version of each release.
+
+| Release | Tickets | Linked, English and German | Input tokens | Thinking tokens | Answer tokens | Output tokens left | Duration |
+| ------- | ------- | -------------------------- | ------------ | --------------- | ------------- | ------------------ | -------- |
+| 9.0.2   | 13      | 13 and 13                  | 4,343        | 6,121           | 1,149         | 58,266             | 83 s     |
+| 8.2.10  | 30      | 30 and 30                  | 9,081        | 6,877           | 2,980         | 55,679             | 102 s    |
+| 8.3.8   | 58      | 58 and 58                  | 14,038       | 21,336          | 5,024         | 39,176             | 185 s    |
+| 8.3.3   | 119     | 119 and 119                | 26,367       | 30,690          | 10,569        | 24,277             | 319 s    |
+
+The output limit covers the thinking and the answer together, and the input has a limit of its own. For the 119 tickets,
+the answer itself needs 3,800 to 5,200 tokens in English and 8,000 to 10,600 in both languages. The thinking takes most
+of the limit, and how much differs from answer to answer:
+
+| Model, 119 tickets  | Answers | Thinking tokens              | Output tokens left                       |
+| ------------------- | ------- | ---------------------------- | ---------------------------------------- |
+| Kimi K2.6           | 8       | 23,807 – 62,770              | 12,105 – 37,357; none in the one cut off |
+| GLM 5.3 Flash       | 5       | 38,034 – 50,800              | 6,700 – 23,683                           |
+| DeepSeek V4.1 Flash | 5       | 20,095 – 21,569 in English   | 38,749 – 40,496                          |
+|                     |         | 65,536 in both languages     | none, and no answer                      |
+| Gemma 4 31B         | 5       | none, but its limit is 8,192 | 4,279 – 4,603 in English; none in both   |
+
+The answer alone would fit easily, but long thinking can leave too little room for it, and a larger release makes that
+more likely. The limit is the most the platform's model configuration allows these models. For more tickets, ask for one
+language or one issue type at a time.
+
+### Test tickets
+
 The sizes below were measured on made-up test tickets, which are shorter and more alike than real ones: Gemma linked all
 120 of them, but not all 119 of the real release above. Release notes in English and German from the **Release Notes**
 template, with `gemma-4-31B-it` (91,824 input and 8,192 output tokens; temperature 0.2, timeout 300 s, which bounds each
