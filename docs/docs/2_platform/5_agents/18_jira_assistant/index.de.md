@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 4fffcffb2265bd503856f9bca74e535256efd51e4a16ab78f15a9062b59fbf12
+source_sha: 18f5570373a91bdd2f0002ebe35d5c1b3d243235fc1654d0dc0949a4b4c5a6c4
 ---
 
 # Jira-Assistent
@@ -36,7 +36,11 @@ flowchart TD
 1. **Abfrage schreiben.** Das Modell schreibt eine JQL-Bedingung aus der Anfrage, den **Anweisungen für die Abfrage**,
    den Projekten mit ihren Jira-Namen, den Vorgangstypen, die jedes Projekt aufführt, ihren Versionen (neueste zuerst)
    und dem heutigen Datum. Frühere Anfragen im Gespräch zählen: Nach *„Was ist in 2.0?"* wählt *„nur die Bugs"* die Bugs
-   von 2.0. JQL in der Nachricht wird unverändert verwendet.
+   von 2.0. JQL in der Nachricht wird unverändert verwendet. Nennt die Anfrage eine Version, wählt die Abfrage
+   normalerweise alle ihre Tickets, und die Antwort findet darunter, worum es geht. Eine Frage ohne Version (*„Wie viele
+   Rechnungen passen in ein ZIP-Archiv?"*) sucht im Text der Tickets nach den wichtigen Wörtern, in der Sprache der
+   Anfrage, auf Englisch und auf Deutsch und auch mit anderen Endungen; so findet eine englische Frage ein deutsches
+   Ticket.
 2. **Prüfen.** Zuerst prüft der Assistent selbst die Projekte, die die Bedingung nennt (siehe unten), dann prüft Jira
    die Bedingung allein und zusammen mit der Projekteinschränkung und dem **festen JQL-Filter** des Profils. Lehnt einer
    der beiden sie ab, erfährt das Modell den Grund und schreibt sie neu, höchstens in drei Versuchen. Jiras eigener Text
@@ -106,6 +110,7 @@ Projekte, Vorgangstypen und abgelehnte Werte werden so behandelt:
 | JQL in der Nachricht, das Jira ablehnt oder das sortiert (`ORDER BY`)               | Das JQL, und es zu prüfen oder die Anfrage in Worten zu beschreiben                                 |
 | Nach drei Versuchen keine Abfrage, die Jira akzeptiert                              | Den letzten Versuch, und Feld und Wert zu nennen („Bugs in Lösungsversion 2.0")                     |
 | Kein Ticket passt                                                                   | Dass keines in den Projekten passt, und mit dem festen Filter, wenn einer gesetzt ist               |
+| Kein Ticket passt zu einer Wortsuche                                                | Dasselbe, mit den gesuchten Wörtern; andere zu versuchen oder eine Version zu nennen                |
 | Mehr Tickets passen, als das Profil lesen darf (300)                                | Die Anfrage einzugrenzen, z. B. nach Version, Vorgangstyp oder Status                               |
 | Die Tickets passen nicht in die Eingabe des Modells                                 | Ihre Grösse gegenüber dem Platz, die drei grössten, und die Anfrage einzugrenzen                    |
 | Ein einzelnes Ticket passt allein nicht                                             | Seinen Schlüssel, und es wegzulassen                                                                |
@@ -191,6 +196,11 @@ Autor (Reporter).
   *Getestete Grössen und Modelleinstellungen*). Wenn jedes Ticket zählt, vergleichen Sie die Antwort mit der Anzahl
   gelesener Tickets, die als Gedanke des Laufs erscheint, oder mit der Liste in Jira, oder fragen Sie nach einem
   kleineren Teil, etwa nach einem Vorgangstyp nach dem anderen.
+- **Er findet Wörter, keine Bedeutungen.** Eine Frage ohne Version findet ein Ticket nur, wenn es eines der gesuchten
+  Wörter verwendet: *„ausgeloggt"* findet keines, das *„Sitzung abgelaufen"* sagt. Passt nichts, nennt die Antwort die
+  gesuchten Wörter. Kennen Sie die Version, nennen Sie sie: Dann wird normalerweise jedes ihrer Tickets gelesen. Sind
+  die Tickets in anderen Sprachen als Englisch und Deutsch geschrieben, sagen Sie das in den Anweisungen für die
+  Abfrage; das geht vor.
 - **Er zählt keine Tickets pro Projekt.** Das Modell erhält die Anzahl pro Vorgangstyp und Status; eine Anzahl pro
   Projekt zählt es selbst, und diese kann falsch sein.
 - **Er liest die Lösung (Resolution) nicht.** Ein als *Won't Do* oder *Duplicate* geschlossenes Ticket zählt als
@@ -216,8 +226,15 @@ Autor (Reporter).
      Profil, das vor diesem Abschnitt erstellt wurde, führt solche Tickets als noch nicht erledigt auf, meist in einer
      eigenen Liste am Ende und manchmal ohne Links. Für den Abschnitt erstellen Sie ein neues Profil aus der Vorlage,
      oder Sie kopieren die Zeile der Vorlage, die mit *Tickets marked done="no"* beginnt, in die Anweisungen für die
-     Antwort des alten Profils.
-   - **Ticket-Qualitätsprüfung:** Was in Tickets vor der Planung fehlt oder unklar ist, jeweils mit einem Vorschlag.
+     Antwort des alten Profils. Ein älteres Profil kann auch Tickets ohne sichtbare Änderung weglassen, etwa die
+     Aktualisierung einer Bibliothek; die Zeile der Vorlage, die mit *End every bullet* beginnt, verlangt sie jetzt.
+   - **Ticket-Qualitätsprüfung:** Was in Tickets vor der Planung fehlt oder unklar ist, jeweils mit einem Vorschlag. Die
+     Prüfung einer Version umfasst auch ihre erledigten Tickets; fragen Sie nach *„den offenen Tickets von 4.0"*, um sie
+     wegzulassen. Ein aus einer früheren Vorlage erstelltes Profil kann ein Ticket mit langer Beschreibung als in
+     Ordnung bezeichnen, obwohl es keine Akzeptanzkriterien aufführt, oder nur die offenen Tickets prüfen. Um beides zu
+     beheben, erstellen Sie ein neues Profil aus der Vorlage, oder Sie kopieren zwei ihrer Zeilen: die, die mit *A
+     ticket has acceptance criteria only* beginnt, in die Anweisungen für die Antwort, und die, die mit *When the
+     request names no restriction* beginnt, anstelle der alten in die Anweisungen für die Abfrage.
    - **Fragen zu Tickets:** Antworten zu Tickets, etwa was sich in einem Release geändert hat oder worin sich zwei
      Releases unterscheiden.
 3. **Jira verbinden.** Geben Sie unter **Jira** die URL, die Edition und das Token ein:
@@ -332,7 +349,7 @@ Chat-Assistenten.
 
 Vom Deployment festgelegt, nicht vom Profil: höchstens **300 Tickets** pro Anfrage, **16 384 Tokens** pro Antwort (oder
 die eigene Grenze des Modells, wenn sie tiefer ist) und **3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert.
-Die Abfrage wird mit höchstens **1024** Ausgabe-Tokens geschrieben.
+Die Abfrage wird mit höchstens **4096** Ausgabe-Tokens geschrieben, das Denken eines Modells eingerechnet.
 
 ## Getestete Grössen und Modelleinstellungen
 
@@ -388,3 +405,7 @@ aus, mit ihr 1,73, und zusätzlich mit dem Abschnitt *Noch nicht erledigt* der V
 als etwa einem Ticket pro Antwort ist nicht ausgeschlossen. Ohne die Markierung liess fast jede Antwort alle 23
 unerledigten Tickets aus und sagte es nicht. Mit ihr nannte jede Antwort alle, ausser einer mit dem Abschnitt der
 Vorlage, die eines ausliess.
+
+Am 2026-12-28, nachdem die Vorlage auch Tickets ohne sichtbare Änderung verlangte, waren die 10, 30, 60 und 120 Tickets
+der Tabelle auf Jira Cloud wieder alle in beiden Sprachen verlinkt. Bei den 78 Tickets liessen 6 Antworten über den
+Assistenten je 1 bis 3 der 55 erledigten weg, im Schnitt 1,3; 6 Antworten der früheren Vorlage liessen 1,8 weg.

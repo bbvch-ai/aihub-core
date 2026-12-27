@@ -35,7 +35,10 @@ flowchart TD
 1. **Write the query.** The model writes a JQL condition from the request, the **query instructions**, the projects with
    their Jira names, the issue types each project lists, their versions (newest first) and today's date. Earlier
    requests in the conversation count: after *"What's in 2.0?"*, *"only the bugs"* selects the bugs of 2.0. JQL in the
-   message is used as it is.
+   message is used as it is. When the request names a version, the query normally selects all its tickets, and the
+   answer finds among them what the request is about. A question that names none (*"How many invoices fit into one ZIP
+   archive?"*) searches the tickets' text for the words that matter, in the language of the request, in English and in
+   German, and with other endings, so an English question finds a German ticket.
 2. **Check it.** The assistant first checks the projects the condition names itself (see below), then Jira checks the
    condition on its own and together with the project restriction and the profile's **fixed JQL filter**. When either
    rejects it, the model is told why and writes it again, up to three attempts. Jira's own text reaches only the model
@@ -98,6 +101,7 @@ Projects, issue types and rejected values are handled as follows:
 | JQL in the message that Jira rejects, or that sorts (`ORDER BY`)    | The JQL, and to check it or describe the request in words                     |
 | No query Jira accepts after three attempts                          | The last attempt, and to name the field and value ("bugs in fix version 2.0") |
 | No ticket matches                                                   | That none matches in the projects, and with the fixed filter when one is set  |
+| No ticket matches a word search                                     | The same, with the words searched for, and to try others or name a version    |
 | More tickets match than the profile may read (300)                  | To narrow the request, e.g. by version, issue type or status                  |
 | The tickets do not fit the model's input                            | Their size against the room, the three largest, and to narrow the request     |
 | One ticket alone does not fit                                       | Its key, and to leave it out                                                  |
@@ -174,6 +178,11 @@ the answer can name it next to the note, since it is the description's text, not
   them to the model, but in a long answer the model may leave a few out, and nothing says so (see *Tested sizes and
   model settings*). When every ticket counts, compare the answer with the number of tickets read, shown as a thought of
   the run, or with the list in Jira, or ask for a smaller part, such as one issue type at a time.
+- **It finds words, not meanings.** A question that names no version finds a ticket only when the ticket uses one of the
+  words searched for: *"logged out"* finds none that says *"session expired"*. When nothing matches, the answer lists
+  the words it searched for. When you know the version, name it: then normally every ticket of it is read. If the
+  tickets are written in other languages than English and German, say so in the query instructions; that takes
+  precedence.
 - **It does not count tickets per project.** The model is given the counts per issue type and status; a count per
   project it tallies itself, and that count can be wrong.
 - **It does not read the resolution.** A ticket closed as *Won't Do* or *Duplicate* counts as done, when its status is
@@ -197,8 +206,15 @@ the answer can name it next to the note, since it is the description's text, not
      Tickets that are not done in Jira go in a last section, *Not yet done*. A profile created before this section
      existed lists such tickets as not done yet, usually in a separate list at the end and sometimes without links. To
      get the section, create a new profile from the template, or copy the template's line that starts with *Tickets
-     marked done="no"* into the old profile's response instructions.
-   - **Ticket Quality Review:** what is missing or unclear in tickets before they are planned, with a suggestion each.
+     marked done="no"* into the old profile's response instructions. An older profile may also leave out tickets without
+     a visible change, such as a library update; the template's line that starts with *End every bullet* now asks for
+     them.
+   - **Ticket Quality Review:** what is missing or unclear in tickets before they are planned, with a suggestion each. A
+     review of a version covers its done tickets too; ask for *"the open tickets of 4.0"* to leave them out. A profile
+     created from an earlier template may call a ticket with a long description fine although it lists no acceptance
+     criteria, or review only the open tickets. To correct both, create a new profile from the template, or copy two of
+     its lines: the one that starts with *A ticket has acceptance criteria only* into the response instructions, and the
+     one that starts with *When the request names no restriction* into the query instructions, in place of the old one.
    - **Ticket Questions:** answers about tickets, such as what changed in a release or how two releases differ.
 3. **Connect Jira.** Under **Jira**, enter the URL, the edition and the token:
    - **Jira Cloud:** the site URL (`https://acme.atlassian.net`), the e-mail of the account and a classic **API token
@@ -303,7 +319,7 @@ The model settings and the **Task LLM** (titles and follow-up questions) are the
 
 Fixed by the deployment, not by the profile: at most **300 tickets** per request, **16,384 tokens** per answer (or the
 model's own limit, if lower), and **3** attempts to write a query Jira accepts. The query is written with at most
-**1,024** output tokens.
+**4,096** output tokens, which include a model's thinking.
 
 ## Tested sizes and model settings
 
@@ -354,3 +370,7 @@ tickets, 23 of them not done. Of the 55 finished tickets, an answer left out 1.9
 with it, and 1.60 with the template's *Not yet done* section as well; a change of less than about one ticket per answer
 is not ruled out. Without the marking, almost every answer left out all 23 unfinished tickets and did not say so. With
 it, every answer named all of them, except one with the template's section, which left out one.
+
+On 2026-12-28, after the template began to ask for tickets without a visible change too, the 10, 30, 60 and 120 tickets
+of the table were all linked again in both languages on Jira Cloud. On the 78 tickets, 6 answers through the assistant
+each left out 1 to 3 of the 55 finished ones, 1.3 on average; 6 answers of the earlier template left out 1.8.

@@ -225,6 +225,29 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   to 4 tickets without saying so, and 27 of 30 with the same prompt sent directly to the model left out 1 to 5. The Jira
   page documents the limit; a replay indicates a limit of the model, since the same few tickets are left out again and
   again, and their order in the prompt and one label changed how often.
+- **Word search (amendment 2026-12-28):** an English question about a feature described only in a German ticket got *"no
+  ticket matches"*, or read every ticket of the project. Jira's text search matches words, stemmed at most in the site's
+  language, so the query prompt now asks for single words in the request's language, English and German, joined with OR
+  and ending in `*`. A word with a hyphen or of up to three letters gets no `*`: `text ~ "two-factor*"` matches nothing
+  on Jira Cloud where `text ~ "two-factor"` does. A request that names a version is not narrowed by words, since a word
+  the ticket spells otherwise would hide it from the answer model; the models follow this most of the time, not always.
+  The rule is in the shared prompt, so stored profiles get it, and administrators' instructions override it. An empty
+  result after a word search names the words. The query's output limit went from 1,024 to 4,096 tokens, because GLM 5.3
+  Flash spent the old one on thinking and returned no condition. Not chosen: widening the query in code when nothing
+  matches, which would answer from tickets the user did not ask about.
+- **Quality review (amendment 2026-12-28):** the review called a finished ticket with a 15,000-character reproduction
+  log fine although it has no acceptance criteria. Two causes, both in the template: German requests for a version were
+  read as its open tickets, and the model took the analysis for criteria. With a line for each, `gemma-4-31B-it` found
+  both tickets without criteria in 18 of 19 answers to differently worded requests in four languages and flagged no
+  other; with the first wording tried and no line on the status, in 6 of 12. Telling the model in the `done="no"`
+  sentence to judge marked tickets like the others made it worse (6 of 10 against 9 of 10) and was dropped, so that
+  sentence is unchanged.
+- **Release notes (amendment 2026-12-28):** in a version of 10 tickets, the notes left out both library updates, marked
+  "no visible change", in 5 of 5 answers. The template now says such a ticket is linked too; all 10 were, in 10 of 10,
+  and all of 30, 60 and 120 once each. In a real version of 78 tickets it does not end the omissions: an answer left out
+  1.3 of the 55 done tickets on average with the line and 1.8 without (6 answers each, too few to tell apart). A check
+  in code that names the tickets an answer leaves out is a follow-up; it needs a setting per profile, since reviews and
+  questions leave tickets out on purpose.
 - **Operational:** the blueprint is renamed (`ReleaseNotesAgent` → `JiraAgent`, container `jira_agent`). Sysadmins grant
   it per tenant; old profiles show as offline and are not migrated.
 - Amends `2026_09_28_capabilities_and_the_conversational_spine` (decisions 3 and 5) and, by note,
