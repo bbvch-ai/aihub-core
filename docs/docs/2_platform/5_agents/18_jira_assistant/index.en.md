@@ -35,10 +35,11 @@ flowchart TD
 1. **Write the query.** The model writes a JQL condition from the request, the **query instructions**, the projects with
    their Jira names, the issue types each project lists, their versions (newest first) and today's date. Earlier
    requests in the conversation count: after *"What's in 2.0?"*, *"only the bugs"* selects the bugs of 2.0. JQL in the
-   message is used as it is. When the request names a version, the query normally selects all its tickets, and the
-   answer finds among them what the request is about. A question that names none (*"How many invoices fit into one ZIP
-   archive?"*) searches the tickets' text for the words that matter, in the language of the request, in English and in
-   German, and with other endings, so an English question finds a German ticket.
+   message is used as it is. When the request names a version, the query is meant to select all its tickets, so that the
+   answer finds among them what the request is about; a question about one topic of a version is still often narrowed to
+   words (see *What it does not do*). A question that names none (*"How many invoices fit into one ZIP archive?"*)
+   searches the tickets' text for the words that matter, in the language of the request, in English and in German, and
+   with other endings, so an English question finds a German ticket.
 2. **Check it.** The assistant first checks the projects the condition names itself (see below), then Jira checks the
    condition on its own and together with the project restriction and the profile's **fixed JQL filter**. When either
    rejects it, the model is told why and writes it again, up to three attempts. Jira's own text reaches only the model
@@ -180,9 +181,11 @@ the answer can name it next to the note, since it is the description's text, not
   the run, or with the list in Jira, or ask for a smaller part, such as one issue type at a time.
 - **It finds words, not meanings.** A question that names no version finds a ticket only when the ticket uses one of the
   words searched for: *"logged out"* finds none that says *"session expired"*. When nothing matches, the answer lists
-  the words it searched for. When you know the version, name it: then normally every ticket of it is read. If the
-  tickets are written in other languages than English and German, say so in the query instructions; that takes
-  precedence.
+  the words it searched for. Naming the version helps, but does not always prevent this: for questions about one topic
+  of a version, the model sometimes searches for words all the same and then reads only the tickets that use them. The
+  query, shown as a thought of the run, then contains `text ~`. JQL in the message does not prevent it either: the model
+  can add words to it. Release notes and quality reviews from the templates read the whole version. If the tickets are
+  written in other languages than English and German, say so in the query instructions; that takes precedence.
 - **It does not count tickets per project.** The model is given the counts per issue type and status; a count per
   project it tallies itself, and that count can be wrong.
 - **It does not read the resolution.** A ticket closed as *Won't Do* or *Duplicate* counts as done, when its status is
@@ -212,9 +215,9 @@ the answer can name it next to the note, since it is the description's text, not
    - **Ticket Quality Review:** what is missing or unclear in tickets before they are planned, with a suggestion each. A
      review of a version covers its done tickets too; ask for *"the open tickets of 4.0"* to leave them out. A profile
      created from an earlier template may call a ticket with a long description fine although it lists no acceptance
-     criteria, or review only the open tickets. To correct both, create a new profile from the template, or copy two of
-     its lines: the one that starts with *A ticket has acceptance criteria only* into the response instructions, and the
-     one that starts with *When the request names no restriction* into the query instructions, in place of the old one.
+     criteria, or review only the open tickets. To correct both, create a new profile from the template, or copy its
+     text into the old one: the line that starts with *A ticket has acceptance criteria only* into the response
+     instructions, and all of the template's query instructions in place of the old ones.
    - **Ticket Questions:** answers about tickets, such as what changed in a release or how two releases differ.
 3. **Connect Jira.** Under **Jira**, enter the URL, the edition and the token:
    - **Jira Cloud:** the site URL (`https://acme.atlassian.net`), the e-mail of the account and a classic **API token
@@ -337,7 +340,8 @@ ticket, while Gemma left out many without saying so.
 
 These figures are from a real release: version 8.3.3 of MongoDB Server in MongoDB's public Jira (Data Center 11.3), with
 119 finished tickets, 22 of them without a description. The four models ran at the same time on 2026-12-28, each with
-three requests at once, with the **Release Notes** template:
+three requests at once, with the **Release Notes** template. Earlier runs with the same settings are given below the
+table:
 
 | Model               | English only: tickets linked, of 119 | Duration       | English and German: tickets linked, of 119 | Duration      |
 | ------------------- | ------------------------------------ | -------------- | ------------------------------------------ | ------------- |
@@ -346,6 +350,9 @@ three requests at once, with the **Release Notes** template:
 | GLM 5.3 Flash       | 119, 119, 119                        | 8.1 – 10.2 min | 119, 119                                   | 10 – 11.2 min |
 | Gemma 4 31B         | 93, 99, 109                          | 0.7 – 1.1 min  | 37 and 53, cut off                         | 1.8 min       |
 
+- **Earlier runs, same settings.** Three more Kimi answers: one in English linked 118 in 5.9 minutes, one in both
+  languages 119 in 7.1 minutes, and one was cut off after 7.4 minutes. Five more Gemma answers: 96 and 97 in English and
+  one cut off, 99 and 86 in both languages.
 - **A long wait.** Kimi, DeepSeek and GLM think before they write, so a release of this size takes minutes. One of eight
   Kimi answers thought so long that it was cut off, with a note that it is incomplete. Ask again, or for one language or
   one issue type at a time.
@@ -353,7 +360,8 @@ three requests at once, with the **Release Notes** template:
   answer, Gemma mistyped three ticket keys, so the links lead to the wrong tickets.
 - **Questions.** All four answered four questions about this version correctly, in 5 to 66 seconds; over all five
   questions the median was 7 s for Gemma, 13 s for DeepSeek, 20 s for Kimi and 34 s for GLM. Asked for every ticket on
-  one topic (7 in Jira), DeepSeek found 7, Kimi 6, GLM 4 and Gemma none.
+  one topic (7 in Jira), DeepSeek found 7, Kimi 6, GLM 4 and Gemma none. After the query rules were tightened the same
+  day, Kimi found all 7 in two of two answers, Gemma still none.
 
 This is one release on one day; the times depend on the provider's load.
 
@@ -377,13 +385,13 @@ The output limit covers the thinking and the answer together, and the input has 
 the answer itself needs 3,800 to 5,200 tokens in English and 8,000 to 10,600 in both languages. The thinking takes most
 of the limit, and how much differs from answer to answer:
 
-| Model, 119 tickets  | Answers | Thinking tokens              | Output tokens left                       |
-| ------------------- | ------- | ---------------------------- | ---------------------------------------- |
-| Kimi K2.6           | 8       | 23,807 – 62,770              | 12,105 – 37,357; none in the one cut off |
-| GLM 5.3 Flash       | 5       | 38,034 – 50,800              | 6,700 – 23,683                           |
-| DeepSeek V4.1 Flash | 5       | 20,095 – 21,569 in English   | 38,749 – 40,496                          |
-|                     |         | 65,536 in both languages     | none, and no answer                      |
-| Gemma 4 31B         | 5       | none, but its limit is 8,192 | 4,279 – 4,603 in English; none in both   |
+| Model, 119 tickets  | Answers | Thinking tokens              | Output tokens left                                  |
+| ------------------- | ------- | ---------------------------- | --------------------------------------------------- |
+| Kimi K2.6           | 8       | 23,807 – 62,770              | 12,105 – 37,357; none in the one cut off            |
+| GLM 5.3 Flash       | 5       | 38,034 – 50,800              | 6,700 – 23,683                                      |
+| DeepSeek V4.1 Flash | 5       | 20,095 – 21,569 in English   | 38,749 – 40,496                                     |
+|                     |         | 65,536 in both languages     | none, and no answer                                 |
+| Gemma 4 31B         | 10      | none, but its limit is 8,192 | up to 4,603 in English; none in two of four in both |
 
 The answer alone would fit easily, but long thinking can leave too little room for it, and a larger release makes that
 more likely. The limit is the most the platform's model configuration allows these models. For more tickets, ask for one
@@ -395,8 +403,8 @@ A profile has no setting for this yet. We sent the setting with each request to 
 119 tickets, on 2026-12-28. The models differ in what they accept:
 
 - **Kimi K2.6** can only think or not think. It accepts `low`, `medium` and `high`, but they made no clear difference.
-- **GLM 5.3 Flash** has `low`, `high` and `max`. `max` is the default, `medium` counts as `max`, and thinking cannot be
-  switched off.
+- **GLM 5.3 Flash** has `low`, `high` and `max`. `max` is the default, any other value such as `medium` counts as `max`,
+  and thinking cannot be switched off (from the model's documentation; `low`, `high` and `medium` were also tried).
 - **DeepSeek V4.1 Flash** has `low`, `high`, `xhigh` and `max`, and can be switched off. It refuses `medium`.
 
 | Model and thinking             | English: linked, of 119 | Duration       | English and German: linked, of 119 | Duration         | Thinking tokens         |
@@ -409,6 +417,9 @@ A profile has no setting for this yet. We sent the setting with each request to 
 | GLM 5.3 Flash, `max` (default) | 119, 119, 119           | 8.1 – 10.2 min | 119, 119                           | 10 – 11.2 min    | 38,034 – 50,800         |
 | GLM 5.3 Flash, `high`          | 119, 119, 118           | 4.0 – 5.5 min  | 118, and no answer                 | 5.8 and 12.1 min | 16,245 – 22,822; 65,536 |
 | GLM 5.3 Flash, `low`           | 117, 116, 112           | 1.7 – 1.8 min  | 119, 118                           | 2.5 – 3.2 min    | 3,138 – 6,676           |
+
+The rows at the default settings are the run in which all four models worked at once; the three earlier Kimi answers
+above, with up to 62,770 thinking tokens, come on top.
 
 - **No thinking, or GLM at `low`:** every answer was finished, three to six times faster, but more of them left out a
   few tickets without saying so.

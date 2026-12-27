@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 86abababb205481a73b72b4283be7940e1e13a84b10958feffd13056c5bc4feb
+source_sha: 709e794b54c6a63452dade15ec0f8f4488b7a28e7fa6ce3116731cc95360078a
 ---
 
 # Jira-Assistent
@@ -36,11 +36,11 @@ flowchart TD
 1. **Abfrage schreiben.** Das Modell schreibt eine JQL-Bedingung aus der Anfrage, den **Anweisungen für die Abfrage**,
    den Projekten mit ihren Jira-Namen, den Vorgangstypen, die jedes Projekt aufführt, ihren Versionen (neueste zuerst)
    und dem heutigen Datum. Frühere Anfragen im Gespräch zählen: Nach *„Was ist in 2.0?"* wählt *„nur die Bugs"* die Bugs
-   von 2.0. JQL in der Nachricht wird unverändert verwendet. Nennt die Anfrage eine Version, wählt die Abfrage
-   normalerweise alle ihre Tickets, und die Antwort findet darunter, worum es geht. Eine Frage ohne Version (*„Wie viele
-   Rechnungen passen in ein ZIP-Archiv?"*) sucht im Text der Tickets nach den wichtigen Wörtern, in der Sprache der
-   Anfrage, auf Englisch und auf Deutsch und auch mit anderen Endungen; so findet eine englische Frage ein deutsches
-   Ticket.
+   von 2.0. JQL in der Nachricht wird unverändert verwendet. Nennt die Anfrage eine Version, soll die Abfrage alle ihre
+   Tickets wählen, damit die Antwort darunter findet, worum es geht; eine Frage zu einem Thema einer Version wird
+   trotzdem oft auf Wörter eingeschränkt (siehe *Was er nicht tut*). Eine Frage ohne Version (*„Wie viele Rechnungen
+   passen in ein ZIP-Archiv?"*) sucht im Text der Tickets nach den wichtigen Wörtern, in der Sprache der Anfrage, auf
+   Englisch und auf Deutsch und auch mit anderen Endungen; so findet eine englische Frage ein deutsches Ticket.
 2. **Prüfen.** Zuerst prüft der Assistent selbst die Projekte, die die Bedingung nennt (siehe unten), dann prüft Jira
    die Bedingung allein und zusammen mit der Projekteinschränkung und dem **festen JQL-Filter** des Profils. Lehnt einer
    der beiden sie ab, erfährt das Modell den Grund und schreibt sie neu, höchstens in drei Versuchen. Jiras eigener Text
@@ -198,8 +198,11 @@ Autor (Reporter).
   kleineren Teil, etwa nach einem Vorgangstyp nach dem anderen.
 - **Er findet Wörter, keine Bedeutungen.** Eine Frage ohne Version findet ein Ticket nur, wenn es eines der gesuchten
   Wörter verwendet: *„ausgeloggt"* findet keines, das *„Sitzung abgelaufen"* sagt. Passt nichts, nennt die Antwort die
-  gesuchten Wörter. Kennen Sie die Version, nennen Sie sie: Dann wird normalerweise jedes ihrer Tickets gelesen. Sind
-  die Tickets in anderen Sprachen als Englisch und Deutsch geschrieben, sagen Sie das in den Anweisungen für die
+  gesuchten Wörter. Die Version zu nennen hilft, verhindert das aber nicht immer: Bei Fragen zu einem Thema einer
+  Version sucht das Modell manchmal trotzdem nach Wörtern und liest dann nur die Tickets, die sie verwenden. Die
+  Abfrage, die als Gedanke des Laufs erscheint, enthält dann `text ~`. Auch JQL in der Nachricht verhindert es nicht:
+  Das Modell kann Wörter hinzufügen. Versionshinweise und Qualitätsprüfungen aus den Vorlagen lesen die ganze Version.
+  Sind die Tickets in anderen Sprachen als Englisch und Deutsch geschrieben, sagen Sie das in den Anweisungen für die
   Abfrage; das geht vor.
 - **Er zählt keine Tickets pro Projekt.** Das Modell erhält die Anzahl pro Vorgangstyp und Status; eine Anzahl pro
   Projekt zählt es selbst, und diese kann falsch sein.
@@ -232,9 +235,9 @@ Autor (Reporter).
      Prüfung einer Version umfasst auch ihre erledigten Tickets; fragen Sie nach *„den offenen Tickets von 4.0"*, um sie
      wegzulassen. Ein aus einer früheren Vorlage erstelltes Profil kann ein Ticket mit langer Beschreibung als in
      Ordnung bezeichnen, obwohl es keine Akzeptanzkriterien aufführt, oder nur die offenen Tickets prüfen. Um beides zu
-     beheben, erstellen Sie ein neues Profil aus der Vorlage, oder Sie kopieren zwei ihrer Zeilen: die, die mit *A
-     ticket has acceptance criteria only* beginnt, in die Anweisungen für die Antwort, und die, die mit *When the
-     request names no restriction* beginnt, anstelle der alten in die Anweisungen für die Abfrage.
+     beheben, erstellen Sie ein neues Profil aus der Vorlage, oder Sie kopieren ihren Text in das alte: die Zeile, die
+     mit *A ticket has acceptance criteria only* beginnt, in die Anweisungen für die Antwort, und die ganzen Anweisungen
+     für die Abfrage der Vorlage anstelle der alten.
    - **Fragen zu Tickets:** Antworten zu Tickets, etwa was sich in einem Release geändert hat oder worin sich zwei
      Releases unterscheiden.
 3. **Jira verbinden.** Geben Sie unter **Jira** die URL, die Edition und das Token ein:
@@ -369,7 +372,8 @@ kein Ticket aus, während Gemma viele ausliess, ohne es zu sagen.
 
 Die Zahlen stammen aus einer echten Version: 8.3.3 von MongoDB Server im öffentlichen Jira von MongoDB (Data Center
 11.3), mit 119 erledigten Tickets, 22 davon ohne Beschreibung. Die vier Modelle liefen am 28.12.2026 gleichzeitig, jedes
-mit drei Anfragen auf einmal, mit der Vorlage **Versionshinweise**:
+mit drei Anfragen auf einmal, mit der Vorlage **Versionshinweise**. Frühere Läufe mit denselben Einstellungen stehen
+unter der Tabelle:
 
 | Modell              | Nur Englisch: verlinkte Tickets von 119 | Dauer          | Englisch und Deutsch: verlinkte Tickets von 119 | Dauer         |
 | ------------------- | --------------------------------------- | -------------- | ----------------------------------------------- | ------------- |
@@ -378,6 +382,9 @@ mit drei Anfragen auf einmal, mit der Vorlage **Versionshinweise**:
 | GLM 5.3 Flash       | 119, 119, 119                           | 8,1 – 10,2 min | 119, 119                                        | 10 – 11,2 min |
 | Gemma 4 31B         | 93, 99, 109                             | 0,7 – 1,1 min  | 37 und 53, abgeschnitten                        | 1,8 min       |
 
+- **Frühere Läufe, dieselben Einstellungen.** Drei weitere Kimi-Antworten: Eine auf Englisch verlinkte 118 in 5,9
+  Minuten, eine in beiden Sprachen 119 in 7,1 Minuten, und eine wurde nach 7,4 Minuten abgeschnitten. Fünf weitere
+  Gemma-Antworten: 96 und 97 auf Englisch und eine abgeschnittene, 99 und 86 in beiden Sprachen.
 - **Lange Wartezeit.** Kimi, DeepSeek und GLM denken, bevor sie schreiben; eine Version dieser Grösse dauert deshalb
   Minuten. Eine von acht Kimi-Antworten dachte so lange, dass sie abgeschnitten wurde, mit einem Hinweis, dass sie
   unvollständig ist. Fragen Sie erneut, oder nach einer Sprache oder einem Vorgangstyp nach dem anderen.
@@ -386,7 +393,8 @@ mit drei Anfragen auf einmal, mit der Vorlage **Versionshinweise**:
   Tickets führen.
 - **Fragen.** Alle vier beantworteten vier Fragen zu dieser Version richtig, in 5 bis 66 Sekunden; über alle fünf Fragen
   war der Median 7 s bei Gemma, 13 s bei DeepSeek, 20 s bei Kimi und 34 s bei GLM. Nach allen Tickets zu einem Thema
-  gefragt (7 in Jira), fand DeepSeek 7, Kimi 6, GLM 4 und Gemma keines.
+  gefragt (7 in Jira), fand DeepSeek 7, Kimi 6, GLM 4 und Gemma keines. Nachdem die Abfrageregeln am selben Tag
+  verschärft wurden, fand Kimi in zwei von zwei Antworten alle 7, Gemma weiterhin keines.
 
 Das ist eine Version an einem Tag; die Zeiten hängen von der Auslastung des Anbieters ab.
 
@@ -410,13 +418,13 @@ Die Ausgabegrenze umfasst das Denken und die Antwort zusammen; die Eingabe hat e
 braucht die Antwort selbst 3800 bis 5200 Tokens auf Englisch und 8000 bis 10 600 in beiden Sprachen. Das Denken nimmt
 den grössten Teil der Grenze ein, und wie viel, unterscheidet sich von Antwort zu Antwort:
 
-| Modell, 119 Tickets | Antworten | Tokens fürs Denken                | Übrige Ausgabe-Tokens                               |
-| ------------------- | --------- | --------------------------------- | --------------------------------------------------- |
-| Kimi K2.6           | 8         | 23 807 – 62 770                   | 12 105 – 37 357; keine in der einen abgeschnittenen |
-| GLM 5.3 Flash       | 5         | 38 034 – 50 800                   | 6700 – 23 683                                       |
-| DeepSeek V4.1 Flash | 5         | 20 095 – 21 569 auf Englisch      | 38 749 – 40 496                                     |
-|                     |           | 65 536 in beiden Sprachen         | keine, und keine Antwort                            |
-| Gemma 4 31B         | 5         | keine, aber seine Grenze ist 8192 | 4279 – 4603 auf Englisch; keine in beiden           |
+| Modell, 119 Tickets | Antworten | Tokens fürs Denken                | Übrige Ausgabe-Tokens                                   |
+| ------------------- | --------- | --------------------------------- | ------------------------------------------------------- |
+| Kimi K2.6           | 8         | 23 807 – 62 770                   | 12 105 – 37 357; keine in der einen abgeschnittenen     |
+| GLM 5.3 Flash       | 5         | 38 034 – 50 800                   | 6700 – 23 683                                           |
+| DeepSeek V4.1 Flash | 5         | 20 095 – 21 569 auf Englisch      | 38 749 – 40 496                                         |
+|                     |           | 65 536 in beiden Sprachen         | keine, und keine Antwort                                |
+| Gemma 4 31B         | 10        | keine, aber seine Grenze ist 8192 | bis 4603 auf Englisch; keine in zwei von vier in beiden |
 
 Die Antwort allein hätte gut Platz, aber langes Denken kann zu wenig davon übrig lassen, und eine grössere Version macht
 das wahrscheinlicher. Mehr lässt die Modellkonfiguration der Plattform für diese Modelle nicht zu. Fragen Sie bei mehr
@@ -429,8 +437,9 @@ würde, für dieselben 119 Tickets, am 28.12.2026. Die Modelle unterscheiden sic
 
 - **Kimi K2.6** kann nur denken oder nicht denken. Es nimmt `low`, `medium` und `high` an, aber sie machten keinen
   klaren Unterschied.
-- **GLM 5.3 Flash** kennt `low`, `high` und `max`. `max` ist der Standard, `medium` zählt als `max`, und das Denken
-  lässt sich nicht abschalten.
+- **GLM 5.3 Flash** kennt `low`, `high` und `max`. `max` ist der Standard, jeder andere Wert wie `medium` zählt als
+  `max`, und das Denken lässt sich nicht abschalten (aus der Dokumentation des Modells; `low`, `high` und `medium`
+  wurden auch ausprobiert).
 - **DeepSeek V4.1 Flash** kennt `low`, `high`, `xhigh` und `max` und lässt sich abschalten. `medium` lehnt es ab.
 
 | Modell und Denken               | Englisch: verlinkt, von 119 | Dauer          | Englisch und Deutsch: verlinkt, von 119 | Dauer            | Tokens fürs Denken      |
@@ -443,6 +452,9 @@ würde, für dieselben 119 Tickets, am 28.12.2026. Die Modelle unterscheiden sic
 | GLM 5.3 Flash, `max` (Standard) | 119, 119, 119               | 8,1 – 10,2 min | 119, 119                                | 10 – 11,2 min    | 38 034 – 50 800         |
 | GLM 5.3 Flash, `high`           | 119, 119, 118               | 4,0 – 5,5 min  | 118, und keine Antwort                  | 5,8 und 12,1 min | 16 245 – 22 822; 65 536 |
 | GLM 5.3 Flash, `low`            | 117, 116, 112               | 1,7 – 1,8 min  | 119, 118                                | 2,5 – 3,2 min    | 3138 – 6676             |
+
+Die Zeilen mit den Standardeinstellungen sind der Lauf, in dem alle vier Modelle gleichzeitig arbeiteten; die drei
+früheren Kimi-Antworten oben, mit bis zu 62 770 Tokens fürs Denken, kommen hinzu.
 
 - **Ohne Denken, oder GLM mit `low`:** Jede Antwort wurde fertig, drei- bis sechsmal schneller, aber mehr davon liessen
   einige Tickets aus, ohne es zu sagen.
@@ -509,6 +521,6 @@ als etwa einem Ticket pro Antwort ist nicht ausgeschlossen. Ohne die Markierung 
 unerledigten Tickets aus und sagte es nicht. Mit ihr nannte jede Antwort alle, ausser einer mit dem Abschnitt der
 Vorlage, die eines ausliess.
 
-Am 2026-12-28, nachdem die Vorlage auch Tickets ohne sichtbare Änderung verlangte, waren die 10, 30, 60 und 120 Tickets
+Am 28.12.2026, nachdem die Vorlage auch Tickets ohne sichtbare Änderung verlangte, waren die 10, 30, 60 und 120 Tickets
 der Tabelle auf Jira Cloud wieder alle in beiden Sprachen verlinkt. Bei den 78 Tickets liessen 6 Antworten über den
 Assistenten je 1 bis 3 der 55 erledigten weg, im Schnitt 1,3; 6 Antworten der früheren Vorlage liessen 1,8 weg.

@@ -230,18 +230,24 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   language, so the query prompt now asks for single words in the request's language, English and German, joined with OR
   and ending in `*`. A word with a hyphen or of up to three letters gets no `*`: `text ~ "two-factor*"` matches nothing
   on Jira Cloud where `text ~ "two-factor"` does. A request that names a version is not narrowed by words, since a word
-  the ticket spells otherwise would hide it from the answer model; the models follow this most of the time, not always.
-  The rule is in the shared prompt, so stored profiles get it, and administrators' instructions override it. An empty
-  result after a word search names the words. The query's output limit went from 1,024 to 4,096 tokens, because GLM 5.3
-  Flash spent the old one on thinking and returned no condition. Not chosen: widening the query in code when nothing
-  matches, which would answer from tickets the user did not ask about.
+  the ticket spells otherwise would hide it from the answer model. The models follow this only partly. With the first
+  wording Kimi narrowed all of 20 such queries; with the shipped one it read the whole version in 8 of 10 on a real
+  release and 2 of 10 on the small test project, where questions ask for the tickets *about* a topic. Gemma and DeepSeek
+  improved on both too, and GLM read the whole version in 9 of 10 on the real release. Requests that name no version
+  still search for words. Rewording the Ticket Questions template as well did not help Kimi on the test project and was
+  dropped. The rule is in the shared prompt, so stored profiles get it, and administrators' instructions override it. An
+  empty result after a word search names the words, and says so when the query had other conditions too, since a status
+  or type can be the reason. The query's output limit went from 1,024 to 4,096 tokens, because GLM 5.3 Flash spent the
+  old one on thinking and returned no condition. Not chosen: widening the query in code when nothing matches, which
+  would answer from tickets the user did not ask about.
 - **Quality review (amendment 2026-12-28):** the review called a finished ticket with a 15,000-character reproduction
   log fine although it has no acceptance criteria. Two causes, both in the template: German requests for a version were
   read as its open tickets, and the model took the analysis for criteria. With a line for each, `gemma-4-31B-it` found
   both tickets without criteria in 18 of 19 answers to differently worded requests in four languages and flagged no
-  other; with the first wording tried and no line on the status, in 6 of 12. Telling the model in the `done="no"`
-  sentence to judge marked tickets like the others made it worse (6 of 10 against 9 of 10) and was dropped, so that
-  sentence is unchanged.
+  other; with the first wording tried and no line on the status, in 6 of 12. With Kimi, the default since, that wording
+  selected the right tickets in only 9 of 12 requests, so the version now has a line of its own: 12 of 12, and no ticket
+  flagged wrongly. Telling the model in the `done="no"` sentence to judge marked tickets like the others made it worse
+  (6 of 10 against 9 of 10) and was dropped, so that sentence is unchanged.
 - **Release notes (amendment 2026-12-28):** in a version of 10 tickets, the notes left out both library updates, marked
   "no visible change", in 5 of 5 answers. The template now says such a ticket is linked too; all 10 were, in 10 of 10,
   and all of 30, 60 and 120 once each. In a real version of 78 tickets it does not end the omissions: an answer left out
@@ -256,11 +262,11 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   nothing. The answer limit of 16,384 tokens made the change impossible: all three thinking models spent it on thinking
   and wrote no release notes in any of 15 answers. It is now 65,536, held to the model's own limit; a model whose limit
   is unknown keeps 16,384, since a server refuses to reserve more than its window. Even so, 1 of 8 Kimi answers was cut
-  off and marked incomplete. Kimi takes 3 to 5 minutes at this size, GLM 8 to 11, Gemma 1 to 2. Existing profiles keep
-  their model and get the new limit, which is not stored with them.
+  off and marked incomplete, and an earlier one in English linked 118. Kimi takes 3 to 7 minutes at this size, GLM 8 to
+  11, Gemma 1 to 2. Existing profiles keep their model and get the new limit, which is not stored with them.
 - **Thinking effort (measured 2026-12-28, not configurable):** on the same 119 tickets, thinking off (Kimi, DeepSeek)
   and `low` (GLM, which cannot switch it off) finished every answer, three to six times faster, but 8 of 15 answers left
-  out one to seven tickets, against 1 of 13 finished answers at the models' defaults. The levels in between are no way
+  out one to seven tickets, against 2 of 15 finished answers at the models' defaults. The levels in between are no way
   out: DeepSeek at `low` and GLM at `high` each still spent the whole limit once and wrote nothing. Kimi has no levels,
   only on and off. The templates keep thinking on, since a ticket left out is not visible to the reader. A setting per
   profile would belong to `LLMParameter`, which every agent shares, and is left to a change of its own.
