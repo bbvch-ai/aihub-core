@@ -86,12 +86,27 @@ def test_the_quality_review_selects_tickets_without_judging_them_in_the_query():
     assert "never filter on what the review judges" in review.query_instructions
 
 
+def test_the_quality_review_of_a_version_covers_its_done_tickets():
+    """A German request for the tickets of a version was read as its open tickets, and the review did not say so."""
+    [review] = [template for template in _TEMPLATES if template.agent_id == "ticket-quality-review"]
+
+    assert "add no condition on the status" in review.query_instructions
+
+
+def test_the_quality_review_does_not_take_a_long_description_for_acceptance_criteria():
+    """The review called a ticket with a reproduction log and an analysis fine although it lists no criteria."""
+    [review] = [template for template in _TEMPLATES if template.agent_id == "ticket-quality-review"]
+
+    assert "only when its description lists them as such" in review.response_instructions
+
+
 def test_release_notes_link_every_ticket_a_bullet_covers():
     """The acceptance run checks that merged changes keep the source links of each of their tickets."""
     [release_notes] = [template for template in _TEMPLATES if template.agent_id == "release-notes"]
 
     assert "markdown links to their URLs" in release_notes.response_instructions
     assert "Every ticket is linked in exactly one bullet" in release_notes.response_instructions
+    assert "also one without a visible change" in release_notes.response_instructions
     assert "do not show ticket keys or links" not in release_notes.response_instructions
 
 

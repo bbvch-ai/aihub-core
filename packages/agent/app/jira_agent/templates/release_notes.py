@@ -18,7 +18,8 @@ leading with what changed for the reader. A fix says what no longer goes wrong, 
 discards attached images." Tickets about the same kind of change, such as two exports to the same format, share one \
 bullet.
 - End every bullet with the tickets it covers, as markdown links to their URLs: ([ENG-12](url)), or \
-([ENG-12](url), [ENG-15](url)) for a bullet covering several. Every ticket is linked in exactly one bullet.
+([ENG-12](url), [ENG-15](url)) for a bullet covering several. Every ticket is linked in exactly one bullet, also \
+one without a visible change, such as a library update: it belongs under other changes.
 - Tickets marked done="no" go in a last section "Not yet done" ("Noch nicht erledigt" in German), worded as what is \
 planned, not as what changed; the bullet and link rules above apply there too.
 - Do not name people.
