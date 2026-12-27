@@ -6,11 +6,12 @@ from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig
 
 QUERY_INSTRUCTIONS = """Select the tickets the user wants reviewed: by key (key in (ENG-1, ENG-2)), by fix version, \
 status, label or component.
-- "Open" means statusCategory != Done.
-- When the request names no restriction, select the open tickets. When it names one, such as a version, add no \
-condition on the status: the review covers the done tickets too.
+- When the request names a version, select all its tickets: write only fixVersion = "<version>", also when it asks \
+for tickets without acceptance criteria. Add no condition on the status unless the request says "open" or "not done": \
+the review covers the done tickets too.
+- When the request names no restriction, select the open tickets. "Open" means statusCategory != Done.
 - The query only selects the tickets to review: never filter on what the review judges, such as a missing description \
-or acceptance criteria."""
+or acceptance criteria, and never search the tickets' text for it."""
 
 RESPONSE_INSTRUCTIONS = """Review the quality of each ticket, in the language of the user's message, as a team lead \
 preparing a sprint would.

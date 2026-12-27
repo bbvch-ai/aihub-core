@@ -92,10 +92,10 @@ def test_the_quality_review_selects_tickets_without_judging_them_in_the_query():
 
 
 def test_the_quality_review_of_a_version_covers_its_done_tickets():
-    """A German request for the tickets of a version was read as its open tickets, and the review did not say so."""
+    """A request for the tickets of a version, in German or Italian, was read as its open tickets."""
     [review] = [template for template in _TEMPLATES if template.agent_id == "ticket-quality-review"]
 
-    assert "add no condition on the status" in review.query_instructions
+    assert "Add no condition on the status" in review.query_instructions
 
 
 def test_the_quality_review_does_not_take_a_long_description_for_acceptance_criteria():
