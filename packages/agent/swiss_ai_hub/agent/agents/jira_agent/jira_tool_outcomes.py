@@ -112,6 +112,10 @@ class JiraToolOutcomes(BaseModel):
         return kept
 
     @property
+    def sprints_by_id(self) -> dict[int, str]:
+        return {number: name for record in self.records for number, name in record.sprints_by_id.items()}
+
+    @property
     def selected_tickets(self) -> bool:
         """Whether any call was to find or count tickets, whatever came of it."""
         return any(record.selects for record in self.records)

@@ -11,6 +11,7 @@ from swiss_ai_hub.core.events.agent import LLMStopEvent, NoticeKind, RefusalReas
 
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_selection import JiraTicketSelection
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_loop_config import JiraToolLoopConfig
+from swiss_ai_hub.agent.agents.jira_agent.tests.jira_agile_bench import GREENHOPPER
 from swiss_ai_hub.agent.agents.jira_agent.tests.jira_loop_bench import JiraLoopBench
 
 pytestmark = pytest.mark.asyncio
@@ -571,6 +572,51 @@ class TestAProfileWithAFixedFilter:
         stop = await bench.run("What is there?")
 
         assert not any("only sees tickets that match" in note for note in stop.notes)
+
+
+class TestASprintAskedForByItsId:
+    @staticmethod
+    def _bench(monkeypatch: pytest.MonkeyPatch, mandatory_filter: str = "") -> JiraLoopBench:
+        bench = JiraLoopBench(monkeypatch, mandatory_filter=mandatory_filter)
+        field = bench.jira.add_custom_field(10020, "Sprint", f"{GREENHOPPER}:gh-sprint", "array", "json")
+        for number, sprint in enumerate((71, 72, 72), start=1):
+            value = [{"id": sprint, "name": f"[Assistant test] Sprint {sprint - 70}", "state": "active"}]
+            bench.jira.add_issue(f"ENG-{number}", **{field: value})
+        return bench
+
+    @pytest.mark.parametrize(
+        ("condition", "notes"),
+        [
+            ("sprint = 72", ['The sprint with the id 72 is "[Assistant test] Sprint 2".']),
+            (
+                "labels = import AND sprint in (71, 72)",
+                [
+                    'The sprint with the id 71 is "[Assistant test] Sprint 1".',
+                    'The sprint with the id 72 is "[Assistant test] Sprint 2".',
+                ],
+            ),
+            ("sprint in (71, 99)", ['The sprint with the id 71 is "[Assistant test] Sprint 1".']),
+            ('sprint = "Sprint 2"', []),
+            ("sprint != 72", []),
+            ("", []),
+        ],
+    )
+    async def test_the_note_names_it_once(self, monkeypatch: pytest.MonkeyPatch, condition: str, notes: list[str]):
+        bench = self._bench(monkeypatch)
+        bench.writes(condition, condition)
+        bench.turn_of([COUNT, ("find_tickets", {"request": "all"})], "2 tickets.")
+
+        stop = await bench.run("How many tickets are in the sprint?")
+
+        assert sorted(stop.notes) == notes
+        assert sorted(message for _, message in bench.notices) == notes
+
+    async def test_not_for_an_id_of_the_fixed_filter(self, monkeypatch: pytest.MonkeyPatch):
+        bench = self._bench(monkeypatch, "sprint = 72")
+        bench.writes("")
+        bench.turn_of([COUNT], "2 tickets.")
+
+        assert not any("with the id" in note for note in (await bench.run("How many tickets?")).notes)
 
 
 class TestNamesNobodyHas:

@@ -145,6 +145,7 @@ the user's language:
 | When                                                   | The note                                                                                                                                       |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | The profile has a fixed filter                         | *This assistant only sees tickets that match: `statusCategory = Done`. Others are not counted, so 0 or 100 % can be an effect of this filter.* |
+| A sprint was chosen by its id                          | *The sprint with the id 72 is "ABC Sprint 1".*                                                                                                 |
 | The question is about velocity, burndown or commitment | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets show only today's state.*       |
 | Nobody of the name asked for made such a change        | *Among the tickets looked at, nobody whose name matches "Anna" made this change.*                                                              |
 | Tickets did not fit                                    | *Not read for lack of room: ABC-12, ABC-15.*                                                                                                   |

@@ -34,5 +34,8 @@ class JiraCallRecord(BaseModel):
     ] = False
     notes: Annotated[list[JiraQueryNote], Field(description="How the query read the request.")] = []
     names: Annotated[list[JiraNameSearch], Field(description="Every name it looked for of who made a change.")] = []
+    sprints_by_id: Annotated[
+        dict[int, str], Field(description="The names of the sprints the condition gives as numbers.")
+    ] = {}
     in_comments: Annotated[bool, Field(description="Whether Jira matched words in comments.")] = False
     parts: Annotated[list[JiraShownPart], Field(description="What it showed of the tickets it was asked to read.")] = []

@@ -67,7 +67,11 @@ class JiraLoopNotices:
         sentences = []
         for note in self._outcomes.notes:
             sentences += await self._show(NoticeKind.QUERY_READING, [note.sentence(self._t)], note.severity)
-        return sentences
+        named = [
+            self._t(f"{_KEY}.sprint_by_id", id=number, sprint=name)
+            for number, name in self._outcomes.sprints_by_id.items()
+        ]
+        return [*sentences, *await self._show(NoticeKind.QUERY_READING, named)]
 
     async def of_no_lookup(self, from_earlier: Annotated[bool, "Whether earlier results were at hand"]) -> list[str]:
         """That no ticket was read is left out where the notes of every ending say more."""

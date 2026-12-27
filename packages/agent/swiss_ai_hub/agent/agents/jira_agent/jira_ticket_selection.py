@@ -36,6 +36,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_selection_arguments import JiraSe
 from swiss_ai_hub.agent.agents.jira_agent.jira_short_answer import JiraShortAnswer
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_field import JiraSprintField
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_lines import JiraSprintLines
+from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_selection import JiraSprintSelection
 from swiss_ai_hub.agent.agents.jira_agent.jira_term_match import JiraTermMatch
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_call import JiraToolCall
 
@@ -100,7 +101,7 @@ class JiraTicketSelection:
             head=head,
             groups=groups,
             known=known,
-            record=self._record(groups, releases),
+            record=self._record(groups, releases, self._sprints_by_id(condition, groups)),
             sprints=sprints,
         )
 
@@ -303,11 +304,23 @@ class JiraTicketSelection:
             return []
         return [f"{len(groups)} people have this name. Their tickets are given apart, without a total of both."]
 
-    def _record(self, groups: Sequence[JiraSelectedGroup], releases: Sequence[str]) -> JiraCallRecord:
+    def _sprints_by_id(self, condition: str, groups: Sequence[JiraSelectedGroup]) -> dict[int, str]:
+        """An id says nothing to a reader, so a wrong one would go unnoticed, and models leave the name out."""
+        field = self._extra.sprint
+        asked = JiraSprintSelection.of(condition, field) if field else None
+        if not asked or not asked.ids:
+            return {}
+        there = field.among([ticket for group in groups for ticket in group.tickets])
+        return {sprint.id: " ".join(sprint.name.split()) for sprint in there if sprint.id in asked.ids}
+
+    def _record(
+        self, groups: Sequence[JiraSelectedGroup], releases: Sequence[str], sprints_by_id: dict[int, str]
+    ) -> JiraCallRecord:
         found = bool(releases) or any(group.number for group in groups)
         return JiraCallRecord(
             found=found,
             failure=None if found else RefusalReason.NO_MATCHES,
             notes=self._notes,
+            sprints_by_id=sprints_by_id,
             in_comments=self._arguments.in_comments,
         )

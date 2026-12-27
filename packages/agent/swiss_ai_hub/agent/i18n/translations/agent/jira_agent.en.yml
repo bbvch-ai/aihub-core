@@ -177,6 +177,8 @@ messages:
     I find nobody named "%{name}" in Jira's people search. It shows only active accounts.
   nobody_changed_by: >-
     Among the tickets looked at, nobody whose name matches "%{name}" made this change.
+  sprint_by_id: >-
+    The sprint with the id %{id} is "%{sprint}".
   sees_filtered: >-
     This assistant only sees tickets that match: `%{jql}`. Others are not counted, so 0 or
     100 % can be an effect of this filter.

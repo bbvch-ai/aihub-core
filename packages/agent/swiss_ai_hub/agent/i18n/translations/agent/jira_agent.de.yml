@@ -194,6 +194,8 @@ messages:
     aktive Konten.
   nobody_changed_by: >-
     Niemand, dessen Name zu "%{name}" passt, hat diese Änderung an den angeschauten Tickets gemacht.
+  sprint_by_id: >-
+    Der Sprint mit der ID %{id} heisst "%{sprint}".
   sees_filtered: >-
     Dieser Assistent sieht nur Tickets, auf die zutrifft: `%{jql}`. Andere werden nicht
     mitgezählt, 0 oder 100 % können also an diesem Filter liegen.

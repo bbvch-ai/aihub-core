@@ -187,6 +187,8 @@ messages:
   nobody_changed_by: >-
     Tra i ticket esaminati, nessuno il cui nome corrisponda a "%{name}" ha fatto questa
     modifica.
+  sprint_by_id: >-
+    Lo sprint con l'ID %{id} si chiama "%{sprint}".
   sees_filtered: >-
     Questo assistente vede solo i ticket che corrispondono a: `%{jql}`. Gli altri non vengono
     contati, quindi 0 o 100 % può dipendere da questo filtro.
