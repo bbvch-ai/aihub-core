@@ -91,6 +91,7 @@ def test_every_message_and_prompt_is_translated(locale: str):
         "messages.unread_fields",
         "messages.no_matches",
         "messages.no_matches_words",
+        "messages.no_matches_words_restricted",
         "messages.unknown_version",
         "messages.unknown_ticket",
         "messages.unknown_project",

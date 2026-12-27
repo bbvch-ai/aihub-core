@@ -104,6 +104,8 @@ messages:
     zum festen Filter, den dieser Assistent anwendet.
   no_matches_words: |-
     Ich habe im Text der Tickets nach %{words} gesucht. Ein Ticket, das es mit anderen Worten oder in einer anderen Sprache beschreibt, wird so nicht gefunden und kann trotzdem existieren. Bitte versuchen Sie andere Wörter, oder nennen Sie eine Version, einen Vorgangstyp oder einen Ticketschlüssel.
+  no_matches_words_restricted: |-
+    Ich habe im Text der Tickets nach %{words} gesucht, unter den Tickets, die die übrigen Bedingungen der Abfrage erfüllen, etwa eine Version, einen Vorgangstyp oder einen Status. Ein Ticket, das es mit anderen Worten oder in einer anderen Sprache beschreibt oder diese Bedingungen nicht erfüllt, wird so nicht gefunden und kann trotzdem existieren. Bitte versuchen Sie andere Wörter, oder lassen Sie eine Bedingung weg.
   too_many_tickets: Mehr als %{limit} Tickets passen zu Ihrer Anfrage, mehr als ich
     auf einmal lesen kann. Bitte schränken Sie sie ein, z. B. nach Version, Vorgangstyp
     oder Status.

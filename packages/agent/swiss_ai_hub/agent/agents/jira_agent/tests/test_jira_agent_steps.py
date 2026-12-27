@@ -281,9 +281,18 @@ async def test_no_matches_names_the_scope(platform: dict[str, Any], mandatory_fi
 
 
 @pytest.mark.asyncio
-async def test_no_matches_after_a_word_search_says_which_words_were_searched(platform: dict[str, Any]):
+@pytest.mark.parametrize(
+    ("condition", "key"),
+    [
+        ('text ~ "invoice*"', "no_matches_words"),
+        ('fixVersion = "4.0" AND text ~ "invoice*"', "no_matches_words_restricted"),
+    ],
+)
+async def test_no_matches_after_a_word_search_says_which_words_were_searched(
+    platform: dict[str, Any], condition: str, key: str
+):
     platform["jira"] = _Jira(FakeJiraSession(tickets=[]))
-    query = JiraQueryWrittenEvent(condition='text ~ "invoice*"', source=JqlSource.GENERATED, attempts=1)
+    query = JiraQueryWrittenEvent(condition=condition, source=JqlSource.GENERATED, attempts=1)
     run_context = MagicMock(get=AsyncMock(return_value=None), set=AsyncMock())
 
     refusal = _refusal(
@@ -292,7 +301,7 @@ async def test_no_matches_after_a_word_search_says_which_words_were_searched(pla
         )
     )
 
-    hint = T("agent.jira_agent.messages.no_matches_words", words='"invoice"')
+    hint = T(f"agent.jira_agent.messages.{key}", words='"invoice"')
     assert refusal.output_messages[0].content.endswith(hint)
 
 

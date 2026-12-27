@@ -125,7 +125,7 @@ async def test_the_model_is_told_to_search_words_in_english_and_german_but_not_w
 
     told = run.told(1)
     assert '(text ~ "invoice*" OR text ~ "Rechnung*")' in told
-    assert "When the request names a version, do not search the tickets' text" in told
+    assert "First see whether the request names a version. If it does, never write text ~" in told
 
 
 @pytest.mark.asyncio

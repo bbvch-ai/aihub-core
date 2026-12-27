@@ -95,6 +95,8 @@ messages:
     demande et au filtre fixe que cet assistant applique.
   no_matches_words: |-
     J'ai cherché %{words} dans le texte des tickets. Un ticket qui le dit avec d'autres mots ou dans une autre langue n'est pas trouvé ainsi, et peut donc exister malgré tout. Veuillez essayer d'autres mots, ou nommer une version, un type de ticket ou une clé de ticket.
+  no_matches_words_restricted: |-
+    J'ai cherché %{words} dans le texte des tickets, parmi ceux qui remplissent les autres conditions de la requête, comme une version, un type de ticket ou un statut. Un ticket qui le dit avec d'autres mots ou dans une autre langue, ou qui ne les remplit pas, n'est pas trouvé ainsi, et peut donc exister malgré tout. Veuillez essayer d'autres mots, ou retirer une condition.
   too_many_tickets: Plus de %{limit} tickets correspondent à votre demande, plus que
     je ne peux en lire à la fois. Veuillez la restreindre, p. ex. par version, type
     de ticket ou statut.

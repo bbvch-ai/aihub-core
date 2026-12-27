@@ -26,7 +26,7 @@ from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 from swiss_ai_hub.agent.workflow.decorators.step import step
 
 _KEY = "agent.jira_agent"
-# Holds a model's thinking too: at 1,024 GLM 5.3 Flash used it all up before writing the condition.
+# Holds a model's thinking too: at 1,024 GLM 5.3 Flash used it up before writing the condition, at 4,096 rarely.
 QUERY_MAX_TOKENS = 4096
 
 
@@ -116,7 +116,8 @@ class JiraAgent(Agent):
             return await JiraAgentReply.refuse(refusal, ctx.history, displayer, speaker, t)
         if not tickets:
             searched = JiraUnknownValue.searched_words(query.condition)
-            no_matches = JiraErrorReply.no_matches(config.mandatory_filter, config.projects(), t, searched)
+            restricted = JiraUnknownValue.restricts_beyond_text(query.condition)
+            no_matches = JiraErrorReply.no_matches(config.mandatory_filter, config.projects(), t, searched, restricted)
             return await JiraAgentReply.refuse(no_matches.with_notes(query.notes), ctx.history, displayer, speaker, t)
         await displayer.display_thought(t(f"{_KEY}.thoughts.tickets_found", count=len(tickets)))
         writer = JiraAnswerWriter(config, displayer, t)

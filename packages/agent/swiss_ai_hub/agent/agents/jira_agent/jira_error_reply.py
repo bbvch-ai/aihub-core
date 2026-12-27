@@ -63,6 +63,7 @@ class JiraErrorReply(BaseModel):
         projects: Annotated[list[str], "The projects the profile reads"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
         searched: Annotated[Sequence[str], "The words the query looked for in the tickets' text"] = (),
+        restricted: Annotated[bool, "Whether the query has other conditions, which may be why nothing matches"] = False,
     ) -> Self:
         """Names the scope, so the user can tell "nothing matches" from "outside what this assistant reads". After a
         word search it also names the words: a ticket written in German is not found by an English word, and "no
@@ -72,7 +73,7 @@ class JiraErrorReply(BaseModel):
         if not searched:
             return reply
         words = ", ".join(f'"{word}"' for word in searched)
-        hint = t(f"{_KEY}.no_matches_words", words=words)
+        hint = t(f"{_KEY}.{'no_matches_words_restricted' if restricted else 'no_matches_words'}", words=words)
         return reply.model_copy(update={"message": f"{reply.message} {hint}"})
 
     @classmethod
