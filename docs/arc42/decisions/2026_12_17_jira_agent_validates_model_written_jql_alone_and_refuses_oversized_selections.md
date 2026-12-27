@@ -1,6 +1,6 @@
 # The Jira Agent Validates Model-Written JQL Alone and Refuses Oversized Selections
 
-> **Amended (2026-12-25).** A profile can also answer step by step, with tools. Decision 3 then does not apply; see
+> **Amended (2026-12-25).** A profile can also answer with tool loop mode. Decision 3 then does not apply; see
 > `2026_12_25_jira_agent_answers_step_by_step_with_numbers_from_code`.
 
 ## Context

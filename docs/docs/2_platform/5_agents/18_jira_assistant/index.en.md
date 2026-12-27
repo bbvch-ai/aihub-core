@@ -15,15 +15,16 @@ templates ship with it.
 It works with **Jira Cloud** and **Jira Data Center**, and it only reads: nothing is ever written to Jira.
 
 ::: info Testing on Jira Data Center
-**All tickets at once** was tested with Jira Data Center 10.3.29, and the connection and queries also with 11.3.15.
-**Step by step** was tested there with a simulated Jira only. Try it with your own Jira before you rely on it.
+Without tool loop mode, the assistant was tested with Jira Data Center 10.3.29, and the connection and queries also with
+11.3.15. **Tool loop mode** was tested there with a simulated Jira only. Try it with your own Jira before you rely on
+it.
 :::
 
 ## Two ways of answering
 
-Each profile answers in one of two ways, chosen under **Way of answering**:
+Each profile answers in one of two ways. The checkbox **Use tool loop mode** decides which:
 
-|                       | All tickets at once                                                 | Step by step                                                                      |
+|                       | Without tool loop mode                                              | With tool loop mode                                                               |
 | --------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | **Good for**          | Texts about a whole release: release notes, quality reviews         | Questions: how many, which, who, when, why                                        |
 | **How it works**      | Reads every matching ticket in full, then writes one answer         | Looks things up in several steps and loads only what the question needs           |
@@ -32,11 +33,11 @@ Each profile answers in one of two ways, chosen under **Way of answering**:
 | **At most**           | 300 tickets, as long as they fit the model's input                  | 2,000 tickets for each look-up                                                    |
 | **Used by templates** | Release Notes, Ticket Quality Review                                | Ticket Questions                                                                  |
 
-Choose **Step by step** when people ask questions. Choose **All tickets at once** when every ticket has to end up in the
-text. If you need both, create two profiles.
+Tick the box when people ask questions. Leave it off, as it is by default, when every ticket has to end up in the text.
+If you need both, create two profiles.
 
-Profiles that existed before **Step by step** was added keep answering with all tickets at once. An administrator
-switches them by hand.
+Profiles that existed before the checkbox was added keep answering without tool loop mode until an administrator ticks
+it.
 
 ## Who sees what
 
@@ -45,13 +46,13 @@ The assistant does not know who is asking. Everyone who may use the profile sees
 what they could see in Jira themselves. Choose the account accordingly.
 :::
 
-- **In the permitted projects, everything the account may read can reach the answer.** With **Step by step**, that
+- **In the permitted projects, everything the account may read can reach the answer.** With tool loop mode, that
   includes internal and restricted comments, the change history, and the names of the people who reported, own, changed
   or commented on a ticket.
 - **Tickets elsewhere are named, never opened.** When a readable ticket refers to a ticket outside the permitted
   projects or the fixed filter, e.g. as a link or a parent, its key, title, status and type can be shown.
 - **Sprints are shown as they stand on a ticket,** with name, dates and goal, even when another team created them.
-- **What was looked up stays with the chat.** With **Step by step**, the ticket text, comments and history that were
+- **What was looked up stays with the chat.** With tool loop mode, the ticket text, comments and history that were
   looked up are kept with the chat's data, not only the answer. A ticket that is deleted or restricted in Jira later can
   still be read there.
 - **After a change to the profile, earlier results are not used again.** This holds for another Jira address, account,
@@ -61,7 +62,7 @@ what they could see in Jira themselves. Choose the account accordingly.
 
 To keep restricted comments out of the chat, use an account that cannot read them.
 
-## Step by step
+## With tool loop mode
 
 The model answers with three look-ups that only read: **Find tickets**, **Count tickets** and **Read tickets**. It
 decides which it needs, reads the results and looks up more until it can answer.
@@ -169,7 +170,7 @@ component, nothing is counted: the assistant gets Jira's own words and tells you
 Jira cannot be reached, the profile is set up wrongly or a question covers too many tickets, a fixed sentence says what
 to do, as described under *When it does not answer*. If other look-ups worked, you get their answer with a note.
 
-### What it cannot do step by step
+### What it cannot do with tool loop mode
 
 - **Work logs, branches, pull requests, boards and their columns,** and the content of attached files. Only their names
   are read. Pictures shown in a description or a comment are the exception (see below).
@@ -198,7 +199,7 @@ to do, as described under *When it does not answer*. If other look-ups worked, y
 - **On Jira Data Center,** tickets cannot be counted per epic. Adding *Epic Link* to the **Additional fields** should
   show and count the epic's key; this is untested.
 
-## All tickets at once
+## Without tool loop mode
 
 The assistant turns the request into a JQL query, reads every ticket that query selects, and gives all of them to the
 model to answer from.
@@ -355,7 +356,7 @@ In both ways of answering:
   2.0?"* is a question about the tickets of 2.0.
 - **It reads one Jira per profile,** and there only the projects listed.
 
-With **All tickets at once** (for the other way see *What it cannot do step by step*):
+Without tool loop mode (for the other way see *What it cannot do with tool loop mode*):
 
 - **It does not read comments, attachments, worklogs, the change history, the reporter, the assignee or linked pages.**
 - **It does not split a large request into batches.** One answer per request: ask for part of a release when it does not
@@ -365,7 +366,7 @@ With **All tickets at once** (for the other way see *What it cannot do step by s
   model settings*). When every ticket counts, compare the answer with the number of tickets read, shown as a thought of
   the run, or with the list in Jira, or ask for a smaller part, such as one issue type at a time.
 - **It does not count tickets per project.** The model is given the counts per issue type and status; a count per
-  project it tallies itself, and that count can be wrong. Use **Step by step** for such questions.
+  project it tallies itself, and that count can be wrong. Use tool loop mode for such questions.
 
 ## Setting it up
 
@@ -376,7 +377,7 @@ With **All tickets at once** (for the other way see *What it cannot do step by s
    - **Release Notes:** customer release notes of a fix version, in English and German. Related tickets share one
      bullet, and every bullet ends with links to the tickets it covers. Sub-tasks are left out by the fixed filter.
    - **Ticket Quality Review:** what is missing or unclear in tickets before they are planned, with a suggestion each.
-   - **Ticket Questions:** answers questions about tickets, releases, sprints and epics, step by step.
+   - **Ticket Questions:** answers questions about tickets, releases, sprints and epics, with tool loop mode.
 3. **Connect Jira.** Under **Jira**, enter the URL, the edition and the token:
    - **Jira Cloud:** the site URL (`https://acme.atlassian.net`), the e-mail of the account and a classic **API token
      without scopes**, created at *id.atlassian.com → Security → API tokens*. Scoped tokens are not supported.
@@ -385,8 +386,8 @@ With **All tickets at once** (for the other way see *What it cannot do step by s
    - Use an account that sees only what every user of the profile may see (see *Who sees what*), and no other project.
      The assistant reads with its permissions, and Jira's error messages can name values from any project the account
      sees.
-   - For questions about people (**Step by step**), the account needs the global permission **Browse users and groups**.
-     Without it, Jira's people search returns nobody and gives no error, so the assistant finds no name.
+   - For questions about people (with tool loop mode), the account needs the global permission **Browse users and
+     groups**. Without it, Jira's people search returns nobody and gives no error, so the assistant finds no name.
    - Set that account's language to English. Jira lists issue types in the account's language but refuses the translated
      names in a query (seen on Jira Data Center 10.3 and 11.3), so a question about a type can fail, or cover other
      types without a note. The notes beside an answer also need Jira's messages in English (see *What the answer says
@@ -394,19 +395,19 @@ With **All tickets at once** (for the other way see *What it cannot do step by s
 4. **List the projects** and, if needed, a **fixed JQL filter** every ticket must match, e.g.
    `labels = customer-visible` or `issuetype not in subTaskIssueTypes()`. The model writing the query never sees the
    filter and cannot remove it. Mind what the filter does to numbers: with `statusCategory = Done` the assistant knows
-   nothing of the open tickets. With **Step by step** the answering model reads the filter, and a note beside the answer
+   nothing of the open tickets. With tool loop mode the answering model reads the filter, and a note beside the answer
    shows it to everyone who may use the profile, so write nothing confidential into it.
-5. **Choose the way of answering:** **All tickets at once** or **Step by step** (see *Two ways of answering*). For
-   **Step by step** you can also name **Additional fields** (see below).
+5. **Tick Use tool loop mode** for a profile that answers questions (see *Two ways of answering*). You can then also
+   name **Additional fields** (see below).
 6. **Write the instructions.** The **query instructions** say how a request becomes JQL: which fields to use, or an
    exact JQL to fill in. Name the product when its name is not a word of the project's Jira name, e.g. *"aihub-core is
    project GHC"*: the assistant recognises words of the Jira name only, and refuses a product word it cannot match. With
-   **Step by step**, the answering model reads them too, e.g. *"the next release is 4.1"*. The **response instructions**
+   tool loop mode, the answering model reads them too, e.g. *"the next release is 4.1"*. The **response instructions**
    say what to answer: the format, the audience, the language.
-7. **Choose the model** and save. **Step by step** needs a chat model that supports tool calls. Ask the profile
-   something you know the answer to, to check the connection: every connection problem ends the turn with a sentence in
-   the chat. Some causes share one sentence, e.g. a Data Center URL without its context path and a host the platform
-   refuses (see below); the agent's log names the cause.
+7. **Choose the model** and save. Tool loop mode needs a chat model that supports tool calls. Ask the profile something
+   you know the answer to, to check the connection: every connection problem ends the turn with a sentence in the chat.
+   Some causes share one sentence, e.g. a Data Center URL without its context path and a host the platform refuses (see
+   below); the agent's log names the cause.
 
 ::: warning A Jira on your company network
 The platform refuses to connect to internal addresses — Docker service names, `localhost`, private IP ranges — so that a
@@ -417,8 +418,9 @@ the agent container needs outbound network access to it.
 
 ### Additional fields
 
-With **Step by step** the assistant can also show, search, group by and, for numbers, add up fields of your own, such as
-*Effort* or *Customer*. List them under **Additional fields**. Sprint and story points need no entry.
+With tool loop mode the assistant can also show, search, group by and, for numbers, add up fields of your own, such as
+*Effort* or *Customer*. List them under **Additional fields**, which appears once **Use tool loop mode** is ticked.
+Sprint and story points need no entry.
 
 - **Enter the name as Jira shows it to the profile's account.** Jira translates some names, so with an account in
   another language the name differs. The id always works, e.g. `customfield_10046`.
@@ -438,8 +440,8 @@ Another agent can ask a Jira Assistant profile, e.g. the Universal Agent through
   description alone, so two profiles that keep the template's text look alike: write e.g. *"Answers questions about
   aihub-core tickets (Jira project GHC) …"*. Name the product in the query instructions too, when it is not a word of
   the project's Jira name (see *Setting it up*).
-- **Choose the way of answering by the task.** A **Step by step** profile gives another agent a number or a fact; an
-  **All tickets at once** profile gives it a text about a whole release.
+- **Choose tool loop mode by the task.** A profile with it gives another agent a number or a fact, a profile without it
+  a text about a whole release.
 - **Send one complete request per call.** Every delegated call starts a new conversation with a single message, so
   *"only the bugs"* means nothing to it. Write *"the bugs of fix version 2.0"*.
 - **Read the notes.** The notes the user sees beside an answer or a refusal are on the stop event as `notes`
@@ -474,7 +476,7 @@ notes depends on how it calls:
 | OpenAI-compatible API, no response schema                         | No; the sentence as `content`, `finish_reason: "stop"` | No; always `"stop"`                   | `aihub_notices`                               |
 | OpenAI-compatible API, with a response schema                     | No; the sentence in `message.refusal`                  | No                                    | `aihub_notices`                               |
 
-With **Step by step**, a call that finds no ticket can still be an answer: a caller that asked for JSON gets an ordinary
+With tool loop mode, a call that finds no ticket can still be an answer: a caller that asked for JSON gets an ordinary
 answer when nothing matches, not `no_matches`.
 
 A caller that asks for a JSON response schema gets a refusal unchanged, never forced into the schema. An answer cut off
@@ -493,35 +495,29 @@ thinking and no answer text came, the correction still runs, with thinking off, 
 | **Account e-mail**        | —                       | Jira Cloud only: the e-mail of the account the API token belongs to.                                                                   |
 | **Token**                 | —                       | API token without scopes (Cloud) or personal access token (Data Center). Stored encrypted and shown masked; leave the mask to keep it. |
 | **Jira projects**         | —                       | Keys of the projects the assistant may read. Every query is restricted to them.                                                        |
-| **Fixed JQL filter**      | *(empty)*               | JQL every ticket must also match, whatever the request. The model writing the query never sees it; with Step by step, users do.        |
-| **Way of answering**      | All tickets at once     | All tickets at once, or Step by step. The Ticket Questions template sets Step by step.                                                 |
-| **Additional fields**     | *(empty)*               | Step by step only: further Jira fields, by name or id.                                                                                 |
+| **Fixed JQL filter**      | *(empty)*               | JQL every ticket must also match, whatever the request. The model writing the query never sees it; with tool loop mode, users do.      |
+| **Use tool loop mode**    | Off                     | The model looks things up with tools instead of reading every matching ticket. The Ticket Questions template turns it on.              |
+| **Additional fields**     | *(empty)*               | Shown while Use tool loop mode is ticked: further Jira fields, by name or id.                                                          |
 | **Query instructions**    | Fields and examples     | How a request becomes a JQL condition. At most 8,000 characters.                                                                       |
 | **Response instructions** | Answer from the tickets | How the selected tickets are answered. At most 8,000 characters.                                                                       |
 | **Max input tokens**      | *(the model's window)*  | The model input the history and the tickets share. Unset, 85% of the model's input window.                                             |
 
 The model settings and the **Task LLM** (titles and follow-up questions) are the same as on the other chat assistants.
 
-Under **Tools**, for **Step by step** only:
+The limits are fixed and not part of the form:
 
-| Field                  | Default | Description                                                                               |
-| ---------------------- | ------- | ----------------------------------------------------------------------------------------- |
-| **Maximum Decisions**  | `10`    | How often the model may choose look-ups before it must answer.                            |
-| **Maximum Tool Calls** | `20`    | How many look-ups one answer may make in total.                                           |
-| **Disable Tools**      | Off     | Turn on to withhold some look-ups; the Disabled Tools picker appears only while it is on. |
-| **Disabled Tools**     | —       | Look-ups this profile never offers, while Disable Tools is on.                            |
-| **Approvals**          | —       | Look-ups the user must approve first. None needs approval by default, as they only read.  |
-
-Fixed for **Step by step**: at most **2,000 tickets** per look-up, **20** whole tickets per look-up and **100** rows for
-one count.
-
-Fixed by the deployment, not by the profile, for **All tickets at once**: at most **300 tickets** per request, **16,384
-tokens** per answer (or the model's own limit, if lower). In both ways the model has **3** attempts to write a query
-Jira accepts. The query is written with at most **8,192** output tokens (or the model's own limit, if lower).
+- **With tool loop mode,** the model decides at most **10** times on look-ups and makes at most **20** of them for one
+  answer; then it must answer. A look-up covers at most **2,000 tickets**, reads **20** whole tickets, lists **100**
+  rows for one count and hands the model at most **16,000 tokens**. All look-ups are available, and none asks the user
+  for approval, as they only read.
+- **Without tool loop mode,** a request covers at most **300 tickets** and an answer at most **16,384 tokens** (or the
+  model's own limit, if lower).
+- **In both ways** the model has **3** attempts to write a query Jira accepts, with at most **8,192** output tokens each
+  (or the model's own limit, if lower).
 
 ## Tested sizes and model settings
 
-These measurements are for **All tickets at once**. There are none for **Step by step** yet.
+These measurements are for profiles without tool loop mode. There are none with it yet.
 
 Release notes in English and German from the **Release Notes** template, with `gemma-4-31B-it` (91,824 input and 8,192
 output tokens; temperature 0.2, timeout 300 s, which bounds each wait for the model's next part, not the whole answer;

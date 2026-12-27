@@ -23,9 +23,11 @@ answer. This fits release notes and quality reviews, which need every ticket. It
 
 ## Decision
 
-**1. A profile chooses between two ways of answering.** `JiraAgentConfig.answer_mode` is `all_tickets` (default) or
-`step_by_step`. Step preconditions choose the flow. Stored profiles have no value and keep today's flow. The Ticket
-Questions template uses `step_by_step`.
+**1. A profile chooses between two ways of answering.** The checkbox **Use tool loop mode**
+(`JiraAgentConfig.use_tool_loop`, off by default) turns on the flow with tools. Step preconditions choose the flow.
+Stored profiles have no value and keep today's flow. The Ticket Questions template has it ticked. The limits of the loop
+are fixed in code and not part of the form, so an administrator decides one thing only: 10 decisions, 20 calls, 16,000
+tokens per result, every tool offered, none asking for approval.
 
 **2. Three read-only tools on the platform's `ToolLoop`.** `find_tickets` lists, `count_tickets` counts and never shows
 a ticket, `read_tickets` reads single tickets. The model says in plain words which tickets it means, and the existing
@@ -57,7 +59,7 @@ was too large, an answer without any look-up. `JiraLoopEnding` decides from the 
 answer or a refusal, not from the model's words. It uses the existing refusal reasons.
 
 **6. JQL typed by the user runs as it was typed.** The model copies it into an argument of the tool, and code checks
-that the copy stands word for word in a message of the user, as the other way of answering does. It runs within the
+that the copy stands word for word in a message of the user, as the flow without tool loop mode does. It runs within the
 scope, and what Jira makes of it holds. An earlier version hid the JQL from the model behind a placeholder, because the
 model sometimes described it in its own words. This took much code, also in the shared displayer, for a rare case.
 
@@ -130,10 +132,10 @@ Trade-offs:
   answer does not point this out. A check that sent such queries back was tried and taken out again: the query is the
   one asked for, the behaviour is Jira's, and the user docs name it as a limit.
 - **Two flows to maintain** in one agent. They share the connection, the scope, the query writer and the notices.
-- **Jira Data Center was only tested with a simulated Jira** for this way of answering. Tickets cannot be grouped by
-  epic there, as the epic is not the parent.
+- **Jira Data Center was only tested with a simulated Jira** for tool loop mode. Tickets cannot be grouped by epic
+  there, as the epic is not the parent.
 
 Amends `2026_12_17_jira_agent_validates_model_written_jql_alone_and_refuses_oversized_selections`: its decision 3 (every
-ticket goes to the model whole) and the list of unread fields hold for `all_tickets` only. Its decisions 1, 2, 4 and 5
-hold for both ways, with one exception: a caller that asks for JSON gets an answer, not `no_matches`, when a
-step-by-step look-up finds nothing.
+ticket goes to the model whole) and the list of unread fields hold without tool loop mode only. Its decisions 1, 2, 4
+and 5 hold for both ways, with one exception: a caller that asks for JSON gets an answer, not `no_matches`, when a
+look-up with tool loop mode finds nothing.

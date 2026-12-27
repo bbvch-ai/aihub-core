@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: c7a3db42dc4a1182d4176d6767049245b8bb89d5ad12c8e19f769cba36d19939
+source_sha: d4cdaa57cba7a51c769b3f223af53ba8f922ef8dde1594a5c36d1cf0c6b91254
 ---
 
 # Jira-Assistent
@@ -16,16 +16,17 @@ einem Sprint. Drei Vorlagen werden mitgeliefert.
 Er funktioniert mit **Jira Cloud** und **Jira Data Center** und liest nur: In Jira wird nie etwas geschrieben.
 
 ::: info Getestet mit Jira Data Center
-**Alle Tickets auf einmal** wurde mit Jira Data Center 10.3.29 getestet, Verbindung und Abfragen auch mit 11.3.15.
-**Schritt für Schritt** wurde dafür nur mit einem simulierten Jira getestet. Probieren Sie es mit Ihrem eigenen Jira
-aus, bevor Sie sich darauf verlassen.
+Ohne Tool-Loop-Modus wurde der Assistent mit Jira Data Center 10.3.29 getestet, Verbindung und Abfragen auch mit
+11.3.15. Der **Tool-Loop-Modus** wurde dafür nur mit einem simulierten Jira getestet. Probieren Sie es mit Ihrem eigenen
+Jira aus, bevor Sie sich darauf verlassen.
 :::
 
 ## Zwei Arten zu antworten
 
-Jedes Profil antwortet auf eine von zwei Arten. Sie wird unter **Art der Antwort** gewählt:
+Jedes Profil antwortet auf eine von zwei Arten. Welche es ist, bestimmt das Kontrollkästchen **Tool-Loop-Modus
+verwenden**:
 
-|                              | Alle Tickets auf einmal                                                  | Schritt für Schritt                                                                     |
+|                              | Ohne Tool-Loop-Modus                                                     | Mit Tool-Loop-Modus                                                                     |
 | ---------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
 | **Geeignet für**             | Texte über ein ganzes Release: Versionshinweise, Qualitätsprüfungen      | Fragen: wie viele, welche, wer, wann, warum                                             |
 | **So geht es**               | Liest jedes passende Ticket vollständig und schreibt dann eine Antwort   | Schlägt in mehreren Schritten nach und lädt nur, was die Frage braucht                  |
@@ -34,11 +35,11 @@ Jedes Profil antwortet auf eine von zwei Arten. Sie wird unter **Art der Antwort
 | **Höchstens**                | 300 Tickets, solange sie in die Eingabe des Modells passen               | 2000 Tickets pro Abfrage                                                                |
 | **Von den Vorlagen genutzt** | Versionshinweise, Ticket-Qualitätsprüfung                                | Fragen zu Tickets                                                                       |
 
-Wählen Sie **Schritt für Schritt**, wenn Fragen gestellt werden. Wählen Sie **Alle Tickets auf einmal**, wenn jedes
-Ticket im Text vorkommen soll. Brauchen Sie beides, erstellen Sie zwei Profile.
+Setzen Sie das Häkchen, wenn Fragen gestellt werden. Lassen Sie es weg, wie es der Standard ist, wenn jedes Ticket im
+Text vorkommen soll. Brauchen Sie beides, erstellen Sie zwei Profile.
 
-Profile, die es schon vor **Schritt für Schritt** gab, antworten weiterhin mit allen Tickets auf einmal. Die
-Administration stellt sie von Hand um.
+Profile, die es schon vor dem Kontrollkästchen gab, antworten weiterhin ohne Tool-Loop-Modus, bis die Administration das
+Häkchen setzt.
 
 ## Wer sieht was
 
@@ -47,16 +48,16 @@ Der Assistent weiss nicht, wer fragt. Alle, die das Profil verwenden dürfen, se
 und nicht, was sie selbst in Jira sehen könnten. Wählen Sie das Konto entsprechend.
 :::
 
-- **In den erlaubten Projekten kann alles in die Antwort gelangen, was das Konto lesen darf.** Mit **Schritt für
-  Schritt** gehören dazu interne und eingeschränkte Kommentare, der Änderungsverlauf und die Namen der Personen, die ein
-  Ticket gemeldet, bearbeitet, geändert oder kommentiert haben.
+- **In den erlaubten Projekten kann alles in die Antwort gelangen, was das Konto lesen darf.** Mit Tool-Loop-Modus
+  gehören dazu interne und eingeschränkte Kommentare, der Änderungsverlauf und die Namen der Personen, die ein Ticket
+  gemeldet, bearbeitet, geändert oder kommentiert haben.
 - **Tickets ausserhalb werden genannt, aber nie geöffnet.** Verweist ein lesbares Ticket auf eines ausserhalb der
   erlaubten Projekte oder des festen Filters, z. B. als Verknüpfung oder übergeordnetes Ticket, können dessen Schlüssel,
   Titel, Status und Typ erscheinen.
 - **Sprints erscheinen so, wie sie auf einem Ticket stehen,** mit Name, Daten und Ziel, auch wenn ein anderes Team sie
   angelegt hat.
-- **Was nachgeschlagen wurde, bleibt beim Chat.** Mit **Schritt für Schritt** werden nicht nur die Antwort, sondern auch
-  die nachgeschlagenen Tickettexte, Kommentare und Verläufe mit den Daten des Chats aufbewahrt. Ein Ticket, das in Jira
+- **Was nachgeschlagen wurde, bleibt beim Chat.** Mit Tool-Loop-Modus werden nicht nur die Antwort, sondern auch die
+  nachgeschlagenen Tickettexte, Kommentare und Verläufe mit den Daten des Chats aufbewahrt. Ein Ticket, das in Jira
   später gelöscht oder eingeschränkt wird, lässt sich dort weiterhin lesen.
 - **Nach einer Änderung am Profil werden frühere Ergebnisse nicht mehr verwendet.** Das gilt für eine andere
   Jira-Adresse, ein anderes Konto, andere Projekte, einen anderen festen Filter oder andere zusätzliche Felder. Was
@@ -66,7 +67,7 @@ und nicht, was sie selbst in Jira sehen könnten. Wählen Sie das Konto entsprec
 
 Sollen eingeschränkte Kommentare nicht in den Chat gelangen, verwenden Sie ein Konto, das sie nicht lesen kann.
 
-## Schritt für Schritt
+## Mit Tool-Loop-Modus
 
 Das Modell antwortet mit drei Abfragen, die nur lesen: **Tickets suchen**, **Tickets zählen** und **Tickets lesen**. Es
 entscheidet, welche es braucht, liest die Ergebnisse und schlägt weiter nach, bis es antworten kann.
@@ -184,7 +185,7 @@ andere Weise nach. Ist Jira nicht erreichbar, das Profil falsch eingerichtet ode
 sagt ein fester Satz, was zu tun ist, wie unter *Wenn er nicht antwortet* beschrieben. Haben andere Abfragen
 funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
 
-### Was er Schritt für Schritt nicht kann
+### Was er mit Tool-Loop-Modus nicht kann
 
 - **Arbeitsprotokolle, Branches, Pull Requests, Boards und ihre Spalten** sowie der Inhalt angehängter Dateien. Von
   Dateien liest er nur die Namen. Ausgenommen sind Bilder, die in einer Beschreibung oder einem Kommentar zu sehen sind
@@ -217,7 +218,7 @@ funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
 - **Auf Jira Data Center** lassen sich Tickets nicht nach Epic zählen. Tragen Sie *Epic Link* bei den **Zusätzlichen
   Feldern** ein, sollte er den Schlüssel des Epics zeigen und danach zählen können; das ist nicht getestet.
 
-## Alle Tickets auf einmal
+## Ohne Tool-Loop-Modus
 
 Der Assistent macht aus der Anfrage eine JQL-Abfrage, liest jedes Ticket, das diese Abfrage auswählt, und gibt sie alle
 dem Modell, das daraus antwortet.
@@ -388,7 +389,7 @@ Bei beiden Arten zu antworten:
   geändert?"* ist eine Frage zu den Tickets von 2.0.
 - **Er liest ein Jira pro Profil** und dort nur die aufgeführten Projekte.
 
-Mit **Alle Tickets auf einmal** (zur anderen Art siehe *Was er Schritt für Schritt nicht kann*):
+Ohne Tool-Loop-Modus (zur anderen Art siehe *Was er mit Tool-Loop-Modus nicht kann*):
 
 - **Er liest keine Kommentare, Anhänge, Arbeitsprotokolle, keinen Änderungsverlauf, weder Autor noch Bearbeiter und
   keine verlinkten Seiten.**
@@ -400,7 +401,7 @@ Mit **Alle Tickets auf einmal** (zur anderen Art siehe *Was er Schritt für Schr
   gelesener Tickets, die als Gedanke des Laufs erscheint, oder mit der Liste in Jira, oder fragen Sie nach einem
   kleineren Teil, etwa nach einem Vorgangstyp nach dem anderen.
 - **Er zählt keine Tickets pro Projekt.** Das Modell erhält die Anzahl pro Vorgangstyp und Status; eine Anzahl pro
-  Projekt zählt es selbst, und diese kann falsch sein. Verwenden Sie für solche Fragen **Schritt für Schritt**.
+  Projekt zählt es selbst, und diese kann falsch sein. Verwenden Sie für solche Fragen den Tool-Loop-Modus.
 
 ## Einrichtung
 
@@ -412,7 +413,7 @@ Mit **Alle Tickets auf einmal** (zur anderen Art siehe *Was er Schritt für Schr
      teilen sich einen Punkt, und jeder Punkt endet mit Links auf die Tickets, die er abdeckt. Unteraufgaben lässt der
      feste Filter weg.
    - **Ticket-Qualitätsprüfung:** Was in Tickets vor der Planung fehlt oder unklar ist, jeweils mit einem Vorschlag.
-   - **Fragen zu Tickets:** Antwortet Schritt für Schritt auf Fragen zu Tickets, Releases, Sprints und Epics.
+   - **Fragen zu Tickets:** Antwortet mit Tool-Loop-Modus auf Fragen zu Tickets, Releases, Sprints und Epics.
 3. **Jira verbinden.** Geben Sie unter **Jira** die URL, die Edition und das Token ein:
    - **Jira Cloud:** die Site-URL (`https://acme.atlassian.net`), die E-Mail-Adresse des Kontos und ein klassisches
      **API-Token ohne Scopes**, erstellt unter *id.atlassian.com → Security → API tokens*. Tokens mit Scopes werden
@@ -422,9 +423,9 @@ Mit **Alle Tickets auf einmal** (zur anderen Art siehe *Was er Schritt für Schr
    - Verwenden Sie ein Konto, das nur sieht, was alle Benutzer des Profils sehen dürfen (siehe *Wer sieht was*), und
      kein weiteres Projekt. Der Assistent liest mit dessen Berechtigungen, und Jiras Fehlermeldungen können Werte aus
      jedem Projekt nennen, das das Konto sieht.
-   - Für Fragen zu Personen (**Schritt für Schritt**) braucht das Konto die globale Berechtigung **Browse users and
-     groups** (Benutzer und Gruppen durchsuchen). Ohne sie liefert die Personensuche von Jira niemanden und keinen
-     Fehler, der Assistent findet also keinen Namen.
+   - Für Fragen zu Personen (mit Tool-Loop-Modus) braucht das Konto die globale Berechtigung **Browse users and groups**
+     (Benutzer und Gruppen durchsuchen). Ohne sie liefert die Personensuche von Jira niemanden und keinen Fehler, der
+     Assistent findet also keinen Namen.
    - Stellen Sie die Sprache dieses Kontos auf Englisch. Jira führt Vorgangstypen in der Sprache des Kontos auf, lehnt
      die übersetzten Namen in einer Abfrage aber ab (beobachtet auf Jira Data Center 10.3 und 11.3); eine Frage zu einem
      Typ kann dann scheitern oder ohne Hinweis andere Typen umfassen. Auch die Hinweise neben einer Antwort brauchen
@@ -433,20 +434,20 @@ Mit **Alle Tickets auf einmal** (zur anderen Art siehe *Was er Schritt für Schr
 4. **Projekte aufführen** und bei Bedarf einen **festen JQL-Filter**, den jedes Ticket erfüllen muss, z. B.
    `labels = customer-visible` oder `issuetype not in subTaskIssueTypes()`. Das Modell, das die Abfrage schreibt, sieht
    den Filter nie und kann ihn nicht entfernen. Bedenken Sie, was der Filter mit den Zahlen macht: Mit
-   `statusCategory = Done` weiss der Assistent nichts von den offenen Tickets. Mit **Schritt für Schritt** liest das
-   antwortende Modell den Filter, und ein Hinweis neben der Antwort zeigt ihn allen, die das Profil benutzen dürfen.
-   Schreiben Sie deshalb nichts Vertrauliches hinein.
-5. **Art der Antwort wählen:** **Alle Tickets auf einmal** oder **Schritt für Schritt** (siehe *Zwei Arten zu
-   antworten*). Für **Schritt für Schritt** können Sie ausserdem **Zusätzliche Felder** nennen (siehe unten).
+   `statusCategory = Done` weiss der Assistent nichts von den offenen Tickets. Mit Tool-Loop-Modus liest das antwortende
+   Modell den Filter, und ein Hinweis neben der Antwort zeigt ihn allen, die das Profil benutzen dürfen. Schreiben Sie
+   deshalb nichts Vertrauliches hinein.
+5. **Tool-Loop-Modus verwenden** ankreuzen, wenn das Profil Fragen beantwortet (siehe *Zwei Arten zu antworten*). Dann
+   können Sie ausserdem **Zusätzliche Felder** nennen (siehe unten).
 6. **Anweisungen schreiben.** Die **Anweisungen für die Abfrage** sagen, wie aus einer Anfrage JQL wird: welche Felder
    zu verwenden sind oder ein genaues JQL zum Ausfüllen. Nennen Sie das Produkt, wenn sein Name kein Wort aus dem
    Jira-Namen des Projekts ist, z. B. *„aihub-core ist das Projekt GHC"*: Der Assistent erkennt nur Wörter aus dem
-   Jira-Namen und lehnt ein Produktwort ab, das er keinem Projekt zuordnen kann. Mit **Schritt für Schritt** liest auch
-   das antwortende Modell sie, z. B. *„das nächste Release ist 4.1"*. Die **Anweisungen für die Antwort** sagen, was zu
+   Jira-Namen und lehnt ein Produktwort ab, das er keinem Projekt zuordnen kann. Mit Tool-Loop-Modus liest auch das
+   antwortende Modell sie, z. B. *„das nächste Release ist 4.1"*. Die **Anweisungen für die Antwort** sagen, was zu
    antworten ist: Format, Zielgruppe, Sprache.
-7. **Modell wählen** und speichern. **Schritt für Schritt** braucht ein Chat-Modell, das Tool-Aufrufe unterstützt.
-   Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen: Jedes Verbindungsproblem beendet
-   die Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine Data-Center-URL ohne ihren
+7. **Modell wählen** und speichern. Der Tool-Loop-Modus braucht ein Chat-Modell, das Tool-Aufrufe unterstützt. Fragen
+   Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen: Jedes Verbindungsproblem beendet die
+   Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine Data-Center-URL ohne ihren
    Kontextpfad und ein Host, den die Plattform ablehnt (siehe unten); das Log des Agenten nennt die Ursache.
 
 ::: warning Ein Jira im Firmennetz
@@ -458,9 +459,9 @@ zuzulassen, trägt der Betrieb dessen Hostnamen in **`JIRA_ALLOWED_PRIVATE_HOSTS
 
 ### Zusätzliche Felder
 
-Mit **Schritt für Schritt** kann der Assistent auch eigene Felder wie *Aufwand* oder *Kunde* anzeigen, durchsuchen, zum
-Gruppieren verwenden und bei Zahlen addieren. Tragen Sie sie bei **Zusätzliche Felder** ein. Sprint und Story Points
-brauchen keinen Eintrag.
+Mit Tool-Loop-Modus kann der Assistent auch eigene Felder wie *Aufwand* oder *Kunde* anzeigen, durchsuchen, zum
+Gruppieren verwenden und bei Zahlen addieren. Tragen Sie sie bei **Zusätzliche Felder** ein; das Feld erscheint, sobald
+**Tool-Loop-Modus verwenden** angekreuzt ist. Sprint und Story Points brauchen keinen Eintrag.
 
 - **Geben Sie den Namen ein, wie Jira ihn dem Konto des Profils anzeigt.** Jira übersetzt manche Namen; bei einem Konto
   in einer anderen Sprache lautet der Name also anders. Die ID funktioniert immer, z. B. `customfield_10046`.
@@ -481,8 +482,8 @@ oder ein Prozessschritt.
   allein nach seiner Beschreibung, daher sehen zwei Profile mit dem Text der Vorlage gleich aus: Schreiben Sie z. B.
   *„Beantwortet Fragen zu Tickets von aihub-core (Jira-Projekt GHC) …"*. Nennen Sie das Produkt auch in den Anweisungen
   für die Abfrage, wenn es kein Wort aus dem Jira-Namen des Projekts ist (siehe *Einrichtung*).
-- **Wählen Sie die Art der Antwort nach der Aufgabe.** Ein Profil mit **Schritt für Schritt** gibt einem anderen Agenten
-  eine Zahl oder eine Angabe, eines mit **Alle Tickets auf einmal** einen Text über ein ganzes Release.
+- **Entscheiden Sie nach der Aufgabe über den Tool-Loop-Modus.** Ein Profil mit ihm gibt einem anderen Agenten eine Zahl
+  oder eine Angabe, eines ohne ihn einen Text über ein ganzes Release.
 - **Senden Sie pro Aufruf eine vollständige Anfrage.** Jeder delegierte Aufruf beginnt ein neues Gespräch mit einer
   einzigen Nachricht, daher bedeutet ihm *„nur die Bugs"* nichts. Schreiben Sie *„die Bugs der Lösungsversion 2.0"*.
 - **Die Hinweise lesen.** Die Hinweise, die der Benutzer neben einer Antwort oder einer Ablehnung sieht, stehen auf dem
@@ -517,8 +518,8 @@ Ob ein Aufrufer den Grund sieht, dass eine Antwort an der Ausgabegrenze abgeschn
 | OpenAI-kompatible API, ohne Antwortschema                           | Nein; der Satz als `content`, `finish_reason: "stop"` | Nein; immer `"stop"`                                  | `aihub_notices`                                           |
 | OpenAI-kompatible API, mit Antwortschema                            | Nein; der Satz in `message.refusal`                   | Nein                                                  | `aihub_notices`                                           |
 
-Mit **Schritt für Schritt** kann ein Aufruf, der kein Ticket findet, trotzdem eine Antwort sein: Wer JSON verlangt hat,
-erhält eine gewöhnliche Antwort, wenn nichts passt, nicht `no_matches`.
+Mit Tool-Loop-Modus kann ein Aufruf, der kein Ticket findet, trotzdem eine Antwort sein: Wer JSON verlangt hat, erhält
+eine gewöhnliche Antwort, wenn nichts passt, nicht `no_matches`.
 
 Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält eine Ablehnung unverändert, nie in das Schema gezwungen. Eine
 an der Ausgabegrenze abgeschnittene Antwort wird dann abgelehnt, als `selection_too_large`, mit den Hinweisen zur
@@ -530,44 +531,37 @@ Antworttext, läuft die Korrektur weiterhin, ohne Nachdenken, und auch dann ersc
 
 ## Konfigurationsreferenz
 
-| Feld                            | Standard                    | Beschreibung                                                                                                                                                                      |
-| ------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Jira-URL**                    | —                           | Die Basis-URL von Jira. Weiterleitungen werden nicht verfolgt; geben Sie die Adresse ein, unter der Jira antwortet.                                                               |
-| **Jira-Edition**                | Jira Cloud                  | Jira Cloud oder Jira Data Center.                                                                                                                                                 |
-| **E-Mail-Adresse des Kontos**   | —                           | Nur Jira Cloud: die E-Mail-Adresse des Kontos, zu dem das API-Token gehört.                                                                                                       |
-| **Token**                       | —                           | API-Token ohne Scopes (Cloud) oder Personal Access Token (Data Center). Wird verschlüsselt gespeichert und maskiert angezeigt; lassen Sie die Maske stehen, um es zu behalten.    |
-| **Jira-Projekte**               | —                           | Schlüssel der Projekte, die der Assistent lesen darf. Jede Abfrage ist auf sie beschränkt.                                                                                        |
-| **Fester JQL-Filter**           | *(leer)*                    | JQL, das jedes Ticket zusätzlich erfüllen muss, unabhängig von der Anfrage. Das Modell, das die Abfrage schreibt, sieht es nie; bei Schritt für Schritt sehen es die Benutzenden. |
-| **Art der Antwort**             | Alle Tickets auf einmal     | Alle Tickets auf einmal oder Schritt für Schritt. Die Vorlage Fragen zu Tickets stellt Schritt für Schritt ein.                                                                   |
-| **Zusätzliche Felder**          | *(leer)*                    | Nur für Schritt für Schritt: weitere Jira-Felder, mit Namen oder ID.                                                                                                              |
-| **Anweisungen für die Abfrage** | Felder und Beispiele        | Wie aus einer Anfrage eine JQL-Bedingung wird. Höchstens 8000 Zeichen.                                                                                                            |
-| **Anweisungen für die Antwort** | Aus den Tickets antworten   | Wie die ausgewählten Tickets beantwortet werden. Höchstens 8000 Zeichen.                                                                                                          |
-| **Maximale Eingabe-Tokens**     | *(das Fenster des Modells)* | Die Modelleingabe, die sich Verlauf und Tickets teilen. Ohne Wert 85 % des Eingabefensters des Modells.                                                                           |
+| Feld                            | Standard                    | Beschreibung                                                                                                                                                                   |
+| ------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Jira-URL**                    | —                           | Die Basis-URL von Jira. Weiterleitungen werden nicht verfolgt; geben Sie die Adresse ein, unter der Jira antwortet.                                                            |
+| **Jira-Edition**                | Jira Cloud                  | Jira Cloud oder Jira Data Center.                                                                                                                                              |
+| **E-Mail-Adresse des Kontos**   | —                           | Nur Jira Cloud: die E-Mail-Adresse des Kontos, zu dem das API-Token gehört.                                                                                                    |
+| **Token**                       | —                           | API-Token ohne Scopes (Cloud) oder Personal Access Token (Data Center). Wird verschlüsselt gespeichert und maskiert angezeigt; lassen Sie die Maske stehen, um es zu behalten. |
+| **Jira-Projekte**               | —                           | Schlüssel der Projekte, die der Assistent lesen darf. Jede Abfrage ist auf sie beschränkt.                                                                                     |
+| **Fester JQL-Filter**           | *(leer)*                    | JQL, das jedes Ticket zusätzlich erfüllen muss, unabhängig von der Anfrage. Das Modell, das die Abfrage schreibt, sieht es nie; mit Tool-Loop-Modus sehen es die Benutzenden.  |
+| **Tool-Loop-Modus verwenden**   | Aus                         | Das Modell schlägt mit Werkzeugen nach, statt jedes passende Ticket zu lesen. Die Vorlage Fragen zu Tickets schaltet ihn ein.                                                  |
+| **Zusätzliche Felder**          | *(leer)*                    | Sichtbar, solange Tool-Loop-Modus verwenden angekreuzt ist: weitere Jira-Felder, mit Namen oder ID.                                                                            |
+| **Anweisungen für die Abfrage** | Felder und Beispiele        | Wie aus einer Anfrage eine JQL-Bedingung wird. Höchstens 8000 Zeichen.                                                                                                         |
+| **Anweisungen für die Antwort** | Aus den Tickets antworten   | Wie die ausgewählten Tickets beantwortet werden. Höchstens 8000 Zeichen.                                                                                                       |
+| **Maximale Eingabe-Tokens**     | *(das Fenster des Modells)* | Die Modelleingabe, die sich Verlauf und Tickets teilen. Ohne Wert 85 % des Eingabefensters des Modells.                                                                        |
 
 Die Modelleinstellungen und das **Task LLM** (Titel und Folgefragen) sind dieselben wie bei den anderen
 Chat-Assistenten.
 
-Unter **Tools**, nur für **Schritt für Schritt**:
+Die Grenzen sind fest und nicht Teil des Formulars:
 
-| Feld                         | Standard | Beschreibung                                                                                                    |
-| ---------------------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
-| **Maximale Entscheidungen**  | `10`     | Wie oft das Modell Abfragen wählen darf, bevor es antworten muss.                                               |
-| **Maximale Werkzeugaufrufe** | `20`     | Wie viele Abfragen eine Antwort insgesamt machen darf.                                                          |
-| **Werkzeuge deaktivieren**   | Aus      | Einschalten, um einige Abfragen zurückzuhalten; die Auswahl Deaktivierte Werkzeuge erscheint nur dann.          |
-| **Deaktivierte Werkzeuge**   | —        | Abfragen, die dieses Profil nie anbietet, solange Werkzeuge deaktivieren eingeschaltet ist.                     |
-| **Freigaben**                | —        | Abfragen, die der Benutzer zuerst freigeben muss. Standardmässig braucht keine eine Freigabe, da sie nur lesen. |
-
-Fest für **Schritt für Schritt**: höchstens **2000 Tickets** pro Abfrage, **20** ganze Tickets pro Abfrage und **100**
-Zeilen pro Zählung.
-
-Vom Deployment festgelegt, nicht vom Profil, für **Alle Tickets auf einmal**: höchstens **300 Tickets** pro Anfrage,
-**16 384 Tokens** pro Antwort (oder die eigene Grenze des Modells, wenn sie tiefer ist). Bei beiden Arten hat das Modell
-**3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert. Die Abfrage wird mit höchstens **8192** Ausgabe-Tokens
-geschrieben (oder der eigenen Grenze des Modells, wenn sie tiefer ist).
+- **Mit Tool-Loop-Modus** entscheidet das Modell höchstens **10** Mal über Abfragen und macht höchstens **20** für eine
+  Antwort; danach muss es antworten. Eine Abfrage umfasst höchstens **2000 Tickets**, liest **20** ganze Tickets, führt
+  **100** Zeilen pro Zählung auf und gibt dem Modell höchstens **16 000 Tokens**. Alle Abfragen stehen zur Verfügung,
+  und keine braucht eine Freigabe, da sie nur lesen.
+- **Ohne Tool-Loop-Modus** umfasst eine Anfrage höchstens **300 Tickets** und eine Antwort höchstens **16 384 Tokens**
+  (oder die eigene Grenze des Modells, wenn sie tiefer ist).
+- **Bei beiden Arten** hat das Modell **3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert, mit jeweils
+  höchstens **8192** Ausgabe-Tokens (oder der eigenen Grenze des Modells, wenn sie tiefer ist).
 
 ## Getestete Grössen und Modelleinstellungen
 
-Diese Messungen gelten für **Alle Tickets auf einmal**. Für **Schritt für Schritt** gibt es noch keine.
+Diese Messungen gelten für Profile ohne Tool-Loop-Modus. Mit ihm gibt es noch keine.
 
 Versionshinweise auf Englisch und Deutsch aus der Vorlage **Versionshinweise**, mit `gemma-4-31B-it` (91 824 Eingabe-
 und 8192 Ausgabe-Tokens; Temperatur 0,2, Timeout 300 s, das jedes Warten auf den nächsten Teil des Modells begrenzt,
