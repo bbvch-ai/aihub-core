@@ -183,7 +183,7 @@ async def test_the_query_step_writes_the_condition_on_the_profiles_own_connectio
 
     assert isinstance(written, JiraQueryWrittenEvent)
     assert written.condition == 'fixVersion = "2.0"'
-    assert platform["model"].max_tokens == 1024
+    assert platform["model"].max_tokens == 4096
     assert platform["jira"].connections[0].max_tickets == 1000
 
 
@@ -278,6 +278,22 @@ async def test_no_matches_names_the_scope(platform: dict[str, Any], mandatory_fi
 
     assert refusal.reason == RefusalReason.NO_MATCHES
     assert refusal.output_messages[0].content == T(f"agent.jira_agent.messages.{key}", projects="ALPHA")
+
+
+@pytest.mark.asyncio
+async def test_no_matches_after_a_word_search_says_which_words_were_searched(platform: dict[str, Any]):
+    platform["jira"] = _Jira(FakeJiraSession(tickets=[]))
+    query = JiraQueryWrittenEvent(condition='text ~ "invoice*"', source=JqlSource.GENERATED, attempts=1)
+    run_context = MagicMock(get=AsyncMock(return_value=None), set=AsyncMock())
+
+    refusal = _refusal(
+        await JiraAgent().answer_step(
+            query, _contextualized(), _config(), run_context, _displayer(), T, user=fake_user()
+        )
+    )
+
+    hint = T("agent.jira_agent.messages.no_matches_words", words='"invoice"')
+    assert refusal.output_messages[0].content.endswith(hint)
 
 
 @pytest.mark.asyncio

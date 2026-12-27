@@ -122,6 +122,21 @@ class JiraUnknownValue(BaseModel):
         )
 
     @classmethod
+    def searched_words(cls, condition: Annotated[str, "A JQL condition"]) -> list[str]:
+        """The words `~` clauses look for, in order and without their wildcards; words a clause excludes with `!~` or
+        a NOT are left out, since finding none of them is no reason for an empty result."""
+        inside = cls._inside_strings(condition)
+        words = [
+            value.replace('"', "").strip("*? ")
+            for clause in _ANY_CLAUSE.finditer(condition)
+            if clause["operator"] == "~"
+            and not inside[clause.start()]
+            and not cls._under_negation(condition, clause.start(), inside)
+            for value in cls._values(clause["values"])
+        ]
+        return list({word.casefold(): word for word in reversed(words) if word}.values())[::-1]
+
+    @classmethod
     def in_problems(cls, problems: Annotated[Sequence[str], "Jira's validation problems, in English"]) -> Self | None:
         """Jira names a value missing from a version or project field in one fixed English sentence. A second net
         behind `missing_versions` and `outside_projects`: an account set to another language words it differently, and

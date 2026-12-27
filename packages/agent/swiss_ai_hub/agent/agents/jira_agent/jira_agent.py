@@ -17,6 +17,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_error_reply import JiraErrorReply
 from swiss_ai_hub.agent.agents.jira_agent.jira_notices import JiraNotices
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_prompt import JiraQueryPrompt
 from swiss_ai_hub.agent.agents.jira_agent.jira_query_writer import JiraQueryWriter
+from swiss_ai_hub.agent.agents.jira_agent.jira_unknown_value import JiraUnknownValue
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
 from swiss_ai_hub.agent.capabilities.conversation.structured_answer import StructuredAnswer
 from swiss_ai_hub.agent.capabilities.requested_response_schema import RequestedResponseSchema
@@ -25,7 +26,8 @@ from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 from swiss_ai_hub.agent.workflow.decorators.step import step
 
 _KEY = "agent.jira_agent"
-QUERY_MAX_TOKENS = 1024
+# Holds a model's thinking too: at 1,024 GLM 5.3 Flash used it all up before writing the condition.
+QUERY_MAX_TOKENS = 4096
 
 
 class JiraAgent(Agent):
@@ -113,7 +115,8 @@ class JiraAgent(Agent):
             refusal = JiraErrorReply.from_error(failure, t).with_notes(query.notes)
             return await JiraAgentReply.refuse(refusal, ctx.history, displayer, speaker, t)
         if not tickets:
-            no_matches = JiraErrorReply.no_matches(config.mandatory_filter, config.projects(), t)
+            searched = JiraUnknownValue.searched_words(query.condition)
+            no_matches = JiraErrorReply.no_matches(config.mandatory_filter, config.projects(), t, searched)
             return await JiraAgentReply.refuse(no_matches.with_notes(query.notes), ctx.history, displayer, speaker, t)
         await displayer.display_thought(t(f"{_KEY}.thoughts.tickets_found", count=len(tickets)))
         writer = JiraAnswerWriter(config, displayer, t)

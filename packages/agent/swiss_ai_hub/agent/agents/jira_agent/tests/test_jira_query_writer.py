@@ -116,6 +116,19 @@ async def test_the_model_reads_the_scope_and_the_versions_but_never_the_filter()
 
 
 @pytest.mark.asyncio
+async def test_the_model_is_told_to_search_words_in_english_and_german_but_not_within_a_version():
+    """Jira finds a word only as the ticket spells it, and a word that a ticket of the named version spells otherwise
+    must not hide that ticket from the answer model."""
+    run = _Run(FakeJiraSession(versions=VERSIONS), ScriptedQueryModel(_generated("")))
+
+    await run.write("How many invoices fit into one ZIP archive?")
+
+    told = run.told(1)
+    assert '(text ~ "invoice*" OR text ~ "Rechnung*")' in told
+    assert "When the request names a version, do not search the tickets' text" in told
+
+
+@pytest.mark.asyncio
 async def test_only_the_newest_versions_are_listed_with_a_count_of_the_rest():
     versions = [JiraVersion(id=str(10_000 + number), name=f"v{number}", project="ALPHA") for number in range(250)]
     run = _Run(FakeJiraSession(versions=versions), ScriptedQueryModel(_generated("")))

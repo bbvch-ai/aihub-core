@@ -90,6 +90,7 @@ def test_every_message_and_prompt_is_translated(locale: str):
         "messages.incomplete_hint",
         "messages.unread_fields",
         "messages.no_matches",
+        "messages.no_matches_words",
         "messages.unknown_version",
         "messages.unknown_ticket",
         "messages.unknown_project",
@@ -247,6 +248,15 @@ def test_no_matches_is_refused_in_every_language(locale: str, mandatory_filter: 
 
     assert reply.reason == RefusalReason.NO_MATCHES
     _translated(reply, locale, english, "ALPHA, BETA")
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+def test_no_matches_after_a_word_search_names_the_words_it_searched_in_every_language(locale: str):
+    def reply(language: str, words: tuple[str, ...] = ("invoice", "Rechnung")) -> JiraErrorReply:
+        return JiraErrorReply.no_matches("", ["ALPHA"], LocaleHandler(language), words)
+
+    _translated(reply(locale), locale, reply("en"), "ALPHA", '"invoice", "Rechnung"')
+    assert reply(locale).message.startswith(reply(locale, ()).message)
 
 
 @pytest.mark.parametrize("locale", LOCALES)
