@@ -46,7 +46,7 @@ class JiraLoopEnding:
         self._outcomes = outcomes
         self._displayer = displayer
         self._t = t
-        self._notices = JiraLoopNotices(question, outcomes, bool(config.mandatory_filter.strip()), displayer, t)
+        self._notices = JiraLoopNotices(question, outcomes, config.shown_filter, displayer, t)
 
     async def end(
         self,

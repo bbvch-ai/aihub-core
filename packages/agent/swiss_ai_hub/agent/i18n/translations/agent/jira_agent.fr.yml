@@ -14,6 +14,8 @@ config:
     help: JQL facultatif que chaque ticket doit aussi respecter, quelle que soit la
       demande, p. ex. labels = customer-visible, ou issuetype not in subTaskIssueTypes()
       pour exclure les sous-tâches. Le modèle qui écrit la requête ne le voit jamais.
+      Avec Étape par étape, une note à côté de la réponse le montre à tous ceux qui utilisent
+      le profil.
   answer_mode:
     label: Manière de répondre
     help: >-
@@ -190,8 +192,8 @@ messages:
     Parmi les tickets consultés, personne dont le nom correspond à « %{name} » n'a fait ce
     changement.
   sees_filtered: >-
-    Cet assistant ne voit que les tickets autorisés par son administrateur ; ses chiffres ne portent
-    que sur ceux-ci.
+    Cet assistant ne voit que les tickets qui correspondent à : `%{jql}`. Les autres ne sont
+    pas comptés ; un résultat de 0 ou de 100 % peut donc venir de ce filtre.
   no_sprint_reports: >-
     Les tickets de Jira ne permettent pas de connaître l'engagement d'un sprint, sa
     vélocité ni son burndown. Les tickets ne montrent que l'état d'aujourd'hui.

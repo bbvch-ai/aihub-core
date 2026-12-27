@@ -20,13 +20,13 @@ class JiraLoopNotices:
         self,
         question: Annotated[JiraLoopQuestion, "The user's words"],
         outcomes: Annotated[JiraToolOutcomes, "What the tool calls came to"],
-        filtered: Annotated[bool, "Whether the profile has a fixed filter"],
+        shown_filter: Annotated[str, "The profile's fixed filter, empty without one"],
         displayer: Annotated[EventDisplayer, "Where the notices are shown"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
     ) -> None:
         self._question = question
         self._outcomes = outcomes
-        self._filtered = filtered
+        self._shown_filter = shown_filter
         self._displayer = displayer
         self._t = t
 
@@ -57,8 +57,10 @@ class JiraLoopNotices:
 
     @property
     def _about_the_filter(self) -> list[str]:
-        """The filter itself stays unsaid."""
-        return [self._t(f"{_KEY}.sees_filtered")] if self._filtered and self._outcomes.selected_tickets else []
+        """With the filter itself: without it nobody notices that 0 or 100 % comes from it."""
+        if not self._shown_filter or not self._outcomes.selected_tickets:
+            return []
+        return [self._t(f"{_KEY}.sees_filtered", jql=self._shown_filter)]
 
     async def of_queries(self) -> list[str]:
         """How the conditions read the request, which also explains a refusal."""

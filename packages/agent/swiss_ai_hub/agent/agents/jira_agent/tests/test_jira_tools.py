@@ -421,7 +421,7 @@ class TestShares:
 
         lines = (await bench.call("count_tickets", request="all", share_of="type=Bug")).split("\n")
 
-        assert lines[1] == JiraTicketSelection.FILTERED
+        assert lines[1].startswith('This assistant only sees tickets that match: `type = "Bug"`. ')
         assert lines[-1].startswith("Share of type=Bug in the whole selection: ")
 
 

@@ -142,21 +142,21 @@ matters.
 Some things are too important to leave to the model. The platform writes them itself, as a note beside the answer and in
 the user's language:
 
-| When                                                   | The note                                                                                                                                 |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| The profile has a fixed filter                         | *This assistant sees only the tickets its administrator allows, so its numbers cover only those.*                                        |
-| The question is about velocity, burndown or commitment | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets show only today's state.* |
-| Nobody of the name asked for made such a change        | *Among the tickets looked at, nobody whose name matches "Anna" made this change.*                                                        |
-| Tickets did not fit                                    | *Not read for lack of room: ABC-12, ABC-15.*                                                                                             |
-| A look-up matched too many tickets                     | *One lookup matched more than 2000 tickets and was not counted. …*                                                                       |
-| A look-up failed                                       | *One lookup failed, so this answer may be incomplete. …*                                                                                 |
-| Jira searched the comments for words                   | *Jira itself searched the comments for words, so those numbers are approximate.*                                                         |
-| No ticket was read, and no other note says why         | *No ticket was read for this answer.*                                                                                                    |
-| The answer comes from earlier in the chat              | *This answer comes from what was read earlier in this conversation. Nothing was read again.*                                             |
+| When                                                   | The note                                                                                                                                       |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| The profile has a fixed filter                         | *This assistant only sees tickets that match: `statusCategory = Done`. Others are not counted, so 0 or 100 % can be an effect of this filter.* |
+| The question is about velocity, burndown or commitment | *What a sprint had committed to, its velocity and its burndown cannot be told from Jira's tickets. The tickets show only today's state.*       |
+| Nobody of the name asked for made such a change        | *Among the tickets looked at, nobody whose name matches "Anna" made this change.*                                                              |
+| Tickets did not fit                                    | *Not read for lack of room: ABC-12, ABC-15.*                                                                                                   |
+| A look-up matched too many tickets                     | *One lookup matched more than 2000 tickets and was not counted. …*                                                                             |
+| A look-up failed                                       | *One lookup failed, so this answer may be incomplete. …*                                                                                       |
+| Jira searched the comments for words                   | *Jira itself searched the comments for words, so those numbers are approximate.*                                                               |
+| No ticket was read, and no other note says why         | *No ticket was read for this answer.*                                                                                                          |
+| The answer comes from earlier in the chat              | *This answer comes from what was read earlier in this conversation. Nothing was read again.*                                                   |
 
-The note on the fixed filter does not say what the filter is. Read the numbers with it: where a profile sees only
-finished tickets, every release looks 100 % done, and it finds no open ticket. Of the notes under *What the answer says
-about the query*, those on projects and issue types can appear too.
+The note on the fixed filter shows the filter itself, so that you can tell what is missing: where a profile sees only
+finished tickets, every release looks 100 % done, and it finds no open ticket. A filter of more than 500 characters is
+cut. Of the notes under *What the answer says about the query*, those on projects and issue types can appear too.
 
 Links to tickets are checked as well: when the model makes up the address of a ticket link, the platform puts in the
 address of your Jira.
@@ -393,7 +393,8 @@ With **All tickets at once** (for the other way see *What it cannot do step by s
 4. **List the projects** and, if needed, a **fixed JQL filter** every ticket must match, e.g.
    `labels = customer-visible` or `issuetype not in subTaskIssueTypes()`. The model writing the query never sees the
    filter and cannot remove it. Mind what the filter does to numbers: with `statusCategory = Done` the assistant knows
-   nothing of the open tickets.
+   nothing of the open tickets. With **Step by step** the answering model reads the filter, and a note beside the answer
+   shows it to everyone who may use the profile, so write nothing confidential into it.
 5. **Choose the way of answering:** **All tickets at once** or **Step by step** (see *Two ways of answering*). For
    **Step by step** you can also name **Additional fields** (see below).
 6. **Write the instructions.** The **query instructions** say how a request becomes JQL: which fields to use, or an
@@ -491,7 +492,7 @@ thinking and no answer text came, the correction still runs, with thinking off, 
 | **Account e-mail**        | —                       | Jira Cloud only: the e-mail of the account the API token belongs to.                                                                   |
 | **Token**                 | —                       | API token without scopes (Cloud) or personal access token (Data Center). Stored encrypted and shown masked; leave the mask to keep it. |
 | **Jira projects**         | —                       | Keys of the projects the assistant may read. Every query is restricted to them.                                                        |
-| **Fixed JQL filter**      | *(empty)*               | JQL every ticket must also match, whatever the request. The model never sees it.                                                       |
+| **Fixed JQL filter**      | *(empty)*               | JQL every ticket must also match, whatever the request. The model writing the query never sees it; with Step by step, users do.        |
 | **Way of answering**      | All tickets at once     | All tickets at once, or Step by step. The Ticket Questions template sets Step by step.                                                 |
 | **Additional fields**     | *(empty)*               | Step by step only: further Jira fields, by name or id.                                                                                 |
 | **Query instructions**    | Fields and examples     | How a request becomes a JQL condition. At most 8,000 characters.                                                                       |

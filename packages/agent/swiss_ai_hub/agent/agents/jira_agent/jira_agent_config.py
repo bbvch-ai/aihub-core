@@ -16,6 +16,7 @@ from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
 
 _I18N = "agent.jira_agent.config"
 INSTRUCTIONS_MAX_LENGTH = 8000
+_LONGEST_FILTER = 500
 
 DEFAULT_QUERY_INSTRUCTIONS = """Select the tickets the user's request is about.
 - A release or version the user names is a fix version: fixVersion = "2.0".
@@ -100,6 +101,13 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
 
     def projects(self) -> list[str]:
         return self.project_keys if isinstance(self.project_keys, list) else []
+
+    @property
+    def shown_filter(self) -> str:
+        """The fixed filter as text and prompts show it, between backticks: on one line, and never so long that Slack
+        refuses the message."""
+        jql = " ".join(str(self.mandatory_filter).replace("`", "'").split())
+        return jql if len(jql) <= _LONGEST_FILTER else f"{jql[:_LONGEST_FILTER]}…"
 
     def additional_field_names(self) -> list[str]:
         named = self.additional_fields if isinstance(self.additional_fields, list) else []

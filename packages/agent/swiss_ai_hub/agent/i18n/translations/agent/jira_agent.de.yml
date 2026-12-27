@@ -14,7 +14,8 @@ config:
     help: Optionales JQL, das jedes Ticket zusätzlich erfüllen muss, unabhängig von
       der Anfrage, z. B. labels = customer-visible, oder issuetype not in subTaskIssueTypes(),
       um Unteraufgaben auszulassen. Das Modell, das die Abfrage schreibt, sieht ihn
-      nie.
+      nie. Bei Schritt für Schritt zeigt ihn ein Hinweis neben der Antwort allen, die
+      das Profil benutzen.
   answer_mode:
     label: Art der Antwort
     help: >-
@@ -194,8 +195,8 @@ messages:
   nobody_changed_by: >-
     Niemand, dessen Name zu "%{name}" passt, hat diese Änderung an den angeschauten Tickets gemacht.
   sees_filtered: >-
-    Dieser Assistent sieht nur die Tickets, die seine Administration zulässt. Seine Zahlen gelten
-    nur für diese.
+    Dieser Assistent sieht nur Tickets, auf die zutrifft: `%{jql}`. Andere werden nicht
+    mitgezählt, 0 oder 100 % können also an diesem Filter liegen.
   no_sprint_reports: >-
     Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus
     den Tickets von Jira nicht ablesen. Die Tickets zeigen nur den heutigen Stand.

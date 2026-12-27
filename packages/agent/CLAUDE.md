@@ -1066,7 +1066,7 @@ When you change this flow, keep to these rules:
 - **What a user must know is a notice from code** (`JiraLoopNotices`), never left to the model. Each call leaves a
   `JiraCallRecord` in the run context, and `JiraLoopEnding` decides from those (`JiraToolOutcomes`) between an answer
   and a refusal.
-- **With a fixed filter, one fixed sentence says so,** to the model (`JiraTicketSelection.FILTERED`) and to the user
+- **With a fixed filter, one fixed sentence shows it,** to the model (`JiraTicketSelection.FILTERED`) and to the user
   (`sees_filtered`). No number is adapted to what the filter leaves.
 - **JQL a user typed is copied, not rewritten.** The model gives it in `typed_jql`; code refuses what does not stand
   word for word in a message of the user (`JiraLoopQuestion.holds`).

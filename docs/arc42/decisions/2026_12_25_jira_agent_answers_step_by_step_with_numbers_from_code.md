@@ -40,8 +40,9 @@ finished text. The model passes them on.
 - A count says how many are done and how many are not, without a percentage, whatever the condition or the fixed filter
   selects by.
 - With a fixed filter, one sentence stands above every count and list for the model, and one beside the answer for the
-  user: the numbers cover only the tickets the administrator allows. What the filter does to a number, e.g. "100 % done"
-  where only finished tickets are visible, is not worked out: that took code in most classes for a rare profile.
+  user. Both show the filter and say that other tickets are not counted, so that 0 or 100 % can come from it. Everyone
+  who may use the profile can therefore read the filter. What the filter does to a number, e.g. "100 % done" where only
+  finished tickets are visible, is not worked out: that took code in most classes for a rare profile.
 - When a value that a number needs cannot be read, the call fails. There is never a partial number.
 
 **4. Only the needed fields are loaded, and others are named.** The arguments of the tool decide which fields Jira is

@@ -475,7 +475,10 @@ class TestNotesBesideAnAnswer:
 
 
 class TestAProfileWithAFixedFilter:
-    NOTE = "This assistant sees only the tickets its administrator allows, so its numbers cover only those."
+    NOTE = (
+        "This assistant only sees tickets that match: `status = Done`. Others are not counted, so 0 or 100 % can be an "
+        "effect of this filter."
+    )
 
     @staticmethod
     def _bench(monkeypatch: pytest.MonkeyPatch, mandatory_filter: str = "status = Done") -> JiraLoopBench:
@@ -492,8 +495,26 @@ class TestAProfileWithAFixedFilter:
 
         assert (type(stop), stop.notes) == (LLMStopEvent, [self.NOTE])
         assert [message for _, message in bench.notices] == [self.NOTE]
-        assert all(message.content.split("\n")[1] == self.NOTE for message in bench.model.decisions[1][-2:])
-        assert "status = Done" not in " ".join(message.content or "" for message in bench.model.decisions[1])
+        told = (
+            "This assistant only sees tickets that match: `status = Done`. Others exist but are not counted, so 0 or "
+            "100 % can come from this filter alone. If a question is about tickets outside it, tell the user that it "
+            "cannot be answered beyond this filter."
+        )
+        assert all(message.content.split("\n")[1] == told for message in bench.model.decisions[1][-2:])
+
+    async def test_a_filter_breaks_neither_the_note_nor_the_result(self, monkeypatch: pytest.MonkeyPatch):
+        bench = self._bench(monkeypatch, 'status = Done AND summary !~ "`x` %{y} {z}"\n\nAND labels != ' + "a" * 600)
+        bench.writes("")
+        bench.turn_of([COUNT], "1")
+
+        [note] = (await bench.run("Tickets?")).notes
+
+        shown = """`status = Done AND summary !~ "'x' %{y} {z}" AND labels != aaa"""
+        for text in (note, bench.model.decisions[1][-1].content.split("\n")[1]):
+            assert text.startswith(f"This assistant only sees tickets that match: {shown}")
+            assert text.count("`") == 2
+            assert "aaa…`. Others" in text
+            assert len(text) < 800
 
     async def test_when_nothing_was_found(self, monkeypatch: pytest.MonkeyPatch):
         bench = self._bench(monkeypatch)
@@ -510,18 +531,18 @@ class TestAProfileWithAFixedFilter:
         [
             (
                 "de",
-                "Dieser Assistent sieht nur die Tickets, die seine Administration zulässt. Seine Zahlen gelten nur für "
-                "diese.",
+                "Dieser Assistent sieht nur Tickets, auf die zutrifft: `status = Done`. Andere werden nicht "
+                "mitgezählt, 0 oder 100 % können also an diesem Filter liegen.",
             ),
             (
                 "fr",
-                "Cet assistant ne voit que les tickets autorisés par son administrateur ; ses chiffres ne portent que "
-                "sur ceux-ci.",
+                "Cet assistant ne voit que les tickets qui correspondent à : `status = Done`. Les autres ne sont pas "
+                "comptés ; un résultat de 0 ou de 100 % peut donc venir de ce filtre.",
             ),
             (
                 "it",
-                "Questo assistente vede solo i ticket consentiti dal suo amministratore; i suoi numeri riguardano solo "
-                "questi.",
+                "Questo assistente vede solo i ticket che corrispondono a: `status = Done`. Gli altri non vengono "
+                "contati, quindi 0 o 100 % può dipendere da questo filtro.",
             ),
         ],
     )
@@ -549,7 +570,7 @@ class TestAProfileWithAFixedFilter:
 
         stop = await bench.run("What is there?")
 
-        assert self.NOTE not in stop.notes
+        assert not any("only sees tickets that match" in note for note in stop.notes)
 
 
 class TestNamesNobodyHas:

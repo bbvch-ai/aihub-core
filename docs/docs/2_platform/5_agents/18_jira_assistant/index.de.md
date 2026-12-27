@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: c2b926e8da7b7bd15358d68ebfcd4f9f25c66edbd2a8a59cff757c6e8e909a18
+source_sha: 2817cdab6661370365c15b37020a4c02991d029ddf69667eea9a053d52db9d6f
 ---
 
 # Jira-Assistent
@@ -157,7 +157,7 @@ und in der Sprache des Benutzers:
 
 | Wann                                                               | Der Hinweis                                                                                                                                                          |
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Das Profil hat einen festen Filter                                 | *Dieser Assistent sieht nur die Tickets, die seine Administration zulässt. Seine Zahlen gelten nur für diese.*                                                       |
+| Das Profil hat einen festen Filter                                 | *Dieser Assistent sieht nur Tickets, auf die zutrifft: `statusCategory = Done`. Andere werden nicht mitgezählt, 0 oder 100 % können also an diesem Filter liegen.*   |
 | Die Frage gilt Velocity, Burndown oder Zusage                      | *Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus den Tickets von Jira nicht ablesen. Die Tickets zeigen nur den heutigen Stand.* |
 | Niemand mit dem gefragten Namen hat so etwas geändert              | *Niemand, dessen Name zu "Anna" passt, hat diese Änderung an den angeschauten Tickets gemacht.*                                                                      |
 | Tickets hatten keinen Platz                                        | *Aus Platzgründen nicht gelesen: ABC-12, ABC-15.*                                                                                                                    |
@@ -167,9 +167,10 @@ und in der Sprache des Benutzers:
 | Es wurde kein Ticket gelesen, und kein anderer Hinweis sagt, warum | *Für diese Antwort wurde kein Ticket gelesen.*                                                                                                                       |
 | Die Antwort stammt aus dem bisherigen Gespräch                     | *Diese Antwort stützt sich auf das, was früher in diesem Gespräch gelesen wurde. Es wurde nichts neu gelesen.*                                                       |
 
-Der Hinweis auf den festen Filter sagt nicht, wie der Filter lautet. Lesen Sie die Zahlen entsprechend: Sieht ein Profil
-nur erledigte Tickets, wirkt jedes Release zu 100 % erledigt, und es findet kein offenes Ticket. Von den Hinweisen unter
-*Was die Antwort über die Abfrage sagt* können auch jene zu Projekten und Vorgangstypen erscheinen.
+Der Hinweis auf den festen Filter zeigt den Filter selbst, damit Sie erkennen, was fehlt: Sieht ein Profil nur erledigte
+Tickets, wirkt jedes Release zu 100 % erledigt, und es findet kein offenes Ticket. Ein Filter mit mehr als 500 Zeichen
+wird gekürzt. Von den Hinweisen unter *Was die Antwort über die Abfrage sagt* können auch jene zu Projekten und
+Vorgangstypen erscheinen.
 
 Auch Links auf Tickets werden geprüft: Erfindet das Modell die Adresse eines Ticket-Links, setzt die Plattform die
 Adresse Ihres Jira ein.
@@ -431,7 +432,9 @@ Mit **Alle Tickets auf einmal** (zur anderen Art siehe *Was er Schritt für Schr
 4. **Projekte aufführen** und bei Bedarf einen **festen JQL-Filter**, den jedes Ticket erfüllen muss, z. B.
    `labels = customer-visible` oder `issuetype not in subTaskIssueTypes()`. Das Modell, das die Abfrage schreibt, sieht
    den Filter nie und kann ihn nicht entfernen. Bedenken Sie, was der Filter mit den Zahlen macht: Mit
-   `statusCategory = Done` weiss der Assistent nichts von den offenen Tickets.
+   `statusCategory = Done` weiss der Assistent nichts von den offenen Tickets. Mit **Schritt für Schritt** liest das
+   antwortende Modell den Filter, und ein Hinweis neben der Antwort zeigt ihn allen, die das Profil benutzen dürfen.
+   Schreiben Sie deshalb nichts Vertrauliches hinein.
 5. **Art der Antwort wählen:** **Alle Tickets auf einmal** oder **Schritt für Schritt** (siehe *Zwei Arten zu
    antworten*). Für **Schritt für Schritt** können Sie ausserdem **Zusätzliche Felder** nennen (siehe unten).
 6. **Anweisungen schreiben.** Die **Anweisungen für die Abfrage** sagen, wie aus einer Anfrage JQL wird: welche Felder
@@ -526,19 +529,19 @@ Antworttext, läuft die Korrektur weiterhin, ohne Nachdenken, und auch dann ersc
 
 ## Konfigurationsreferenz
 
-| Feld                            | Standard                    | Beschreibung                                                                                                                                                                   |
-| ------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Jira-URL**                    | —                           | Die Basis-URL von Jira. Weiterleitungen werden nicht verfolgt; geben Sie die Adresse ein, unter der Jira antwortet.                                                            |
-| **Jira-Edition**                | Jira Cloud                  | Jira Cloud oder Jira Data Center.                                                                                                                                              |
-| **E-Mail-Adresse des Kontos**   | —                           | Nur Jira Cloud: die E-Mail-Adresse des Kontos, zu dem das API-Token gehört.                                                                                                    |
-| **Token**                       | —                           | API-Token ohne Scopes (Cloud) oder Personal Access Token (Data Center). Wird verschlüsselt gespeichert und maskiert angezeigt; lassen Sie die Maske stehen, um es zu behalten. |
-| **Jira-Projekte**               | —                           | Schlüssel der Projekte, die der Assistent lesen darf. Jede Abfrage ist auf sie beschränkt.                                                                                     |
-| **Fester JQL-Filter**           | *(leer)*                    | JQL, das jedes Ticket zusätzlich erfüllen muss, unabhängig von der Anfrage. Das Modell sieht es nie.                                                                           |
-| **Art der Antwort**             | Alle Tickets auf einmal     | Alle Tickets auf einmal oder Schritt für Schritt. Die Vorlage Fragen zu Tickets stellt Schritt für Schritt ein.                                                                |
-| **Zusätzliche Felder**          | *(leer)*                    | Nur für Schritt für Schritt: weitere Jira-Felder, mit Namen oder ID.                                                                                                           |
-| **Anweisungen für die Abfrage** | Felder und Beispiele        | Wie aus einer Anfrage eine JQL-Bedingung wird. Höchstens 8000 Zeichen.                                                                                                         |
-| **Anweisungen für die Antwort** | Aus den Tickets antworten   | Wie die ausgewählten Tickets beantwortet werden. Höchstens 8000 Zeichen.                                                                                                       |
-| **Maximale Eingabe-Tokens**     | *(das Fenster des Modells)* | Die Modelleingabe, die sich Verlauf und Tickets teilen. Ohne Wert 85 % des Eingabefensters des Modells.                                                                        |
+| Feld                            | Standard                    | Beschreibung                                                                                                                                                                      |
+| ------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Jira-URL**                    | —                           | Die Basis-URL von Jira. Weiterleitungen werden nicht verfolgt; geben Sie die Adresse ein, unter der Jira antwortet.                                                               |
+| **Jira-Edition**                | Jira Cloud                  | Jira Cloud oder Jira Data Center.                                                                                                                                                 |
+| **E-Mail-Adresse des Kontos**   | —                           | Nur Jira Cloud: die E-Mail-Adresse des Kontos, zu dem das API-Token gehört.                                                                                                       |
+| **Token**                       | —                           | API-Token ohne Scopes (Cloud) oder Personal Access Token (Data Center). Wird verschlüsselt gespeichert und maskiert angezeigt; lassen Sie die Maske stehen, um es zu behalten.    |
+| **Jira-Projekte**               | —                           | Schlüssel der Projekte, die der Assistent lesen darf. Jede Abfrage ist auf sie beschränkt.                                                                                        |
+| **Fester JQL-Filter**           | *(leer)*                    | JQL, das jedes Ticket zusätzlich erfüllen muss, unabhängig von der Anfrage. Das Modell, das die Abfrage schreibt, sieht es nie; bei Schritt für Schritt sehen es die Benutzenden. |
+| **Art der Antwort**             | Alle Tickets auf einmal     | Alle Tickets auf einmal oder Schritt für Schritt. Die Vorlage Fragen zu Tickets stellt Schritt für Schritt ein.                                                                   |
+| **Zusätzliche Felder**          | *(leer)*                    | Nur für Schritt für Schritt: weitere Jira-Felder, mit Namen oder ID.                                                                                                              |
+| **Anweisungen für die Abfrage** | Felder und Beispiele        | Wie aus einer Anfrage eine JQL-Bedingung wird. Höchstens 8000 Zeichen.                                                                                                            |
+| **Anweisungen für die Antwort** | Aus den Tickets antworten   | Wie die ausgewählten Tickets beantwortet werden. Höchstens 8000 Zeichen.                                                                                                          |
+| **Maximale Eingabe-Tokens**     | *(das Fenster des Modells)* | Die Modelleingabe, die sich Verlauf und Tickets teilen. Ohne Wert 85 % des Eingabefensters des Modells.                                                                           |
 
 Die Modelleinstellungen und das **Task LLM** (Titel und Folgefragen) sind dieselben wie bei den anderen
 Chat-Assistenten.

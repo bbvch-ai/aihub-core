@@ -13,7 +13,8 @@ config:
     label: Fixed JQL filter
     help: Optional JQL every ticket must also match, whatever the request, e.g. labels
       = customer-visible, or issuetype not in subTaskIssueTypes() to leave out sub-tasks.
-      The model writing the query never sees it.
+      The model writing the query never sees it. With step by step, a note beside the
+      answer shows it to everyone who uses the profile.
   answer_mode:
     label: Way of answering
     help: >-
@@ -177,8 +178,8 @@ messages:
   nobody_changed_by: >-
     Among the tickets looked at, nobody whose name matches "%{name}" made this change.
   sees_filtered: >-
-    This assistant sees only the tickets its administrator allows, so its numbers cover only
-    those.
+    This assistant only sees tickets that match: `%{jql}`. Others are not counted, so 0 or
+    100 % can be an effect of this filter.
   no_sprint_reports: >-
     What a sprint had committed to, its velocity and its burndown cannot be told from
     Jira's tickets. The tickets show only today's state.

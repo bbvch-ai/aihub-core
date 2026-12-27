@@ -46,7 +46,9 @@ class JiraTicketSelection:
 
     MOST_TICKETS: ClassVar[int] = 2_000
     FILTERED: ClassVar[str] = (
-        "This assistant sees only the tickets its administrator allows, so its numbers cover only those."
+        "This assistant only sees tickets that match: `{jql}`. Others exist but are not counted, so 0 or 100 % can "
+        "come from this filter alone. If a question is about tickets outside it, tell the user that it cannot be "
+        "answered beyond this filter."
     )
 
     def __init__(
@@ -112,9 +114,9 @@ class JiraTicketSelection:
     @property
     def _head_lines(self) -> list[str]:
         """What a number is misread without."""
-        arguments = self._arguments
+        arguments, shown_filter = self._arguments, self._call.config.shown_filter
         return [
-            *([self.FILTERED] if self._filter.strip() else []),
+            *([self.FILTERED.format(jql=shown_filter)] if shown_filter else []),
             *([arguments.change.description] if arguments.change else []),
             *([JiraTermMatch.comment_note(arguments.terms)] if arguments.in_comments else []),
         ]
