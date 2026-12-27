@@ -258,6 +258,12 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   is unknown keeps 16,384, since a server refuses to reserve more than its window. Even so, 1 of 8 Kimi answers was cut
   off and marked incomplete. Kimi takes 3 to 5 minutes at this size, GLM 8 to 11, Gemma 1 to 2. Existing profiles keep
   their model and get the new limit, which is not stored with them.
+- **Thinking effort (measured 2026-12-28, not configurable):** on the same 119 tickets, thinking off (Kimi, DeepSeek)
+  and `low` (GLM, which cannot switch it off) finished every answer, three to six times faster, but 8 of 15 answers left
+  out one to seven tickets, against 1 of 13 finished answers at the models' defaults. The levels in between are no way
+  out: DeepSeek at `low` and GLM at `high` each still spent the whole limit once and wrote nothing. Kimi has no levels,
+  only on and off. The templates keep thinking on, since a ticket left out is not visible to the reader. A setting per
+  profile would belong to `LLMParameter`, which every agent shares, and is left to a change of its own.
 - **Operational:** the blueprint is renamed (`ReleaseNotesAgent` → `JiraAgent`, container `jira_agent`). Sysadmins grant
   it per tenant; old profiles show as offline and are not migrated.
 - Amends `2026_09_28_capabilities_and_the_conversational_spine` (decisions 3 and 5) and, by note,

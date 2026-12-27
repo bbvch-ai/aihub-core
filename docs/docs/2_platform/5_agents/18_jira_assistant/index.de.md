@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: f88f18d274aa6dfe57021f6b15146b2de3cabf1165b57fcacb0061d4d4082ec2
+source_sha: 86abababb205481a73b72b4283be7940e1e13a84b10958feffd13056c5bc4feb
 ---
 
 # Jira-Assistent
@@ -421,6 +421,37 @@ den grössten Teil der Grenze ein, und wie viel, unterscheidet sich von Antwort 
 Die Antwort allein hätte gut Platz, aber langes Denken kann zu wenig davon übrig lassen, und eine grössere Version macht
 das wahrscheinlicher. Mehr lässt die Modellkonfiguration der Plattform für diese Modelle nicht zu. Fragen Sie bei mehr
 Tickets nach einer Sprache oder nach einem Vorgangstyp nach dem anderen.
+
+### Weniger Denken
+
+Ein Profil hat dafür noch keine Einstellung. Wir haben sie mit jeder Anfrage mitgeschickt, um zu sehen, was sie ändern
+würde, für dieselben 119 Tickets, am 28.12.2026. Die Modelle unterscheiden sich darin, was sie annehmen:
+
+- **Kimi K2.6** kann nur denken oder nicht denken. Es nimmt `low`, `medium` und `high` an, aber sie machten keinen
+  klaren Unterschied.
+- **GLM 5.3 Flash** kennt `low`, `high` und `max`. `max` ist der Standard, `medium` zählt als `max`, und das Denken
+  lässt sich nicht abschalten.
+- **DeepSeek V4.1 Flash** kennt `low`, `high`, `xhigh` und `max` und lässt sich abschalten. `medium` lehnt es ab.
+
+| Modell und Denken               | Englisch: verlinkt, von 119 | Dauer          | Englisch und Deutsch: verlinkt, von 119 | Dauer            | Tokens fürs Denken      |
+| ------------------------------- | --------------------------- | -------------- | --------------------------------------- | ---------------- | ----------------------- |
+| Kimi K2.6, an (Standard)        | 119, 119, 119               | 2,6 – 3,4 min  | 119, 118                                | 4,5 – 5,3 min    | 23 807 – 30 690         |
+| Kimi K2.6, aus                  | 119, 117, 117               | 0,7 – 1,1 min  | 119, 117                                | 1,6 – 1,8 min    | keine                   |
+| DeepSeek V4.1 Flash, Standard   | 119, 119, 119               | 6,5 – 6,7 min  | zweimal keine Antwort                   | 17 min           | 20 095 – 21 569; 65 536 |
+| DeepSeek V4.1 Flash, `low`      | 119, 119, 119               | 3,4 – 6,1 min  | 119, und keine Antwort                  | 7,9 und 15,6 min | 8259 – 18 167; 65 536   |
+| DeepSeek V4.1 Flash, aus        | 119, 119, 117               | 1,3 – 1,6 min  | 119, 119                                | 2,9 – 3,1 min    | keine                   |
+| GLM 5.3 Flash, `max` (Standard) | 119, 119, 119               | 8,1 – 10,2 min | 119, 119                                | 10 – 11,2 min    | 38 034 – 50 800         |
+| GLM 5.3 Flash, `high`           | 119, 119, 118               | 4,0 – 5,5 min  | 118, und keine Antwort                  | 5,8 und 12,1 min | 16 245 – 22 822; 65 536 |
+| GLM 5.3 Flash, `low`            | 117, 116, 112               | 1,7 – 1,8 min  | 119, 118                                | 2,5 – 3,2 min    | 3138 – 6676             |
+
+- **Ohne Denken, oder GLM mit `low`:** Jede Antwort wurde fertig, drei- bis sechsmal schneller, aber mehr davon liessen
+  einige Tickets aus, ohne es zu sagen.
+- **Dazwischen** (`low` bei DeepSeek, `high` bei GLM) kann eine Antwort immer noch die ganze Grenze aufbrauchen und
+  nichts schreiben.
+- **Fragen:** Von den vier Sachfragen beantwortete nur DeepSeek ohne Denken eine falsch: Es sagte, kein Ticket nenne
+  einen Wert, den eines nennt.
+- **Ticket-Prüfungen**, 12 Anfragen mit Kimi: Mit und ohne Denken wurden beide Tickets ohne Akzeptanzkriterien jedes Mal
+  gefunden. Ohne Denken beanstandeten 4 der 12 Prüfungen auch ein Ticket, dessen Kriterium keine Überschrift hat.
 
 ### Test-Tickets
 

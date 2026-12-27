@@ -389,6 +389,35 @@ The answer alone would fit easily, but long thinking can leave too little room f
 more likely. The limit is the most the platform's model configuration allows these models. For more tickets, ask for one
 language or one issue type at a time.
 
+### Less thinking
+
+A profile has no setting for this yet. We sent the setting with each request to see what it would change, for the same
+119 tickets, on 2026-12-28. The models differ in what they accept:
+
+- **Kimi K2.6** can only think or not think. It accepts `low`, `medium` and `high`, but they made no clear difference.
+- **GLM 5.3 Flash** has `low`, `high` and `max`. `max` is the default, `medium` counts as `max`, and thinking cannot be
+  switched off.
+- **DeepSeek V4.1 Flash** has `low`, `high`, `xhigh` and `max`, and can be switched off. It refuses `medium`.
+
+| Model and thinking             | English: linked, of 119 | Duration       | English and German: linked, of 119 | Duration         | Thinking tokens         |
+| ------------------------------ | ----------------------- | -------------- | ---------------------------------- | ---------------- | ----------------------- |
+| Kimi K2.6, on (default)        | 119, 119, 119           | 2.6 – 3.4 min  | 119, 118                           | 4.5 – 5.3 min    | 23,807 – 30,690         |
+| Kimi K2.6, off                 | 119, 117, 117           | 0.7 – 1.1 min  | 119, 117                           | 1.6 – 1.8 min    | none                    |
+| DeepSeek V4.1 Flash, default   | 119, 119, 119           | 6.5 – 6.7 min  | no answer, twice                   | 17 min           | 20,095 – 21,569; 65,536 |
+| DeepSeek V4.1 Flash, `low`     | 119, 119, 119           | 3.4 – 6.1 min  | 119, and no answer                 | 7.9 and 15.6 min | 8,259 – 18,167; 65,536  |
+| DeepSeek V4.1 Flash, off       | 119, 119, 117           | 1.3 – 1.6 min  | 119, 119                           | 2.9 – 3.1 min    | none                    |
+| GLM 5.3 Flash, `max` (default) | 119, 119, 119           | 8.1 – 10.2 min | 119, 119                           | 10 – 11.2 min    | 38,034 – 50,800         |
+| GLM 5.3 Flash, `high`          | 119, 119, 118           | 4.0 – 5.5 min  | 118, and no answer                 | 5.8 and 12.1 min | 16,245 – 22,822; 65,536 |
+| GLM 5.3 Flash, `low`           | 117, 116, 112           | 1.7 – 1.8 min  | 119, 118                           | 2.5 – 3.2 min    | 3,138 – 6,676           |
+
+- **No thinking, or GLM at `low`:** every answer was finished, three to six times faster, but more of them left out a
+  few tickets without saying so.
+- **In between** (`low` for DeepSeek, `high` for GLM), an answer can still use up the limit and write nothing.
+- **Questions:** of the four factual questions, only DeepSeek without thinking got one wrong: it said that no ticket
+  states a value which one does.
+- **Ticket reviews**, 12 requests with Kimi: with and without thinking, both tickets without acceptance criteria were
+  found every time. Without thinking, 4 of the 12 reviews also objected to a ticket whose criterion has no heading.
+
 ### Test tickets
 
 The sizes below were measured on made-up test tickets, which are shorter and more alike than real ones: Gemma linked all
