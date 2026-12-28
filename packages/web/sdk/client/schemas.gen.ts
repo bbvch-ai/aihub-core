@@ -20866,6 +20866,19 @@ export const MessageSchema = {
       title: "Tool Call Id",
       description: "The ID of the tool call, if applicable.",
     },
+    reasoning_content: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Reasoning Content",
+      description:
+        "The model's thinking behind its tool calls, sent back to it while the tool loop runs.",
+    },
     contents: {
       anyOf: [
         {
@@ -48545,6 +48558,19 @@ export const MessageWritableSchema = {
       ],
       title: "Tool Call Id",
       description: "The ID of the tool call, if applicable.",
+    },
+    reasoning_content: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Reasoning Content",
+      description:
+        "The model's thinking behind its tool calls, sent back to it while the tool loop runs.",
     },
     contents: {
       anyOf: [

@@ -13938,6 +13938,12 @@ export type Message = {
    */
   tool_call_id?: string | null;
   /**
+   * Reasoning Content
+   *
+   * The model's thinking behind its tool calls, sent back to it while the tool loop runs.
+   */
+  reasoning_content?: string | null;
+  /**
    * Contents
    *
    * The message contents as an array of content blocks (text, image, audio).
@@ -32019,6 +32025,12 @@ export type MessageWritable = {
    * The ID of the tool call, if applicable.
    */
   tool_call_id?: string | null;
+  /**
+   * Reasoning Content
+   *
+   * The model's thinking behind its tool calls, sent back to it while the tool loop runs.
+   */
+  reasoning_content?: string | null;
   /**
    * Contents
    *

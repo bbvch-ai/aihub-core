@@ -3,7 +3,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
-from llama_index.core.base.llms.types import ChatMessage, MessageRole
+from llama_index.core.base.llms.types import ChatMessage, MessageRole, TextBlock, ThinkingBlock
 from llama_index.core.callbacks import TokenCountingHandler
 from llama_index.core.llms import LLM
 from opentelemetry import trace
@@ -195,6 +195,8 @@ class EventDisplayer:
         - After streaming all chunks, retrieves token usage from `TokenCountingHandler`.
         - Keeps the last stop reason a chunk reported as `finish_reason`, so a caller can tell an answer the output
           limit cut short (`length`) from a complete one.
+        - Keeps the thinking a provider streams apart from the text on a message with tool calls, for the next request
+          of the tool loop. It is not shown.
         - Returns an LLMEvent summarizing the entire conversation (inputs + full output).
 
         ### Example
@@ -207,6 +209,7 @@ class EventDisplayer:
         )
         processor = StreamProcessor(self, llm_config.model_name, link_corrector)
         streamed_calls = StreamedToolCalls()
+        thinking: list[str] = []
         finish_reason = None
 
         stream = await llm.astream_chat(messages, **EventDisplayer._answer_kwargs(llm, tools, response_schema))
@@ -215,6 +218,7 @@ class EventDisplayer:
             finish_reason = EventDisplayer._finish_reason_of(chunk) or finish_reason
             if tools:
                 streamed_calls.add(chunk)
+                thinking.append(EventDisplayer._thinking_of(chunk))
 
         aggregate_content = await processor.finalize()
         tool_calls = streamed_calls.calls()
@@ -233,7 +237,7 @@ class EventDisplayer:
                 Message.from_llama_index(
                     ChatMessage(
                         role=MessageRole.ASSISTANT,
-                        content=aggregate_content,
+                        blocks=[ThinkingBlock(content="".join(thinking)), TextBlock(text=aggregate_content)],
                         additional_kwargs={"tool_calls": tool_calls},
                     )
                 )
@@ -264,6 +268,11 @@ class EventDisplayer:
             return None
         first = choices[0]
         return first.get("finish_reason") if isinstance(first, dict) else getattr(first, "finish_reason", None)
+
+    @staticmethod
+    def _thinking_of(chunk: Any) -> str:
+        """The piece of thinking LlamaIndex puts beside the text; a fake stream has no `additional_kwargs`."""
+        return (getattr(chunk, "additional_kwargs", None) or {}).get("thinking_delta") or ""
 
     @staticmethod
     def _extract_token_counts(llm: LLM) -> tuple[int, int]:

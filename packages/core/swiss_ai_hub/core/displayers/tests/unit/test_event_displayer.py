@@ -4,12 +4,14 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from llama_index.core.base.llms.types import ChatMessage, MessageRole
+from llama_index.core.base.llms.types import ChatMessage, ChatResponse, MessageRole
+from openai.types.chat.chat_completion_chunk import ChoiceDeltaToolCall
 
 from swiss_ai_hub.core.displayers.event_displayer import EventDisplayer
 from swiss_ai_hub.core.events.agent.display.chunk_event import ChunkEvent
 from swiss_ai_hub.core.events.agent.semantic.llm.llm_event import LLMEvent
 from swiss_ai_hub.core.events.agent.semantic.llm.llm_stop_event import LLMStopEvent
+from swiss_ai_hub.core.events.agent.semantic.llm.message import Message
 from swiss_ai_hub.core.events.agent.user.response_schema import ResponseSchema
 
 
@@ -256,3 +258,65 @@ async def test_without_a_ticket_site_links_and_chunks_stay_as_the_model_sent_the
 
     assert result.output_messages[0].content == "See https://x.test/browse/ENG-7. End h"
     assert published_chunk_contents(publisher) == "See https://x.test/browse/ENG-7. End h"
+
+
+TOOLS = [{"type": "function", "function": {"name": "count"}}]
+
+
+def thinking_llm(*thinking: str, calls_tool: bool) -> Mock:
+    """Thinks first, as LlamaIndex delivers it, then writes a text and, if asked to, calls a tool."""
+    empty = ChatMessage(role=MessageRole.ASSISTANT, content="")
+    call = ChoiceDeltaToolCall(index=0, id="call-1", type="function", function={"name": "count", "arguments": "{}"})
+    choice = SimpleNamespace(delta=SimpleNamespace(tool_calls=[call]), finish_reason="tool_calls")
+    chunks = [
+        *(ChatResponse(message=empty, delta="", additional_kwargs={"thinking_delta": part}) for part in thinking),
+        ChatResponse(message=empty, delta="I look it up."),
+        *([ChatResponse(message=empty, delta="", raw=SimpleNamespace(choices=[choice]))] if calls_tool else []),
+    ]
+
+    async def gen() -> AsyncIterator[ChatResponse]:
+        for chunk in chunks:
+            yield chunk
+
+    llm = Mock(astream_chat=AsyncMock(side_effect=lambda *_, **__: gen()))
+    llm.callback_manager.handlers = []
+    return llm
+
+
+@pytest.mark.asyncio
+async def test_the_thinking_behind_a_tool_call_is_kept_on_it_and_not_shown(displayer, publisher, llm_config):
+    llm = thinking_llm("\nI must ", "count.", calls_tool=True)
+    earlier = Message(role="assistant", tool_calls=[{"id": "call-0"}], reasoning_content="Earlier.").to_llama_index()
+
+    result = await displayer.display_llm_stream(llm_config, llm, [earlier], tools=TOOLS)
+
+    turn = result.output_messages[0]
+    assert (turn.reasoning_content, turn.content) == ("\nI must count.", "I look it up.")
+    assert turn.tool_calls[0]["id"] == "call-1"
+    assert result.input_messages[0].reasoning_content is None
+    published = [call.args[0].model_dump_json() for call in publisher.publish_event.call_args_list]
+    assert published and not any("I must" in event for event in published)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tools", [TOOLS, None])
+async def test_an_answer_carries_no_thinking(displayer, llm_config, tools: list | None):
+    llm = thinking_llm("I know it.", calls_tool=False)
+
+    result = await displayer.display_llm_stream(
+        llm_config, llm, [ChatMessage(role=MessageRole.USER, content="hi")], tools=tools
+    )
+
+    assert result.output_messages[0].content == "I look it up."
+    assert "I know it." not in result.model_dump_json()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("thinking", [[], [""]])
+async def test_a_tool_call_without_thinking_has_none(displayer, llm_config, thinking: list[str]):
+    llm = thinking_llm(*thinking, calls_tool=True)
+
+    result = await displayer.display_llm_stream(llm_config, llm, [], tools=TOOLS)
+
+    assert result.output_messages[0].tool_calls
+    assert result.output_messages[0].reasoning_content is None
