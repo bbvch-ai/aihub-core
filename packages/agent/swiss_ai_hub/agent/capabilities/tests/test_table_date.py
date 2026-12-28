@@ -68,8 +68,8 @@ def test_the_rows_left_out_are_counted_per_column_with_what_their_cells_hold():
     undated = [(1, ""), (1, "open"), (1, "open"), (2, "x" * 60)]
 
     assert TableDate.left_out(["Supplier", "From", "Until"], undated) == [
-        "3 rows meeting the other conditions are left out: From holds no date there that is certain to compare "
+        "3 rows meeting the other conditions are left out: From holds nothing there that is certain to compare "
         '(empty; "open"). They may belong to the answer, so say in it that they are left out.',
-        "1 row meeting the other conditions is left out: Until holds no date there that is certain to compare "
+        "1 row meeting the other conditions is left out: Until holds nothing there that is certain to compare "
         f'("{"x" * 39}…"). It may belong to the answer, so say in it that it is left out.',
     ]

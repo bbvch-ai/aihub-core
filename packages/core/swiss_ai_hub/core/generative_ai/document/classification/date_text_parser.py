@@ -2,7 +2,7 @@ import calendar
 import re
 import unicodedata
 from collections.abc import Callable
-from datetime import date
+from datetime import MINYEAR, date
 from typing import ClassVar
 
 from swiss_ai_hub.core.generative_ai.document.classification.date_precision import DatePrecision
@@ -97,13 +97,15 @@ class DateTextParser:
 
     @classmethod
     def month(cls, year: int, month: int) -> NormalizedDate | None:
-        if not 1 <= month <= 12:
+        if year < MINYEAR or not 1 <= month <= 12:
             return None
         last = calendar.monthrange(year, month)[1]
         return NormalizedDate(start=date(year, month, 1), end=date(year, month, last), precision=DatePrecision.MONTH)
 
     @classmethod
-    def quarter(cls, year: int, quarter: int) -> NormalizedDate:
+    def quarter(cls, year: int, quarter: int) -> NormalizedDate | None:
+        if year < MINYEAR:
+            return None
         first_month = 3 * quarter - 2
         last = calendar.monthrange(year, first_month + 2)[1]
         return NormalizedDate(
@@ -111,7 +113,9 @@ class DateTextParser:
         )
 
     @classmethod
-    def year(cls, year: int) -> NormalizedDate:
+    def year(cls, year: int) -> NormalizedDate | None:
+        if year < MINYEAR:
+            return None
         return NormalizedDate(start=date(year, 1, 1), end=date(year, 12, 31), precision=DatePrecision.YEAR)
 
     @classmethod
@@ -143,7 +147,7 @@ class DateTextParser:
                 return None
 
     @classmethod
-    def _quarter_of(cls, match: re.Match[str]) -> NormalizedDate:
+    def _quarter_of(cls, match: re.Match[str]) -> NormalizedDate | None:
         if match[1]:
             return cls.quarter(int(match[2]), int(match[1]))
         if match[3]:

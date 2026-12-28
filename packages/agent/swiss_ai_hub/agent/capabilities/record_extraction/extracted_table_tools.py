@@ -103,9 +103,10 @@ class ExtractedTableTools(BaseToolSpec):
         )
         notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
         whole = [] if conditions else ExtractedTableTools._over_every_row(len(rows), figures, bool(group_by))
+        # First, since the tool loop cuts a long result at its end: many groups cost the model this line.
         left_out = TableDate.left_out(columns, undated)
         result = "\n".join(
-            [f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *left_out, *whole, *notes]
+            [*left_out, f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *whole, *notes]
         )
         return await LostTables.noted(result, self.context.run_context)
 

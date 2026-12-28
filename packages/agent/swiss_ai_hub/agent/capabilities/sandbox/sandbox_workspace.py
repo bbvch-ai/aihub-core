@@ -1,4 +1,5 @@
 import asyncio
+import glob
 import posixpath
 import uuid
 from collections.abc import Container
@@ -86,13 +87,22 @@ class SandboxWorkspace:
         present: Annotated[
             Container[str], "The folder's files, before the command where known: it may move or delete one."
         ],
+        failed: Annotated[bool, "Whether the command failed; one that did not may have read the file in a subfolder."],
     ) -> list[ExtractedTableEntry]:
         """The tables whose file the text names but the folder lacks: deleted by the user, which is never undone, or
         expired before it was placed. One extracted for another person is missing on purpose, not gone."""
         named = {self.table_filename(table.extraction_id, table.file.filename): table for table in self._tables}
         missing = [table for name, table in named.items() if name in text and name not in present]
+        if not failed:
+            moved = await asyncio.gather(*(self._in_a_subfolder(table) for table in missing))
+            missing = [table for table, elsewhere in zip(missing, moved, strict=True) if not elsewhere]
         owned = await asyncio.gather(*(ExtractionFileStore.owned_by(table.file, self._user) for table in missing))
         return [table for table, mine in zip(missing, owned, strict=True) if mine is not False]
+
+    async def _in_a_subfolder(self, table: ExtractedTableEntry) -> bool:
+        name = self.table_filename(table.extraction_id, table.file.filename)
+        found = await self.client.glob(glob.escape(name), self.folder)
+        return bool(found.get("matches"))
 
     async def prepare(self) -> None:
         """Place the conversation's attached files and extracted tables in its folder, each once, before the code

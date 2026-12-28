@@ -2,6 +2,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from llama_index.core.utils import get_tokenizer
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.generative_ai import ExtractedTableFile
@@ -17,9 +18,11 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import T, _config, _Thread
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop
 
 TOOLS = "swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools"
 TOPIC = AgentInstanceTopic(
@@ -237,8 +240,30 @@ async def test_a_total_over_a_date_range_says_which_rows_it_could_not_place():
 
     assert "5 rows in the table, 2 meet the conditions" in result
     assert "| 50 |" in result
-    assert "2 rows meeting the other conditions are left out: Invoice date holds no date" in result
+    assert "2 rows meeting the other conditions are left out: Invoice date holds nothing" in result
     assert '(empty; "03/08/2025")' in result
+
+
+@pytest.mark.asyncio
+async def test_what_the_answer_must_say_outlives_the_cut_of_a_result_with_many_groups():
+    thread, run_context = _Thread(), _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+    await LostTables.add(run_context, _entry("old"))
+    rows = [[f"Supplier {number}", "2025-07-01"] for number in range(60)] + [["Supplier", ""]]
+
+    result = await _aggregate(
+        thread,
+        (["Supplier", "Date"], rows),
+        run_context=run_context,
+        measures=[{"function": "count"}],
+        group_by=["Supplier"],
+        where=[{"column": "Date", "operator": "at_least", "value": "2025-01-01"}],
+    )
+    kept = ToolLoop._cut(result, 200, get_tokenizer())
+
+    assert "| Supplier 59 |" not in kept
+    assert "is gone" in kept
+    assert "1 row meeting the other conditions is left out" in kept
 
 
 @pytest.mark.asyncio

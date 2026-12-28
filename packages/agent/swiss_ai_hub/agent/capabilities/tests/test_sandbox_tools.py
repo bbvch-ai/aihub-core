@@ -81,6 +81,7 @@ def _client(present: list[str] | None = None, staged: dict[str, str] | None = No
     client.write_file = AsyncMock(return_value={})
     client.mkdir = AsyncMock(return_value={})
     client.execute = AsyncMock(return_value={"status": "done", "exit_code": 0, "output": [{"data": "42\r\n"}]})
+    client.glob = AsyncMock(return_value={"matches": []})
     client.view = AsyncMock(side_effect=view)
     return client
 
@@ -310,6 +311,20 @@ class TestLostTables:
             side_effect=[{"entries": [{"name": "invoice_2026_x1.csv", "type": "file"}]}, {"entries": []}]
         )
         assert "gone" not in await self._run("mv invoice_2026_x1.csv old.csv", context)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("exit_code", "in_a_subfolder", "gone"), [(0, True, False), (0, False, True), (1, True, True)]
+    )
+    async def test_a_table_moved_into_a_subfolder_is_gone_only_for_a_command_that_failed(
+        self, sandbox: Any, exit_code: int, in_a_subfolder: bool, gone: bool
+    ) -> None:
+        sandbox.execute = AsyncMock(return_value={"status": "done", "exit_code": exit_code, "output": []})
+        sandbox.glob = AsyncMock(return_value={"matches": [{"path": "data/x"}] if in_a_subfolder else []})
+
+        result = await self._run("python3 -c 'read(\"data/invoice_2026_x1.csv\")'", self._in_conversation())
+
+        assert ("is gone" in result) is gone
 
     @pytest.mark.asyncio
     async def test_a_table_extracted_for_another_person_is_not_called_gone(self, sandbox: Any) -> None:

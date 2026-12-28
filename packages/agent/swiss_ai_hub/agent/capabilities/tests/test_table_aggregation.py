@@ -154,6 +154,17 @@ def test_rows_left_out_for_their_date_are_kept_apart_only_when_they_meet_the_oth
     assert undated == [(1, ""), (1, "03/04/2025")]
 
 
+@pytest.mark.parametrize(
+    ("operator", "value", "met"), [("at_least", "1300", ["1500"]), ("at_most", "2025-12-31", ["1200", "1500"])]
+)
+def test_a_cell_with_a_year_that_does_not_exist_fails_no_comparison(operator: str, value: str, met: list[str]):
+    rows = [["1200"], ["0000"], ["1500"]]
+
+    matching = TableAggregation.matching(["Cost center"], rows, [_when("Cost center", operator, value)])
+
+    assert [row[0] for row in matching] == met
+
+
 def test_a_number_that_cannot_be_read_is_still_left_out_without_a_word():
     met, undated = TableAggregation.filtered(COLUMNS, ROWS, [_when("Quantity", "at_least", "15")])
 

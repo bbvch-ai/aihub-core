@@ -52,7 +52,7 @@ class TableDate:
         columns: list[str], undated: Annotated[list[tuple[int, str]], "The column and cell each row was left out for"]
     ) -> list[str]:
         """Said next to the result: a contract without an end date is missing from the ones running past a day, and
-        nothing else tells the model so."""
+        nothing else tells the model so. It names no date, since four-digit amounts compared with one read as years."""
         cells: dict[int, list[str]] = {}
         for index, cell in undated:
             cells.setdefault(index, []).append(cell.strip())
@@ -63,7 +63,7 @@ class TableDate:
         shown = "; ".join(TableDate._shown(cell) for cell in list(dict.fromkeys(cells))[:_CELLS_SHOWN])
         rows, are, they = ("1 row", "is", "it") if len(cells) == 1 else (f"{len(cells)} rows", "are", "they")
         return (
-            f"{rows} meeting the other conditions {are} left out: {column} holds no date there that is certain to "
+            f"{rows} meeting the other conditions {are} left out: {column} holds nothing there that is certain to "
             f"compare ({shown}). {they.capitalize()} may belong to the answer, so say in it that {they} {are} left out."
         )
 

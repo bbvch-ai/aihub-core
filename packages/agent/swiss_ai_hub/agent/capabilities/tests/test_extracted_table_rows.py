@@ -297,7 +297,7 @@ async def test_rows_without_a_date_to_compare_are_named_whether_or_not_others_me
     result = await _read(await _kept(_entry()), (["Supplier", "End"], rows), where=where)
 
     assert said in result
-    assert "1 row meeting the other conditions is left out: End holds no date" in result
+    assert "1 row meeting the other conditions is left out: End holds nothing" in result
 
 
 @pytest.mark.asyncio

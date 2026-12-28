@@ -39,6 +39,6 @@ class LostTables:
 
     @staticmethod
     async def noted(content: str, run_context: RunContext | None) -> str:
-        """The result with the note below it."""
+        """The result below the note: the tool loop cuts a long result at its end."""
         note = await LostTables.note(run_context)
-        return f"{content}\n\n{note}" if note else content
+        return f"{note}\n\n{content}" if note else content

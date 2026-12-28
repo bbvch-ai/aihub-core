@@ -80,7 +80,8 @@ class SandboxTools(BaseToolSpec):
         result = await workspace.client.execute(command, cwd=workspace.folder, wait=min(max(wait, 0), 300))
         changed = self._changed(before, await self._files(workspace))
         output = self._process(result)
-        for table in await workspace.missing_tables(f"{command}\n{output}", before):
+        failed = bool(result.get("exit_code"))
+        for table in await workspace.missing_tables(f"{command}\n{output}", before, failed):
             await LostTables.add(self.context.run_context, table)
         return await LostTables.noted(output + changed, self.context.run_context)
 
@@ -97,7 +98,7 @@ class SandboxTools(BaseToolSpec):
         result = await workspace.client.process_status(process_id, wait=min(max(wait, 0), 300))
         output = self._process(result)
         if result.get("exit_code"):
-            for table in await workspace.missing_tables(output, await self._files(workspace)):
+            for table in await workspace.missing_tables(output, await self._files(workspace), failed=True):
                 await LostTables.add(self.context.run_context, table)
         return await LostTables.noted(output, self.context.run_context)
 
