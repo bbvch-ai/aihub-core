@@ -39,6 +39,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_confirmation i
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.record_extraction.profile_boundary import ProfileBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction import RecordExtraction
 from swiss_ai_hub.agent.capabilities.record_extraction.record_selection_tools import RecordSelectionTools
 from swiss_ai_hub.agent.capabilities.record_extraction.sample_awaiting_confirmation import SampleAwaitingConfirmation
@@ -164,6 +165,8 @@ class KnowledgeExtractionAgent(Agent):
             return await ExtractionAnswer.notice(started, ctx.query, displayer) if isinstance(started, str) else started
         if (refusal := TypeBoundary.refusal(understood, scope, t)) is not None:
             return await ExtractionAnswer.notice(refusal, ctx.query, displayer)
+        if (conflict := ProfileBoundary.refusal(understood, t)) is not None:
+            return await ExtractionAnswer.notice(conflict, ctx.query, displayer)
         places = ExtractionForm.places(listing.documents, t)
         unmatched = WholeScopeRequest.unmatched(understood, listing, t)
         return await ExtractionRequestForm.ask(understood, places, unmatched, searches, run_context, t)
@@ -271,7 +274,11 @@ class KnowledgeExtractionAgent(Agent):
         selection = SelectionCall.last(decided, calls, results)
         by_location = selection is None and finished.stopped_early
         if selection is None:
-            lines = ExtractionRequestParts.of(confirmed, t, True).lines(t) if confirmed else []
+            lines = (
+                [*ProfileBoundary.lines(confirmed, t), *ExtractionRequestParts.of(confirmed, t, True).lines(t)]
+                if confirmed
+                else []
+            )
             selection = await SelectionFallback.ask(
                 ctx.query, calls or [], results or [], scope, agent_config.llm, displayer, user, t, by_location, lines
             )
@@ -290,7 +297,7 @@ class KnowledgeExtractionAgent(Agent):
             update={
                 "any_of": within.any_of,
                 "fields": confirmed.fields,
-                "instructions": confirmed.instructions,
+                "instructions": confirmed.bounded_rows(t),
                 "row_terms": confirmed.row_terms,
                 "document_terms": selection.document_terms or confirmed.document_terms,
             }
@@ -303,9 +310,9 @@ class KnowledgeExtractionAgent(Agent):
             by_location,
             t,
             calculation,
-            confirmed.document_condition,
+            confirmed.bounded_document_condition(t),
             confirmed.path_date_range,
-            confirmed.metadata_filter,
+            confirmed.bounded_filter,
         )
 
     @step(

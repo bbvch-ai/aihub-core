@@ -27,7 +27,7 @@ config:
   instruction:
     prompt:
       label: 'Instruction Prompt'
-      help: 'Added after the agent''s own instructions for every request of this profile: how documents are named, which folders hold what, how to read a value. The period, Document Condition and Filter Condition come from each request.'
+      help: 'Added after the agent''s own instructions for every request of this profile: how documents are named, which folders hold what, how to read a value. A condition written here, such as only one supplier, applies to every request: a request can narrow it, never replace it. The period comes from each request.'
       default: 'Copy each value exactly as the document writes it: amounts with their currency, dates as printed. Leave a value empty when the document does not state it; never guess or calculate one.'
     document_type:
       label: 'Document Type'

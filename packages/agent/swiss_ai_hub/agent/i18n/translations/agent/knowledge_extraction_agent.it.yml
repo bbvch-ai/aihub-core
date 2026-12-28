@@ -26,7 +26,7 @@ config:
   instruction:
     prompt:
       label: 'Prompt di istruzione'
-      help: 'Aggiunto dopo le istruzioni proprie dell''agente a ogni richiesta di questo profilo: come sono nominati i documenti, quali cartelle contengono cosa, come leggere un valore. Il periodo, la condizione sul documento e la condizione di filtro vengono da ogni richiesta.'
+      help: 'Aggiunto dopo le istruzioni proprie dell''agente a ogni richiesta di questo profilo: come sono nominati i documenti, quali cartelle contengono cosa, come leggere un valore. Una condizione scritta qui, come un solo fornitore, vale per ogni richiesta: una richiesta può restringerla, mai sostituirla. Il periodo viene da ogni richiesta.'
       default: 'Riporta ogni valore esattamente come lo scrive il documento: gli importi con la loro valuta, le date come stampate. Lascia vuoto un valore quando il documento non lo indica; non indovinarlo né calcolarlo mai.'
     document_type:
       label: 'Tipo di documento'

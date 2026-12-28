@@ -4,7 +4,6 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, field_validator
 from swiss_ai_hub.core.generative_ai import (
-    DocumentAttribute,
     DocumentAttributeCondition,
     DocumentMetadataFilter,
     DocumentType,
@@ -16,6 +15,7 @@ from swiss_ai_hub.core.generative_ai import (
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
+from swiss_ai_hub.agent.capabilities.record_extraction.read_conditions import ReadConditions
 from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 
 logger = logging.getLogger(__name__)
@@ -114,39 +114,24 @@ class ExtractionRequestPlainAnswer(BaseModel):
             "line items'; no amounts, dates or thresholds. Null when the request does not say."
         ),
     ]
+    profile_conflict: Annotated[
+        str | None,
+        Field(
+            description="The other supplier, party, number or status the message names than the profile's instructions "
+            "allow, that name alone as the message writes it, e.g. 'Initech' when they allow only Hooli; else null, "
+            "also for a request for all documents."
+        ),
+    ] = None
 
     @field_validator("document_types", mode="before")
     @classmethod
     def known_types_only(cls, names: object) -> object:
-        """A type the catalog does not hold (a retired one the facets name, one the model made up) is dropped rather
-        than failing the whole reading: the condition stays in document_condition in words, so the judge reads it."""
-        if not isinstance(names, list):
-            return names
-        unknown = [name for name in names if isinstance(name, str) and name not in DocumentType]
-        if unknown:
-            logger.warning("[knowledge-extraction] unknown document types %r dropped", unknown)
-        return [name for name in names if name not in unknown]
+        return ReadConditions.known_types(names)
 
     @field_validator("attribute_conditions", mode="before")
     @classmethod
     def known_attributes_only(cls, conditions: object) -> object:
-        """A condition on an attribute the catalog does not hold is dropped like an unreadable bound, for the same
-        reason as an unknown type."""
-        if not isinstance(conditions, list):
-            return conditions
-        unknown = [
-            condition
-            for condition in conditions
-            if isinstance(condition, dict)
-            and isinstance(attribute := condition.get("attribute"), str)
-            and attribute not in DocumentAttribute
-        ]
-        if unknown:
-            logger.warning(
-                "[knowledge-extraction] conditions on unknown attributes %r dropped",
-                [condition["attribute"] for condition in unknown],
-            )
-        return [condition for condition in conditions if condition not in unknown]
+        return ReadConditions.known_attributes(conditions)
 
     @property
     def path_date_range(self) -> PathDateRange | None:
@@ -184,6 +169,16 @@ class ExtractionRequestPlainAnswer(BaseModel):
         )
         return self.model_copy(update={"document_types": types, "attribute_conditions": conditions})
 
+    def with_a_conflict_the_user_wrote(self, message: Annotated[str, "What the user wrote, every turn of it"]) -> Self:
+        """No conflict unless it stands in the user's words: a model words a request for "all contracts" as one for
+        "any party, not only Hooli", and would refuse it. The profile's condition holds either way."""
+        wanted, written = (
+            " ".join(re.findall(r"\w+", text.casefold())) for text in (self.profile_conflict or "", message)
+        )
+        if wanted and f" {wanted} " in f" {written} ":
+            return self
+        return self.model_copy(update={"profile_conflict": None})
+
     def with_profile_columns(
         self, columns: Annotated[str | None, "The profile's columns; None when it sets none"]
     ) -> Self:
@@ -202,12 +197,7 @@ class ExtractionRequestPlainAnswer(BaseModel):
         return [column.strip() for column in re.split(r"[,;\n]", text) if column.strip()]
 
     def _only_for_rows(self, condition: DocumentAttributeCondition) -> bool:
-        readable = condition.readable()
-        return (
-            readable is not None
-            and readable.stated_in(self.instructions)
-            and not readable.stated_in(self.document_condition)
-        )
+        return ReadConditions.only_for_rows(condition, self.instructions, self.document_condition)
 
     def without_period_folders(self, message: Annotated[str, "What the user wrote, every turn of it"]) -> Self:
         """The locations without the date folders that only repeat the period (`RequestedLocation`), for the first

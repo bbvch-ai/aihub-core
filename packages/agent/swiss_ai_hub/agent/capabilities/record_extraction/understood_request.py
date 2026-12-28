@@ -7,6 +7,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
+from swiss_ai_hub.agent.capabilities.record_extraction.profile_boundary import ProfileBoundary
 
 _MESSAGES = "agent.record_extraction.request"
 
@@ -15,7 +16,8 @@ class UnderstoodRequest:
     """The request as the agent read it, stated above the table so a misreading shows and a follow-up message can
     correct it: without the form, nobody confirmed the reading before the documents were read. With discovery it also
     says that the documents were searched for, and with which keywords, so some may be missing. The profile's columns
-    are named apart, so a reader tells the columns every table holds from the ones this request added."""
+    and the condition in its instructions are named apart, so a reader tells what holds for every table from what this
+    request added."""
 
     @staticmethod
     def text(
@@ -31,6 +33,7 @@ class UnderstoodRequest:
             t(f"{_MESSAGES}.understood_collections", collections=collections),
             *UnderstoodRequest._types(scope, t),
             *([t(f"{_MESSAGES}.understood_profile_columns", columns=profile_columns)] if profile_columns else []),
+            *ProfileBoundary.lines(reading, t),
             *ExtractionRequestParts.of(reading, t, searches).lines(t),
         ]
         if searches:
