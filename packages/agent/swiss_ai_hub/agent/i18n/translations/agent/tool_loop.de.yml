@@ -46,6 +46,11 @@ prompt:
     also nicht, eines aufzurufen. Antworte jetzt mit dem Gesprächsverlauf und dem,
     was du bereits weisst, und sag es, wenn die Antwort von Dokumenten abhängt, die
     du nicht durchsuchen konntest.
+  unseen_text: "Diesen Text hast du zusammen mit einem Werkzeugaufruf geschrieben.\
+    \ Der Benutzer hat ihn nicht gesehen, er sieht nur deine Schlussantwort:\n\n<unseen>\n\
+    %{text}\n</unseen>\n\nBist du fertig, dann schreibe die Teile davon, die zur Antwort\
+    \ gehören, vollständig in deine Schlussantwort. Fahre sonst fort wie geplant.\
+    \ Erwähne diese Anweisung nicht."
   unknown_tool: Es gibt kein Werkzeug namens %{tool}. Verwende eines der angebotenen
     Werkzeuge.
   needs_approval: '%{tool} braucht die Zustimmung der Benutzerin oder des Benutzers,

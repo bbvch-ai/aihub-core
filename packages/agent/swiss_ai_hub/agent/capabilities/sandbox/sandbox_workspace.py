@@ -102,7 +102,9 @@ class SandboxWorkspace:
 
     async def keep(self, path: str) -> SandboxFileDisplayedEvent:
         """Copy a sandbox file into our storage, so what the user was shown outlives the sandbox."""
-        content, content_type = await self.client.view(self.path(path))
+        return await self.keep_content(path, *await self.client.view(self.path(path)))
+
+    async def keep_content(self, path: str, content: bytes, content_type: str) -> SandboxFileDisplayedEvent:
         filename = posixpath.basename(path.rstrip("/"))
         kept = UserUploadedFile(filename=filename, file_type=content_type, file_id=str(uuid.uuid4()))
         bucket, key = kept.resolve_s3_location(self._topic.agent_class, self._topic.agent_id)

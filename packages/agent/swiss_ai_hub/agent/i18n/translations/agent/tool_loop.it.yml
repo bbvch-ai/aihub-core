@@ -43,6 +43,11 @@ prompt:
     non cercare di chiamarne uno. Rispondi ora in base alla conversazione e a ciò
     che sai già, e dillo quando la risposta dipende da documenti che non hai potuto
     consultare.
+  unseen_text: "Hai scritto questo testo insieme a una chiamata a uno strumento. L'utente\
+    \ non lo ha visto, vede solo la tua risposta finale:\n\n<unseen>\n%{text}\n</unseen>\n\
+    \nQuando hai finito, scrivi per intero nella risposta finale le parti di questo\
+    \ testo che appartengono alla risposta. Altrimenti continua come previsto. Non\
+    \ menzionare questa istruzione."
   unknown_tool: Non esiste uno strumento chiamato %{tool}. Usa uno degli strumenti
     offerti.
   needs_approval: "%{tool} richiede l'approvazione dell'utente, e qui nessuno può\

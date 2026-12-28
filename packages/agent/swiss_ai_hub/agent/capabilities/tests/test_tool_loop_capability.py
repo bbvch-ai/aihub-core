@@ -559,6 +559,113 @@ class TestDecisions:
         displayer.display_llm_stream.assert_not_awaited()
 
 
+class TestTextWrittenWithACall:
+    """A model often writes its whole answer in the turn that also attaches the file for it. Chat clients fold such
+    text away, and the model, taking it as said, ended with "the file is ready" and no figures, or with nothing."""
+
+    ANSWERED = "The total is 26'900 CHF, 100% of %{text}."
+
+    @staticmethod
+    def _note(text: str) -> str:
+        return T("agent.tool_loop.prompt.unseen_text", text=text)
+
+    @staticmethod
+    def _round(text: str, call_id: str = "c1") -> list[Message]:
+        calling = _calling(_tool_call(call_id, "echo", "{}")).model_copy(update={"contents": [TextContent(text=text)]})
+        return [
+            calling,
+            Message(role="tool", tool_call_id=call_id, name="echo", contents=[TextContent(text="attached")]),
+        ]
+
+    async def _asked(self, *messages: Message, before: tuple[Message, ...] = (), **tool_loop: Any) -> list[ChatMessage]:
+        state = _state(iteration=1)
+        state = state.model_copy(update={"messages": [*before, *state.messages, *messages]})
+        return (await _decide(state, ANSWER, **tool_loop))[1].display_llm_stream.await_args.args[2]
+
+    @pytest.mark.asyncio
+    async def test_the_model_is_given_it_as_text_the_user_has_not_seen(self):
+        messages = await self._asked(*self._round(self.ANSWERED))
+
+        assert (messages[-1].role, messages[-1].content) == (MessageRole.USER, self._note(self.ANSWERED))
+        assert self.ANSWERED in messages[-1].content
+
+    @pytest.mark.asyncio
+    async def test_the_model_does_not_find_it_in_its_own_turn(self):
+        """Told only that the user had not seen it, Kimi still ended without the figures in three runs of ten."""
+        messages = await self._asked(*self._round(self.ANSWERED))
+
+        calling = next(message for message in messages if message.role == MessageRole.ASSISTANT)
+        assert not calling.content
+        assert [call["id"] for call in calling.additional_kwargs["tool_calls"]] == ["c1"]
+
+    @pytest.mark.asyncio
+    async def test_the_texts_of_several_rounds_come_in_order_in_one_turn(self):
+        messages = await self._asked(
+            *self._round("I look it up."), *self._round("", "c2"), *self._round(self.ANSWERED, "c3")
+        )
+
+        assert messages[-1].content == self._note(f"I look it up.\n\n{self.ANSWERED}")
+        assert messages[-2].role == MessageRole.TOOL
+
+    @pytest.mark.parametrize("text", ["", " \n"])
+    @pytest.mark.asyncio
+    async def test_a_call_made_without_text_gets_no_note(self, text: str):
+        messages = await self._asked(*self._round(text))
+
+        assert messages[-1].role == MessageRole.TOOL
+
+    @pytest.mark.asyncio
+    async def test_text_of_an_earlier_question_gets_no_note(self):
+        earlier = (Message.from_string(role="user", content="And last year?"), *self._round("The total is 9 CHF."))
+
+        messages = await self._asked(before=earlier)
+
+        assert messages[-1].content == HISTORY[-1].content
+        assert messages[1].content == "The total is 9 CHF."
+
+    @pytest.mark.asyncio
+    async def test_at_the_limit_one_user_turn_says_both(self):
+        messages = await self._asked(*self._round(self.ANSWERED), max_iterations=1)
+
+        limit = T("agent.tool_loop.prompt.limit_reached")
+        assert messages[-1].content == f"{limit}\n\n{self._note(self.ANSWERED)}"
+        assert (messages[-2].role, messages[-2].content) == (MessageRole.ASSISTANT, "echo:\nattached")
+
+    @pytest.mark.asyncio
+    async def test_a_loop_that_only_gathers_gets_no_note(self):
+        reply = _calling(_tool_call("c2", "echo", "{}"))
+        state = _state(ToolLoopMode.GATHER, iteration=1)
+        state = state.model_copy(update={"messages": [*state.messages, *self._round("Let me look.")]})
+        turn = LLMEvent(input_messages=[], output_messages=[reply], chat_model_name="text-generation/test")
+
+        with patch.object(ToolLoop, "_turn", AsyncMock(return_value=turn)) as asked:
+            await _decide(state, reply)
+
+        *_, calling, result = asked.await_args.args[0]
+        assert (calling.content, result.role) == ("Let me look.", MessageRole.TOOL)
+
+    @pytest.mark.asyncio
+    async def test_the_answer_s_prompt_ends_without_the_note(self):
+        """Follow-up questions are written from the answer's prompt, whose last user turn is the question."""
+        messages = [Message.from_llama_index(HISTORY[0]), *self._round(self.ANSWERED)]
+        prompt = [*messages, Message.from_string(role="user", content=self._note(self.ANSWERED))]
+        turn = LLMEvent(input_messages=prompt, output_messages=[ANSWER], chat_model_name="text-generation/test")
+
+        with patch.object(ToolLoop, "_turn", AsyncMock(return_value=turn)):
+            finished, _ = await _decide(_state(iteration=1).model_copy(update={"messages": messages}), ANSWER)
+
+        assert [message.role for message in finished.answer.input_messages] == ["user", "assistant", "tool"]
+
+    @pytest.mark.asyncio
+    async def test_the_loop_s_conversation_keeps_the_turn_as_the_model_wrote_it(self):
+        state = _state(iteration=1)
+        state = state.model_copy(update={"messages": [*state.messages, *self._round(self.ANSWERED)]})
+
+        events, _ = await _decide(state, _calling(_tool_call("c2", "echo", "{}")))
+
+        assert events[0].state.messages[:-1] == state.messages
+
+
 class TestApproval:
     async def _gate(
         self,

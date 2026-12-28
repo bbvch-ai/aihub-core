@@ -449,8 +449,8 @@ the model:
   the conversation's attached files and its extracted tables as CSV. `UserFilesTools.read_my_file` (My Files) reads by
   line through the sandbox, or by page with `first_page`/`last_page`, which extracts the file's bytes with core's
   `DocumentExtractor` (`UserFilePages`) because the sandbox's text has no pages. `display_file` copies the file to
-  `agent-files` and emits `SandboxFileDisplayedEvent`, which the pipe registers as an OpenWebUI file on the answer.
-  `SandboxWorkspace.for_user` serves steps that run code without a loop
+  `agent-files` and emits `SandboxFileDisplayedEvent`, which the pipe registers as an OpenWebUI file on the answer; an
+  unchanged file is attached once per run. `SandboxWorkspace.for_user` serves steps that run code without a loop
   (`playground/minimal_workflow/code_execution_workflow`). Every write goes through the sandbox API (issue #2031 mirrors
   the homes one way).
 
@@ -710,8 +710,11 @@ does. A tool the profile disables is never built (`ToolSet.function_tools(contex
 `send_process_input`, `write_file` and `replace_file_content` default to `EVERY_CALL`; the approval picker labels tools
 by their non-`never` default. At the limits the model answers without tools and a fixed notice says it stopped early.
 The answering turn streams (`EventDisplayer.display_llm_stream(..., tools=...)`); text streamed before a tool call moves
-into a collapsed thought. Results are capped only by `max_result_tokens`. When the conversation and the tool schemas
-outgrow `ConversationFields.input_budget`, `start_step`/`join_step` set `ToolLoopState.needs_condensing`, and
+into a collapsed thought and is not in the run's answer, so `decide_step` takes the text written since the question out
+of the calling turns and gives it back in a closing user turn as text the user has not seen (`prompt.unseen_text`; the
+loop's own messages keep the turns as written). Without it models that wrote the answer beside `display_file` ended with
+"the file is ready", or with nothing. Results are capped only by `max_result_tokens`. When the conversation and the tool
+schemas outgrow `ConversationFields.input_budget`, `start_step`/`join_step` set `ToolLoopState.needs_condensing`, and
 `condense_step` (precondition `outgrew_the_prompt`; `decide_step` waits on `fits_the_prompt`) runs `ToolLoopCondenser`
 with the task model: earlier results summarised in place (every tool call keeps its answer), then the turns before the
 request as one summary, the oldest results dropped only as a last resort; the request and the latest round are never

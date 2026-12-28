@@ -211,13 +211,13 @@ class ToolLoop(Capability):
             tool for tool in state.tools if not await run_context.get(DECLINED_KEY.format(tool=tool.name), False)
         ]
         tools = [tool.to_openai() for tool in available] if available and not exhausted else None
-        history = ToolLoop._tool_turns_as_text(state.messages) if tools is None else state.messages
+        gathers = state.mode == ToolLoopMode.GATHER
+        seen, unseen = (state.messages, "") if gathers else ToolLoop._without_unseen_text(state.messages)
+        history = ToolLoop._tool_turns_as_text(seen) if tools is None else seen
         messages = [message.to_llama_index() for message in history]
-        if tools is None:
-            # A user turn: chat templates such as Qwen's reject any system message after the first. Without it, a
-            # model told by its instructions to use tools calls one anyway, and the gateway strips the call to nothing.
-            note = "limit_reached" if exhausted else "no_tools"
-            messages.append(ChatMessage(role=MessageRole.USER, content=t(f"agent.tool_loop.prompt.{note}")))
+        if notes := ToolLoop._notes(tools is not None, exhausted, unseen, t):
+            # A user turn: chat templates such as Qwen's reject any system message after the first.
+            messages.append(ChatMessage(role=MessageRole.USER, content="\n\n".join(notes)))
         requested = (
             await RequestedResponseSchema.of(run_context, type(agent)) if state.mode == ToolLoopMode.ANSWER else None
         )
@@ -229,7 +229,9 @@ class ToolLoop(Capability):
         if not assistant.tool_calls:
             await ToolLoop._keep_answer_prompt(run_context, turn, tools, state.messages, requested)
             await EarlierToolTurns(thread_context, state.loop).keep(state.question, state.messages)
-            return await ToolLoop._finish(state, turn, exhausted, displayer, t)
+            # The notes are ours: kept as a user turn, the follow-up questions would be asked about them.
+            answer = turn.model_copy(update={"input_messages": (turn.input_messages or [])[: len(history)]})
+            return await ToolLoop._finish(state, answer, exhausted, displayer, t)
 
         remaining = loop.tool_loop.max_tool_calls - state.tool_calls_made
         assistant = assistant.model_copy(update={"tool_calls": assistant.tool_calls[:remaining]})
@@ -653,6 +655,29 @@ class ToolLoop(Capability):
         await displayer.display_event(
             ToolLoopStatusEvent(loop=state.loop, description=t(f"agent.tool_loop.status.{phase}"), done=done)
         )
+
+    @staticmethod
+    def _notes(offers_tools: bool, exhausted: bool, unseen: str, t: LocaleHandler) -> list[str]:
+        """What the model has to know for this turn only, so it never joins the loop's conversation. Without the first,
+        a model told by its instructions to use tools calls one anyway, and the gateway strips the call to nothing."""
+        notes = [] if offers_tools else [t(f"agent.tool_loop.prompt.{'limit_reached' if exhausted else 'no_tools'}")]
+        return [*notes, t("agent.tool_loop.prompt.unseen_text", text=unseen)] if unseen else notes
+
+    @staticmethod
+    def _without_unseen_text(messages: list[Message]) -> tuple[list[Message], str]:
+        """The messages without what the model wrote beside its tool calls since the user's question, and that text.
+
+        Clients fold such text into a thought, and the run's answer does not hold it. A model that finds its answer in
+        its own turn takes it as said, even when told otherwise, and ends with a closing line or with nothing at all.
+        """
+        question = max((index for index, message in enumerate(messages) if message.role == "user"), default=-1)
+        kept = list(messages[: question + 1])
+        unseen: list[str] = []
+        for message in messages[question + 1 :]:
+            beside_a_call = message.tool_calls and message.content.strip()
+            unseen.extend([message.content.strip()] if beside_a_call else [])
+            kept.append(message.model_copy(update={"contents": []}) if beside_a_call else message)
+        return kept, "\n\n".join(unseen)
 
     @staticmethod
     def _tool_turns_as_text(messages: list[Message]) -> list[Message]:
