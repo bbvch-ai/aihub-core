@@ -27,10 +27,10 @@ SOURCE_RULES = ["aihub.user.agent.>", "aihub.admin.service.roles"]
 MIXED_FILE = (
     "tenant_rules:\n  - aihub.user.agent.>\n"
     "roles:\n"
-    "  - name: Finance\n    description: Controlling\n    rules:\n      - aihub.user.knowledge.controlling.>\n"
-    "  - name: Support\n    description: Support desk\n    rules:\n      - aihub.user.agent.helpdesk.*\n"
-    "  - name: Legal\n    description: Legal team\n    rules:\n      - aihub.user.knowledge.legal.>\n"
-    "  - name: Readers\n    description: Readers\n    rules:\n      - aihub.user.knowledge.sample.>\n"
+    "  - name: Finance\n    rules:\n      - aihub.user.knowledge.controlling.>\n"
+    "  - name: Support\n    rules:\n      - aihub.user.agent.helpdesk.*\n"
+    "  - name: Legal\n    rules:\n      - aihub.user.knowledge.legal.>\n"
+    "  - name: Readers\n    rules:\n      - aihub.user.knowledge.sample.>\n"
 )
 
 
@@ -105,6 +105,7 @@ def test_export_is_plain_editable_yaml(tenant_ids):
     assert exported.file_name == f"{source}-access-rules.yaml"
     assert "  - aihub.user.knowledge.finance.>\n" in exported.content
     assert "- name: Finance\n" in exported.content
+    assert "description" not in exported.content
     assert "tenant_name: Source\n" in exported.content
 
 
@@ -127,13 +128,11 @@ async def test_preview_compares_every_record_rule_by_rule_and_writes_nothing(ten
         {
             "name": "Legal",
             "status": "new",
-            "description": "Legal team",
             "rules_to_add": ["aihub.user.knowledge.legal.>"],
         },
         {
             "name": "Readers",
             "status": "new",
-            "description": "Readers",
             "rules_to_add": ["aihub.user.knowledge.sample.>"],
         },
         {
@@ -174,7 +173,7 @@ async def test_only_the_picked_rules_are_written(tenant_ids):
         "Support": ["aihub.user.agent.support.*"],
     }
     assert RoleEntity.objects(tenant_id=source, name="Finance").first().description == "Finance team"
-    assert RoleEntity.objects(tenant_id=source, name="Readers").first().description == "Readers"
+    assert RoleEntity.objects(tenant_id=source, name="Readers").first().description == ""
 
 
 @pytest.mark.asyncio
@@ -229,21 +228,13 @@ async def test_a_pick_the_preview_does_not_offer_rejects_the_import_and_writes_n
 @pytest.mark.asyncio
 async def test_invalid_rule_rejects_whole_file_and_names_its_line(tenant_ids):
     _, target = tenant_ids
-    content = (
-        "tenant_rules:\n"
-        "  - aihub.user.agent.>\n"
-        "roles:\n"
-        "  - name: Finance\n"
-        "    description: Finance team\n"
-        "    rules:\n"
-        "      - not a rule\n"
-    )
+    content = "tenant_rules:\n  - aihub.user.agent.>\nroles:\n  - name: Finance\n    rules:\n      - not a rule\n"
 
     with pytest.raises(HTTPException) as error:
         await TenantAccessRulesService.import_file(target, _request(content))
 
     assert error.value.status_code == 422
-    assert error.value.detail.startswith("Line 7:")
+    assert error.value.detail.startswith("Line 6:")
     assert _tenant_rules(target) == []
     assert _rules_by_role(target) == {}
 
@@ -343,32 +334,20 @@ async def test_import_with_the_current_fingerprint_writes(tenant_ids):
     assert set(_rules_by_role(target)) == {"Finance", "Support", "Legal", "Readers"}
 
 
-@pytest.mark.asyncio
-async def test_a_different_description_alone_is_no_difference(tenant_ids):
-    _, target = tenant_ids
-    RoleEntity.create_tenant_role("Readers", "Stored text", ["aihub.user.agent.>"], target)
-    content = "roles:\n  - name: Readers\n    description: File text\n    rules:\n      - aihub.user.agent.>\n"
-
-    preview = await TenantAccessRulesService.preview_import(target, content)
-
-    assert preview.records[1].status == "same"
-
-
 @pytest.mark.parametrize(
     "content, expected_detail",
     [
-        ("roles:\n  - name: A\n    description: a: b\n", "Line 3: not valid YAML"),
+        ("roles:\n  - name: A\n    rules: a: b\n", "Line 3: not valid YAML"),
         ("tenant_rules: []\nmembers: []\n", "Line 2: unknown key 'members'"),
         (
-            "roles:\n  - name: A\n    description: x\n  - name: A\n    description: y\n",
+            "roles:\n  - name: A\n    rules:\n  - name: A\n    rules:\n",
             "Line 4: role 'A' appears more than once.",
         ),
-        ("roles:\n  - name: AIHubSysAdmin\n    description: x\n", "Line 2: the role name 'AIHubSysAdmin' is reserved"),
-        ("roles:\n  - name: A\n", "Line 2: role 'A' needs a 'description'."),
+        ("roles:\n  - name: AIHubSysAdmin\n", "Line 2: the role name 'AIHubSysAdmin' is reserved"),
+        ("roles:\n  - name: A\n    description: x\n", "Line 3: unknown key 'description'"),
         ("tenant_name: ~\n", "Line 1: The tenant name must be plain text."),
         ("? [a]\n: 1\n", "Line 1: A key must be plain text."),
-        ("roles:\n  - name: ~\n    description: x\n", "Line 2: A role name must be plain text."),
-        ("roles:\n  - name: A\n    description: null\n", "Line 3: A role description must be plain text."),
+        ("roles:\n  - name: ~\n", "Line 2: A role name must be plain text."),
         ("tenant_rules: []\nroles: []\ntenant_rules: []\n", "Line 3: key 'tenant_rules' appears more than once."),
     ],
 )
@@ -387,7 +366,7 @@ def test_empty_file_imports_nothing():
 
 
 def test_empty_rules_key_means_an_empty_list():
-    parsed = AccessRulesFileParser.parse("tenant_rules:\nroles:\n  - name: A\n    description: x\n    rules:\n")
+    parsed = AccessRulesFileParser.parse("tenant_rules:\nroles:\n  - name: A\n    rules:\n")
 
     assert parsed.tenant_rules == []
     assert parsed.roles[0].rules == []

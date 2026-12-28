@@ -16,7 +16,6 @@
           />
           <span
             class="min-w-0 truncate font-semibold"
-            :class="isSkipped ? 'text-surface-500 dark:text-surface-400' : ''"
             :title="title"
           >{{ title }}</span>
           <Tag
@@ -76,12 +75,6 @@
 
     <template v-if="isOpen">
       <p
-        v-if="record.description"
-        class="border-b border-surface-200 py-2 pl-10 pr-4 text-sm text-surface-500 dark:border-surface-700 dark:text-surface-400"
-      >
-        {{ record.description }}
-      </p>
-      <p
         v-if="record.name === null && draft.clearsTenantRules"
         class="border-b border-surface-200 py-2 pl-10 pr-4 text-sm text-orange-700 dark:border-surface-700 dark:text-orange-300"
       >
@@ -102,7 +95,7 @@
         :note="draft.hasNoEffect(record, rule) ? t('tenant_admin.access_rules_transfer.no_effect') : undefined"
         source="present"
         destination="missing"
-        action="add"
+        :action="isSkipped ? undefined : 'add'"
         @update:model-value="picked => emit('pick', rule, picked)"
       />
       <TenantAdminAccessRulesRuleRow
@@ -185,7 +178,7 @@ const storedRules = computed(() => ['same', 'not_in_file'].includes(props.record
 const hasRules = computed(() => props.record.status === 'differs' || storedRules.value.length > 0 || !!props.record.rules_to_add?.length)
 
 // The tenant's own default-assistant rules are never listed, so a role with nothing else has nothing to show.
-const canOpen = computed(() => !isSkipped.value && (hasRules.value || !props.record.own_assistant_rules?.length))
+const canOpen = computed(() => hasRules.value || !props.record.own_assistant_rules?.length)
 const isOpen = computed(() => open.value && canOpen.value)
 
 const hint = computed(() => {

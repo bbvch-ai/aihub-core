@@ -451,12 +451,6 @@ export type AccessRulesRecord = {
    */
   status: AccessRulesRecordStatus;
   /**
-   * Description
-   *
-   * The description a new role is created with; None for every other record.
-   */
-  description?: string | null;
-  /**
    * Rules To Add
    *
    * Rules only the file has; an import may add them.

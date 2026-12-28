@@ -7,12 +7,11 @@ from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file import AccessRulesFile
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file_role import AccessRulesFileRole
 
-# The same limits as CreateRoleRequest in packages/api, which the role editor goes through.
+# The same limit as CreateRoleRequest in packages/api, which the role editor goes through.
 _MAX_ROLE_NAME_LENGTH = 120
-_MAX_ROLE_DESCRIPTION_LENGTH = 500
 _YAML_NULL_TAG = "tag:yaml.org,2002:null"
 _TOP_LEVEL_KEYS = {"tenant_name", "tenant_rules", "roles"}
-_ROLE_KEYS = {"name", "description", "rules"}
+_ROLE_KEYS = {"name", "rules"}
 
 
 class AccessRulesFileParser:
@@ -119,15 +118,5 @@ class AccessRulesFileParser:
             raise cls._reject(name_node, f"a role name must have 1 to {_MAX_ROLE_NAME_LENGTH} characters.")
         if name == SYS_ADMIN_ROLE:
             raise cls._reject(name_node, f"the role name '{SYS_ADMIN_ROLE}' is reserved for system administrators.")
-        description_node = cls._value(mapping, "description")
-        if description_node is None:
-            raise cls._reject(mapping, f"role '{name}' needs a 'description'.")
-        description = cls._text(description_node, "A role description").strip()
-        if not description or len(description) > _MAX_ROLE_DESCRIPTION_LENGTH:
-            raise cls._reject(
-                description_node, f"a role description must have 1 to {_MAX_ROLE_DESCRIPTION_LENGTH} characters."
-            )
         rules_node = cls._value(mapping, "rules")
-        return AccessRulesFileRole(
-            name=name, description=description, rules=cls._rules(rules_node) if rules_node else []
-        )
+        return AccessRulesFileRole(name=name, rules=cls._rules(rules_node) if rules_node else [])

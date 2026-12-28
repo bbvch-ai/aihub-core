@@ -12,9 +12,6 @@ class AccessRulesRecord(BaseModel):
 
     name: Annotated[str | None, Field(description="The role name; None for the tenant-level rules.")]
     status: Annotated[AccessRulesRecordStatus, Field(description="How the file's record compares with the tenant.")]
-    description: Annotated[
-        str | None, Field(description="The description a new role is created with; None for every other record.")
-    ] = None
     rules_to_add: Annotated[list[str], Field(description="Rules only the file has; an import may add them.")] = []
     rules_to_remove: Annotated[
         list[str], Field(description="Rules only the tenant has; an import may remove them.")

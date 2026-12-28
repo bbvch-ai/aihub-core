@@ -535,19 +535,6 @@ export const AccessRulesRecordSchema = {
       $ref: "#/components/schemas/AccessRulesRecordStatus",
       description: "How the file's record compares with the tenant.",
     },
-    description: {
-      anyOf: [
-        {
-          type: "string",
-        },
-        {
-          type: "null",
-        },
-      ],
-      title: "Description",
-      description:
-        "The description a new role is created with; None for every other record.",
-    },
     rules_to_add: {
       items: {
         type: "string",

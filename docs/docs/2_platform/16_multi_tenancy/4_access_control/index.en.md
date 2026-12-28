@@ -342,8 +342,8 @@ cannot open the folder directly (browse, search, source documents), not that no 
 ## Copying access rules between tenants (sysadmin)
 
 A tenant's overview page in the sysadmin UI has **Export access rules** and **Import access rules**. Export downloads
-`<tenant-id>-access-rules.yaml`: the tenant's name, its tenant-level rules and every role with its name, description and
-rules. Members, role assignments and usage limits are not part of the file.
+`<tenant-id>-access-rules.yaml`: the tenant's name, its tenant-level rules and every role with its name and rules. Role
+descriptions, members, role assignments and usage limits are not part of the file.
 
 ```yaml
 tenant_name: Pilot Basel
@@ -351,7 +351,6 @@ tenant_rules:
 - aihub.user.agent.>
 roles:
 - name: Finance
-  description: Finance team
   rules:
   - aihub.user.knowledge.finance.>
 ```
@@ -370,8 +369,9 @@ have it, and what the import may do:
 A new role has its own **Add** or **Skip**; skipping it leaves out its rules too. Left as they start, the choices never
 remove a rule. Nothing is written until **Import**, and **Cancel** leaves the tenant as it was.
 
-An import never deletes a role and never changes the description of a role the tenant already has. Roles that only the
-destination has are listed as **Kept as is**, and so are the tenant rules when the file has no `tenant_rules` section.
+An import never deletes a role and never changes a description; a role it creates starts without one. Roles that only
+the destination has are listed as **Kept as is**, and so are the tenant rules when the file has no `tenant_rules`
+section.
 
 The dialog warns when a role rule it adds would have no effect because the tenant rules do not allow it, and when
 removing a tenant rule also ends access for roles.

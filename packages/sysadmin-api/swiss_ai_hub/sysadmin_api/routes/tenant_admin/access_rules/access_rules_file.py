@@ -24,10 +24,7 @@ class AccessRulesFile(BaseModel):
         return cls(
             tenant_name=tenant.name,
             tenant_rules=list(tenant.access_rules),
-            roles=[
-                AccessRulesFileRole(name=role.name, description=role.description, rules=list(role.access_rules))
-                for role in roles
-            ],
+            roles=[AccessRulesFileRole(name=role.name, rules=list(role.access_rules)) for role in roles],
         )
 
     def to_yaml(self) -> str:

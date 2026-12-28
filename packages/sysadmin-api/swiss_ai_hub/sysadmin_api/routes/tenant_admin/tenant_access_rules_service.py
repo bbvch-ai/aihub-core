@@ -28,7 +28,9 @@ class TenantAccessRulesService:
 
     The preview compares the file with the tenant rule by rule, and the import writes only the rules the admin picked
     from it. A role the file does not name, or tenant-level rules it has no ``tenant_rules`` section for, are listed
-    but cannot be changed. An import never deletes a role and never changes an existing role's description.
+    but cannot be changed. An import never deletes a role.
+
+    Descriptions stay out of the file, so a role an import creates starts with an empty one.
 
     The rules for a tenant's own default assistant name an agent id chosen at random for that tenant, so they mean
     nothing elsewhere: export leaves them out, and an import always keeps the target tenant's own.
@@ -129,7 +131,7 @@ class TenantAccessRulesService:
         try:
             RoleEntity.create_tenant_role(
                 name=record.name,
-                description=record.description,
+                description="",
                 access_rules=changes.apply_to([]),
                 tenant_id=tenant_id,
             )
@@ -146,7 +148,7 @@ class TenantAccessRulesService:
         """Identifies the stored state an import reads, so a write can refuse to act on a changed tenant."""
         state = {
             "tenant_rules": list(tenant.access_rules),
-            "roles": sorted([role.name, role.description, list(role.access_rules)] for role in roles),
+            "roles": sorted([role.name, list(role.access_rules)] for role in roles),
         }
         return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
 
@@ -193,7 +195,6 @@ class TenantAccessRulesService:
             AccessRulesRecord(
                 name=role.name,
                 status=AccessRulesRecordStatus.NEW,
-                description=role.description,
                 rules_to_add=role.rules,
             )
             for role in file.roles

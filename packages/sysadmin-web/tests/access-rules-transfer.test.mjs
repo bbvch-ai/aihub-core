@@ -15,7 +15,7 @@ const RECORDS = [
     unchanged_rules: ['aihub.user.agent.>'],
     own_assistant_rules: [],
   },
-  { name: 'Readers', status: 'new', description: 'Readers', rules_to_add: ['aihub.user.model.large'] },
+  { name: 'Readers', status: 'new', rules_to_add: ['aihub.user.model.large'] },
   {
     name: 'Finance',
     status: 'differs',
@@ -229,9 +229,11 @@ test('each kind of record explains itself in one hint', (t) => {
   assert.equal(hintOf(FINANCE), undefined)
 })
 
-test('skipping a new role folds it', (t) => {
-  assert.equal(group(t, READERS).isOpen.value, true)
-  assert.equal(group(t, READERS, { [pickKey(READERS)]: false }).isOpen.value, false)
+test('a skipped role still opens, so its rules can be read before adding it', (t) => {
+  const skipped = group(t, READERS, { [pickKey(READERS)]: false })
+  assert.equal(skipped.canOpen.value, true)
+  assert.equal(skipped.isOpen.value, true)
+  assert.equal(skipped.isSkipped.value, true)
 })
 
 test('the default assistant\'s own rules are never listed', (t) => {
