@@ -17,6 +17,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.partly_read_note import PartlyReadNote
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import T, _config, _Thread
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
@@ -117,6 +118,7 @@ async def test_the_tool_computes_over_the_stored_rows_and_says_what_it_cannot_vo
     assert "| 33 |" in result
     assert "1 of the counted rows are marked unsure" in result
     assert "1 of the counted rows come from documents read only in part" in result
+    assert PartlyReadNote.of_table() in result
     assert "only a sample" not in result
 
 
@@ -180,7 +182,7 @@ async def test_rows_missing_from_a_partly_read_table_are_not_reported_as_absent_
     )
 
     assert "0 meet the conditions" in result
-    assert "never say that something does not exist because the table does not hold it" in result
+    assert PartlyReadNote.of_table() in result
 
 
 @pytest.mark.asyncio

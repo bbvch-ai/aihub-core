@@ -10,6 +10,7 @@ from swiss_ai_hub.core.generative_ai import ExtractionFileStore
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.partly_read_note import PartlyReadNote
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import Row, TableAggregation
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition, TableOperator
@@ -138,10 +139,13 @@ class ExtractedTableTools(BaseToolSpec):
         ExtractedTableTools._unambiguous(entry, all_columns, [*shown, *(c.column for c in conditions)])
         indices = [TableAggregation.column_index(all_columns, name) for name in shown]
         numbered = await asyncio.to_thread(TableAggregation.numbered_matching, all_columns, rows, conditions)
+        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, [row for _, row in numbered])
         if not numbered:
-            return f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
+            none = f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
+            return "\n".join([none, *notes])
         if first_row > len(numbered):
-            return f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
+            past = f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
+            return "\n".join([past, *notes])
         projected = [(number, [row[index] for index in indices]) for number, row in numbered]
         header = [all_columns[index] for index in indices]
         config = self.context.agent_config
@@ -153,7 +157,6 @@ class ExtractedTableTools(BaseToolSpec):
         filtered = len(numbered) < len(rows)
         if page is None:
             return ExtractedTableTools._out_of_room(wanted, filtered)
-        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, [row for _, row in numbered])
         ahead = await self._ahead(header, projected, page)
         return "\n".join(
             [
@@ -334,12 +337,9 @@ class ExtractedTableTools(BaseToolSpec):
             t("agent.record_extraction.table.partly_read"),
         )
         if partly:
-            notes.append(f"{partly} of the counted rows come from documents read only in part: rows may be missing.")
-        elif entry.partly_read:
-            notes.append(
-                "A document of this table was read only in part, so rows meeting the conditions may be missing: never "
-                "say that something does not exist because the table does not hold it."
-            )
+            notes.append(f"{partly} of the counted rows come from documents read only in part.")
+        if partly or entry.partly_read:
+            notes.append(PartlyReadNote.of_table())
         return notes
 
     @staticmethod

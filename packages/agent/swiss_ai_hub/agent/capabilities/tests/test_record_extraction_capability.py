@@ -1794,6 +1794,24 @@ class TestAsATool:
         assert (table.sample, table.awaiting_confirmation) == (True, False)
         assert [entry.sample for entry in await ExtractedTables.load(thread, "tables")] == [True]
 
+    @pytest.mark.parametrize("partly_read", [True, False])
+    @pytest.mark.asyncio
+    async def test_a_kept_table_still_knows_that_a_document_was_read_only_in_part(
+        self, store: _Store, partly_read: bool
+    ):
+        run = _run(file_count=1, tool_call_id="c1")
+        result = _result(run, "a.pdf", [{"item": "x", "amount": 1}], store).model_copy(
+            update={"partly_read": partly_read}
+        )
+        table = await ExtractionTable.assemble(run, [result], T)
+        thread = _Thread()
+
+        await RecordExtraction.extract_tool_result_step(
+            AggregatingAgent(), extracted=table, decided=_decided("c1"), run_context=_Thread(), **_kept_in(thread)
+        )
+
+        assert [entry.partly_read for entry in await ExtractedTables.load(thread, "tables")] == [partly_read]
+
     @pytest.mark.asyncio
     async def test_a_table_is_not_kept_when_the_profile_disables_both_table_tools(self, store: _Store):
         run = _run(file_count=1, tool_call_id="c1")

@@ -15,8 +15,12 @@ class PartlyReadNote:
     )
 
     @staticmethod
+    def of_table() -> str:
+        return f"**The table may be incomplete:** {PartlyReadNote._PASS_ON}"
+
+    @staticmethod
     def of_extraction(code_runs: Annotated[bool, "Whether the model may run code, which reads attached files"]) -> str:
-        note = f"**The table may be incomplete:** {PartlyReadNote._PASS_ON}"
+        note = PartlyReadNote.of_table()
         if not code_runs:
             return note
         return (
