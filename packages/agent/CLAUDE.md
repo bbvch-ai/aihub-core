@@ -675,17 +675,19 @@ run; a step consuming `ToolLoop.Finished` tells them apart by `finished.loop`. C
 only, so the calls and results behind each answer are kept per thread (`EarlierToolTurns` in `ThreadContext`, keyed by
 the question and how often it was asked, the last five; an answer without tools drops its entry) and put back in front
 of that answer when the loop starts on a later turn; without them a model asked again about an attached file answers
-from its earlier wording instead of reading it. Approval policies: never, every call, once per run, once per
-conversation (remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a
-call let through by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry
-over. `gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step`
-takes it back out, so only the stored request runs, once, never the copy the client returns. A run asks one approval at
-a time (`PendingToolApprovals.queue` / `next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL
-request and only see later events, so a second request published beside it was never shown and the run waited forever.
-The rest wait in the run context, oldest first; `approval_step` asks the next after each answer, re-checking its policy
-so a just-remembered approval lets it run unasked and a just-declined tool is declined unasked. `approval_step` also
-requires `responded_by` (stamped by the distributor) to be the run's user, and re-checks `ToolAvailability` (declared,
-not disabled, toggle on), as `gate_step` does. A tool the profile disables is never built
+from its earlier wording instead of reading it. Within a run, the thinking behind a tool call goes back to the model as
+`Message.reasoning_content`, only with tool calls and never blank, since Kimi K2.6 now and then answers nothing without
+it; `EarlierToolTurns` does not keep it. Approval policies: never, every call, once per run, once per conversation
+(remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a call let through
+by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry over.
+`gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step` takes it
+back out, so only the stored request runs, once, never the copy the client returns. A run asks one approval at a time
+(`PendingToolApprovals.queue` / `next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL request
+and only see later events, so a second request published beside it was never shown and the run waited forever. The rest
+wait in the run context, oldest first; `approval_step` asks the next after each answer, re-checking its policy so a
+just-remembered approval lets it run unasked and a just-declined tool is declined unasked. `approval_step` also requires
+`responded_by` (stamped by the distributor) to be the run's user, and re-checks `ToolAvailability` (declared, not
+disabled, toggle on), as `gate_step` does. A tool the profile disables is never built
 (`ToolSet.function_tools(context, config)`). `run_command`, `send_process_input`, `write_file` and
 `replace_file_content` default to `EVERY_CALL`; the approval picker labels tools by their non-`never` default. At the
 limits the model answers without tools and a fixed notice says it stopped early. The answering turn streams
