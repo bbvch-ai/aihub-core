@@ -39,17 +39,18 @@ tool:
     them.
 config:
   sources_help: The knowledge databases, whole or narrowed to some collections, that
-    the model may search when it decides to. Not used while every collection the user
-    can read is offered. The asking user only gets results from collections they may
-    read.
+    the agent may search. Ignored while 'Search all collections the user has access
+    to' is on. The user only gets results from collections they have access to.
   retrieve_k:
     label: Documents per Database
     help: How many documents each searched database returns, each with up to as many
       sections as the reranker keeps, before the reranker keeps the best.
   every_readable_collection:
-    label: Every Collection the User Can Read
-    help: Let the model search every knowledge collection the asking user may read,
-      instead of the ones listed below.
+    label: Search all collections the user has access to
+    help: 'On: the agent can search every collection the user has access to, and the
+      list below is ignored. Off: it searches only the listed collections the user
+      has access to. Collections the user picks with  # in the chat are always added,
+      if they have access. Runs without a user always use the list.'
   source:
     label: Knowledge Database
     help: A database the model may search, whole or narrowed to some of its collections.

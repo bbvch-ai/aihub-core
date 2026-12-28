@@ -1386,10 +1386,12 @@ schedules:
     title_edit: Edit schedule
     kind:
       label: Type
-      help_personal: Sends your message to a chat agent in your name. Only you can
-        change it.
-      help_system: Starts an agent built to run without a message. It belongs to the
-        organisation, not to you.
+      help_personal: "Sends a message you write to a chat agent at the times you set,\
+        \ as if you had sent it yourself. Example: a summary of yesterday's tickets\
+        \ every morning."
+      help_system: "Starts an agent that does its task on its own, so you don't write\
+        \ a message. Example: sorting a shared inbox every hour. The schedule belongs\
+        \ to your organisation."
     name:
       label: Name
       placeholder: e.g. Morning inbox triage

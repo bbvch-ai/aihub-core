@@ -1408,10 +1408,12 @@ schedules:
     title_edit: Modifica pianificazione
     kind:
       label: Tipo
-      help_personal: Invia il tuo messaggio a un agente di chat a tuo nome. Solo tu
-        puoi modificarla.
-      help_system: Avvia un agente progettato per funzionare senza messaggio. Appartiene
-        all’organizzazione, non a te.
+      help_personal: 'Invia un messaggio scritto da te a un agente di chat agli orari
+        che imposti, come se lo avessi inviato tu. Esempio: un riassunto dei ticket
+        di ieri ogni mattina.'
+      help_system: 'Avvia un agente che svolge il suo compito in autonomia, senza
+        un tuo messaggio. Esempio: smistare una casella di posta condivisa ogni ora.
+        La pianificazione appartiene alla tua organizzazione.'
     name:
       label: Nome
       placeholder: p. es. Smistamento mattutino della posta
