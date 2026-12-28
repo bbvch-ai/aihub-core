@@ -23,6 +23,25 @@ def _sorted(*values: RecordValue) -> list[RecordValue]:
             ["31.12.2024", "2025-01-02", "January 5, 2025", "3. Februar 2025"],
             id="dates-as-printed",
         ),
+        pytest.param(
+            [
+                "Q3 2025",
+                "1. Quartal 2025",
+                "T4 2024",
+                "2e trimestre 2025",
+                "3ème trimestre 2024",
+                "quarto trimestre 2025",
+            ],
+            [
+                "3ème trimestre 2024",
+                "T4 2024",
+                "1. Quartal 2025",
+                "2e trimestre 2025",
+                "Q3 2025",
+                "quarto trimestre 2025",
+            ],
+            id="quarters",
+        ),
         pytest.param([True, False], [False, True], id="booleans"),
     ],
 )

@@ -11,7 +11,8 @@ type _SortKey = tuple[int, float, str]
 
 _READ, _TEXT, _BLANK = range(3)
 _WORD = re.compile(r"[^\W\d_]+")
-_DATE_WORDS = {*DateTextParser.MONTHS, "q"}
+_QUARTER_WORDS = {"q", "t", "quartal", "trimestre", "er", "e", "ème", *DateTextParser.ITALIAN_QUARTERS}
+_DATE_WORDS = {*DateTextParser.MONTHS, *_QUARTER_WORDS}
 # Longer than any single date is written, so prose in a cell is never searched for one.
 _DATE_CHARACTERS = 40
 
