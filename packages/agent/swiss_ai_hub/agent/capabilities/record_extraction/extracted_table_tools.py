@@ -10,9 +10,10 @@ from swiss_ai_hub.core.generative_ai import ExtractionFileStore
 from swiss_ai_hub.agent.capabilities.agent_tools.agent_tool_fields import AgentToolFields
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.partly_read_documents import PartlyReadDocuments
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import Row, TableAggregation
-from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition, TableOperator
+from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
 from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import TableReadingBudget
@@ -99,7 +100,7 @@ class ExtractedTableTools(BaseToolSpec):
         ExtractedTableTools._unambiguous(entry, columns, named)
         TableAggregation.resolved(columns, figures, group_by or [])
         counted = await asyncio.to_thread(TableAggregation.matching, columns, rows, conditions)
-        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
+        notes = await self._noted(entry, columns, rows, counted)
         whole = [] if conditions else ExtractedTableTools._over_every_row(len(rows), figures, bool(group_by))
         config = self.context.agent_config
         report = await asyncio.to_thread(
@@ -166,7 +167,7 @@ class ExtractedTableTools(BaseToolSpec):
         filtered = len(numbered) < len(rows)
         if page is None:
             return ExtractedTableTools._out_of_room(wanted, filtered)
-        notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, [row for _, row in numbered])
+        notes = await self._noted(entry, all_columns, rows, [row for _, row in numbered])
         ahead = await self._ahead(header, projected, page)
         return "\n".join(
             [
@@ -322,40 +323,29 @@ class ExtractedTableTools(BaseToolSpec):
             "row replaces, before giving any total."
         ]
 
+    async def _noted(
+        self, entry: ExtractedTableEntry, columns: list[str], rows: list[Row], counted: list[Row]
+    ) -> list[str]:
+        """What the figures cannot vouch for. Documents read only in part are shown to the user as a notice too."""
+        return [
+            *await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted),
+            *await PartlyReadDocuments.noted(self.context, self._run_context(), entry, columns, rows, counted),
+        ]
+
     @staticmethod
     def _notes(entry: ExtractedTableEntry, columns: list[str], rows: list[Row]) -> list[str]:
-        """What the figures cannot vouch for, which the answer must pass on. The Match and File columns are found in
-        the language the table was written in, which a turn in another language would not find."""
+        """What the answer must pass on. The Match column is found in the language the table was written in, which a
+        turn in another language would not find."""
         t = AgentLocaleHandler(entry.locale)
         notes = []
         if entry.sample:
             notes.append("This table holds only a sample of the selection; its figures are not the selection's.")
-        unsure = ExtractedTableTools._rows_with(
-            columns,
-            rows,
-            t("agent.record_extraction.table.match"),
-            "equals",
-            t("agent.record_extraction.table.match_unsure"),
-        )
+        match = t("agent.record_extraction.table.match")
+        marked = TableCondition(column=match, operator="equals", value=t("agent.record_extraction.table.match_unsure"))
+        unsure = len(TableAggregation.matching(columns, rows, [marked])) if match in columns else 0
         if unsure:
             notes.append(f"{unsure} of the counted rows are marked unsure: they may not meet the user's condition.")
-        partly = ExtractedTableTools._rows_with(
-            columns,
-            rows,
-            t("agent.record_extraction.table.filename"),
-            "contains",
-            t("agent.record_extraction.table.partly_read"),
-        )
-        if partly:
-            notes.append(f"{partly} of the counted rows come from documents read only in part: rows may be missing.")
         return notes
-
-    @staticmethod
-    def _rows_with(columns: list[str], rows: list[Row], column: str, operator: TableOperator, value: str) -> int:
-        if column not in columns:
-            return 0
-        condition = TableCondition(column=column, operator=operator, value=value)
-        return len(TableAggregation.matching(columns, rows, [condition]))
 
     def _thread(self) -> ThreadContext:
         run_context, topic = self.context.run_context, self.context.topic

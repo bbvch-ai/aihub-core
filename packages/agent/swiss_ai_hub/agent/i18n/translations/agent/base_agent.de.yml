@@ -9,5 +9,6 @@ notice:
   unreadable_files_hint: "Hängen Sie sie in einem anderen Format an oder fügen Sie ihren Text in den Chat ein."
   unreadable_web_pages: "Diese Links konnten nicht gelesen werden:"
   unreadable_web_pages_hint: "Fügen Sie stattdessen den Text der Seite in den Chat ein."
+  partly_read_documents: "Diese Dokumente wurden nur teilweise gelesen, daher können in der Tabelle Zeilen fehlen:"
   anonymised: Personendaten wurden durch Platzhalter ersetzt, bevor diese Anfrage
     das Sprachmodell erreichte.

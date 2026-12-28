@@ -27,7 +27,6 @@ from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability imp
 )
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
-from swiss_ai_hub.agent.context.run.run_context import RunContext
 
 TOOLS = "swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools"
 TOPIC = AgentInstanceTopic(
@@ -40,11 +39,11 @@ TOPIC = AgentInstanceTopic(
     event_name="ToolCallApprovedEvent",
     event_id="e1",
 )
-COLUMNS = ["File", "Item", "Quantity", "Match"]
+COLUMNS = ["Path", "File", "Item", "Quantity", "Match"]
 ROWS = [
-    ["a.xlsx", "Toner 125 ml", "15", "yes"],
-    ["a.xlsx (partly read)", "Toner 400 ml", "18", "unsure, please check"],
-    ["b.xlsx", "Tonique", "9", "yes"],
+    ["orders/a.xlsx", "a.xlsx", "Toner 125 ml", "15", "yes"],
+    ["orders/long.xlsx", "long.xlsx (partly read)", "Toner 400 ml", "18", "unsure, please check"],
+    ["orders/b.xlsx", "b.xlsx", "Tonique", "9", "yes"],
 ]
 
 
@@ -59,10 +58,12 @@ def _entry(extraction_id: str = "x1", sample: bool = False, locale: str = "en") 
     return ExtractedTableEntry(extraction_id=extraction_id, file=file, sample=sample, locale=locale)
 
 
-def _tools(knowledge_documents: bool = True, config: AgentConfig | None = None) -> ExtractedTableTools:
+def _tools(
+    knowledge_documents: bool = True, config: AgentConfig | None = None, run_context: _Thread | None = None
+) -> ExtractedTableTools:
     config = config or _config()
     config.knowledge_documents.enabled = knowledge_documents
-    run_context = MagicMock(spec=RunContext)
+    run_context = run_context or _Thread()
     run_context.redis = MagicMock()
     context = ToolContext(
         agent_config=config,
@@ -74,12 +75,18 @@ def _tools(knowledge_documents: bool = True, config: AgentConfig | None = None) 
     return ExtractedTableTools(context)
 
 
-async def _aggregate(thread: _Thread, stored: Any, config: AgentConfig | None = None, **arguments: Any) -> str:
+async def _aggregate(
+    thread: _Thread,
+    stored: Any,
+    config: AgentConfig | None = None,
+    tools: ExtractedTableTools | None = None,
+    **arguments: Any,
+) -> str:
     with (
         patch(f"{TOOLS}.ThreadContext.for_topic", return_value=thread),
         patch(f"{TOOLS}.ExtractionFileStore.read_table", AsyncMock(return_value=stored)),
     ):
-        return await _tools(config=config).aggregate_extracted_table(**arguments)
+        return await (tools or _tools(config=config)).aggregate_extracted_table(**arguments)
 
 
 @pytest.mark.asyncio
@@ -153,7 +160,7 @@ async def test_what_the_answer_must_pass_on_stands_before_the_figures_a_long_res
 async def test_a_profile_with_a_higher_cap_on_results_lists_more_groups(cap: int, least: int, most: int):
     thread = _Thread()
     await ExtractedTables.add(thread, "tables", _entry())
-    rows = [["a.xlsx", f"Toner {number}", "1", "yes"] for number in range(400)]
+    rows = [["orders/a.xlsx", "a.xlsx", f"Toner {number}", "1", "yes"] for number in range(400)]
     config = LoopTableConfig(**_config().model_dump(), tool_loop=ToolLoopConfig(max_result_tokens=cap))
 
     result = await _aggregate(
@@ -217,8 +224,11 @@ async def test_totals_per_group_without_conditions_are_usable_where_the_group_ho
 async def test_a_table_written_in_another_language_is_still_read_for_its_markers():
     thread = _Thread()
     await ExtractedTables.add(thread, "tables", _entry(locale="de"))
-    columns = ["Datei", "Item", "Quantity", "Treffer"]
-    rows = [["a.xlsx (teilweise gelesen)", "Toner", "15", "unsicher, bitte prüfen"], ["b.xlsx", "Toner", "3", "ja"]]
+    columns = ["Pfad", "Datei", "Item", "Quantity", "Treffer"]
+    rows = [
+        ["v/a.xlsx", "a.xlsx (teilweise gelesen)", "Toner", "15", "unsicher, bitte prüfen"],
+        ["v/b.xlsx", "b.xlsx", "Toner", "3", "ja"],
+    ]
 
     result = await _aggregate(thread, (columns, rows), measures=[{"function": "sum", "column": "Quantity"}])
 

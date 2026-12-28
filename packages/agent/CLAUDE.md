@@ -656,7 +656,8 @@ the model:
     two or three columns, the result also gives the figures and the number of different values per single column, before
     the groups: given only the groups, a model added up the totals per notice period itself and got them wrong. What the
     answer must pass on (a sample, documents read only in part, several currencies) stands before the tables, as the
-    loop cuts a long result at its end. `AggregationLists` lists every group while the result fits
+    loop cuts a long result at its end. The user sees documents read only in part as a notice as well
+    (`PartlyReadDocuments`), whatever the model writes. `AggregationLists` lists every group while the result fits
     `TableReadingBudget.page_tokens`, which follows the profile's `max_result_tokens`, never a fixed number: a model
     added up the 50 groups listed as if they were all. Where they do not fit, the totals per single column get their
     room first and the groups a quarter of the whole at most (`SHARE_OF_A_CUT_LIST`), announced before the list: a model
@@ -758,15 +759,16 @@ steps and overriding two), `LLMWrappingAgent`, `WebFetchAgent` (an `LLMWrappingA
 fetch), `FewShotAgent`, `McpReactAgent` and `UniversalAgent` (which calls its capabilities only as tools).
 
 **Notices** (ADR `2026_12_18_notices_shown_apart_from_the_answer`): what the user must know about how an answer came
-about (knowledge left out for lack of access, an unreadable file or page, anonymisation, a tool loop stopped at its
-limit) goes out as `EventDisplayer.display_notice(...)`, never as a chunk, which every client would show as the answer.
-A step a model may run many times in one answer shows it through `RunNotice.show_once(run_context, ...)`, once per run
-for the same items. The text the model reads still says what was not read, but not "tell the user so". An agent another
-agent may ask keeps the sentences on its stop event (`LLMStopEvent.notes`): clients never show them, and `AgentTools`
-hands them to the calling model after the answer under `agent.agent_tools.result.notes` ("not yet shown to the user"),
-since a tool-called run's cards stay on its own thread. `RAGAgent` names collections left out for lack of access only
-when the sufficiency guard finally rejects what it could read (`remember_skipped` in `retrieve_step`, `note_remembered`
-in `context_sufficient_guard_step`); with the guard off it has no verdict and names them on every answer.
+about (knowledge left out for lack of access, an unreadable file or page, a table's documents read only in part,
+anonymisation, a tool loop stopped at its limit) goes out as `EventDisplayer.display_notice(...)`, never as a chunk,
+which every client would show as the answer. A step a model may run many times in one answer shows it through
+`RunNotice.show_once(run_context, ...)`, once per run for the same items. The text the model reads still says what was
+not read, but not "tell the user so". An agent another agent may ask keeps the sentences on its stop event
+(`LLMStopEvent.notes`): clients never show them, and `AgentTools` hands them to the calling model after the answer under
+`agent.agent_tools.result.notes` ("not yet shown to the user"), since a tool-called run's cards stay on its own thread.
+`RAGAgent` names collections left out for lack of access only when the sufficiency guard finally rejects what it could
+read (`remember_skipped` in `retrieve_step`, `note_remembered` in `context_sufficient_guard_step`); with the guard off
+it has no verdict and names them on every answer.
 
 ## The @step Decorator
 
