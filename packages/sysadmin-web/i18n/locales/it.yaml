@@ -101,14 +101,9 @@ tenant_admin:
     nothing_changed: 'Nulla è stato modificato in {tenant}.'
     reading: 'Lettura del file…'
     cancel: 'Annulla'
-    close: 'Chiudi'
     choose_another: 'Scegli un altro file'
     apply: 'Importa'
     imported: 'Regole di accesso importate in {tenant}'
-    result:
-      added_roles: '1 ruolo aggiunto | {n} ruoli aggiunti'
-      added_rules: '1 regola aggiunta | {n} regole aggiunte'
-      removed_rules: '1 regola rimossa | {n} regole rimosse'
     columns:
       name: 'Ruolo / Regola'
       source: 'Origine (A)'

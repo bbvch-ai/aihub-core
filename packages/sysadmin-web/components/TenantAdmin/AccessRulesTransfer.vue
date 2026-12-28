@@ -122,7 +122,7 @@
 
       <template #footer>
         <Button
-          :label="importedTotals ? t('tenant_admin.access_rules_transfer.close') : t('tenant_admin.access_rules_transfer.cancel')"
+          :label="t('tenant_admin.access_rules_transfer.cancel')"
           severity="secondary"
           text
           :disabled="isImporting"
@@ -136,7 +136,7 @@
           @click="fileInput?.click()"
         />
         <Button
-          v-else-if="!importedTotals"
+          v-else
           :label="t('tenant_admin.access_rules_transfer.apply')"
           :loading="isImporting"
           :disabled="!draft.changesAnything || isPreviewing"
@@ -151,7 +151,7 @@
 <script setup lang="ts">
 import type { AccessRulesRecord } from '~/sdk/client'
 
-import { AccessRulesImportDraft, type AccessRulesImportTotals, type AccessRulesPicks } from '~/utils/accessRulesImportDraft'
+import { AccessRulesImportDraft, type AccessRulesPicks } from '~/utils/accessRulesImportDraft'
 
 const props = defineProps<{ tenantId: string, tenantName: string }>()
 
@@ -170,28 +170,15 @@ const sourceTenantName = ref<string | null>(null)
 const records = ref<AccessRulesRecord[]>([])
 const previewFingerprint = ref<string | null>(null)
 const picks = ref<AccessRulesPicks>({})
-const importedTotals = ref<AccessRulesImportTotals | null>(null)
 const errorMessage = ref<string | null>(null)
 
 const draft = computed(() => new AccessRulesImportDraft(records.value, picks.value))
 const sourceName = computed(() => sourceTenantName.value ?? fileName.value)
 const hasDifferences = computed(() => records.value.some(record => record.status === 'new' || record.status === 'differs'))
 const fileIsEmpty = computed(() => records.value.length > 0 && records.value.every(record => record.status === 'not_in_file'))
-const needsAnotherFile = computed(() => !importedTotals.value && !isPreviewing.value && (fileIsEmpty.value || !records.value.length))
-
-const describeTotals = (totals: AccessRulesImportTotals): string => [
-  totals.addedRoles && t('tenant_admin.access_rules_transfer.result.added_roles', totals.addedRoles),
-  totals.addedRules && t('tenant_admin.access_rules_transfer.result.added_rules', totals.addedRules),
-  totals.removedRules && t('tenant_admin.access_rules_transfer.result.removed_rules', totals.removedRules),
-].filter(Boolean).join(', ')
+const needsAnotherFile = computed(() => !isPreviewing.value && (fileIsEmpty.value || !records.value.length))
 
 const notice = computed(() => {
-  if (importedTotals.value) {
-    return {
-      title: t('tenant_admin.access_rules_transfer.imported', { tenant: props.tenantName }),
-      text: describeTotals(importedTotals.value),
-    }
-  }
   if (fileIsEmpty.value) {
     return {
       title: t('tenant_admin.access_rules_transfer.empty_file'),
@@ -245,13 +232,13 @@ const loadPreview = async () => {
 }
 
 const applyImport = async () => {
-  const totals = draft.value.totals
   try {
     await importAccessRules({
       tenantId: props.tenantId,
       data: { content: content.value, ...draft.value.request, preview_fingerprint: previewFingerprint.value },
     })
-    importedTotals.value = totals
+    dialogOpen.value = false
+    toast.add({ severity: 'success', summary: t('tenant_admin.access_rules_transfer.imported', { tenant: props.tenantName }), life: 4000 })
   }
   catch (error) {
     const message = describeError(error, t('tenant_admin.access_rules_transfer.import_error'))
@@ -266,7 +253,6 @@ const reset = () => {
   records.value = []
   previewFingerprint.value = null
   picks.value = {}
-  importedTotals.value = null
   errorMessage.value = null
   content.value = ''
 }

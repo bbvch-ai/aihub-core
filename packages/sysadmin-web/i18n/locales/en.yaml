@@ -98,14 +98,9 @@ tenant_admin:
     nothing_changed: 'Nothing was changed in {tenant}.'
     reading: 'Reading the file…'
     cancel: 'Cancel'
-    close: 'Close'
     choose_another: 'Choose another file'
     apply: 'Import'
     imported: 'Access rules imported into {tenant}'
-    result:
-      added_roles: '1 role added | {n} roles added'
-      added_rules: '1 rule added | {n} rules added'
-      removed_rules: '1 rule removed | {n} rules removed'
     columns:
       name: 'Role / Rule'
       source: 'Source (A)'

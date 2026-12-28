@@ -59,9 +59,9 @@ function compile(t, name, props, globals) {
 }
 
 function transfer(t, { previewFails = false, importFails = false, records = RECORDS, sourceName = 'Pilot Basel' } = {}) {
-  const calls = { previews: [], imports: [] }
+  const calls = { previews: [], imports: [], toasts: [] }
   const instance = compile(t, 'AccessRulesTransfer', { tenantId: 'zurich', tenantName: 'Zurich Operations' }, {
-    useToast: () => ({ add() {} }),
+    useToast: () => ({ add: toast => calls.toasts.push(toast) }),
     useOpenwebuiModError: () => (error, fallback) => error?.message ?? fallback,
     useExportAccessRules: () => ({ exportAccessRules: async () => {}, isExporting: vue.ref(false) }),
     usePreviewAccessRulesImport: () => ({
@@ -88,7 +88,6 @@ const pickFile = (instance, text = 'roles: []\n') => instance.readFile({ target:
 
 test('an untouched import adds everything new and removes nothing', () => {
   const draft = draftOf()
-  assert.deepEqual(draft.totals, { addedRoles: 1, addedRules: 3, removedRules: 0 })
   assert.deepEqual(draft.request, {
     tenant_rules: { add: ['aihub.user.process.>'], remove: [] },
     roles: {
@@ -112,7 +111,6 @@ test('each rule has its own choice, and a record without a picked rule is not se
 test('a new role can be skipped with its rules, or created without any', () => {
   const skipped = draftOf({ [pickKey(READERS)]: false })
   assert.equal('Readers' in skipped.request.roles, false)
-  assert.equal(skipped.totals.addedRoles, 0)
   const withoutRules = draftOf({ [pickKey(READERS, 'aihub.user.model.large')]: false })
   assert.deepEqual(withoutRules.request.roles.Readers, { add: [], remove: [] })
 })
@@ -194,7 +192,7 @@ test('a file that does not name its tenant shows the file name', async (t) => {
   assert.equal(instance.sourceName.value, 'pilot-access-rules.yaml')
 })
 
-test('importing sends the picks with the fingerprint and ends on the result', async (t) => {
+test('importing sends the picks with the fingerprint, closes the dialog and confirms in a toast', async (t) => {
   const { instance, calls } = transfer(t)
   await pickFile(instance)
   instance.picks.value[pickKey(FINANCE, 'aihub.user.agent.finance.*')] = true
@@ -202,9 +200,10 @@ test('importing sends the picks with the fingerprint and ends on the result', as
   await instance.applyImport()
   assert.deepEqual(calls.imports, [{ tenantId: 'zurich', data: expected }])
   assert.deepEqual(expected.roles.Finance.remove, ['aihub.user.agent.finance.*'])
-  assert.deepEqual(instance.importedTotals.value, { addedRoles: 1, addedRules: 3, removedRules: 1 })
-  assert.equal(instance.dialogOpen.value, true)
-  assert.match(instance.notice.value.title, /imported/)
+  assert.equal(instance.dialogOpen.value, false)
+  assert.equal(calls.toasts.length, 1)
+  assert.equal(calls.toasts[0].severity, 'success')
+  assert.match(calls.toasts[0].summary, /imported .*Zurich Operations/)
 })
 
 test('a failed import shows its reason on a refreshed preview and keeps the picks', async (t) => {
@@ -215,7 +214,8 @@ test('a failed import shows its reason on a refreshed preview and keeps the pick
   assert.equal(calls.previews.length, 2)
   assert.equal(instance.errorMessage.value, 'Role \'Finance\' was deleted while importing, and the import stopped.')
   assert.equal(instance.draft.value.createsRole(READERS), false)
-  assert.equal(instance.importedTotals.value, null)
+  assert.equal(instance.dialogOpen.value, true)
+  assert.deepEqual(calls.toasts, [])
 })
 
 test('a preview that returns after closing is dropped', async (t) => {

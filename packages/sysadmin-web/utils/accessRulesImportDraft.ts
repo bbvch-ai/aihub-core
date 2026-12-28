@@ -6,12 +6,6 @@ const TENANT_RULES_KEY = ''
 // Only what the admin touched; everything else has its default, which adds and never removes.
 export type AccessRulesPicks = Record<string, boolean>
 
-export interface AccessRulesImportTotals {
-  addedRoles: number
-  addedRules: number
-  removedRules: number
-}
-
 const resourceOf = (rule: string): string[] => rule.split('.').slice(2)
 
 // Whether some resource is matched by both rules, whatever their level. A subtree counts as touching its own root.
@@ -78,17 +72,8 @@ export class AccessRulesImportDraft {
     return add.length + remove.length
   }
 
-  get totals(): AccessRulesImportTotals {
-    const changes = this.records.map(record => this.changesOf(record))
-    return {
-      addedRoles: this.records.filter(record => this.createsRole(record)).length,
-      addedRules: changes.reduce((sum, { add }) => sum + add.length, 0),
-      removedRules: changes.reduce((sum, { remove }) => sum + remove.length, 0),
-    }
-  }
-
   get changesAnything(): boolean {
-    return Object.values(this.totals).some(total => total > 0)
+    return this.records.some(record => this.createsRole(record) || this.changeCountOf(record) > 0)
   }
 
   /** Roles are named only when the import changes or creates them: the API writes nothing for a role left out. */
