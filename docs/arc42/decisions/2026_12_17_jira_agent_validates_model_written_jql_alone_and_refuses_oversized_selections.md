@@ -230,16 +230,18 @@ Rejected: a Jira-specific stop event, or a `RefusalStopEvent` subclass. The enum
   language, so the query prompt now asks for single words in the request's language, English and German, joined with OR
   and ending in `*`. A word with a hyphen or of up to three letters gets no `*`: `text ~ "two-factor*"` matches nothing
   on Jira Cloud where `text ~ "two-factor"` does. A request that names a version is not narrowed by words, since a word
-  the ticket spells otherwise would hide it from the answer model. The models follow this only partly. With the first
-  wording Kimi narrowed all of 20 such queries; with the shipped one it read the whole version in 8 of 10 on a real
-  release and 2 of 10 on the small test project, where questions ask for the tickets *about* a topic. Gemma and DeepSeek
-  improved on both too, and GLM read the whole version in 9 of 10 on the real release. Requests that name no version
-  still search for words. Rewording the Ticket Questions template as well did not help Kimi on the test project and was
-  dropped. The rule is in the shared prompt, so stored profiles get it, and administrators' instructions override it. An
-  empty result after a word search names the words, and says so when the query had other conditions too, since a status
-  or type can be the reason. The query's output limit went from 1,024 to 4,096 tokens, because GLM 5.3 Flash spent the
-  old one on thinking and returned no condition. Not chosen: widening the query in code when nothing matches, which
-  would answer from tickets the user did not ask about.
+  the ticket spells otherwise would hide it from the answer model. The models follow this only partly. The prompt is
+  written in the run's language, so the rule was measured in each: ten questions that name a version, asked twice, half
+  about a real release and half about the small test project. With the first wording Kimi read the whole version in 0 of
+  20 queries in English and in German; with the shipped one in 14 in English, 10 in German, 14 in French and 11 in
+  Italian. In German, Gemma went from 0 to 16 and DeepSeek from 8 to 19. Most of what remains is on the test project,
+  where the questions ask for the tickets *about* a topic. Requests that name no version still search for words.
+  Rewording the Ticket Questions template as well did not help Kimi on the test project and was dropped. The rule is in
+  the shared prompt, so stored profiles get it, and administrators' instructions override it. An empty result after a
+  word search names the words, and says so when the query had other conditions too, since a status or type can be the
+  reason. The query's output limit went from 1,024 to 4,096 tokens, because GLM 5.3 Flash spent the old one on thinking
+  and returned no condition. Not chosen: widening the query in code when nothing matches, which would answer from
+  tickets the user did not ask about.
 - **Quality review (amendment 2026-12-28):** the review called a finished ticket with a 15,000-character reproduction
   log fine although it has no acceptance criteria. Two causes, both in the template: German requests for a version were
   read as its open tickets, and the model took the analysis for criteria. With a line for each, `gemma-4-31B-it` found
