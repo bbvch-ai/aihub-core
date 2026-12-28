@@ -1,5 +1,6 @@
 from swiss_ai_hub.core.events.agent import Message, TextContent
 
+from swiss_ai_hub.agent.capabilities.tool_loop.request_change import RequestChange
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 
 
@@ -15,14 +16,15 @@ class RequestChanges:
     _KEY = "tool_loop:request_changes"
 
     @staticmethod
-    async def note(tool_call_id: str, change: str, run_context: RunContext) -> None:
-        """`change` speaks in the user's voice and language, since it becomes part of their message."""
-        await run_context.update(RequestChanges._KEY, lambda changes: {**changes, tool_call_id: change}, {})
+    async def note(tool_call_id: str, change: RequestChange, run_context: RunContext) -> None:
+        stored = change.model_dump(mode="json")
+        await run_context.update(RequestChanges._KEY, lambda changes: {**changes, tool_call_id: stored}, {})
 
     @staticmethod
-    async def noted(run_context: RunContext) -> dict[str, str]:
+    async def noted(run_context: RunContext) -> dict[str, RequestChange]:
         """Every change of the run, by the call that asked for it."""
-        return await run_context.get(RequestChanges._KEY, {})
+        stored = await run_context.get(RequestChanges._KEY, {})
+        return {tool_call_id: RequestChange.model_validate(change) for tool_call_id, change in stored.items()}
 
     @staticmethod
     def into(messages: list[Message], changes: list[str]) -> list[Message]:

@@ -27,7 +27,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scop
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tool_output import (
     KnowledgeDocumentToolOutput,
 )
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString

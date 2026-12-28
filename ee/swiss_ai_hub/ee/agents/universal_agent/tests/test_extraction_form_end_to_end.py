@@ -31,9 +31,9 @@ from swiss_ai_hub.agent.capabilities import (
     ToolLoop,
     UserMemoryConfig,
 )
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_end_to_end import FINANCE, _document, _stub
 from swiss_ai_hub.core.events.agent import (
     CompleteConversationEvent,

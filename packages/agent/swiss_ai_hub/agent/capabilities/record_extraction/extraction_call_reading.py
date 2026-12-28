@@ -93,7 +93,8 @@ class ExtractionCallReading:
         A typed reply loses the date folders that repeat the period like the first reading: the conversation before
         the form is the calling model's request, so the second reading may bring back a folder only the model wrote.
         A folder that repeats the period understood before goes too, as the correction may replace or drop that
-        period. A Location written into the dialog is read as written."""
+        period. Only what the user typed keeps one: a dialog's correction also holds the Location as understood. A
+        Location written into the dialog is read as written."""
         answers = ExtractionRequestAnswers.of(response.response, form.reading, t)
         profile_columns = config.record_extraction.profile_columns
         reading: ExtractionRequestAnswer | None = answers.reading
@@ -105,7 +106,7 @@ class ExtractionCallReading:
                 answers.correction,
             )
             widens = answers.keeps_location or ExtractionForm.dialog_answers(response.response) is None
-            user_text = f"{form.user_text}\n{answers.correction}"
+            user_text = f"{form.user_text}\n{answers.typed}"
             reading = await WholeScopeRequest.read(
                 history,
                 form.scope,

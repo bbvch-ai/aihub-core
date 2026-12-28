@@ -98,11 +98,12 @@ scan names, day-first dates in Swiss file names. That information is exact and f
   extracted.
 - **The tools lose repeated date folders as well, judged on the user's own words** (amendment 2026-12-27, private#520).
   In the Universal Agent a model writes the glob or the request, so "what the user wrote" cannot be read from the call.
-  `ToolContext.user_text` and the `user_text` of `WholeScopeRequest.read` carry the user turns of the conversation, and
-  a date folder stays only when one of them writes it as a path. With a period, `list_knowledge_documents` searches the
-  widened glob and names it, `select_knowledge_documents` resolves the widened entries, and `extract_records` widens the
-  places of its reading. Not widened: the selection of the Document Tables agent's discovery search, which is extracted
-  as the model passed it, so a wider count would promise documents that are never read.
+  `ToolContext.user_text` and the `user_text` of `WholeScopeRequest.read` carry the user turns of the conversation and
+  what the user typed into a form of this run, never the parts the form showed as understood, and a date folder stays
+  only when one of them writes it as a path. With a period, `list_knowledge_documents` searches the widened glob and
+  names it, `select_knowledge_documents` resolves the widened entries, and `extract_records` widens the places of its
+  reading. Not widened: the selection of the Document Tables agent's discovery search, which is extracted as the model
+  passed it, so a wider count would promise documents that are never read.
 - **A typed reply to the form of `extract_records` is widened too.** The conversation its second reading sees starts
   with the calling model's request, not with the user's words, so a year folder only the model wrote could come back.
   Its second reading, also after a dialog that kept the Location, loses the folders that repeat the period understood

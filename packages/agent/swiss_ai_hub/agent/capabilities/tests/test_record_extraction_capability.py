@@ -55,6 +55,7 @@ from swiss_ai_hub.core.generative_ai import (
 )
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.testing.auth_utils.test_identity import fake_user
+from swiss_ai_hub.core.topics import AgentInstanceTopic
 
 from swiss_ai_hub.agent.agents.agent import Agent
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
@@ -66,6 +67,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
     KnowledgeDocumentRunScope,
 )
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tools import KnowledgeDocumentTools
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extracted_event import DocumentExtractedEvent
 from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_requested_event import (
     DocumentExtractionRequestedEvent,
@@ -108,7 +110,6 @@ from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result impor
     NO_TABLE_FOR_THE_CHANGE,
     RecordsToolResult,
 )
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import UnderstoodRequest
 from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import RUN_COMMAND_TOOL, SandboxTools
@@ -1376,6 +1377,7 @@ def _read(
 INVOICES = RequestedLocation(collection=None, path_glob="invoices/**", path_regex=None)
 INVOICES_2025 = RequestedLocation(collection=None, path_glob="invoices/2025/**", path_regex=None)
 PERIOD_2025 = {"period_start": "2025-01-01", "period_end": "2025-12-31"}
+PERIOD_Q1_2025 = {"period_start": "2025-01-01", "period_end": "2025-03-31"}
 PERIOD_2024 = {"period_start": "2024-01-01", "period_end": "2024-12-31"}
 WHOLE = "swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request"
 REQUEST = "Collection Finance: invoices, only hardware; columns: item, amount"
@@ -1444,6 +1446,33 @@ def _dialog(**answers: str | int) -> str:
             for key, value in answers.items()
         }
     )
+
+
+class DocumentToolsAgent(Agent):
+    tools = ToolLoop.over(KnowledgeDocumentTools, RecordSelectionTools)
+
+
+async def _document_tool(name: str, arguments: dict[str, Any], run_context: _Thread) -> str:
+    """A document tool the model calls in the same run, as the loop runs it."""
+    listing = KnowledgeDocumentListing.from_summaries([_summary(path) for path in INVOICE_PATHS])
+    config = _kept_in()["agent_config"]
+    with (
+        patch(f"{SELECTION_TOOLS}.KnowledgeDocumentScope.for_tool", AsyncMock(return_value=_scope())),
+        patch(f"{SELECTOR}.KnowledgeDocumentReader.list_documents", AsyncMock(return_value=listing)),
+    ):
+        result = await ToolLoop.run_function_step(
+            DocumentToolsAgent(),
+            call=ToolCallApprovedEvent(tool_call_id="t1", name=name, arguments=arguments, kind="function"),
+            request=RunToolLoopEvent(history=[ChatMessage(role=MessageRole.USER, content="invoice totals")]),
+            agent_config=config,
+            loop=config,
+            displayer=MagicMock(spec=EventDisplayer),
+            t=T,
+            topic=MagicMock(spec=AgentInstanceTopic),
+            run_context=run_context,
+        )
+    assert not result.is_error, result.content
+    return result.content
 
 
 async def _extracted_summary(
@@ -1771,13 +1800,22 @@ class TestAsATool:
 
         assert request.selection.any_of == [KnowledgeDocumentCriteria(path_glob=glob)]
 
+    @pytest.mark.parametrize("understood", [{}, PERIOD_Q1_2025], ids=["no-period", "a-quarter"])
+    @pytest.mark.parametrize(
+        "answer",
+        ["Document Condition: dated 2025", _dialog(where=0, documents="dated 2025", rows=0, columns=0)],
+        ids=["typed", "dialog"],
+    )
     @pytest.mark.asyncio
-    async def test_a_folder_of_a_period_the_correction_adds_goes_when_only_the_models_request_names_it(self):
-        """No period was understood before the form, so only the second reading's own period can widen the folder."""
+    async def test_a_folder_of_a_period_the_correction_adds_goes_when_only_the_models_request_names_it(
+        self, answer: str, understood: dict[str, str]
+    ):
+        """The period understood before the form does not cover the folder, so only the second reading's own period can
+        widen it; the dialog's correction repeats the Location as understood, which is not the user's writing."""
         request = await _tool_call(
-            _read(INVOICES_2025),
+            _read(INVOICES_2025, **understood),
             _Thread(),
-            answer="Document Condition: dated 2025",
+            answer=answer,
             reread=_read(INVOICES_2025, **PERIOD_2025),
             said=("invoice totals",),
             request="invoices in invoices/2025; columns: item, amount",
@@ -1865,7 +1903,8 @@ class TestAsATool:
             _read(INVOICES, **PERIOD_2025), run_context, answer=answer, reread=_read(INVOICES, **PERIOD_2024)
         )
 
-        assert await RequestChanges.noted(run_context) == {
+        noted = await RequestChanges.noted(run_context)
+        assert {call_id: change.text for call_id, change in noted.items()} == {
             "c1": "(I changed this in the request form. My request is now:\n"
             "- **Location:** invoices/**\n"
             f"- **Document Condition:** {documents}\n"
@@ -1927,6 +1966,47 @@ class TestAsATool:
 
         assert isinstance(second, ExtractRecordsEvent)
         assert second.selection.any_of == [KnowledgeDocumentCriteria(path_glob="invoices/2024/**")]
+
+    @pytest.mark.parametrize(
+        ("answer", "stays"),
+        [
+            ("Values to extract: number", False),
+            (_dialog(where=0, documents=0, rows=0, columns="number"), False),
+            (_dialog(where=0, documents=0, rows=1, columns=0), False),
+            ("Location: invoices/2025", True),
+            (_dialog(where="invoices/2025", documents=0, rows=0, columns=0), True),
+        ],
+        ids=["typed-columns", "dialog-columns", "dropped-rows", "typed-location", "dialog-location"],
+    )
+    @pytest.mark.asyncio
+    async def test_later_calls_keep_the_models_year_folder_only_when_the_user_wrote_it_into_the_form(
+        self, answer: str, stays: bool
+    ):
+        """The changed request is shown with its Location, which was the model's unless the user wrote one."""
+        run_context = _Thread()
+        folder = {"path_glob": "invoices/2025/**"}
+        first = await _tool_call(
+            _read(INVOICES_2025, instructions="hardware"),
+            run_context,
+            answer=answer,
+            reread=_read(INVOICES_2025, fields="number"),
+            said=("invoice totals",),
+        )
+
+        listed = await _document_tool("list_knowledge_documents", {**folder, **PERIOD_2025}, run_context)
+        selected = await _document_tool(
+            "select_knowledge_documents", {"any_of": [folder], "fields": "number", **PERIOD_2025}, run_context
+        )
+        extracted = await _tool_call(
+            _read(INVOICES_2025, **PERIOD_2025), run_context, "c2", asks=False, said=("invoice totals",)
+        )
+
+        assert first.selection.any_of == [KnowledgeDocumentCriteria(**folder)]
+        assert ("invoices/undated.pdf" in listed) is not stays
+        assert ("invoices/undated.pdf" in selected) is not stays
+        assert extracted.selection.any_of == [
+            KnowledgeDocumentCriteria(path_glob="invoices/2025/**" if stays else "invoices/**")
+        ]
 
     @pytest.mark.asyncio
     async def test_a_changed_call_whose_steps_run_again_notes_the_same_change(self):

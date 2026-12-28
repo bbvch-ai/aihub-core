@@ -15,8 +15,8 @@ from swiss_ai_hub.core.generative_ai import (
 )
 from swiss_ai_hub.core.i18n import LocaleHandler
 
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 
 logger = logging.getLogger(__name__)
 

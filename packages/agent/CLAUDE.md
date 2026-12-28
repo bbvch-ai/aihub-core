@@ -439,10 +439,10 @@ the model:
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
   ending the run. `@ToolOptions.of(...)` on the function sets its label, approval summary, default approval, whether
-  every call needs approval, and the chat toggle it needs. `ToolContext.user_text` holds the conversation's user turns,
-  so a tool can tell the user's words from the model's. `ToolContext.topic` is the run's `AgentInstanceTopic`; the
-  dispatcher injects a topic only into a parameter annotated exactly `AgentInstanceTopic`, never
-  `AgentInstanceTopic | None`.
+  every call needs approval, and the chat toggle it needs. `ToolContext.user_text` holds the conversation's user turns
+  and what the user typed into a form of this run (`UserText.in_run`), so a tool can tell the user's words from the
+  model's. `ToolContext.topic` is the run's `AgentInstanceTopic`; the dispatcher injects a topic only into a parameter
+  annotated exactly `AgentInstanceTopic`, never `AgentInstanceTopic | None`.
 - **`SandboxTools`** (`capabilities/sandbox/`) is such a spec: open-terminal's own operations (`run_command`,
   `read_file`, `write_file`, `display_file`, …) behind Code Interpreter, run in the user's sandbox home as their
   OpenWebUI account (`OpenWebuiAccountEntity`, recorded by the group sync) in `~/conversations/<thread>/`, which holds
@@ -607,15 +607,16 @@ the model:
   - As a tool, `extract_records` (default approval `NEVER`; the shipped templates still set it explicitly) takes the
     whole request in words (`ExtractRecordsRequest`: `request`, or `confirm_sample`), never structured criteria that
     could disagree with it (#573). `ExtractionCallReading` reads it with `WholeScopeRequest.read`, the KEA's own reading
-    step (moved into this capability with `ExtractionRequestReading`, its answers, `RequestedLocation`,
-    `ExtractionRequestParts` and `UnderstoodRequest`; the KEA keeps only `ChatRequest`, its form's events and notices,
-    its sample confirmation and profile instructions), as a one-message conversation without profile instructions, so
-    the call gets the period, types, attributes and document condition from its words and reads every document in scope
-    at the places it names. The request is the calling model's words, so whether a date folder that repeats the period
-    stays is judged on the user turns of `RunToolLoopEvent.history` (`user_text` of `WholeScopeRequest.read`; the KEA
-    passes none, its history holds the user's own words). An unreadable request, one without columns, or places that
-    hold nothing go back to the model as the result. Unless the run asks, `ExtractionCallReading.extraction` extracts it
-    as read with `UnderstoodRequest.text` as the first notice of the summary. Where it asks, `ExtractionCallForm` (the
+    step (moved into this capability with `ExtractionRequestReading`, its answers, `ExtractionRequestParts` and
+    `UnderstoodRequest`; the KEA keeps only `ChatRequest`, its form's events and notices, its sample confirmation and
+    profile instructions), as a one-message conversation without profile instructions, so the call gets the period,
+    types, attributes and document condition from its words and reads every document in scope at the places it names.
+    The request is the calling model's words, so whether a date folder that repeats the period stays is judged on the
+    user's own words (`UserText.in_run`: the user turns of `RunToolLoopEvent.history` and what the user typed into a
+    form of this run, never the parts it showed as understood; `user_text` of `WholeScopeRequest.read`; the KEA passes
+    none, its history holds the user's own words). An unreadable request, one without columns, or places that hold
+    nothing go back to the model as the result. Unless the run asks, `ExtractionCallReading.extraction` extracts it as
+    read with `UnderstoodRequest.text` as the first notice of the summary. Where it asks, `ExtractionCallForm` (the
     call, its scope, the `reading` and the user's words, kept in the run) returns an `ExtractionCallFormRequestEvent` (a
     core `HumanInTheLoopQuestionsRequestEvent`) with the KEA's four parts from `ExtractionRequestParts`: Location (the
     scope's collections, when several, and largest folders as the hint, `ExtractionForm.places`), Document Condition
@@ -684,39 +685,40 @@ Every stage is an event: `ToolEvent` per call (with the localized `label`) and `
 `ToolLoopStatusEvent` while gathering decides. The loop's state travels on those events (`ToolLoopState`, carrying the
 set's name as `loop`), never in the run context, and the join fires once per iteration of its loop, because the
 dispatcher re-triggers a step for every event of a type it takes as a list. What the user changed about the request
-while a call asked them (a form) is noted per call in the run context (`RequestChanges`), and `join_step` adds it to the
-end of the user's last message in the state, never as a message of its own: `EarlierToolTurns.keep` and the condenser
-take the last user message as the start of the question. Several sets may run one after another in a run; a step
-consuming `ToolLoop.Finished` tells them apart by `finished.loop`. Chat clients send earlier answers as text only, so
-the calls and results behind each answer are kept per thread (`EarlierToolTurns` in `ThreadContext`, keyed by the
-question and how often it was asked, the last five; an answer without tools drops its entry) and put back in front of
-that answer when the loop starts on a later turn; without them a model asked again about an attached file answers from
-its earlier wording instead of reading it. Approval policies: never, every call, once per run, once per conversation
-(remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a call let through
-by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry over.
-`gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step` takes it
-back out, so only the stored request runs, once, never the copy the client returns. A run asks one approval at a time
-(`PendingToolApprovals.queue` / `next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL request
-and only see later events, so a second request published beside it was never shown and the run waited forever. The rest
-wait in the run context, oldest first; `approval_step` asks the next after each answer, re-checking its policy so a
-just-remembered approval lets it run unasked and a just-declined tool is declined unasked. `approval_step` also requires
-`responded_by` (stamped by the distributor) to be the run's user, and re-checks `ToolAvailability` (declared, not
-disabled, toggle on), as `gate_step` does. A tool the profile disables is never built
-(`ToolSet.function_tools(context, config)`). `run_command`, `send_process_input`, `write_file` and
-`replace_file_content` default to `EVERY_CALL`; the approval picker labels tools by their non-`never` default. At the
-limits the model answers without tools and a fixed notice says it stopped early. The answering turn streams
-(`EventDisplayer.display_llm_stream(..., tools=...)`); text streamed before a tool call moves into a collapsed thought.
-Results are capped only by `max_result_tokens`. When the conversation and the tool schemas outgrow
-`ConversationFields.input_budget`, `start_step`/`join_step` set `ToolLoopState.needs_condensing`, and `condense_step`
-(precondition `outgrew_the_prompt`; `decide_step` waits on `fits_the_prompt`) runs `ToolLoopCondenser` with the task
-model: earlier results summarised in place (every tool call keeps its answer), then the turns before the request as one
-summary, the oldest results dropped only as a last resort; the request and the latest round are never touched, and
-`ToolLoopCondensedEvent` shows it. The loop also condenses when its serialized state passes `STATE_BYTES` (600,000;
-`ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an event above
-its payload limit silently; then the oldest results are dropped until it fits. A gathering loop whose blueprint reads
-the calls themselves passes `hands_back_results=False`, so `gathered` stays empty (the Knowledge Extraction Agent).
-Examples: `playground/minimal_workflow/tool_loop_workflow/`, `playground/minimal_workflow/agent_tools_workflow/` and
-`UniversalAgent`. ADR `2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
+while a call asked them (a form) is noted per call in the run context (`RequestChanges`), apart from the words the user
+typed (`RequestChange.user_words`), and `join_step` adds it to the end of the user's last message in the state, never as
+a message of its own: `EarlierToolTurns.keep` and the condenser take the last user message as the start of the question.
+Several sets may run one after another in a run; a step consuming `ToolLoop.Finished` tells them apart by
+`finished.loop`. Chat clients send earlier answers as text only, so the calls and results behind each answer are kept
+per thread (`EarlierToolTurns` in `ThreadContext`, keyed by the question and how often it was asked, the last five; an
+answer without tools drops its entry) and put back in front of that answer when the loop starts on a later turn; without
+them a model asked again about an attached file answers from its earlier wording instead of reading it. Approval
+policies: never, every call, once per run, once per conversation (remembered per tool and, in the thread context, per
+user, so a shared thread's members each approve; a call let through by a remembered approval records that user as
+`approved_by`); `approve_every_call` never lets one carry over. `gate_step` keeps each request in the run context
+(`PendingToolApprovals`, by request id) and `approval_step` takes it back out, so only the stored request runs, once,
+never the copy the client returns. A run asks one approval at a time (`PendingToolApprovals.queue` / `next_to_ask`, a
+`set_if_absent` turn key): chat streams end at the first HITL request and only see later events, so a second request
+published beside it was never shown and the run waited forever. The rest wait in the run context, oldest first;
+`approval_step` asks the next after each answer, re-checking its policy so a just-remembered approval lets it run
+unasked and a just-declined tool is declined unasked. `approval_step` also requires `responded_by` (stamped by the
+distributor) to be the run's user, and re-checks `ToolAvailability` (declared, not disabled, toggle on), as `gate_step`
+does. A tool the profile disables is never built (`ToolSet.function_tools(context, config)`). `run_command`,
+`send_process_input`, `write_file` and `replace_file_content` default to `EVERY_CALL`; the approval picker labels tools
+by their non-`never` default. At the limits the model answers without tools and a fixed notice says it stopped early.
+The answering turn streams (`EventDisplayer.display_llm_stream(..., tools=...)`); text streamed before a tool call moves
+into a collapsed thought. Results are capped only by `max_result_tokens`. When the conversation and the tool schemas
+outgrow `ConversationFields.input_budget`, `start_step`/`join_step` set `ToolLoopState.needs_condensing`, and
+`condense_step` (precondition `outgrew_the_prompt`; `decide_step` waits on `fits_the_prompt`) runs `ToolLoopCondenser`
+with the task model: earlier results summarised in place (every tool call keeps its answer), then the turns before the
+request as one summary, the oldest results dropped only as a last resort; the request and the latest round are never
+touched, and `ToolLoopCondensedEvent` shows it. The loop also condenses when its serialized state passes `STATE_BYTES`
+(600,000; `ToolLoopCondenser.oversized`), because every iteration's event carries the whole state and NATS refuses an
+event above its payload limit silently; then the oldest results are dropped until it fits. A gathering loop whose
+blueprint reads the calls themselves passes `hands_back_results=False`, so `gathered` stays empty (the Knowledge
+Extraction Agent). Examples: `playground/minimal_workflow/tool_loop_workflow/`,
+`playground/minimal_workflow/agent_tools_workflow/` and `UniversalAgent`. ADR
+`2026_09_28_capabilities_and_the_conversational_spine`, amendment 2026-09-30.
 
 **Inline citations**: every document an agent hands the model carries a short stable id (`CitationId` in core: `s` + six
 hex digits, from the node's document id: the knowledge document, or the attached file's upload id) on its

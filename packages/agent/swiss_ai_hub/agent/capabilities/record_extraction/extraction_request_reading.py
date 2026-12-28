@@ -85,11 +85,6 @@ class ExtractionRequestReading:
         return next((message.content or "" for message in reversed(history) if message.role == MessageRole.USER), "")
 
     @staticmethod
-    def user_turns(history: list[ChatMessage]) -> str:
-        """Everything the user wrote in the conversation, so a folder typed in an earlier turn still counts as typed."""
-        return "\n".join(message.content or "" for message in history if message.role == MessageRole.USER)
-
-    @staticmethod
     def with_answer(history: list[ChatMessage], question: str, reply: str) -> list[ChatMessage]:
         """The conversation with the form and the user's reply to it, for reading or searching once more."""
         return [

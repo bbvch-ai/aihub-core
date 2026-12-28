@@ -53,6 +53,7 @@ from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_fields import Know
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_source import KnowledgeToolSource
 from swiss_ai_hub.agent.capabilities.tool_loop.earlier_tool_turns import EarlierToolTurns
 from swiss_ai_hub.agent.capabilities.tool_loop.pending_tool_approvals import PendingToolApprovals
+from swiss_ai_hub.agent.capabilities.tool_loop.request_change import RequestChange
 from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApprovalRule
@@ -262,7 +263,8 @@ class TestOfferedTools:
                     topic=TOPIC,
                 )
 
-    def test_a_tool_reads_what_the_user_wrote_apart_from_every_other_turn(self):
+    @pytest.mark.asyncio
+    async def test_a_tool_reads_what_the_user_wrote_apart_from_every_other_turn(self):
         turns = [
             (MessageRole.SYSTEM, "instructions"),
             (MessageRole.USER, "files in invoices/2025"),
@@ -271,7 +273,9 @@ class TestOfferedTools:
         ]
         request = RunToolLoopEvent(history=[ChatMessage(role=role, content=content) for role, content in turns])
 
-        context = ToolLoop._context(request, _config(), MagicMock(spec=EventDisplayer), T, None, None, None)
+        context = await ToolLoop._context(
+            request, _config(), MagicMock(spec=EventDisplayer), T, None, None, None, _Context()
+        )
 
         assert context.user_text == "files in invoices/2025\nnow their totals"
 
@@ -1077,6 +1081,10 @@ class TestJoin:
         assert len(event.state.messages[-2].content.split()) < 80
 
 
+def _change(text: str, user_words: str = "") -> RequestChange:
+    return RequestChange(text=text, user_words=user_words)
+
+
 class TestRequestChanges:
     """Told in the tool result only, models went on with the user's message as first written."""
 
@@ -1098,8 +1106,8 @@ class TestRequestChanges:
     @pytest.mark.asyncio
     async def test_changes_end_the_users_message_in_the_order_of_the_calls_and_only_once(self):
         run_context = _Context()
-        await RequestChanges.note("c2", "(second change)", run_context)
-        await RequestChanges.note("c1", "(first change)", run_context)
+        await RequestChanges.note("c2", _change("(second change)"), run_context)
+        await RequestChanges.note("c1", _change("(first change)"), run_context)
         asked = f"{HISTORY[0].content}\n\n(first change)\n\n(second change)"
 
         joined = await self._joined(_state(question="q #1"), run_context, "c1", "c2")
@@ -1115,7 +1123,7 @@ class TestRequestChanges:
     @pytest.mark.asyncio
     async def test_a_call_that_changed_nothing_leaves_the_message_as_written(self):
         run_context = _Context()
-        await RequestChanges.note("other", "(another call's change)", run_context)
+        await RequestChanges.note("other", _change("(another call's change)"), run_context)
 
         joined = await self._joined(_state(), run_context, "c1")
 
@@ -1138,7 +1146,7 @@ class TestRequestChanges:
     async def test_every_call_of_the_answer_is_still_kept_for_the_next_turn(self):
         """A change as a message of its own would start a new question, and the calls before it would be lost."""
         run_context, thread_context = _Context(), _Context()
-        await RequestChanges.note("c2", "(my change)", run_context)
+        await RequestChanges.note("c2", _change("(my change)"), run_context)
         question = EarlierToolTurns.last_question(_state().messages)
         first = await self._joined(_state(question=question), run_context, "c1")
         second = await self._joined(first, run_context, "c2")
@@ -1150,9 +1158,11 @@ class TestRequestChanges:
         assert [message.tool_call_id for message in restored if message.role == "tool"] == ["c1", "c2"]
 
     @pytest.mark.asyncio
-    async def test_a_later_tool_call_counts_the_change_as_the_users_words(self):
+    async def test_a_later_tool_call_counts_only_what_the_user_typed_as_their_words(self):
+        """The change's text repeats parts a model wrote, whose folders would then count as the user's."""
         run_context = _Context()
-        await RequestChanges.note("c1", "(only invoices/2024)", run_context)
+        await RequestChanges.note("c0", _change("(all of invoices/2023)"), run_context)
+        await RequestChanges.note("c1", _change("(only invoices/2025)", user_words="only totals"), run_context)
         seen: list[str] = []
 
         class Listening(Toolbox):
@@ -1176,7 +1186,7 @@ class TestRequestChanges:
             run_context=run_context,
         )
 
-        assert seen == [f"{HISTORY[0].content}\n(only invoices/2024)"]
+        assert seen == [f"{HISTORY[0].content}\nonly totals"]
 
 
 class TestKnowledgeAsATool:

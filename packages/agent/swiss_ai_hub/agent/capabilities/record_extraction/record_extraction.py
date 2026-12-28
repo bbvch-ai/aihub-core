@@ -46,16 +46,17 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_confirmation i
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM, ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answers import ExtractionRequestAnswers
-from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import ExtractionTable
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.records_tool_result import RecordsToolResult
 from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import UnderstoodRequest
 from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
+from swiss_ai_hub.agent.capabilities.tool_loop.request_change import RequestChange
 from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
+from swiss_ai_hub.agent.capabilities.tool_loop.user_text import UserText
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
@@ -265,8 +266,7 @@ class RecordExtraction(Capability):
         if arguments.confirm_sample:
             return await RecordExtraction._confirmed_sample(call, scope, run_context)
         listing = await WholeScopeRequest.listing(scope)
-        changes = await RequestChanges.noted(run_context)
-        user_text = "\n".join([ExtractionRequestReading.user_turns(request.history), *changes.values()])
+        user_text = await UserText.in_run(request.history, run_context)
         reading = await ExtractionCallReading.read(
             call, arguments.request, scope, listing, tool, displayer, user, t, user_text
         )
@@ -314,9 +314,11 @@ class RecordExtraction(Capability):
         if isinstance(reading, ToolResultEvent):
             return reading
         extraction = ExtractionCallReading.extraction(form.call, reading, form.scope, listing, t)
-        if not ExtractionRequestAnswers.of(response.response, form.reading, t).changes_the_request:
+        answers = ExtractionRequestAnswers.of(response.response, form.reading, t)
+        if not answers.changes_the_request:
             return extraction
-        await RequestChanges.note(form.call.tool_call_id, UnderstoodRequest.changed(reading, t), run_context)
+        change = RequestChange(text=UnderstoodRequest.changed(reading, t), user_words=answers.typed)
+        await RequestChanges.note(form.call.tool_call_id, change, run_context)
         if isinstance(extraction, ToolResultEvent):
             reason = RecordsToolResult.without_table_after_a_change(extraction.content)
             return extraction.model_copy(update={"content": reason})

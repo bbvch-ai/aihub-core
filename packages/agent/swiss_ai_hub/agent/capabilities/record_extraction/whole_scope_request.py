@@ -19,11 +19,12 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
 from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
+from swiss_ai_hub.agent.capabilities.tool_loop.user_text import UserText
 
 _MESSAGES = "agent.record_extraction.request"
 _PLACE_FIELDS = ("collection", "path_glob", "path_regex")
@@ -95,7 +96,7 @@ class WholeScopeRequest:
         named = WholeScopeRequest._named_files(ExtractionRequestReading.last_request(history), listing)
         if named:
             reading = reading.model_copy(update={"locations": WholeScopeRequest._narrowed(reading, named, listing)})
-        message = ExtractionRequestReading.user_turns(history)
+        message = UserText.turns(history)
         reading = reading.with_metadata_the_user_named("\n".join([message, instructions or ""]))
         if not widens_period_folders:
             return reading
