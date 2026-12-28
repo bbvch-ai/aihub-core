@@ -48,6 +48,46 @@ def test_a_window_repeats_the_end_of_the_one_before() -> None:
         assert previous.text.endswith(following.repeated)
 
 
+def test_the_end_of_a_paragraph_on_one_long_line_is_repeated_by_sentences() -> None:
+    paragraphs = "\n".join(" ".join(f"Item {p}-{n} costs {n} CHF." for n in range(1, 21)) for p in range(1, 11))
+
+    windows = TextWindows.split(paragraphs, 120, 20, _words)
+
+    assert len(windows) > 1
+    assert all(window.repeated.startswith("Item ") for window in windows[1:])
+    assert all(len(_words(window.text)) <= 120 for window in windows)
+
+
+def test_the_end_of_a_long_line_without_sentences_is_repeated_by_words() -> None:
+    windows = TextWindows.split(" ".join(f"word{n}" for n in range(500)), 120, 20, _words)
+
+    assert len(windows) > 1
+    assert all(len(_words(window.repeated)) == 20 for window in windows[1:])
+
+
+def test_a_table_row_too_long_to_repeat_is_not_repeated_in_pieces() -> None:
+    row = f"| {'cell ' * 95}|"
+
+    windows = TextWindows.split("\n".join([_document(20), row, _document(30)]), 120, 20, _words)
+
+    after_row = [window for previous, window in zip(windows, windows[1:], strict=False) if previous.text.endswith("|")]
+    assert after_row
+    assert all(not window.repeated for window in after_row)
+
+
+def test_joined_windows_hold_the_text_they_share_once() -> None:
+    text = _document(200)
+    first, *rest = TextWindows.split(text, 120, 20, _words)
+
+    joined = TextWindow.joined(rest)
+
+    assert len(rest) > 1
+    assert joined.repeated == rest[0].repeated
+    assert [line for line in joined.text.removeprefix(joined.repeated).splitlines() if line] == [
+        line for line in text.splitlines() if line and line not in first.text.splitlines()
+    ]
+
+
 def _markdown_table(rows: int) -> str:
     """A table as MinerU renders one: single line breaks, and amounts whose decimal point reads as a sentence end."""
     header = "| Pos | Description | Amount | Currency |\n|---|---|---|---|"

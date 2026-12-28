@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Self
 
 from pydantic import BaseModel, Field
 
@@ -13,3 +13,10 @@ class TextWindow(BaseModel):
     repeated: Annotated[
         str, Field(description="The start of `text` that also ends the window before; empty when they share none")
     ] = ""
+
+    @classmethod
+    def joined(cls, windows: Annotated[list[Self], "Windows that follow each other"]) -> Self:
+        """The windows as one, with the text they repeat from each other only once."""
+        first, *rest = windows
+        parts = [first.text, *(window.text.removeprefix(window.repeated).lstrip("\n") for window in rest)]
+        return cls(text="\n".join(parts), repeated=first.repeated)

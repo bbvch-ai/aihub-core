@@ -112,8 +112,7 @@ class ExtractionWindowCall:
         rest = await self._records_in_halves(halves[1:], 0, shows_opening=True)
         if isinstance(rest, ValueError):
             return rest
-        rest_of_text = TextWindow(text="\n".join(half.text for half in halves[1:]), repeated=halves[1].repeated)
-        return match, RecordMerger.merge([first, rest], [halves[0], rest_of_text])
+        return match, RecordMerger.merge([first, rest], [halves[0], TextWindow.joined(halves[1:])])
 
     def _halves_before_sending(self, text: str) -> list[TextWindow]:
         if self.cut_off_tokens is None or len(self.token_counter(text)) < self.cut_off_tokens:

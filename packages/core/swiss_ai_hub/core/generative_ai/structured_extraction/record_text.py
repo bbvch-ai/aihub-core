@@ -20,12 +20,16 @@ class RecordText:
     def __init__(self, text: str) -> None:
         table = TableLines(text)
         lines = [line for line in text.splitlines() if line.strip()]
-        self._rows = [self.words(line) for line in lines if table.is_row(line)]
-        self._lines_with = Counter(word for line in lines for word in self.words(line))
+        self._lines = [self.words(line) for line in lines]
+        self._rows = [words for line, words in zip(lines, self._lines, strict=True) if table.is_row(line)]
+        self._lines_with = Counter(word for words in self._lines for word in words)
 
     @staticmethod
     def words(value: RecordValue) -> Words:
-        """The words of a value. Of a number only the whole part, since its decimals are written in many ways."""
+        """The words of a value. Of a number only the whole part, since its decimals are written in many ways.
+
+        A separator is guessed from the three digits behind it, so `2026 100` is read as one number and `1.250` as 1250.
+        A value misread this way is not found in the text, which keeps a record rather than dropping it."""
         if value is None or isinstance(value, bool):
             return frozenset()
         if isinstance(value, int | float):
@@ -36,7 +40,16 @@ class RecordText:
         """How often the text can state the value at most: the lines holding its rarest word."""
         return min((self._lines_with[word] for word in self.words(value)), default=0)
 
+    def lines_with(self, values: list[RecordValue]) -> int:
+        """How many lines state all of the values."""
+        words = self._words_of_all(values)
+        return sum(words <= line for line in self._lines) if words else 0
+
     def has_row_with(self, values: list[RecordValue]) -> bool:
         """Whether one table row states all of the values."""
-        words = frozenset[str]().union(*(self.words(value) for value in values))
+        words = self._words_of_all(values)
         return bool(words) and any(words <= row for row in self._rows)
+
+    @staticmethod
+    def _words_of_all(values: list[RecordValue]) -> Words:
+        return frozenset[str]().union(*(RecordText.words(value) for value in values))

@@ -115,6 +115,30 @@ def test_records_with_conflicting_values_are_both_kept() -> None:
     assert RecordMerger.merge([[first], [second]], [_window([first]), _window([second])]) == [first, second]
 
 
+@pytest.mark.parametrize(("first", "second"), [("CHF 10", "CHF 10.50"), ("1'200", "1'200.75"), ("INV-7", "INV-7-2")])
+def test_an_amount_or_number_written_as_text_must_be_equal(first: str, second: str) -> None:
+    texts = [TextWindow(text=f"Dock\n{first}"), TextWindow(text=f"Dock\n{second}")]
+
+    merged = RecordMerger.merge([[{"item": "Dock", "value": first}], [{"item": "Dock", "value": second}]], texts)
+
+    assert len(merged) == 2
+
+
+def test_equal_lines_after_the_repeated_text_are_kept_though_it_states_each_of_their_values() -> None:
+    """Rows of a text that is no table as a whole, such as a short list under a long letter."""
+    before, new = _line("Hooli", 30), _line("Initech", 30)
+    repeated = "Hooli, 30\nInitech, 90"
+    texts = [
+        TextWindow(text=f"Initech, 30\n{repeated}"),
+        TextWindow(text=f"{repeated}\nInitech, 30", repeated=repeated),
+    ]
+    last = _line("Initech", 90)
+
+    merged = RecordMerger.merge([[new, before, last], [before, last, dict(new)]], texts)
+
+    assert merged == [new, before, last, new]
+
+
 def test_a_copy_missing_the_header_fields_fills_the_gaps() -> None:
     with_header = {"invoice_number": "INV-7", "description": "Dock", "amount": None}
     without_header = {"invoice_number": None, "description": "Dock", "amount": 200.0}
