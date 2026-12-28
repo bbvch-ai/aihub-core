@@ -371,6 +371,10 @@ und den Teilen, in denen die gesuchten Zeilen am wahrscheinlichsten stehen. Sein
 weil eine Zeile in einem nicht gelesenen Teil nicht gefunden wird. Siehe ADR
 `2026_10_21_partial_reads_of_long_documents_in_record_extraction`.
 
+Kennzahlen, Durchschnitte und Diagramme zu einer solchen Tabelle decken nur die gelesenen Zeilen ab, und ein Agent, der
+sie berechnet, ist angewiesen, das zu sagen. Für Kennzahlen über jede Zeile einer langen Tabellen- oder CSV-Datei hängen
+Sie die Datei in einem Chat mit einem Agenten an, der Code ausführt: Code liest eine angehängte Datei vollständig.
+
 Ein langes Dokument, das die Dokumentbedingung nicht erfüllt, wird nur in seinem ersten Teil gelesen: Sein Anfang
 entscheidet, und seine anderen Teile werden gar nicht gelesen. Siehe ADR
 `2026_11_18_document_condition_judged_in_the_first_extraction_window`.

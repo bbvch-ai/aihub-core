@@ -6,6 +6,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
     AGGREGATE_EXTRACTED_TABLE_TOOL,
     READ_EXTRACTED_TABLE_ROWS_TOOL,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.partly_read_note import PartlyReadNote
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import RUN_COMMAND_TOOL
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
 
@@ -39,6 +40,8 @@ class RecordsToolResult:
             if given
             else f"{extracted.summary}{RecordsToolResult._units(extracted)}"
         )
+        if extracted.partly_read:
+            summary = f"{summary}\n\n{PartlyReadNote.of_extraction(RUN_COMMAND_TOOL in tools)}"
         if not extracted.table:
             return f"{summary}{RecordsToolResult._left(extracted)}"
         head = RecordsToolResult._head(extracted.table)

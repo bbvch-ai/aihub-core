@@ -8688,6 +8688,12 @@ export type HandedBackTable = {
    * Whether the table holds only a sample of the selection.
    */
   sample?: boolean;
+  /**
+   * Partly Read
+   *
+   * Whether a document was read only in part, so rows may be missing.
+   */
+  partly_read?: boolean;
 };
 
 /**
@@ -17904,6 +17910,12 @@ export type RecordsExtractedEvent = {
    * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
    */
   sample?: boolean;
+  /**
+   * Partly Read
+   *
+   * Whether a document was read only in part, so rows may be missing.
+   */
+  partly_read?: boolean;
   /**
    * Tool Call Id
    *
@@ -34145,6 +34157,12 @@ export type RecordsExtractedEventWritable = {
    * Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.
    */
   sample?: boolean;
+  /**
+   * Partly Read
+   *
+   * Whether a document was read only in part, so rows may be missing.
+   */
+  partly_read?: boolean;
   /**
    * Tool Call Id
    *

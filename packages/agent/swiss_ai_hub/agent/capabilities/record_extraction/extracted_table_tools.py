@@ -335,6 +335,11 @@ class ExtractedTableTools(BaseToolSpec):
         )
         if partly:
             notes.append(f"{partly} of the counted rows come from documents read only in part: rows may be missing.")
+        elif entry.partly_read:
+            notes.append(
+                "A document of this table was read only in part, so rows meeting the conditions may be missing: never "
+                "say that something does not exist because the table does not hold it."
+            )
         return notes
 
     @staticmethod

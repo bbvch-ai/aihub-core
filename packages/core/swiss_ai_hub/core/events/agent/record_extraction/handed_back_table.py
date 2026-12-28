@@ -35,6 +35,9 @@ class HandedBackTable(BaseModel):
     row_count: Annotated[int, Field(description="Rows in the preview.", ge=0)] = 0
     total_row_count: Annotated[int, Field(description="Rows in the file.", ge=0)] = 0
     sample: Annotated[bool, Field(description="Whether the table holds only a sample of the selection.")] = False
+    partly_read: Annotated[
+        bool, Field(description="Whether a document was read only in part, so rows may be missing.")
+    ] = False
 
     @classmethod
     def of(cls, extracted: RecordsExtractedEvent) -> Self | None:
@@ -54,6 +57,7 @@ class HandedBackTable(BaseModel):
             row_count=rows,
             total_row_count=extracted.total_row_count,
             sample=extracted.sample,
+            partly_read=extracted.partly_read,
         )
 
     @staticmethod
@@ -93,5 +97,6 @@ class HandedBackTable(BaseModel):
             row_count=self.row_count,
             total_row_count=self.total_row_count,
             sample=self.sample,
+            partly_read=self.partly_read,
             tool_call_id=tool_call_id,
         )

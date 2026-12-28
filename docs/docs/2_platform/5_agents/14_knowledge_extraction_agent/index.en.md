@@ -336,6 +336,10 @@ are. Its rows are marked **(partly read)** next to the file name, and the summar
 be missing)", because a line in a part that was not read is not found. See the ADR
 `2026_10_21_partial_reads_of_long_documents_in_record_extraction`.
 
+Figures, averages and charts over such a table cover only the rows that were read, and an agent that computes them is
+told to say so. For figures over every row of a long spreadsheet or CSV file, attach the file to a chat with an agent
+that runs code: code reads an attached file whole.
+
 A long document that fails the document condition is read only in its first part: its start decides, and its other parts
 are not read at all. See the ADR `2026_11_18_document_condition_judged_in_the_first_extraction_window`.
 

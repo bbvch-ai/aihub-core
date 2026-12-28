@@ -6,6 +6,7 @@ from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from swiss_ai_hub.core.events.agent import ChatFeature
 
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.partly_read_note import PartlyReadNote
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
 from swiss_ai_hub.agent.capabilities.structured_file import StructuredFile
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
@@ -78,7 +79,7 @@ class SandboxTools(BaseToolSpec):
         before = await self._files(workspace)
         result = await workspace.client.execute(command, cwd=workspace.folder, wait=min(max(wait, 0), 300))
         changed = self._changed(before, await self._files(workspace))
-        return self._process(result) + changed
+        return self._process(result) + changed + self._partly_read(workspace, result)
 
     @ToolOptions.of(**_options("get_process_status"))
     async def get_process_status(
@@ -90,7 +91,8 @@ class SandboxTools(BaseToolSpec):
         finished. Use it only with the process id run_command returned; pass wait to block until it finishes, for at
         most 300 seconds."""
         workspace = await self._workspace()
-        return self._process(await workspace.client.process_status(process_id, wait=min(max(wait, 0), 300)))
+        result = await workspace.client.process_status(process_id, wait=min(max(wait, 0), 300))
+        return self._process(result) + self._partly_read(workspace, result)
 
     @ToolOptions.of(**_options("send_process_input", default_approval=ToolApprovalPolicy.EVERY_CALL))
     async def send_process_input(
@@ -235,6 +237,12 @@ class SandboxTools(BaseToolSpec):
             else ""
         )
         return f"{head}{truncated}\n{output}".rstrip()
+
+    @staticmethod
+    def _partly_read(workspace: SandboxWorkspace, result: dict[str, Any]) -> str:
+        """Repeated with the output of code that succeeded, which is what the model writes its answer from."""
+        finished = result.get("status") != "running" and result.get("exit_code") == 0
+        return PartlyReadNote.of_code(workspace.partly_read_tables()) if finished else ""
 
     @staticmethod
     async def _files(workspace: SandboxWorkspace) -> dict[str, tuple[Any, Any]]:

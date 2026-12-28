@@ -78,6 +78,9 @@ class RecordsExtractedEvent(ControlAndDisplayEvent):
             "profile's ceiling, so no figure over it is the selection's."
         ),
     ] = False
+    partly_read: Annotated[
+        bool, Field(description="Whether a document was read only in part, so rows may be missing.")
+    ] = False
     tool_call_id: Annotated[
         str | None,
         Field(

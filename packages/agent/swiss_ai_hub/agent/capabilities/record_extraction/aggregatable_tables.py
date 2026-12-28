@@ -35,7 +35,11 @@ class AggregatableTables:
         if not tools:
             return []
         entry = ExtractedTableEntry(
-            extraction_id=extracted.extraction_id, file=extracted.file, sample=extracted.sample, locale=locale
+            extraction_id=extracted.extraction_id,
+            file=extracted.file,
+            sample=extracted.sample,
+            partly_read=extracted.partly_read,
+            locale=locale,
         )
         await ExtractedTables.add(thread, agent_config.agent_id, entry)
         return tools

@@ -23,6 +23,7 @@ def _extracted(**fields) -> RecordsExtractedEvent:
             "row_count": 1,
             "total_row_count": 3,
             "sample": True,
+            "partly_read": True,
             "tool_call_id": "callee-call",
         }
         | fields

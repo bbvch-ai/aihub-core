@@ -12595,6 +12595,13 @@ export const HandedBackTableSchema = {
       description: "Whether the table holds only a sample of the selection.",
       default: false,
     },
+    partly_read: {
+      type: "boolean",
+      title: "Partly Read",
+      description:
+        "Whether a document was read only in part, so rows may be missing.",
+      default: false,
+    },
   },
   type: "object",
   required: ["extraction_id", "table", "file", "summary"],
@@ -26811,6 +26818,13 @@ export const RecordsExtractedEventSchema = {
       title: "Sample",
       description:
         "Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.",
+      default: false,
+    },
+    partly_read: {
+      type: "boolean",
+      title: "Partly Read",
+      description:
+        "Whether a document was read only in part, so rows may be missing.",
       default: false,
     },
     tool_call_id: {
@@ -51954,6 +51968,13 @@ export const RecordsExtractedEventWritableSchema = {
       title: "Sample",
       description:
         "Whether the table holds only a sample of the selection, awaiting confirmation or above the profile's ceiling, so no figure over it is the selection's.",
+      default: false,
+    },
+    partly_read: {
+      type: "boolean",
+      title: "Partly Read",
+      description:
+        "Whether a document was read only in part, so rows may be missing.",
       default: false,
     },
     tool_call_id: {

@@ -262,6 +262,34 @@ class TestExtractedTables:
         sandbox.upload.assert_awaited_once_with(f"conversations/{THREAD}", "invoice_2026_x1.csv", b"a,b\n1,2")
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("partly_read", "result", "told"),
+        [
+            (True, {"status": "done", "exit_code": 0}, True),
+            (False, {"status": "done", "exit_code": 0}, False),
+            (True, {"status": "done", "exit_code": 1}, False),
+            (True, {"status": "running", "id": "p1"}, False),
+        ],
+    )
+    @pytest.mark.parametrize("tool", ["run_command", "get_process_status"])
+    async def test_code_that_may_have_used_a_partly_read_table_says_so_with_its_output(
+        self, sandbox: Any, s3: Any, tool: str, partly_read: bool, result: dict[str, Any], told: bool
+    ) -> None:
+        sandbox.execute = AsyncMock(return_value=result)
+        sandbox.process_status = AsyncMock(return_value=result)
+        tables = [TABLE.model_copy(update={"partly_read": partly_read})]
+
+        with (
+            patch.object(ExtractedTables, "of_run", AsyncMock(return_value=tables)),
+            patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=True)),
+        ):
+            output = await getattr(SandboxTools(_context()), tool)("python3 daily.py")
+
+        name = SandboxWorkspace.table_filename(TABLE.extraction_id, TABLE.file.filename)
+        assert (f"If this used {name}, the result may be incomplete" in output) is told
+        assert ("attaching it here gives figures over all its rows" in output) is told
+
+    @pytest.mark.asyncio
     async def test_a_run_outside_a_conversation_places_no_table(self) -> None:
         assert await ExtractedTables.of_run(None, _topic(), "sandbox-test") == []
 

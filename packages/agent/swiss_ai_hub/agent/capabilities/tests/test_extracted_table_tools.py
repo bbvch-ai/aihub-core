@@ -168,6 +168,22 @@ async def test_a_table_written_in_another_language_is_still_read_for_its_markers
 
 
 @pytest.mark.asyncio
+async def test_rows_missing_from_a_partly_read_table_are_not_reported_as_absent_from_the_document():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry().model_copy(update={"partly_read": True}))
+
+    result = await _aggregate(
+        thread,
+        (COLUMNS, ROWS),
+        measures=[{"function": "count"}],
+        where=[{"column": "Item", "operator": "equals", "value": "Stapler"}],
+    )
+
+    assert "0 meet the conditions" in result
+    assert "never say that something does not exist because the table does not hold it" in result
+
+
+@pytest.mark.asyncio
 async def test_a_sample_is_said_to_be_one():
     thread = _Thread()
     await ExtractedTables.add(thread, "tables", _entry(sample=True))
