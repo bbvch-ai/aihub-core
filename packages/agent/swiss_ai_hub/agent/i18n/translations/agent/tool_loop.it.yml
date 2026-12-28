@@ -43,6 +43,10 @@ prompt:
     non cercare di chiamarne uno. Rispondi ora in base alla conversazione e a ciò
     che sai già, e dillo quando la risposta dipende da documenti che non hai potuto
     consultare.
+  empty_answer: La tua ultima risposta non conteneva testo. Scrivi ora la risposta,
+    come testo, in base alla conversazione e ai risultati degli strumenti qui sopra.
+    Non è disponibile alcuno strumento, quindi non cercare di chiamarne uno.
+    Rispondi nella lingua della domanda dell'utente.
   unknown_tool: Non esiste uno strumento chiamato %{tool}. Usa uno degli strumenti
     offerti.
   needs_approval: "%{tool} richiede l'approvazione dell'utente, e qui nessuno può\

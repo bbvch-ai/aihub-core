@@ -74,19 +74,27 @@ class JiraLoopEnding:
         notes += await self._notices.of_every_ending()
         return JiraAgentReply.answered(answer, [*await self._ended_early(finished, response_schema), *notes])
 
+    def needs_text(self, finished: ToolLoopFinishedEvent, response_schema: ResponseSchema | None) -> bool:
+        """Whether an empty answer is worth asking for once more. A failed lookup ends the turn in our own words, a
+        second answer would reach the output limit again, and JSON has its own correction (`StructuredAnswer`)."""
+        return (
+            response_schema is None
+            and self._outcomes.failure is None
+            and finished.answer.finish_reason != LENGTH_STOP
+            and not self._text_of(finished.answer).strip()
+        )
+
     def _cut_short(self, answer: LLMEvent, response_schema: ResponseSchema | None) -> JiraErrorReply | None:
         """As for an answer from all tickets (`JiraAnswerWriter.stream`): nothing to read is no answer, and JSON the
-        output limit cut off may lack tickets without a sign of it."""
+        output limit cut off may lack tickets without a sign of it. Empty JSON is left to `StructuredAnswer`."""
         text = self._text_of(answer)
         cut_short = answer.finish_reason == LENGTH_STOP
         if not text.strip():
-            if not cut_short:
-                raise JiraEmptyAnswerError(
-                    f"{self._config.llm.model_name} stopped ({answer.finish_reason}) without text."
-                )
-            if response_schema is None:
+            if response_schema is not None:
+                return None
+            if cut_short:
                 return JiraErrorReply.of("answer_cut_short_empty", RefusalReason.SELECTION_TOO_LARGE, self._t)
-            return None
+            raise JiraEmptyAnswerError(f"{self._config.llm.model_name} stopped ({answer.finish_reason}) without text.")
         if response_schema is not None and cut_short and not JiraAnswerWriter.matches(response_schema, text):
             return JiraErrorReply.of("json_cut_short", RefusalReason.SELECTION_TOO_LARGE, self._t)
         return None

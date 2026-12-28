@@ -237,12 +237,18 @@ class JiraAgent(Agent):
         t: LocaleHandler,
         results: list[ToolResultEvent] | None = None,
         iterations: list[ToolLoopIterationEvent] | None = None,
+        user: UserIdentity | None = None,
     ) -> Conversation.CompleteRequest:
-        """The answer has streamed already; what its tool calls came to decides how the turn ends."""
+        """The answer has streamed already, unless it came back empty and is asked for once more; what its tool calls
+        came to decides how the turn ends."""
         question = await JiraLoopQuestion.load(run_context)
         outcomes = await JiraToolOutcomes.load(run_context, results or [])
         first = min(iterations or [], key=lambda iteration: iteration.state.iteration, default=None)
         response_schema = await RequestedResponseSchema.of(run_context, type(self))
         ending = JiraLoopEnding(config, question, outcomes, displayer, t)
+        if ending.needs_text(finished, response_schema):
+            site = await run_context.get(ToolLoop.TICKET_SITE_KEY)
+            answer = await ToolLoop.ask_again(finished.answer, config, displayer, t, user, site)
+            finished = finished.model_copy(update={"answer": answer})
         restored = first is not None and any(message.role == "tool" for message in first.state.messages)
         return await ending.end(finished, ctx.history, response_schema, restored)

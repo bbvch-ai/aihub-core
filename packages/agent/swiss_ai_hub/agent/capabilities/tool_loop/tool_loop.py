@@ -26,6 +26,7 @@ from swiss_ai_hub.core.events.agent import (
     ToolLoopStatusEvent,
     ToolResultEvent,
 )
+from swiss_ai_hub.core.generative_ai import ReasoningFreeChat
 from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.core.rpc import CallableAgentsClient
 from swiss_ai_hub.core.topic_managers import AgentTopicManager
@@ -667,6 +668,27 @@ class ToolLoop(Capability):
         await displayer.display_event(
             ToolLoopStatusEvent(loop=state.loop, description=t(f"agent.tool_loop.status.{phase}"), done=done)
         )
+
+    @staticmethod
+    async def ask_again(
+        answer: LLMEvent,
+        conversation: ConversationFields,
+        displayer: EventDisplayer,
+        t: LocaleHandler,
+        user: UserIdentity | None = None,
+        ticket_site: str | None = None,
+    ) -> LLMEvent:
+        """Ask once more for an answer that came back empty, from the same prompt and without tools.
+
+        Thinking is off, since Kimi K2.6 now and then leaves its whole answer in the thinking, and with the reminder
+        alone it did so even more often."""
+        logger.warning("%s answered without text and is asked once more.", answer.chat_model_name)
+        history = ToolLoop._tool_turns_as_text(answer.input_messages)
+        reminder = Message.from_string(role="user", content=t("agent.tool_loop.prompt.empty_answer"))
+        messages = [message.to_llama_index() for message in [*history, reminder]]
+        async with conversation.llm.cost_reporting_llm(displayer, user=user) as llm:
+            ReasoningFreeChat.switch_off(llm)
+            return await displayer.display_llm_stream(conversation.llm, llm, messages, ticket_site=ticket_site)
 
     @staticmethod
     def _tool_turns_as_text(messages: list[Message]) -> list[Message]:

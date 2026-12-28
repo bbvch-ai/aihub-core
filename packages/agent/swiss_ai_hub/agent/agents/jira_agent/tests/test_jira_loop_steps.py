@@ -9,6 +9,7 @@ import pytest
 from llama_index.core.base.llms.types import MessageRole
 from swiss_ai_hub.core.events.agent import LLMStopEvent, NoticeKind, RefusalReason, RefusalStopEvent, ResponseSchema
 
+from swiss_ai_hub.agent.agents.jira_agent.jira_empty_answer_error import JiraEmptyAnswerError
 from swiss_ai_hub.agent.agents.jira_agent.jira_ticket_selection import JiraTicketSelection
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_loop_config import JiraToolLoopConfig
 from swiss_ai_hub.agent.agents.jira_agent.tests.jira_agile_bench import GREENHOPPER
@@ -426,6 +427,72 @@ class TestWithoutAnAnswer:
 
         assert stop.reason == RefusalReason.SELECTION_TOO_LARGE
         assert "the JSON you asked for would be incomplete" in bench.text_of(stop)
+
+
+class TestAnEmptyAnswer:
+    async def test_it_is_asked_for_once_more_without_another_lookup(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([COUNT], "", "There are 2 tickets.")
+
+        stop = await bench.run("How many tickets are there?")
+
+        assert isinstance(stop, LLMStopEvent)
+        assert bench.text_of(stop) == bench.streamed == "There are 2 tickets."
+        assert bench.model.offered[-1] == []
+        assert len(await bench.records()) == 1
+
+    async def test_the_second_answer_replaces_the_first_whole(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([COUNT], "", ("There are", "length"))
+
+        await bench.run("How many tickets are there?")
+
+        assert [kind for kind, _ in bench.notices] == [NoticeKind.ANSWER_CUT_SHORT]
+
+    async def test_a_made_up_address_in_it_is_corrected(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([COUNT], "", "See https://jira.made-up.example/browse/ENG-1.")
+
+        stop = await bench.run("Which ticket is done?")
+
+        assert bench.text_of(stop) == "See https://acme.atlassian.net/browse/ENG-1."
+
+    async def test_empty_twice_fails_the_run(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([COUNT], "", " ", "never asked for")
+
+        with pytest.raises(JiraEmptyAnswerError):
+            await bench.run("How many tickets are there?")
+
+        assert bench.model.turns == ["never asked for"]
+
+    async def test_not_after_the_output_limit(self, bench: JiraLoopBench):
+        bench.writes("")
+        bench.turn_of([COUNT], ("", "length"), "never asked for")
+
+        stop = await bench.run("How many tickets are there?")
+
+        assert stop.reason == RefusalReason.SELECTION_TOO_LARGE
+        assert bench.model.turns == ["never asked for"]
+
+    async def test_not_after_a_failed_lookup(self, bench: JiraLoopBench):
+        bench.turn_of([("read_tickets", {})], "", "never asked for")
+
+        stop = await bench.run("How many tickets are there?")
+
+        assert stop.reason == RefusalReason.INVALID_QUERY
+        assert bench.model.turns == ["never asked for"]
+
+    async def test_json_is_left_to_its_own_correction(self, bench: JiraLoopBench):
+        bench.schema = SCHEMA
+        bench.writes("")
+        bench.turn_of([COUNT], "", "never asked for")
+
+        stop = await bench.run("How many tickets are there?")
+
+        assert isinstance(stop, LLMStopEvent)
+        assert bench.text_of(stop) == ""
+        assert bench.model.turns == ["never asked for"]
 
 
 class TestNotesBesideAnAnswer:

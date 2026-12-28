@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
@@ -38,6 +39,7 @@ from swiss_ai_hub.core.events.agent import (
     ToolLoopState,
     ToolResultEvent,
 )
+from swiss_ai_hub.core.generative_ai import LLMConfig
 from swiss_ai_hub.core.i18n import LocaleString
 from swiss_ai_hub.core.i18n.locale_handler import LocaleHandler
 from swiss_ai_hub.core.persistence import MilvusVectorStoreConfig
@@ -556,6 +558,68 @@ class TestDecisions:
 
         assert finished.answer is None
         displayer.display_llm_stream.assert_not_awaited()
+
+
+class TestAskAgain:
+    ASKED = [
+        Message.from_string(role="user", content="What time is it?"),
+        _calling(_tool_call("c1", "echo", "{}")),
+        Message(role="tool", tool_call_id="c1", name="echo", contents=[TextContent(text="It is 12:00.")]),
+    ]
+
+    @pytest.fixture
+    def sent(self, monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+        """The body of every request that leaves for the gateway, each answered with "It is noon."."""
+        bodies: list[dict] = []
+        choice = {"index": 0, "delta": {"role": "assistant", "content": "It is noon."}, "finish_reason": "stop"}
+        chunk = {"id": "1", "object": "chat.completion.chunk", "created": 0, "model": "m", "choices": [choice]}
+
+        async def answered(_: httpx.AsyncHTTPTransport, request: httpx.Request) -> httpx.Response:
+            bodies.append(json.loads(await request.aread()))
+            headers = {"content-type": "text/event-stream"}
+            return httpx.Response(200, headers=headers, text=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
+
+        model = {
+            "mode": "chat",
+            "max_input_tokens": 1000,
+            "max_output_tokens": 100,
+            "supports_function_calling": True,
+        }
+        monkeypatch.setenv("LITE_LLM_PROXY_BASE_URL", "http://litellm/v1")
+        monkeypatch.setenv("LITE_LLM_PROXY_API_KEY", "test")
+        monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", answered)
+        monkeypatch.setattr(LLMConfig, "get_model_info", lambda _: {"model_info": model})
+        monkeypatch.setattr(LLMConfig, "token_counter", property(lambda _: str.split))
+        return bodies
+
+    async def _ask_again(self) -> tuple[LLMEvent, LLMConfig, EventDisplayer]:
+        llm = LLMConfig(model_name="text-generation/test")
+        displayer = EventDisplayer(publisher=AsyncMock(), topic_manager=MagicMock())
+        displayer.topic_manager.get_subject_for_display_event_in_thread.return_value = "agent.test.display"
+        empty = LLMEvent(input_messages=self.ASKED, output_messages=[], chat_model_name=llm.model_name)
+        return await ToolLoop.ask_again(empty, MagicMock(llm=llm), displayer, T), llm, displayer
+
+    @pytest.mark.asyncio
+    async def test_the_prompt_goes_out_as_text_with_the_reminder_and_without_tools(self, sent: list[dict]):
+        answer, *_ = await self._ask_again()
+
+        assert answer.output_messages[-1].content == "It is noon."
+        assert "tools" not in sent[0]
+        assert [message["role"] for message in sent[0]["messages"]] == ["user", "assistant", "user"]
+        assert "It is 12:00." in str(sent[0]["messages"][1]["content"])
+        assert "tool_calls" not in sent[0]["messages"][1]
+        assert T("agent.tool_loop.prompt.empty_answer") in str(sent[0]["messages"][2]["content"])
+
+    @pytest.mark.asyncio
+    async def test_thinking_is_off_for_this_request_only(self, sent: list[dict]):
+        """With the reminder alone Kimi K2.6 left more answers empty than without it."""
+        _, llm, displayer = await self._ask_again()
+        async with llm.cost_reporting_llm(displayer) as next_llm:
+            await displayer.display_llm_stream(llm, next_llm, HISTORY)
+
+        asked_again, next_request = sent
+        assert asked_again["chat_template_kwargs"] == {"thinking": False, "enable_thinking": False}
+        assert "chat_template_kwargs" not in next_request
 
 
 class TestApproval:

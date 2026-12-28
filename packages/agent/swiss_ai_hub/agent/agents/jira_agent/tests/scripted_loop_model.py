@@ -11,14 +11,15 @@ from openai.types.chat.chat_completion_chunk import ChoiceDeltaToolCall, ChoiceD
 
 from swiss_ai_hub.agent.agents.jira_agent.tests.scripted_query_model import ScriptedQueryModel
 
-Turn = str | list[tuple[str, dict[str, Any]]]
+Turn = str | tuple[str, str] | list[tuple[str, dict[str, Any]]]
 
 
 class ScriptedLoopModel(ScriptedQueryModel):
     def __init__(self) -> None:
         super().__init__()
         self.turns: list[Turn] = []
-        """What the model does next: a text it answers with, or the tools it calls with their arguments."""
+        """What the model does next: a text it answers with, alone or with its finish reason, or the tools it calls
+        with their arguments."""
         self.replies: list[str] = []
         """What it answers to calls that do not stream."""
         self.finish_reason = "stop"
@@ -26,6 +27,7 @@ class ScriptedLoopModel(ScriptedQueryModel):
         self.offered: list[list[str]] = []
         self.asked: list[ChatMessage] = []
         self.callback_manager = SimpleNamespace(handlers=[])
+        self.additional_kwargs: dict[str, Any] = {}
 
     async def achat(self, messages: list[ChatMessage], **_: Any) -> ChatResponse:
         self.asked += messages
@@ -38,10 +40,11 @@ class ScriptedLoopModel(ScriptedQueryModel):
 
     async def _chunks(self, turn: Turn) -> AsyncIterator[SimpleNamespace]:
         """Texts arrive in pieces of five characters, so the address of a ticket is split over several."""
-        if isinstance(turn, str):
-            for start in range(0, len(turn), 5):
-                yield self._chunk(turn[start : start + 5])
-            yield self._chunk("", finish_reason=self.finish_reason)
+        if not isinstance(turn, list):
+            text, finish_reason = turn if isinstance(turn, tuple) else (turn, self.finish_reason)
+            for start in range(0, len(text), 5):
+                yield self._chunk(text[start : start + 5])
+            yield self._chunk("", finish_reason=finish_reason)
             return
         calls = [
             ChoiceDeltaToolCall(
