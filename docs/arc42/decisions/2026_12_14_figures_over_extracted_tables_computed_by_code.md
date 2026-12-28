@@ -39,7 +39,8 @@ filter and one sum.
    returns a small markdown table:
    - **Measures:** `count`, `sum`, `min`, `max` and `average`, at most six.
    - **Grouping:** up to three `group_by` columns. Groups are sorted by the first measure, with a total row, and at most
-     50 are listed; the total also counts the groups not listed.
+     50 are listed; the total also counts the groups not listed. Grouped by several columns, the result starts with the
+     figures and the number of different values per single column (amendment 2026-12-28).
    - **Conditions:** `where` conditions that all must hold. Text conditions are `contains`, `equals`, `matches` (a
      regular expression) and their `not_` forms; number conditions are `above`, `at_least`, `below` and `at_most`.
    - **Matching:** text compares ignoring case, accents and repeated spaces, so the spellings of one product in a
@@ -109,6 +110,14 @@ filter and one sum.
   reads can all be in CHF, and code it wrote then added both currencies in a comparison of two half-years. A table of
   240 invoices in CHF and EUR was answered with one grand total adding both. The cost: a request for "amount in CHF"
   over documents partly in EUR gets no currency column, and that mix stays invisible to code.
+- Totals per single column come with the groups of several (amendment 2026-12-28). Asked for the notice periods per
+  supplier over 1,200 contracts, a model got every group right, then added up the totals per notice period itself and
+  gave 1,300 contracts, or counted 13 suppliers instead of 12. The figures per value of each group column are therefore
+  computed from the rows as well, so averages, minimums and maximums are right too, split by currency or unit like the
+  groups; a count beside amounts is also given over all currencies. They stand before the groups, since the tool loop
+  cuts a long result at its end, and share 50 lines. The cost is a longer result: about 850 tokens instead of 600 for 12
+  suppliers and 5 notice periods. Totals per two of three columns still need a call of their own, and the result says
+  so.
 
 **Negative**
 

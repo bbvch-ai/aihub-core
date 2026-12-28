@@ -9,8 +9,10 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import Tabl
 from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
 from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import EMPTY, TableUnitColumns
 
-# The model reads the result whole: more groups than this still count in the last line, but are not listed.
+# The model reads the result whole: more groups than this still count in the line for all rows, but are not listed.
 MAX_GROUPS = 50
+# Shared by the lists per single column that come with groups of several, so the groups still fit a capped result.
+MAX_SINGLE_VALUES = 50
 MAX_GROUP_COLUMNS = 3
 MAX_MEASURES = 6
 # When no row meets the conditions, this many of the condition column's values show how the table spells them.
@@ -56,6 +58,7 @@ class TableAggregation:
             return "\n".join([*lines, *TableAggregation._spellings(columns, rows, where)])
         splits = TableAggregation._splits(columns, rows, matching, figures)
         spelled = {key for key in keys if TableUnitColumns.holds(columns, rows, key)}
+        lines.extend(TableAggregation._per_single_column(columns, matching, keys, splits, spelled))
         for number, (units, part) in enumerate(splits.items()):
             lines.extend([""] if number else [])
             lines.extend(TableAggregation._table(columns, matching, keys, part, list(units), spelled))
@@ -78,6 +81,63 @@ class TableAggregation:
         for measure, index in figures:
             splits.setdefault(first if index is None else tuple(split[index]), []).append((measure, index))
         return splits
+
+    @staticmethod
+    def _per_single_column(
+        columns: list[str],
+        rows: list[Row],
+        asked: list[int],
+        splits: dict[tuple[int, ...], list[Figure]],
+        spelled: Annotated[set[int], "Those of the asked columns that hold currencies or units"],
+    ) -> list[str]:
+        """The figures per value of each column of a grouping by several. Given only the groups, a model added up the
+        totals per notice period itself and gave 1,300 contracts for 1,200 rows, each group's count being right. They
+        stand before the groups, so a result cut to the loop's cap loses groups rather than totals."""
+        keys = list(dict.fromkeys(asked))
+        if len(keys) < 2:
+            return []
+        wanted = {
+            key: TableAggregation._single_column_splits(key, keys, TableAggregation._with_whole_count(splits))
+            for key in keys
+        }
+        limit = MAX_SINGLE_VALUES // max(sum(len(parts) for parts in wanted.values()), 1)
+        lines = [
+            "Each column comes on its own first: take every total, average and number of values from its lines and "
+            "from the lines for all rows, never by adding up or counting groups yourself. For a figure no line gives, "
+            "call again."
+        ]
+        for key, parts in wanted.items():
+            elsewhere = "" if parts else " Its figures stand below, per currency or unit."
+            lines.extend(["", f"{TableAggregation._different_values(columns, rows, key, spelled)}{elsewhere}"])
+            for number, (units, figures) in enumerate(parts.items()):
+                lines.extend([""] if number else [])
+                lines.extend(TableAggregation._table(columns, rows, [key], figures, list(units), spelled, limit))
+        return [*lines, "", f"Per {' and '.join(columns[key] for key in keys)} together:"]
+
+    @staticmethod
+    def _with_whole_count(splits: dict[tuple[int, ...], list[Figure]]) -> dict[tuple[int, ...], list[Figure]]:
+        """A count beside amounts in several currencies also over all of them: its lines per currency would be added
+        up for the number of invoices of one vendor."""
+        counts = [figure for units, part in splits.items() if units for figure in part if figure[1] is None]
+        unsplit = [*counts, *splits.get((), [])]
+        return {**({(): unsplit} if unsplit else {}), **{units: part for units, part in splits.items() if units}}
+
+    @staticmethod
+    def _single_column_splits(
+        key: int, keys: list[int], splits: dict[tuple[int, ...], list[Figure]]
+    ) -> dict[tuple[int, ...], list[Figure]]:
+        """Without those that would repeat the lines for all rows of a currency, or the groups themselves."""
+        return {
+            units: part for units, part in splits.items() if key not in units and not {key, *units}.issuperset(keys)
+        }
+
+    @staticmethod
+    def _different_values(columns: list[str], rows: list[Row], key: int, spelled: set[int]) -> str:
+        filled = [row for row in rows if row[key].strip()]
+        different = len(TableAggregation._groups(filled, [key], spelled))
+        without = len(rows) - len(filled)
+        said = f"Per {columns[key]} alone: {different} different value{'' if different == 1 else 's'}"
+        return f"{said}, and {without} row{'' if without == 1 else 's'} without one." if without else f"{said}."
 
     @staticmethod
     def _per_unit(columns: list[str], splits: list[tuple[int, ...]]) -> list[str]:
@@ -257,6 +317,7 @@ class TableAggregation:
         figures: list[Figure],
         units: Annotated[list[int], "Currency or unit columns the rows hold several values of: grouped by too"],
         spelled: Annotated[set[int], "Those of the asked columns that hold currencies or units"],
+        limit: int = MAX_GROUPS,
     ) -> list[str]:
         keys = [*asked, *(index for index in units if index not in asked)]
         header = [*(columns[index] for index in keys), *(TableAggregation._label(columns, f) for f in figures)]
@@ -265,19 +326,22 @@ class TableAggregation:
             return [*lines, TableAggregation._line(TableAggregation._written(rows, figures))]
         groups = TableAggregation._groups(rows, keys, spelled.union(units))
         groups.sort(key=lambda group: TableAggregation._first_value(group[1], figures), reverse=True)
-        for names, members in groups[:MAX_GROUPS]:
+        for names, members in groups[:limit]:
             lines.append(TableAggregation._line([*names, *TableAggregation._written(members, figures)]))
         totals = TableAggregation._totals(rows, keys, figures, units) if len(keys) > len(units) else []
         lines.extend(totals)
-        if len(groups) > MAX_GROUPS:
-            lines.append(f"{len(groups) - MAX_GROUPS} more groups are not listed; {TableAggregation._counted(totals)}")
+        if len(groups) > limit:
+            lines.append(
+                f"{len(groups) - limit} more groups are not listed; {TableAggregation._counted(totals)} Call again "
+                "with conditions or fewer columns to list them."
+            )
         return lines
 
     @staticmethod
     def _counted(totals: list[str]) -> str:
         if not totals:
             return "no line above counts them, since the groups are the currencies or units themselves."
-        return "the lines for all rows count them too." if len(totals) > 1 else "the last line counts them too."
+        return "the lines for all rows count them too." if len(totals) > 1 else "the line for all rows counts them too."
 
     @staticmethod
     def _totals(rows: list[Row], keys: list[int], figures: list[Figure], units: list[int]) -> list[str]:

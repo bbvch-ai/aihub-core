@@ -1,6 +1,10 @@
 import pytest
 
-from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import MAX_GROUPS, TableAggregation
+from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import (
+    MAX_GROUPS,
+    MAX_SINGLE_VALUES,
+    TableAggregation,
+)
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
@@ -77,7 +81,7 @@ def test_more_groups_than_listed_still_count_in_the_total():
 
     assert len([line for line in lines if line.startswith("| ") and line[2].isdigit()]) == MAX_GROUPS
     assert f"| All {MAX_GROUPS + 3} rows | {MAX_GROUPS + 3} |" in lines
-    assert lines[-1] == "3 more groups are not listed; the last line counts them too."
+    assert lines[-1].startswith("3 more groups are not listed; the line for all rows counts them too. Call again")
 
 
 def test_number_conditions_compare_numbers_and_skip_text():
@@ -483,3 +487,98 @@ def test_an_amount_converted_to_one_currency_keeps_one_total():
     report = TableAggregation.report(columns, rows, _sum("Betrag CHF"), [], [])
 
     assert report.splitlines()[-1] == "| 147 |"
+
+
+REGISTER_COLUMNS = ["Contract", "Supplier", "Notice period", "Fee"]
+SUPPLIERS = [f"Supplier {letter}" for letter in "ABCDEFGHIJKL"]
+NOTICE_PERIODS = ["1 month", "2 months", "3 months", "6 months", "12 months"]
+REGISTER = [
+    [f"C-{number}", SUPPLIERS[number % 12], NOTICE_PERIODS[min(number // 12 % 7, 4)], str(number % 90 + 10)]
+    for number in range(1200)
+]
+FEE_FIGURES = [TableMeasure(function=name, column="Fee") for name in ("average", "min", "max")]
+
+
+def _figures_of(rows: list[list[str]]) -> str:
+    fees = [float(row[3]) for row in rows]
+    values = [len(rows), sum(fees) / len(fees), min(fees), max(fees)]
+    return " | ".join(TableNumber.written(float(value)) for value in values)
+
+
+@pytest.mark.parametrize(("column", "index"), [("Supplier", 1), ("Notice period", 2)])
+def test_grouped_by_two_columns_the_figures_per_value_of_each_are_computed_from_the_rows(column: str, index: int):
+    report = TableAggregation.report(
+        REGISTER_COLUMNS, REGISTER, [COUNT, *FEE_FIGURES], ["Supplier", "Notice period"], []
+    )
+
+    lines = report.splitlines()
+    values = dict.fromkeys(row[index] for row in REGISTER)
+    expected = {f"| {value} | {_figures_of([row for row in REGISTER if row[index] == value])} |" for value in values}
+    start = next(number for number, line in enumerate(lines) if line.startswith(f"| {column} | Rows |"))
+    assert set(lines[start + 2 : start + 2 + len(values)]) == expected
+
+
+def test_grouped_by_two_columns_the_number_of_different_values_of_each_is_said():
+    rows = [*REGISTER, ["C-1200", "", "1 month", "10"], ["C-1201", "supplier  a", "1 month", "10"]]
+
+    report = TableAggregation.report(REGISTER_COLUMNS, rows, [COUNT], ["Supplier", "Notice period"], [])
+
+    assert "Per Supplier alone: 12 different values, and 1 row without one." in report
+    assert "Per Notice period alone: 5 different values." in report
+
+
+def test_grouped_by_one_column_the_result_keeps_to_its_groups():
+    report = TableAggregation.report(REGISTER_COLUMNS, REGISTER, [COUNT], ["Supplier"], [])
+
+    assert "alone" not in report
+
+
+def test_the_lists_per_single_column_stand_before_the_groups_and_say_when_they_are_cut():
+    rows = [[f"C-{number}", f"Supplier {number}", "1 month", "10"] for number in range(MAX_GROUPS + 20)]
+
+    report = TableAggregation.report(REGISTER_COLUMNS, rows, [COUNT], ["Supplier", "Notice period"], [])
+
+    alone, together = report.split("Per Supplier and Notice period together:")
+    listed = MAX_SINGLE_VALUES // 2
+    assert "Per Supplier alone: 70 different values." in alone
+    assert alone.count("| Supplier ") == listed + 1
+    assert f"{70 - listed} more groups are not listed; the line for all rows counts them too." in alone
+    assert "20 more groups are not listed" in together
+
+
+def test_figures_per_single_column_never_add_currencies_while_a_count_covers_them_all():
+    report = TableAggregation.report(INVOICE_COLUMNS, INVOICES, [COUNT, AMOUNT], ["Vendor", "File"], [])
+
+    alone = report.split("Per File alone")[0].split("Per Vendor alone: 3 different values.")[1]
+    assert alone.strip().splitlines() == [
+        "| Vendor | Rows |",
+        "| --- | --- |",
+        "| Alpenlink AG | 2 |",
+        "| Zephyr AG | 1 |",
+        "| Nordlicht GmbH | 1 |",
+        "| All 4 rows | 4 |",
+        "",
+        "| Vendor | Currency | Rows | Sum of Amount |",
+        "| --- | --- | --- | --- |",
+        "| Alpenlink AG | CHF | 1 | 100 |",
+        "| Alpenlink AG | EUR | 1 | 50 |",
+        "| Zephyr AG | CHF | 1 | 200 |",
+        "| Nordlicht GmbH | eur | 1 | 30 |",
+        "| All 2 CHF rows |  | 2 | 300 |",
+        "| All 2 EUR rows |  | 2 | 80 |",
+    ]
+
+
+def test_grouped_by_a_vendor_and_the_currency_no_list_repeats_the_groups():
+    report = TableAggregation.report(INVOICE_COLUMNS, INVOICES, [AMOUNT], ["Vendor", "Currency"], [])
+
+    assert "Per Vendor alone: 3 different values. Its figures stand below, per currency or unit." in report
+    assert "Per Currency alone: 2 different values. Its figures stand below, per currency or unit." in report
+    assert report.count("| Alpenlink AG | CHF | 100 |") == 1
+    assert "380" not in report
+
+
+def test_grouped_by_the_same_column_twice_no_column_comes_on_its_own():
+    report = TableAggregation.report(REGISTER_COLUMNS, REGISTER, [COUNT], ["Supplier", "supplier"], [])
+
+    assert "alone" not in report

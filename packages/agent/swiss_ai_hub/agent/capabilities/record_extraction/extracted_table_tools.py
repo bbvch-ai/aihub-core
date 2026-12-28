@@ -85,7 +85,10 @@ class ExtractedTableTools(BaseToolSpec):
         any count over part of it or per group, instead of extracting again or adding up rows yourself. Without
         conditions the figures cover every row, so leave out the rows the question does not mean with `where`. Add up
         amounts per unit or currency when the table has such a column; where the rows hold several, the result gives
-        every figure per currency or unit, and the answer gives one total for each, never one added up. To count
+        every figure per currency or unit, and the answer gives one total for each, never one added up. Grouped by
+        several columns, the result also gives the figures per value of each single column and how many different
+        values it has: take every total and every number of groups in the answer from those lines, never by adding up
+        or counting groups yourself, and call it again for a figure no line gives. To count
         several conditions (topics, kinds, periods), call it once per condition, all calls side by side in one round,
         and give each count with the condition its result names. Conditions and groups ignore case, accents and
         repeated spaces."""
