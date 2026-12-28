@@ -306,9 +306,9 @@ class TestTable:
         assert table.columns == ["Path", "File", "Item", "Amount"]
         assert table.table.startswith('[aihub-extracted-table]: # "rows=3"')
         assert _body_lines(table.table) == [
-            "| invoices/a.pdf | a.pdf | Rack | 1200 |",
             "| invoices/a.pdf | a.pdf | Cable | 20 |",
             "| invoices/b.pdf | b.pdf | Laptop | 900 |",
+            "| invoices/a.pdf | a.pdf | Rack | 1200 |",
         ]
         assert (table.file_count, table.row_count, table.total_row_count, table.truncated) == (2, 3, 3, False)
         assert store.tables == [
@@ -317,9 +317,9 @@ class TestTable:
                 UNDATED_TABLE,
                 ["Path", "File", "Item", "Amount"],
                 [
-                    ["invoices/a.pdf", "a.pdf", "Rack", 1200],
                     ["invoices/a.pdf", "a.pdf", "Cable", 20],
                     ["invoices/b.pdf", "b.pdf", "Laptop", 900],
+                    ["invoices/a.pdf", "a.pdf", "Rack", 1200],
                 ],
             )
         ]
@@ -328,6 +328,41 @@ class TestTable:
         assert "**Shown here:**" not in table.summary
         assert table.sums == "**Sums over all 3 rows:** Amount 2120"
         assert "Sums over" not in table.summary
+
+    @pytest.mark.asyncio
+    async def test_contracts_sort_by_their_date_and_not_by_collection_or_path(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=2, field_names=["date", "issuer"], show_collection=True)
+        results = [
+            _result(run, "a.pdf", [{"date": "2025-10-01", "issuer": "Acme"}], store),
+            _result(run, "b.pdf", [{"date": "2024-02-01", "issuer": "Hooli"}], store),
+        ]
+
+        await ExtractionTable.assemble(run, results, T)
+
+        assert [row[3:] for row in store.tables[0][3]] == [["2024-02-01", "Hooli"], ["2025-10-01", "Acme"]]
+
+    @pytest.mark.asyncio
+    async def test_a_first_column_without_any_value_leaves_the_order_to_the_next(self, store: _Store):
+        run = _run()
+        results = [
+            _result(run, "a.pdf", [{"item": None, "amount": 10}], store),
+            _result(run, "b.pdf", [{"item": None, "amount": 2}], store),
+        ]
+
+        await ExtractionTable.assemble(run, results, T)
+
+        assert [row[3] for row in store.tables[0][3]] == [2, 10]
+
+    @pytest.mark.asyncio
+    async def test_the_preview_shows_the_first_rows_of_the_file(self, store: _Store):
+        run = _run(file_count=1)
+        rows = [{"item": f"item {index:03}", "amount": index} for index in reversed(range(PREVIEW_ROWS + 50))]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        shown = [line.split(" | ")[2] for line in _body_lines(table.table)]
+        assert shown == [row[2] for row in store.tables[0][3][:PREVIEW_ROWS]]
+        assert shown[0] == "item 000"
 
     @pytest.mark.asyncio
     async def test_the_sums_cover_every_row_not_only_the_preview(self, store: _Store):
@@ -362,12 +397,12 @@ class TestTable:
         rows = [
             {"item": "Rack", "amount": 100, "currency": "CHF"},
             {"item": "Cable", "amount": 50, "currency": "EUR"},
-            {"item": "Laptop", "amount": 20, "currency": "chf"},
+            {"item": "Screen", "amount": 20, "currency": "chf"},
         ]
 
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
 
-        assert table.sums.startswith("**Sums over all 3 rows:** Amount 120 CHF, 50 EUR The rows hold several")
+        assert table.sums.startswith("**Sums over all 3 rows:** Amount 50 EUR, 120 CHF The rows hold several")
         assert "(Currency)" in table.sums
         assert "170" not in table.sums
         assert table.unit_columns == ["Currency"]
@@ -482,7 +517,7 @@ class TestTable:
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
 
         assert table.table.splitlines()[2] == "| Path | File | Item |"
-        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |", "| a.pdf | a.pdf | Cable |"]
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Cable |", "| a.pdf | a.pdf | Rack |"]
         assert table.columns == ["Path", "File", "Item", "Amount"]
         assert store.tables[0][2] == ["Path", "File", "Item", "Amount"]
         assert "**No values found for:** Amount. These columns are left out here; the file still has them." in (
@@ -516,7 +551,7 @@ class TestTable:
 
         table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
 
-        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Rack |  |", "| a.pdf | a.pdf | Cable | 20 |"]
+        assert _body_lines(table.table) == ["| a.pdf | a.pdf | Cable | 20 |", "| a.pdf | a.pdf | Rack |  |"]
         assert "No values found" not in table.summary
 
     @pytest.mark.asyncio
@@ -563,7 +598,7 @@ class TestTable:
         assert table.columns[-1] == "Match"
         assert "| Docking station | 220.0 | unsure, please check |" in table.table
         assert "**Unsure:** 1 rows may not meet the condition" in table.summary
-        assert [row[-1] for row in store.tables[0][3]] == ["yes", "unsure, please check"]
+        assert [row[-1] for row in store.tables[0][3]] == ["unsure, please check", "yes"]
 
     @pytest.mark.asyncio
     async def test_without_unsure_rows_there_is_no_match_column(self, store: _Store):
