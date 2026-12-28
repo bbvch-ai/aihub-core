@@ -5,6 +5,8 @@ from swiss_ai_hub.core.generative_ai import (
     KnowledgeDocumentCriteria,
     KnowledgeDocumentSelector,
     KnowledgeDocumentSummary,
+    PathDateCounts,
+    PathDateRange,
 )
 
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
@@ -14,6 +16,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scop
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tool_output import (
     KnowledgeDocumentToolOutput,
 )
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_arguments import ExtractRecordsArguments
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_estimate import ExtractionEstimate
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_sample import SAMPLE_ABOVE_DOCUMENTS
@@ -57,12 +60,24 @@ class RecordSelectionTools(BaseToolSpec):
         document_terms: Annotated[
             str | None, ExtractRecordsArguments.model_fields["document_terms"].description
         ] = None,
+        period_start: Annotated[
+            str | None,
+            "First day of the period that dates the documents, YYYY-MM-DD: selected documents whose path dates them "
+            "before it are left out; paths without a date stay. One period for the whole selection. A period on rows "
+            "that carry their own date (statement lines, bookings, time entries) goes into instructions instead.",
+        ] = None,
+        period_end: Annotated[
+            str | None,
+            "Last day of that period, YYYY-MM-DD: selected documents whose path dates them after it are left out.",
+        ] = None,
     ) -> str:
         """Settles which knowledge documents a table is extracted from, and which columns and rows it holds, and
         reports how many documents that is with example paths. Call it once you know the documents, and again with
         narrower or broader conditions when the count or the examples are wrong. A condition on the rows (an amount,
         a cap, a percentage) goes into instructions: the extraction applies it to every row, so select every
-        document that may hold such rows instead of checking the condition yourself."""
+        document that may hold such rows instead of checking the condition yourself. For a period, pass period_start
+        and period_end, not a year in a path. A condition on whole documents that no path or text settles is not
+        checked here; the extraction checks it."""
         config = self.context.agent_config
         if not isinstance(config, RecordExtractionFields):
             raise TypeError(f"{type(config).__name__} lacks RecordExtractionFields")
@@ -75,18 +90,41 @@ class RecordSelectionTools(BaseToolSpec):
                 "document_terms": document_terms,
             }
         )
+        period = PathDateRange.written(period_start, period_end)
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         RecordSelectionTools._check_collections(scope, arguments.any_of)
         settings = config.record_extraction
         selected = await KnowledgeDocumentSelector.resolve(
             scope.pairs(),
-            arguments.selection,
+            arguments.selection.model_copy(
+                update={"any_of": self._widened(arguments.any_of, period, config), "path_date_range": period}
+            ),
             settings.max_documents_total,
             scope.restricting_glob,
             restricting_types=scope.restricting_types,
             strict_types=scope.strict_types,
         )
-        return self._report(selected.documents, selected.truncated, settings, arguments)
+        return self._report(selected.documents, selected.truncated, settings, arguments, selected.path_dates)
+
+    def _widened(
+        self, any_of: list[KnowledgeDocumentCriteria], period: PathDateRange | None, config: RecordExtractionFields
+    ) -> list[KnowledgeDocumentCriteria]:
+        """The entries without the date folders that only repeat the period, unless the user wrote them as a path.
+
+        Not with discovery, whose blueprint extracts the entries as the model passed them (`SelectionCall`): a count
+        over wider globs would promise documents that are never read."""
+        if period is None or config.knowledge_documents.discovery is True:
+            return any_of
+        return [self._without_period_folders(criteria, period) for criteria in any_of]
+
+    def _without_period_folders(
+        self, criteria: KnowledgeDocumentCriteria, period: PathDateRange
+    ) -> KnowledgeDocumentCriteria:
+        location = RequestedLocation(
+            collection=criteria.collection, path_glob=criteria.path_glob, path_regex=criteria.path_regex or None
+        )
+        widened = location.without_period_folders(period, self.context.user_text)
+        return criteria.model_copy(update={"path_glob": widened.path_glob})
 
     @staticmethod
     def _check_collections(scope: KnowledgeDocumentRunScope, any_of: list[KnowledgeDocumentCriteria]) -> None:
@@ -102,7 +140,15 @@ class RecordSelectionTools(BaseToolSpec):
         truncated: bool,
         settings: RecordExtractionConfig,
         arguments: ExtractRecordsArguments,
+        path_dates: PathDateCounts | None = None,
     ) -> str:
+        if not documents and path_dates is not None and path_dates.excluded > 0:
+            years = ", ".join(str(year) for year in path_dates.outside_years)
+            return (
+                "No document meets these conditions within the period, so nothing would be extracted. "
+                f"{KnowledgeDocumentToolOutput.period_left_out(path_dates)} The paths left out are dated in: {years}. "
+                "Select again with another period or broader conditions, or tell the user nothing matches."
+            )
         if not documents:
             return (
                 "No document meets these conditions, so nothing would be extracted. Check the listing and search "
@@ -110,9 +156,10 @@ class RecordSelectionTools(BaseToolSpec):
             )
         examples = "\n".join(f"- {document.path}" for document in documents[:_SAMPLE_PATHS])
         rows = f" Rows: {arguments.instructions}." if arguments.instructions else ""
+        period = f" {KnowledgeDocumentToolOutput.period_left_out(path_dates)}" if path_dates is not None else ""
         return (
             f"Selected documents: {RecordSelectionTools._count(documents, truncated, settings)} Columns: "
-            f"{arguments.fields}.{rows} Examples:\n{examples}\n"
+            f"{arguments.fields}.{rows}{period} Examples:\n{examples}\n"
             "If these are the documents the user asked about, you are done selecting: do not call "
             "select_knowledge_documents again with the same conditions, and do not narrow them only to make the "
             "selection smaller; the user decides that. Select again only with different conditions, when these "

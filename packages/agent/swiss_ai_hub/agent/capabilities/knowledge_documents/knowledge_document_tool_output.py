@@ -1,4 +1,5 @@
 import re
+from typing import Annotated
 
 from swiss_ai_hub.core.generative_ai import (
     KnowledgeContentMatch,
@@ -47,6 +48,7 @@ class KnowledgeDocumentToolOutput:
         offset: int,
         total: int,
         path_dates: PathDateCounts | None = None,
+        searched_glob: Annotated[str | None, "The glob searched when it is wider than the one asked for"] = None,
     ) -> str:
         end = offset + len(documents)
         position = f"Documents {offset + 1}-{end} of {total}" if documents else f"No documents at offset {offset}"
@@ -57,26 +59,52 @@ class KnowledgeDocumentToolOutput:
             if path_dates is not None
             else ""
         )
+        searched = KnowledgeDocumentToolOutput._searched(searched_glob)
         lines = [KnowledgeDocumentToolOutput._entry(scope, document) for document in documents]
-        return "\n".join([f"{position}{more}. {scope.describe()}{period}", "id | collection | path | pages", *lines])
+        return "\n".join(
+            [f"{position}{more}. {scope.describe()}{period}{searched}", "id | collection | path | pages", *lines]
+        )
 
     @staticmethod
     def nothing_listed(
         scope: KnowledgeDocumentRunScope,
         examples: list[KnowledgeDocumentSummary],
         path_dates: PathDateCounts | None = None,
+        searched_glob: Annotated[str | None, "The glob searched when it is wider than the one asked for"] = None,
     ) -> str:
+        searched = KnowledgeDocumentToolOutput._searched(searched_glob)
         if path_dates is not None and path_dates.excluded > 0:
             left_out = ", ".join(f"'{path}'" for path in path_dates.excluded_examples)
             return (
                 f"No document path matches within the period: {path_dates.excluded} matching documents are dated "
-                f"outside it by their path. {scope.describe()} Left out, for example: {left_out}."
+                f"outside it by their path. {scope.describe()} Left out, for example: {left_out}.{searched}"
             )
         shapes = ", ".join(f"'{document.path}'" for document in examples) or "none, the collections are empty"
         return (
             f"No document path matches. {scope.describe()} Paths look like: {shapes}. "
-            "Try a broader glob such as '**/*name*', other file extensions, or a regex."
+            f"Try a broader glob such as '**/*name*', other file extensions, or a regex.{searched}"
         )
+
+    @staticmethod
+    def _searched(searched_glob: str | None) -> str:
+        if searched_glob is None:
+            return ""
+        return f" Searched '{searched_glob}', since the date folder only repeats the period."
+
+    @staticmethod
+    def period_left_out(path_dates: PathDateCounts) -> str:
+        """What a selection's period left out, with the paths `PathDateCounts` kept as examples, and how many documents
+        without a date in their path it kept."""
+        named = ", ".join(f"'{path}'" for path in path_dates.excluded_examples)
+        unnamed = path_dates.excluded - len(path_dates.excluded_examples)
+        more = f" and {unnamed} more" if unnamed else ""
+        paths = f": {named}{more}" if named else ""
+        kept = (
+            f" {path_dates.undated} of the selected documents have no date in their path and are kept."
+            if path_dates.undated
+            else ""
+        )
+        return f"The period left out {path_dates.excluded} documents dated outside it by their path{paths}.{kept}"
 
     @staticmethod
     def unknown_collection(scope: KnowledgeDocumentRunScope, collection: str) -> str:

@@ -71,7 +71,11 @@ flowchart LR
    ganze Tabelle als CSV-Datei: im Chat an die Antwort angehängt, über die API als Download-Link. Ein Dokument, das
    nicht gelesen werden konnte, wird mit dem Grund unter der Tabelle aufgeführt; die Zeilen der anderen Dokumente sind
    davon nicht betroffen. Dokumente, die gelesen wurden, aber keine Zeilen ergaben, stehen unter «Keine Zeilen aus»,
-   damit ein leeres Ergebnis nie wie eine fehlende Klausel aussieht.
+   damit ein leeres Ergebnis nie wie eine fehlende Klausel aussieht. Die Zeilen sind nach der ersten Datenspalte
+   sortiert, die einen Wert enthält, in der Antwort wie in der CSV-Datei: Zahlen und Daten nach ihrem Wert, Text
+   alphabetisch, Zeilen ohne Wert zuletzt. Die Spalten, die die Quelle nennen (Sammlung, Pfad und Datei), zählen nicht.
+   Verträge mit den Standardspalten sind deshalb nach Datum sortiert; um sie nach Lieferant zu sortieren, setzen Sie
+   unter **Spalten** den Aussteller an die erste Stelle.
 
 Der Chat zeigt jeden Schritt, während er geschieht: eine Zeile dazu, wie viele Dokumente gelesen werden, welche Spalten
 die Tabelle hat und wie lange es ungefähr dauert; eine Zeile, wenn ein langes Dokument beginnt; eine Zeile pro Dokument,
@@ -265,7 +269,8 @@ Was immer die Suche gewählt hat, die bestätigten Teile entscheiden: Der bestä
 die Suche gesetzt hat, die bestätigten **Zu extrahierenden Werte**, die **Dokumentbedingung** und die
 **Filterbedingung** werden extrahiert, und der bestätigte Zeitraum wird auf die Daten in den Pfaden der Dokumente
 angewendet, die die Suche ausgewählt hat. Die Suche wird angewiesen, nicht nach einem Jahr auszuwählen: Die Anzahl, die
-`select_knowledge_documents` meldet, wird gezählt, bevor der Zeitraum angewendet wird.
+`select_knowledge_documents` meldet, wird gezählt, bevor der Zeitraum angewendet wird, ausser die Suche übergibt den
+Zeitraum selbst.
 
 Ohne Discovery-Modus entscheidet die Rangfolge nach Bedeutung nur, welche Dokumente in die Stichprobe kommen und zuerst
 gelesen werden; kein Dokument wird je wegen seines Rangs weggelassen.

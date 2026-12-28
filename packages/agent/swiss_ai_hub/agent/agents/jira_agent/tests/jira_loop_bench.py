@@ -88,7 +88,7 @@ class JiraLoopBench(JiraToolBench):
                 event = decided
                 break
             results += [await self._answered(call, request) for call in decided[1:]]
-            event = await ToolLoop.join_step(agent, decided[0], results, config, config)
+            event = await ToolLoop.join_step(agent, decided[0], results, config, config, self.run_context)
         return await agent.complete_loop_step(
             event, ctx, config, self.run_context, self.displayer, t, results or None, iterations, user=fake_user()
         )

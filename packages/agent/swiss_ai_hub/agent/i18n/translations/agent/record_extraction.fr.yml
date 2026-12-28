@@ -43,7 +43,7 @@ tools:
     label: Extraire un tableau
     approval: 'Extraire un tableau avec ces colonnes des documents de connaissances
       : {fields}'
-    description: 'Extrait un tableau de nombreux documents de connaissances, une ligne par enregistrement trouvé, chaque ligne indiquant son fichier. Utilise-le quand l''utilisateur veut des enregistrements rassemblés à travers plusieurs documents, par exemple chaque position de matériel sur les factures 2025 d''un fournisseur ; pas pour une question à laquelle un document ou la recherche répond. Donne toute la demande en mots : il lit chaque document du périmètre qui correspond aux lieux, genres, périodes et conditions nommés ; ne cherche ni ne sélectionne les documents avant. L''utilisateur voit le tableau directement et peut le télécharger en entier ; tu reçois son résumé. Au-delà du plafond du profil, rien n''est extrait ; le résultat dit comment préciser. Si le profil demande d''abord à l''utilisateur, il confirme ou corrige une nouvelle extraction dans un formulaire, et une grande sélection donne un échantillon : extrais tout seulement s''il est d''accord, avec confirm_sample à true. Suis ce que dit le résultat.'
+    description: 'Extrait un tableau de nombreux documents de connaissances, une ligne par enregistrement trouvé, chaque ligne indiquant son fichier. Utilise-le quand l''utilisateur veut des enregistrements rassemblés à travers plusieurs documents, p. ex. chaque position de matériel des factures d''un fournisseur, leur nombre ou total, même si une recherche en montre déjà ; pas pour une question sur un document. Donne toute la demande en mots : il lit chaque document du périmètre qui correspond aux lieux, genres, périodes et conditions nommés ; ne cherche ni ne sélectionne les documents avant. L''utilisateur voit le tableau directement et peut le télécharger en entier ; tu reçois son résumé. Au-delà du plafond du profil, rien n''est extrait ; le résultat dit comment préciser. Si le profil demande d''abord à l''utilisateur, il confirme ou corrige une nouvelle extraction dans un formulaire, et une grande sélection donne un échantillon : extrais tout seulement s''il est d''accord, avec confirm_sample à true. Suis ce que dit le résultat.'
   aggregate:
     label: Calculer sur un tableau
     approval: Calculer des chiffres sur le tableau extrait
@@ -163,9 +163,7 @@ form:
   where:
     header: Emplacement
     question: "Quels documents dois-je lire ? J'ai compris : %{value}."
-    hint: Pour n'en lire qu'une partie, nomme une collection, un dossier, un fichier
-      ou une année.
-    hint_with_documents: Pour n'en lire qu'une partie, nomme une collection, un dossier
+    hint: Pour n'en lire qu'une partie, nomme une collection, un dossier
       ou un fichier ; une période va sous Condition sur le document.
     collections: 'Collections : %{collections}'
     folders: 'Dossiers : %{folders}'
@@ -187,9 +185,7 @@ form:
   rows:
     header: Condition de filtre
     question: "Quels enregistrements le tableau doit-il garder ? J'ai compris : %{value}."
-    hint: Une condition sur les enregistrements, pas un calcul, p. ex. de Lieferant
-      GmbH · datées de 2018 · seulement le matériel.
-    hint_with_documents: Une condition sur chaque enregistrement, pas sur le document
+    hint: Une condition sur chaque enregistrement, pas sur le document
       entier ni un calcul, p. ex. seulement le matériel · montants supérieurs à CHF
       1'000 · lignes de Lieferant GmbH sur un relevé.
     anything: Chaque ligne
@@ -226,11 +222,21 @@ form:
     anything_description: La recherche décide
     none: aucun
     line: '**Mots-clés sémantiques :** %{value}'
+  changed: |-
+    (J'ai modifié un tableau dans le formulaire de la demande. Au lieu de "%{table}", je veux maintenant ce tableau :
+    %{request}
+    J'ai écrit dans le formulaire : "%{typed}". Je ne veux plus le tableau tel qu'il était avant. Tout le reste de ma demande reste inchangé.)
+  changed_by_option: |-
+    (J'ai modifié un tableau dans le formulaire de la demande. Au lieu de "%{table}", je veux maintenant ce tableau :
+    %{request}
+    Je ne veux plus le tableau tel qu'il était avant. Tout le reste de ma demande reste inchangé.)
   declined: L'utilisateur a refusé cette extraction dans le formulaire de la demande.
     N'extrais pas ; demande-lui ce qu'il souhaite à la place.
-  rewritten: "L'utilisateur a répondu au formulaire de cette extraction par : \"%{reply}\"\
-    . Appelle à nouveau extract_records avec les arguments modifiés en conséquence\
-    \ ; l'appel s'exécute sans nouvelle question."
+  rewritten: 'L''utilisateur a répondu au formulaire de cette extraction par :
+    "%{reply}". Cela n''a pas pu être lu comme une modification de la demande de
+    tableau, donc rien n''a été extrait. Suis ce que l''utilisateur a écrit ;
+    s''il veut toujours le tableau, appelle à nouveau extract_records avec toute
+    la demande en mots.'
 prompt:
   read_request: |
     {% chat role="system" %}

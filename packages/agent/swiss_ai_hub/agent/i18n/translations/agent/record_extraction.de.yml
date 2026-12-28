@@ -45,7 +45,7 @@ tools:
     label: Tabelle extrahieren
     approval: 'Eine Tabelle mit diesen Spalten aus Wissensdokumenten extrahieren:
       {fields}'
-    description: 'Extrahiert eine Tabelle aus vielen Wissensdokumenten, eine Zeile pro gefundenem Eintrag, jede Zeile mit ihrer Datei. Verwende es, wenn der Benutzer Einträge aus mehreren Dokumenten gesammelt haben möchte, etwa jede Hardware-Position auf den Rechnungen 2025 eines Lieferanten; nicht für eine Frage, die ein Dokument oder die Wissenssuche beantwortet. Gib die ganze Anfrage in Worten: Es liest jedes Dokument im Bereich, das zu den genannten Orten, Arten, Zeiträumen und Bedingungen passt; suche oder wähle die Dokumente also nicht vorher. Der Benutzer sieht die Tabelle direkt und kann sie ganz herunterladen; du erhältst ihre Zusammenfassung. Über der Obergrenze des Profils wird nichts extrahiert; das Ergebnis sagt, wie einzugrenzen ist. Wo das Profil den Benutzer zuerst fragt, bestätigt oder korrigiert er eine neue Extraktion in einem Formular, und eine grosse Auswahl ergibt eine Stichprobe: Extrahiere alles nur, wenn er zustimmt, mit confirm_sample auf true. Folge dem, was das Ergebnis sagt.'
+    description: 'Extrahiert eine Tabelle aus vielen Wissensdokumenten, eine Zeile pro gefundenem Eintrag, jede Zeile mit ihrer Datei. Verwende es, wenn der Benutzer Einträge aus mehreren Dokumenten gesammelt haben möchte, etwa jede Hardware-Position auf Rechnungen eines Lieferanten, ihre Anzahl oder Summe, auch wenn eine Suche schon einige zeigt; nicht für eine Frage zu einem Dokument. Gib die ganze Anfrage in Worten: Es liest jedes Dokument im Bereich, das zu den genannten Orten, Arten, Zeiträumen und Bedingungen passt; suche oder wähle die Dokumente also nicht vorher. Der Benutzer sieht die Tabelle direkt und kann sie ganz herunterladen; du erhältst ihre Zusammenfassung. Über der Obergrenze des Profils wird nichts extrahiert; das Ergebnis sagt, wie einzugrenzen ist. Wo das Profil den Benutzer zuerst fragt, bestätigt oder korrigiert er eine neue Extraktion in einem Formular, und eine grosse Auswahl ergibt eine Stichprobe: Extrahiere alles nur, wenn er zustimmt, mit confirm_sample auf true. Folge dem, was das Ergebnis sagt.'
   aggregate:
     label: Über eine Tabelle rechnen
     approval: Kennzahlen über die extrahierte Tabelle berechnen
@@ -162,9 +162,7 @@ form:
   where:
     header: Ablageort
     question: 'Welche Dokumente soll ich lesen? Verstanden habe ich: %{value}.'
-    hint: Um nur einen Teil zu lesen, nenne eine Sammlung, einen Ordner, eine Datei
-      oder ein Jahr.
-    hint_with_documents: Um nur einen Teil zu lesen, nenne eine Sammlung, einen Ordner
+    hint: Um nur einen Teil zu lesen, nenne eine Sammlung, einen Ordner
       oder eine Datei; ein Zeitraum gehört unter Dokumentbedingung.
     collections: 'Sammlungen: %{collections}'
     folders: 'Ordner: %{folders}'
@@ -186,9 +184,7 @@ form:
   rows:
     header: Filterbedingung
     question: 'Welche Datensätze soll die Tabelle behalten? Verstanden habe ich: %{value}.'
-    hint: Eine Bedingung an die Datensätze, keine Berechnung, z. B. von Lieferant
-      GmbH · datiert 2018 · nur Hardware-Positionen.
-    hint_with_documents: Eine Bedingung an jeden Datensatz, nicht an das ganze Dokument
+    hint: Eine Bedingung an jeden Datensatz, nicht an das ganze Dokument
       und keine Berechnung, z. B. nur Hardware-Positionen · Beträge über CHF 1'000
       · Zeilen von Lieferant GmbH auf einem Kontoauszug.
     anything: Jede Zeile
@@ -223,11 +219,21 @@ form:
     anything_description: Die Suche entscheidet
     none: keine
     line: '**Semantische Stichwörter:** %{value}'
+  changed: |-
+    (Ich habe eine Tabelle im Anfrageformular geändert. Statt "%{table}" möchte ich jetzt diese Tabelle:
+    %{request}
+    Im Formular habe ich geschrieben: "%{typed}". Die Tabelle, wie sie vorher war, möchte ich nicht mehr. Alles andere, worum ich gebeten habe, bleibt unverändert.)
+  changed_by_option: |-
+    (Ich habe eine Tabelle im Anfrageformular geändert. Statt "%{table}" möchte ich jetzt diese Tabelle:
+    %{request}
+    Die Tabelle, wie sie vorher war, möchte ich nicht mehr. Alles andere, worum ich gebeten habe, bleibt unverändert.)
   declined: Der Benutzer hat diese Extraktion im Anfrageformular abgelehnt. Extrahiere
     nicht; frag, was er stattdessen möchte.
-  rewritten: 'Der Benutzer hat das Anfrageformular dieser Extraktion so beantwortet:
-    "%{reply}". Rufe extract_records erneut mit entsprechend geänderten Argumenten
-    auf; es läuft dann ohne erneute Rückfrage.'
+  rewritten: 'Der Benutzer hat das Anfrageformular dieser Extraktion so
+    beantwortet: "%{reply}". Das liess sich nicht als Änderung der Tabellenanfrage
+    lesen, daher wurde nichts extrahiert. Richte dich nach dem, was der Benutzer
+    geschrieben hat; will er die Tabelle noch, rufe extract_records erneut mit der
+    ganzen Anfrage in Worten auf.'
 prompt:
   read_request: |
     {% chat role="system" %}

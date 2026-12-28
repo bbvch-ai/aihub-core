@@ -124,6 +124,30 @@ def test_the_workplace_assistant_keeps_the_document_tools_off():
     assert workplace.knowledge_documents.enabled is False
 
 
+@pytest.mark.parametrize(
+    ("locale", "never_adds_up", "only_ours", "unless_extracted"),
+    [
+        ("en", "Never add up amounts from search results", "our knowledge documents", "already extracted"),
+        ("de", "Zähle nie Beträge aus Suchergebnissen", "unserer Wissensdokumente", "bereits extrahierte Tabelle"),
+        ("fr", "N'additionne jamais des montants", "nos documents de connaissances", "tableau déjà extrait"),
+        ("it", "Non sommare mai importi", "nostri documenti di conoscenza", "tabella già estratta"),
+    ],
+)
+def test_the_knowledge_assistant_extracts_totals_instead_of_adding_up_a_search(
+    locale: str, never_adds_up: str, only_ours: str, unless_extracted: str
+):
+    """Told only to search before every answer, it added up the invoices a search returned and gave a wrong total. The
+    built-in prompt keeps attached files and tables already extracted out of a new extraction, so this must too."""
+    knowledge = next(template for template in get_all_templates() if template.agent_id == "knowledge-assistant")
+    totals = getattr(knowledge.instructions, locale).split("\n\n")[-1]
+
+    assert EXTRACT_RECORDS_TOOL in totals
+    assert never_adds_up in totals
+    assert only_ours in totals
+    assert unless_extracted in totals
+    assert EXTRACT_RECORDS_TOOL not in knowledge.tool_loop.disabled_tools
+
+
 def _general_assistant() -> UniversalAgentConfig:
     return next(template for template in get_all_templates() if template.agent_id == "general-assistant")
 

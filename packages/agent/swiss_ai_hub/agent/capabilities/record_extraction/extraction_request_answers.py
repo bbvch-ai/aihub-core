@@ -27,6 +27,13 @@ class ExtractionRequestAnswers(BaseModel):
     correction: Annotated[
         str | None, Field(description="What the user wrote, as the parts to read again; None when nothing was.")
     ]
+    typed: Annotated[
+        str,
+        Field(
+            description="Only what the user typed. The correction of a dialog also holds the parts left as understood, "
+            "whose words are a model's."
+        ),
+    ] = ""
     dropped: Annotated[
         dict[str, Any], Field(description="The parts the user dropped, as the reading fields they clear.")
     ] = {}
@@ -42,6 +49,11 @@ class ExtractionRequestAnswers(BaseModel):
         Field(description="The period understood before; a dropped period is cleared again only when it comes back."),
     ] = (None, None)
 
+    @property
+    def changes_the_request(self) -> bool:
+        """Whether the user corrected or dropped a part, so the request is no longer the one the form showed."""
+        return self.correction is not None or bool(self.dropped)
+
     @classmethod
     def of(cls, response: str, understood: ExtractionRequestAnswer, t: LocaleHandler, keywords: bool = False) -> Self:
         answers = ExtractionForm.dialog_answers(response)
@@ -53,7 +65,7 @@ class ExtractionRequestAnswers(BaseModel):
                 {key for key in _DROPPABLE if named[key] and ExtractionForm.typed_dropped(response, key, t)}
             )
             reading = understood.model_copy(update=dropped)
-            return cls(reading=reading, correction=correction, dropped=dropped, period=period)
+            return cls(reading=reading, correction=correction, typed=correction or "", dropped=dropped, period=period)
         chosen = ExtractionRequestAnswers._keywords(understood, answers) if keywords else {}
         dropped = ExtractionRequestAnswers._dropped(answers)
         reading = understood.model_copy(update={**dropped, **chosen})
@@ -70,6 +82,7 @@ class ExtractionRequestAnswers(BaseModel):
         return cls(
             reading=reading,
             correction=correction,
+            typed="\n".join(written.values()),
             dropped=dropped,
             keeps_location=keeps_location,
             keywords=chosen,

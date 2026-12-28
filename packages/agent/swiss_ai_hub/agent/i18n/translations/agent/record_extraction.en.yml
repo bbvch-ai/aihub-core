@@ -42,7 +42,7 @@ tools:
   extract:
     label: Extract a Table
     approval: 'Extract a table with these columns from knowledge documents: {fields}'
-    description: 'Extracts one table from many knowledge documents, one row per record found, each row naming its file. Use it when the user wants records collected across documents, such as every hardware position on the 2025 invoices of a supplier; not for a question one document or the knowledge search answers. Pass the whole request in words: it reads every document in scope that fits the places, kind, period and conditions it names, so do not find or select the documents first. The user sees the table directly and can download all of it; you get its summary. When more documents match than this profile reads, nothing is extracted and the result says how to narrow the request. Where the profile asks the user first, the user confirms or corrects a new extraction in a form, and a large selection gives a sample: extract all of it only when the user agrees, with confirm_sample set to true. Follow what the result says.'
+    description: 'Extracts one table from many knowledge documents, one row per record found, each row naming its file. Use it when the user wants records collected across documents, such as every hardware position on the 2025 invoices of a supplier, or their number or total, even when a search already shows some of them; not for a question about one document. Pass the whole request in words: it reads every document in scope that fits the places, kind, period and conditions it names, so do not find or select the documents first. The user sees the table directly and can download all of it; you get its summary. When more documents match than this profile reads, nothing is extracted and the result says how to narrow the request. Where the profile asks the user first, the user confirms or corrects a new extraction in a form, and a large selection gives a sample: extract all of it only when the user agrees, with confirm_sample set to true. Follow what the result says.'
   aggregate:
     label: Compute over a Table
     approval: Compute figures over the extracted table
@@ -154,8 +154,7 @@ form:
   where:
     header: Location
     question: 'Which documents should I read? I understood: %{value}.'
-    hint: To read only some, name a collection, a folder, a file or a year.
-    hint_with_documents: To read only some, name a collection, a folder or a file;
+    hint: To read only some, name a collection, a folder or a file;
       a period goes under Document Condition.
     collections: 'Collections: %{collections}'
     folders: 'Folders: %{folders}'
@@ -176,9 +175,7 @@ form:
   rows:
     header: Filter Condition
     question: 'Which records should the table keep? I understood: %{value}.'
-    hint: A condition on the records, not a calculation, e.g. from Lieferant GmbH
-      · dated 2018 · only hardware items.
-    hint_with_documents: A condition on each record, not on the whole document and
+    hint: A condition on each record, not on the whole document and
       not a calculation, e.g. only hardware items · amounts above CHF 1,000 · lines
       from Lieferant GmbH on a statement.
     anything: Every row
@@ -213,11 +210,20 @@ form:
     anything_description: Let the search decide
     none: none
     line: '**Semantic keyword(s):** %{value}'
+  changed: |-
+    (I changed one table in the request form. Instead of "%{table}" I now want this table:
+    %{request}
+    I wrote in the form: "%{typed}". I no longer want the table as it was before. Everything else I asked for stays as it is.)
+  changed_by_option: |-
+    (I changed one table in the request form. Instead of "%{table}" I now want this table:
+    %{request}
+    I no longer want the table as it was before. Everything else I asked for stays as it is.)
   declined: The user declined this extraction in the request form. Do not extract;
     ask what they would like instead.
-  rewritten: 'The user answered the request form for this extraction with: "%{reply}".
-    Call extract_records again with the arguments changed to match; it runs without
-    asking again.'
+  rewritten: 'The user answered the request form for this extraction with:
+    "%{reply}". That could not be read as a change to the table request, so
+    nothing was extracted. Act on what the user wrote; when they still want the
+    table, call extract_records again with the whole request in words.'
 prompt:
   read_request: |
     {% chat role="system" %}
