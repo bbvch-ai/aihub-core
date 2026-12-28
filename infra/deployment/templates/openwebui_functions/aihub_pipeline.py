@@ -1037,7 +1037,9 @@ class EventContext:
         redis: Annotated[Any, "OpenWebUI async redis client, for stashing the agent title"] = None,
         owui_file_ids: Annotated[Optional[dict[str, str]], "Agent file id -> Open WebUI file id"] = None,
         attachments: Annotated[Any, "Registers files the agent showed as Open WebUI files"] = None,
+        lively_status: Annotated[Optional["LivelyStatus"], "Keeps the status line moving during the run"] = None,
     ):
+        self.lively_status = lively_status
         self.owui_file_ids = owui_file_ids or {}
         self.attachments = attachments
         self.state_manager = state_manager
@@ -1291,6 +1293,22 @@ class ToolLoopStatusEventHandler(EventHandler):
                 },
             }
         )
+        return True
+
+
+class CostEventHandler(EventHandler):
+    """Costs are recorded, not shown: as a status they would replace what the agent is doing."""
+
+    async def can_handle(
+        self, event: Annotated[dict[str, Any], "Event to check"]
+    ) -> Annotated[bool, "True if cost event"]:
+        return "CostEvent" in event.get("_parent_event_names", [])
+
+    async def handle(
+        self,
+        event: Annotated[dict[str, Any], "Cost event"],
+        context: Annotated[EventContext, "Processing context"],
+    ) -> Annotated[bool, "Always returns True"]:
         return True
 
 
@@ -2362,6 +2380,7 @@ class EventProcessorFactory:
             ToolResultEventHandler(),
             DelegatedProgressEventHandler(),
             ToolLoopStatusEventHandler(),
+            CostEventHandler(),
             HumanInTheLoopHandler(),
             ExceptionEventHandler(),
             NoticeEventHandler(),
@@ -2389,6 +2408,283 @@ class EventProcessorFactory:
             handlers[i].set_next(handlers[i + 1])
 
         return handlers[0]
+
+
+# ============================================================================
+# Lively Status
+# ============================================================================
+
+
+class LivelyStatus:
+    """Keeps the status line moving while the agent works, with a short text that fits what it last reported.
+
+    A model call can take a minute and reports nothing meanwhile, so a line that only changed with the agent's events
+    would stand still and read as stuck. What the agent itself says, such as a tool's name, is kept for a while first.
+    The texts stay general on purpose: the pipe knows the kind of work, not how far it is.
+    """
+
+    STARTING, THINKING, SEARCHING, READING, RESULTS, WAITING = (
+        "starting",
+        "thinking",
+        "searching",
+        "reading",
+        "results",
+        "waiting",
+    )
+    TEXTS: ClassVar[dict[str, dict[str, list[str]]]] = {
+        STARTING: {
+            "de": [
+                "Ich lese Ihre Frage …",
+                "Ich verschaffe mir einen Überblick …",
+                "Lass mich kurz überlegen …",
+                "Ich laufe mich warm …",
+            ],
+            "en": ["Reading your question…", "Getting my bearings…", "Let me think about this…", "Warming up…"],
+            "fr": ["Je lis votre question…", "Je prends mes repères…", "Laissez-moi réfléchir…", "Je m'échauffe…"],
+            "it": ["Leggo la tua domanda…", "Mi sto orientando…", "Fammi pensare un momento…", "Mi sto scaldando…"],
+        },
+        THINKING: {
+            "de": [
+                "Ich denke nach …",
+                "Ich füge die Puzzleteile zusammen …",
+                "Ich lasse mir das durch den Kopf gehen …",
+                "Ich wäge die Möglichkeiten ab …",
+            ],
+            "en": ["Thinking…", "Connecting the dots…", "Turning it over in my mind…", "Weighing the options…"],
+            "fr": [
+                "Je réfléchis…",
+                "Je fais le lien entre les éléments…",
+                "Je tourne la question dans ma tête…",
+                "Je pèse les options…",
+            ],
+            "it": ["Sto pensando…", "Collego i punti…", "Ci sto ragionando sopra…", "Valuto le opzioni…"],
+        },
+        SEARCHING: {
+            "de": [
+                "Ich stöbere in den Quellen …",
+                "Ich folge einer Spur …",
+                "Ich suche an den richtigen Stellen …",
+                "Ich schaue in den Regalen nach …",
+            ],
+            "en": [
+                "Digging through the sources…",
+                "Following a lead…",
+                "Looking in the right places…",
+                "Checking the shelves…",
+            ],
+            "fr": [
+                "Je fouille dans les sources…",
+                "Je suis une piste…",
+                "Je cherche aux bons endroits…",
+                "Je parcours les rayons…",
+            ],
+            "it": ["Scavo tra le fonti…", "Seguo una traccia…", "Cerco nei posti giusti…", "Controllo gli scaffali…"],
+        },
+        READING: {
+            "de": [
+                "Ich lese genau nach …",
+                "Ich picke das Wichtige heraus …",
+                "Ich gehe Zeile für Zeile durch …",
+                "Ich ordne, was ich finde …",
+            ],
+            "en": [
+                "Reading closely…",
+                "Picking out the important bits…",
+                "Going line by line…",
+                "Sorting what I find…",
+            ],
+            "fr": [
+                "Je lis attentivement…",
+                "Je relève l'essentiel…",
+                "J'avance ligne par ligne…",
+                "Je trie ce que je trouve…",
+            ],
+            "it": [
+                "Leggo con attenzione…",
+                "Scelgo le parti importanti…",
+                "Procedo riga per riga…",
+                "Ordino quello che trovo…",
+            ],
+        },
+        RESULTS: {
+            "de": [
+                "Ich sehe mir die Ergebnisse an …",
+                "Ich setze alles zusammen …",
+                "Ich werde aus den Ergebnissen schlau …",
+                "Ich vergleiche meine Notizen …",
+            ],
+            "en": [
+                "Looking at what came back…",
+                "Piecing it together…",
+                "Making sense of the results…",
+                "Comparing notes…",
+            ],
+            "fr": [
+                "Je regarde ce qui est revenu…",
+                "J'assemble les morceaux…",
+                "J'interprète les résultats…",
+                "Je compare mes notes…",
+            ],
+            "it": [
+                "Guardo che cosa è arrivato…",
+                "Metto insieme i pezzi…",
+                "Interpreto i risultati…",
+                "Confronto gli appunti…",
+            ],
+        },
+        WAITING: {
+            "de": [
+                "Ich bin noch dran …",
+                "Das braucht etwas mehr Sorgfalt …",
+                "Gut Ding will Weile haben …",
+                "Danke für Ihre Geduld …",
+            ],
+            "en": [
+                "Still on it…",
+                "This one needs a bit more care…",
+                "Good things take a moment…",
+                "Thanks for your patience…",
+            ],
+            "fr": [
+                "J'y travaille encore…",
+                "Cela demande un peu plus de soin…",
+                "Les bonnes choses prennent du temps…",
+                "Merci de votre patience…",
+            ],
+            "it": [
+                "Ci sto ancora lavorando…",
+                "Qui serve un po' più di cura…",
+                "Le cose fatte bene richiedono tempo…",
+                "Grazie per la pazienza…",
+            ],
+        },
+    }
+
+    # The answer, a question to the user or the end of the run: a text about working would be wrong beside them
+    QUIET_EVENTS: ClassVar[set[str]] = {
+        "ChunkEvent",
+        "HumanInTheLoopRequestEvent",
+        "StopEvent",
+        "ExceptionEvent",
+    }
+    RESULT_EVENTS: ClassVar[set[str]] = {
+        "ToolResultEvent",
+        "RetrieverEvent",
+        "WebSearchedEvent",
+        "WebPagesFetchedEvent",
+        "RecordsExtractedEvent",
+    }
+    TOOL_STAGES: ClassVar[list[tuple[re.Pattern, str]]] = [
+        (re.compile(r"(?<![a-z])(read|extract|fetch|open)(?![a-z])"), READING),
+        (re.compile(r"(?<![a-z])(search|find|list|select|retrieve)(?![a-z])"), SEARCHING),
+    ]
+    # Reads documents for most of its run, but names no tool while it does
+    READING_AGENTS: ClassVar[set[str]] = {"KnowledgeExtractionAgent"}
+
+    TICK_SECONDS: ClassVar[float] = 1.0
+    CHANGE_SECONDS: ClassVar[float] = 6.0
+    AFTER_CLEARED_SECONDS: ClassVar[float] = 1.5
+    QUIET_FOR_SECONDS: ClassVar[float] = 30.0
+    # Open WebUI keeps every status with the message, so a run of many minutes must not add one every few seconds
+    WAITING_CHANGE_SECONDS: ClassVar[float] = 20.0
+
+    def __init__(
+        self,
+        emitter: Annotated[EventEmitter, "Open WebUI's event emitter"],
+        locale: Annotated[str, "One of the supported locales"],
+        agent_class: Annotated[str, "The agent behind the answer"],
+        clock: Annotated[Callable[[], float], "Seconds that only ever grow"] = time.monotonic,
+    ) -> None:
+        self._emitter = emitter
+        self._locale = locale
+        self._working_stage = self.READING if agent_class in self.READING_AGENTS else self.THINKING
+        self._clock = clock
+        self._stage: Optional[str] = self.STARTING
+        self._last_news = clock()
+        self._next_change = clock() + self.CHANGE_SECONDS / 2
+        self._remaining: dict[str, list[str]] = {}
+        self._shown: Optional[str] = None
+        self._random = secrets.SystemRandom()
+        self._stopped = asyncio.Event()
+        # A text still being sent when the answer starts would otherwise land after the status that clears it
+        self._sending = asyncio.Lock()
+        self._task: Optional[asyncio.Task] = None
+
+    async def __aenter__(self) -> Self:
+        self._task = asyncio.create_task(self._run())
+        return self
+
+    async def __aexit__(self, *_: Annotated[Any, "Exception details, not handled here"]) -> None:
+        """A text on its way out is waited for, so none ever lands after the status that ends the turn."""
+        self._stopped.set()
+        if self._task is not None:
+            await self._task
+
+    async def emit(self, event: Annotated[dict[str, Any], "An Open WebUI event of this run"]) -> None:
+        """Pass the event on; a status of the agent's own stays for a while before a text replaces it."""
+        if event.get("type") != "status":
+            await self._emitter(event)
+            return
+        async with self._sending:
+            # Open WebUI words a search status itself, from its action and queries, so it has no description
+            cleared = not event["data"].get("description") and not event["data"].get("action")
+            self._next_change = self._clock() + (self.AFTER_CLEARED_SECONDS if cleared else self.CHANGE_SECONDS)
+            self._shown = None
+            await self._emitter(event)
+
+    async def follow(self, event: Annotated[dict[str, Any], "An event of the agent's run"]) -> None:
+        """Choose the texts that fit what the agent just reported, and take a shown one away where none fits."""
+        async with self._sending:
+            self._last_news = self._clock()
+            self._stage = self._stage_after(event)
+            if self._stage is None and self._shown is not None:
+                self._shown = None
+                await self._emitter({"type": "status", "data": {"action": None, "description": "", "done": True}})
+
+    def _stage_after(self, event: Annotated[dict[str, Any], "An event of the agent's run"]) -> Optional[str]:
+        names = {event.get("_event_name"), *event.get("_parent_event_names", [])}
+        if names & self.QUIET_EVENTS:
+            return None
+        if names & self.RESULT_EVENTS:
+            return self.RESULTS
+        if "SearchWebEvent" in names or "EmbeddingEvent" in names:
+            return self.SEARCHING
+        if "FetchWebPagesEvent" in names:
+            return self.READING
+        if "ToolEvent" in names:
+            tool = str(event.get("name") or "").lower()
+            return next((stage for pattern, stage in self.TOOL_STAGES if pattern.search(tool)), self._working_stage)
+        # A thought or a finished model call ends the start, but says nothing new about a stage already known; after
+        # an answer's text it is only bookkeeping.
+        return self._working_stage if self._stage == self.STARTING else self._stage
+
+    async def _run(self) -> None:
+        while not self._stopped.is_set():
+            try:
+                async with self._sending:
+                    await self._tick()
+            except Exception:
+                logger.warning("Could not show a status text", exc_info=True)
+            try:
+                await asyncio.wait_for(self._stopped.wait(), self.TICK_SECONDS)
+            except asyncio.TimeoutError:
+                continue
+
+    async def _tick(self) -> None:
+        now = self._clock()
+        if self._stage is None or now < self._next_change:
+            return
+        waiting = now - self._last_news >= self.QUIET_FOR_SECONDS
+        self._next_change = now + (self.WAITING_CHANGE_SECONDS if waiting else self.CHANGE_SECONDS)
+        self._shown = self._next_text(self.WAITING if waiting else self._stage)
+        await self._emitter({"type": "status", "data": {"action": None, "description": self._shown, "done": False}})
+
+    def _next_text(self, stage: Annotated[str, "One of TEXTS"]) -> Annotated[str, "A text not shown lately"]:
+        """In random order, each text of a stage once before any of them returns."""
+        if not self._remaining.get(stage):
+            texts = self.TEXTS[stage][self._locale]
+            self._remaining[stage] = self._random.sample(texts, k=len(texts))
+        return self._remaining[stage].pop()
 
 
 # ============================================================================
@@ -2455,10 +2751,14 @@ class StreamingService:
 
         logger.debug(f"Streaming {event_name} to: {endpoint_url}")
 
+        lively_status = LivelyStatus(
+            event_emitter, PipeStatusTexts.locale_of(headers.get("Accept-Language")), agent_class
+        )
+
         # Build context for event processing
         context = EventContext(
             state_manager=state_manager,
-            emitter=event_emitter,
+            emitter=lively_status.emit,
             caller=event_caller,
             headers=headers,
             agent_class=agent_class,
@@ -2470,20 +2770,22 @@ class StreamingService:
             redis=redis,
             owui_file_ids=owui_file_ids,
             attachments=attachments,
+            lively_status=lively_status,
         )
 
         async with httpx.AsyncClient(
             timeout=None, follow_redirects=True, auth=self._auth_service.sign_request
         ) as client:
             try:
-                result = await self._process_stream(
-                    client,
-                    endpoint_url,
-                    event_payload,
-                    headers,
-                    context,
-                    stream_start_callback,
-                )
+                async with lively_status:
+                    result = await self._process_stream(
+                        client,
+                        endpoint_url,
+                        event_payload,
+                        headers,
+                        context,
+                        stream_start_callback,
+                    )
 
                 if result and result.get("type") == "error":
                     # HTTP error occurred - handle it
@@ -2579,6 +2881,8 @@ class StreamingService:
                 return False
 
             event = json.loads(json_str)
+            if context.lively_status is not None:
+                await context.lively_status.follow(event)
             return await self._event_processor.process(event, context)
 
         except json.JSONDecodeError as e:
