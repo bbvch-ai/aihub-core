@@ -21,9 +21,10 @@ class TextWindows:
 
     Windows break at line ends first, because a table row is one line without a blank line around it, and the sentence
     fallback would cut it at the decimal point of an amount. Between two table rows they share no text: every row is
-    then read exactly once, and nobody has to guess afterwards whether two equal rows are one row read twice. Anywhere
-    else a record may span the boundary, so the window repeats the end of the one before, which keeps such a record
-    whole in one of them; `RecordMerger` drops the copies.
+    then read exactly once, and nobody has to guess afterwards whether two equal rows are one row read twice. An item of
+    several rows moves to the next window whole, unless it is longer than the overlap. Anywhere else a record may span
+    the boundary, so the window repeats the end of the one before, which keeps such a record whole in one of them;
+    `RecordMerger` drops the copies.
     """
 
     @staticmethod
@@ -40,14 +41,35 @@ class TextWindows:
             tokenizer=token_counter,
             paragraph_separator="\n",
         )
-        parts = splitter.split_text(text)
         table = TableLines(text)
+        parts = TextWindows._with_whole_items(splitter.split_text(text), overlap_tokens, token_counter, table)
         windows = [TextWindow(text=parts[0])]
         for previous, part in pairwise(parts):
-            between_rows = table.is_row(previous.splitlines()[-1]) and table.is_row(part.splitlines()[0])
-            repeated = "" if between_rows else TextWindows._end_of(previous, overlap_tokens, token_counter, table)
+            next_line = part.splitlines()[0]
+            between_items = table.is_row(next_line) and not table.continues_item(next_line)
+            disjoint = between_items and table.is_row(previous.splitlines()[-1])
+            repeated = "" if disjoint else TextWindows._end_of(previous, overlap_tokens, token_counter, table)
             windows.append(TextWindow(text=f"{repeated}\n{part}" if repeated else part, repeated=repeated))
         return windows
+
+    @staticmethod
+    def _with_whole_items(
+        parts: list[str], max_tokens: int, token_counter: Callable[[str], list[int]], table: TableLines
+    ) -> list[str]:
+        """Moves the first rows of an item cut at the end of a part to the part holding the others."""
+        whole = parts[:1]
+        for part in parts[1:]:
+            if table.continues_item(part.splitlines()[0]):
+                lines = whole[-1].splitlines()
+                start = len(lines) - 1
+                while start > 0 and table.continues_item(lines[start]):
+                    start -= 1
+                item = "\n".join(lines[start:])
+                if start > 0 and table.is_row(lines[start]) and len(token_counter(f"{item}\n")) <= max_tokens:
+                    whole[-1] = "\n".join(lines[:start])
+                    part = f"{item}\n{part}"
+            whole.append(part)
+        return whole
 
     @staticmethod
     def _end_of(text: str, max_tokens: int, token_counter: Callable[[str], list[int]], table: TableLines) -> str:

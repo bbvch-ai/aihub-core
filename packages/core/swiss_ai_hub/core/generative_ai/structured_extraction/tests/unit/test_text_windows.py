@@ -117,6 +117,31 @@ def test_every_table_row_is_in_exactly_one_window(table: str) -> None:
     assert [line for window in windows for line in window.text.splitlines()] == table.splitlines()
 
 
+def _items(count: int, rows_per_item: int) -> str:
+    """Items whose position is on their first row and whose amount is on their last."""
+    notes = "\n".join(["|  | a note | |"] * (rows_per_item - 2))
+    return "\n".join(f"| {n} | Dock | |\n{notes}\n|  | | {n}.50 |" for n in range(1, count + 1))
+
+
+def test_an_item_of_several_rows_is_whole_in_exactly_one_window() -> None:
+    table = _items(60, rows_per_item=3)
+
+    windows = TextWindows.split(table, 120, 20, _words)
+
+    assert len(windows) > 1
+    assert all(window.text.splitlines()[0].endswith("| Dock | |") for window in windows)
+    assert all(len(_words(window.text)) <= 120 for window in windows)
+    assert [line for window in windows for line in window.text.splitlines()] == table.splitlines()
+
+
+def test_an_item_longer_than_the_overlap_repeats_its_last_rows() -> None:
+    windows = TextWindows.split(_items(10, rows_per_item=30), 120, 20, _words)
+
+    cut = [window for window in windows[1:] if not window.text.splitlines()[0].endswith("| Dock | |")]
+    assert cut
+    assert all(window.repeated for window in cut)
+
+
 def test_text_after_a_table_repeats_the_end_of_the_window_before() -> None:
     """The line after the last row may belong to it, such as a total split off from its invoice."""
     text = f"{_markdown_table(30)}\n{_document(60)}"

@@ -857,15 +857,16 @@ read no agent configuration:
   merger's comparison.
 - **Windowing:** a document larger than the budget is split into windows, sized by the input window *and* half the
   output limit, because the records come back as JSON. Windows break at line ends, so a table row is never cut, and
-  between two table rows (markdown or CSV, `TableLines`) they share no text: each row is read once. Elsewhere a window
-  repeats the end of the one before (`TextWindow.repeated`). `RecordMerger` never takes equal values alone for a copy,
-  since many rows are equal when only two columns are asked for: it drops a record only when the repeated text holds it,
-  or when it continues a record of the window before, such as an invoice several windows long. Two readings of one
-  invoice that contradict each other, such as a total taken from an attached list, stay two records. Every later window
-  is also shown the document's opening (`DOCUMENT_OPENING_TOKENS`, at most half a window), so header values such as an
-  invoice number reach records far below the header. Dense table rows can still yield more JSON than the output limit:
-  an answer cut off there (JSON ending mid-value) is extracted again in halves, down to `MIN_WINDOW_TOKENS`, and every
-  later text of the document as long as one already cut off is halved before it is sent.
+  between two table rows (markdown or CSV, `TableLines`) they share no text: each row is read once. An item of several
+  rows (first cell empty on the later ones) stays in one window. Elsewhere a window repeats the end of the one before
+  (`TextWindow.repeated`). `RecordMerger` never takes equal values alone for a copy, since many rows are equal when only
+  two columns are asked for: it drops a record only when the repeated text holds it, or when it continues a record of
+  the window before, such as an invoice several windows long. Two readings of one invoice that contradict each other,
+  such as a total taken from an attached list, stay two records. Every later window is also shown the document's opening
+  (`DOCUMENT_OPENING_TOKENS`, at most half a window), so header values such as an invoice number reach records far below
+  the header. Dense table rows can still yield more JSON than the output limit: an answer cut off there (JSON ending
+  mid-value) is extracted again in halves, down to `MIN_WINDOW_TOKENS`, and every later text of the document as long as
+  one already cut off is halved before it is sent.
 - **Document condition:** with `document_condition` ("only contracts with Hooli"), window 0 runs first and alone with a
   records model whose first field is `DocumentMatch` (`verdict` "yes" / "no" / "unsure", `reason`); the prompt's
   condition block and rule appear only then, so without a condition the prompt is main's (pinned by

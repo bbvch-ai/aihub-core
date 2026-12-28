@@ -25,6 +25,26 @@ def test_a_delimiter_inside_quotes_does_not_make_another_column() -> None:
     assert TableLines('id,amount\n1,"1,000"\n2,"25,000"').is_row('3,"1,250,000"')
 
 
+@pytest.mark.parametrize(
+    ("line", "continues"),
+    [
+        ("| 7 | Dock | |", False),
+        ("|  | | 200.00 |", True),
+        ("<table>| | a |", True),
+        ("|---|---|", False),
+        ("Dock", False),
+    ],
+)
+def test_a_markdown_row_without_a_first_cell_continues_the_item_above(line: str, continues: bool) -> None:
+    assert TableLines("Some text").continues_item(line) is continues
+
+
+def test_a_csv_row_without_a_first_cell_continues_the_item_above() -> None:
+    table = TableLines("pos,name,amount\n1,Dock,\n,,200\n2,Cable,")
+
+    assert [table.continues_item(line) for line in ("1,Dock,", ",,200", "no row")] == [False, True, False]
+
+
 def test_prose_with_commas_is_no_table() -> None:
     lines = ["Dear Ms Muster, thank you.", "We offer cables, docks, and mice.", "Regards"]
 

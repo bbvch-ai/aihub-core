@@ -63,7 +63,8 @@ output limit, because records come back as JSON that can reach twice the size of
 ends, so a table row is never cut: the sentence fallback would cut it at the decimal point of an amount, and the model
 would read the cut row as a different record.
 
-Between two table rows, markdown or CSV, windows share no text, so every row is read once. Everywhere else a window
+Between two table rows, markdown or CSV, windows share no text, so every row is read once. An item that spans several
+rows, recognised by the empty first cell of the later ones, moves to the next window whole. Everywhere else a window
 repeats the last ten percent of the one before, because a record of several lines may span the boundary. `RecordMerger`
 drops a record of a window only when it is *compatible* with one of the *adjacent* window before (known values agree,
 wording may differ, and the kept record takes the other's non-null values) and its place in the text says it is the same
@@ -109,6 +110,8 @@ records of the windows that worked, because a partial list would read as complet
 - **A shared value must sit in the opening.** A value stated once in the middle of a long document, such as a section
   heading, still reaches only the records of its own window. A document that bundles several invoices may lend the first
   one's header to later records whose excerpt does not restate theirs.
+- **An item of several rows can still be cut** when its later rows repeat the first cell instead of leaving it empty,
+  because nothing then tells them from rows of their own.
 - **Contradicting readings of one record stay two records.** When a later window reads the total of an attached list as
   the invoice's, nothing in the text tells the merger which one is right. Telling the model to return nothing for
   attachments removed that row in tests, but also dropped real invoices from files that bundle several, silently.

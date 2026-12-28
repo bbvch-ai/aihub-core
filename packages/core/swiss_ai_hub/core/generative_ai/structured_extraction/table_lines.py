@@ -13,7 +13,8 @@ MIN_DELIMITED_LINES = 3
 class TableLines:
     """Tells which lines of a text are whole table rows: markdown rows, and the lines of delimited text such as CSV.
 
-    A row is complete on its line, so a text can be cut between two rows without cutting a record.
+    A row is complete on its line, so a text can be cut between two rows without cutting a record, unless the second one
+    continues the item of the first.
     """
 
     DELIMITERS = (",", ";", "\t")
@@ -29,6 +30,16 @@ class TableLines:
             # The splitter strips the tabs of empty cells off the ends of a window.
             return self._delimiter in stripped
         return self._delimiter is not None and self._column_count(line, self._delimiter) == self._columns
+
+    def continues_item(self, line: str) -> bool:
+        """Whether the row belongs to the item of the row above: its first cell is empty, as when an invoice states the
+        position and the name on one row and the amount on a later one."""
+        if not self.is_row(line):
+            return False
+        stripped = line.strip().removeprefix("<table>")
+        if stripped.startswith("|"):
+            return not stripped[1:].partition("|")[0].strip()
+        return not next(csv.reader([line], delimiter=self._delimiter or ","))[0].strip()
 
     @classmethod
     def _delimited(cls, text: str) -> tuple[str | None, int]:
