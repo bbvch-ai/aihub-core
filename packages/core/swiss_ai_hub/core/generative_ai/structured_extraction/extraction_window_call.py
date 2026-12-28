@@ -12,6 +12,7 @@ from swiss_ai_hub.core.generative_ai.structured_extraction.document_match import
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_merger import RecordMerger
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
+from swiss_ai_hub.core.generative_ai.structured_extraction.text_window import TextWindow
 from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import (
     MIN_WINDOW_TOKENS,
     WINDOW_OVERLAP_RATIO,
@@ -42,7 +43,7 @@ class ExtractionWindowCall:
         records_model: type[BaseModel],
         prompt: RichPromptTemplate,
         prompt_args: dict[str, Any],
-        windows: list[str],
+        windows: list[TextWindow],
         opening: str,
         limiter: asyncio.Semaphore | None,
         token_counter: Callable[[str], list[int]],
@@ -59,7 +60,7 @@ class ExtractionWindowCall:
 
     async def records(self, position: int) -> Records | ValueError:
         """Records of one window, without the all-null ones strict mode lets a model emit for "nothing here"."""
-        return await self._records_in(self.windows[position], position, shows_opening=position > 0)
+        return await self._records_in(self.windows[position].text, position, shows_opening=position > 0)
 
     async def judged(self, judged_model: type[BaseModel]) -> tuple[DocumentMatch, Records] | ValueError:
         """The first window's verdict on the document condition, with its records; `judged_model` is
@@ -69,7 +70,7 @@ class ExtractionWindowCall:
         it has to be halved, its first half is judged and the rest is read only if the document may meet the
         condition.
         """
-        return await self._judged_in(judged_model, self.windows[0])
+        return await self._judged_in(judged_model, self.windows[0].text)
 
     async def _records_in(self, text: str, position: int, shows_opening: bool) -> Records | ValueError:
         halves = self._halves_before_sending(text)
@@ -82,16 +83,18 @@ class ExtractionWindowCall:
                 return answer
         return await self._records_in_halves(halves, position, shows_opening)
 
-    async def _records_in_halves(self, halves: list[str], position: int, shows_opening: bool) -> Records | ValueError:
+    async def _records_in_halves(
+        self, halves: list[TextWindow], position: int, shows_opening: bool
+    ) -> Records | ValueError:
         outcomes = await self.side_by_side(
-            [self._records_in(half, position, shows_opening or index > 0) for index, half in enumerate(halves)]
+            [self._records_in(half.text, position, shows_opening or index > 0) for index, half in enumerate(halves)]
         )
         records: list[Records] = []
         for outcome in outcomes:
             if isinstance(outcome, ValueError):
                 return outcome
             records.append(outcome)
-        return RecordMerger.merge(records)
+        return RecordMerger.merge(records, halves)
 
     async def _judged_in(self, judged_model: type[BaseModel], text: str) -> tuple[DocumentMatch, Records] | ValueError:
         halves = self._halves_before_sending(text)
@@ -102,19 +105,22 @@ class ExtractionWindowCall:
             halves = self._halves_after(answer, text)
             if not halves:
                 return answer
-        judged = await self._judged_in(judged_model, halves[0])
+        judged = await self._judged_in(judged_model, halves[0].text)
         if isinstance(judged, ValueError) or judged[0].fails:
             return judged
         match, first = judged
         rest = await self._records_in_halves(halves[1:], 0, shows_opening=True)
-        return rest if isinstance(rest, ValueError) else (match, RecordMerger.merge([first, rest]))
+        if isinstance(rest, ValueError):
+            return rest
+        rest_of_text = TextWindow(text="\n".join(half.text for half in halves[1:]), repeated=halves[1].repeated)
+        return match, RecordMerger.merge([first, rest], [halves[0], rest_of_text])
 
-    def _halves_before_sending(self, text: str) -> list[str]:
+    def _halves_before_sending(self, text: str) -> list[TextWindow]:
         if self.cut_off_tokens is None or len(self.token_counter(text)) < self.cut_off_tokens:
             return []
         return self._halves(text)
 
-    def _halves_after(self, answer: ValueError, text: str) -> list[str]:
+    def _halves_after(self, answer: ValueError, text: str) -> list[TextWindow]:
         if not self._cut_off(answer):
             return []
         tokens = len(self.token_counter(text))
@@ -124,13 +130,14 @@ class ExtractionWindowCall:
             logger.info("[extract] answer to a %d-token excerpt was cut off; extracting it in halves", tokens)
         return halves
 
-    def _halves(self, text: str) -> list[str]:
+    def _halves(self, text: str) -> list[TextWindow]:
         half_tokens = len(self.token_counter(text)) // 2
         if half_tokens < MIN_WINDOW_TOKENS:
             return []
         overlap_tokens = int(half_tokens * WINDOW_OVERLAP_RATIO)
-        # Each half is widened by the overlap, so the overlap does not leave a third, nearly empty piece.
-        halves = TextWindows.split(text, half_tokens + overlap_tokens, overlap_tokens, self.token_counter)
+        # Each half has room for the text it may repeat and as much again, because halves break at line ends and the
+        # last lines would otherwise be left as a third, nearly empty piece.
+        halves = TextWindows.split(text, half_tokens + 2 * overlap_tokens, overlap_tokens, self.token_counter)
         return halves if len(halves) > 1 else []
 
     @staticmethod

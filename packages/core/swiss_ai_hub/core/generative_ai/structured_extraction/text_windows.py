@@ -1,32 +1,59 @@
 from collections.abc import Callable
+from itertools import pairwise
 
 from llama_index.core.node_parser import SentenceSplitter
 
-# Wide enough to hold any single table row or paragraph whole, so a record cut at one boundary is complete in the
-# neighbouring window.
+from swiss_ai_hub.core.generative_ai.structured_extraction.table_lines import TableLines
+from swiss_ai_hub.core.generative_ai.structured_extraction.text_window import TextWindow
+
+# Wide enough to hold any single paragraph whole, so a record cut at one boundary is complete in the neighbouring
+# window.
 WINDOW_OVERLAP_RATIO = 0.1
 
 MIN_WINDOW_TOKENS = 256
 
 
 class TextWindows:
-    """Splits a document too long for one model call into overlapping windows.
+    """Splits a document too long for one model call into windows.
 
-    The overlap is what keeps a record that straddles a boundary whole in at least one window; the duplicates it
-    creates are removed afterwards by `RecordMerger`. Windows break at line ends first, because a markdown table row
-    is one line without a blank line around it, and the sentence fallback would cut it at the decimal point of an
-    amount. A cut row reads as a different record (1156 instead of 1156.50), which the merger then keeps twice.
+    Windows break at line ends first, because a table row is one line without a blank line around it, and the sentence
+    fallback would cut it at the decimal point of an amount. Between two table rows they share no text: every row is
+    then read exactly once, and nobody has to guess afterwards whether two equal rows are one row read twice. Anywhere
+    else a record may span the boundary, so the window repeats the end of the one before, which keeps such a record
+    whole in one of them; `RecordMerger` drops the copies.
     """
 
     @staticmethod
     def split(
         text: str, window_tokens: int, overlap_tokens: int, token_counter: Callable[[str], list[int]]
-    ) -> list[str]:
+    ) -> list[TextWindow]:
         if not text.strip():
             return []
         if len(token_counter(text)) <= window_tokens:
-            return [text]
+            return [TextWindow(text=text)]
         splitter = SentenceSplitter(
-            chunk_size=window_tokens, chunk_overlap=overlap_tokens, tokenizer=token_counter, paragraph_separator="\n"
+            chunk_size=window_tokens - overlap_tokens,
+            chunk_overlap=0,
+            tokenizer=token_counter,
+            paragraph_separator="\n",
         )
-        return splitter.split_text(text)
+        parts = splitter.split_text(text)
+        table = TableLines(text)
+        windows = [TextWindow(text=parts[0])]
+        for previous, part in pairwise(parts):
+            between_rows = table.is_row(previous.splitlines()[-1]) and table.is_row(part.splitlines()[0])
+            repeated = "" if between_rows else TextWindows._end_of(previous, overlap_tokens, token_counter)
+            windows.append(TextWindow(text=f"{repeated}\n{part}" if repeated else part, repeated=repeated))
+        return windows
+
+    @staticmethod
+    def _end_of(text: str, max_tokens: int, token_counter: Callable[[str], list[int]]) -> str:
+        """As many whole lines from the end of the text as fit."""
+        lines = text.splitlines()
+        start, tokens = len(lines), 0
+        while start > 0:
+            tokens += len(token_counter(f"{lines[start - 1]}\n"))
+            if tokens > max_tokens:
+                break
+            start -= 1
+        return "\n".join(lines[start:]).strip("\n")

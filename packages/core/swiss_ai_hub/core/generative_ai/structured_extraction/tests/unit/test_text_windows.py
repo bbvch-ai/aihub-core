@@ -1,5 +1,6 @@
 import pytest
 
+from swiss_ai_hub.core.generative_ai.structured_extraction.text_window import TextWindow
 from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import TextWindows
 
 pytestmark = pytest.mark.unit
@@ -20,29 +21,31 @@ def test_blank_text_has_no_windows() -> None:
 def test_text_within_the_budget_is_one_unchanged_window() -> None:
     text = _document(3)
 
-    assert TextWindows.split(text, 100, 10, _words) == [text]
+    assert TextWindows.split(text, 100, 10, _words) == [TextWindow(text=text)]
 
 
 def test_long_text_is_split_into_windows_within_the_budget() -> None:
     windows = TextWindows.split(_document(200), 120, 20, _words)
 
     assert len(windows) > 1
-    assert all(len(_words(window)) <= 120 for window in windows)
+    assert all(len(_words(window.text)) <= 120 for window in windows)
 
 
 def test_every_line_including_the_last_lands_in_a_window() -> None:
     windows = TextWindows.split(_document(200), 120, 20, _words)
-    joined = "\n".join(windows)
+    joined = "\n".join(window.text for window in windows)
 
     assert all(f"Position {n}:" in joined for n in range(1, 201))
-    assert "Position 200: hardware item costs 20000 CHF." in windows[-1]
+    assert "Position 200: hardware item costs 20000 CHF." in windows[-1].text
 
 
-def test_adjacent_windows_share_text() -> None:
+def test_a_window_repeats_the_end_of_the_one_before() -> None:
     windows = TextWindows.split(_document(200), 120, 20, _words)
 
     for previous, following in zip(windows, windows[1:], strict=False):
-        assert set(previous.split("\n\n")) & set(following.split("\n\n"))
+        assert following.repeated
+        assert following.text.startswith(following.repeated)
+        assert previous.text.endswith(following.repeated)
 
 
 def _markdown_table(rows: int) -> str:
@@ -53,17 +56,31 @@ def _markdown_table(rows: int) -> str:
 
 
 def test_markdown_table_rows_are_never_cut_at_a_window_edge() -> None:
-    """A cut row reads as a different record, an amount of 1156 instead of 1156.50, which the merger keeps twice."""
+    """A cut row reads as a different record, an amount of 1156 instead of 1156.50."""
     table = _markdown_table(200)
 
     windows = TextWindows.split(table, 120, 20, _words)
 
     assert len(windows) > 1
-    assert all(line in table.splitlines() for window in windows for line in window.splitlines())
+    assert all(line in table.splitlines() for window in windows for line in window.text.splitlines())
 
 
-def test_markdown_table_windows_overlap_by_whole_rows() -> None:
-    windows = TextWindows.split(_markdown_table(200), 120, 20, _words)
+def _csv(rows: int) -> str:
+    return "\n".join(["supplier,notice,amount", *(f'Hooli AG,3 months,"{n},000"' for n in range(1, rows + 1))])
 
-    for previous, following in zip(windows, windows[1:], strict=False):
-        assert set(previous.splitlines()) & set(following.splitlines())
+
+@pytest.mark.parametrize("table", [_markdown_table(200), _csv(200)], ids=["markdown", "csv"])
+def test_every_table_row_is_in_exactly_one_window(table: str) -> None:
+    windows = TextWindows.split(table, 120, 20, _words)
+
+    assert len(windows) > 1
+    assert [line for window in windows for line in window.text.splitlines()] == table.splitlines()
+
+
+def test_text_after_a_table_repeats_the_end_of_the_window_before() -> None:
+    """The line after the last row may belong to it, such as a total split off from its invoice."""
+    text = f"{_markdown_table(30)}\n{_document(60)}"
+
+    windows = TextWindows.split(text, 120, 20, _words)
+
+    assert all(bool(window.repeated) != window.text.startswith("| ") for window in windows[1:])

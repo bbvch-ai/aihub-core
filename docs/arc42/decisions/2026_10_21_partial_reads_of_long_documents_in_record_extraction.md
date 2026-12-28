@@ -27,7 +27,7 @@ contract took many minutes, and a whole answer is meant to finish within about f
 
 - **Windows run side by side.** A document's windows are extracted concurrently, bounded per agent replica by the
   profile's "model calls at once". Each window is sent with the document's opening, never with an earlier window's
-  output, so the records do not change; only adjacent windows' records are merged as overlap copies.
+  output, so the records do not change; only adjacent windows' records are ever merged.
 - **Full reads up to 500,000 characters** (the profile's "longest fully read document", a few hundred pages), which
   covers nearly every contract, SLA and invoice in full.
 - **Above that, a partial read instead of a failure.** The extractor reads at most 12 windows: the opening window, then
