@@ -23,7 +23,8 @@ config:
       commenti e la cronologia. Da lasciare disattivata per le note di rilascio e le
       revisioni, che hanno bisogno di ogni ticket per intero. Serve un modello che supporti le
       chiamate di strumenti, e gli utenti possono allora vedere tutto ciò che questo account
-      Jira può leggere nei progetti.
+      Jira può leggere nei progetti: scegliete quindi un account che veda solo ciò che possono
+      vedere.
   additional_fields:
     label: Campi aggiuntivi
     help: >-

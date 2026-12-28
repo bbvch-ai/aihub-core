@@ -23,7 +23,8 @@ config:
       compris les commentaires et l'historique. À laisser désactivé pour les notes de version
       et les revues, qui ont besoin de chaque ticket en entier. Il faut un modèle qui prend en
       charge les appels d'outils, et les utilisateurs peuvent alors voir tout ce que ce compte
-      Jira peut lire dans les projets.
+      Jira peut lire dans les projets : choisissez donc un compte qui ne voit que ce qu'ils
+      ont le droit de voir.
   additional_fields:
     label: Champs supplémentaires
     help: >-

@@ -1106,6 +1106,8 @@ ignores a stored `tool_loop`. When you change this flow, keep to these rules:
 - **What a user must know is a notice from code** (`JiraLoopNotices`), never left to the model. Each call leaves a
   `JiraCallRecord` in the run context, and `JiraLoopEnding` decides from those (`JiraToolOutcomes`) between an answer
   and a refusal.
+- **An empty answer is asked for once more, only after a look-up** (`JiraLoopEnding.needs_text`, `ToolLoop.ask_again`):
+  without results the model would make tickets up.
 - **With a fixed filter, one fixed sentence shows it,** to the model (`JiraTicketSelection.FILTERED`) and to the user
   (`sees_filtered`). No number is adapted to what the filter leaves.
 - **JQL a user typed is copied, not rewritten.** The model gives it in `typed_jql`; code refuses what does not stand

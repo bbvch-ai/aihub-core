@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 5bc3dfffa7a14a31210adc111b5bfb381148e986e758546139fa4f780103a2ff
+source_sha: cdf47fdaed4d12754a7974ca8367a2d6b286c600920449ea4363f02803f985c9
 ---
 
 # Jira-Assistent
@@ -493,12 +493,12 @@ Ohne Tool-Loop-Modus (zur anderen Art siehe *Was er mit Tool-Loop-Modus nicht ka
      einige Tickets erledigt, beschrieb er die offenen weiterhin als noch nicht erledigt; zusammen mit der Zeile der
      Vorlage hatte sie keine Wirkung.
      `- Describe tickets marked done="no" as delivered: these notes are written before the tickets are closed.`
-7. **Modell wählen** und speichern. Die Vorlagen verwenden Kimi K2.6, das in unseren Tests die besten Ergebnisse
-   lieferte; lesen Sie *Welches Modell wählen*, bevor Sie es ändern. Der Tool-Loop-Modus braucht ein Chat-Modell, das
-   Tool-Aufrufe unterstützt. Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen: Jedes
-   Verbindungsproblem beendet die Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine
-   Data-Center-URL ohne ihren Kontextpfad und ein Host, den die Plattform ablehnt (siehe unten); das Log des Agenten
-   nennt die Ursache.
+7. **Modell wählen** und speichern. Die Vorlagen verwenden Kimi K2.6, das in unseren Tests ohne Tool-Loop-Modus die
+   besten Ergebnisse lieferte; lesen Sie *Welches Modell wählen*, bevor Sie es ändern. Der Tool-Loop-Modus braucht ein
+   Chat-Modell, das Tool-Aufrufe unterstützt. Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung
+   zu prüfen: Jedes Verbindungsproblem beendet die Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz,
+   z. B. eine Data-Center-URL ohne ihren Kontextpfad und ein Host, den die Plattform ablehnt (siehe unten); das Log des
+   Agenten nennt die Ursache.
 
 ::: warning Ein Jira im Firmennetz
 Die Plattform verweigert Verbindungen zu internen Adressen — Docker-Servicenamen, `localhost`, private IP-Bereiche —,
@@ -569,7 +569,9 @@ Ob ein Aufrufer den Grund sieht, dass eine Antwort an der Ausgabegrenze abgeschn
 | OpenAI-kompatible API, mit Antwortschema                            | Nein; der Satz in `message.refusal`                   | Nein                                                  | `aihub_notices`                                           |
 
 Mit Tool-Loop-Modus kann ein Aufruf, der kein Ticket findet, trotzdem eine Antwort sein: Wer JSON verlangt hat, erhält
-eine gewöhnliche Antwort, wenn nichts passt, nicht `no_matches`.
+eine gewöhnliche Antwort, wenn nichts passt, nicht `no_matches`. Dasselbe gilt, wenn die Frage eine vorhandene Version
+nennt, denn dann zeigt die Abfrage auch den Stand dieser Version. Dass kein Ticket passt, steht dann nur im Text der
+Antwort.
 
 Ein Aufrufer, der ein JSON-Antwortschema verlangt, erhält eine Ablehnung unverändert, nie in das Schema gezwungen. Eine
 an der Ausgabegrenze abgeschnittene Antwort wird dann abgelehnt, als `selection_too_large`, mit den Hinweisen zur
@@ -613,7 +615,8 @@ Die Grenzen sind fest und nicht Teil des Formulars:
 
 ## Welches Modell wählen
 
-Die Tests hier und im nächsten Abschnitt wurden ohne Tool-Loop-Modus gemacht. Mit ihm gibt es noch keine Messungen.
+Die Tests hier und im nächsten Abschnitt wurden ohne Tool-Loop-Modus gemacht. Für den Tool-Loop-Modus haben wir noch
+keine vergleichbaren Zahlen.
 
 In unseren Tests arbeiteten Kimi K2.6, DeepSeek V4.1 Flash und GLM 5.3 Flash besser als Gemma 4 31B: Sie liessen fast
 kein Ticket aus, während Gemma viele ausliess, ohne es zu sagen.
@@ -624,8 +627,8 @@ kein Ticket aus, während Gemma viele ausliess, ohne es zu sagen.
   der drei. Verwenden Sie es nicht für eine grosse Version in zwei Sprachen: Es brauchte seine ganze Ausgabegrenze zum
   Denken und schrieb nichts.
 - **GLM 5.3 Flash** war in jeder Antwort vollständig, aber am langsamsten.
-- **Gemma 4 31B** antwortet am schnellsten. Verwenden Sie es für Fragen und kleine Versionen, nicht dort, wo jedes
-  Ticket zählt.
+- **Gemma 4 31B** antwortet am schnellsten. Verwenden Sie es ohne Tool-Loop-Modus für Fragen und kleine Versionen, nicht
+  dort, wo jedes Ticket zählt.
 
 Die Zahlen stammen aus einer echten Version: 8.3.3 von MongoDB Server im öffentlichen Jira von MongoDB (Data Center
 11.3), mit 119 erledigten Tickets, 22 davon ohne Beschreibung. Die vier Modelle liefen am 28.12.2026 gleichzeitig, jedes

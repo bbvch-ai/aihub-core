@@ -21,7 +21,8 @@ config:
       Good for questions: the model finds, counts and reads tickets with tools, comments and
       change history included. Leave it off for release notes and reviews, which need every
       ticket in full. It needs a model that supports tool calls, and users can then see
-      everything this Jira account may read in the projects.
+      everything this Jira account may read in the projects, so choose an account that sees
+      only what they may see.
   additional_fields:
     label: Additional fields
     help: >-

@@ -121,7 +121,7 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
     def boundary_fingerprint(self, account_id: Annotated[str, "Jira's id of the signed-in account"]) -> str:
         """Changes with what a profile may show: the site, the account, the projects, the filter and the additional
         fields. Results read for a chat before such a change must not reach its next answer. A new token of the same
-        account changes nothing. Hashed, as neither the id nor the filter is meant to be read."""
+        account changes nothing. Hashed, as the account's id is not meant to be read."""
         projects = sorted(set(self.projects()))
         fields = sorted({name.casefold() for name in self.additional_field_names()})
         boundary = [self.jira.base_url.rstrip("/"), account_id, projects, self.mandatory_filter.strip(), fields]

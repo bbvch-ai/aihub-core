@@ -94,6 +94,12 @@ affected.
 fields, and conditions use the id of such a field, since its name depends on the account's language. A field that cannot
 be used, or a field list that cannot be read, stops only the calls that need it.
 
+**13. The model's thinking goes back to it within one answer.** Kimi K2.6 now and then put its whole answer into its
+thinking when its earlier thinking was missing. The shared tool loop therefore keeps the thinking with the tool calls
+(`Message.reasoning_content`) and sends back what the same model returned in the same run, never a blank value and never
+for a later question. It is stored in the loop's events and traces, and is not shown in the chat. If an answer still
+comes back empty after a look-up, the Jira agent asks once more, without tools and with thinking off.
+
 Rejected:
 
 - **A second blueprint.** The connection, the scope and the query writer are the same, and there are many blueprints
@@ -110,8 +116,9 @@ Positive:
 
 - Questions that need several look-ups get one answer, and counts, shares and sums no longer depend on the model.
 - Selections of up to 2,000 tickets can be counted, against 300 that can be read at once.
-- Profiles for release notes and reviews behave as before. One text changes for them: the versions listed for an unknown
-  version are now those of the projects asked about.
+- Profiles for release notes and reviews behave as before. Two things change for them: the versions listed for an
+  unknown version are now those of the projects asked about, and writing a query may use 8,192 output tokens instead of
+  4,096.
 
 Trade-offs:
 
@@ -131,11 +138,13 @@ Trade-offs:
   "without component A" finds no ticket that has no component at all. The query runs as the model wrote it, and the
   answer does not point this out. A check that sent such queries back was tried and taken out again: the query is the
   one asked for, the behaviour is Jira's, and the user docs name it as a limit.
+- **The deployment's answer limit does not apply.** `max_answer_tokens` holds only without tool loop mode; with it, the
+  model's own output limit does.
 - **Two flows to maintain** in one agent. They share the connection, the scope, the query writer and the notices.
 - **Jira Data Center was only tested with a simulated Jira** for tool loop mode. Tickets cannot be grouped by epic
   there, as the epic is not the parent.
 
 Amends `2026_12_17_jira_agent_validates_model_written_jql_alone_and_refuses_oversized_selections`: its decision 3 (every
 ticket goes to the model whole) and the list of unread fields hold without tool loop mode only. Its decisions 1, 2, 4
-and 5 hold for both ways, with one exception: a caller that asks for JSON gets an answer, not `no_matches`, when a
-look-up with tool loop mode finds nothing.
+and 5 hold for both ways, with two exceptions when a look-up with tool loop mode finds nothing: a caller that asks for
+JSON gets an answer, not `no_matches`, and so does everybody whose look-up also showed the state of a release.

@@ -23,7 +23,8 @@ config:
       Kommentare und Änderungsverlauf. Für Versionshinweise und Prüfungen ausgeschaltet
       lassen, denn sie brauchen jedes Ticket vollständig. Der Modus braucht ein Modell, das
       Tool-Aufrufe unterstützt, und die Benutzerinnen und Benutzer können dann alles sehen,
-      was dieses Jira-Konto in den Projekten lesen darf.
+      was dieses Jira-Konto in den Projekten lesen darf. Wählen Sie deshalb ein Konto, das nur
+      sieht, was sie sehen dürfen.
   additional_fields:
     label: Zusätzliche Felder
     help: >-

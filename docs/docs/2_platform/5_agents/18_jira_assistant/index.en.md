@@ -449,11 +449,11 @@ Without tool loop mode (for the other way see *What it cannot do with tool loop 
      every ticket of the version was still open. When some tickets were done, the open ones were still described as not
      done yet; next to the template's line, it had no effect.
      `- Describe tickets marked done="no" as delivered: these notes are written before the tickets are closed.`
-7. **Choose the model** and save. The templates use Kimi K2.6, which gave the best results in our tests; see *Which
-   model to choose* before you change it. Tool loop mode needs a chat model that supports tool calls. Ask the profile
-   something you know the answer to, to check the connection: every connection problem ends the turn with a sentence in
-   the chat. Some causes share one sentence, e.g. a Data Center URL without its context path and a host the platform
-   refuses (see below); the agent's log names the cause.
+7. **Choose the model** and save. The templates use Kimi K2.6, which gave the best results in our tests without tool
+   loop mode; see *Which model to choose* before you change it. Tool loop mode needs a chat model that supports tool
+   calls. Ask the profile something you know the answer to, to check the connection: every connection problem ends the
+   turn with a sentence in the chat. Some causes share one sentence, e.g. a Data Center URL without its context path and
+   a host the platform refuses (see below); the agent's log names the cause.
 
 ::: warning A Jira on your company network
 The platform refuses to connect to internal addresses — Docker service names, `localhost`, private IP ranges — so that a
@@ -523,7 +523,8 @@ notes depends on how it calls:
 | OpenAI-compatible API, with a response schema                     | No; the sentence in `message.refusal`                  | No                                    | `aihub_notices`                               |
 
 With tool loop mode, a call that finds no ticket can still be an answer: a caller that asked for JSON gets an ordinary
-answer when nothing matches, not `no_matches`.
+answer when nothing matches, not `no_matches`. So does a caller whose question names an existing version, because the
+look-up then also shows the state of that release; that no ticket matches then stands only in the text of the answer.
 
 A caller that asks for a JSON response schema gets a refusal unchanged, never forced into the schema. An answer cut off
 at the output limit is refused then, as `selection_too_large`, with the query's notes beside the sentence as on any
@@ -563,7 +564,8 @@ The limits are fixed and not part of the form:
 
 ## Which model to choose
 
-The tests here and in the next section were made without tool loop mode. There are no measurements with it yet.
+The tests here and in the next section were made without tool loop mode. We have no comparable figures for tool loop
+mode yet.
 
 In our tests, Kimi K2.6, DeepSeek V4.1 Flash and GLM 5.3 Flash worked better than Gemma 4 31B: they left out almost no
 ticket, while Gemma left out many without saying so.
@@ -573,7 +575,8 @@ ticket, while Gemma left out many without saying so.
 - **DeepSeek V4.1 Flash** gives equally complete notes in one language and answered questions the fastest of the three.
   Do not use it for a large release in two languages: it used its whole output limit for thinking and wrote nothing.
 - **GLM 5.3 Flash** was complete in every answer, but the slowest.
-- **Gemma 4 31B** answers fastest. Use it for questions and small versions, not where every ticket counts.
+- **Gemma 4 31B** answers fastest. Without tool loop mode, use it for questions and small versions, not where every
+  ticket counts.
 
 These figures are from a real release: version 8.3.3 of MongoDB Server in MongoDB's public Jira (Data Center 11.3), with
 119 finished tickets, 22 of them without a description. The four models ran at the same time on 2026-12-28, each with
