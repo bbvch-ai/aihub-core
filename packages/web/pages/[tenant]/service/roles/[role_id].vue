@@ -15,7 +15,7 @@
           type="button"
           :label="t('role.save_button')"
           icon="pi pi-save"
-          :disabled="!clonedRole.name || !clonedRole.access_rules?.length"
+          :disabled="!clonedRole.name"
           @click="saveRole"
         />
       </div>

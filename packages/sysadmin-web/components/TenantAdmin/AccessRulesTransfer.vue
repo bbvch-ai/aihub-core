@@ -211,7 +211,6 @@ let previewRequest = 0
 
 const loadPreview = async () => {
   const request = ++previewRequest
-  errorMessage.value = null
   try {
     const preview = await previewAccessRulesImport({ tenantId: props.tenantId, content: content.value })
     if (request !== previewRequest) return
@@ -222,7 +221,9 @@ const loadPreview = async () => {
   catch (error) {
     if (request !== previewRequest) return
     records.value = []
-    errorMessage.value = describeError(error, t('tenant_admin.access_rules_transfer.preview_error'))
+    // A failed import reloads the preview, so its own reason may already be shown and must stay.
+    const messages = [errorMessage.value, describeError(error, t('tenant_admin.access_rules_transfer.preview_error'))]
+    errorMessage.value = [...new Set(messages.filter(Boolean))].join(' ')
   }
 }
 
@@ -236,9 +237,8 @@ const applyImport = async () => {
     toast.add({ severity: 'success', summary: t('tenant_admin.access_rules_transfer.imported', { tenant: props.tenantName }), life: 4000 })
   }
   catch (error) {
-    const message = describeError(error, t('tenant_admin.access_rules_transfer.import_error'))
+    errorMessage.value = describeError(error, t('tenant_admin.access_rules_transfer.import_error'))
     await loadPreview()
-    errorMessage.value = message
   }
 }
 

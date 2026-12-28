@@ -58,7 +58,7 @@ function compile(t, name, props, globals) {
   return scope.run(() => component.default.setup(vue.reactive(props), { expose() {}, emit() {} }))
 }
 
-function transfer(t, { previewFails = false, importFails = false, records = RECORDS, sourceName = 'Pilot Basel' } = {}) {
+function transfer(t, { previewFails = false, reloadFails = false, importFails = false, records = RECORDS, sourceName = 'Pilot Basel' } = {}) {
   const calls = { previews: [], imports: [], toasts: [] }
   const instance = compile(t, 'AccessRulesTransfer', { tenantId: 'zurich', tenantName: 'Zurich Operations' }, {
     useToast: () => ({ add: toast => calls.toasts.push(toast) }),
@@ -69,6 +69,7 @@ function transfer(t, { previewFails = false, importFails = false, records = RECO
       previewAccessRulesImport: async (request) => {
         calls.previews.push(request)
         if (previewFails) throw new Error('Line 7: invalid access rule \'not a rule\'.')
+        if (reloadFails && calls.previews.length > 1) throw new Error('Tenant not found.')
         return { records: structuredClone(records), fingerprint: 'fp-1', source_tenant_name: sourceName }
       },
     }),
@@ -216,6 +217,15 @@ test('a failed import shows its reason on a refreshed preview and keeps the pick
   assert.equal(instance.draft.value.createsRole(READERS), false)
   assert.equal(instance.dialogOpen.value, true)
   assert.deepEqual(calls.toasts, [])
+})
+
+test('a failed import keeps its reason when the preview cannot be refreshed either', async (t) => {
+  const { instance } = transfer(t, { importFails: true, reloadFails: true })
+  await pickFile(instance)
+  await instance.applyImport()
+  assert.equal(instance.errorMessage.value, 'Role \'Finance\' was deleted while importing, and the import stopped. Tenant not found.')
+  await pickFile(instance)
+  assert.equal(instance.errorMessage.value, 'Tenant not found.')
 })
 
 test('a preview that returns after closing is dropped', async (t) => {

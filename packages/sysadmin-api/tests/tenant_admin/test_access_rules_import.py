@@ -109,6 +109,16 @@ def test_export_is_plain_editable_yaml(tenant_ids):
     assert "tenant_name: Source\n" in exported.content
 
 
+def test_a_line_break_in_the_tenant_name_keeps_the_export_importable(tenant_ids):
+    source, _ = tenant_ids
+    TenantMetadataEntity.objects(id=source).update(set__name="Head\nroles: office")
+
+    parsed = AccessRulesFileParser.parse(TenantAccessRulesService.export_file(source).content)
+
+    assert parsed.tenant_name == "Head\nroles: office"
+    assert parsed.tenant_rules == SOURCE_RULES
+
+
 @pytest.mark.asyncio
 async def test_preview_compares_every_record_rule_by_rule_and_writes_nothing(tenant_ids):
     source, _ = tenant_ids

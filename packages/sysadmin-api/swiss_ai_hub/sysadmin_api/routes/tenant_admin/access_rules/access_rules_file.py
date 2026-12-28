@@ -29,7 +29,7 @@ class AccessRulesFile(BaseModel):
 
     def to_yaml(self) -> str:
         header = (
-            f"# Access rules of tenant '{self.tenant_name}', exported from Swiss AI Hub.\n"
+            "# Access rules of one tenant, exported from Swiss AI Hub.\n"
             "# Edit freely, then import it into a tenant from the tenant's overview page.\n"
         )
         body = yaml.safe_dump(self.model_dump(), sort_keys=False, allow_unicode=True, default_flow_style=False)

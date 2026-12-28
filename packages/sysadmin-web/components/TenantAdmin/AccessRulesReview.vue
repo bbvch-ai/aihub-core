@@ -97,6 +97,7 @@ const visibleRecords = computed(() => {
 </script>
 
 <style>
+/* Not scoped: the record and rule rows share this grid, which keeps their columns under the header's. */
 .access-rules-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

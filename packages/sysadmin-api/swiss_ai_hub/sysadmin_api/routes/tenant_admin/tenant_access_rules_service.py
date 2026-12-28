@@ -86,14 +86,13 @@ class TenantAccessRulesService:
         current_rules = {role.name: list(role.access_rules) for role in roles}
         for record in records:
             changes = request.roles.get(record.name) if record.name is not None else None
-            if changes is None:
+            is_new = record.status is AccessRulesRecordStatus.NEW
+            if changes is None or (changes.is_empty and not is_new):
                 continue
-            if record.status is AccessRulesRecordStatus.NEW:
+            if is_new:
                 cls._create_role(tenant_id, record, changes, applied)
-            elif not changes.is_empty:
-                cls._update_role(tenant_id, record.name, changes.apply_to(current_rules[record.name]), applied)
             else:
-                continue
+                cls._update_role(tenant_id, record.name, changes.apply_to(current_rules[record.name]), applied)
             applied.append(record.name)
         if request.tenant_rules and not request.tenant_rules.is_empty:
             TenantMetadataEntity.update_tenant_metadata(

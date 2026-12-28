@@ -29,10 +29,14 @@ class AccessRulesFileParser:
         tenant_rules_node = cls._value(mapping, "tenant_rules")
         roles_node = cls._value(mapping, "roles")
         return AccessRulesFile(
-            tenant_name=cls._text(tenant_name_node, "The tenant name").strip() or None if tenant_name_node else None,
+            tenant_name=cls._tenant_name(tenant_name_node) if tenant_name_node else None,
             tenant_rules=cls._rules(tenant_rules_node) if tenant_rules_node else None,
             roles=cls._roles(roles_node) if roles_node else [],
         )
+
+    @classmethod
+    def _tenant_name(cls, node: Node) -> str | None:
+        return cls._text(node, "The tenant name").strip() or None
 
     @staticmethod
     def _compose(content: str) -> Node | None:
