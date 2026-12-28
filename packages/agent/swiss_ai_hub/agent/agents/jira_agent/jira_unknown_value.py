@@ -137,12 +137,15 @@ class JiraUnknownValue(BaseModel):
             and not cls._in_negated_group(condition, clause.start(), inside)
             for value in cls._values(clause["values"])
         ]
-        return list({word.casefold(): word for word in reversed(words) if word}.values())[::-1]
+        first_spellings: dict[str, str] = {}
+        for word in filter(None, words):
+            first_spellings.setdefault(word.casefold(), word)
+        return list(first_spellings.values())
 
     @classmethod
     def restricts_beyond_text(cls, condition: Annotated[str, "A JQL condition"]) -> bool:
         """Whether anything but words and projects narrows the condition: an empty result may then be due to that, and
-        blaming the words alone would mislead."""
+        blaming the words alone would mislead. Projects do not count, since the reply names them already."""
         rest = _ANY_CLAUSE.sub(
             lambda clause: "" if cls._field(clause) in {*_TEXT_FIELDS, "project"} else clause[0], condition
         )
