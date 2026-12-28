@@ -151,7 +151,11 @@ class KnowledgeDocumentTools(BaseToolSpec):
     def _metadata_filter(document_types: object, attribute_conditions: object) -> DocumentMetadataFilter | None:
         """The filter as the model passed it, as raw values or empty lists. A condition code cannot compare fails the
         call: nothing judges a listing afterwards, so dropping it would list documents that do not meet it."""
-        types = TypeAdapter(list[DocumentType]).validate_python(document_types or [])
+        try:
+            types = TypeAdapter(list[DocumentType]).validate_python(document_types or [])
+        except ValidationError as error:
+            known = ", ".join(kind.value for kind in DocumentType if kind is not DocumentType.OTHER)
+            raise ValueError(f"document_types must be a list of these types: {known}. {error}") from error
         try:
             conditions = TypeAdapter(list[DocumentAttributeCondition]).validate_python(attribute_conditions or [])
         except ValidationError as error:

@@ -9,9 +9,11 @@ from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.generative_ai import (
     BucketNamespacePair,
+    DocumentMetadataFilter,
     DocumentType,
     KnowledgeDocumentListing,
     KnowledgeDocumentSummary,
+    PathDateRange,
 )
 from swiss_ai_hub.core.i18n import LocaleString
 
@@ -27,6 +29,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tool
     LISTING_PAGE_SIZE,
     KnowledgeDocumentTools,
 )
+from swiss_ai_hub.agent.capabilities.knowledge_documents.narrowed_listing import NarrowedListing
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 
@@ -141,6 +144,42 @@ async def test_without_a_filter_the_types_in_scope_are_named_and_no_document_is_
     assert "match" not in text
 
 
+@pytest.mark.asyncio
+async def test_other_is_not_named_as_a_type_to_filter_by():
+    text = await _list([*CORPUS, _document("misc.pdf", "other")])
+
+    assert "other or no type recorded (2)" in text
+    assert "other (" not in text
+    assert _rows(text)["misc.pdf"] == ["other"]
+
+
+@pytest.mark.asyncio
+async def test_a_period_that_leaves_out_every_path_is_named_as_the_reason_rather_than_the_filter():
+    text = await _list([_document("2023/a.pdf", "contract")], document_types=["offer"], **YEAR_2025)
+
+    assert text.startswith("No document path matches within the period")
+
+
+@pytest.mark.parametrize(("wanted", "in_range", "undated"), [("contract", 1, 1), ("report", 0, 0)])
+def test_the_period_counts_describe_the_documents_the_filter_keeps(wanted: str, in_range: int, undated: int):
+    documents = [
+        _document("2025/a.pdf", "contract"),
+        _document("b.pdf", "contract"),
+        _document("2025/c.pdf", "offer"),
+        _document("2023/d.pdf", "contract"),
+    ]
+
+    narrowed = NarrowedListing.of(
+        KnowledgeDocumentListing.from_summaries(documents),
+        PathDateRange.written("2025-01-01", "2025-12-31"),
+        DocumentMetadataFilter.of([DocumentType(wanted)], []),
+    )
+
+    assert len(narrowed.documents) == in_range + undated
+    assert (narrowed.path_dates.in_range, narrowed.path_dates.undated) == (in_range, undated)
+    assert narrowed.path_dates.excluded == 1
+
+
 @pytest.mark.parametrize("empty", [None, []])
 @pytest.mark.asyncio
 async def test_a_collection_that_was_never_classified_lists_as_before(empty: list | None):
@@ -171,7 +210,7 @@ async def test_a_filter_never_leaves_the_types_of_the_profile():
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
-        ({"document_types": ["memo"]}, "Input should be"),
+        ({"document_types": ["memo"]}, "must be a list of these types: invoice, .*email_thread\\."),
         ({"attribute_conditions": [{"attribute": "document_date", "at_least": "soon"}]}, "conditions on document_date"),
         ({"attribute_conditions": [{"attribute": "document_parties"}]}, "conditions on document_parties"),
         (

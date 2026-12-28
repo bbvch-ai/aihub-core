@@ -81,8 +81,13 @@ class KnowledgeDocumentToolOutput:
     @staticmethod
     def types_in_scope(documents: list[KnowledgeDocumentSummary]) -> str | None:
         """The types ingestion recorded with their counts and the attributes each carries, so the model knows what it
-        can filter by; read from the catalog, so a type added to it is named without a change here."""
-        counts = Counter(document.document_type for document in documents if document.document_type in DocumentType)
+        can filter by; read from the catalog, so a type added to it is named without a change here. `OTHER` counts as no
+        type, as the filter treats it: asking for it never gives a match."""
+        counts = Counter(
+            document.document_type
+            for document in documents
+            if document.document_type in DocumentType and document.document_type != DocumentType.OTHER
+        )
         if not counts:
             return None
         named = [
@@ -91,7 +96,7 @@ class KnowledgeDocumentToolOutput:
             for name, count in counts.most_common()
         ]
         unrecorded = len(documents) - counts.total()
-        rest = f"; no type recorded ({unrecorded})" if unrecorded else ""
+        rest = f"; other or no type recorded ({unrecorded})" if unrecorded else ""
         return f"Recorded types in scope, with the attributes each carries: {'; '.join(named)}{rest}."
 
     @staticmethod
@@ -135,7 +140,7 @@ class KnowledgeDocumentToolOutput:
                 f"No document matches the type and attribute filter: the recorded types and values rule out all "
                 f"{metadata.excluded} documents at this path{' and period' if path_dates is not None else ''}. "
                 f"{scope.describe()} Left out, for example: {left_out}.{searched} Say that none is recorded, or check "
-                f"with search_knowledge_content, since a recorded type can be wrong.\n{types}"
+                f"with search_knowledge_content, since a recorded type can be wrong.{f'\n{types}' if types else ''}"
             )
         if path_dates is not None and path_dates.excluded > 0:
             left_out = ", ".join(f"'{path}'" for path in path_dates.excluded_examples)

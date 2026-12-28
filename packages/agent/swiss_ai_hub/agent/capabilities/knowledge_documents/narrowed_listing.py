@@ -20,7 +20,9 @@ class NarrowedListing(BaseModel):
 
     documents: Annotated[list[KnowledgeDocumentSummary], Field(description="The documents both keep, in order.")]
     period: Annotated[PathDateRange | None, Field(description="The period asked for; None for none.")] = None
-    path_dates: Annotated[PathDateCounts | None, Field(description="What the period did; None without one.")] = None
+    path_dates: Annotated[
+        PathDateCounts | None, Field(description="What the period left out, and how the listed documents are dated.")
+    ] = None
     metadata_filter: Annotated[
         DocumentMetadataFilter | None, Field(description="The types and conditions asked for; None for none.")
     ] = None
@@ -44,8 +46,8 @@ class NarrowedListing(BaseModel):
             if metadata.set_aside:
                 listing = KnowledgeDocumentListing(documents=[])
             if period is not None and path_dates is not None:
-                undated = listing.dated_within(period)[1].undated
-                path_dates = path_dates.model_copy(update={"undated": undated})
+                kept = listing.dated_within(period)[1]
+                path_dates = path_dates.model_copy(update={"in_range": kept.in_range, "undated": kept.undated})
         return cls(
             documents=listing.documents,
             period=period,
