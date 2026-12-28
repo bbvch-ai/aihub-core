@@ -81,7 +81,10 @@ def test_more_groups_than_listed_still_count_in_the_total():
 
     assert len([line for line in lines if line.startswith("| ") and line[2].isdigit()]) == MAX_GROUPS
     assert f"| All {MAX_GROUPS + 3} rows | {MAX_GROUPS + 3} |" in lines
-    assert lines[-1].startswith("3 more groups are not listed; the line for all rows counts them too. Call again")
+    assert lines[-1] == (
+        "3 more groups are not listed; the line for all rows counts them too. They hold rows: never give one as 0, as "
+        "missing or as a guess. To list them, call again with conditions."
+    )
 
 
 def test_number_conditions_compare_numbers_and_skip_text():
@@ -576,6 +579,30 @@ def test_grouped_by_a_vendor_and_the_currency_no_list_repeats_the_groups():
     assert "Per Currency alone: 2 different values. Its figures stand below, per currency or unit." in report
     assert report.count("| Alpenlink AG | CHF | 100 |") == 1
     assert "380" not in report
+
+
+def test_groups_left_out_come_with_the_conditions_that_list_every_one_of_them():
+    group_by = ["Supplier", "Notice period"]
+    report = TableAggregation.report(REGISTER_COLUMNS, REGISTER, [COUNT], group_by, [])
+
+    named = report.split("the condition Notice period equals, once for each of: ")[1].split(", side by side.")[0]
+    listed = report.split("together:")[1]
+    for value in named.replace('"', "").split(", "):
+        listed += TableAggregation.report(
+            REGISTER_COLUMNS, REGISTER, [COUNT], group_by, [_when("Notice period", "equals", value)]
+        ).split("together:")[1]
+
+    assert "10 more groups are not listed" in report
+    assert all(f"| {supplier} | {period} |" in listed for supplier in SUPPLIERS for period in NOTICE_PERIODS)
+
+
+@pytest.mark.parametrize("period", ["", "distinct"])
+def test_groups_left_out_that_no_few_conditions_list_ask_for_conditions_only(period: str):
+    rows = [[f"C-{n}", f"Supplier {n}", period and f"{n} days", "10"] for n in range(MAX_GROUPS + 20)]
+
+    report = TableAggregation.report(REGISTER_COLUMNS, rows, [COUNT], ["Supplier", "Notice period"], [])
+
+    assert report.splitlines()[-1].endswith("To list them, call again with conditions.")
 
 
 def test_grouped_by_the_same_column_twice_no_column_comes_on_its_own():

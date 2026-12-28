@@ -13,6 +13,8 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import
 MAX_GROUPS = 50
 # Shared by the lists per single column that come with groups of several, so the groups still fit a capped result.
 MAX_SINGLE_VALUES = 50
+# Groups left out are asked for by the values of one column; more values than this would take too many calls.
+MAX_CALLS_NAMED = 6
 MAX_GROUP_COLUMNS = 3
 MAX_MEASURES = 6
 # When no row meets the conditions, this many of the condition column's values show how the table spells them.
@@ -331,11 +333,30 @@ class TableAggregation:
         totals = TableAggregation._totals(rows, keys, figures, units) if len(keys) > len(units) else []
         lines.extend(totals)
         if len(groups) > limit:
+            unlisted = [names for names, _ in groups[limit:]]
             lines.append(
-                f"{len(groups) - limit} more groups are not listed; {TableAggregation._counted(totals)} Call again "
-                "with conditions or fewer columns to list them."
+                f"{len(unlisted)} more groups are not listed; {TableAggregation._counted(totals)} They hold rows: "
+                "never give one as 0, as missing or as a guess. "
+                f"{TableAggregation._listed_by([columns[index] for index in keys], unlisted)}"
             )
         return lines
+
+    @staticmethod
+    def _listed_by(
+        header: list[str], unlisted: Annotated[list[list[str]], "The groups left out, by their values in `header`"]
+    ) -> str:
+        """The calls that list the groups left out. Told only that ten more groups exist, a model filled their cells
+        of a supplier by period table with figures of its own."""
+        by_column = [list(dict.fromkeys(names)) for names in zip(*unlisted, strict=True)]
+        column = min(range(len(header)), key=lambda index: len(by_column[index]))
+        values = by_column[column]
+        if len(header) < 2 or len(values) > MAX_CALLS_NAMED or EMPTY in values:
+            return "To list them, call again with conditions."
+        named = ", ".join(f'"{value}"' for value in values)
+        return (
+            f"To list them, make the same call again with the condition {header[column]} equals, once for each of: "
+            f"{named}, side by side."
+        )
 
     @staticmethod
     def _counted(totals: list[str]) -> str:

@@ -117,7 +117,8 @@ filter and one sum.
   groups; a count beside amounts is also given over all currencies. They stand before the groups, since the tool loop
   cuts a long result at its end, and share 50 lines. The cost is a longer result: about 850 tokens instead of 600 for 12
   suppliers and 5 notice periods. Totals per two of three columns still need a call of their own, and the result says
-  so.
+  so. Where groups are left out, the result names the conditions whose calls list them: told only that ten more groups
+  exist, the model filled their cells of a supplier by period table with invented figures.
 
 **Negative**
 
