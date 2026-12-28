@@ -243,7 +243,8 @@ says so.
 Whatever the search chose, the confirmed parts decide: the confirmed **Location** replaces any path the search set, the
 confirmed **Values to extract**, **Document Condition** and **Filter Condition** are what is extracted, and the
 confirmed period is applied to the dates in the paths of the documents the search selected. The search is told not to
-select by a year: the count `select_knowledge_documents` reports is taken before the period is applied.
+select by a year: the count `select_knowledge_documents` reports is taken before the period is applied, unless the
+search passes the period itself.
 
 Without Discovery mode, ranking by meaning only decides which documents are sampled and read first; no document is ever
 left out because of its rank.

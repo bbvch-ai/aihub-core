@@ -67,6 +67,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_conf
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.knowledge_documents.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_arguments import ExtractRecordsArguments
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM, ExtractionForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
@@ -76,7 +77,6 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_plain_
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_reading import ExtractionRequestReading
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_config import RecordExtractionConfig
-from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.sample_awaiting_confirmation import SampleAwaitingConfirmation
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
@@ -1676,48 +1676,6 @@ class TestRequestForm:
         assert answer.stop.output_messages[-1].content == T("agent.knowledge_extraction_agent.messages.no_request")
 
 
-@pytest.mark.parametrize(
-    ("message", "globs"),
-    [
-        ("List the requirements in alpha/specs/requirements.md.", ["**/alpha/specs/requirements.md"]),
-        ("Rows of /invoices/x.pdf and (q1/c.pdf), twice: q1/c.pdf", ["**/invoices/x.pdf", "**/q1/c.pdf"]),
-        ("See https://example.com/docs/a.pdf for the format", []),
-        ("and/or the 2025 invoices from v1.2/notes", []),
-        ("x/.pdf and a/b.verylongext", []),
-        ("Columns from [the spec](docs/spec.md) and path=a/b.pdf", ["**/docs/spec.md", "**/a/b.pdf"]),
-    ],
-    ids=["sentence-end", "punctuation-and-duplicates", "url", "no-extension", "no-stem-or-long-extension", "glued"],
-)
-def test_the_paths_a_message_spells_out_are_read_word_by_word(message: str, globs: list[str]):
-    assert [location.path_glob for location in RequestedLocation.written_in(message)] == globs
-
-
-@pytest.mark.parametrize(
-    ("message", "paths", "globs"),
-    [
-        ("Rows of report-2024.pdf", ["a/report-2024.pdf", "a/report-2024.docx"], ["**/report-2024.pdf"]),
-        ("Rows of inv-12.pdf", ["a/inv-1.pdf"], []),
-        ("Rows of a/inv-1.pdf", ["a/inv-1.pdf"], []),
-        ("Rows of report [draft].pdf", ["a/report [draft].pdf"], ["**/report [[]draft].pdf"]),
-        ("Rows of Rechnung", ["a/Rechnung.pdf"], []),
-    ],
-    ids=["other-extension", "longer-name", "written-path", "glob-characters", "plain-word"],
-)
-def test_the_names_a_message_holds_are_the_names_of_documents_in_scope(
-    message: str, paths: list[str], globs: list[str]
-):
-    named = RequestedLocation.named_in(message, paths)
-
-    assert [location.path_glob for location in named] == globs
-    assert all(_listing(*paths).matching_glob(glob).documents for glob in globs)
-
-
-def test_a_message_built_to_make_a_pattern_backtrack_is_read_at_once():
-    message = "a/" * 20_000 + "b" * 20_000 + "!"
-
-    assert RequestedLocation.written_in(message) == []
-
-
 class TestDiscovery:
     @pytest.mark.asyncio
     async def test_with_discovery_a_yes_while_a_sample_awaits_still_confirms_it(self):
@@ -2353,6 +2311,17 @@ class TestConfirmedRequestInDiscovery:
         request, _ = await _plan(_reading(), [_selecting([{"content_query": "Hooli"}])])
 
         assert request.selection.path_date_range is None
+
+    @pytest.mark.parametrize("confirmed", [True, False], ids=["confirmed", "none-confirmed"])
+    @pytest.mark.asyncio
+    async def test_a_period_the_search_passes_never_replaces_the_confirmed_one(self, confirmed: bool):
+        call = _selecting([{"path_glob": "invoices/2024/**"}])
+        call.arguments.update(period_start="2024-01-01", period_end="2024-12-31")
+
+        request, _ = await _plan(_dated_reading() if confirmed else _reading(), [call])
+
+        assert request.selection.any_of == [KnowledgeDocumentCriteria(path_glob="invoices/2024/**")]
+        assert request.selection.path_date_range == (YEAR_2025 if confirmed else None)
 
     @pytest.mark.parametrize("locale", LOCALES)
     def test_the_discovery_prompt_says_the_period_is_applied_to_the_paths_and_select_counts_before_it(

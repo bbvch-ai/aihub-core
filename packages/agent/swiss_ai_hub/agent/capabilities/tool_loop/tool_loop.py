@@ -39,6 +39,7 @@ from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
 from swiss_ai_hub.agent.capabilities.requested_response_schema import RequestedResponseSchema
 from swiss_ai_hub.agent.capabilities.tool_loop.earlier_tool_turns import EarlierToolTurns
 from swiss_ai_hub.agent.capabilities.tool_loop.pending_tool_approvals import PendingToolApprovals
+from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approvals import ToolApprovals
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_availability import ToolAvailability
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
@@ -46,6 +47,7 @@ from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_condenser import ToolLo
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_fields import ToolLoopFields
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_set import ToolSet
+from swiss_ai_hub.agent.capabilities.tool_loop.user_text import UserText
 from swiss_ai_hub.agent.capabilities.tool_loop.withheld_tools import WithheldTools
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 from swiss_ai_hub.agent.context.thread.thread_context import ThreadContext
@@ -149,7 +151,7 @@ class ToolLoop(Capability):
         """Work out which tools are on offer for this message; gathering with nothing to offer ends right away.
 
         Earlier answers get their tool calls and results back, which the chat client does not send."""
-        context = ToolLoop._context(request, agent_config, displayer, t, user, access, topic, run_context)
+        context = await ToolLoop._context(request, agent_config, displayer, t, user, access, topic, run_context)
         context.callable_agents = callable_agents
         offered, withheld = await ToolLoop._offered(agent, request, loop, context, run_context)
         if not offered and request.mode == ToolLoopMode.GATHER:
@@ -462,7 +464,7 @@ class ToolLoop(Capability):
         access: AccessChecker | None = None,
     ) -> ToolResultEvent:
         """Run a LlamaIndex tool; a failure goes back to the model as an error result rather than ending the run."""
-        context = ToolLoop._context(request, agent_config, displayer, t, user, access, topic, run_context)
+        context = await ToolLoop._context(request, agent_config, displayer, t, user, access, topic, run_context)
         tool_set = type(agent).tool_set_offering(call.name)
         tool = tool_set.function_tools(context, loop.tool_loop).get(call.name) if tool_set else None
         if tool is None:
@@ -516,9 +518,11 @@ class ToolLoop(Capability):
         results: list[ToolResultEvent],
         loop: ToolLoopFields,
         conversation: ConversationFields,
+        run_context: RunContext,
     ) -> ToolLoopIterationEvent:
-        """Hand every result of the iteration back to the model, each within the profile's cap; a conversation that
-        outgrew the prompt is condensed before the model decides again."""
+        """Hand every result of the iteration back to the model, each within the profile's cap, and what the user
+        changed about the request while a call asked them; a conversation that outgrew the prompt is condensed before
+        the model decides again."""
         by_id = {result.tool_call_id: result for result in results}
         answered = [by_id[tool_call_id] for tool_call_id in decided.tool_call_ids]
         state = decided.state
@@ -533,7 +537,10 @@ class ToolLoop(Capability):
             )
             for result in answered
         ]
-        messages = [*state.messages, *tool_messages]
+        noted = await RequestChanges.noted(run_context)
+        answers = [noted[call_id] for call_id in decided.tool_call_ids if call_id in noted]
+        changes = [answer.text for answer in answers if answer.text]
+        messages = [*RequestChanges.into(state.messages, changes), *tool_messages]
         joined = state.model_copy(
             update={
                 "messages": messages,
@@ -602,7 +609,7 @@ class ToolLoop(Capability):
         )
 
     @staticmethod
-    def _context(
+    async def _context(
         request: RunToolLoopEvent,
         agent_config: AgentConfig,
         displayer: EventDisplayer,
@@ -610,7 +617,7 @@ class ToolLoop(Capability):
         user: UserIdentity | None,
         access: AccessChecker | None,
         topic: AgentInstanceTopic | None,
-        run_context: RunContext | None = None,
+        run_context: RunContext,
     ) -> ToolContext:
         return ToolContext(
             agent_config=agent_config,
@@ -618,6 +625,7 @@ class ToolLoop(Capability):
             t=t,
             user=user,
             access=access,
+            user_text=await UserText.in_run(request.history, run_context),
             files=request.files,
             knowledge_references=request.knowledge_references,
             web_references=request.web_references,

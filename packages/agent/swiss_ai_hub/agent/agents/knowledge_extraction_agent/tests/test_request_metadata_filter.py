@@ -15,9 +15,9 @@ from swiss_ai_hub.core.generative_ai import (
     KnowledgeDocumentSummary,
 )
 
-from swiss_ai_hub.agent.agents.knowledge_extraction_agent.extraction_request_answers import ExtractionRequestAnswers
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answers import ExtractionRequestAnswers
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_plain_answer import (
     ExtractionRequestPlainAnswer,

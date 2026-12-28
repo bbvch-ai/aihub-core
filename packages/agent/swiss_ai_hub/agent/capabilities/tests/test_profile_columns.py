@@ -104,7 +104,7 @@ class TestReading:
 
         with patch(f"{WHOLE}.ExtractionRequestReading.ask", AsyncMock(return_value=_reading(""))):
             reading = await ExtractionCallReading.read(
-                call, "invoices from Hooli in 2025", _scope(), LISTING, config, MagicMock(), None, T
+                call, "invoices from Hooli in 2025", _scope(), LISTING, config, MagicMock(), None, T, ""
             )
 
         assert not isinstance(reading, ToolResultEvent)

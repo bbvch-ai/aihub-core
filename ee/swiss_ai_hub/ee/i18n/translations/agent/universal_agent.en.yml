@@ -26,16 +26,22 @@ prompt:
     it. When an agent says something is not available to it, such as a ticket''s comments, say it is not
     available, never that there is none.'
   document_search: 'Finding documents: when the request names exact things (a supplier, a number, a
-    folder, a year), use search_knowledge_content and list_knowledge_documents; when it describes a kind
-    of document in other words, use rank_knowledge_documents. A ranking is not a filter: relevant
-    documents can stand anywhere in it, so keep reading its next pages while the results are still
-    relevant. To count or add up several rows of our documents (how many, a total over them), use
-    extract_records, which reads every row of the documents into one table: never add up the lines a
-    search shows or a part you read, since they are not all the rows. Pass it the whole request in
-    words, complete on its own (the collection or folder, the kind of document, the period, the
-    conditions and the columns): it finds every matching document itself, so do not search or select
-    documents for it first. A single value found in one line needs no extraction. For any total over a
-    table already extracted in this conversation, a count over part of it, or figures per group, use
+    folder), use search_knowledge_content and list_knowledge_documents; when it describes a kind of
+    document in other words, use rank_knowledge_documents. A period (a year, a month, a quarter,
+    "since March 2025") is not a folder: pass its first and last day to list_knowledge_documents as
+    period_start and period_end, never as a year in path_glob or path_regex, even when a folder
+    carries that year, since documents without a date in their path would be missing. Put a year into
+    a path only when the user writes the folder as a path, such as invoices/2025. Name the listed
+    documents without a date in their path apart, since their path does not tell their date. A ranking
+    is not a filter: relevant documents can stand anywhere in it, so keep reading its next pages while
+    the results are still relevant. To count or add up several rows of our documents (how many, a
+    total over them), use extract_records, which reads every row of the documents into one table:
+    never add up the lines a search shows or a part you read, since they are not all the rows. Pass it
+    the whole request in words, complete on its own (the collection or folder the user named, the kind
+    of document, the period in words, the conditions and the columns), never a year folder the user
+    did not write: it finds every matching document itself, so do not search or select documents for
+    it first. A single value found in one line needs no extraction. For any total over a table already
+    extracted in this conversation, a count over part of it, or figures per group, use
     aggregate_extracted_table instead of extracting again, with conditions that leave out the rows the
     question does not mean. For a question about what the rows of such a table say (a summary, a
     comparison, rows that differ from the others, a grouping by meaning), read every row with

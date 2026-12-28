@@ -92,7 +92,23 @@ scan names, day-first dates in Swiss file names. That information is exact and f
 - **Counts, not structured facts.** `PathDateCounts` rides on the run and the summary states it: the counts, up to ten
   left-out paths within 2,000 bytes, and, when nothing is left, the years the left-out paths are dated in.
 - **The listing tool takes the same period** (`list_knowledge_documents(period_start=, period_end=)`), so the Universal
-  Agent and the discovery loop can preview what a period keeps. `select_knowledge_documents` counts before the period.
+  Agent and the discovery loop can preview what a period keeps. `select_knowledge_documents` takes it too (amendment
+  2026-12-27, private#520): its count is then the one after the period, with the left-out paths named, and before any
+  period when none is passed. The Document Tables agent ignores a period its search passes; the confirmed one is
+  extracted.
+- **The tools lose repeated date folders as well, judged on the user's own words** (amendment 2026-12-27, private#520).
+  In the Universal Agent a model writes the glob or the request, so "what the user wrote" cannot be read from the call.
+  `ToolContext.user_text` and the `user_text` of `WholeScopeRequest.read` carry the user turns of the conversation and
+  what the user typed into a form of this run, never the parts the form showed as understood, and a date folder stays
+  only when one of them writes it as a path. With a period, `list_knowledge_documents` searches the widened glob and
+  names it, `select_knowledge_documents` resolves the widened entries, and `extract_records` widens the places of its
+  reading. Not widened: the selection of the Document Tables agent's discovery search, which is extracted as the model
+  passed it, so a wider count would promise documents that are never read.
+- **A typed reply to the form of `extract_records` is widened too.** The conversation its second reading sees starts
+  with the calling model's request, not with the user's words, so a year folder only the model wrote could come back.
+  Its second reading, also after a dialog that kept the Location, loses the folders that repeat the period understood
+  before the form as well as those that repeat its own: after "dated 2024" the 2025 folder would match nothing, and
+  after "Every document" it would silently read 2025 only. A Location written into the dialog is read as written.
 
 Rejected:
 
@@ -124,16 +140,22 @@ Rejected:
   date (`invoices-2025`) are never changed. A date folder outside the period, or wider than it (`invoices/2025/**` for
   Q1 2025), stays, as an explicit choice; its undated documents are then still left out. A reading that writes the year
   folder without any period is not touched, since there is no period to compare. The second reading of a free typed
-  reply relies on the prompt alone for its Location, and so does the discovery search's own selection
-  (`select_knowledge_documents`), which the confirmed Location replaces but which is never widened; with discovery a
-  widened Location can therefore read fewer documents than the folder would have, when the search chose documents by id
-  outside the folder. A folder the user meant, written in words rather than as a path (*"the 2025 folder"*), is widened
-  as well; the form shows the widened Location, where the user can type the folder back. A period the model restates in
-  words in `document_condition` as well as in `period_start`/`period_end` is not taken out by code (Gemma: "from the
-  first quarter of 2025" for "amounts of the invoices from the first quarter of 2025", 2/2), the same class as e2e F3:
-  documents the path dates within the period are still judged on that condition (an "unsure" row at worst, a skip only
-  for a clear contradiction), and the form shows the period twice. Code cannot tell reliably that free words only
-  restate the period, and prompt edits for it destabilised other readings.
+  reply to the Document Tables agent's form relies on the prompt alone for its Location, and so does the discovery
+  search's own selection (`select_knowledge_documents`), which the confirmed Location replaces but which is never
+  widened; with discovery a widened Location can therefore read fewer documents than the folder would have, when the
+  search chose documents by id outside the folder. A folder the user meant, written in words rather than as a path
+  (*"the 2025 folder"*), is widened as well; the form shows the widened Location, where the user can type the folder
+  back. A period the model restates in words in `document_condition` as well as in `period_start`/`period_end` is not
+  taken out by code (Gemma: "from the first quarter of 2025" for "amounts of the invoices from the first quarter of
+  2025", 2/2), the same class as e2e F3: documents the path dates within the period are still judged on that condition
+  (an "unsure" row at worst, a skip only for a clear contradiction), and the form shows the period twice. Code cannot
+  tell reliably that free words only restate the period, and prompt edits for it destabilised other readings.
+- In a reply typed to the form of `extract_records`, a top-level date folder (`Location: 2025/`) becomes every document,
+  because the written-path check needs a neighbouring folder. The period still leaves out the other years, unless the
+  same reply drops it (*Document Condition: Every document*): then every year is read, also for a folder named in words
+  (*the 2025 folder*). More documents are read, never fewer, and the summary states the request as understood.
+- An agent another agent asks sees only that agent's message as the user's words. A folder path the calling agent wrote
+  counts as written by the user and stays, in the Universal Agent and in the Document Tables agent alike.
 - A type word that only rode on a year folder is lost with the folder. Before, "Hardware lines of the Q1 2026 invoices"
   read as Location `invoices/2026/**`, which kept the request to invoices by accident. Now the period has no Location
   and the type word is only `document_kind`, so in a scope that mixes kinds, another kind dated in the period by its
