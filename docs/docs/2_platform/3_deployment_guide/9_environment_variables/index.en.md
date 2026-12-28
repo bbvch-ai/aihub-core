@@ -63,6 +63,8 @@ These variables are referenced as `${VAR}` (without a `${VAR:-default}` fallback
 | `DAGSTER_MAX_CONCURRENT_RUNS` |  | `dagster-daemon`, `dagster-webserver`, `default_rag_pipeline`, `document_ingestion_pipeline`, `rclone_pipeline`, `shared_rag_pipeline`, `structured_pipeline` |  |
 | `DAGSTER_UNIMPORTANT_EVENT_RETENTION_DAYS` |  | `backup-code` |  |
 | `DAGSTER_WARNING_LOG_RETENTION_DAYS` |  | `backup-code` |  |
+| `DEPLOYMENT_COUNTRY` | `DeploymentSettings.COUNTRY` | `universal_agent` | English name of the country agents answer for when a question depends on one and names none. |
+| `DEPLOYMENT_TIMEZONE` | `DeploymentSettings.TIMEZONE` | `universal_agent` | IANA time zone that decides which day today is for agents. |
 | `DISCOVERY_INTERVAL_SECONDS` | `DiscoverySettings.INTERVAL_SECONDS` | `api` | Pause between the end of one discovery round and the start of the next. |
 | `DISCOVERY_MAX_SILENCE_SECONDS` | `DiscoverySettings.MAX_SILENCE_SECONDS` | `api` | However the rounds went, a class that has not answered for this long reads offline. Bounds how long dead classes keep reading online while every round fails, and how old the rounds left over from before an API restart may be. Empty: 2.5 times the longest the missed rounds can take (900 with the defaults), so it follows the interval and the round timeout. |
 | `DISCOVERY_MISSED_ROUNDS_BEFORE_OFFLINE` | `DiscoverySettings.MISSED_ROUNDS_BEFORE_OFFLINE` | `api` | Completed rounds in a row a class may fail to answer and still count as online. The same rule decides when its REST endpoints are removed. |

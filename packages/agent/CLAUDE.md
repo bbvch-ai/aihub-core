@@ -226,6 +226,13 @@ tool calls whose results are gone taken out. With a schema, the meta-question ga
 `Agent.supports_response_schema()` is derived: a blueprint that returns `Conversation.complete(...)` and declares only
 `LLMStopEvent` completion stops supports it, so RAG does not.
 
+**`HereAndNow`** is no capability but what a model cannot know: `HereAndNow.current()` reads today's date and the
+country of the people served from `DeploymentSettings` (`DEPLOYMENT_COUNTRY`, `DEPLOYMENT_TIMEZONE`), and
+`.instructions(t)` words both for the system prompt. A blueprint whose model may answer from its own knowledge or search
+the web puts it there itself, before the profile's instructions so a profile can overrule it, as
+`UniversalAgent.contextualize_step` does. It names the day, never the time, so the prompt stays the same all day and
+cacheable.
+
 **`Memory`** (needs `MemoryFields`): `recall(query, org_memory_namespaces)` → `MemoryRecalledEvent` with one block per
 scope; `remember(...)` builds the memory-storage delegation directly, no step behind it, so returning it ahead of the
 completion is what guarantees it is published before the run tears down (ADR `2026_09_11`).
@@ -321,23 +328,33 @@ question is not rejected for retrieval finding nothing. `UniversalAgent` offers 
 `max_results`, `read_top_results`, `engines`, `language`, `safe_search`, `time_range` and the page limits):
 `search(queries, web, cite_sources)` → `WebSearch.Searched` (`WebSearchedEvent`), the hits as `results` and one block
 with the best `read_top_results` read whole through `WebPageFetcher` (so `RequestGuard` and `browser-proxy` apply) and
-the snippets of the rest, marked as such. Hits come from `WebSearchHits`: core's `StaanClient` when `STAAN_API_KEY` is
-set, else core's `SearxngClient` (one request per query, at most three, taken in turns, each site once). A Staan hit
-carries the page Staan read (`WebSearchHit.page`), which is used instead of the browser, cut to the search's per-page
-share (`FetchedWebPage.within`); only hits without one are opened through `WebPageFetcher`. Staan is sent the market of
-the profile's `language`, or of the user's locale when it is `auto` (`StaanMarket.for_language`), since Staan ranks for
-`fr-fr` when told none; Italian has no Staan market and uses `en-gb`. When Staan cannot answer (`StaanUnavailableError`:
-unreachable, key refused, credit spent) the same search runs on SearXNG, the reason joins `unresponsive_engines` as
-`staan: …`, and `WebSearchedEvent.notice` carries a general sentence in the user's language
-(`agent.web_search.notice.fallback`, no provider named) that the OpenWebUI pipe shows as the last status. It serves the
-Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that turned it on
+excerpts of the rest, marked as such. Hits come from `WebSearchHits`: core's `StaanClient` when `STAAN_API_KEY` is set,
+else core's `SearxngClient` (one request per query, at most three, taken in turns, each site once). A Staan hit carries
+the page Staan read (`WebSearchHit.page`), which is used instead of the browser, cut to the search's per-page share
+(`FetchedWebPage.within`); only hits without one are opened through `WebPageFetcher`. A hit not read whole gives the
+model Staan's passages, or its snippet when there are none, as for every SearXNG hit. `WebSearchBlock` renders the hits:
+for a tool call it fits them to the loop's `max_result_tokens`, else the loop's cut takes the last hits and the citation
+rule. The hits share the room equally (`SearchHitText.sharing`), and a page that was cut or does not fit gives its
+passages first, then its start. Titles and addresses are bounded (`MAX_TITLE_CHARACTERS`, `MAX_URL_CHARACTERS`), so one
+page cannot take the others' room. A publication date Staan knows is shown to the model as `published_at`, never made
+up. Staan is sent the market of the profile's `language`, or of the user's locale when it is `auto`
+(`StaanMarket.for_language`), since Staan ranks for `fr-fr` when told none; Italian has no Staan market and uses
+`en-gb`. A query Staan cannot answer (`StaanUnavailableError`: unreachable, over `STAAN_TIMEOUT` in total, key refused,
+credit spent) runs on SearXNG while the other queries keep Staan's answers, the reason joins `unresponsive_engines` as
+`staan: …`, and only when Staan answered none of them does `WebSearchedEvent.notice` carry a general sentence in the
+user's language (`agent.web_search.notice.fallback`, no provider named) that the OpenWebUI pipe shows as the last
+status. It serves the Web Search toggle (`chat_feature = WEB_SEARCH`) only on profiles that turned it on
 (`chat_feature_config_field = "web_search"`, published as `Agent.feature_config_fields()` and applied by the
 provisioner), and `web_search_step` searches nothing unless `RequestedFeatures.contains(WEB_SEARCH, ...)`. Its steps are
 named `web_search_*`, since `Knowledge` already has `search_*`. Hits without a host are dropped by the client, and
 `WebSearchedEvent.unresponsive_engines` names the engines that refused, so a blocked search does not pass for an empty
-one. The pages of one search share `PAGES_CHARACTER_BUDGET` (40,000 characters, `WebSearchConfig.page_characters`),
-because the result carries every page twice and events escape non-ASCII text, while NATS refuses an event over 1 MB.
-`UniversalAgent` offers it as the `search_web` tool. ADR `2026_11_25_agents_search_the_web_through_searxng`.
+one. The pages and excerpts of one search share `PAGES_CHARACTER_BUDGET` (40,000 characters,
+`WebSearchConfig.page_characters`), because the result carries every page twice and events escape non-ASCII text, while
+NATS refuses an event over 1 MB. A query no provider answered is in `WebSearchHits.unanswered`, also when SearXNG
+answered without hits because its engines refused, and the block names it as failed. The tool's `queries` text names the
+deployment's country (the profile's instructions may name another) and asks for no year the user did not mean, because
+models otherwise write the country of the question's language and the years their training ended in. `UniversalAgent`
+offers it as the `search_web` tool. ADR `2026_11_25_agents_search_the_web_through_searxng`.
 
 **`ToolLoop`** (needs `ToolLoopFields`: iteration and call limits, the per-result token cap, disabled tools and approval
 rules; the runner publishes its form with the blueprint's tools as options, so `as_form()` spreads nothing): the model
