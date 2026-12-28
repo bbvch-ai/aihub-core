@@ -141,6 +141,14 @@ def test_a_conversation_outgrows_the_prompt_by_its_size():
     assert not ToolLoopCondenser.outgrown(_conversation(), [], 10_000, _counter)
 
 
+def test_the_thinking_sent_back_with_a_tool_call_counts():
+    thinking = _calling("c1").model_copy(update={"reasoning_content": "first the budget"})
+
+    assert (
+        ToolLoopCondenser.size([thinking], [], _counter) == ToolLoopCondenser.size([_calling("c1")], [], _counter) + 3
+    )
+
+
 @pytest.mark.asyncio
 async def test_condensing_and_deciding_never_both_take_an_iteration():
     over = ToolLoopIterationEvent(state=_state(_conversation()))

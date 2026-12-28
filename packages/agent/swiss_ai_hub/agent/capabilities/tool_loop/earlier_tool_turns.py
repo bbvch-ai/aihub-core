@@ -47,7 +47,8 @@ class EarlierToolTurns:
 
         The question's key comes from `last_question` on the conversation as the client sent it, since condensing
         merges the earlier questions it counts. An answer without tools drops what was kept for its question, so a
-        regenerated answer does not get the calls of the one it replaced."""
+        regenerated answer does not get the calls of the one it replaced. The model's thinking is not kept: it belongs
+        to the answer it led to, and not every model accepts it back."""
         asked_at = max((index for index, message in enumerate(messages) if message.role == "user"), default=None)
         if question is None or asked_at is None:
             return
@@ -55,7 +56,9 @@ class EarlierToolTurns:
         turns: dict[str, list[dict]] = await self._thread_context.get(self._key, {})
         replaced = turns.pop(question, None)
         if exchange:
-            turns[question] = [message.model_dump(mode="json", exclude={"content"}) for message in exchange]
+            turns[question] = [
+                message.model_dump(mode="json", exclude={"content", "reasoning_content"}) for message in exchange
+            ]
         elif replaced is None:
             return
         kept_questions = list(turns)[-self.KEPT_TURNS :]

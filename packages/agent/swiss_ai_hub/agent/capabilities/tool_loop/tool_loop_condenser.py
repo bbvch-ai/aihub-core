@@ -78,10 +78,10 @@ class ToolLoopCondenser:
 
     @staticmethod
     def size(messages: list[Message], tools: list[ToolDefinition], counter: Callable[[str], list[int]]) -> int:
+        prompt = [message.to_llama_index() for message in messages]
+        thinking = [message.additional_kwargs.get("reasoning_content", "") for message in prompt]
         schemas = json.dumps([tool.to_openai() for tool in tools])
-        return estimate_prompt_tokens([message.to_llama_index() for message in messages], counter) + len(
-            counter(schemas)
-        )
+        return estimate_prompt_tokens(prompt, counter) + sum(len(counter(text)) for text in [*thinking, schemas])
 
     async def condense(self, state: ToolLoopState) -> ToolLoopState:
         """Condense until the prompt fits; when the tool schemas would leave the latest results no room, the model

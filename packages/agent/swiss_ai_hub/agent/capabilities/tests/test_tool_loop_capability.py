@@ -415,6 +415,27 @@ class TestDecisions:
         assert decided.state.messages[-1].tool_calls == reply.tool_calls
 
     @pytest.mark.asyncio
+    async def test_the_next_decision_sees_the_thinking_behind_the_calls(self):
+        """Without it, Kimi K2.6 now and then answers the next decision with nothing at all."""
+        reply = _calling(_tool_call("c1", "echo", "{}")).model_copy(
+            update={"reasoning_content": "Echo knows the time."}
+        )
+        (decided, *_), _ = await _decide(_state(), reply)
+        joined = await ToolLoop.join_step(
+            LoopAgent(),
+            decided=ToolCallsDecidedEvent.model_validate_json(decided.model_dump_json()),
+            results=[ToolResultEvent(tool_call_id="c1", name="echo", content="It is noon.")],
+            loop=_config(),
+            conversation=_conversation(ANSWER),
+        )
+
+        _, displayer = await _decide(joined.state, ANSWER)
+
+        question, calls, result = displayer.display_llm_stream.await_args.args[2]
+        assert calls.additional_kwargs["reasoning_content"] == "Echo knows the time."
+        assert not any("reasoning_content" in message.additional_kwargs for message in (question, result))
+
+    @pytest.mark.asyncio
     async def test_calls_beyond_the_run_budget_are_not_made(self):
         reply = _calling(_tool_call("c1", "echo", "{}"), _tool_call("c2", "echo", "{}"))
 

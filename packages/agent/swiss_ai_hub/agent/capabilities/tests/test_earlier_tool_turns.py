@@ -91,6 +91,19 @@ async def test_an_answer_without_tool_calls_keeps_nothing():
 
 
 @pytest.mark.asyncio
+async def test_the_thinking_behind_the_calls_is_not_kept():
+    thread_context = _ThreadContext()
+
+    await _keep(
+        thread_context,
+        [SYSTEM, QUESTION, CALL.model_copy(update={"reasoning_content": "The file has the regions."}), RESULT],
+    )
+
+    kept = thread_context.values["tool_loop:tools:earlier_turns"]["Which region grew most? #1"]
+    assert "reasoning_content" not in kept[0]
+
+
+@pytest.mark.asyncio
 async def test_only_the_latest_turns_are_kept():
     thread_context = _ThreadContext()
     for number in range(EarlierToolTurns.KEPT_TURNS + 2):
