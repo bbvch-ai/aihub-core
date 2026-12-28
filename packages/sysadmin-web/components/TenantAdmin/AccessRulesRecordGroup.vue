@@ -14,16 +14,23 @@
             :class="[isOpen ? 'rotate-90' : '', canOpen ? '' : 'invisible']"
             aria-hidden="true"
           />
+          <i
+            v-if="record.name === null"
+            class="pi pi-building shrink-0 text-surface-500 dark:text-surface-400"
+            aria-hidden="true"
+          />
+          <template v-else>
+            <Icon
+              name="mage:book"
+              class="size-4 shrink-0 text-surface-500 dark:text-surface-400"
+              aria-hidden="true"
+            />
+            <span class="sr-only">{{ t('tenant_admin.access_rules_transfer.role') }}</span>
+          </template>
           <span
             class="min-w-0 truncate font-semibold"
             :title="title"
           >{{ title }}</span>
-          <Tag
-            v-if="record.name !== null"
-            :value="t('tenant_admin.access_rules_transfer.role')"
-            severity="secondary"
-            class="shrink-0"
-          />
           <Tag
             v-if="record.status === 'new'"
             :value="t('tenant_admin.access_rules_transfer.new')"
