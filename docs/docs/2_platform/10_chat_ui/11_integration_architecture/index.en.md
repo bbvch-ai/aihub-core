@@ -160,8 +160,8 @@ When an agent lets the model choose its tools (see [Agents overview](../../5_age
 call shows in Open WebUI as one of its own collapsible tool blocks, under a readable label such as "Search our
 knowledge", with the result inside, as the model received it. Text the model streamed before a call moves into a
 collapsed thought, so the answer starts where the work ends. The model is told that the user has not seen such text, so
-it gives an answer it wrote while attaching a file again in full. While the agent gathers, the chat shows what it is
-doing, including when a long conversation is being condensed to fit the model.
+when it wrote its answer while attaching a file, it writes that answer out again in full. While the agent gathers, the
+chat shows what it is doing, including when a long conversation is being condensed to fit the model.
 
 - **Approvals**: a tool an admin marked for approval asks a yes/no confirmation in the chat that names the tool and what
   the call does. The call's input, such as a command the model wrote, is shown exactly as written, not as formatted

@@ -230,7 +230,7 @@ class ToolLoop(Capability):
             await ToolLoop._keep_answer_prompt(run_context, turn, tools, state.messages, requested)
             await EarlierToolTurns(thread_context, state.loop).keep(state.question, state.messages)
             # The notes are ours: kept as a user turn, the follow-up questions would be asked about them.
-            answer = turn.model_copy(update={"input_messages": (turn.input_messages or [])[: len(history)]})
+            answer = turn.model_copy(update={"input_messages": history})
             return await ToolLoop._finish(state, answer, exhausted, displayer, t)
 
         remaining = loop.tool_loop.max_tool_calls - state.tool_calls_made
@@ -660,8 +660,13 @@ class ToolLoop(Capability):
     def _notes(offers_tools: bool, exhausted: bool, unseen: str, t: LocaleHandler) -> list[str]:
         """What the model has to know for this turn only, so it never joins the loop's conversation. Without the first,
         a model told by its instructions to use tools calls one anyway, and the gateway strips the call to nothing."""
-        notes = [] if offers_tools else [t(f"agent.tool_loop.prompt.{'limit_reached' if exhausted else 'no_tools'}")]
-        return [*notes, t("agent.tool_loop.prompt.unseen_text", text=unseen)] if unseen else notes
+        notes: list[str] = []
+        if not offers_tools:
+            note = "limit_reached" if exhausted else "no_tools"
+            notes.append(t(f"agent.tool_loop.prompt.{note}"))
+        if unseen:
+            notes.append(t("agent.tool_loop.prompt.unseen_text", text=unseen))
+        return notes
 
     @staticmethod
     def _without_unseen_text(messages: list[Message]) -> tuple[list[Message], str]:

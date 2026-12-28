@@ -84,7 +84,7 @@ def _client(present: list[str] | None = None, staged: dict[str, str] | None = No
 
 
 class _RunValues:
-    """The run context's values, kept in memory."""
+    """The run context's values, kept in memory. The tools reach the thread's store through its `redis`."""
 
     def __init__(self) -> None:
         self.values: dict[str, Any] = {}
@@ -376,7 +376,7 @@ class TestTools:
 
         context.displayer.display_event.assert_awaited_once()
         s3.put_object.assert_called_once()
-        assert result == "chart.png is already attached to your answer, unchanged; write your answer now."
+        assert result == "chart.png is already attached to your answer, unchanged; do not attach it again."
 
     @pytest.mark.asyncio
     async def test_a_file_changed_since_is_attached_again(self, sandbox: Any, s3: Any, context: ToolContext) -> None:

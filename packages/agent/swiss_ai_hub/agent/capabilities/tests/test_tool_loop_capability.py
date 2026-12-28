@@ -648,12 +648,10 @@ class TestTextWrittenWithACall:
     async def test_the_answer_s_prompt_ends_without_the_note(self):
         """Follow-up questions are written from the answer's prompt, whose last user turn is the question."""
         messages = [Message.from_llama_index(HISTORY[0]), *self._round(self.ANSWERED)]
-        prompt = [*messages, Message.from_string(role="user", content=self._note(self.ANSWERED))]
-        turn = LLMEvent(input_messages=prompt, output_messages=[ANSWER], chat_model_name="text-generation/test")
 
-        with patch.object(ToolLoop, "_turn", AsyncMock(return_value=turn)):
-            finished, _ = await _decide(_state(iteration=1).model_copy(update={"messages": messages}), ANSWER)
+        finished, displayer = await _decide(_state(iteration=1).model_copy(update={"messages": messages}), ANSWER)
 
+        assert displayer.display_llm_stream.await_args.args[2][-1].content == self._note(self.ANSWERED)
         assert [message.role for message in finished.answer.input_messages] == ["user", "assistant", "tool"]
 
     @pytest.mark.asyncio

@@ -208,12 +208,13 @@ class SandboxTools(BaseToolSpec):
         download link is added below your answer by itself; never write a link or a path to it yourself, since such
         links do not work."""
         workspace = await self._workspace()
-        content, content_type = await workspace.client.view(workspace.path(path))
-        attached_key, digest = ATTACHED_KEY.format(path=workspace.path(path)), hashlib.sha256(content).hexdigest()
+        resolved = workspace.path(path)
+        content, content_type = await workspace.client.view(resolved)
+        attached_key, digest = ATTACHED_KEY.format(path=resolved), hashlib.sha256(content).hexdigest()
         run_context = self.context.run_context
         # Told not to, models still attach a file again while they write the answer out; the user got two links to it.
         if run_context and await run_context.get(attached_key) == digest:
-            return f"{posixpath.basename(path)} is already attached to your answer, unchanged; write your answer now."
+            return f"{posixpath.basename(path)} is already attached to your answer, unchanged; do not attach it again."
         displayed = await workspace.keep_content(path, content, content_type)
         await self.context.displayer.display_event(displayed)
         if run_context:
