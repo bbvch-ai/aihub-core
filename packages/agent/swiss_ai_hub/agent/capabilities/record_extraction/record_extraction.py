@@ -301,7 +301,7 @@ class RecordExtraction(Capability):
         listing = await RecordExtraction._listing(form)
         answered = form.answered(response.response, listing, t)
         if isinstance(answered, ExtractRecordsToolArguments):
-            return RecordExtraction._called(form.tool_call_id, answered, form.collections, form.reading)
+            return RecordExtraction._called(form.tool_call_id, answered, form.collections, t, form.reading)
         if not ExtractionForm.is_no(response.response):
             await run_context.set(REWRITTEN_KEY, True)
         return ToolResultEvent(tool_call_id=form.tool_call_id, name=EXTRACT_RECORDS_TOOL, content=answered)
@@ -317,23 +317,26 @@ class RecordExtraction(Capability):
         tool_call_id: str,
         arguments: ExtractRecordsToolArguments,
         collections: list[BucketNamespacePair],
+        t: LocaleHandler,
         reading: ExtractionRequestAnswer | None = None,
     ) -> ExtractRecordsEvent:
         """The call as the user answered the form, with the period, types and document condition it was read with
-        from its request."""
+        from its request, each within the profile's condition; the rows are the ones the form was answered with."""
         selection = arguments.selection
+        rows = arguments.instructions
         if reading is not None:
+            rows = reading.model_copy(update={"instructions": rows}).bounded_rows(t)
             selection = selection.model_copy(
-                update={"path_date_range": reading.path_date_range, "metadata_filter": reading.metadata_filter}
+                update={"path_date_range": reading.path_date_range, "metadata_filter": reading.bounded_filter}
             )
         event = RecordExtraction.extract(
             selection,
             arguments.fields,
             collections,
-            arguments.instructions,
+            rows,
             arguments.row_terms,
             document_terms=arguments.document_terms,
-            document_condition=reading.document_condition if reading else None,
+            document_condition=reading.bounded_document_condition(t) if reading else None,
         )
         return event.model_copy(update={"tool_call_id": tool_call_id})
 

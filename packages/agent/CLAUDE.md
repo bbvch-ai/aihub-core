@@ -496,7 +496,8 @@ the model:
     the request's own fields, wherever documents are selected or judged. `ProfileBoundary.refusal` answers a request
     that contradicts it (`profile_conflict`, kept only when the name stands in the user's words) before anything is
     read; `ProfileBoundary.lines` names it in the answer, the form and the discovery loop. Instructions that cannot be
-    read stop the request. ADR `2026_12_28_profile_condition_read_apart_from_the_request`.
+    read stop the request (`UnreadableProfileInstructionsError`, answered with a message of its own). ADR
+    `2026_12_28_profile_condition_read_apart_from_the_request`.
   - **Profile columns lead every table** (#573 follow-up). `RecordExtractionConfig.columns` (set by the Instruction
     section below; `profile_columns` trims it) is passed to the reading (`profile_columns` in `read_request`, so the
     model lists only further columns) and merged in code by `ExtractionRequestPlainAnswer.with_profile_columns`: in

@@ -107,6 +107,7 @@ messages:
     \ amount\"."
   declined: As you declined the request, I did not read any documents. Send a new
     request whenever you want a table.
+  unreadable_instructions: 'I could not read this agent''s instructions, so I read no documents: they may limit what it reads. Please try again. If it happens again, ask an administrator to check the Instruction Prompt in the agent''s profile.'
   no_request: I could not tell which table you want. Please name the records you need
     and the table's columns.
 form:

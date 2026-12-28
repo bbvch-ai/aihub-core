@@ -207,7 +207,7 @@ class KnowledgeExtractionAgent(Agent):
         listing = await WholeScopeRequest.listing(scope)
         if answers.correction is not None:
             history = ExtractionRequestForm.answered(ctx.history, response.request_event.question, answers.correction)
-            reading = await ChatRequest.read(
+            reread = await ChatRequest.read(
                 history,
                 scope,
                 listing,
@@ -219,6 +219,9 @@ class KnowledgeExtractionAgent(Agent):
                 event.locale,
                 widens_period_folders=answers.keeps_location,
             )
+            if isinstance(reread, str):
+                return await ExtractionAnswer.notice(reread, ctx.query, displayer)
+            reading = reread
         if reading is None or not reading.is_table_request:
             return await ExtractionAnswer.notice(
                 t("agent.knowledge_extraction_agent.messages.no_request"), ctx.query, displayer

@@ -18,6 +18,9 @@ from swiss_ai_hub.agent.capabilities.record_extraction.profile_boundary import P
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_condition import ProfileCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_instruction_reading import ProfileInstructionReading
 from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import UnderstoodRequest
+from swiss_ai_hub.agent.capabilities.record_extraction.unreadable_profile_instructions_error import (
+    UnreadableProfileInstructionsError,
+)
 from swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request import WholeScopeRequest
 from swiss_ai_hub.agent.capabilities.tests.test_type_boundary import LISTING, _reading, _scope
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
@@ -173,11 +176,26 @@ class TestReading:
         assert reading.profile_conflict is None
         assert reading.bounded_document_condition(T) == "from Globex Systems AG"
 
+    @pytest.mark.parametrize(
+        ("conflict", "message"),
+        [("Initech AG", "contracts with initech"), ("Mueller", "contracts with Müller")],
+        ids=["suffix", "spelling"],
+    )
+    def test_a_conflict_named_in_another_form_is_not_refused_but_still_bounded_and_shown(
+        self, conflict: str, message: str
+    ):
+        reading = _request(profile_conflict=conflict).with_a_conflict_the_user_wrote(message)
+
+        assert ProfileBoundary.refusal(reading, T) is None
+        assert reading.bounded_document_condition(T) == "from Globex Systems AG"
+        assert "**Condition from the profile:** from Globex Systems AG" in UnderstoodRequest.text(
+            reading, _scope(), False, T
+        )
+
     @pytest.mark.asyncio
     async def test_instructions_that_cannot_be_read_stop_the_request_instead_of_widening_it(self):
-        reading, _ = await _read("all invoices", _request(None), None, INSTRUCTIONS)
-
-        assert reading is None
+        with pytest.raises(UnreadableProfileInstructionsError):
+            await _read("all invoices", _request(None), None, INSTRUCTIONS)
 
     @pytest.mark.asyncio
     async def test_without_instructions_no_second_call_is_made(self):

@@ -109,6 +109,7 @@ messages:
     2025: Rechnungsnummer, Position, Betrag".'
   declined: Da Sie die Anfrage abgelehnt haben, habe ich keine Dokumente gelesen.
     Senden Sie eine neue Anfrage, wenn Sie eine Tabelle möchten.
+  unreadable_instructions: 'Ich konnte die Anweisungen dieses Agenten nicht lesen und habe deshalb keine Dokumente gelesen: Sie können einschränken, was er liest. Bitte versuchen Sie es erneut. Geschieht es wieder, bitten Sie einen Administrator, den Anweisungs-Prompt im Profil des Agenten zu prüfen.'
   no_request: Ich konnte nicht erkennen, welche Tabelle Sie möchten. Bitte nennen
     Sie die gesuchten Datensätze und die Spalten der Tabelle.
 form:

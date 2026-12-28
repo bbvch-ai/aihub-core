@@ -106,6 +106,7 @@ messages:
     "ogni posizione hardware sulle fatture 2025: numero di fattura, articolo, importo".'
   declined: Poiché ha rifiutato la richiesta, non ho letto alcun documento. Invii
     una nuova richiesta quando desidera una tabella.
+  unreadable_instructions: 'Non ho potuto leggere le istruzioni di questo agente, quindi non ho letto alcun documento: possono limitare ciò che legge. Riprovi. Se succede di nuovo, chieda a un amministratore di controllare il Prompt di istruzione nel profilo dell''agente.'
   no_request: Non ho capito quale tabella desidera. Indichi i record che le servono
     e le colonne della tabella.
 form:

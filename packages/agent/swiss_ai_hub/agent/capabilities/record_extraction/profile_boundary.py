@@ -1,6 +1,7 @@
 from swiss_ai_hub.core.i18n import LocaleHandler
 
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
+from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
 
 _MESSAGES = "agent.record_extraction.request"
 
@@ -16,9 +17,9 @@ class ProfileBoundary:
         profile = reading.profile_condition
         if profile is None or profile.is_empty:
             return None
-        types = reading.document_types
-        outside = ", ".join(kind.value.replace("_", " ") for kind in types) if not profile.allowed_types(types) else ""
-        requested = (reading.profile_conflict or "").strip() or outside
+        every_type_is_outside = not profile.allowed_types(reading.document_types)
+        outside_types = TypeBoundary.names(reading.document_types) if every_type_is_outside else ""
+        requested = (reading.profile_conflict or "").strip() or outside_types
         if not requested:
             return None
         return t(f"{_MESSAGES}.profile_conflict", profile=profile.text(t), requested=requested)

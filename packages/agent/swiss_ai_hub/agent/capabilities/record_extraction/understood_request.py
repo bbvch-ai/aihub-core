@@ -8,6 +8,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_boundary import ProfileBoundary
+from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
 
 _MESSAGES = "agent.record_extraction.request"
 
@@ -46,6 +47,6 @@ class UnderstoodRequest:
         strict profile reads no related or unclassified document, so the line does not offer them."""
         if not scope.restricting_types:
             return []
-        types = ", ".join(kind.value.replace("_", " ") for kind in scope.restricting_types)
+        types = TypeBoundary.names(scope.restricting_types)
         key = "understood_types_strict" if scope.strict_types else "understood_types"
         return [t(f"{_MESSAGES}.{key}", types=types)]

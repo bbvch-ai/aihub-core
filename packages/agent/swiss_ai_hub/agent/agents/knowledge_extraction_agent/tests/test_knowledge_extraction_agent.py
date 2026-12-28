@@ -2478,3 +2478,25 @@ class TestProfileCondition:
 
         assert "contracts with Hooli" in (request.document_condition or "")
         assert "only signed versions" in (request.document_condition or "")
+
+    @pytest.mark.asyncio
+    async def test_unreadable_instructions_are_named_instead_of_asking_for_another_request(
+        self, profile_reading: AsyncMock
+    ):
+        profile_reading.return_value = None
+
+        answer, _, _ = await _discover(_reading())
+
+        assert isinstance(answer, CompleteConversationEvent)
+        content = answer.stop.output_messages[-1].content
+        assert content == T("agent.knowledge_extraction_agent.messages.unreadable_instructions")
+
+    @pytest.mark.asyncio
+    async def test_instructions_unreadable_after_a_form_correction_are_named_too(self, profile_reading: AsyncMock):
+        profile_reading.side_effect = [ProfileCondition(), None]
+
+        answer, _, _ = await _discover(_reading(), answer="Document Condition: only signed versions", reread=_reading())
+
+        assert isinstance(answer, CompleteConversationEvent)
+        content = answer.stop.output_messages[-1].content
+        assert content == T("agent.knowledge_extraction_agent.messages.unreadable_instructions")

@@ -108,6 +108,7 @@ messages:
     \ : numéro de facture, article, montant\"."
   declined: Comme vous avez refusé la demande, je n'ai lu aucun document. Envoyez
     une nouvelle demande quand vous voulez un tableau.
+  unreadable_instructions: 'Je n''ai pas pu lire les instructions de cet agent, je n''ai donc lu aucun document : elles peuvent limiter ce qu''il lit. Veuillez réessayer. Si cela se reproduit, demandez à un administrateur de vérifier le Prompt d''instruction dans le profil de l''agent.'
   no_request: Je n'ai pas pu comprendre quel tableau vous voulez. Veuillez nommer
     les enregistrements voulus et les colonnes du tableau.
 form:

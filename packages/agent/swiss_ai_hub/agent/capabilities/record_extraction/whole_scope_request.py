@@ -27,6 +27,9 @@ from swiss_ai_hub.agent.capabilities.record_extraction.profile_instruction_readi
 from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
 from swiss_ai_hub.agent.capabilities.record_extraction.type_boundary import TypeBoundary
+from swiss_ai_hub.agent.capabilities.record_extraction.unreadable_profile_instructions_error import (
+    UnreadableProfileInstructionsError,
+)
 
 _MESSAGES = "agent.record_extraction.request"
 _PLACE_FIELDS = ("collection", "path_glob", "path_regex")
@@ -68,7 +71,8 @@ class WholeScopeRequest:
         loses the date folders the model made of the period (ADR 2026_11_21), last, so a named file never makes a
         widened place drop out; a Location the user typed into the form is read as written. The profile's columns lead
         the columns read, so the reading only adds the ones the request names besides them. The condition in the
-        profile's instructions is read apart, at the same time; when it cannot be read, neither is the request."""
+        profile's instructions is read apart, at the same time; when it cannot be read,
+        `UnreadableProfileInstructionsError` stops the request."""
         facets = SelectionFacets.lines(listing.documents, t)
         document_types = "\n".join(
             lines
@@ -91,7 +95,9 @@ class WholeScopeRequest:
             ),
             WholeScopeRequest._profile_condition(instructions, document_types, llm, displayer, user, t),
         )
-        if reading is None or profile_condition is None:
+        if profile_condition is None:
+            raise UnreadableProfileInstructionsError
+        if reading is None:
             return None
         reading = reading.with_profile_columns(profile_columns).model_copy(
             update={"profile_condition": profile_condition}
