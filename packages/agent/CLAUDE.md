@@ -596,7 +596,9 @@ the model:
     Match) or like another field gets a number (`File 2`), so figures and notes over the table never read the wrong
     column; the aggregation then refuses the field's own name (`file`), which could mean either. The CSV keeps every
     column and value whole, and is named `ExtractionTable.filename` (the one filtered type and the period, e.g.
-    `invoice_2026-10-10_to_2026-10-20.csv`). No event grows with the rows, pinned by `test_event_sizes.py`.
+    `invoice_2026-10-10_to_2026-10-20.csv`). `ExtractionRowOrder` sorts the rows by the first field with a value, never
+    by the source columns, before both the preview and the CSV are written, so the two agree. No event grows with the
+    rows, pinned by `test_event_sizes.py`.
   - The join is per extraction: every per-document event carries its `ExtractionRun` (id, file count), and
     `assemble_table_step` is triggered by each result and fires once its extraction has a result per document. A failing
     document answers with its failure rather than raising, since the join waits for one result per document.

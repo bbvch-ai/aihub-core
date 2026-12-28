@@ -71,7 +71,11 @@ flowchart LR
    ganze Tabelle als CSV-Datei: im Chat an die Antwort angehängt, über die API als Download-Link. Ein Dokument, das
    nicht gelesen werden konnte, wird mit dem Grund unter der Tabelle aufgeführt; die Zeilen der anderen Dokumente sind
    davon nicht betroffen. Dokumente, die gelesen wurden, aber keine Zeilen ergaben, stehen unter «Keine Zeilen aus»,
-   damit ein leeres Ergebnis nie wie eine fehlende Klausel aussieht.
+   damit ein leeres Ergebnis nie wie eine fehlende Klausel aussieht. Die Zeilen sind nach der ersten Datenspalte
+   sortiert, die einen Wert enthält, in der Antwort wie in der CSV-Datei: Zahlen und Daten nach ihrem Wert, Text
+   alphabetisch, Zeilen ohne Wert zuletzt. Die Spalten, die die Quelle nennen (Sammlung, Pfad und Datei), zählen nicht.
+   Verträge mit den Standardspalten sind deshalb nach Datum sortiert; um sie nach Lieferant zu sortieren, setzen Sie
+   unter **Spalten** den Aussteller an die erste Stelle.
 
 Der Chat zeigt jeden Schritt, während er geschieht: eine Zeile dazu, wie viele Dokumente gelesen werden, welche Spalten
 die Tabelle hat und wie lange es ungefähr dauert; eine Zeile, wenn ein langes Dokument beginnt; eine Zeile pro Dokument,
