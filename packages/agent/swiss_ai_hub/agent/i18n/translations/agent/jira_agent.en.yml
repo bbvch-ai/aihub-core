@@ -17,19 +17,18 @@ config:
       the answer shows it to everyone who uses the profile.
   use_tool_loop:
     label: Use tool loop mode
-    help: >-
-      Good for questions: the model finds, counts and reads tickets with tools, comments and
-      change history included. Leave it off for release notes and reviews, which need every
-      ticket in full. It needs a model that supports tool calls, and users can then see
-      everything this Jira account may read in the projects, so choose an account that sees
-      only what they may see.
+    help: 'Good for questions: the model finds, counts and reads tickets with tools,
+      comments and change history included. Leave it off for release notes and reviews,
+      which need every ticket in full. It needs a model that supports tool calls,
+      and users can then see everything this Jira account may read in the projects,
+      so choose an account that sees only what they may see.'
   additional_fields:
     label: Additional fields
-    help: >-
-      Further Jira fields the assistant may show, search, group by and, for numbers, add up.
-      Enter the name as Jira shows it, or the id, e.g. customfield_10046. Enter the id when
-      two fields share a name, and also when Jira already has a built-in field of that name,
-      such as Priority. Sprint and story points are found without an entry here.
+    help: Further Jira fields the assistant may show, search, group by and, for numbers,
+      add up. Enter the name as Jira shows it, or the id, e.g. customfield_10046.
+      Enter the id when two fields share a name, and also when Jira already has a
+      built-in field of that name, such as Priority. Sprint and story points are found
+      without an entry here.
   query_instructions:
     label: Query instructions
     help: How a request becomes a JQL condition, e.g. which fields to use or an exact
@@ -37,10 +36,9 @@ config:
       projects, their versions and today's date.
   response_instructions:
     label: Response instructions
-    help: >-
-      How the selected tickets are answered, e.g. release notes grouped by type, or a quality
-      review of each ticket. Without tool loop mode, the model receives every selected ticket
-      in full.
+    help: How the selected tickets are answered, e.g. release notes grouped by type,
+      or a quality review of each ticket. Without tool loop mode, the model receives
+      every selected ticket in full.
 steps:
   contextualize:
     name: Read the request
@@ -57,14 +55,12 @@ steps:
       them, as the response instructions say.
   start_loop:
     name: Prepare the question
-    description: >-
-      Checks the Jira connection, reads the releases and any JQL in the message, and hands the
-      question to the model with its tools.
+    description: Checks the Jira connection, reads the releases and any JQL in the
+      message, and hands the question to the model with its tools.
   complete_loop:
     name: Finish the answer
-    description: >-
-      Decides from what the lookups found whether this is an answer or a refusal, and adds what
-      the user must know beside it.
+    description: Decides from what the lookups found whether this is an answer or
+      a refusal, and adds what the user must know beside it.
 tools:
   find_tickets: Find tickets
   count_tickets: Count tickets
@@ -80,8 +76,8 @@ thoughts:
     (attempt %{attempt} of %{attempts}).
   tickets_found: Read %{count} tickets from Jira.
 messages:
-  own_name_needed: >-
-    I do not know who you are in Jira. Please tell me your name as Jira shows it, then I can look for your tickets.
+  own_name_needed: I do not know who you are in Jira. Please tell me your name as
+    Jira shows it, then I can look for your tickets.
   invalid_configuration: This assistant's Jira connection is not set up correctly.
     Please ask an administrator to check it.
   access_denied: Jira rejected this assistant's credentials, so I cannot read the
@@ -107,8 +103,7 @@ messages:
     it.
   unknown_version: 'Version %{requested} does not exist in %{projects}. Known versions:
     %{known}.'
-  and_more: >-
-    %{listed} and %{count} more
+  and_more: '%{listed} and %{count} more'
   unknown_version_none: Version %{requested} does not exist in %{projects}, which
     list no versions yet.
   unknown_project: This assistant reads only %{projects}; it does not know "%{requested}"
@@ -175,63 +170,49 @@ messages:
   note_issue_type_read_chosen: The query chose the issue types %{values}, which the
     request does not name.
   not_looked_up: I could not look this up as asked.
-  nobody_named: >-
-    I find nobody named "%{name}" in Jira's people search. It shows only active accounts.
-  nobody_changed_by: >-
-    Among the tickets looked at, nobody whose name matches "%{name}" made this change.
-  sprint_by_id: >-
-    The sprint with the id %{id} is "%{sprint}".
-  sees_filtered: >-
-    This assistant only sees tickets that match: `%{jql}`. Others are not counted, so 0 or
-    100 % can be an effect of this filter.
-  no_sprint_reports: >-
-    What a sprint had committed to, its velocity and its burndown cannot be told from
-    Jira's tickets. The tickets show only today's state.
-  tickets_not_read: >-
-    Not read for lack of room: %{keys}.
-  tickets_not_in_full: >-
-    Not shown in full to the model: %{keys}.
-  lookup_failed: >-
-    One lookup failed, so this answer may be incomplete. %{reason}
-  lookup_broke_off: >-
-    A lookup broke off for a technical reason. Please try again later; if it keeps happening,
-    ask an administrator.
-  lookup_too_large: >-
-    One lookup matched more than %{limit} tickets and was not counted. If this answer adds up
-    parts, the platform did not count that sum.
-  words_in_comments: >-
-    Jira itself searched the comments for words, so those numbers are approximate.
-  fields_not_read: >-
-    Jira did not hand over its list of fields just now, so I cannot use sprints, story points or
-    additional fields. Please try again later.
-  field_unknown: >-
-    This assistant is set up to use the additional field "%{name}", but this Jira has no field
-    of that name that its projects can use. Please ask an administrator to correct the name, or
-    to enter the id, e.g. customfield_10046.
-  field_ambiguous: >-
-    This Jira has several fields called "%{name}", so I cannot tell which one is meant. Please
-    ask an administrator to enter the id of the right one, e.g. customfield_10046.
-  field_unsupported: >-
-    The additional field "%{name}" holds values of a kind this assistant cannot read. Please ask
-    an administrator to remove it from the settings.
-  field_unsearchable: >-
-    Jira does not allow searching by the additional field "%{name}", so this assistant cannot
-    use it. Please ask an administrator to remove it from the settings.
-  sprint_missing: >-
-    This Jira has no sprint field, so I cannot answer by sprint.
-  sprint_ambiguous: >-
-    This Jira has several sprint fields, so I cannot tell which one is meant. Please ask an
-    administrator to add the id of the right one to the additional fields.
-  story_points_missing: >-
-    I found no story point field in this Jira. If the team's field has another name, an
-    administrator can add it to the additional fields.
-  story_points_ambiguous: >-
-    This Jira has several fields called Story Points, so I cannot tell which one is meant.
-    Please ask an administrator to add the id of the right one to the additional fields.
-  no_ticket_read: >-
-    No ticket was read for this answer.
-  answered_from_earlier: >-
-    This answer comes from what was read earlier in this conversation. Nothing was read again.
+  nobody_named: I find nobody named "%{name}" in Jira's people search. It shows only
+    active accounts.
+  nobody_changed_by: Among the tickets looked at, nobody whose name matches "%{name}"
+    made this change.
+  sprint_by_id: The sprint with the id %{id} is "%{sprint}".
+  sees_filtered: 'This assistant only sees tickets that match: `%{jql}`. Others are
+    not counted, so 0 or 100 % can be an effect of this filter.'
+  no_sprint_reports: What a sprint had committed to, its velocity and its burndown
+    cannot be told from Jira's tickets. The tickets show only today's state.
+  tickets_not_read: 'Not read for lack of room: %{keys}.'
+  tickets_not_in_full: 'Not shown in full to the model: %{keys}.'
+  lookup_failed: One lookup failed, so this answer may be incomplete. %{reason}
+  lookup_broke_off: A lookup broke off for a technical reason. Please try again later;
+    if it keeps happening, ask an administrator.
+  lookup_too_large: One lookup matched more than %{limit} tickets and was not counted.
+    If this answer adds up parts, the platform did not count that sum.
+  words_in_comments: Jira itself searched the comments for words, so those numbers
+    are approximate.
+  fields_not_read: Jira did not hand over its list of fields just now, so I cannot
+    use sprints, story points or additional fields. Please try again later.
+  field_unknown: This assistant is set up to use the additional field "%{name}", but
+    this Jira has no field of that name that its projects can use. Please ask an administrator
+    to correct the name, or to enter the id, e.g. customfield_10046.
+  field_ambiguous: This Jira has several fields called "%{name}", so I cannot tell
+    which one is meant. Please ask an administrator to enter the id of the right one,
+    e.g. customfield_10046.
+  field_unsupported: The additional field "%{name}" holds values of a kind this assistant
+    cannot read. Please ask an administrator to remove it from the settings.
+  field_unsearchable: Jira does not allow searching by the additional field "%{name}",
+    so this assistant cannot use it. Please ask an administrator to remove it from
+    the settings.
+  sprint_missing: This Jira has no sprint field, so I cannot answer by sprint.
+  sprint_ambiguous: This Jira has several sprint fields, so I cannot tell which one
+    is meant. Please ask an administrator to add the id of the right one to the additional
+    fields.
+  story_points_missing: I found no story point field in this Jira. If the team's field
+    has another name, an administrator can add it to the additional fields.
+  story_points_ambiguous: This Jira has several fields called Story Points, so I cannot
+    tell which one is meant. Please ask an administrator to add the id of the right
+    one to the additional fields.
+  no_ticket_read: No ticket was read for this answer.
+  answered_from_earlier: This answer comes from what was read earlier in this conversation.
+    Nothing was read again.
 prompt:
   query_role: |-
     You write the JQL condition that selects the Jira tickets a user's request is about.

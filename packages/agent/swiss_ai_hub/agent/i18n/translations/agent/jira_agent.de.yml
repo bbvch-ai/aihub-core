@@ -18,21 +18,19 @@ config:
       das Profil benutzen.
   use_tool_loop:
     label: Tool-Loop-Modus verwenden
-    help: >-
-      Gut für Fragen: Das Modell sucht, zählt und liest Tickets mit Werkzeugen, auch
-      Kommentare und Änderungsverlauf. Für Versionshinweise und Prüfungen ausgeschaltet
-      lassen, denn sie brauchen jedes Ticket vollständig. Der Modus braucht ein Modell, das
-      Tool-Aufrufe unterstützt, und die Benutzerinnen und Benutzer können dann alles sehen,
-      was dieses Jira-Konto in den Projekten lesen darf. Wählen Sie deshalb ein Konto, das nur
-      sieht, was sie sehen dürfen.
+    help: 'Gut für Fragen: Das Modell sucht, zählt und liest Tickets mit Werkzeugen,
+      auch Kommentare und Änderungsverlauf. Für Versionshinweise und Prüfungen ausgeschaltet
+      lassen, denn sie brauchen jedes Ticket vollständig. Der Modus braucht ein Modell,
+      das Tool-Aufrufe unterstützt, und die Benutzerinnen und Benutzer können dann
+      alles sehen, was dieses Jira-Konto in den Projekten lesen darf. Wählen Sie deshalb
+      ein Konto, das nur sieht, was sie sehen dürfen.'
   additional_fields:
     label: Zusätzliche Felder
-    help: >-
-      Weitere Jira-Felder, die der Assistent anzeigen, durchsuchen, zum Gruppieren verwenden
-      und bei Zahlen zusammenzählen darf. Geben Sie den Namen ein, wie Jira ihn anzeigt, oder
-      die ID, z. B. customfield_10046. Geben Sie die ID ein, wenn zwei Felder gleich heissen,
-      und auch, wenn Jira schon ein eingebautes Feld dieses Namens hat, etwa Priority. Sprint
-      und Story Points werden ohne Eintrag gefunden.
+    help: Weitere Jira-Felder, die der Assistent anzeigen, durchsuchen, zum Gruppieren
+      verwenden und bei Zahlen zusammenzählen darf. Geben Sie den Namen ein, wie Jira
+      ihn anzeigt, oder die ID, z. B. customfield_10046. Geben Sie die ID ein, wenn
+      zwei Felder gleich heissen, und auch, wenn Jira schon ein eingebautes Feld dieses
+      Namens hat, etwa Priority. Sprint und Story Points werden ohne Eintrag gefunden.
   query_instructions:
     label: Anweisungen für die Abfrage
     help: Wie aus einer Anfrage eine JQL-Bedingung wird, z. B. welche Felder zu verwenden
@@ -40,10 +38,9 @@ config:
       Modell erhält ausserdem die Projekte, ihre Versionen und das heutige Datum.
   response_instructions:
     label: Anweisungen für die Antwort
-    help: >-
-      Wie die ausgewählten Tickets beantwortet werden, z. B. Versionshinweise nach Typ
-      gruppiert oder eine Qualitätsprüfung jedes Tickets. Ohne Tool-Loop-Modus erhält das
-      Modell jedes ausgewählte Ticket vollständig.
+    help: Wie die ausgewählten Tickets beantwortet werden, z. B. Versionshinweise
+      nach Typ gruppiert oder eine Qualitätsprüfung jedes Tickets. Ohne Tool-Loop-Modus
+      erhält das Modell jedes ausgewählte Ticket vollständig.
 steps:
   contextualize:
     name: Anfrage lesen
@@ -60,14 +57,13 @@ steps:
       daraus, wie es die Anweisungen für die Antwort vorgeben.
   start_loop:
     name: Frage vorbereiten
-    description: >-
-      Prüft die Verbindung zu Jira, liest die Versionen und JQL in der Nachricht und übergibt die
-      Frage dem Modell mit seinen Werkzeugen.
+    description: Prüft die Verbindung zu Jira, liest die Versionen und JQL in der
+      Nachricht und übergibt die Frage dem Modell mit seinen Werkzeugen.
   complete_loop:
     name: Antwort abschliessen
-    description: >-
-      Entscheidet anhand der gefundenen Tickets, ob dies eine Antwort oder eine Absage ist, und
-      ergänzt, was die Benutzerin oder der Benutzer dazu wissen muss.
+    description: Entscheidet anhand der gefundenen Tickets, ob dies eine Antwort oder
+      eine Absage ist, und ergänzt, was die Benutzerin oder der Benutzer dazu wissen
+      muss.
 tools:
   find_tickets: Tickets suchen
   count_tickets: Tickets zählen
@@ -83,8 +79,8 @@ thoughts:
     erneut gefragt (Versuch %{attempt} von %{attempts}).
   tickets_found: '%{count} Tickets aus Jira gelesen.'
 messages:
-  own_name_needed: >-
-    Ich weiss nicht, wer Sie in Jira sind. Bitte nennen Sie mir Ihren Namen, wie Jira ihn anzeigt, dann kann ich nach Ihren Tickets suchen.
+  own_name_needed: Ich weiss nicht, wer Sie in Jira sind. Bitte nennen Sie mir Ihren
+    Namen, wie Jira ihn anzeigt, dann kann ich nach Ihren Tickets suchen.
   invalid_configuration: Die Jira-Verbindung dieses Assistenten ist nicht richtig
     eingerichtet. Bitte lassen Sie sie von einer Administratorin oder einem Administrator
     prüfen.
@@ -118,8 +114,7 @@ messages:
     formulieren Sie sie anders.
   unknown_version: 'Die Version %{requested} gibt es in %{projects} nicht. Bekannte
     Versionen: %{known}.'
-  and_more: >-
-    %{listed} und %{count} weitere
+  and_more: '%{listed} und %{count} weitere'
   unknown_version_none: Die Version %{requested} gibt es in %{projects} nicht; dort
     sind noch keine Versionen erfasst.
   unknown_project: Dieser Assistent liest nur %{projects}; "%{requested}" kennt er
@@ -191,73 +186,59 @@ messages:
   note_issue_type_read_chosen: Die Abfrage hat die Vorgangstypen %{values} gewählt,
     die die Anfrage nicht nennt.
   not_looked_up: Ich konnte das nicht wie gewünscht nachschlagen.
-  nobody_named: >-
-    Ich finde in der Personensuche von Jira niemanden mit dem Namen "%{name}". Sie zeigt nur
-    aktive Konten.
-  nobody_changed_by: >-
-    Niemand, dessen Name zu "%{name}" passt, hat diese Änderung an den angeschauten Tickets gemacht.
-  sprint_by_id: >-
-    Der Sprint mit der ID %{id} heisst "%{sprint}".
-  sees_filtered: >-
-    Dieser Assistent sieht nur Tickets, auf die zutrifft: `%{jql}`. Andere werden nicht
-    mitgezählt, 0 oder 100 % können also an diesem Filter liegen.
-  no_sprint_reports: >-
-    Was für einen Sprint zugesagt war, seine Velocity und sein Burndown lassen sich aus
-    den Tickets von Jira nicht ablesen. Die Tickets zeigen nur den heutigen Stand.
-  tickets_not_read: >-
-    Aus Platzgründen nicht gelesen: %{keys}.
-  tickets_not_in_full: >-
-    Dem Modell nicht vollständig gezeigt: %{keys}.
-  lookup_failed: >-
-    Eine Abfrage ist fehlgeschlagen, deshalb ist diese Antwort vielleicht unvollständig.
-    %{reason}
-  lookup_broke_off: >-
-    Eine Abfrage ist aus einem technischen Grund abgebrochen. Bitte versuchen Sie es später noch
-    einmal; wenn es wieder geschieht, fragen Sie eine Administratorin oder einen Administrator.
-  lookup_too_large: >-
-    Eine Abfrage traf auf mehr als %{limit} Tickets zu und wurde nicht gezählt. Falls diese
-    Antwort Teile zusammenzählt, hat die Plattform diese Summe nicht gezählt.
-  words_in_comments: >-
-    Jira selbst hat die Kommentare nach Wörtern durchsucht, deshalb sind diese Zahlen ungefähr.
-  fields_not_read: >-
-    Jira hat die Liste seiner Felder gerade nicht herausgegeben, deshalb kann ich Sprints, Story
-    Points und zusätzliche Felder nicht verwenden. Bitte versuchen Sie es später noch einmal.
-  field_unknown: >-
-    Für diesen Assistenten ist das zusätzliche Feld "%{name}" eingestellt, aber dieses Jira hat
-    kein Feld dieses Namens, das seine Projekte verwenden können. Bitten Sie eine
-    Administratorin oder einen Administrator, den Namen zu korrigieren oder die ID einzutragen,
-    z. B. customfield_10046.
-  field_ambiguous: >-
-    Dieses Jira hat mehrere Felder mit dem Namen "%{name}", deshalb weiss ich nicht, welches
-    gemeint ist. Bitten Sie eine Administratorin oder einen Administrator, die ID des richtigen
-    Felds einzutragen, z. B. customfield_10046.
-  field_unsupported: >-
-    Das zusätzliche Feld "%{name}" enthält Werte einer Art, die dieser Assistent nicht lesen
-    kann. Bitten Sie eine Administratorin oder einen Administrator, es aus den Einstellungen zu
-    entfernen.
-  field_unsearchable: >-
-    Jira lässt keine Suche nach dem zusätzlichen Feld "%{name}" zu, deshalb kann dieser
-    Assistent es nicht verwenden. Bitten Sie eine Administratorin oder einen Administrator, es
-    aus den Einstellungen zu entfernen.
-  sprint_missing: >-
-    Dieses Jira hat kein Sprint-Feld, deshalb kann ich nicht nach Sprint antworten.
-  sprint_ambiguous: >-
-    Dieses Jira hat mehrere Sprint-Felder, deshalb weiss ich nicht, welches gemeint ist. Bitten
-    Sie eine Administratorin oder einen Administrator, die ID des richtigen Felds bei den
-    zusätzlichen Feldern einzutragen.
-  story_points_missing: >-
-    Ich habe in diesem Jira kein Feld für Story Points gefunden. Heisst das Feld des Teams
-    anders, kann eine Administratorin oder ein Administrator es bei den zusätzlichen Feldern
-    eintragen.
-  story_points_ambiguous: >-
-    Dieses Jira hat mehrere Felder mit dem Namen Story Points, deshalb weiss ich nicht, welches
-    gemeint ist. Bitten Sie eine Administratorin oder einen Administrator, die ID des richtigen
-    Felds bei den zusätzlichen Feldern einzutragen.
-  no_ticket_read: >-
-    Für diese Antwort wurde kein Ticket gelesen.
-  answered_from_earlier: >-
-    Diese Antwort stützt sich auf das, was früher in diesem Gespräch gelesen wurde. Es wurde
-    nichts neu gelesen.
+  nobody_named: Ich finde in der Personensuche von Jira niemanden mit dem Namen "%{name}".
+    Sie zeigt nur aktive Konten.
+  nobody_changed_by: Niemand, dessen Name zu "%{name}" passt, hat diese Änderung an
+    den angeschauten Tickets gemacht.
+  sprint_by_id: Der Sprint mit der ID %{id} heisst "%{sprint}".
+  sees_filtered: 'Dieser Assistent sieht nur Tickets, auf die zutrifft: `%{jql}`.
+    Andere werden nicht mitgezählt, 0 oder 100 % können also an diesem Filter liegen.'
+  no_sprint_reports: Was für einen Sprint zugesagt war, seine Velocity und sein Burndown
+    lassen sich aus den Tickets von Jira nicht ablesen. Die Tickets zeigen nur den
+    heutigen Stand.
+  tickets_not_read: 'Aus Platzgründen nicht gelesen: %{keys}.'
+  tickets_not_in_full: 'Dem Modell nicht vollständig gezeigt: %{keys}.'
+  lookup_failed: Eine Abfrage ist fehlgeschlagen, deshalb ist diese Antwort vielleicht
+    unvollständig. %{reason}
+  lookup_broke_off: Eine Abfrage ist aus einem technischen Grund abgebrochen. Bitte
+    versuchen Sie es später noch einmal; wenn es wieder geschieht, fragen Sie eine
+    Administratorin oder einen Administrator.
+  lookup_too_large: Eine Abfrage traf auf mehr als %{limit} Tickets zu und wurde nicht
+    gezählt. Falls diese Antwort Teile zusammenzählt, hat die Plattform diese Summe
+    nicht gezählt.
+  words_in_comments: Jira selbst hat die Kommentare nach Wörtern durchsucht, deshalb
+    sind diese Zahlen ungefähr.
+  fields_not_read: Jira hat die Liste seiner Felder gerade nicht herausgegeben, deshalb
+    kann ich Sprints, Story Points und zusätzliche Felder nicht verwenden. Bitte versuchen
+    Sie es später noch einmal.
+  field_unknown: Für diesen Assistenten ist das zusätzliche Feld "%{name}" eingestellt,
+    aber dieses Jira hat kein Feld dieses Namens, das seine Projekte verwenden können.
+    Bitten Sie eine Administratorin oder einen Administrator, den Namen zu korrigieren
+    oder die ID einzutragen, z. B. customfield_10046.
+  field_ambiguous: Dieses Jira hat mehrere Felder mit dem Namen "%{name}", deshalb
+    weiss ich nicht, welches gemeint ist. Bitten Sie eine Administratorin oder einen
+    Administrator, die ID des richtigen Felds einzutragen, z. B. customfield_10046.
+  field_unsupported: Das zusätzliche Feld "%{name}" enthält Werte einer Art, die dieser
+    Assistent nicht lesen kann. Bitten Sie eine Administratorin oder einen Administrator,
+    es aus den Einstellungen zu entfernen.
+  field_unsearchable: Jira lässt keine Suche nach dem zusätzlichen Feld "%{name}"
+    zu, deshalb kann dieser Assistent es nicht verwenden. Bitten Sie eine Administratorin
+    oder einen Administrator, es aus den Einstellungen zu entfernen.
+  sprint_missing: Dieses Jira hat kein Sprint-Feld, deshalb kann ich nicht nach Sprint
+    antworten.
+  sprint_ambiguous: Dieses Jira hat mehrere Sprint-Felder, deshalb weiss ich nicht,
+    welches gemeint ist. Bitten Sie eine Administratorin oder einen Administrator,
+    die ID des richtigen Felds bei den zusätzlichen Feldern einzutragen.
+  story_points_missing: Ich habe in diesem Jira kein Feld für Story Points gefunden.
+    Heisst das Feld des Teams anders, kann eine Administratorin oder ein Administrator
+    es bei den zusätzlichen Feldern eintragen.
+  story_points_ambiguous: Dieses Jira hat mehrere Felder mit dem Namen Story Points,
+    deshalb weiss ich nicht, welches gemeint ist. Bitten Sie eine Administratorin
+    oder einen Administrator, die ID des richtigen Felds bei den zusätzlichen Feldern
+    einzutragen.
+  no_ticket_read: Für diese Antwort wurde kein Ticket gelesen.
+  answered_from_earlier: Diese Antwort stützt sich auf das, was früher in diesem Gespräch
+    gelesen wurde. Es wurde nichts neu gelesen.
 prompt:
   query_role: |-
     Du schreibst die JQL-Bedingung, die die Jira-Tickets auswählt, um die es in der Anfrage einer Benutzerin oder eines Benutzers geht.

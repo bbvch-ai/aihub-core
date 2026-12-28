@@ -43,10 +43,10 @@ prompt:
     donc pas d'en appeler un. Réponds maintenant à partir de la conversation et de
     ce que tu sais déjà, et dis-le lorsque la réponse dépend de documents que tu n'as
     pas pu consulter.
-  empty_answer: Ta dernière réponse ne contenait aucun texte. Écris la réponse
-    maintenant, sous forme de texte, à partir de la conversation et des résultats
-    d'outils ci-dessus. Aucun outil n'est disponible, n'essaie donc pas d'en appeler
-    un. Réponds dans la langue de la question de l'utilisateur.
+  empty_answer: Ta dernière réponse ne contenait aucun texte. Écris la réponse maintenant,
+    sous forme de texte, à partir de la conversation et des résultats d'outils ci-dessus.
+    Aucun outil n'est disponible, n'essaie donc pas d'en appeler un. Réponds dans
+    la langue de la question de l'utilisateur.
   unknown_tool: Il n'existe aucun outil nommé %{tool}. Utilise l'un des outils proposés.
   needs_approval: "%{tool} nécessite l'accord de l'utilisateur, et personne ne peut\
     \ le donner ici : vous avez été appelé par un autre assistant. Répondez sans cet\

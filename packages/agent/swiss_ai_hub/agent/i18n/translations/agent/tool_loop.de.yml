@@ -46,10 +46,10 @@ prompt:
     also nicht, eines aufzurufen. Antworte jetzt mit dem Gesprächsverlauf und dem,
     was du bereits weisst, und sag es, wenn die Antwort von Dokumenten abhängt, die
     du nicht durchsuchen konntest.
-  empty_answer: Deine letzte Antwort enthielt keinen Text. Schreibe die Antwort
-    jetzt, als Text, anhand des Gesprächsverlaufs und der Werkzeugergebnisse oben.
-    Es stehen keine Werkzeuge zur Verfügung, versuche also nicht, eines aufzurufen.
-    Antworte in der Sprache der Frage.
+  empty_answer: Deine letzte Antwort enthielt keinen Text. Schreibe die Antwort jetzt,
+    als Text, anhand des Gesprächsverlaufs und der Werkzeugergebnisse oben. Es stehen
+    keine Werkzeuge zur Verfügung, versuche also nicht, eines aufzurufen. Antworte
+    in der Sprache der Frage.
   unknown_tool: Es gibt kein Werkzeug namens %{tool}. Verwende eines der angebotenen
     Werkzeuge.
   needs_approval: '%{tool} braucht die Zustimmung der Benutzerin oder des Benutzers,
