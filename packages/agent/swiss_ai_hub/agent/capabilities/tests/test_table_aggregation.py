@@ -32,10 +32,10 @@ def test_a_sum_covers_every_row_and_names_the_rows_without_a_number():
 
     assert report.splitlines() == [
         "5 rows in the table.",
+        "1 of these rows have no number in Quantity and are left out of it.",
         "| Rows | Sum of Quantity |",
         "| --- | --- |",
         "| 5 | 46 |",
-        "1 of these rows have no number in Quantity and are left out of it.",
     ]
 
 
@@ -61,7 +61,7 @@ def test_groups_are_sorted_by_the_first_figure_and_totalled():
 
     lines = TableAggregation.report(COLUMNS, ROWS, [QUANTITY, COUNT], ["size"], where).splitlines()
 
-    assert lines[1:6] == [
+    assert lines[2:7] == [
         "| Size | Sum of Quantity | Rows |",
         "| --- | --- | --- |",
         "| 400 ml | 27 | 2 |",
@@ -257,20 +257,30 @@ AMOUNT = TableMeasure(function="sum", column="Amount")
 def test_a_total_over_amounts_in_several_currencies_is_given_per_currency():
     report = TableAggregation.report(INVOICE_COLUMNS, INVOICES, [AMOUNT], [], [])
 
-    assert report.splitlines()[1:5] == [
+    assert report.splitlines()[2:6] == [
         "| Currency | Sum of Amount |",
         "| --- | --- |",
         "| CHF | 300 |",
         "| EUR | 80 |",
     ]
     assert "380" not in report
-    assert "one total per currency or unit" in report.splitlines()[-1]
+    assert "one total per currency or unit" in report.splitlines()[1]
+
+
+def test_what_the_figures_leave_out_or_keep_apart_is_said_before_the_tables():
+    rows = [*INVOICES, ["5.pdf", "Zephyr AG", "on request", "CHF"]]
+
+    report = TableAggregation.report(INVOICE_COLUMNS, rows, [COUNT, AMOUNT], ["Vendor", "File"], [])
+
+    before = report.split("\n| ")[0]
+    assert "1 of these rows have no number in Amount and are left out of it." in before
+    assert "one total per currency or unit" in before
 
 
 def test_a_vendor_billing_in_two_currencies_and_the_last_lines_are_split_per_currency():
     report = TableAggregation.report(INVOICE_COLUMNS, INVOICES, [COUNT, AMOUNT], ["Vendor"], [])
 
-    assert report.splitlines()[1:9] == [
+    assert report.splitlines()[2:10] == [
         "| Vendor | Currency | Rows | Sum of Amount |",
         "| --- | --- | --- | --- |",
         "| Alpenlink AG | CHF | 1 | 100 |",
@@ -288,7 +298,7 @@ def test_an_amount_is_split_by_its_currency_and_never_by_the_unit_of_a_quantity_
 
     report = TableAggregation.report(columns, rows, [TableMeasure(function="sum", column="Total")], [], [])
 
-    assert report.splitlines()[1:5] == [
+    assert report.splitlines()[2:6] == [
         "| Currency | Sum of Total |",
         "| --- | --- |",
         "| CHF | 100 |",
@@ -334,13 +344,13 @@ def test_a_sum_of_amounts_is_not_split_by_the_unit_of_a_quantity():
 
     report = TableAggregation.report(columns, rows, [AMOUNT], [], [])
 
-    assert report.splitlines()[1:5] == [
+    assert report.splitlines()[2:6] == [
         "| Currency | Sum of Amount |",
         "| --- | --- |",
         "| CHF | 150 |",
         "| EUR | 30 |",
     ]
-    assert "(Currency)" in report.splitlines()[-1]
+    assert "(Currency)" in report.splitlines()[1]
 
 
 def test_unlisted_groups_of_currencies_and_units_are_said_to_be_counted_in_no_line():
@@ -368,6 +378,9 @@ def test_amounts_with_a_currency_each_are_given_in_a_table_each_so_a_blank_vat_c
     report = TableAggregation.report(NET_VAT_COLUMNS, NET_VAT_ROWS, [COUNT, *NET_VAT_GROSS], [], [])
 
     assert report.splitlines()[1:17] == [
+        "These rows hold amounts in several currencies or units (Net currency, VAT currency, Gross currency), so "
+        "every figure is given per its own currency or unit column and none adds them together: answer with one "
+        "total per currency or unit, never with one added up.",
         "| Net currency | Rows | Sum of Net |",
         "| --- | --- | --- |",
         "| CHF | 2 | 120 |",
@@ -383,9 +396,6 @@ def test_amounts_with_a_currency_each_are_given_in_a_table_each_so_a_blank_vat_c
         "| --- | --- |",
         "| CHF | 130 |",
         "| EUR | 60 |",
-        "These rows hold amounts in several currencies or units (Net currency, VAT currency, Gross currency), so "
-        "every figure is given per its own currency or unit column and none adds them together: answer with one "
-        "total per currency or unit, never with one added up.",
     ]
 
 
@@ -412,7 +422,7 @@ def test_a_condition_on_chf_meets_the_rows_written_fr_and_a_group_holds_every_sp
     grouped = TableAggregation.report(columns, rows, total, ["Währung"], [])
 
     assert "| 170 |" in filtered.splitlines()
-    assert grouped.splitlines()[3:5] == ["| CHF | 170 |", "| EUR | 30 |"]
+    assert grouped.splitlines()[4:6] == ["| CHF | 170 |", "| EUR | 30 |"]
 
 
 def test_groups_of_one_currency_are_named_by_its_code_whatever_their_first_row_writes():
@@ -421,7 +431,7 @@ def test_groups_of_one_currency_are_named_by_its_code_whatever_their_first_row_w
 
     report = TableAggregation.report(columns, rows, [TableMeasure(function="sum", column="Betrag")], ["Lieferant"], [])
 
-    assert report.splitlines()[3:8] == [
+    assert report.splitlines()[4:9] == [
         "| Zephyr AG | CHF | 100 |",
         "| Alpenlink AG | CHF | 50 |",
         "| Bavaria GmbH | EUR | 30 |",
@@ -474,7 +484,7 @@ def test_a_price_before_its_unit_is_still_split_by_the_currency(units: list[str]
 
     report = TableAggregation.report(["Menge", "Preis", "Einheit", "Währung"], rows, _sum("Preis"), [], [])
 
-    assert report.splitlines()[3:-1] == lines
+    assert report.splitlines()[4:] == lines
 
 
 def test_a_cell_that_is_no_currency_is_its_own_group_and_the_currencies_stay_apart():
@@ -482,7 +492,7 @@ def test_a_cell_that_is_no_currency_is_its_own_group_and_the_currencies_stay_apa
 
     report = TableAggregation.report(["Betrag", "Währung"], rows, _sum("Betrag"), [], [])
 
-    assert report.splitlines()[3:6] == ["| CHF | 19200 |", "| EUR | 4700 |", "| (CHF 5.00) | 100 |"]
+    assert report.splitlines()[4:7] == ["| CHF | 19200 |", "| EUR | 4700 |", "| (CHF 5.00) | 100 |"]
     assert "24000" not in report
 
 
@@ -544,11 +554,65 @@ def test_the_lists_per_single_column_stand_before_the_groups_and_say_when_they_a
     report = TableAggregation.report(REGISTER_COLUMNS, rows, [COUNT], ["Supplier", "Notice period"], [])
 
     alone, together = report.split("Per Supplier and Notice period together:")
-    listed = MAX_SINGLE_VALUES // 2
+    listed = MAX_SINGLE_VALUES - 1
     assert "Per Supplier alone: 70 different values." in alone
     assert alone.count("| Supplier ") == listed + 1
     assert f"{70 - listed} more groups are not listed; the line for all rows counts them too." in alone
     assert "20 more groups are not listed" in together
+
+
+@pytest.mark.parametrize("suppliers", [26, 45])
+def test_a_long_list_of_one_column_takes_the_lines_a_short_one_leaves(suppliers: int):
+    rows = [
+        [f"C-{number}", f"Supplier {number % suppliers}", NOTICE_PERIODS[number // suppliers % 5], "10"]
+        for number in range(suppliers * 10)
+    ]
+
+    report = TableAggregation.report(REGISTER_COLUMNS, rows, [COUNT], ["Supplier", "Notice period"], [])
+
+    alone = report.split("Per Supplier and Notice period together:")[0]
+    assert all(f"| Supplier {number} | 10 |" in alone for number in range(suppliers))
+    assert "not listed" not in alone
+
+
+def test_the_lists_per_single_column_together_keep_to_their_lines_when_all_are_long():
+    rows = [[f"C-{number}", f"Supplier {number}", f"{number} days", "10"] for number in range(MAX_GROUPS + 20)]
+
+    report = TableAggregation.report(REGISTER_COLUMNS, rows, [COUNT], ["Supplier", "Notice period"], [])
+
+    alone = report.split("Per Supplier and Notice period together:")[0]
+    listed = MAX_SINGLE_VALUES // 2
+    assert alone.count("| Supplier ") == listed + 1
+    assert alone.count(" days | 1 |") == listed
+
+
+def test_every_group_is_listed_when_the_whole_result_fits():
+    report = TableAggregation.report(
+        REGISTER_COLUMNS, REGISTER, [COUNT], ["Supplier", "Notice period"], [], fits=lambda text: len(text) < 10_000
+    )
+
+    together = report.split("together:")[1]
+    assert all(f"| {supplier} | {period} |" in together for supplier in SUPPLIERS for period in NOTICE_PERIODS)
+    assert "not listed" not in report
+
+
+def test_the_figures_per_single_column_are_all_listed_when_the_groups_do_not_fit():
+    rows = [[f"C-{number}", f"Supplier {number % 70}", NOTICE_PERIODS[number // 70 % 5], "10"] for number in range(700)]
+
+    report = TableAggregation.report(
+        REGISTER_COLUMNS, rows, [COUNT], ["Supplier", "Notice period"], [], fits=lambda text: len(text) < 6_000
+    )
+
+    alone, together = report.split("together:")
+    assert all(f"| Supplier {number} | 10 |" in alone for number in range(70))
+    assert "not listed" not in alone
+    assert "300 more groups are not listed" in together
+
+
+def test_a_result_that_never_fits_keeps_to_the_largest_groups():
+    arguments = (REGISTER_COLUMNS, REGISTER, [COUNT], ["Contract", "Supplier"], [])
+
+    assert TableAggregation.report(*arguments, fits=lambda _: False) == TableAggregation.report(*arguments)
 
 
 def test_figures_per_single_column_never_add_currencies_while_a_count_covers_them_all():

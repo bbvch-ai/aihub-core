@@ -1,6 +1,8 @@
 import json
+import sys
 import time
 import unicodedata
+from collections.abc import Callable
 from typing import Annotated
 
 import regex
@@ -10,10 +12,14 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import Tabl
 from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
 from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import EMPTY, TableUnitColumns
 
-# The model reads the result whole: more groups than this still count in the line for all rows, but are not listed.
+# The model reads the result whole. Where every group does not fit it, only this many are listed; the others still
+# count in the line for all rows.
 MAX_GROUPS = 50
-# Shared by the lists per single column that come with groups of several, so the groups still fit a capped result.
+# Then shared by the lists per single column that come with groups of several, so the groups still fit a capped result.
 MAX_SINGLE_VALUES = 50
+# A list of more lines than this is not even tried whole: it would not fit, and writing it out takes seconds over a
+# table of many thousand rows.
+MAX_LINES_TRIED = 300
 # Groups left out are asked for by the values of one column; more values than this would take too many calls.
 MAX_CALLS_NAMED = 6
 MAX_GROUP_COLUMNS = 3
@@ -52,22 +58,60 @@ class TableAggregation:
             "The rows that meet `where`, when the caller filtered them already, so patterns run once per "
             "call within one time budget",
         ] = None,
+        notes: Annotated[list[str] | None, "What the caller knows the answer must pass on"] = None,
+        fits: Annotated[
+            Callable[[str], bool] | None, "Whether a result reaches the model whole; without it the lists are capped"
+        ] = None,
     ) -> str:
+        """Every group is listed where the result fits: with 10 of 60 left out, a model added up the 50 it saw and gave
+        a supplier 146 contracts instead of 152, though the total stood in the result. What the answer must pass on
+        stands before the tables, as the tool loop cuts a long result at its end."""
         keys, figures = TableAggregation.resolved(columns, measures, group_by)
         matching = TableAggregation.matching(columns, rows, where) if matched is None else matched
         met = f", {len(matching)} meet the conditions ({TableAggregation._named(where)})." if where else "."
         lines = [f"{len(rows)} rows in the table{met}"]
         if not matching:
-            return "\n".join([*lines, *TableAggregation._spellings(columns, rows, where)])
+            return "\n".join([*lines, *(notes or []), *TableAggregation._spellings(columns, rows, where)])
         splits = TableAggregation._splits(columns, rows, matching, figures)
         spelled = {key for key in keys if TableUnitColumns.holds(columns, rows, key)}
-        lines.extend(TableAggregation._per_single_column(columns, matching, keys, splits, spelled))
-        for number, (units, part) in enumerate(splits.items()):
-            lines.extend([""] if number else [])
-            lines.extend(TableAggregation._table(columns, matching, keys, part, list(units), spelled))
         lines.extend(TableAggregation._left_out(columns, matching, figures))
         lines.extend(TableAggregation._per_unit(columns, list(splits)))
-        return "\n".join(lines)
+        lines.extend(notes or [])
+        for single_values, groups in TableAggregation._longer_lists(matching, keys) if fits else ():
+            tables = TableAggregation._tables(columns, matching, keys, splits, spelled, single_values, groups)
+            whole = "\n".join([*lines, *tables])
+            if fits(whole):
+                return whole
+        tables = TableAggregation._tables(columns, matching, keys, splits, spelled, MAX_SINGLE_VALUES, MAX_GROUPS)
+        return "\n".join([*lines, *tables])
+
+    @staticmethod
+    def _longer_lists(rows: list[Row], keys: list[int]) -> list[tuple[int, int]]:
+        """How many values per single column and groups to list, in the order to try: everything, else every value of
+        the single columns, whose totals a model otherwise adds up itself."""
+        widest = max((len({row[key] for row in rows}) for key in keys), default=0)
+        if widest > MAX_LINES_TRIED:
+            return []
+        only_values = (sys.maxsize, MAX_GROUPS)
+        if len({tuple(row[key] for key in keys) for row in rows}) > MAX_LINES_TRIED:
+            return [only_values]
+        return [(sys.maxsize, sys.maxsize), only_values]
+
+    @staticmethod
+    def _tables(
+        columns: list[str],
+        rows: list[Row],
+        keys: list[int],
+        splits: dict[tuple[int, ...], list[Figure]],
+        spelled: Annotated[set[int], "Those of the asked columns that hold currencies or units"],
+        single_values: Annotated[int, "How many lines the lists per single column share"],
+        groups: Annotated[int, "How many groups each table lists"],
+    ) -> list[str]:
+        lines = TableAggregation._per_single_column(columns, rows, keys, splits, spelled, single_values)
+        for number, (units, part) in enumerate(splits.items()):
+            lines.extend([""] if number else [])
+            lines.extend(TableAggregation._table(columns, rows, keys, part, list(units), spelled, groups))
+        return lines
 
     @staticmethod
     def _splits(
@@ -92,6 +136,7 @@ class TableAggregation:
         asked: list[int],
         splits: dict[tuple[int, ...], list[Figure]],
         spelled: Annotated[set[int], "Those of the asked columns that hold currencies or units"],
+        room: Annotated[int, "How many lines the lists share"],
     ) -> list[str]:
         """The figures per value of each column of a grouping by several. Given only the groups, a model added up the
         totals per notice period itself and gave 1,300 contracts for 1,200 rows, each group's count being right. They
@@ -103,7 +148,14 @@ class TableAggregation:
             key: TableAggregation._single_column_splits(key, keys, TableAggregation._with_whole_count(splits))
             for key in keys
         }
-        limit = MAX_SINGLE_VALUES // max(sum(len(parts) for parts in wanted.values()), 1)
+        limits = TableAggregation._single_value_limits(
+            {
+                (key, units): len(TableAggregation._groups(rows, [key, *units], spelled.union(units)))
+                for key, parts in wanted.items()
+                for units in parts
+            },
+            room,
+        )
         lines = [
             "Each column comes on its own first: take every total, average and number of values from its lines and "
             "from the lines for all rows, never by adding up or counting groups yourself. For a figure no line gives, "
@@ -114,10 +166,24 @@ class TableAggregation:
             lines.extend(["", f"{TableAggregation._different_values(columns, rows, key, spelled)}{elsewhere}"])
             for number, (units, figures) in enumerate(parts.items()):
                 lines.extend([""] if number else [])
+                limit = limits[key, units]
                 lines.extend(
-                    TableAggregation._table(columns, rows, [key], figures, list(units), spelled, alone_limit=limit)
+                    TableAggregation._table(columns, rows, [key], figures, list(units), spelled, limit, alone=True)
                 )
         return [*lines, "", f"Per {' and '.join(columns[key] for key in keys)} together:"]
+
+    @staticmethod
+    def _single_value_limits[Name](
+        groups: Annotated[dict[Name, int], "How many groups each list per single column has"],
+        room: Annotated[int, "How many lines the lists share"],
+    ) -> dict[Name, int]:
+        """The lines shared so that a short list leaves its lines to the longer ones: in equal parts, the
+        totals of 45 suppliers were cut to 25 beside 5 notice periods, though all of them fit."""
+        limits = {}
+        for position, name in enumerate(sorted(groups, key=groups.__getitem__)):
+            limits[name] = min(groups[name], room // (len(groups) - position))
+            room -= limits[name]
+        return limits
 
     @staticmethod
     def _with_whole_count(splits: dict[tuple[int, ...], list[Figure]]) -> dict[tuple[int, ...], list[Figure]]:
@@ -324,9 +390,9 @@ class TableAggregation:
         figures: list[Figure],
         units: Annotated[list[int], "Currency or unit columns the rows hold several values of: grouped by too"],
         spelled: Annotated[set[int], "Those of the asked columns that hold currencies or units"],
-        alone_limit: Annotated[int | None, "Lines given to a column on its own, beside the groups by several"] = None,
+        limit: Annotated[int, "How many groups are listed"],
+        alone: Annotated[bool, "Whether this is a column on its own, beside the groups by several"] = False,
     ) -> list[str]:
-        limit = MAX_GROUPS if alone_limit is None else alone_limit
         keys = [*asked, *(index for index in units if index not in asked)]
         header = [*(columns[index] for index in keys), *(TableAggregation._label(columns, f) for f in figures)]
         lines = [TableAggregation._line(header), TableAggregation._line(["---"] * len(header))]
@@ -342,7 +408,7 @@ class TableAggregation:
             header = [columns[index] for index in keys]
             hint = (
                 TableAggregation._listed_by(header, [names for names, _ in groups], limit)
-                if alone_limit is None or limit >= MAX_GROUPS
+                if not alone or limit >= MAX_GROUPS
                 else f"To list more of them, make the same call again grouped by {columns[asked[0]]} only."
             )
             lines.append(

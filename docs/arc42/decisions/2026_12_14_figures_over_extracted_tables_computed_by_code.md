@@ -38,9 +38,10 @@ filter and one sum.
    `ExtractionFileStore.read_table` and `ExtractedTableCsv.decode`, which removes the marks added for spreadsheets. It
    returns a small markdown table:
    - **Measures:** `count`, `sum`, `min`, `max` and `average`, at most six.
-   - **Grouping:** up to three `group_by` columns. Groups are sorted by the first measure, with a total row, and at most
-     50 are listed; the total also counts the groups not listed. Grouped by several columns, the result starts with the
-     figures and the number of different values per single column (amendment 2026-12-28).
+   - **Grouping:** up to three `group_by` columns. Groups are sorted by the first measure, with a total row. Every group
+     is listed while the result fits the loop's cap, else the 50 largest; the total also counts the groups not listed.
+     Grouped by several columns, the result starts with the figures and the number of different values per single column
+     (amendment 2026-12-28).
    - **Conditions:** `where` conditions that all must hold. Text conditions are `contains`, `equals`, `matches` (a
      regular expression) and their `not_` forms; number conditions are `above`, `at_least`, `below` and `at_most`.
    - **Matching:** text compares ignoring case, accents and repeated spaces, so the spellings of one product in a
@@ -115,10 +116,14 @@ filter and one sum.
   gave 1,300 contracts, or counted 13 suppliers instead of 12. The figures per value of each group column are therefore
   computed from the rows as well, so averages, minimums and maximums are right too, split by currency or unit like the
   groups; a count beside amounts is also given over all currencies. They stand before the groups, since the tool loop
-  cuts a long result at its end, and share 50 lines. The cost is a longer result: about 850 tokens instead of 600 for 12
-  suppliers and 5 notice periods. Totals per two of three columns still need a call of their own, and the result says
-  so. Where groups are left out, the result names the conditions whose calls list them: told only that ten more groups
-  exist, the model filled their cells of a supplier by period table with invented figures.
+  cuts a long result at its end, and share 50 lines where not all fit, a short list leaving its lines to the longer
+  ones. The cost is a longer result: about 850 tokens instead of 600 for 12 suppliers and 5 notice periods. Totals per
+  two of three columns still need a call of their own, and the result says so. Where groups are left out, the result
+  names the conditions whose calls list them: told only that ten more groups exist, the model filled their cells of a
+  supplier by period table with invented figures. What the answer must pass on (a sample, documents read only in part,
+  several currencies) stands before the tables for the same reason: at the end, a long result lost it to the cut. The 50
+  groups were first a fixed limit: with 60 groups, a model took the 50 listed for all of them and gave a supplier 146
+  contracts instead of 152, though the total stood in the result, so nothing is left out while the result fits.
 
 **Negative**
 

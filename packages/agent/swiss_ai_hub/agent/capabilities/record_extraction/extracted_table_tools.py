@@ -99,12 +99,22 @@ class ExtractedTableTools(BaseToolSpec):
         ExtractedTableTools._unambiguous(entry, columns, named)
         TableAggregation.resolved(columns, figures, group_by or [])
         counted = await asyncio.to_thread(TableAggregation.matching, columns, rows, conditions)
-        report = await asyncio.to_thread(
-            TableAggregation.report, columns, rows, figures, group_by or [], conditions, counted
-        )
         notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
         whole = [] if conditions else ExtractedTableTools._over_every_row(len(rows), figures, bool(group_by))
-        return "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *whole, *notes])
+        config = self.context.agent_config
+        counter, room = TableReadingBudget.counter(config), TableReadingBudget.page_tokens(config)
+        report = await asyncio.to_thread(
+            TableAggregation.report,
+            columns,
+            rows,
+            figures,
+            group_by or [],
+            conditions,
+            counted,
+            [*notes, *whole],
+            lambda text: len(counter(text)) <= room,
+        )
+        return f"Table {entry.file.filename} (id {entry.extraction_id}): {report}"
 
     @ToolOptions.of(
         label=AgentLocaleString.from_i18n_path("agent.record_extraction.tools.read_rows.label"),

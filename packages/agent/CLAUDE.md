@@ -654,29 +654,32 @@ the model:
     minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
     (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. Grouped by
     two or three columns, the result also gives the figures and the number of different values per single column, before
-    the groups (at most `MAX_SINGLE_VALUES` lines shared by those lists): given only the groups, a model added up the
-    totals per notice period itself and got them wrong. The tables it reads are the ones `extract_tool_result_step` kept
-    in the thread (`ExtractedTables`, per profile, the newest five, added in one step with core's `BaseContext.update`,
-    since several extractions of one turn finish side by side), and only where the run may call the tool
-    (`ToolAvailability`: declared, not disabled, toggle on), whose id the result then names. A kept table is marked a
-    sample whenever it is one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where no one can
-    confirm it. Each kept table records the locale it was written in, so its Match and File columns are found on a later
-    turn in another language. A model's pattern is compiled once, at most 500 characters, and matched on the `regex`
-    engine within one `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step` passes the run
-    context to spec tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`.
-    `read_extracted_table_rows`, in the same spec, hands the model the rows of a kept table as numbered CSV pages
-    (`TablePage`; only the columns and rows it asks for, row numbers as in the stored table) for questions about what
-    the rows say, and every page names the rows it covers and where the next one starts, plus the starts of up to five
-    following pages that fit the answer's budget, to be read side by side in one round. An aggregation result names the
-    conditions it counted (values cut), so counts made one call per condition keep their labels. A page stays under
-    `PAGE_SHARE_OF_RESULT` of the loop's `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT` of
-    `ConversationFields.input_budget` (`TableReadingBudget`, counted in the run context in one step, since pages of one
-    round are read side by side); past it the tool names the rows left, because more rows would make the loop condense
-    earlier pages and the answer would no longer know what it covered. `AggregatableTables.keep` returns the tools the
-    run may call on the table, each disabled on its own: the two table tools and the sandbox's `run_command` (Code
-    Interpreter on), and `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places every
-    kept table of the conversation in its sandbox folder as the stored CSV, beside the attached files, once each
-    (recorded as `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. ADR
+    the groups (`MAX_SINGLE_VALUES` lines shared by those lists where not all fit): given only the groups, a model added
+    up the totals per notice period itself and got them wrong. What the answer must pass on (a sample, documents read
+    only in part, several currencies) stands before the tables, as the loop cuts a long result at its end. Every group
+    is listed while the result fits `TableReadingBudget.page_tokens`, else the `MAX_GROUPS` largest: a model added up
+    the groups listed as if they were all. The tables it reads are the ones `extract_tool_result_step` kept in the
+    thread (`ExtractedTables`, per profile, the newest five, added in one step with core's `BaseContext.update`, since
+    several extractions of one turn finish side by side), and only where the run may call the tool (`ToolAvailability`:
+    declared, not disabled, toggle on), whose id the result then names. A kept table is marked a sample whenever it is
+    one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where no one can confirm it. Each kept table
+    records the locale it was written in, so its Match and File columns are found on a later turn in another language. A
+    model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one
+    `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step` passes the run context to spec
+    tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `read_extracted_table_rows`, in the
+    same spec, hands the model the rows of a kept table as numbered CSV pages (`TablePage`; only the columns and rows it
+    asks for, row numbers as in the stored table) for questions about what the rows say, and every page names the rows
+    it covers and where the next one starts, plus the starts of up to five following pages that fit the answer's budget,
+    to be read side by side in one round. An aggregation result names the conditions it counted (values cut), so counts
+    made one call per condition keep their labels. A page stays under `PAGE_SHARE_OF_RESULT` of the loop's
+    `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget`
+    (`TableReadingBudget`, counted in the run context in one step, since pages of one round are read side by side); past
+    it the tool names the rows left, because more rows would make the loop condense earlier pages and the answer would
+    no longer know what it covered. `AggregatableTables.keep` returns the tools the run may call on the table, each
+    disabled on its own: the two table tools and the sandbox's `run_command` (Code Interpreter on), and
+    `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places every kept table of the
+    conversation in its sandbox folder as the stored CSV, beside the attached files, once each (recorded as
+    `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. ADR
     `2026_12_17_table_content_read_in_pages_within_one_answers_budget`. `RecordSelectionTools`
     (`select_knowledge_documents`) previews a selection with its estimate; with `period_start`/`period_end` it counts
     after the period, names the left-out paths and widens repeated date folders like the listing, except with

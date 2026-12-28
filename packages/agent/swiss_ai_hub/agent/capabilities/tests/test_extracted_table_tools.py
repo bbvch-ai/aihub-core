@@ -17,9 +17,11 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
-from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
+from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import MAX_GROUPS, TableAggregation
+from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import TableReadingBudget
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import T, _config, _Thread
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
+from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 from swiss_ai_hub.agent.context.run.run_context import RunContext
 
 TOOLS = "swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools"
@@ -118,6 +120,54 @@ async def test_the_tool_computes_over_the_stored_rows_and_says_what_it_cannot_vo
     assert "1 of the counted rows are marked unsure" in result
     assert "1 of the counted rows come from documents read only in part" in result
     assert "only a sample" not in result
+
+
+@pytest.mark.parametrize("group_by", [None, ["Item", "File"]])
+@pytest.mark.asyncio
+async def test_what_the_answer_must_pass_on_stands_before_the_figures_a_long_result_is_cut_from(
+    group_by: list[str] | None,
+):
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry(sample=True))
+
+    result = await _aggregate(
+        thread, (COLUMNS, ROWS), measures=[{"function": "sum", "column": "Quantity"}], group_by=group_by
+    )
+
+    before = result.split("\n| ")[0]
+    assert "only a sample of the selection" in before
+    assert "1 of the counted rows are marked unsure" in before
+    assert "1 of the counted rows come from documents read only in part" in before
+    assert "No conditions were given" in before
+
+
+@pytest.mark.parametrize(("groups", "listed"), [(60, 60), (1000, MAX_GROUPS)])
+@pytest.mark.asyncio
+async def test_every_group_is_listed_while_the_result_keeps_within_the_loops_cap(groups: int, listed: int):
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry())
+    rows = [["a.xlsx", f"Toner {number}", "1", "yes"] for number in range(groups)]
+
+    result = await _aggregate(thread, (COLUMNS, rows), measures=[{"function": "count"}], group_by=["Item"])
+
+    assert result.count("| Toner ") == listed
+    assert len(TableReadingBudget.counter(_config())(result)) <= ToolLoopConfig().max_result_tokens
+
+
+@pytest.mark.asyncio
+async def test_a_sample_without_a_row_that_meets_the_conditions_is_still_said_to_be_one():
+    thread = _Thread()
+    await ExtractedTables.add(thread, "tables", _entry(sample=True))
+
+    result = await _aggregate(
+        thread,
+        (COLUMNS, ROWS),
+        measures=[{"function": "count"}],
+        where=[{"column": "Item", "operator": "equals", "value": "Shampoo"}],
+    )
+
+    assert "only a sample of the selection" in result
+    assert "No row meets the conditions." in result
 
 
 @pytest.mark.parametrize(
