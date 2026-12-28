@@ -55,7 +55,7 @@ class _Line:
 
     async def _emit(self, event: dict[str, Any]) -> None:
         if event["type"] == "status":
-            self.shown.append(event["data"]["description"])
+            self.shown.append(event["data"].get("description"))
 
     async def wait(self, seconds: int) -> list[str]:
         before = len(self.shown)
@@ -66,9 +66,10 @@ class _Line:
 
 
 @pytest.mark.parametrize("locale", LOCALES)
-def test_every_stage_has_four_different_texts_in_every_language(pipe: Any, locale: str) -> None:
+def test_every_stage_has_different_texts_in_every_language(pipe: Any, locale: str) -> None:
     for by_locale in pipe.LivelyStatus.TEXTS.values():
-        assert len(set(by_locale[locale])) == 4
+        assert len(by_locale[locale]) > 1
+        assert len(set(by_locale[locale])) == len(by_locale[locale])
 
 
 @pytest.mark.asyncio
@@ -90,6 +91,7 @@ async def test_the_texts_change_during_one_long_model_call_without_repeating(pip
         pytest.param(_tool("read_knowledge_document"), "reading", id="read"),
         pytest.param(_tool("extract_records"), "reading", id="extract"),
         pytest.param(_tool("ask_agent"), "thinking", id="another agent"),
+        pytest.param(_tool("update_thread"), "thinking", id="a name that only contains read"),
         pytest.param(RESULT, "results", id="a tool's result"),
     ],
 )
@@ -111,10 +113,20 @@ async def test_the_data_extraction_agent_reads_once_it_has_started(pipe: Any) ->
     assert set(await line.wait(12)) <= set(line.texts["reading"])
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param({"description": "Search Knowledge", "done": False}, id="tool"),
+        pytest.param({"action": "knowledge_search", "query": "notice period", "done": True}, id="knowledge search"),
+        pytest.param(
+            {"action": "web_search_queries_generated", "queries": ["notice period"], "done": False}, id="web search"
+        ),
+    ],
+)
 @pytest.mark.asyncio
-async def test_what_the_agent_says_itself_stays_for_a_while(pipe: Any) -> None:
+async def test_what_the_agent_says_itself_stays_for_a_while(pipe: Any, data: dict[str, Any]) -> None:
     line = _Line(pipe)
-    await line.status.emit({"type": "status", "data": {"description": "Search Knowledge", "done": False}})
+    await line.status.emit({"type": "status", "data": data})
 
     assert await line.wait(5) == []
     assert len(await line.wait(1)) == 1
@@ -152,6 +164,67 @@ async def test_a_tool_called_after_some_text_brings_the_texts_back(pipe: Any) ->
     await line.status.follow(_tool("search_web"))
 
     assert set(await line.wait(6)) <= set(line.texts["searching"])
+
+
+@pytest.mark.asyncio
+async def test_a_text_still_being_sent_never_lands_after_the_answer_starts(
+    pipe: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pipe.LivelyStatus, "CHANGE_SECONDS", 0.0)
+    sending = asyncio.Event()
+    shown: list[str] = []
+
+    async def slow_for_texts(event: dict[str, Any]) -> None:
+        if event["data"]["description"]:
+            sending.set()
+            await asyncio.sleep(0.05)
+        shown.append(event["data"]["description"])
+
+    async with pipe.LivelyStatus(slow_for_texts, "en", "UniversalAgent") as status:
+        await sending.wait()
+        await status.follow(CHUNK)
+
+    assert len(shown) == 2
+    assert shown[-1] == ""
+
+
+@pytest.mark.asyncio
+async def test_the_texts_return_once_the_user_confirmed_in_a_dialog(pipe: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The answer opens a stream of its own, in which the run goes on."""
+    monkeypatch.setattr(pipe.LivelyStatus, "TICK_SECONDS", 0.01)
+    monkeypatch.setattr(pipe.LivelyStatus, "CHANGE_SECONDS", 0.02)
+    topic = {"agent_class": "RAGAgent", "agent_id": "hr", "display_id": "d1", "event_name": "Response"}
+    names = {"_event_name": "HumanInTheLoopRequestEvent", "_parent_event_names": ["HumanInTheLoopRequestEvent"]}
+    request = {**names, "question": "Continue?", "hitl_type": "confirmation", "topic": topic}
+    streams = 0
+
+    async def body(first: bool):
+        if first:
+            yield f"data: {json.dumps(request)}\n\n".encode()
+        else:
+            await asyncio.sleep(0.1)
+        yield b"data: [DONE]\n\n"
+
+    def respond(_request: httpx.Request) -> httpx.Response:
+        nonlocal streams
+        streams += 1
+        return httpx.Response(200, content=body(streams == 1))
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(pipe.httpx, "AsyncClient", lambda **_: client(transport=httpx.MockTransport(respond)))
+    after_answer: list[str] = []
+
+    async def emit(event: dict[str, Any]) -> None:
+        if event["type"] == "status" and streams == 2:
+            after_answer.append(event["data"]["description"])
+
+    service = pipe.StreamingService("http://api", MagicMock(), 10)
+    confirm = AsyncMock(return_value=True)
+    await service.stream_response(
+        "RAGAgent", "hr", "UserMessageEvent", {}, {}, "t1", "d1", emit, confirm, pipe.StreamingStateManager()
+    )
+
+    assert set(after_answer) & set(pipe.LivelyStatus.TEXTS["starting"]["en"])
 
 
 async def _stream(pipe: Any, monkeypatch: pytest.MonkeyPatch, lines: list[tuple[float, dict[str, Any]]]) -> list[str]:

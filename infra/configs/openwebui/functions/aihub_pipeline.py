@@ -2575,8 +2575,8 @@ class LivelyStatus:
         "RecordsExtractedEvent",
     }
     TOOL_STAGES: ClassVar[list[tuple[re.Pattern, str]]] = [
-        (re.compile(r"read|extract|fetch|open"), READING),
-        (re.compile(r"search|find|list|select|retriev"), SEARCHING),
+        (re.compile(r"(?<![a-z])(read|extract|fetch|open)(?![a-z])"), READING),
+        (re.compile(r"(?<![a-z])(search|find|list|select|retrieve)(?![a-z])"), SEARCHING),
     ]
     # Reads documents for most of its run, but names no tool while it does
     READING_AGENTS: ClassVar[set[str]] = {"KnowledgeExtractionAgent"}
@@ -2606,6 +2606,8 @@ class LivelyStatus:
         self._shown: Optional[str] = None
         self._random = secrets.SystemRandom()
         self._stopped = asyncio.Event()
+        # A text still being sent when the answer starts would otherwise land after the status that clears it
+        self._sending = asyncio.Lock()
         self._task: Optional[asyncio.Task] = None
 
     async def __aenter__(self) -> Self:
@@ -2620,19 +2622,24 @@ class LivelyStatus:
 
     async def emit(self, event: Annotated[dict[str, Any], "An Open WebUI event of this run"]) -> None:
         """Pass the event on; a status of the agent's own stays for a while before a text replaces it."""
-        if event.get("type") == "status":
-            cleared = not event["data"].get("description")
+        if event.get("type") != "status":
+            await self._emitter(event)
+            return
+        async with self._sending:
+            # Open WebUI words a search status itself, from its action and queries, so it has no description
+            cleared = not event["data"].get("description") and not event["data"].get("action")
             self._next_change = self._clock() + (self.AFTER_CLEARED_SECONDS if cleared else self.CHANGE_SECONDS)
             self._shown = None
-        await self._emitter(event)
+            await self._emitter(event)
 
     async def follow(self, event: Annotated[dict[str, Any], "An event of the agent's run"]) -> None:
         """Choose the texts that fit what the agent just reported, and take a shown one away where none fits."""
-        self._last_news = self._clock()
-        self._stage = self._stage_after(event)
-        if self._stage is None and self._shown is not None:
-            self._shown = None
-            await self._emitter({"type": "status", "data": {"action": None, "description": "", "done": True}})
+        async with self._sending:
+            self._last_news = self._clock()
+            self._stage = self._stage_after(event)
+            if self._stage is None and self._shown is not None:
+                self._shown = None
+                await self._emitter({"type": "status", "data": {"action": None, "description": "", "done": True}})
 
     def _stage_after(self, event: Annotated[dict[str, Any], "An event of the agent's run"]) -> Optional[str]:
         names = {event.get("_event_name"), *event.get("_parent_event_names", [])}
@@ -2654,7 +2661,8 @@ class LivelyStatus:
     async def _run(self) -> None:
         while not self._stopped.is_set():
             try:
-                await self._tick()
+                async with self._sending:
+                    await self._tick()
             except Exception:
                 logger.warning("Could not show a status text", exc_info=True)
             try:
@@ -2674,7 +2682,8 @@ class LivelyStatus:
     def _next_text(self, stage: Annotated[str, "One of TEXTS"]) -> Annotated[str, "A text not shown lately"]:
         """In random order, each text of a stage once before any of them returns."""
         if not self._remaining.get(stage):
-            self._remaining[stage] = self._random.sample(self.TEXTS[stage][self._locale], k=4)
+            texts = self.TEXTS[stage][self._locale]
+            self._remaining[stage] = self._random.sample(texts, k=len(texts))
         return self._remaining[stage].pop()
 
 
