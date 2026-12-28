@@ -147,9 +147,10 @@ class ExtractedTableTools(BaseToolSpec):
         left_out = TableDate.left_out(all_columns, undated)
         if not numbered:
             none = f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
-            return "\n".join([none, *left_out])
+            return await LostTables.noted("\n".join([none, *left_out]), self.context.run_context)
         if first_row > len(numbered):
-            return f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
+            past = f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
+            return await LostTables.noted(past, self.context.run_context)
         projected = [(number, [row[index] for index in indices]) for number, row in numbered]
         header = [all_columns[index] for index in indices]
         config = self.context.agent_config
@@ -160,7 +161,7 @@ class ExtractedTableTools(BaseToolSpec):
         page = await self._granted(header, projected, wanted)
         filtered = len(numbered) < len(rows)
         if page is None:
-            return ExtractedTableTools._out_of_room(wanted, filtered)
+            return await LostTables.noted(ExtractedTableTools._out_of_room(wanted, filtered), self.context.run_context)
         notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, all_columns, [row for _, row in numbered])
         ahead = await self._ahead(header, projected, page)
         result = "\n".join(
@@ -266,7 +267,8 @@ class ExtractedTableTools(BaseToolSpec):
         return entry, columns, rows
 
     async def _check_owner(self, entry: ExtractedTableEntry) -> None:
-        """A run without a user has no one to hand rows to the wrong person; its tables are stored without an owner."""
+        """A run without a user has no one to hand rows to the wrong person; its tables are stored without an owner.
+        No answer to whose it is means the file is gone, since its owner is stored with it."""
         user = self.context.user
         if user is None:
             return

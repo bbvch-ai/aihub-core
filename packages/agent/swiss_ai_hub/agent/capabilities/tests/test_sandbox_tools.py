@@ -324,6 +324,22 @@ class TestLostTables:
         with patch.object(ExtractedTables, "load", AsyncMock(return_value=[])):
             assert "is gone" in await SandboxTools(context).get_process_status("p1")
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("exit_code", "gone"), [(1, True), (0, False)])
+    async def test_a_command_left_running_that_fails_on_a_deleted_table_tells_the_user(
+        self, sandbox: Any, exit_code: int, gone: bool
+    ) -> None:
+        output = [{"data": "invoice_2026_x1.csv"}]
+        sandbox.process_status = AsyncMock(return_value={"status": "done", "exit_code": exit_code, "output": output})
+
+        with (
+            patch.object(ExtractedTables, "load", AsyncMock(return_value=[TABLE])),
+            patch.object(sandbox_workspace.ExtractionFileStore, "owned_by", AsyncMock(return_value=None)),
+        ):
+            result = await SandboxTools(self._in_conversation()).get_process_status("p1")
+
+        assert ("invoice_2026.csv (1 rows) is gone" in result) is gone
+
 
 class TestTools:
     @pytest.mark.asyncio

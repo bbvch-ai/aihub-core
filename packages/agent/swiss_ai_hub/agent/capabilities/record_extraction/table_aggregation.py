@@ -29,6 +29,7 @@ CONDITIONS_SHOWN = 400
 type Row = list[str]
 type Figure = tuple[TableMeasure, int | None]
 type Bound = float | NormalizedDate
+type Condition = tuple[int, TableCondition, regex.Pattern[str] | None, Bound | None]
 _COMPARISONS = ("above", "at_least", "below", "at_most")
 _EQUALITY_OPERATORS = ("equals", "not_equals")
 
@@ -145,19 +146,25 @@ class TableAggregation:
         met: list[tuple[int, Row]] = []
         undated: list[tuple[int, str]] = []
         for number, row in enumerate(rows, start=1):
-            undecided = None
-            for index, condition, pattern, bound in conditions:
-                meets = TableAggregation._meets(row[index], condition, pattern, bound, deadline, index in units)
-                if meets is False:
-                    break
-                if meets is None and undecided is None:
-                    undecided = (index, row[index])
-            else:
-                if undecided is None:
-                    met.append((number, row))
-                else:
-                    undated.append(undecided)
+            meets, undecided = TableAggregation._verdict(row, conditions, units, deadline)
+            if meets:
+                met.append((number, row))
+            elif undecided is not None:
+                undated.append((undecided, row[undecided]))
         return met, undated
+
+    @staticmethod
+    def _verdict(
+        row: Row, conditions: list[Condition], units: set[int], deadline: float
+    ) -> tuple[bool, Annotated[int | None, "The first column whose date alone keeps the row from being decided"]]:
+        undecided = None
+        for index, condition, pattern, bound in conditions:
+            meets = TableAggregation._meets(row[index], condition, pattern, bound, deadline, index in units)
+            if meets is False:
+                return False, None
+            if meets is None and undecided is None:
+                undecided = index
+        return undecided is None, undecided
 
     @staticmethod
     def column_index(columns: list[str], name: str) -> int:
@@ -257,7 +264,7 @@ class TableAggregation:
     @staticmethod
     def _bound(condition: TableCondition, rows: list[Row], index: int) -> Bound | None:
         """The number or date a comparison is with, read once per call. A bare year is both: it is compared as a number
-        unless the column holds dates and no number."""
+        only in a column that holds other numbers, or no year or date at all."""
         if condition.operator not in _COMPARISONS:
             return None
         number, day = TableNumber.parse(condition.value), TableDate.parse(condition.value)
@@ -268,8 +275,11 @@ class TableAggregation:
             )
         if number is None or day is None:
             return day if number is None else number
-        numbers = any(TableNumber.parse(row[index]) is not None for row in rows)
-        return number if numbers or not any(TableDate.parse(row[index]) for row in rows) else day
+        days = [TableDate.parse(row[index]) is not None for row in rows]
+        other_numbers = any(
+            not dated and TableNumber.parse(row[index]) is not None for dated, row in zip(days, rows, strict=True)
+        )
+        return day if any(days) and not other_numbers else number
 
     @staticmethod
     def _compares(cell: str, operator: TableOperator, bound: float) -> bool:

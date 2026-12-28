@@ -94,7 +94,11 @@ class SandboxTools(BaseToolSpec):
         finished. Use it only with the process id run_command returned; pass wait to block until it finishes, for at
         most 300 seconds."""
         workspace = await self._workspace()
-        output = self._process(await workspace.client.process_status(process_id, wait=min(max(wait, 0), 300)))
+        result = await workspace.client.process_status(process_id, wait=min(max(wait, 0), 300))
+        output = self._process(result)
+        if result.get("exit_code"):
+            for table in await workspace.missing_tables(output, await self._files(workspace)):
+                await LostTables.add(self.context.run_context, table)
         return await LostTables.noted(output, self.context.run_context)
 
     @ToolOptions.of(**_options("send_process_input", default_approval=ToolApprovalPolicy.EVERY_CALL))

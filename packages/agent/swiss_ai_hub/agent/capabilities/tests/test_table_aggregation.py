@@ -123,9 +123,14 @@ def test_dates_compare_by_day_however_the_table_writes_them(conditions: list[tup
 
 @pytest.mark.parametrize(
     ("column", "met"),
-    [(["2024", "2025", "2026"], ["2025", "2026"]), (["2024-12-31", "2025-01-01", "open"], ["2025-01-01"])],
+    [
+        (["2024", "2025", "2026"], ["2025", "2026"]),
+        (["2024-12-31", "2025-01-01", "open"], ["2025-01-01"]),
+        (["2024", "2025-03-01", "2025-08-01"], ["2025-03-01", "2025-08-01"]),
+        (["150", "2024", "3000.5"], ["3000.5"]),
+    ],
 )
-def test_a_bare_year_is_a_number_unless_the_column_holds_dates(column: list[str], met: list[str]):
+def test_a_bare_year_is_a_date_unless_the_column_holds_other_numbers(column: list[str], met: list[str]):
     matching = TableAggregation.matching(["Year"], [[cell] for cell in column], [_when("Year", "at_least", "2025")])
 
     assert [row[0] for row in matching] == met

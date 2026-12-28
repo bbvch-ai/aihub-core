@@ -3,6 +3,8 @@ from typing import Annotated
 
 from swiss_ai_hub.core.generative_ai import DateTextParser, NormalizedDate, PeriodTextParser
 
+from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableOperator
+
 _WORD = re.compile(r"[^\W\d_]+")
 _QUARTER_WORDS = {"q", "t", "quartal", "trimestre", "er", "e", "ème", *DateTextParser.ITALIAN_QUARTERS}
 _DATE_WORDS = {*DateTextParser.MONTHS, *_QUARTER_WORDS}
@@ -27,7 +29,7 @@ class TableDate:
 
     @staticmethod
     def meets(
-        cell: str, operator: str, bound: NormalizedDate
+        cell: str, operator: TableOperator, bound: NormalizedDate
     ) -> Annotated[bool | None, "None when the cell holds no certain date, or a period only partly past the bound"]:
         held = TableDate.parse(cell)
         if held is None:
@@ -39,8 +41,10 @@ class TableDate:
                 met, missed = held.start >= bound.start, held.end < bound.start
             case "below":
                 met, missed = held.end < bound.start, held.start >= bound.start
-            case _:
+            case "at_most":
                 met, missed = held.end <= bound.end, held.start > bound.end
+            case _:
+                raise ValueError(f"{operator} compares no dates.")
         return met if met or missed else None
 
     @staticmethod

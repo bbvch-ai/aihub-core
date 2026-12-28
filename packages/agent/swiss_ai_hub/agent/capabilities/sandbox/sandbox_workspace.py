@@ -83,7 +83,9 @@ class SandboxWorkspace:
     async def missing_tables(
         self,
         text: Annotated[str, "The command and its output: a script names the file only in the error it ends with."],
-        present: Annotated[Container[str], "The folder's files before the command, which may move or delete one."],
+        present: Annotated[
+            Container[str], "The folder's files, before the command where known: it may move or delete one."
+        ],
     ) -> list[ExtractedTableEntry]:
         """The tables whose file the text names but the folder lacks: deleted by the user, which is never undone, or
         expired before it was placed. One extracted for another person is missing on purpose, not gone."""

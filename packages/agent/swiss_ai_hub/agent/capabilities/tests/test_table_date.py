@@ -55,6 +55,14 @@ def test_a_period_around_the_day_compared_with_is_undecided(operator: str, cell:
     assert TableDate.meets(cell, operator, bound) is meets
 
 
+def test_an_operator_that_compares_no_dates_is_refused():
+    bound = TableDate.parse("2025-07-15")
+
+    assert bound is not None
+    with pytest.raises(ValueError, match="contains compares no dates"):
+        TableDate.meets("2025-07-15", "contains", bound)
+
+
 def test_the_rows_left_out_are_counted_per_column_with_what_their_cells_hold():
     undated = [(1, ""), (1, "open"), (1, "open"), (2, "x" * 60)]
 

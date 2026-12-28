@@ -241,6 +241,26 @@ async def test_rows_read_after_a_table_was_found_expired_tell_the_user_so():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("asked", "said"),
+    [
+        ({"where": [{"column": COLUMNS[0], "operator": "equals", "value": "nobody"}]}, "No row of table"),
+        ({"first_row": 99}, "is past its end"),
+        ({"turn": 1}, "cannot read more rows"),
+    ],
+)
+async def test_a_reading_that_gives_no_rows_still_tells_the_user_a_table_is_gone(asked: dict[str, Any], said: str):
+    thread, run_context = await _kept(_entry()), _Thread()
+    with pytest.raises(LookupError, match="expired"):
+        await _read(thread, None, run_context)
+
+    result = await _read(thread, (COLUMNS, ROWS), run_context, **asked)
+
+    assert said in result
+    assert "is gone" in result
+
+
+@pytest.mark.asyncio
 async def test_a_table_whose_owner_is_no_longer_stored_counts_as_expired():
     thread, run_context = await _kept(_entry()), _Thread()
 
