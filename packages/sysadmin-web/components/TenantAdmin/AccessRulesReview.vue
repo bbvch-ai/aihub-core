@@ -15,7 +15,7 @@
       :placeholder="t('tenant_admin.access_rules_transfer.search')"
       :aria-label="t('tenant_admin.access_rules_transfer.search')"
     />
-    <div class="max-h-[55vh] overflow-y-auto rounded-lg border border-surface-200 dark:border-surface-700">
+    <div class="rounded-lg border md:max-h-[max(16rem,calc(90vh-23rem))] md:overflow-y-auto border-surface-200 dark:border-surface-700">
       <div class="access-rules-grid sticky top-0 z-10 !hidden border-b border-surface-200 bg-surface-0 px-4 py-2 md:!grid dark:border-surface-700 dark:bg-surface-900">
         <span class="text-xs text-surface-500 dark:text-surface-400">{{ t('tenant_admin.access_rules_transfer.columns.name') }}</span>
         <div
