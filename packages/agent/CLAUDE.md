@@ -465,32 +465,36 @@ the model:
   dates them outside the period, run in `asyncio.to_thread`; the result says how many it left out and how many listed
   have no date in their path. With a period, a glob's date folders that only repeat it are widened first
   (`RequestedLocation.without_period_folders`, an empty `path_regex` counting as none) unless the user wrote them as a
-  path (`ToolContext.user_text`), and the result names the glob searched (private#520). The list, search and rank tools
-  take an optional `collection` (`database/collection` as their results list it; a path starts inside it, so never in
-  `path_glob`), which narrows the collections before anything is listed, searched or ranked, so pages and offsets count
-  that collection only; a name outside the scope fails the call with the scope's collections
-  (`KnowledgeDocumentTools._named`). `select_knowledge_documents` refuses an `any_of` collection outside the scope the
-  same way, before anything is resolved. The scope is `KnowledgeDocumentScope`: the knowledge tool's collections
-  (`KnowledgeDocumentFields` extends `KnowledgeToolFields`), narrowed to what the asking user may read and, with
-  `narrow_references`, letting `#` references only pick among them (`KnowledgeToolScope.narrowed_collections`); the
-  profile's `path_glob` is applied before anything reaches the model, so a model can only narrow it. Results are compact
-  pages with the position first, so a cut result never loses where to continue, and errors raise so the loop marks the
-  call failed. A search shows the first two matching lines of each document (`SEARCH_PAGE_LIMITS`); when a document has
-  more, the result says so and that the shown lines and a part read must never be counted or added up, since a model
-  added up one part of a 74-sheet workbook and gave it as the total. A disabled profile gets no functions at all
-  (`spec_functions = []` in `__init__`), which is what keeps existing profiles unchanged. `read_knowledge_document`
-  displays each part it reads as core's `KnowledgeDocumentReadEvent`, which the OpenWebUI pipe lists as a source under
-  `CitationId.of(document_id)`, the id a knowledge search gives the same document; the result tells the model to cite
-  that id (when `ToolContext.cite_sources`), never the hex id the tools take, which no chat client links. The ranking
-  stays within the same scope and glob; the KEA's discovery prompt and the Universal Agent's `prompt.document_search`
-  (added while the document tools are on) say when to search by keyword and when to rank by meaning; the latter also
-  sends counts and totals to `extract_records`. `knowledge_documents.discovery` (off by default) belongs to the KEA
-  only: `KnowledgeDocumentConfig.as_form()` leaves it out and the KEA adds `discovery_input()`; it replaced the KEA's
-  top-level `discovery` and the removed `semantic_search` checkbox, whose stored values are ignored. Tools have no
-  per-run store, so each page ranks the whole scope again (one listing, one embedding per model, one grouped search per
-  database) under a 20 s `KnowledgeSearchBudget` and slices it; each page says how many documents were ranked, whether
-  the ranking was cut, and how many have no passages. A Milvus failure or timeout fails the call with a pointer to the
-  keyword tools.
+  path (`ToolContext.user_text`), and the result names the glob searched (private#520). It also takes `document_types`
+  and `attribute_conditions` (private#572), applied after the period by `NarrowedListing` with core's
+  `DocumentMetadataFilter`: each listed document is marked `yes` or `unknown`, a filter that leaves out every document
+  lists nothing (an extraction sets it aside instead, since a judge follows there), and a condition code cannot compare
+  fails the call. Where a document in scope has a recorded type, the first page names the types with their counts and
+  attributes. The list, search and rank tools take an optional `collection` (`database/collection` as their results list
+  it; a path starts inside it, so never in `path_glob`), which narrows the collections before anything is listed,
+  searched or ranked, so pages and offsets count that collection only; a name outside the scope fails the call with the
+  scope's collections (`KnowledgeDocumentTools._named`). `select_knowledge_documents` refuses an `any_of` collection
+  outside the scope the same way, before anything is resolved. The scope is `KnowledgeDocumentScope`: the knowledge
+  tool's collections (`KnowledgeDocumentFields` extends `KnowledgeToolFields`), narrowed to what the asking user may
+  read and, with `narrow_references`, letting `#` references only pick among them
+  (`KnowledgeToolScope.narrowed_collections`); the profile's `path_glob` is applied before anything reaches the model,
+  so a model can only narrow it. Results are compact pages with the position first, so a cut result never loses where to
+  continue, and errors raise so the loop marks the call failed. A search shows the first two matching lines of each
+  document (`SEARCH_PAGE_LIMITS`); when a document has more, the result says so and that the shown lines and a part read
+  must never be counted or added up, since a model added up one part of a 74-sheet workbook and gave it as the total. A
+  disabled profile gets no functions at all (`spec_functions = []` in `__init__`), which is what keeps existing profiles
+  unchanged. `read_knowledge_document` displays each part it reads as core's `KnowledgeDocumentReadEvent`, which the
+  OpenWebUI pipe lists as a source under `CitationId.of(document_id)`, the id a knowledge search gives the same
+  document; the result tells the model to cite that id (when `ToolContext.cite_sources`), never the hex id the tools
+  take, which no chat client links. The ranking stays within the same scope and glob; the KEA's discovery prompt and the
+  Universal Agent's `prompt.document_search` (added while the document tools are on) say when to search by keyword and
+  when to rank by meaning; the latter also sends counts and totals to `extract_records`. `knowledge_documents.discovery`
+  (off by default) belongs to the KEA only: `KnowledgeDocumentConfig.as_form()` leaves it out and the KEA adds
+  `discovery_input()`; it replaced the KEA's top-level `discovery` and the removed `semantic_search` checkbox, whose
+  stored values are ignored. Tools have no per-run store, so each page ranks the whole scope again (one listing, one
+  embedding per model, one grouped search per database) under a 20 s `KnowledgeSearchBudget` and slices it; each page
+  says how many documents were ranked, whether the ranking was cut, and how many have no passages. A Milvus failure or
+  timeout fails the call with a pointer to the keyword tools.
 - **`RecordExtraction`** (`capabilities/record_extraction/`, needs `RecordExtractionFields`: the extraction model,
   `max_documents_total`, `max_document_chars`, `max_parallel_extractions`) answers
   `extract(selection, fields, collections, instructions, row_terms, ..., document_terms=, document_condition=)` with

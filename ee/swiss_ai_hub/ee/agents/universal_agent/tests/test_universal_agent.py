@@ -307,6 +307,9 @@ async def test_with_the_document_tools_on_a_period_is_passed_as_days_and_never_a
     assert section not in without.history[0].content
     assert "period_start" in section
     assert "period_end" in section
+    assert "document_types" in section
+    assert "attribute_conditions" in section
+    assert "unknown" in section
     if locale == "en":
         assert "(a supplier, a number, a folder)" in section
         assert "never a year folder the user did not write" in section
