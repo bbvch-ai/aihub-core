@@ -3,10 +3,11 @@
 ## Context
 
 A Data Extraction profile's instruction prompt can hold a condition for every request, such as *only invoices from
-stepping stone AG* (ADR `2026_12_18_profile_instruction_section_reads_one_type`). One model call read the prompt
-together with the chat message, and the prompt asked it to list both conditions. For *all invoices from Net Solutions*,
-Kimi-K2.6 dropped the profile's supplier in every run and the other supplier's invoices were read; Gemma-4-31B kept
-both. Since the "request as understood" shows that same reading, nothing told the user (aihub-core-private#609).
+Globex Systems AG* (ADR `2026_12_18_profile_instruction_section_reads_one_type`). One model call read the prompt
+together with the chat message, and the prompt asked it to list both conditions. For *all invoices from Initech
+Solutions*, Kimi-K2.6 dropped the profile's supplier in every run and the other supplier's invoices were read;
+Gemma-4-31B kept both. Since the "request as understood" shows that same reading, nothing told the user
+(aihub-core-private#609).
 
 ## Decision Drivers
 

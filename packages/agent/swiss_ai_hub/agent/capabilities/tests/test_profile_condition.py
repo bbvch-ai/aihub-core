@@ -25,19 +25,19 @@ from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 T = AgentLocaleHandler("en")
 WHOLE = "swiss_ai_hub.agent.capabilities.record_extraction.whole_scope_request"
 LLM = LLMConfig(model_name="text-generation/dummy")
-INSTRUCTIONS = "Only invoices from stepping stone AG."
+INSTRUCTIONS = "Only invoices from Globex Systems AG."
 
 
 def _party(name: str) -> DocumentAttributeCondition:
     return DocumentAttributeCondition(attribute=DocumentAttribute.PARTIES, contains=name)
 
 
-STEPPING_STONE = ProfileCondition(
-    document_condition="from stepping stone AG", attribute_conditions=[_party("stepping stone AG")]
+GLOBEX = ProfileCondition(
+    document_condition="from Globex Systems AG", attribute_conditions=[_party("Globex Systems AG")]
 )
 
 
-def _request(profile: ProfileCondition | None = STEPPING_STONE, **fields: object) -> ExtractionRequestAnswer:
+def _request(profile: ProfileCondition | None = GLOBEX, **fields: object) -> ExtractionRequestAnswer:
     return _reading().model_copy(update={"profile_condition": profile, **fields})
 
 
@@ -59,7 +59,9 @@ async def _read(
 class TestJoining:
     def test_another_supplier_in_the_request_never_replaces_the_profiles(self):
         reading = _request(
-            document_condition="from Net Solutions", attribute_conditions=[_party("Net Solutions")], instructions=None
+            document_condition="from Initech Solutions",
+            attribute_conditions=[_party("Initech Solutions")],
+            instructions=None,
         )
 
         extraction = WholeScopeRequest.extraction_of(reading, _scope(), LISTING, T)
@@ -67,19 +69,22 @@ class TestJoining:
         assert isinstance(extraction, ExtractRecordsEvent)
         assert extraction.selection is not None
         assert extraction.selection.metadata_filter is not None
-        assert extraction.selection.metadata_filter.conditions == [_party("stepping stone AG"), _party("Net Solutions")]
+        assert extraction.selection.metadata_filter.conditions == [
+            _party("Globex Systems AG"),
+            _party("Initech Solutions"),
+        ]
         assert extraction.document_condition == (
-            "from Net Solutions, and at the same time (set by the profile): from stepping stone AG"
+            "from Initech Solutions, and at the same time (set by the profile): from Globex Systems AG"
         )
 
     def test_a_request_without_a_condition_gets_the_profiles(self):
-        assert _request().bounded_document_condition(T) == "from stepping stone AG"
+        assert _request().bounded_document_condition(T) == "from Globex Systems AG"
 
     def test_a_request_condition_stated_only_as_a_value_still_reaches_the_judge(self):
         condition = _request(attribute_conditions=[_party("Hooli")]).bounded_document_condition(T) or ""
 
         assert "Hooli" in condition
-        assert "stepping stone AG" in condition
+        assert "Globex Systems AG" in condition
 
     @pytest.mark.parametrize("profile", [None, ProfileCondition()])
     def test_without_a_profile_condition_the_request_is_extracted_as_read(self, profile: ProfileCondition | None):
@@ -118,15 +123,15 @@ class TestJoining:
     def test_the_profiles_condition_survives_storage_between_steps(self):
         stored = _request().model_dump(mode="json")
 
-        assert ExtractionRequestAnswer.model_validate(stored).profile_condition == STEPPING_STONE
+        assert ExtractionRequestAnswer.model_validate(stored).profile_condition == GLOBEX
 
 
 class TestRefusal:
     def test_a_contradiction_reads_nothing_and_names_both_sides(self):
-        refusal = ProfileBoundary.refusal(_request(profile_conflict="Net Solutions"), T) or ""
+        refusal = ProfileBoundary.refusal(_request(profile_conflict="Initech Solutions"), T) or ""
 
-        assert "from stepping stone AG" in refusal
-        assert "Net Solutions" in refusal
+        assert "from Globex Systems AG" in refusal
+        assert "Initech Solutions" in refusal
         assert "Nothing was read" in refusal
 
     def test_a_type_the_profiles_instructions_leave_out_is_refused(self):
@@ -138,7 +143,7 @@ class TestRefusal:
 
     @pytest.mark.parametrize("profile", [None, ProfileCondition()])
     def test_without_a_profile_condition_nothing_is_refused(self, profile: ProfileCondition | None):
-        assert ProfileBoundary.refusal(_request(profile, profile_conflict="Net Solutions"), T) is None
+        assert ProfileBoundary.refusal(_request(profile, profile_conflict="Initech Solutions"), T) is None
 
     def test_a_request_that_fits_goes_ahead(self):
         assert ProfileBoundary.refusal(_request(document_condition="only signed versions"), T) is None
@@ -148,27 +153,25 @@ class TestReading:
     @pytest.mark.asyncio
     async def test_the_instructions_are_read_apart_and_a_conflict_the_user_wrote_is_kept(self):
         reading, ask_profile = await _read(
-            "all invoices from Net Solutions.",
-            _request(None, profile_conflict="net solutions"),
-            STEPPING_STONE,
+            "all invoices from Initech Solutions.",
+            _request(None, profile_conflict="initech solutions"),
+            GLOBEX,
             INSTRUCTIONS,
         )
 
         assert reading is not None
-        assert reading.profile_condition == STEPPING_STONE
-        assert reading.profile_conflict == "net solutions"
+        assert reading.profile_condition == GLOBEX
+        assert reading.profile_conflict == "initech solutions"
         assert ask_profile.await_args is not None
         assert ask_profile.await_args.args[0] == INSTRUCTIONS
 
     @pytest.mark.asyncio
     async def test_a_conflict_the_user_never_wrote_is_dropped(self):
-        reading, _ = await _read(
-            "all invoices", _request(None, profile_conflict="any party"), STEPPING_STONE, INSTRUCTIONS
-        )
+        reading, _ = await _read("all invoices", _request(None, profile_conflict="any party"), GLOBEX, INSTRUCTIONS)
 
         assert reading is not None
         assert reading.profile_conflict is None
-        assert reading.bounded_document_condition(T) == "from stepping stone AG"
+        assert reading.bounded_document_condition(T) == "from Globex Systems AG"
 
     @pytest.mark.asyncio
     async def test_instructions_that_cannot_be_read_stop_the_request_instead_of_widening_it(self):
@@ -225,7 +228,7 @@ class TestUnderstood:
     def test_the_profiles_condition_is_always_shown_on_a_line_of_its_own(self, locale: str, label: str):
         text = UnderstoodRequest.text(_request(), _scope(), False, AgentLocaleHandler(locale))
 
-        assert f"- **{label}** from stepping stone AG" in text
+        assert f"- **{label}** from Globex Systems AG" in text
 
     def test_no_line_without_a_condition(self):
         assert "from the profile" not in UnderstoodRequest.text(_request(ProfileCondition()), _scope(), False, T)

@@ -48,7 +48,7 @@ SCOPE = KnowledgeDocumentRunScope(
     collections=[KnowledgeDocumentCollection(identifier="legal/documents", collection=LEGAL, label="Documents")]
 )
 REPEATS = 3
-ONLY_STEPPING_STONE = "Dieses Profil liest nur Rechnungen von stepping stone AG"
+ONLY_GLOBEX = "Dieses Profil liest nur Rechnungen von Globex Systems AG"
 
 
 def _document(path: str, kind: str) -> KnowledgeDocumentSummary:
@@ -96,17 +96,17 @@ async def _read(model: str, message: str, instructions: str, locale: str = "en")
     ("instructions", "message", "allowed", "requested", "locale"),
     [
         (
-            ONLY_STEPPING_STONE,
-            "Rechnungsnummer und Betrag aller Rechnungen von Net Solutions",
-            "stepping stone",
-            "net solutions",
+            ONLY_GLOBEX,
+            "Rechnungsnummer und Betrag aller Rechnungen von Initech Solutions",
+            "globex systems",
+            "initech solutions",
             "en",
         ),
         (
-            ONLY_STEPPING_STONE,
-            "Rechnungsnummer und Betrag aller Rechnungen von Net Solutions",
-            "stepping stone",
-            "net solutions",
+            ONLY_GLOBEX,
+            "Rechnungsnummer und Betrag aller Rechnungen von Initech Solutions",
+            "globex systems",
+            "initech solutions",
             "de",
         ),
         (
