@@ -1,7 +1,7 @@
 ---
 title: Universal Agent
 description: Ein Assistent, der selbst entscheidet, ob er Ihr Wissen durchsucht, angehängte Dateien liest oder sich an Gespeichertes erinnert, und so lange weitermacht, bis er antworten kann.
-source_sha: 3512de2faaa1266eea225985fb19472e45c7bd4648f843859a918e53af7798b9
+source_sha: 84b0d2237a857f62076835a72218e7034dc4030a61d7f702d8268702af17a32a
 ---
 
 # Universal Agent
@@ -39,9 +39,10 @@ flowchart LR
     C -->|kann antworten| E[Antwort streamen]
 ```
 
-1. **Unterhaltung vorbereiten.** Die eingebauten Anweisungen des Agenten zum Einsatz seiner Werkzeuge und danach die
-   eigenen Anweisungen Ihres Profils werden an den Anfang der Unterhaltung gestellt, und der Verlauf wird auf das
-   Eingabebudget gekürzt.
+1. **Unterhaltung vorbereiten.** Die eingebauten Anweisungen des Agenten zum Einsatz seiner Werkzeuge, das heutige Datum
+   und das [Land, für das das Deployment da ist](../../3_deployment_guide/8_web_search/), und danach die eigenen
+   Anweisungen Ihres Profils werden an den Anfang der Unterhaltung gestellt, und der Verlauf wird auf das Eingabebudget
+   gekürzt.
 2. **Entscheiden und Werkzeuge nutzen.** Das Modell wählt, welche Werkzeuge es aufruft, die Plattform führt sie aus und
    gibt die Ergebnisse zurück, und das Modell entscheidet erneut. Es kann in einer Runde mehrere unabhängige Werkzeuge
    aufrufen.
@@ -61,7 +62,7 @@ drei Suchen braucht, bekommt drei.
 | **Code-Sandbox**              | Führt Befehle aus und liest und schreibt Dateien in der eigenen Code-Sandbox des Benutzers, in einem Ordner pro Unterhaltung, der die angehängten Dateien der Unterhaltung enthält, und entpackt angehängte Zip- und 7z-Archive dort. Eine Datei, die der Agent dem Benutzer zeigt, etwa ein Diagramm oder ein Spreadsheet, wird an die Antwort angehängt und bleibt herunterladbar.                                                                                                                                                          | Der Benutzer hat im Chat den **Code Interpreter** eingeschaltet.                                      |
 | **Meine Dateien**             | Listet und liest die eigenen Dateien des Benutzers in [My Files](../../10_chat_ui/14_my_files/): seine Uploads, Chat-Anhänge und Dateien, die Agents für ihn erstellt haben. Nur lesend.                                                                                                                                                                                                                                                                                                                                                      | Der Benutzer hat im Chat **My Files** eingeschaltet.                                                  |
 | **Verlinkte Webseiten lesen** | Liest die Webseiten, die der Benutzer in der Nachricht verlinkt oder mit `#` angehängt hat, und nur diese: Ein Aufruf, der eine andere Adresse nennt, wird abgelehnt, sodass eine in einer Seite oder Datei versteckte Anweisung die Unterhaltung nicht anderswohin lenken kann. Siehe [Verlinkte Webseiten](../../10_chat_ui/15_linked_web_pages/).                                                                                                                                                                                          | **Read Linked Web Pages** ist im Profil eingeschaltet und die Nachricht verlinkt eine Seite.          |
-| **Im Web suchen**             | Sucht im Web über das plattformeigene SearXNG, liest die besten Treffer ganz über den Browser der Plattform und behält von den übrigen die Snippets der Suchmaschinen, alle als Quellen zitiert. Das Modell sucht nur, wenn es entscheidet, dass die Antwort es braucht. Siehe [Websuche](../../10_chat_ui/5_websearch/).                                                                                                                                                                                                                     | **Web Search** ist im Profil eingeschaltet und der Benutzer hat im Chat **Web Search** eingeschaltet. |
+| **Im Web suchen**             | Sucht im Web über [Staan](../../3_deployment_guide/8_web_search/), wo das Deployment einen Schlüssel dafür hat, sonst über das plattformeigene SearXNG. Liest die besten Treffer ganz und behält von den übrigen passende Abschnitte oder das Snippet der Suchmaschine, alle als Quellen zitiert. Das Modell sucht nur, wenn es entscheidet, dass die Antwort es braucht. Siehe [Websuche](../../10_chat_ui/5_websearch/).                                                                                                                    | **Web Search** ist im Profil eingeschaltet und der Benutzer hat im Chat **Web Search** eingeschaltet. |
 | **Wissensdokumente**          | Listet die Dokumente der Wissenssammlungen nach Pfad auf, findet jedes Dokument, dessen Text einen exakten Begriff oder ein Muster enthält, ordnet die Dokumente nach Bedeutung, um jene zu finden, die andere Wörter oder eine andere Sprache verwenden, und liest ein ganzes Dokument Teil für Teil. Anders als die Wissenssuche findet es jeden Treffer, nicht die ähnlichsten Abschnitte. Es verlässt nie die Sammlungen des Profils oder dessen Filter für Dokumentpfade.                                                                | **Mit ganzen Dokumenten arbeiten** ist im Profil eingeschaltet.                                       |
 | **Tabelle extrahieren**       | Sammelt Datensätze aus vielen Dokumenten in einer Tabelle, jede Zeile mit ihrer Datei, wie es der [Wissensextraktions-Agent](../14_knowledge_extraction_agent/) tut. Das Modell übergibt die ganze Anfrage in Worten, die gleich gelesen wird wie eine Nachricht an den Wissensextraktions-Agenten; der Benutzer sieht die Tabelle direkt, mit ihrer Zusammenfassung, und das Modell beschreibt sie. Mit eingeschaltetem **Anfrage vor dem Lesen bestätigen** lässt es den Benutzer jede neue Extraktion in einem Anfrageformular bestätigen. | **Mit ganzen Dokumenten arbeiten** ist im Profil eingeschaltet.                                       |
 
