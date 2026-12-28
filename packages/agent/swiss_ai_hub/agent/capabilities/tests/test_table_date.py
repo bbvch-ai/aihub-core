@@ -1,0 +1,66 @@
+from datetime import date
+
+import pytest
+
+from swiss_ai_hub.agent.capabilities.record_extraction.table_date import TableDate
+
+
+@pytest.mark.parametrize(
+    ("cell", "days"),
+    [
+        ("2025-07-01", (date(2025, 7, 1), date(2025, 7, 1))),
+        ("2025-07-01 14:03:00", (date(2025, 7, 1), date(2025, 7, 1))),
+        (" 28.01.2025 ", (date(2025, 1, 28), date(2025, 1, 28))),
+        ("13/07/2025", (date(2025, 7, 13), date(2025, 7, 13))),
+        ("1. März 2025", (date(2025, 3, 1), date(2025, 3, 1))),
+        ("Juli 2025", (date(2025, 7, 1), date(2025, 7, 31))),
+        ("01.07.2025 – 30.09.2025", (date(2025, 7, 1), date(2025, 9, 30))),
+    ],
+)
+def test_a_cell_holding_only_a_date_or_period_is_read(cell: str, days: tuple[date, date]):
+    read = TableDate.parse(cell)
+
+    assert read is not None
+    assert (read.start, read.end) == days
+
+
+@pytest.mark.parametrize(
+    "cell", ["", "open", "15", "03/04/2025", "31.02.2025", "Hosting January 2025", "paid 01.07.2025", "2025-07-01 " * 9]
+)
+def test_a_cell_that_is_no_certain_date_is_not_guessed_at(cell: str):
+    assert TableDate.parse(cell) is None
+
+
+@pytest.mark.parametrize(
+    ("operator", "cell", "meets"),
+    [
+        ("at_least", "Juli 2025", None),
+        ("at_least", "August 2025", True),
+        ("at_least", "Juni 2025", False),
+        ("above", "Juli 2025", None),
+        ("above", "16.07.2025", True),
+        ("above", "15.07.2025", False),
+        ("below", "Juli 2025", None),
+        ("below", "14.07.2025", True),
+        ("below", "15.07.2025", False),
+        ("at_most", "Juli 2025", None),
+        ("at_most", "15.07.2025", True),
+        ("at_most", "August 2025", False),
+    ],
+)
+def test_a_period_around_the_day_compared_with_is_undecided(operator: str, cell: str, meets: bool | None):
+    bound = TableDate.parse("2025-07-15")
+
+    assert bound is not None
+    assert TableDate.meets(cell, operator, bound) is meets
+
+
+def test_the_rows_left_out_are_counted_per_column_with_what_their_cells_hold():
+    undated = [(1, ""), (1, "open"), (1, "open"), (2, "x" * 60)]
+
+    assert TableDate.left_out(["Supplier", "From", "Until"], undated) == [
+        "3 rows meeting the other conditions are left out: From holds no date there that is certain to compare "
+        '(empty; "open"). They may belong to the answer, so say in it that they are left out.',
+        "1 row meeting the other conditions is left out: Until holds no date there that is certain to compare "
+        f'("{"x" * 39}…"). It may belong to the answer, so say in it that it is left out.',
+    ]

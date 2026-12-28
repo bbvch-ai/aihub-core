@@ -34,6 +34,7 @@ if TYPE_CHECKING:
         DocumentValueNormalizer,
     )
     from swiss_ai_hub.core.generative_ai.document.classification.normalized_date import NormalizedDate
+    from swiss_ai_hub.core.generative_ai.document.classification.period_text_parser import PeriodTextParser
     from swiss_ai_hub.core.generative_ai.document.extraction.document_extractor import DocumentExtractor
     from swiss_ai_hub.core.generative_ai.document.extraction.document_title_deriver import DocumentTitleDeriver
     from swiss_ai_hub.core.generative_ai.document.extraction.extracted_document import ExtractedDocument
@@ -283,6 +284,7 @@ __all__ = [
     "DocumentType",
     "DocumentTypeCatalog",
     "NormalizedDate",
+    "PeriodTextParser",
     "DocumentValueNormalizer",
     "DocumentExtractor",
     "DocumentLoaderSelector",
@@ -383,6 +385,7 @@ _LAZY_IMPORTS = {
     "DocumentType": "swiss_ai_hub.core.generative_ai.document.classification.document_type",
     "DocumentTypeCatalog": "swiss_ai_hub.core.generative_ai.document.classification.document_type_catalog",
     "NormalizedDate": "swiss_ai_hub.core.generative_ai.document.classification.normalized_date",
+    "PeriodTextParser": "swiss_ai_hub.core.generative_ai.document.classification.period_text_parser",
     "DocumentValueNormalizer": "swiss_ai_hub.core.generative_ai.document.classification.document_value_normalizer",
     "DocumentExtractor": "swiss_ai_hub.core.generative_ai.document.extraction.document_extractor",
     "DocumentLoaderSelector": "swiss_ai_hub.core.generative_ai.document.loaders.document_loader_selector",

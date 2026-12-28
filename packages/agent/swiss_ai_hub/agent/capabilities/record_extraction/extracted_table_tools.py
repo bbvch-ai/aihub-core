@@ -13,6 +13,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTa
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction_fields import RecordExtractionFields
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import Row, TableAggregation
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition, TableOperator
+from swiss_ai_hub.agent.capabilities.record_extraction.table_date import TableDate
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
 from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import TableReadingBudget
@@ -95,13 +96,17 @@ class ExtractedTableTools(BaseToolSpec):
         named = [*(group_by or []), *(m.column for m in figures if m.column), *(c.column for c in conditions)]
         ExtractedTableTools._unambiguous(entry, columns, named)
         TableAggregation.resolved(columns, figures, group_by or [])
-        counted = await asyncio.to_thread(TableAggregation.matching, columns, rows, conditions)
+        numbered, undated = await asyncio.to_thread(TableAggregation.filtered, columns, rows, conditions)
+        counted = [row for _, row in numbered]
         report = await asyncio.to_thread(
             TableAggregation.report, columns, rows, figures, group_by or [], conditions, counted
         )
         notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
         whole = [] if conditions else ExtractedTableTools._over_every_row(len(rows), figures, bool(group_by))
-        result = "\n".join([f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *whole, *notes])
+        left_out = TableDate.left_out(columns, undated)
+        result = "\n".join(
+            [f"Table {entry.file.filename} (id {entry.extraction_id}): {report}", *left_out, *whole, *notes]
+        )
         return await LostTables.noted(result, self.context.run_context)
 
     @ToolOptions.of(
@@ -138,9 +143,11 @@ class ExtractedTableTools(BaseToolSpec):
         shown = columns or all_columns
         ExtractedTableTools._unambiguous(entry, all_columns, [*shown, *(c.column for c in conditions)])
         indices = [TableAggregation.column_index(all_columns, name) for name in shown]
-        numbered = await asyncio.to_thread(TableAggregation.numbered_matching, all_columns, rows, conditions)
+        numbered, undated = await asyncio.to_thread(TableAggregation.filtered, all_columns, rows, conditions)
+        left_out = TableDate.left_out(all_columns, undated)
         if not numbered:
-            return f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
+            none = f"No row of table {entry.file.filename} (id {entry.extraction_id}) meets the conditions."
+            return "\n".join([none, *left_out])
         if first_row > len(numbered):
             return f"Table {entry.file.filename} has {len(numbered)} rows to read; row {first_row} is past its end."
         projected = [(number, [row[index] for index in indices]) for number, row in numbered]
@@ -160,6 +167,7 @@ class ExtractedTableTools(BaseToolSpec):
             [
                 ExtractedTableTools._covered(entry, page, projected, len(rows)),
                 *ExtractedTableTools._next(page, len(numbered), filtered, ahead),
+                *left_out,
                 *notes,
                 page.text.rstrip("\n"),
             ]

@@ -267,6 +267,20 @@ async def test_no_row_meeting_the_conditions_is_said_so():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("day", "said"), [("2026-01-01", "matching rows 1 to 1 of 1 rows"), ("2030-01-01", "No row of table x1.csv")]
+)
+async def test_rows_without_a_date_to_compare_are_named_whether_or_not_others_meet_the_conditions(day: str, said: str):
+    rows = [["Alpina", "31.12.2025"], ["Jura", "2026-12-31"], ["Säntis", "open"]]
+    where = [{"column": "End", "operator": "above", "value": day}]
+
+    result = await _read(await _kept(_entry()), (["Supplier", "End"], rows), where=where)
+
+    assert said in result
+    assert "1 row meeting the other conditions is left out: End holds no date" in result
+
+
+@pytest.mark.asyncio
 async def test_pages_read_side_by_side_share_one_answers_budget():
     run = _Thread()
 

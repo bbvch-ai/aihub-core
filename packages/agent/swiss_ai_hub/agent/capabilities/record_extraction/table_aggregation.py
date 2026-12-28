@@ -3,8 +3,10 @@ import unicodedata
 from typing import Annotated
 
 import regex
+from swiss_ai_hub.core.generative_ai import NormalizedDate
 
-from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
+from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition, TableOperator
+from swiss_ai_hub.agent.capabilities.record_extraction.table_date import TableDate
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
 from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import EMPTY, TableUnitColumns
@@ -26,7 +28,8 @@ CONDITIONS_SHOWN = 400
 
 type Row = list[str]
 type Figure = tuple[TableMeasure, int | None]
-_NUMBER_OPERATORS = ("above", "at_least", "below", "at_most")
+type Bound = float | NormalizedDate
+_COMPARISONS = ("above", "at_least", "below", "at_most")
 _EQUALITY_OPERATORS = ("equals", "not_equals")
 
 
@@ -115,29 +118,46 @@ class TableAggregation:
 
     @staticmethod
     def matching(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[Row]:
-        return [row for _, row in TableAggregation.numbered_matching(columns, rows, where)]
+        return [row for _, row in TableAggregation.filtered(columns, rows, where)[0]]
 
     @staticmethod
-    def numbered_matching(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[tuple[int, Row]]:
-        """The rows meeting every condition, each with its number in the table, from 1."""
+    def filtered(
+        columns: list[str], rows: list[Row], where: list[TableCondition]
+    ) -> tuple[
+        list[tuple[int, Row]],
+        Annotated[
+            list[tuple[int, str]],
+            "For each row left out only because its date cannot be compared: the column, and what its cell holds",
+        ],
+    ]:
+        """The rows meeting every condition, each with its number in the table, from 1, and those without a clear date.
+        Both in one pass, so patterns run once per call within one time budget."""
+        named = [(TableAggregation.column_index(columns, condition.column), condition) for condition in where]
         conditions = [
-            (TableAggregation.column_index(columns, condition.column), condition, TableAggregation._pattern(condition))
-            for condition in where
+            (index, c, TableAggregation._pattern(c), TableAggregation._bound(c, rows, index)) for index, c in named
         ]
         units = {
             index
-            for index, condition, _ in conditions
+            for index, condition in named
             if condition.operator in _EQUALITY_OPERATORS and TableUnitColumns.holds(columns, rows, index)
         }
         deadline = time.monotonic() + PATTERN_SECONDS
-        return [
-            (number, row)
-            for number, row in enumerate(rows, start=1)
-            if all(
-                TableAggregation._meets(row[index], c, pattern, deadline, index in units)
-                for index, c, pattern in conditions
-            )
-        ]
+        met: list[tuple[int, Row]] = []
+        undated: list[tuple[int, str]] = []
+        for number, row in enumerate(rows, start=1):
+            undecided = None
+            for index, condition, pattern, bound in conditions:
+                meets = TableAggregation._meets(row[index], condition, pattern, bound, deadline, index in units)
+                if meets is False:
+                    break
+                if meets is None and undecided is None:
+                    undecided = (index, row[index])
+            else:
+                if undecided is None:
+                    met.append((number, row))
+                else:
+                    undated.append(undecided)
+        return met, undated
 
     @staticmethod
     def column_index(columns: list[str], name: str) -> int:
@@ -200,12 +220,15 @@ class TableAggregation:
         cell: str,
         condition: TableCondition,
         pattern: regex.Pattern[str] | None,
+        bound: Bound | None,
         deadline: float,
         unit: Annotated[bool, "Whether the cell is of a currency or unit column"],
-    ) -> bool:
+    ) -> Annotated[bool | None, "None when the cell's date cannot be compared for certain"]:
         operator = condition.operator
-        if operator in _NUMBER_OPERATORS:
-            return TableAggregation._compares(cell, condition)
+        if isinstance(bound, NormalizedDate):
+            return TableDate.meets(cell, operator, bound)
+        if bound is not None:
+            return TableAggregation._compares(cell, operator, bound)
         text = TableAggregation.folded(cell)
         if pattern is not None:
             found = TableAggregation._found(pattern, text, deadline)
@@ -232,14 +255,28 @@ class TableAggregation:
         return TableUnitColumns.canonical(text) == TableUnitColumns.canonical(value) if unit else text == value
 
     @staticmethod
-    def _compares(cell: str, condition: TableCondition) -> bool:
-        bound = TableNumber.parse(condition.value)
-        if bound is None:
-            raise ValueError(f"'{condition.value}' is no number to compare {condition.column} with.")
+    def _bound(condition: TableCondition, rows: list[Row], index: int) -> Bound | None:
+        """The number or date a comparison is with, read once per call. A bare year is both: it is compared as a number
+        unless the column holds dates and no number."""
+        if condition.operator not in _COMPARISONS:
+            return None
+        number, day = TableNumber.parse(condition.value), TableDate.parse(condition.value)
+        if number is None and day is None:
+            raise ValueError(
+                f"'{condition.value}' is no number or date to compare {condition.column} with. Write a date as "
+                "YYYY-MM-DD."
+            )
+        if number is None or day is None:
+            return day if number is None else number
+        numbers = any(TableNumber.parse(row[index]) is not None for row in rows)
+        return number if numbers or not any(TableDate.parse(row[index]) for row in rows) else day
+
+    @staticmethod
+    def _compares(cell: str, operator: TableOperator, bound: float) -> bool:
         number = TableNumber.parse(cell)
         if number is None:
             return False
-        match condition.operator:
+        match operator:
             case "above":
                 return number > bound
             case "at_least":
@@ -356,8 +393,8 @@ class TableAggregation:
     @staticmethod
     def _spellings(columns: list[str], rows: list[Row], where: list[TableCondition]) -> list[str]:
         """No row met the conditions: how the table spells the first text condition's column, to try again with; a
-        number condition has no spelling to correct."""
-        texts = [condition for condition in where if condition.operator not in _NUMBER_OPERATORS]
+        comparison with a number or date has no spelling to correct."""
+        texts = [condition for condition in where if condition.operator not in _COMPARISONS]
         if not texts or not rows:
             return []
         index = TableAggregation.column_index(columns, texts[0].column)

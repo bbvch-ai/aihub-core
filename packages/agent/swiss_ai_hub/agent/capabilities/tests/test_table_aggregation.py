@@ -88,11 +88,69 @@ def test_number_conditions_compare_numbers_and_skip_text():
     assert [row[3] for row in matching] == ["15", "9"]
 
 
-def test_a_number_condition_without_a_number_is_refused():
-    condition = _when("Quantity", "above", "many")
+@pytest.mark.parametrize("value", ["many", "03/04/2025", "31.02.2025"])
+def test_a_comparison_with_neither_a_number_nor_a_certain_date_is_refused(value: str):
+    with pytest.raises(ValueError, match="no number or date .* YYYY-MM-DD"):
+        TableAggregation.matching(COLUMNS, ROWS, [_when("Quantity", "above", value)])
 
-    with pytest.raises(ValueError, match="no number"):
-        TableAggregation.matching(COLUMNS, ROWS, [condition])
+
+DATED = [
+    ["Invoice", "Date"],
+    ["1", "2025-06-30"],
+    ["2", "01.07.2025"],
+    ["3", "30. September 2025"],
+    ["4", "2025-10-01"],
+]
+
+
+@pytest.mark.parametrize(
+    ("conditions", "invoices"),
+    [
+        ([("at_least", "2025-07-01"), ("at_most", "2025-09-30")], ["2", "3"]),
+        ([("above", "2025-07-01"), ("below", "2025-10-01")], ["3"]),
+        ([("at_least", "Q3 2025"), ("at_most", "Q3 2025")], ["2", "3"]),
+        ([("above", "Q3 2025")], ["4"]),
+        ([("below", "01.07.2025")], ["1"]),
+    ],
+)
+def test_dates_compare_by_day_however_the_table_writes_them(conditions: list[tuple[str, str]], invoices: list[str]):
+    columns, *rows = DATED
+
+    matching = TableAggregation.matching(columns, rows, [_when("Date", *condition) for condition in conditions])
+
+    assert [row[0] for row in matching] == invoices
+
+
+@pytest.mark.parametrize(
+    ("column", "met"),
+    [(["2024", "2025", "2026"], ["2025", "2026"]), (["2024-12-31", "2025-01-01", "open"], ["2025-01-01"])],
+)
+def test_a_bare_year_is_a_number_unless_the_column_holds_dates(column: list[str], met: list[str]):
+    matching = TableAggregation.matching(["Year"], [[cell] for cell in column], [_when("Year", "at_least", "2025")])
+
+    assert [row[0] for row in matching] == met
+
+
+def test_rows_left_out_for_their_date_are_kept_apart_only_when_they_meet_the_other_conditions():
+    rows = [
+        ["Alpina", ""],
+        ["Alpina", "03/04/2025"],
+        ["Alpina", "2025-08-01"],
+        ["Alpina", "2025-01-01"],
+        ["Jura", "open"],
+    ]
+    where = [_when("Date", "at_least", "2025-07-01"), _when("Supplier", "equals", "alpina")]
+
+    met, undated = TableAggregation.filtered(["Supplier", "Date"], rows, where)
+
+    assert [number for number, _ in met] == [3]
+    assert undated == [(1, ""), (1, "03/04/2025")]
+
+
+def test_a_number_that_cannot_be_read_is_still_left_out_without_a_word():
+    met, undated = TableAggregation.filtered(COLUMNS, ROWS, [_when("Quantity", "at_least", "15")])
+
+    assert ([number for number, _ in met], undated) == ([1, 2], [])
 
 
 def test_min_max_and_average():

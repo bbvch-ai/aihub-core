@@ -41,7 +41,13 @@ filter and one sum.
    - **Grouping:** up to three `group_by` columns. Groups are sorted by the first measure, with a total row, and at most
      50 are listed; the total also counts the groups not listed.
    - **Conditions:** `where` conditions that all must hold. Text conditions are `contains`, `equals`, `matches` (a
-     regular expression) and their `not_` forms; number conditions are `above`, `at_least`, `below` and `at_most`.
+     regular expression) and their `not_` forms; `above`, `at_least`, `below` and `at_most` compare numbers, or dates
+     when the value is one.
+   - **Dates:** a cell holding only a date or period (`2025-07-01`, `28.01.2025`, `Juli 2025`) is read with core's
+     `PeriodTextParser` and compared by day (`TableDate`). A cell without a date, one that can be read two ways
+     (`03/04/2025`), or a period only partly past the bound is not decided: a row left out only for that is named in the
+     result with what its cell holds, so the answer can say so. A bare year is compared as a number unless the column
+     holds dates and no number.
    - **Matching:** text compares ignoring case, accents and repeated spaces, so the spellings of one product in a
      document land in one group. `equals` compares two numbers by value, since a number field is stored as a float and a
      quantity of 2 reads `2.0`. Computation is `TableAggregation`, plain Python with no model involved.
@@ -121,8 +127,7 @@ filter and one sum.
   year or an id column reads as a figure to a person. Telling additive columns apart would need the schema to mark them.
   That marking is left out until a wrong answer shows it is needed. Until then the extraction result tells the model a
   sum of a year or a number means nothing.
-- Dates are compared as text. "From 2025" works with `contains` or `matches`, and a date range needs a pattern. Date
-  conditions are left out until questions need them.
+- Dates are compared by conditions only. `min` and `max` over a date column still find no number.
 
 **Not done**
 
