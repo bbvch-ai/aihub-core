@@ -2,6 +2,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from llama_index.core.utils import get_tokenizer
 from swiss_ai_hub.core.agents import AgentConfig
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.generative_ai import ExtractedTableFile
@@ -17,9 +18,13 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools imp
     ExtractedTableTools,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import TABLES_KEPT, ExtractedTables
-from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import MAX_GROUPS, TableAggregation
-from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import TableReadingBudget
-from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import T, _config, _Thread
+from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
+from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import (
+    LoopTableConfig,
+    T,
+    _config,
+    _Thread,
+)
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_config import ToolLoopConfig
 from swiss_ai_hub.agent.context.run.run_context import RunContext
@@ -54,8 +59,8 @@ def _entry(extraction_id: str = "x1", sample: bool = False, locale: str = "en") 
     return ExtractedTableEntry(extraction_id=extraction_id, file=file, sample=sample, locale=locale)
 
 
-def _tools(knowledge_documents: bool = True) -> ExtractedTableTools:
-    config = _config()
+def _tools(knowledge_documents: bool = True, config: AgentConfig | None = None) -> ExtractedTableTools:
+    config = config or _config()
     config.knowledge_documents.enabled = knowledge_documents
     run_context = MagicMock(spec=RunContext)
     run_context.redis = MagicMock()
@@ -69,12 +74,12 @@ def _tools(knowledge_documents: bool = True) -> ExtractedTableTools:
     return ExtractedTableTools(context)
 
 
-async def _aggregate(thread: _Thread, stored: Any, **arguments: Any) -> str:
+async def _aggregate(thread: _Thread, stored: Any, config: AgentConfig | None = None, **arguments: Any) -> str:
     with (
         patch(f"{TOOLS}.ThreadContext.for_topic", return_value=thread),
         patch(f"{TOOLS}.ExtractionFileStore.read_table", AsyncMock(return_value=stored)),
     ):
-        return await _tools().aggregate_extracted_table(**arguments)
+        return await _tools(config=config).aggregate_extracted_table(**arguments)
 
 
 @pytest.mark.asyncio
@@ -141,17 +146,22 @@ async def test_what_the_answer_must_pass_on_stands_before_the_figures_a_long_res
     assert "No conditions were given" in before
 
 
-@pytest.mark.parametrize(("groups", "listed"), [(60, 60), (1000, MAX_GROUPS)])
+@pytest.mark.parametrize(
+    ("cap", "least", "most"), [(1_000, 10, 30), (4_000, 50, 100), (16_000, 400, 400)], ids=["low", "default", "high"]
+)
 @pytest.mark.asyncio
-async def test_every_group_is_listed_while_the_result_keeps_within_the_loops_cap(groups: int, listed: int):
+async def test_a_profile_with_a_higher_cap_on_results_lists_more_groups(cap: int, least: int, most: int):
     thread = _Thread()
     await ExtractedTables.add(thread, "tables", _entry())
-    rows = [["a.xlsx", f"Toner {number}", "1", "yes"] for number in range(groups)]
+    rows = [["a.xlsx", f"Toner {number}", "1", "yes"] for number in range(400)]
+    config = LoopTableConfig(**_config().model_dump(), tool_loop=ToolLoopConfig(max_result_tokens=cap))
 
-    result = await _aggregate(thread, (COLUMNS, rows), measures=[{"function": "count"}], group_by=["Item"])
+    result = await _aggregate(
+        thread, (COLUMNS, rows), config=config, measures=[{"function": "count"}], group_by=["Item"]
+    )
 
-    assert result.count("| Toner ") == listed
-    assert len(TableReadingBudget.counter(_config())(result)) <= ToolLoopConfig().max_result_tokens
+    assert least <= result.count("| Toner ") <= most
+    assert len(get_tokenizer()(result)) <= cap
 
 
 @pytest.mark.asyncio

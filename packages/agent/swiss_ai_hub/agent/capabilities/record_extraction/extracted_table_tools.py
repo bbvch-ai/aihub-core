@@ -102,7 +102,6 @@ class ExtractedTableTools(BaseToolSpec):
         notes = await asyncio.to_thread(ExtractedTableTools._notes, entry, columns, counted)
         whole = [] if conditions else ExtractedTableTools._over_every_row(len(rows), figures, bool(group_by))
         config = self.context.agent_config
-        counter, room = TableReadingBudget.counter(config), TableReadingBudget.page_tokens(config)
         report = await asyncio.to_thread(
             TableAggregation.report,
             columns,
@@ -112,7 +111,8 @@ class ExtractedTableTools(BaseToolSpec):
             conditions,
             counted,
             [*notes, *whole],
-            lambda text: len(counter(text)) <= room,
+            TableReadingBudget.page_tokens(config),
+            TableReadingBudget.counter(config),
         )
         return f"Table {entry.file.filename} (id {entry.extraction_id}): {report}"
 
