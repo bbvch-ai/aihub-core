@@ -7,10 +7,12 @@
     <label
       v-for="option in options"
       :key="option.label"
+      :for="`${name}-${option.label}`"
       class="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium"
     >
       <RadioButton
         v-model="picked"
+        :input-id="`${name}-${option.label}`"
         :name="name"
         :value="option.value"
       />

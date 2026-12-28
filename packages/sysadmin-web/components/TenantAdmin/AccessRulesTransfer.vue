@@ -88,19 +88,14 @@
           {{ errorMessage }}
         </Message>
 
-        <div
+        <output
           v-if="notice"
           class="flex flex-col items-center gap-1 py-12 text-center"
-          role="status"
           data-testid="access-rules-notice"
         >
-          <p class="font-semibold">
-            {{ notice.title }}
-          </p>
-          <p class="text-sm text-surface-500 dark:text-surface-400">
-            {{ notice.text }}
-          </p>
-        </div>
+          <span class="font-semibold">{{ notice.title }}</span>
+          <span class="text-sm text-surface-500 dark:text-surface-400">{{ notice.text }}</span>
+        </output>
         <template v-else-if="records.length">
           <Message
             v-if="!hasDifferences"
