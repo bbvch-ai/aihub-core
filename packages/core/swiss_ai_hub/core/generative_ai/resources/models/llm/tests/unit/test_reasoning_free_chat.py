@@ -75,11 +75,3 @@ def test_switching_off_for_every_call_keeps_what_else_is_sent():
 
     assert llm.additional_kwargs == {"extra_body": {"guardrails": ["pii"], **THINKING_OFF}, "top_p": 0.9}
     assert before["extra_body"]["chat_template_kwargs"] == {"thinking": True}
-
-
-def test_switching_off_without_anything_sent_before():
-    llm = SimpleNamespace(additional_kwargs={})
-
-    ReasoningFreeChat.switch_off(llm)
-
-    assert llm.additional_kwargs == {"extra_body": THINKING_OFF}

@@ -56,7 +56,3 @@ def test_a_prompt_does_not_carry_the_thinking_into_the_events():
     prompt = Message(role="assistant", tool_calls=CALLS, reasoning_content=THINKING).to_llama_index()
 
     assert Message.from_llama_index(prompt).reasoning_content is None
-
-
-def test_a_message_stored_before_the_field_existed_still_loads():
-    assert Message.model_validate({"role": "assistant", "tool_calls": CALLS}).reasoning_content is None

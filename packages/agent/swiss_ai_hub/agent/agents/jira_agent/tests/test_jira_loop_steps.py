@@ -432,12 +432,12 @@ class TestWithoutAnAnswer:
 class TestAnEmptyAnswer:
     async def test_it_is_asked_for_once_more_without_another_lookup(self, bench: JiraLoopBench):
         bench.writes("")
-        bench.turn_of([COUNT], "", "There are 2 tickets.")
+        bench.turn_of([COUNT], "\n", "There are 2 tickets.")
 
         stop = await bench.run("How many tickets are there?")
 
         assert isinstance(stop, LLMStopEvent)
-        assert bench.text_of(stop) == bench.streamed == "There are 2 tickets."
+        assert bench.text_of(stop) == bench.streamed.strip() == "There are 2 tickets."
         assert bench.model.offered[-1] == []
         assert len(await bench.records()) == 1
 
@@ -465,6 +465,15 @@ class TestAnEmptyAnswer:
             await bench.run("How many tickets are there?")
 
         assert bench.model.turns == ["never asked for"]
+
+    async def test_not_without_a_lookup(self, bench: JiraLoopBench):
+        """Asked again without a result to answer from, the model would make the number up."""
+        bench.turn_of("", "There are 12 open bugs.")
+
+        with pytest.raises(JiraEmptyAnswerError):
+            await bench.run("How many open bugs are there?")
+
+        assert bench.model.turns == ["There are 12 open bugs."]
 
     async def test_not_after_the_output_limit(self, bench: JiraLoopBench):
         bench.writes("")

@@ -76,10 +76,12 @@ class JiraLoopEnding:
 
     def needs_text(self, finished: ToolLoopFinishedEvent, response_schema: ResponseSchema | None) -> bool:
         """Whether an empty answer is worth asking for once more. A failed lookup ends the turn in our own words, a
-        second answer would reach the output limit again, and JSON has its own correction (`StructuredAnswer`)."""
+        second answer would reach the output limit again, and JSON has its own correction (`StructuredAnswer`).
+        Without any look-up there is nothing to answer from, and the model would make tickets up."""
         return (
             response_schema is None
             and self._outcomes.failure is None
+            and bool(self._outcomes.records)
             and finished.answer.finish_reason != LENGTH_STOP
             and not self._text_of(finished.answer).strip()
         )
