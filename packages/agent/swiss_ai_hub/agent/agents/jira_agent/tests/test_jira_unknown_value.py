@@ -546,3 +546,53 @@ def test_rejected_values_leave_versions_projects_and_keys_to_their_own_checks():
 )
 def test_the_clause_holding_a_value_is_found_by_its_whole_words(condition: str, how: str | None):
     assert JiraUnknownValue.clause_holding("aihub-core", condition) == how
+
+
+@pytest.mark.parametrize(
+    ("condition", "words"),
+    [
+        ('(text ~ "invoice*" OR text ~ "Rechnung*") AND text ~ "ZIP"', ["invoice", "Rechnung", "ZIP"]),
+        ('text ~ "import*" OR text ~ "Import*" OR text ~ "export"', ["import", "export"]),
+        ('text ~ "import*" OR text ~ "export*" OR text ~ "Import*"', ["import", "export"]),
+        ('text ~ "\\"same invoice\\""', ["same invoice"]),
+        ('fixVersion = "2.0" AND text !~ "draft*"', []),
+        ('issuetype = Bug AND NOT (text ~ "draft*")', []),
+        ('issuetype = Bug AND NOT (text ~ "a*" OR (text ~ "draft*"))', []),
+        ('NOT (text ~ "a*") AND text ~ "export"', ["export"]),
+        ('fixVersion ~ "9.0*" AND component ~ "api*" AND "text" ~ "import"', ["import"]),
+        ('summary = "a text ~ \\"b\\""', []),
+        ('fixVersion = "2.0"', []),
+        ("", []),
+    ],
+    ids=[
+        "groups",
+        "same_word_twice",
+        "same_word_again_later",
+        "phrase",
+        "excluded",
+        "under_not",
+        "later_in_a_negated_group",
+        "after_a_negated_group",
+        "other_fields",
+        "inside_a_string",
+        "no_search",
+        "every_ticket",
+    ],
+)
+def test_the_words_a_condition_searches_for_are_read_without_the_ones_it_excludes(condition: str, words: list[str]):
+    assert JiraUnknownValue.searched_words(condition) == words
+
+
+@pytest.mark.parametrize(
+    ("condition", "restricts"),
+    [
+        ('fixVersion = "4.0" AND (text ~ "CHF" OR text ~ "Betrag*")', True),
+        ('text ~ "CHF" AND statusCategory = Done', True),
+        ('text ~ "CHF" AND created >= -7d', True),
+        ('text ~ "CHF" AND labels IS NOT EMPTY', True),
+        ('project = ALPHA AND (text ~ "fixVersion = 4.0" OR NOT summary ~ "Betrag*")', False),
+        ("", False),
+    ],
+)
+def test_conditions_beside_the_words_are_noticed(condition: str, restricts: bool):
+    assert JiraUnknownValue.restricts_beyond_text(condition) is restricts

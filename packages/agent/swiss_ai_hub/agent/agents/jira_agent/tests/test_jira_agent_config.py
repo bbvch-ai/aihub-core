@@ -52,7 +52,7 @@ def test_the_admin_configures_the_connection_projects_filter_and_instructions_bu
 def test_the_limits_default_to_the_decided_values():
     config = _stored()
 
-    assert (config.max_tickets, config.max_answer_tokens, config.max_query_attempts) == (300, 16384, 3)
+    assert (config.max_tickets, config.max_answer_tokens, config.max_query_attempts) == (300, 65536, 3)
     assert config.number_of_input_tokens is None
     assert config.capped_jira().max_tickets == 300
     assert config.jira.max_tickets == 1000

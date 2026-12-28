@@ -17,7 +17,8 @@ class JiraTicketBlock(BaseModel):
     A ticket's text could close its own tag and pose as an instruction or as another ticket, so tags inside it are
     taken apart, and attribute values lose their double quotes. When the condition selects two or more fix versions
     the tickets carry, they are grouped under headings by fix version, then type: asked to compare 0.326 with 0.327
-    by type, the model placed tickets under the wrong version or type.
+    by type, the model placed tickets under the wrong version or type. A ticket Jira does not count as done is marked,
+    since its status name does not say so: the model wrote release notes for an "In Progress" bug as if it were fixed.
     """
 
     tickets: Annotated[list[JiraTicket], Field(description="The tickets, in the order they are shown.")]
@@ -50,6 +51,16 @@ class JiraTicketBlock(BaseModel):
         by_type = Counter(self._attribute(ticket.issue_type or _NO_VALUE) for ticket in self.tickets)
         by_status = Counter(self._attribute(ticket.status or _NO_VALUE) for ticket in self.tickets)
         return f"By type: {self._tally(by_type)}. By status: {self._tally(by_status)}."
+
+    @property
+    def not_done(self) -> list[JiraTicket]:
+        """The tickets Jira says are not done; one whose status has no category is not among them."""
+        return [ticket for ticket in self.tickets if ticket.done is False]
+
+    @property
+    def not_done_by_type(self) -> str:
+        """Counted like `counts`, so "how many bugs are fixed" is a subtraction rather than a tally by the model."""
+        return self._tally(Counter(self._attribute(ticket.issue_type or _NO_VALUE) for ticket in self.not_done))
 
     def _shown_versions(self) -> list[str]:
         """The named versions some ticket carries, as Jira spells them, in natural order (0.9 before 0.10). An id
@@ -126,6 +137,7 @@ class JiraTicketBlock(BaseModel):
                 ("url", ticket.url),
                 ("type", ticket.issue_type or ""),
                 ("status", ticket.status or ""),
+                *([("done", "no")] if ticket.done is False else []),
             )
         )
         lines = [
