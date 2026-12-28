@@ -272,6 +272,31 @@ def test_ranking_by_meaning_comes_with_the_document_tools_without_a_setting():
     assert "rank_knowledge_documents" in UniversalAgent.tools.function_tools(context, ToolLoopConfig())
 
 
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+@pytest.mark.asyncio
+async def test_with_the_document_tools_on_a_period_is_passed_as_days_and_never_as_a_folder(locale: str):
+    """Asked for "the invoices of 2025", the model listed a year folder, since the text named "a year" next to "a
+    folder", and missed every invoice without a date in its path."""
+    from swiss_ai_hub.agent.capabilities import KnowledgeDocumentConfig
+
+    t = EnterpriseLocaleHandler(locale)
+    event = _message(ChatMessage(role=MessageRole.USER, content="List the invoices of 2025"))
+    section = t("agent.universal_agent.prompt.document_search")
+
+    without = await UniversalAgent().contextualize_step(event, agent_config=_config(), t=t)
+    request = await UniversalAgent().contextualize_step(
+        event, agent_config=_config(knowledge_documents=KnowledgeDocumentConfig(enabled=True)), t=t
+    )
+
+    assert section in request.history[0].content
+    assert section not in without.history[0].content
+    assert "period_start" in section
+    assert "period_end" in section
+    if locale == "en":
+        assert "(a supplier, a number, a folder)" in section
+        assert "never a year folder the user did not write" in section
+
+
 @pytest.mark.asyncio
 async def test_an_earlier_table_reaches_the_loop_as_one_line():
     from swiss_ai_hub.core.generative_ai import ExtractedTableMarkup

@@ -351,7 +351,7 @@ class ExtractionPlanner:
 
     @staticmethod
     def describe_any_of(any_of: list[KnowledgeDocumentCriteria]) -> str:
-        """How a selection's criteria read in a summary or a form, e.g. "text contains `Acme` OR path matches ..."."""
+        """How a selection's criteria read in a summary, e.g. "text contains `Acme` OR path matches ..."."""
         return " OR ".join(ExtractionPlanner.describe(criteria) for criteria in any_of)
 
     @staticmethod

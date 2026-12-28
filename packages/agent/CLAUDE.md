@@ -422,7 +422,8 @@ the model:
 - **LlamaIndex tool specs** (`BaseToolSpec` subclasses, built per run with a `ToolContext`) and **LlamaIndex tools**
   (`FunctionTool.from_defaults(...)`), run in `run_function_step`; a raising tool returns an error result instead of
   ending the run. `@ToolOptions.of(...)` on the function sets its label, approval summary, default approval, whether
-  every call needs approval, and the chat toggle it needs. `ToolContext.topic` is the run's `AgentInstanceTopic`; the
+  every call needs approval, and the chat toggle it needs. `ToolContext.user_text` holds the conversation's user turns,
+  so a tool can tell the user's words from the model's. `ToolContext.topic` is the run's `AgentInstanceTopic`; the
   dispatcher injects a topic only into a parameter annotated exactly `AgentInstanceTopic`, never
   `AgentInstanceTopic | None`.
 - **`SandboxTools`** (`capabilities/sandbox/`) is such a spec: open-terminal's own operations (`run_command`,
@@ -445,31 +446,34 @@ the model:
   `list_knowledge_documents` also takes `period_start`/`period_end` (#2349): core's `PathDateRange.written` reads them
   (an unreadable one fails the call) and `KnowledgeDocumentListing.dated_within` leaves out the documents whose path
   dates them outside the period, run in `asyncio.to_thread`; the result says how many it left out and how many listed
-  have no date in their path. The list, search and rank tools take an optional `collection` (`database/collection` as
-  their results list it; a path starts inside it, so never in `path_glob`), which narrows the collections before
-  anything is listed, searched or ranked, so pages and offsets count that collection only; a name outside the scope
-  fails the call with the scope's collections (`KnowledgeDocumentTools._named`). `select_knowledge_documents` refuses an
-  `any_of` collection outside the scope the same way, before anything is resolved. The scope is
-  `KnowledgeDocumentScope`: the knowledge tool's collections (`KnowledgeDocumentFields` extends `KnowledgeToolFields`),
-  narrowed to what the asking user may read and, with `narrow_references`, letting `#` references only pick among them
-  (`KnowledgeToolScope.narrowed_collections`); the profile's `path_glob` is applied before anything reaches the model,
-  so a model can only narrow it. Results are compact pages with the position first, so a cut result never loses where to
-  continue, and errors raise so the loop marks the call failed. A search shows the first two matching lines of each
-  document (`SEARCH_PAGE_LIMITS`); when a document has more, the result says so and that the shown lines and a part read
-  must never be counted or added up, since a model added up one part of a 74-sheet workbook and gave it as the total. A
-  disabled profile gets no functions at all (`spec_functions = []` in `__init__`), which is what keeps existing profiles
-  unchanged. `read_knowledge_document` displays each part it reads as core's `KnowledgeDocumentReadEvent`, which the
-  OpenWebUI pipe lists as a source under `CitationId.of(document_id)`, the id a knowledge search gives the same
-  document; the result tells the model to cite that id (when `ToolContext.cite_sources`), never the hex id the tools
-  take, which no chat client links. The ranking stays within the same scope and glob; the KEA's discovery prompt and the
-  Universal Agent's `prompt.document_search` (added while the document tools are on) say when to search by keyword and
-  when to rank by meaning; the latter also sends counts and totals to `extract_records`. `knowledge_documents.discovery`
-  (off by default) belongs to the KEA only: `KnowledgeDocumentConfig.as_form()` leaves it out and the KEA adds
-  `discovery_input()`; it replaced the KEA's top-level `discovery` and the removed `semantic_search` checkbox, whose
-  stored values are ignored. Tools have no per-run store, so each page ranks the whole scope again (one listing, one
-  embedding per model, one grouped search per database) under a 20 s `KnowledgeSearchBudget` and slices it; each page
-  says how many documents were ranked, whether the ranking was cut, and how many have no passages. A Milvus failure or
-  timeout fails the call with a pointer to the keyword tools.
+  have no date in their path. With a period, a glob's date folders that only repeat it are widened first
+  (`RequestedLocation.without_period_folders`, an empty `path_regex` counting as none) unless the user wrote them as a
+  path (`ToolContext.user_text`), and the result names the glob searched (private#520). The list, search and rank tools
+  take an optional `collection` (`database/collection` as their results list it; a path starts inside it, so never in
+  `path_glob`), which narrows the collections before anything is listed, searched or ranked, so pages and offsets count
+  that collection only; a name outside the scope fails the call with the scope's collections
+  (`KnowledgeDocumentTools._named`). `select_knowledge_documents` refuses an `any_of` collection outside the scope the
+  same way, before anything is resolved. The scope is `KnowledgeDocumentScope`: the knowledge tool's collections
+  (`KnowledgeDocumentFields` extends `KnowledgeToolFields`), narrowed to what the asking user may read and, with
+  `narrow_references`, letting `#` references only pick among them (`KnowledgeToolScope.narrowed_collections`); the
+  profile's `path_glob` is applied before anything reaches the model, so a model can only narrow it. Results are compact
+  pages with the position first, so a cut result never loses where to continue, and errors raise so the loop marks the
+  call failed. A search shows the first two matching lines of each document (`SEARCH_PAGE_LIMITS`); when a document has
+  more, the result says so and that the shown lines and a part read must never be counted or added up, since a model
+  added up one part of a 74-sheet workbook and gave it as the total. A disabled profile gets no functions at all
+  (`spec_functions = []` in `__init__`), which is what keeps existing profiles unchanged. `read_knowledge_document`
+  displays each part it reads as core's `KnowledgeDocumentReadEvent`, which the OpenWebUI pipe lists as a source under
+  `CitationId.of(document_id)`, the id a knowledge search gives the same document; the result tells the model to cite
+  that id (when `ToolContext.cite_sources`), never the hex id the tools take, which no chat client links. The ranking
+  stays within the same scope and glob; the KEA's discovery prompt and the Universal Agent's `prompt.document_search`
+  (added while the document tools are on) say when to search by keyword and when to rank by meaning; the latter also
+  sends counts and totals to `extract_records`. `knowledge_documents.discovery` (off by default) belongs to the KEA
+  only: `KnowledgeDocumentConfig.as_form()` leaves it out and the KEA adds `discovery_input()`; it replaced the KEA's
+  top-level `discovery` and the removed `semantic_search` checkbox, whose stored values are ignored. Tools have no
+  per-run store, so each page ranks the whole scope again (one listing, one embedding per model, one grouped search per
+  database) under a 20 s `KnowledgeSearchBudget` and slices it; each page says how many documents were ranked, whether
+  the ranking was cut, and how many have no passages. A Milvus failure or timeout fails the call with a pointer to the
+  keyword tools.
 - **`RecordExtraction`** (`capabilities/record_extraction/`, needs `RecordExtractionFields`: the extraction model,
   `max_documents_total`, `max_document_chars`, `max_parallel_extractions`) answers
   `extract(selection, fields, collections, instructions, row_terms, ..., document_terms=, document_condition=)` with
@@ -483,7 +487,7 @@ the model:
     the catalog no longer holds). Code applies it like the glob, before anything reaches a model:
     `scope.allowed(listing)` / `scope.allows(summary)` in `WholeScopeRequest.listing`, the list and read tools, and the
     search and rank tools' matches; core's `KnowledgeDocumentSelector.resolve(..., restricting_types=)` for the planner
-    and `select_knowledge_documents`; `ExtractionCallForm.restricting_types` for the form's places. Core's
+    and `select_knowledge_documents`; `ExtractionCallForm.scope` for the form's answer. Core's
     `KnowledgeDocumentListing.of_types` keeps related and unclassified documents and, unlike a request's metadata
     filter, is never set aside. The reading is shown the types outside the boundary (`TypeBoundary.outside_lines`) so it
     can name them, and `TypeBoundary.refusal` answers a reading that names only such types before anything is read (KEA
@@ -492,9 +496,9 @@ the model:
   - **Profile columns lead every table** (#573 follow-up). `RecordExtractionConfig.columns` (set by the Instruction
     section below; `profile_columns` trims it) is passed to the reading (`profile_columns` in `read_request`, so the
     model lists only further columns) and merged in code by `ExtractionRequestPlainAnswer.with_profile_columns`: in
-    `WholeScopeRequest.read` (agent and `extract_records`) and again after a form answer in `confirm_request_step`.
-    Profile columns come first, a request only adds; `UnderstoodRequest.text(..., profile_columns)` names them on their
-    own line.
+    `WholeScopeRequest.read` (agent and `extract_records`) and again after a form answer (`confirm_request_step`,
+    `ExtractionCallReading.answered`). Profile columns come first, a request only adds;
+    `UnderstoodRequest.text(..., profile_columns)` names them on their own line.
   - **Instruction section reads one type** (#573 step 7). `ProfileInstructionConfig` (KEA folder; field `instruction`,
     on by default) holds the prompt, one `document_type` (core `DocumentTypeSelect`, required; the Admin UI lists only
     the types `POST /knowledge/document-types` counts in the form's collections) and `columns`. The KEA validator
@@ -587,88 +591,100 @@ the model:
     whole request in words (`ExtractRecordsRequest`: `request`, or `confirm_sample`), never structured criteria that
     could disagree with it (#573). `ExtractionCallReading` reads it with `WholeScopeRequest.read`, the KEA's own reading
     step (moved into this capability with `ExtractionRequestReading`, its answers, `RequestedLocation`,
-    `ExtractionRequestParts` and `UnderstoodRequest`; the KEA keeps only `ChatRequest`, its sample confirmation and
-    profile instructions), as a one-message conversation without profile instructions, so the call gets the period,
-    types, attributes and document condition from its words and reads every document in scope at the places it names. An
-    unreadable request, one without columns, or places that hold nothing go back to the model as the result. Unless the
-    run asks, `ExtractionCallReading.extraction` extracts it as read with `UnderstoodRequest.text` as the first notice
-    of the summary. Where it asks, `ExtractionCallForm` (carrying the `reading`, whose period, types and document
-    condition `_called` applies to the answered call) returns an `ExtractionCallFormRequestEvent` (a core
-    `HumanInTheLoopQuestionsRequestEvent`) with Location (the reading's places, the scope's collections, when several,
-    and largest folders as the hint, `ExtractionForm.places`), Filter Condition and Values to extract, pre-filled from
-    the reading (`ExtractionCallReading.as_arguments`); no keywords, which only order the documents.
-    `answer_extraction_form_step` applies a dialog answer (an option keeps or drops a part, free text replaces it; a
-    written location goes through `WrittenLocation`, matched against the collections, folders, files and years in scope,
-    a collection optionally followed by a place inside it) and runs the call. A typed yes runs it; a no returns
-    `form.declined` as the tool result; any other reply, or a location naming nothing in scope, returns `form.rewritten`
-    and sets `REWRITTEN_KEY`, so the model's next call in the run runs unasked. `confirm_sample=true` skips the form.
-    Then the same steps run; the user sees the preview from the result event itself (the pipe pins it as a block and
-    attaches the CSV, the API's `ChatService` turns it into answer text with a download link) and the model reads the
-    summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all rows
-    (`ExtractionColumnSums`). `RecordsToolResult` gives them only to a model with neither `aggregate_extracted_table`
-    nor the code sandbox, for questions about every row: one that can compute quoted the sum over all contracts, expired
-    ones included, as the total of the current ones. A model that can compute is told that no total has been computed
-    yet, and `aggregate_extracted_table` says when its figures cover the whole table because no conditions were given.
-    Where the rows hold several currencies or units it is told so, by the event's `unit_columns`: the first rows can all
-    be in CHF, and a model then added the EUR rows to them. No figure comes from the first rows: those are all the model
-    sees of the table. The sums are the model's alone, never part of the summary a person reads, since a sum of a year
-    or an id column reads as a figure there. Where the rows hold several currencies or units (`TableUnitColumns`, by
-    column name or values), the sums and every figure of `aggregate_extracted_table` are given per currency or unit,
-    never added up, each amount by its own unit column (net, VAT and gross with a currency each come in a table each), a
-    price also by the currency when its own column holds units, and one whose name states its currency ("Betrag CHF") by
-    none; the spellings of one (CHF, Fr., Franken; Stk., Stück) count as one (`TableUnitColumns.canonical`), in groups
-    and `equals` conditions on such a column too, never on other text (the canton FR is no CHF). A sample has no sums.
-    `ExtractedTableTools` (`aggregate_extracted_table`, offered with the knowledge documents or the agent tools,
-    `ExtractedTableTools.offered_for`) computes counts, sums, minimums, maximums and averages over the stored CSV,
-    filtered by conditions and per group, in code (`TableAggregation`), so a follow-up question needs no new extraction
-    and no figure comes from the model. The tables it reads are the ones `extract_tool_result_step` kept in the thread
-    (`ExtractedTables`, per profile, the newest five, added in one step with core's `BaseContext.update`, since several
-    extractions of one turn finish side by side), and only where the run may call the tool (`ToolAvailability`:
-    declared, not disabled, toggle on), whose id the result then names. A kept table is marked a sample whenever it is
-    one (`RecordsExtractedEvent.sample`), above the profile's ceiling too, where no one can confirm it. Each kept table
-    records the locale it was written in, so its Match and File columns are found on a later turn in another language. A
-    model's pattern is compiled once, at most 500 characters, and matched on the `regex` engine within one
-    `PATTERN_SECONDS` budget per call, in a worker thread. `ToolLoop.run_function_step` passes the run context to spec
-    tools for it. ADR `2026_12_14_figures_over_extracted_tables_computed_by_code`. `read_extracted_table_rows`, in the
-    same spec, hands the model the rows of a kept table as numbered CSV pages (`TablePage`; only the columns and rows it
-    asks for, row numbers as in the stored table) for questions about what the rows say, and every page names the rows
-    it covers and where the next one starts, plus the starts of up to five following pages that fit the answer's budget,
-    to be read side by side in one round. An aggregation result names the conditions it counted (values cut), so counts
-    made one call per condition keep their labels. A page stays under `PAGE_SHARE_OF_RESULT` of the loop's
-    `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget`
-    (`TableReadingBudget`, counted in the run context in one step, since pages of one round are read side by side); past
-    it the tool names the rows left, because more rows would make the loop condense earlier pages and the answer would
-    no longer know what it covered. `AggregatableTables.keep` returns the tools the run may call on the table, each
-    disabled on its own: the two table tools and the sandbox's `run_command` (Code Interpreter on), and
-    `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places every kept table of the
-    conversation in its sandbox folder as the stored CSV, beside the attached files, once each (recorded as
-    `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. ADR
-    `2026_12_17_table_content_read_in_pages_within_one_answers_budget`. `RecordSelectionTools`
-    (`select_knowledge_documents`) previews a selection with its estimate; `KnowledgeExtractionAgent` re-resolves its
-    last valid call. Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the
-    pipe and the API on the way in) replaces earlier ones with a line.
+    `ExtractionRequestParts` and `UnderstoodRequest`; the KEA keeps only `ChatRequest`, its form's events and notices,
+    its sample confirmation and profile instructions), as a one-message conversation without profile instructions, so
+    the call gets the period, types, attributes and document condition from its words and reads every document in scope
+    at the places it names. The request is the calling model's words, so whether a date folder that repeats the period
+    stays is judged on the user turns of `RunToolLoopEvent.history` (`user_text` of `WholeScopeRequest.read`; the KEA
+    passes none, its history holds the user's own words). An unreadable request, one without columns, or places that
+    hold nothing go back to the model as the result. Unless the run asks, `ExtractionCallReading.extraction` extracts it
+    as read with `UnderstoodRequest.text` as the first notice of the summary. Where it asks, `ExtractionCallForm` (the
+    call, its scope, the `reading` and the user's words, kept in the run) returns an `ExtractionCallFormRequestEvent` (a
+    core `HumanInTheLoopQuestionsRequestEvent`) with the KEA's four parts from `ExtractionRequestParts`: Location (the
+    scope's collections, when several, and largest folders as the hint, `ExtractionForm.places`), Document Condition
+    with the period in words, Filter Condition and Values to extract; no keywords, which only order the documents.
+    `answer_extraction_form_step` applies the answer with the KEA's `ExtractionRequestAnswers`
+    (`ExtractionCallReading.answered`): an option or a typed yes needs no model; anything written is read once more
+    after the form and extracted without a second one. That second reading loses the date folders that repeat its own
+    period or the one understood before the form, when the dialog kept the Location and for every typed reply, since the
+    conversation before the form is the model's request; a Location written into the dialog is read as written. A no
+    returns `form.declined` as the tool result, a reply that is no table request `form.rewritten`, and a new call is
+    asked again. When the user corrected or dropped a part, the changed request (`UnderstoodRequest.changed`) is noted
+    with `RequestChanges` and the loop adds it to the user's own message, since a model told only in the result
+    (`CHANGED_IN_FORM`, still there for later turns) went on with the message as first written. `confirm_sample=true`
+    skips the form. Then the same steps run; the user sees the preview from the result event itself (the pipe pins it as
+    a block and attaches the CSV, the API's `ChatService` turns it into answer text with a download link) and the model
+    reads the summary and the first rows. The event's `sums` give the sum of every column holding only numbers over all
+    rows (`ExtractionColumnSums`). `RecordsToolResult` gives them only to a model with neither
+    `aggregate_extracted_table` nor the code sandbox, for questions about every row: one that can compute quoted the sum
+    over all contracts, expired ones included, as the total of the current ones. A model that can compute is told that
+    no total has been computed yet, and `aggregate_extracted_table` says when its figures cover the whole table because
+    no conditions were given. Where the rows hold several currencies or units it is told so, by the event's
+    `unit_columns`: the first rows can all be in CHF, and a model then added the EUR rows to them. No figure comes from
+    the first rows: those are all the model sees of the table. The sums are the model's alone, never part of the summary
+    a person reads, since a sum of a year or an id column reads as a figure there. Where the rows hold several
+    currencies or units (`TableUnitColumns`, by column name or values), the sums and every figure of
+    `aggregate_extracted_table` are given per currency or unit, never added up, each amount by its own unit column (net,
+    VAT and gross with a currency each come in a table each), a price also by the currency when its own column holds
+    units, and one whose name states its currency ("Betrag CHF") by none; the spellings of one (CHF, Fr., Franken; Stk.,
+    Stück) count as one (`TableUnitColumns.canonical`), in groups and `equals` conditions on such a column too, never on
+    other text (the canton FR is no CHF). A sample has no sums. `ExtractedTableTools` (`aggregate_extracted_table`,
+    offered with the knowledge documents or the agent tools, `ExtractedTableTools.offered_for`) computes counts, sums,
+    minimums, maximums and averages over the stored CSV, filtered by conditions and per group, in code
+    (`TableAggregation`), so a follow-up question needs no new extraction and no figure comes from the model. The tables
+    it reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest
+    five, added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by
+    side), and only where the run may call the tool (`ToolAvailability`: declared, not disabled, toggle on), whose id
+    the result then names. A kept table is marked a sample whenever it is one (`RecordsExtractedEvent.sample`), above
+    the profile's ceiling too, where no one can confirm it. Each kept table records the locale it was written in, so its
+    Match and File columns are found on a later turn in another language. A model's pattern is compiled once, at most
+    500 characters, and matched on the `regex` engine within one `PATTERN_SECONDS` budget per call, in a worker thread.
+    `ToolLoop.run_function_step` passes the run context to spec tools for it. ADR
+    `2026_12_14_figures_over_extracted_tables_computed_by_code`. `read_extracted_table_rows`, in the same spec, hands
+    the model the rows of a kept table as numbered CSV pages (`TablePage`; only the columns and rows it asks for, row
+    numbers as in the stored table) for questions about what the rows say, and every page names the rows it covers and
+    where the next one starts, plus the starts of up to five following pages that fit the answer's budget, to be read
+    side by side in one round. An aggregation result names the conditions it counted (values cut), so counts made one
+    call per condition keep their labels. A page stays under `PAGE_SHARE_OF_RESULT` of the loop's `max_result_tokens`,
+    and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget` (`TableReadingBudget`,
+    counted in the run context in one step, since pages of one round are read side by side); past it the tool names the
+    rows left, because more rows would make the loop condense earlier pages and the answer would no longer know what it
+    covered. `AggregatableTables.keep` returns the tools the run may call on the table, each disabled on its own: the
+    two table tools and the sandbox's `run_command` (Code Interpreter on), and `RecordsToolResult` points the model at
+    exactly those. `SandboxWorkspace.prepare` places every kept table of the conversation in its sandbox folder as the
+    stored CSV, beside the attached files, once each (recorded as `extracted-table:{id}` in `ConversationAttachments`'
+    record); a table that expired is left out. ADR `2026_12_17_table_content_read_in_pages_within_one_answers_budget`.
+    `RecordSelectionTools` (`select_knowledge_documents`) previews a selection with its estimate; with
+    `period_start`/`period_end` it counts after the period, names the left-out paths and widens repeated date folders
+    like the listing, except with `knowledge_documents.discovery`, whose entries are extracted as passed.
+    `KnowledgeExtractionAgent` re-resolves its last valid call and applies the confirmed period, never the call's.
+    Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the pipe and the API on
+    the way in) replaces earlier ones with a line.
 
 Every stage is an event: `ToolEvent` per call (with the localized `label`) and `ToolCallsDecidedEvent` (decide),
 `ToolApprovalRequestEvent` / `ToolApprovalResponseEvent` (a yes/no confirmation in the chat), `ToolCallApprovedEvent`,
 `ToolResultEvent` (the pipe puts it into the tool's collapsible block), `ToolLoopIterationEvent` per round and
 `ToolLoopStatusEvent` while gathering decides. The loop's state travels on those events (`ToolLoopState`, carrying the
 set's name as `loop`), never in the run context, and the join fires once per iteration of its loop, because the
-dispatcher re-triggers a step for every event of a type it takes as a list. Several sets may run one after another in a
-run; a step consuming `ToolLoop.Finished` tells them apart by `finished.loop`. Chat clients send earlier answers as text
-only, so the calls and results behind each answer are kept per thread (`EarlierToolTurns` in `ThreadContext`, keyed by
-the question and how often it was asked, the last five; an answer without tools drops its entry) and put back in front
-of that answer when the loop starts on a later turn; without them a model asked again about an attached file answers
-from its earlier wording instead of reading it. Approval policies: never, every call, once per run, once per
-conversation (remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a
-call let through by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry
-over. `gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step`
-takes it back out, so only the stored request runs, once, never the copy the client returns. A run asks one approval at
-a time (`PendingToolApprovals.queue` / `next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL
-request and only see later events, so a second request published beside it was never shown and the run waited forever.
-The rest wait in the run context, oldest first; `approval_step` asks the next after each answer, re-checking its policy
-so a just-remembered approval lets it run unasked and a just-declined tool is declined unasked. `approval_step` also
-requires `responded_by` (stamped by the distributor) to be the run's user, and re-checks `ToolAvailability` (declared,
-not disabled, toggle on), as `gate_step` does. A tool the profile disables is never built
+dispatcher re-triggers a step for every event of a type it takes as a list. What the user changed about the request
+while a call asked them (a form) is noted per call in the run context (`RequestChanges`), and `join_step` adds it to the
+end of the user's last message in the state, never as a message of its own: `EarlierToolTurns.keep` and the condenser
+take the last user message as the start of the question. Several sets may run one after another in a run; a step
+consuming `ToolLoop.Finished` tells them apart by `finished.loop`. Chat clients send earlier answers as text only, so
+the calls and results behind each answer are kept per thread (`EarlierToolTurns` in `ThreadContext`, keyed by the
+question and how often it was asked, the last five; an answer without tools drops its entry) and put back in front of
+that answer when the loop starts on a later turn; without them a model asked again about an attached file answers from
+its earlier wording instead of reading it. Approval policies: never, every call, once per run, once per conversation
+(remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a call let through
+by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry over.
+`gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step` takes it
+back out, so only the stored request runs, once, never the copy the client returns. A run asks one approval at a time
+(`PendingToolApprovals.queue` / `next_to_ask`, a `set_if_absent` turn key): chat streams end at the first HITL request
+and only see later events, so a second request published beside it was never shown and the run waited forever. The rest
+wait in the run context, oldest first; `approval_step` asks the next after each answer, re-checking its policy so a
+just-remembered approval lets it run unasked and a just-declined tool is declined unasked. `approval_step` also requires
+`responded_by` (stamped by the distributor) to be the run's user, and re-checks `ToolAvailability` (declared, not
+disabled, toggle on), as `gate_step` does. A tool the profile disables is never built
 (`ToolSet.function_tools(context, config)`). `run_command`, `send_process_input`, `write_file` and
 `replace_file_content` default to `EVERY_CALL`; the approval picker labels tools by their non-`never` default. At the
 limits the model answers without tools and a fixed notice says it stopped early. The answering turn streams

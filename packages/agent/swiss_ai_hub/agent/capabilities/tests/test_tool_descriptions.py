@@ -121,3 +121,11 @@ def test_the_attached_files_description_fits_with_the_most_files_a_message_carri
 @pytest.mark.parametrize("locale", LOCALES)
 def test_the_extraction_tool_description_fits(locale: str) -> None:
     assert len(AgentLocaleHandler(locale)("agent.record_extraction.tools.extract.description")) <= LIMIT
+
+
+def test_the_extraction_tool_is_described_for_totals_a_search_seems_to_answer() -> None:
+    """Told that a question the search answers needs no extraction, a model added up the invoices a search returned."""
+    description = AgentLocaleHandler("en")("agent.record_extraction.tools.extract.description")
+
+    assert "their number or total" in description
+    assert "the knowledge search answers" not in description

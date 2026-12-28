@@ -23,7 +23,6 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_reque
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import ExtractionRun
 from swiss_ai_hub.agent.capabilities.record_extraction.selection_facets import SelectionFacets
-from swiss_ai_hub.agent.capabilities.record_extraction.written_location import WrittenLocation
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
 
 # A summary exactly as the release before collection names serialised it.
@@ -91,4 +90,3 @@ def test_a_summary_without_a_collection_name_is_never_named_nor_matched_as_a_col
     assert listing.in_collection("finance/invoices").documents == [_current_summary()]
     assert SelectionFacets.collections(listing.documents) == ""
     assert not any("None" in line for line in SelectionFacets.lines(listing.documents, AgentLocaleHandler("en")))
-    assert WrittenLocation.criteria("finance/invoices", listing)[0].collection == "finance/invoices"

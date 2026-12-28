@@ -22,14 +22,20 @@ missing criteria as tool arguments one by one.
 - The request is read by the agent's own reading step, moved into the `RecordExtraction` capability
   (`WholeScopeRequest`, `ExtractionRequestReading` and their models), as a one-message conversation without profile
   instructions. Every document in scope at the places it names is read, within the profile's glob and ceiling.
-- The request form, where the profile asks for it, shows the reading's places, rows and columns; the period, types and
-  document condition stay as read.
+- The request form, where the profile asks for it, shows and applies the same four parts as the agent's (amended
+  2026-12-27, private#520; at first it asked places, rows and columns only): Location, Document Condition with the
+  period in words, Filter Condition and Values to extract. What the user writes, in the dialog or as a typed reply, is
+  read once more and extracted without a second form (`ExtractionRequestAnswers`, moved into the capability). Dropping
+  the Document Condition drops the period, types and attributes with it. A reply that is no table request goes back to
+  the model. A corrected request is added to the user's own message in the tool loop: told only in the tool result, the
+  model went on with the request as first written.
 - The summary starts with the request as understood.
 
 ## Consequences
 
 - The Universal Agent gets periods, document conditions, types and attributes without new tool arguments, so the tool
-  argument parts of #520 and #572 fall away.
+  argument parts of #520 and #572 fall away for `extract_records`. `select_knowledge_documents`, which reads no words,
+  takes the period as arguments so that its count matches what an extraction of that period reads.
 - The model no longer needs to search or select documents before extracting; its prompt and the tool description say to
   pass the complete request. A follow-up such as "the same for 2024" must be written out by the model, since the reading
   sees only the request.

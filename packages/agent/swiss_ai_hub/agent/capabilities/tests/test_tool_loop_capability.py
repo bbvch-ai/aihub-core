@@ -16,6 +16,7 @@ from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.displayers import EventDisplayer
 from swiss_ai_hub.core.events.agent import (
     ChatFeature,
+    ImageContent,
     KnowledgeReference,
     KnowledgeSearchedEvent,
     LLMEvent,
@@ -50,7 +51,9 @@ from swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields import Knowledge
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_config import KnowledgeToolConfig
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_fields import KnowledgeToolFields
 from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_source import KnowledgeToolSource
+from swiss_ai_hub.agent.capabilities.tool_loop.earlier_tool_turns import EarlierToolTurns
 from swiss_ai_hub.agent.capabilities.tool_loop.pending_tool_approvals import PendingToolApprovals
+from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_rule import ToolApprovalRule
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approvals import ToolApprovals
@@ -129,6 +132,10 @@ class _Context:
             return False
         self.values[key] = value
         return True
+
+    async def update(self, key: str, change: Any, default: Any = None) -> Any:
+        self.values[key] = change(self.values.get(key, default))
+        return self.values[key]
 
     async def delete(self, key: str) -> None:
         self.values.pop(key, None)
@@ -254,6 +261,19 @@ class TestOfferedTools:
                     t=T,
                     topic=TOPIC,
                 )
+
+    def test_a_tool_reads_what_the_user_wrote_apart_from_every_other_turn(self):
+        turns = [
+            (MessageRole.SYSTEM, "instructions"),
+            (MessageRole.USER, "files in invoices/2025"),
+            (MessageRole.ASSISTANT, "I looked in invoices/2024"),
+            (MessageRole.USER, "now their totals"),
+        ]
+        request = RunToolLoopEvent(history=[ChatMessage(role=role, content=content) for role, content in turns])
+
+        context = ToolLoop._context(request, _config(), MagicMock(spec=EventDisplayer), T, None, None, None)
+
+        assert context.user_text == "files in invoices/2025\nnow their totals"
 
     @pytest.mark.asyncio
     async def test_the_declared_tools_are_offered_unless_their_toggle_is_off(self):
@@ -1013,6 +1033,7 @@ class TestJoin:
             results=results,
             loop=_config(),
             conversation=_conversation(ANSWER),
+            run_context=_Context(),
         )
 
         state = event.state
@@ -1033,6 +1054,7 @@ class TestJoin:
             results=[self._result("c1", "first"), self._result("c2", "second")],
             loop=_config(),
             conversation=_conversation(ANSWER),
+            run_context=_Context(),
         )
 
         assert event.state.gathered == []
@@ -1048,10 +1070,113 @@ class TestJoin:
             results=results,
             loop=_config(max_result_tokens=50),
             conversation=_conversation(ANSWER),
+            run_context=_Context(),
         )
 
         assert "cut to fit" in event.state.messages[-2].content
         assert len(event.state.messages[-2].content.split()) < 80
+
+
+class TestRequestChanges:
+    """Told in the tool result only, models went on with the user's message as first written."""
+
+    async def _joined(self, state: ToolLoopState, run_context: _Context, *call_ids: str) -> ToolLoopState:
+        calling = _calling(*(_tool_call(call_id, "echo", "{}") for call_id in call_ids))
+        decided = ToolCallsDecidedEvent(
+            state=state.model_copy(update={"messages": [*state.messages, calling]}), tool_call_ids=list(call_ids)
+        )
+        event = await ToolLoop.join_step(
+            LoopAgent(),
+            decided=decided,
+            results=[ToolResultEvent(tool_call_id=call_id, name="echo", content="done") for call_id in call_ids],
+            loop=_config(),
+            conversation=_conversation(ANSWER),
+            run_context=run_context,
+        )
+        return event.state
+
+    @pytest.mark.asyncio
+    async def test_changes_end_the_users_message_in_the_order_of_the_calls_and_only_once(self):
+        run_context = _Context()
+        await RequestChanges.note("c2", "(second change)", run_context)
+        await RequestChanges.note("c1", "(first change)", run_context)
+        asked = f"{HISTORY[0].content}\n\n(first change)\n\n(second change)"
+
+        joined = await self._joined(_state(question="q #1"), run_context, "c1", "c2")
+        again = await self._joined(joined, run_context, "c1", "c2")
+        later = await self._joined(joined, run_context, "c3")
+
+        assert [message.role for message in joined.messages] == ["user", "assistant", "tool", "tool"]
+        assert joined.question == "q #1"
+        assert joined.messages[0].content == asked
+        assert again.messages[0].content == asked
+        assert later.messages[0].content == asked
+
+    @pytest.mark.asyncio
+    async def test_a_call_that_changed_nothing_leaves_the_message_as_written(self):
+        run_context = _Context()
+        await RequestChanges.note("other", "(another call's change)", run_context)
+
+        joined = await self._joined(_state(), run_context, "c1")
+
+        assert joined.messages[0].content == HISTORY[0].content
+
+    def test_a_change_keeps_the_image_of_the_users_message_and_leaves_the_input_as_it_was(self):
+        image = ImageContent(url="data:image/png;base64,AAAA")
+        asked = Message(role="user", contents=[TextContent(text="What does this chart show?"), image])
+        messages = [asked, ANSWER]
+        before = [message.model_copy(deep=True) for message in messages]
+
+        changed = RequestChanges.into(messages, ["(my change)"])
+
+        assert changed[0].contents == [*asked.contents, TextContent(text="\n\n(my change)")]
+        assert image in changed[0].contents
+        assert changed[1:] == [ANSWER]
+        assert messages == before
+
+    @pytest.mark.asyncio
+    async def test_every_call_of_the_answer_is_still_kept_for_the_next_turn(self):
+        """A change as a message of its own would start a new question, and the calls before it would be lost."""
+        run_context, thread_context = _Context(), _Context()
+        await RequestChanges.note("c2", "(my change)", run_context)
+        question = EarlierToolTurns.last_question(_state().messages)
+        first = await self._joined(_state(question=question), run_context, "c1")
+        second = await self._joined(first, run_context, "c2")
+
+        await _decide(second, ANSWER, thread_context=thread_context)
+        history = [*_state().messages, ANSWER, Message.from_string(role="user", content="And now?")]
+        restored = await EarlierToolTurns(thread_context, "tools").restore(history)
+
+        assert [message.tool_call_id for message in restored if message.role == "tool"] == ["c1", "c2"]
+
+    @pytest.mark.asyncio
+    async def test_a_later_tool_call_counts_the_change_as_the_users_words(self):
+        run_context = _Context()
+        await RequestChanges.note("c1", "(only invoices/2024)", run_context)
+        seen: list[str] = []
+
+        class Listening(Toolbox):
+            async def echo(self, text: str) -> str:
+                """Echoes."""
+                seen.append(self.context.user_text)
+                return text
+
+        class ListeningAgent(Agent):
+            tools = ToolLoop.over(Listening)
+
+        await ToolLoop.run_function_step(
+            ListeningAgent(),
+            call=ToolCallApprovedEvent(tool_call_id="c2", name="echo", arguments={"text": "x"}, kind="function"),
+            request=RunToolLoopEvent(history=HISTORY),
+            agent_config=_config(),
+            loop=_config(),
+            displayer=MagicMock(spec=EventDisplayer),
+            t=T,
+            topic=TOPIC,
+            run_context=run_context,
+        )
+
+        assert seen == [f"{HISTORY[0].content}\n(only invoices/2024)"]
 
 
 class TestKnowledgeAsATool:

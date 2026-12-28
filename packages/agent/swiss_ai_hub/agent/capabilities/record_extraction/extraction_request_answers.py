@@ -42,6 +42,11 @@ class ExtractionRequestAnswers(BaseModel):
         Field(description="The period understood before; a dropped period is cleared again only when it comes back."),
     ] = (None, None)
 
+    @property
+    def changes_the_request(self) -> bool:
+        """Whether the user corrected or dropped a part, so the request is no longer the one the form showed."""
+        return self.correction is not None or bool(self.dropped)
+
     @classmethod
     def of(cls, response: str, understood: ExtractionRequestAnswer, t: LocaleHandler, keywords: bool = False) -> Self:
         answers = ExtractionForm.dialog_answers(response)

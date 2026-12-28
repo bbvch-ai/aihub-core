@@ -20,6 +20,7 @@ from swiss_ai_hub.core.events.agent import (
     ToolResultEvent,
 )
 
+from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop import ToolLoop, fits_the_prompt, outgrew_the_prompt
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_loop_condenser import ToolLoopCondenser
 from swiss_ai_hub.agent.i18n.agent_locale_handler import AgentLocaleHandler
@@ -114,6 +115,17 @@ async def test_the_conversation_before_the_request_becomes_one_summary_when_resu
     assert state.messages[0].content.startswith("You are helpful.\n\nSummary of the earlier conversation:")
     assert state.messages[1].content == "What changed in Q1?"
     assert displayer.display_event.await_args.args[0].condensed_turns == 2
+
+
+@pytest.mark.asyncio
+async def test_what_the_user_changed_about_the_request_survives_condensing():
+    messages = RequestChanges.into(_conversation(earlier_words=400), ["(My request is now Q2.)"])
+
+    state, _ = await _condense(messages, budget=200)
+
+    assert [message.role for message in state.messages[:2]] == ["system", "user"]
+    assert state.messages[1].content == "What changed in Q1?\n\n(My request is now Q2.)"
+    assert [message.tool_call_id for message in state.messages if message.role == "tool"] == ["c1", "c2"]
 
 
 @pytest.mark.asyncio

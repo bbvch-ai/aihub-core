@@ -210,9 +210,9 @@ class ExtractionRequestPlainAnswer(BaseModel):
         )
 
     def without_period_folders(self, message: Annotated[str, "What the user wrote, every turn of it"]) -> Self:
-        """The locations without the date folders that only repeat the period (`RequestedLocation`), for the first
-        reading of a request only: a Location the user typed into the form is the user's own. A location that becomes
-        every document makes the whole scope the place, so a widened list never reads fewer documents."""
+        """The locations without the date folders that only repeat the period (`RequestedLocation`), never for a
+        Location written in the dialog, which is the user's own. A location that becomes every document makes the whole
+        scope the place, so a widened list never reads fewer documents."""
         period = self.path_date_range
         if period is None or not self.locations:
             return self

@@ -90,6 +90,15 @@ class ExtractionRequestReading:
         return "\n".join(message.content or "" for message in history if message.role == MessageRole.USER)
 
     @staticmethod
+    def with_answer(history: list[ChatMessage], question: str, reply: str) -> list[ChatMessage]:
+        """The conversation with the form and the user's reply to it, for reading or searching once more."""
+        return [
+            *history,
+            ChatMessage(role=MessageRole.ASSISTANT, content=question),
+            ChatMessage(role=MessageRole.USER, content=reply),
+        ]
+
+    @staticmethod
     def _conversation(history: list[ChatMessage]) -> str:
         """The turns before the request, newest kept when long."""
         earlier = [message for message in history if message.role in (MessageRole.USER, MessageRole.ASSISTANT)][:-1]

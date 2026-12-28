@@ -54,7 +54,7 @@ class ExtractionRequestParts(BaseModel):
         """The form's questions; `places`: the collections and largest folders in scope, so the user can name one as
         the location."""
         named = ExtractionRequestParts.named(reading)
-        where_hint = " ".join([t(f"{FORM}.where.hint_with_documents"), *places])
+        where_hint = " ".join([t(f"{FORM}.where.hint"), *places])
         parts = [
             ExtractionFormPart(key="where", value=self.where, named=named["where"], droppable=True, hint=where_hint),
             ExtractionFormPart(
@@ -69,7 +69,7 @@ class ExtractionRequestParts(BaseModel):
                 value=self.rows,
                 named=named["rows"],
                 droppable=True,
-                hint=t(f"{FORM}.rows.hint_with_documents"),
+                hint=t(f"{FORM}.rows.hint"),
             ),
             ExtractionFormPart(
                 key="columns",

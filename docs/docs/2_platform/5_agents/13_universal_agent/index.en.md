@@ -155,6 +155,12 @@ the document itself.
 | **Work on Whole Documents** | Off       | Offer the document tools and table extraction. Profiles saved before these tools existed keep them off.           |
 | **Document Path Filter**    | *(empty)* | Only documents whose path matches this pattern, e.g. `invoices/**`. It limits the document tools, not the search. |
 
+A period in a request (*"list the invoices of 2025"*) is matched against the dates in the documents' paths, not taken as
+a folder. The list leaves out the documents whose path dates them outside the period and says how many, and it keeps the
+ones without a date in their path, which the assistant names apart. To list one folder only, write it as a path, such as
+`invoices/2025`. How dates in paths are read is described under
+[Periods and dates in paths](../14_knowledge_extraction_agent/#periods-and-dates-in-paths).
+
 ### Table Extraction
 
 | Field                                  | Default    | Description                                                                              |
@@ -194,13 +200,18 @@ agent's profile.
 With **Table Extraction > Confirm the Request Before Reading** on, a selection of more than 100 documents first gets a
 sample, and the model asks the user before it extracts them all; an answer that showed a sample extracts nothing more,
 so the user always confirms after seeing it. Before a new extraction runs, the user confirms it in the same
-[request form](../14_knowledge_extraction_agent/#the-request-form) as the Knowledge Extraction Agent's, in three parts
-filled in from the request as read: **Location**, **Filter Condition** and **Values to extract**. The period, document
-types and document condition it was read with are kept as read. In OpenWebUI it is a dialog; every other client shows it
-as a chat message, which the next message answers. A location the user writes is matched against the folders, files and
-years in scope. A *yes* runs the extraction, a *no* tells the model the user declined, and any other reply, or a written
-location that names nothing in scope, goes back to the model, whose corrected extraction then runs without a second
-form. Confirming a sample is not asked again.
+[request form](../14_knowledge_extraction_agent/#the-request-form) as the Knowledge Extraction Agent's, in four parts
+filled in from the request as read: **Location**, **Document Condition** with the period in words, **Filter Condition**
+and **Values to extract**. In OpenWebUI it is a dialog; every other client shows it as a chat message, which the next
+message answers. A *yes* runs the extraction and a *no* tells the model the user declined. Choosing *Every document* as
+the Document Condition, or typing *Document Condition: Every document*, drops the period with it. Anything else the user
+writes, such as *Document Condition: dated 2024*, is read once more and extracted without a second form; a reply that
+does not change the table request goes back to the model. From then on the assistant answers the corrected request.
+Confirming a sample is not asked again.
+
+A folder the user writes under Location is read as written. When the Document Condition still names another period, such
+as the folder `invoices/2024` next to a period of 2025, the two exclude each other and nothing is read; change the
+Document Condition as well.
 
 The form replaces the yes/no approval, so **Extract a table** needs no approval by default (*never*); a profile that
 sets one asks for it as well. The **Workplace Assistant** template keeps the document tools off: it is the general

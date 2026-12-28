@@ -58,13 +58,17 @@ class WholeScopeRequest:
             bool, "Whether date folders that only repeat the period leave the locations; false for a typed Location"
         ] = False,
         profile_columns: Annotated[str | None, "The columns the profile's table always holds; None for none"] = None,
+        user_text: Annotated[
+            str | None, "What the user wrote, when the history's words are a model's; None: the history's user turns"
+        ] = None,
     ) -> ExtractionRequestAnswer | None:
         """The conversation's last message read as a table request, with the collections, folders and years in scope
         to name, and the files that message names in place of the places the model made of them. With
         `widens_period_folders` (the request itself, or a form answer that kept the Location as shown) the reading then
         loses the date folders the model made of the period (ADR 2026_11_21), last, so a named file never makes a
-        widened place drop out; a Location the user typed into the form is read as written. The profile's columns lead
-        the columns read, so the reading only adds the ones the request names besides them."""
+        widened place drop out; a Location the user typed into the form is read as written. Only a folder the user
+        wrote as a path stays, which `user_text` tells apart from one a model wrote into the request. The profile's
+        columns lead the columns read, so the reading only adds the ones the request names besides them."""
         facets = SelectionFacets.lines(listing.documents, t)
         reading = await ExtractionRequestReading.ask(
             history,
@@ -95,7 +99,7 @@ class WholeScopeRequest:
         reading = reading.with_metadata_the_user_named("\n".join([message, instructions or ""]))
         if not widens_period_folders:
             return reading
-        return reading.without_period_folders(message)
+        return reading.without_period_folders(message if user_text is None else user_text)
 
     @staticmethod
     def _profile_kind(scope: KnowledgeDocumentRunScope) -> str | None:

@@ -1,7 +1,7 @@
 ---
 title: Universal Agent
 description: Ein Assistent, der selbst entscheidet, ob er Ihr Wissen durchsucht, angehängte Dateien liest oder sich an Gespeichertes erinnert, und so lange weitermacht, bis er antworten kann.
-source_sha: 5f7d0a45d7ef25ce6d51fcf35f52054b99a940477fa3fbe670a6d53622c9e359
+source_sha: 3512de2faaa1266eea225985fb19472e45c7bd4648f843859a918e53af7798b9
 ---
 
 # Universal Agent
@@ -166,15 +166,21 @@ einschalten: Der Assistent liest das Dokument dann selbst.
 | **Mit ganzen Dokumenten arbeiten** | Aus      | Die Dokumentwerkzeuge und die Tabellenextraktion anbieten. Profile, die gespeichert wurden, bevor es diese Werkzeuge gab, lassen sie ausgeschaltet. |
 | **Filter für Dokumentpfade**       | *(leer)* | Nur Dokumente, deren Pfad diesem Muster entspricht, z. B. `invoices/**`. Er begrenzt die Dokumentwerkzeuge, nicht die Suche.                        |
 
+Ein Zeitraum in einer Anfrage (*«liste die Rechnungen von 2025 auf»*) wird mit den Daten in den Pfaden der Dokumente
+abgeglichen, nicht als Ordner verstanden. Die Liste lässt die Dokumente weg, deren Pfad sie ausserhalb des Zeitraums
+datiert, und sagt, wie viele; Dokumente ohne Datum im Pfad behält sie, und der Assistent nennt sie gesondert. Um nur
+einen Ordner aufzulisten, schreiben Sie ihn als Pfad, etwa `invoices/2025`. Wie Daten in Pfaden gelesen werden, steht
+unter [Zeiträume und Daten in Pfaden](../14_knowledge_extraction_agent/#zeitr%C3%A4ume-und-daten-in-pfaden).
+
 ### Tabellenextraktion
 
 | Feld                                        | Standard    | Beschreibung                                                                                                    |
 | ------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------- |
-| **Anfrage vor dem Lesen bestätigen**        | aus         | Den Benutzer jede neue Extraktion in einem Formular bestätigen lassen, und eine Stichprobe über 100 Dokumenten. |
 | **Extraktionsmodell**                       | Hauptmodell | Das Modell, das jedes Dokument liest und seine Zeilen extrahiert.                                               |
+| **Anfrage vor dem Lesen bestätigen**        | aus         | Den Benutzer jede neue Extraktion in einem Formular bestätigen lassen, und eine Stichprobe über 100 Dokumenten. |
 | **Höchstens Dokumente pro Tabelle**         | `1000`      | Darüber wird nichts gelesen, und die Antwort sagt, wie sich die Anfrage eingrenzen lässt.                       |
 | **Längstes vollständig gelesenes Dokument** | `500000`    | Längere Dokumente (in Zeichen) werden in ihren relevanten Teilen gelesen und als solche markiert.               |
-| **Gleichzeitige Modellaufrufe**             | `4`         | Extraktionsaufrufe, die eine Agenteninstanz gleichzeitig macht.                                                 |
+| **Gleichzeitige Modellaufrufe**             | `12`        | Extraktionsaufrufe, die eine Agenteninstanz gleichzeitig macht.                                                 |
 
 Die Extraktion verhält sich wie beim [Wissensextraktions-Agenten](../14_knowledge_extraction_agent/) und liest die
 Anfrage auf dieselbe Weise. Das Modell übergibt die ganze Anfrage in Worten, etwa *«Sammlung Finance: Rechnungen von
@@ -194,18 +200,35 @@ Verträge, sieht das Modell nur den Namen und die Beschreibung dieses Profils. B
 liest, mit den Namen seiner Sammlungen; siehe
 [Vom Universal Agent gefragt](../14_knowledge_extraction_agent/#vom-universal-agent-gefragt).
 
+Zwei Einstellungen des Werkzeugs **Einen Agenten fragen** im Profil legen fest, wie lange der Assistent auf einen
+Agenten wartet, den er fragt:
+
+| Feld                                   | Standard | Beschreibung                                                                                                                    |
+| -------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Auf eine Antwort warten (Sekunden)** | `180`    | Wie lange der Agent keinen Fortschritt zeigen darf. Jedes Dokument, das er abschliesst, startet die Wartezeit zum Beispiel neu. |
+| **Längste Wartezeit (Minuten)**        | `10`     | Wie lange der Assistent insgesamt wartet, auch wenn der Agent weiter Fortschritt zeigt.                                         |
+
+Endet eine Wartezeit ohne Antwort, sagt der Assistent, welcher Agent nicht fertig wurde und was hilft. Ein Agent, der
+viele Hundert Dokumente liest, kann mehr als 10 Minuten brauchen: Erhöhen Sie **Längste Wartezeit** oder **Gleichzeitige
+Modellaufrufe** im Profil dieses Agenten.
+
 Mit eingeschaltetem **Tabellenextraktion > Anfrage vor dem Lesen bestätigen** erhält eine Auswahl von mehr als 100
 Dokumenten zuerst eine Stichprobe, und das Modell fragt den Benutzer, bevor es alle extrahiert; eine Antwort mit
 Stichprobe extrahiert nichts weiter, sodass der Benutzer immer erst bestätigt, nachdem er sie gesehen hat. Bevor eine
 neue Extraktion läuft, bestätigt der Benutzer sie im selben
-[Anfrageformular](../14_knowledge_extraction_agent/#das-anfrageformular) wie beim Wissensextraktions-Agenten, in drei
-Teilen, die aus der gelesenen Anfrage ausgefüllt sind: **Ablageort**, **Filterbedingung** und **Zu extrahierende
-Werte**. Der Zeitraum, die Dokumenttypen und die Dokumentbedingung, mit denen sie gelesen wurde, bleiben wie gelesen. In
-OpenWebUI ist es ein Dialog; jeder andere Client zeigt es als Chat-Nachricht, die die nächste Nachricht beantwortet. Ein
-Ablageort, den der Benutzer schreibt, wird mit den Ordnern, Dateien und Jahren im Bereich abgeglichen. Ein *ja* startet
-die Extraktion, ein *nein* teilt dem Modell mit, dass der Benutzer abgelehnt hat, und jede andere Antwort, oder ein
-geschriebener Ablageort, der nichts im Bereich nennt, geht an das Modell zurück, dessen korrigierte Extraktion dann ohne
-zweites Formular läuft. Das Bestätigen einer Stichprobe wird nicht erneut gefragt.
+[Anfrageformular](../14_knowledge_extraction_agent/#das-anfrageformular) wie beim Wissensextraktions-Agenten, in vier
+Teilen, die aus der gelesenen Anfrage ausgefüllt sind: **Ablageort**, **Dokumentbedingung** mit dem Zeitraum in Worten,
+**Filterbedingung** und **Zu extrahierende Werte**. In OpenWebUI ist es ein Dialog; jeder andere Client zeigt es als
+Chat-Nachricht, die die nächste Nachricht beantwortet. Ein *ja* startet die Extraktion, und ein *nein* teilt dem Modell
+mit, dass der Benutzer abgelehnt hat. Wer als Dokumentbedingung *Jedes Dokument* wählt oder *Dokumentbedingung: Jedes
+Dokument* schreibt, entfernt damit auch den Zeitraum. Alles andere, was der Benutzer schreibt, etwa *Dokumentbedingung:
+datiert 2024*, wird noch einmal gelesen und ohne zweites Formular extrahiert; eine Antwort, die die Tabellenanfrage
+nicht ändert, geht an das Modell zurück. Von da an beantwortet der Assistent die korrigierte Anfrage. Das Bestätigen
+einer Stichprobe wird nicht erneut gefragt.
+
+Ein Ordner, den der Benutzer unter Ablageort schreibt, wird wie geschrieben gelesen. Nennt die Dokumentbedingung noch
+einen anderen Zeitraum, etwa den Ordner `invoices/2024` neben dem Zeitraum 2025, schliessen sich beide aus, und es wird
+nichts gelesen; ändern Sie auch die Dokumentbedingung.
 
 Das Formular ersetzt die Ja/Nein-Freigabe, daher braucht **Tabelle extrahieren** standardmässig keine Freigabe (*nie*);
 ein Profil, das eine setzt, fragt zusätzlich danach. Die Vorlage **Arbeitsplatz-Assistent** lässt die Dokumentwerkzeuge

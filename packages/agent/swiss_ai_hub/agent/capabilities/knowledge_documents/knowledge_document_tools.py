@@ -27,6 +27,7 @@ from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_scop
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_tool_output import (
     KnowledgeDocumentToolOutput,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.requested_location import RequestedLocation
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_options import ToolOptions
 from swiss_ai_hub.agent.i18n.agent_locale_string import AgentLocaleString
@@ -111,16 +112,29 @@ class KnowledgeDocumentTools(BaseToolSpec):
         scope = await KnowledgeDocumentScope.for_tool(self.context)
         everything = await KnowledgeDocumentReader.list_documents(self._named(scope, collection))
         allowed = scope.allowed(everything)
-        matching = allowed.matching_glob(path_glob)
+        glob = self._without_period_folders(path_glob, path_regex, date_range)
+        searched_glob = glob if glob != path_glob else None
+        matching = allowed.matching_glob(glob)
         if path_regex:
             matching = matching.matching_regex(path_regex)
         path_dates = None
         if date_range is not None:
             matching, path_dates = await asyncio.to_thread(matching.dated_within, date_range)
         if not matching.documents:
-            return KnowledgeDocumentToolOutput.nothing_listed(scope, allowed.documents[:_EXAMPLE_PATHS], path_dates)
+            return KnowledgeDocumentToolOutput.nothing_listed(
+                scope, allowed.documents[:_EXAMPLE_PATHS], path_dates, searched_glob
+            )
         page = matching.documents[offset : offset + LISTING_PAGE_SIZE]
-        return KnowledgeDocumentToolOutput.listing(scope, page, offset, matching.total, path_dates)
+        return KnowledgeDocumentToolOutput.listing(scope, page, offset, matching.total, path_dates, searched_glob)
+
+    def _without_period_folders(self, path_glob: str, path_regex: str | None, date_range: PathDateRange | None) -> str:
+        """The glob without the date folders that only repeat the period, unless the user wrote them as a path: a model
+        lists invoices/2025/** next to the period 2025, which leaves out every document without a date in its path. An
+        empty regex is none, as models fill optional arguments with one."""
+        if date_range is None:
+            return path_glob
+        location = RequestedLocation(collection=None, path_glob=path_glob, path_regex=path_regex or None)
+        return location.without_period_folders(date_range, self.context.user_text).path_glob or path_glob
 
     @ToolOptions.of(**_options(SEARCH_KNOWLEDGE_CONTENT_TOOL))
     async def search_knowledge_content(

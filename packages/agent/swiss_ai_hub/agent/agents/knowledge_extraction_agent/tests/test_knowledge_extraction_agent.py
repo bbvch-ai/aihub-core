@@ -2354,6 +2354,17 @@ class TestConfirmedRequestInDiscovery:
 
         assert request.selection.path_date_range is None
 
+    @pytest.mark.parametrize("confirmed", [True, False], ids=["confirmed", "none-confirmed"])
+    @pytest.mark.asyncio
+    async def test_a_period_the_search_passes_never_replaces_the_confirmed_one(self, confirmed: bool):
+        call = _selecting([{"path_glob": "invoices/2024/**"}])
+        call.arguments.update(period_start="2024-01-01", period_end="2024-12-31")
+
+        request, _ = await _plan(_dated_reading() if confirmed else _reading(), [call])
+
+        assert request.selection.any_of == [KnowledgeDocumentCriteria(path_glob="invoices/2024/**")]
+        assert request.selection.path_date_range == (YEAR_2025 if confirmed else None)
+
     @pytest.mark.parametrize("locale", LOCALES)
     def test_the_discovery_prompt_says_the_period_is_applied_to_the_paths_and_select_counts_before_it(
         self, locale: str

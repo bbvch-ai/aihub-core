@@ -5,6 +5,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
 
@@ -36,6 +37,12 @@ class UnderstoodRequest:
         if searches:
             lines.append(t(f"{_MESSAGES}.searched"))
         return "\n".join(f"- {line}" if index else line for index, line in enumerate(lines))
+
+    @staticmethod
+    def changed(reading: ExtractionRequestAnswer, t: LocaleHandler) -> str:
+        """The request as the user changed it in the form, in the user's own voice, for the end of their message."""
+        lines = [f"- {line}" for line in ExtractionRequestParts.of(reading, t).lines(t)]
+        return t(f"{FORM}.changed", request="\n".join(lines))
 
     @staticmethod
     def _types(scope: KnowledgeDocumentRunScope, t: LocaleHandler) -> list[str]:

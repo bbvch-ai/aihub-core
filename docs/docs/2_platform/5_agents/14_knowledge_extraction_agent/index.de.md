@@ -265,7 +265,8 @@ Was immer die Suche gewählt hat, die bestätigten Teile entscheiden: Der bestä
 die Suche gesetzt hat, die bestätigten **Zu extrahierenden Werte**, die **Dokumentbedingung** und die
 **Filterbedingung** werden extrahiert, und der bestätigte Zeitraum wird auf die Daten in den Pfaden der Dokumente
 angewendet, die die Suche ausgewählt hat. Die Suche wird angewiesen, nicht nach einem Jahr auszuwählen: Die Anzahl, die
-`select_knowledge_documents` meldet, wird gezählt, bevor der Zeitraum angewendet wird.
+`select_knowledge_documents` meldet, wird gezählt, bevor der Zeitraum angewendet wird, ausser die Suche übergibt den
+Zeitraum selbst.
 
 Ohne Discovery-Modus entscheidet die Rangfolge nach Bedeutung nur, welche Dokumente in die Stichprobe kommen und zuerst
 gelesen werden; kein Dokument wird je wegen seines Rangs weggelassen.

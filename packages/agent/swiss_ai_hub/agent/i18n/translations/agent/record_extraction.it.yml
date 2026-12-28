@@ -44,7 +44,7 @@ tools:
     label: Estrai una tabella
     approval: 'Estrarre una tabella con queste colonne dai documenti di conoscenza:
       {fields}'
-    description: 'Estrae una tabella da molti documenti di conoscenza, una riga per ogni record trovato, ogni riga con il suo file. Usalo quando l''utente vuole record raccolti da più documenti, ad esempio ogni posizione hardware sulle fatture 2025 di un fornitore; non per una domanda a cui risponde un solo documento o la ricerca nella conoscenza. Passa l''intera richiesta a parole: legge ogni documento nell''ambito che corrisponde a luoghi, tipi, periodi e condizioni nominati; non cercare né selezionare i documenti prima. L''utente vede la tabella direttamente e può scaricarla per intero; tu ricevi il suo riepilogo. Quando corrispondono più documenti di quanti questo profilo ne legga, non viene estratto nulla e il risultato dice come restringere la richiesta. Dove il profilo chiede prima all''utente, l''utente conferma o corregge una nuova estrazione in un modulo, e una selezione ampia dà un campione: estrai tutto solo se è d''accordo, con confirm_sample impostato a true. Segui ciò che dice il risultato.'
+    description: 'Estrae una tabella da molti documenti di conoscenza, una riga per ogni record trovato, ogni riga con il suo file. Usalo quando l''utente vuole record raccolti da più documenti, ad esempio ogni posizione hardware sulle fatture di un fornitore, o il loro numero o totale, anche se una ricerca ne mostra già alcuni; non per una domanda su un solo documento. Passa l''intera richiesta a parole: legge ogni documento nell''ambito che corrisponde a luoghi, tipi, periodi e condizioni nominati; non cercare né selezionare i documenti prima. L''utente vede la tabella direttamente e può scaricarla per intero; tu ricevi il suo riepilogo. Quando corrispondono più documenti di quanti questo profilo ne legga, non viene estratto nulla e il risultato dice come restringere la richiesta. Dove il profilo chiede prima all''utente, l''utente conferma o corregge una nuova estrazione in un modulo, e una selezione ampia dà un campione: estrai tutto solo se è d''accordo, con confirm_sample impostato a true. Segui ciò che dice il risultato.'
   aggregate:
     label: Calcolare su una tabella
     approval: Calcolare cifre sulla tabella estratta
@@ -160,9 +160,7 @@ form:
   where:
     header: Posizione
     question: 'Quali documenti devo leggere? Ho capito: %{value}.'
-    hint: Per leggerne solo una parte, indica una raccolta, una cartella, un file
-      o un anno.
-    hint_with_documents: Per leggerne solo una parte, indica una raccolta, una cartella
+    hint: Per leggerne solo una parte, indica una raccolta, una cartella
       o un file; un periodo va sotto Condizione sul documento.
     collections: 'Raccolte: %{collections}'
     folders: 'Cartelle: %{folders}'
@@ -184,9 +182,7 @@ form:
   rows:
     header: Condizione di filtro
     question: 'Quali record deve tenere la tabella? Ho capito: %{value}.'
-    hint: Una condizione sui record, non un calcolo, p. es. di Lieferant GmbH · datate
-      2018 · solo voci hardware.
-    hint_with_documents: Una condizione su ogni record, non sull'intero documento
+    hint: Una condizione su ogni record, non sull'intero documento
       né un calcolo, p. es. solo voci hardware · importi oltre CHF 1'000 · righe di
       Lieferant GmbH su un estratto conto.
     anything: Ogni riga
@@ -223,11 +219,17 @@ form:
     anything_description: Decide la ricerca
     none: nessuna
     line: '**Parole chiave semantiche:** %{value}'
+  changed: |-
+    (L'ho modificato nel modulo della richiesta. La mia richiesta ora è:
+    %{request}
+    Sostituisce quanto sopra dove le due differiscono.)
   declined: L'utente ha rifiutato questa estrazione nel modulo della richiesta. Non
     estrarre; chiedi che cosa desidera invece.
-  rewritten: "L'utente ha risposto al modulo di questa estrazione con: \"%{reply}\"\
-    . Chiama di nuovo extract_records con gli argomenti modificati di conseguenza;\
-    \ viene eseguito senza chiedere di nuovo."
+  rewritten: 'L''utente ha risposto al modulo di questa estrazione con:
+    "%{reply}". Non è stato possibile leggerlo come una modifica della richiesta
+    di tabella, quindi non è stato estratto nulla. Segui ciò che l''utente ha
+    scritto; se vuole ancora la tabella, chiama di nuovo extract_records con
+    l''intera richiesta a parole.'
 prompt:
   read_request: |
     {% chat role="system" %}
