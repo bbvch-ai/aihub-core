@@ -1,7 +1,8 @@
 import asyncio
 import posixpath
 import uuid
-from typing import Self
+from collections.abc import Container
+from typing import Annotated, Self
 
 from swiss_ai_hub.core.auth import UserIdentity
 from swiss_ai_hub.core.events.agent import SandboxFileDisplayedEvent, UserUploadedFile
@@ -78,6 +79,18 @@ class SandboxWorkspace:
         filename, and a taken name would otherwise be placed as `name (2)`, where the model would never look."""
         stem, extension = posixpath.splitext(filename)
         return f"{stem}_{extraction_id[-TABLE_NAME_ID_CHARACTERS:]}{extension}"
+
+    async def missing_tables(
+        self,
+        text: Annotated[str, "The command and its output: a script names the file only in the error it ends with."],
+        present: Annotated[Container[str], "The folder's files before the command, which may move or delete one."],
+    ) -> list[ExtractedTableEntry]:
+        """The tables whose file the text names but the folder lacks: deleted by the user, which is never undone, or
+        expired before it was placed. One extracted for another person is missing on purpose, not gone."""
+        named = {self.table_filename(table.extraction_id, table.file.filename): table for table in self._tables}
+        missing = [table for name, table in named.items() if name in text and name not in present]
+        owned = await asyncio.gather(*(ExtractionFileStore.owned_by(table.file, self._user) for table in missing))
+        return [table for table, mine in zip(missing, owned, strict=True) if mine is not False]
 
     async def prepare(self) -> None:
         """Place the conversation's attached files and extracted tables in its folder, each once, before the code

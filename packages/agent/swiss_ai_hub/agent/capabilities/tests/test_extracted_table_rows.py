@@ -13,6 +13,7 @@ from swiss_ai_hub.core.testing.auth_utils import fake_user
 
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import ExtractedTableTools
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.record_extraction.table_page import TablePage
 from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import (
     FALLBACK_PAGE_TOKENS,
@@ -230,11 +231,23 @@ async def test_the_notes_the_figures_pass_on_are_passed_on_when_reading():
 
 
 @pytest.mark.asyncio
-async def test_an_expired_table_asks_for_a_new_extraction():
-    thread = await _kept(_entry())
+async def test_rows_read_after_a_table_was_found_expired_tell_the_user_so():
+    thread, run_context = await _kept(_entry()), _Thread()
 
     with pytest.raises(LookupError, match="expired"):
-        await _read(thread, None)
+        await _read(thread, None, run_context)
+
+    assert "the earlier table x1.csv (1 rows) is gone" in await _read(thread, (COLUMNS, ROWS), run_context)
+
+
+@pytest.mark.asyncio
+async def test_a_table_whose_owner_is_no_longer_stored_counts_as_expired():
+    thread, run_context = await _kept(_entry()), _Thread()
+
+    with pytest.raises(LookupError, match="expired"):
+        await _read(thread, (COLUMNS, ROWS), run_context, user=fake_user(), owned=None)
+
+    assert "x1.csv" in await LostTables.note(run_context)
 
 
 @pytest.mark.asyncio

@@ -20,7 +20,6 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import T
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 from swiss_ai_hub.agent.capabilities.tests.test_record_extraction_capability import T, _config, _Thread
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
-from swiss_ai_hub.agent.context.run.run_context import RunContext
 
 TOOLS = "swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools"
 TOPIC = AgentInstanceTopic(
@@ -52,10 +51,10 @@ def _entry(extraction_id: str = "x1", sample: bool = False, locale: str = "en") 
     return ExtractedTableEntry(extraction_id=extraction_id, file=file, sample=sample, locale=locale)
 
 
-def _tools(knowledge_documents: bool = True) -> ExtractedTableTools:
+def _tools(knowledge_documents: bool = True, run_context: _Thread | None = None) -> ExtractedTableTools:
     config = _config()
     config.knowledge_documents.enabled = knowledge_documents
-    run_context = MagicMock(spec=RunContext)
+    run_context = run_context or _Thread()
     run_context.redis = MagicMock()
     context = ToolContext(
         agent_config=config,
@@ -67,12 +66,12 @@ def _tools(knowledge_documents: bool = True) -> ExtractedTableTools:
     return ExtractedTableTools(context)
 
 
-async def _aggregate(thread: _Thread, stored: Any, **arguments: Any) -> str:
+async def _aggregate(thread: _Thread, stored: Any, run_context: _Thread | None = None, **arguments: Any) -> str:
     with (
         patch(f"{TOOLS}.ThreadContext.for_topic", return_value=thread),
         patch(f"{TOOLS}.ExtractionFileStore.read_table", AsyncMock(return_value=stored)),
     ):
-        return await _tools().aggregate_extracted_table(**arguments)
+        return await _tools(run_context=run_context).aggregate_extracted_table(**arguments)
 
 
 @pytest.mark.asyncio
@@ -178,12 +177,27 @@ async def test_a_sample_is_said_to_be_one():
 
 
 @pytest.mark.asyncio
-async def test_an_expired_table_asks_for_a_new_extraction():
+async def test_an_expired_table_is_to_be_told_to_the_user_and_extracted_again():
     thread = _Thread()
     await ExtractedTables.add(thread, "tables", _entry())
 
-    with pytest.raises(LookupError, match="expired"):
+    with pytest.raises(LookupError, match="expired from storage.*Say so in your answer.*extract the rows again"):
         await _aggregate(thread, None, measures=[{"function": "count"}])
+
+
+@pytest.mark.asyncio
+async def test_figures_of_the_table_extracted_in_place_of_an_expired_one_tell_the_user_so():
+    thread, run_context = _Thread(), _Thread()
+    await ExtractedTables.add(thread, "tables", _entry("x1"))
+    with pytest.raises(LookupError):
+        await _aggregate(thread, None, run_context, measures=[{"function": "count"}])
+    await ExtractedTables.add(thread, "tables", _entry("x2"))
+
+    result = await _aggregate(thread, (COLUMNS, ROWS), run_context, measures=[{"function": "count"}])
+    next_answer = await _aggregate(thread, (COLUMNS, ROWS), _Thread(), measures=[{"function": "count"}])
+
+    assert "Tell the user in your answer, in their language: the file of the earlier table x1.csv (1 rows) is" in result
+    assert "gone" not in next_answer
 
 
 def test_a_profile_without_knowledge_documents_offers_no_aggregation():

@@ -6,6 +6,7 @@ from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from swiss_ai_hub.core.events.agent import ChatFeature
 
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_tables import ExtractedTables
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
 from swiss_ai_hub.agent.capabilities.structured_file import StructuredFile
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
@@ -78,7 +79,10 @@ class SandboxTools(BaseToolSpec):
         before = await self._files(workspace)
         result = await workspace.client.execute(command, cwd=workspace.folder, wait=min(max(wait, 0), 300))
         changed = self._changed(before, await self._files(workspace))
-        return self._process(result) + changed
+        output = self._process(result)
+        for table in await workspace.missing_tables(f"{command}\n{output}", before):
+            await LostTables.add(self.context.run_context, table)
+        return await LostTables.noted(output + changed, self.context.run_context)
 
     @ToolOptions.of(**_options("get_process_status"))
     async def get_process_status(
@@ -90,7 +94,8 @@ class SandboxTools(BaseToolSpec):
         finished. Use it only with the process id run_command returned; pass wait to block until it finishes, for at
         most 300 seconds."""
         workspace = await self._workspace()
-        return self._process(await workspace.client.process_status(process_id, wait=min(max(wait, 0), 300)))
+        output = self._process(await workspace.client.process_status(process_id, wait=min(max(wait, 0), 300)))
+        return await LostTables.noted(output, self.context.run_context)
 
     @ToolOptions.of(**_options("send_process_input", default_approval=ToolApprovalPolicy.EVERY_CALL))
     async def send_process_input(
