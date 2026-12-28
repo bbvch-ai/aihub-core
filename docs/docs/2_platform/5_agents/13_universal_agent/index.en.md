@@ -113,7 +113,7 @@ the instructions are not.
 3. **Write the instructions.** Describe what this assistant is for and how it should answer. They are added after the
    built-in instructions on using tools, so you do not need to explain the tools.
 4. **Choose the knowledge.** Under **Knowledge Tool**, either list the databases and collections it may search, or turn
-   on **Every Collection the User Can Read**.
+   on **Search all collections the user has access to**.
 5. **Choose the model.** Pick a chat model that supports tool calls. The **Task LLM** condenses long conversations and
    writes titles and follow-up questions, so a smaller model is fine there.
 6. **Review the limits and approvals** under **Tools**, then save.
@@ -129,10 +129,10 @@ the instructions are not.
 
 ### Knowledge Tool
 
-| Field                                  | Default | Description                                                                            |
-| -------------------------------------- | ------- | -------------------------------------------------------------------------------------- |
-| **Every Collection the User Can Read** | Off     | Offer every knowledge collection the asking user may read, instead of the listed ones. |
-| **Collections**                        | —       | Databases the model may search, each whole or narrowed to some of its collections.     |
+| Field                                             | Default | Description                                                                                                                                                                                                                                                             |
+| ------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Search all collections the user has access to** | Off     | On: search every collection the user has access to and ignore the list. Off: search only the listed collections the user has access to. Collections the user picks with `#` in the chat are always added, if they have access. Runs without a user always use the list. |
+| **Collections**                                   | —       | Databases the model may search, each whole or narrowed to some of its collections.                                                                                                                                                                                      |
 
 Under **Knowledge Search**, **Documents per Database** and the **Reranking Model** set how the search ranks what it
 finds. Each document contributes at most as many sections as the reranker keeps, so one long document cannot crowd out
