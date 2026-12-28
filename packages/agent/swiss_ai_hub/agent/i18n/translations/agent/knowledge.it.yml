@@ -41,8 +41,8 @@ tool:
     tutte.
 config:
   sources_help: I database di conoscenza, interi o limitati ad alcune raccolte, che
-    l'agente può consultare. Ignorato finché 'Cerca in tutte le raccolte a cui l'utente
-    ha accesso' è attivo. L'utente riceve solo risultati dalle raccolte a cui ha accesso.
+    l'agente può consultare. L'utente riceve solo risultati dalle raccolte a cui ha
+    accesso.
   retrieve_k:
     label: Documenti per database
     help: Quanti documenti restituisce ogni database consultato, ciascuno con al massimo tante
@@ -51,9 +51,9 @@ config:
     label: Cerca in tutte le raccolte a cui l'utente ha accesso
     help: "Attivo: l'agente può consultare tutte le raccolte a cui l'utente ha accesso\
       \ e l'elenco sottostante viene ignorato. Disattivato: consulta solo le raccolte\
-      \ elencate a cui l'utente ha accesso. Le raccolte che l'utente sceglie con #\
-      \ nella chat vengono sempre aggiunte, se vi ha accesso. Le esecuzioni senza\
-      \ utente usano sempre l'elenco."
+      \ elencate a cui l'utente ha accesso. Le raccolte che l'utente sceglie nella\
+      \ chat (#) vengono sempre aggiunte, se vi ha accesso. Le esecuzioni senza utente\
+      \ usano sempre l'elenco."
   source:
     label: Database di conoscenza
     help: Un database che il modello può consultare, intero o limitato ad alcune delle

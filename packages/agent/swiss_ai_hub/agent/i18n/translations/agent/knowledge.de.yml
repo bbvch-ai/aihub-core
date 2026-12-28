@@ -41,9 +41,8 @@ tool:
     durchsuchen.
 config:
   sources_help: Die Wissensdatenbanken, ganz oder auf einige Sammlungen beschränkt,
-    die der Agent durchsuchen darf. Wird ignoriert, solange 'Alle Sammlungen durchsuchen,
-    auf die der Benutzer Zugriff hat' eingeschaltet ist. Der Benutzer erhält nur Ergebnisse
-    aus Sammlungen, auf die er Zugriff hat.
+    die der Agent durchsuchen darf. Der Benutzer erhält nur Ergebnisse aus Sammlungen,
+    auf die er Zugriff hat.
   retrieve_k:
     label: Dokumente pro Datenbank
     help: Wie viele Dokumente jede durchsuchte Datenbank liefert, mit je höchstens so vielen
@@ -53,8 +52,8 @@ config:
     help: 'Ein: Der Agent kann jede Sammlung durchsuchen, auf die der Benutzer Zugriff
       hat, und die Liste unten wird ignoriert. Aus: Er durchsucht nur die aufgeführten
       Sammlungen, auf die der Benutzer Zugriff hat. Sammlungen, die der Benutzer im
-      Chat mit  # auswählt, kommen immer hinzu, sofern er Zugriff darauf hat. Läufe
-      ohne Benutzer verwenden immer die Liste.'
+      Chat auswählt (#), kommen immer hinzu, sofern er Zugriff darauf hat. Läufe ohne
+      Benutzer verwenden immer die Liste.'
   source:
     label: Wissensdatenbank
     help: Eine Datenbank, die das Modell durchsuchen darf, ganz oder auf einige ihrer

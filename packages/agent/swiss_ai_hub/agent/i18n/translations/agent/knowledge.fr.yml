@@ -42,9 +42,8 @@ tool:
     toutes.
 config:
   sources_help: Les bases de connaissances, entières ou limitées à certaines collections,
-    que l'agent peut consulter. Ignoré tant que « Rechercher dans toutes les collections
-    auxquelles l'utilisateur a accès » est activé. L'utilisateur ne reçoit que des
-    résultats issus des collections auxquelles il a accès.
+    que l'agent peut consulter. L'utilisateur ne reçoit que des résultats issus des
+    collections auxquelles il a accès.
   retrieve_k:
     label: Documents par base
     help: Combien de documents chaque base consultée renvoie, chacun avec au plus autant
@@ -54,8 +53,8 @@ config:
     help: "Activé : l'agent peut consulter toutes les collections auxquelles l'utilisateur\
       \ a accès, et la liste ci-dessous est ignorée. Désactivé : il consulte uniquement\
       \ les collections listées auxquelles l'utilisateur a accès. Les collections\
-      \ que l'utilisateur choisit avec # dans le chat sont toujours ajoutées, s'il\
-      \ y a accès. Les exécutions sans utilisateur utilisent toujours la liste."
+      \ que l'utilisateur choisit dans le chat (#) sont toujours ajoutées, s'il y\
+      \ a accès. Les exécutions sans utilisateur utilisent toujours la liste."
   source:
     label: Base de connaissances
     help: Une base que le modèle peut consulter, entière ou limitée à certaines de

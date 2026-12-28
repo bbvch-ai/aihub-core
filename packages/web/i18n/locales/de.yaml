@@ -1423,7 +1423,8 @@ schedules:
       label: Art
       help_personal: 'Sendet eine von Ihnen verfasste Nachricht zu den festgelegten
         Zeiten an einen Chat-Agenten, als hätten Sie sie selbst gesendet. Beispiel:
-        jeden Morgen eine Zusammenfassung der Tickets von gestern.'
+        jeden Morgen eine Zusammenfassung der Tickets von gestern. Nur Sie können
+        den Zeitplan ändern.'
       help_system: 'Startet einen Agenten, der seine Aufgabe selbstständig erledigt.
         Sie schreiben keine Nachricht. Beispiel: jede Stunde einen gemeinsamen Posteingang
         sortieren. Der Zeitplan gehört Ihrer Organisation.'

@@ -1388,7 +1388,7 @@ schedules:
       label: Type
       help_personal: "Sends a message you write to a chat agent at the times you set,\
         \ as if you had sent it yourself. Example: a summary of yesterday's tickets\
-        \ every morning."
+        \ every morning. Only you can change the schedule."
       help_system: "Starts an agent that does its task on its own, so you don't write\
         \ a message. Example: sorting a shared inbox every hour. The schedule belongs\
         \ to your organisation."

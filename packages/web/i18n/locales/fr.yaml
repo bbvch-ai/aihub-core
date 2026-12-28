@@ -1411,7 +1411,7 @@ schedules:
       label: Type
       help_personal: 'Envoie un message que vous rédigez à un agent de chat aux heures
         que vous définissez, comme si vous l’aviez envoyé vous-même. Exemple : un
-        résumé des tickets d’hier chaque matin.'
+        résumé des tickets d’hier chaque matin. Vous seul pouvez modifier la planification.'
       help_system: 'Démarre un agent qui effectue sa tâche de manière autonome, sans
         message de votre part. Exemple : trier une boîte de réception partagée toutes
         les heures. La planification appartient à votre organisation.'
