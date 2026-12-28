@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: d4cdaa57cba7a51c769b3f223af53ba8f922ef8dde1594a5c36d1cf0c6b91254
+source_sha: 5a24563af910f039a9daeb466ec5b9214e2491cb95b6b53606d8ad528e36ee60
 ---
 
 # Jira-Assistent
@@ -239,7 +239,11 @@ flowchart TD
 1. **Abfrage schreiben.** Das Modell schreibt eine JQL-Bedingung aus der Anfrage, den **Anweisungen für die Abfrage**,
    den Projekten mit ihren Jira-Namen, den Vorgangstypen, die jedes Projekt aufführt, ihren Versionen (neueste zuerst)
    und dem heutigen Datum. Frühere Anfragen im Gespräch zählen: Nach *„Was ist in 2.0?"* wählt *„nur die Bugs"* die Bugs
-   von 2.0. JQL in der Nachricht wird unverändert verwendet.
+   von 2.0. JQL in der Nachricht wird unverändert verwendet. Nennt die Anfrage eine Version, soll die Abfrage alle ihre
+   Tickets wählen, damit die Antwort darunter findet, worum es geht; eine Frage zu einem Thema einer Version wird
+   trotzdem oft auf Wörter eingeschränkt (siehe *Was er nicht tut*). Eine Frage ohne Version (*„Wie viele Rechnungen
+   passen in ein ZIP-Archiv?"*) sucht im Text der Tickets nach den wichtigen Wörtern, in der Sprache der Anfrage, auf
+   Englisch und auf Deutsch und auch mit anderen Endungen; so findet eine englische Frage ein deutsches Ticket.
 2. **Prüfen.** Zuerst prüft der Assistent selbst die Projekte, die die Bedingung nennt (siehe unten), dann prüft Jira
    die Bedingung allein und zusammen mit der Projekteinschränkung und dem **festen JQL-Filter** des Profils. Lehnt einer
    der beiden sie ab, erfährt das Modell den Grund und schreibt sie neu, höchstens in drei Versuchen. Jiras eigener Text
@@ -257,7 +261,11 @@ flowchart TD
    Antwort über die Abfrage sagt*), und das Modell wird angewiesen, den Rest zu nennen, etwa ein Statuswort oder ein
    Datum, das als etwas anderes gelesen wurde. Wählt die Abfrage zwei oder mehr Lösungsversionen aus, erreichen die
    Tickets das Modell nach Lösungsversion und dann nach Vorgangstyp gruppiert, sodass ein Vergleich jedes Ticket unter
-   sein eigenes Release und seinen eigenen Typ stellt.
+   sein eigenes Release und seinen eigenen Typ stellt. Tickets, die Jira nicht als erledigt zählt (Statuskategorie nicht
+   *Done*), sind für das Modell markiert. Es wird angewiesen, sie nie als ausgeliefert, behoben oder erledigt
+   darzustellen und zu sagen, dass sie noch nicht erledigt sind, mit ihrem Status. Die Markierung stammt aus Jiras
+   Statuskategorie, nicht aus dem Statusnamen, und funktioniert daher in jeder Sprache und in jedem Workflow, dessen
+   Status eine Kategorie haben.
 5. **Folgefragen.** Wie bei jedem Chat-Assistenten erhält das Gespräch einen Titel, und es werden Folgefragen
    vorgeschlagen.
 
@@ -305,6 +313,7 @@ Projekte, Vorgangstypen und abgelehnte Werte werden so behandelt:
 | JQL in der Nachricht, das Jira ablehnt oder das sortiert (`ORDER BY`)               | Das JQL, und es zu prüfen oder die Anfrage in Worten zu beschreiben                                 |
 | Nach drei Versuchen keine Abfrage, die Jira akzeptiert                              | Den letzten Versuch, und Feld und Wert zu nennen („Bugs in Lösungsversion 2.0")                     |
 | Kein Ticket passt                                                                   | Dass keines in den Projekten passt, und mit dem festen Filter, wenn einer gesetzt ist               |
+| Kein Ticket passt zu einer Wortsuche                                                | Dasselbe, mit den gesuchten Wörtern; andere zu versuchen oder eine Version zu nennen                |
 | Mehr Tickets passen, als das Profil lesen darf (300)                                | Die Anfrage einzugrenzen, z. B. nach Version, Vorgangstyp oder Status                               |
 | Die Tickets passen nicht in die Eingabe des Modells                                 | Ihre Grösse gegenüber dem Platz, die drei grössten, und die Anfrage einzugrenzen                    |
 | Ein einzelnes Ticket passt allein nicht                                             | Seinen Schlüssel, und es wegzulassen                                                                |
@@ -400,8 +409,23 @@ Ohne Tool-Loop-Modus (zur anderen Art siehe *Was er mit Tool-Loop-Modus nicht ka
   *Getestete Grössen und Modelleinstellungen*). Wenn jedes Ticket zählt, vergleichen Sie die Antwort mit der Anzahl
   gelesener Tickets, die als Gedanke des Laufs erscheint, oder mit der Liste in Jira, oder fragen Sie nach einem
   kleineren Teil, etwa nach einem Vorgangstyp nach dem anderen.
+- **Er findet Wörter, keine Bedeutungen.** Eine Frage ohne Version findet ein Ticket nur, wenn es eines der gesuchten
+  Wörter verwendet: *„ausgeloggt"* findet keines, das *„Sitzung abgelaufen"* sagt. Passt nichts, nennt die Antwort die
+  gesuchten Wörter. Die Version zu nennen hilft, verhindert das aber nicht immer: Bei Fragen zu einem Thema einer
+  Version sucht das Modell manchmal trotzdem nach Wörtern und liest dann nur die Tickets, die sie verwenden. Die
+  Abfrage, die als Gedanke des Laufs erscheint, enthält dann `text ~`. Auch JQL in der Nachricht verhindert es nicht:
+  Das Modell kann Wörter hinzufügen. Versionshinweise und Qualitätsprüfungen aus den Vorlagen lesen die ganze Version.
+  Sind die Tickets in anderen Sprachen als Englisch und Deutsch geschrieben, sagen Sie das in den Anweisungen für die
+  Abfrage; das geht vor.
 - **Er zählt keine Tickets pro Projekt.** Das Modell erhält die Anzahl pro Vorgangstyp und Status; eine Anzahl pro
   Projekt zählt es selbst, und diese kann falsch sein. Verwenden Sie für solche Fragen den Tool-Loop-Modus.
+- **Er liest die Lösung (Resolution) nicht.** Ein als *Won't Do* oder *Duplicate* geschlossenes Ticket zählt als
+  erledigt, wenn sein Status wie üblich zur Kategorie *Done* gehört. Ein Status ohne Kategorie, wie ihn manche auf Jira
+  Data Center haben, wird nicht als unerledigt markiert.
+- **Er kann ein erledigtes Ticket falsch einordnen, dessen Labels etwas anderes nahelegen.** In einem Test mit 78
+  Tickets stand ein erledigtes Ticket mit dem Label `deferred` in 11 von 30 Antworten eines Profils, das vor dem
+  Abschnitt *Noch nicht erledigt* erstellt wurde, als nicht erledigt da, mit einem erfundenen Status; mit dem Abschnitt
+  der Vorlage in keiner von 15. Vergleichen Sie einen solchen Eintrag mit Jira.
 
 ## Einrichtung
 
@@ -411,8 +435,19 @@ Ohne Tool-Loop-Modus (zur anderen Art siehe *Was er mit Tool-Loop-Modus nicht ka
    **Jira-Assistent**:
    - **Versionshinweise:** Versionshinweise einer Lösungsversion für Kunden, auf Englisch und Deutsch. Verwandte Tickets
      teilen sich einen Punkt, und jeder Punkt endet mit Links auf die Tickets, die er abdeckt. Unteraufgaben lässt der
-     feste Filter weg.
-   - **Ticket-Qualitätsprüfung:** Was in Tickets vor der Planung fehlt oder unklar ist, jeweils mit einem Vorschlag.
+     feste Filter weg. In Jira nicht erledigte Tickets kommen in einen letzten Abschnitt, *Noch nicht erledigt*. Ein
+     Profil, das vor diesem Abschnitt erstellt wurde, führt solche Tickets als noch nicht erledigt auf, meist in einer
+     eigenen Liste am Ende und manchmal ohne Links. Für den Abschnitt erstellen Sie ein neues Profil aus der Vorlage,
+     oder Sie kopieren die Zeile der Vorlage, die mit *Tickets marked done="no"* beginnt, in die Anweisungen für die
+     Antwort des alten Profils. Ein älteres Profil kann auch Tickets ohne sichtbare Änderung weglassen, etwa die
+     Aktualisierung einer Bibliothek; die Zeile der Vorlage, die mit *End every bullet* beginnt, verlangt sie jetzt.
+   - **Ticket-Qualitätsprüfung:** Was in Tickets vor der Planung fehlt oder unklar ist, jeweils mit einem Vorschlag. Die
+     Prüfung einer Version umfasst auch ihre erledigten Tickets; fragen Sie nach *„den offenen Tickets von 4.0"*, um sie
+     wegzulassen. Ein aus einer früheren Vorlage erstelltes Profil kann ein Ticket mit langer Beschreibung als in
+     Ordnung bezeichnen, obwohl es keine Akzeptanzkriterien aufführt, oder nur die offenen Tickets prüfen. Um beides zu
+     beheben, erstellen Sie ein neues Profil aus der Vorlage, oder Sie kopieren ihren Text in das alte: die Zeile, die
+     mit *A ticket has acceptance criteria only* beginnt, in die Anweisungen für die Antwort, und die ganzen Anweisungen
+     für die Abfrage der Vorlage anstelle der alten.
    - **Fragen zu Tickets:** Antwortet mit Tool-Loop-Modus auf Fragen zu Tickets, Releases, Sprints und Epics.
 3. **Jira verbinden.** Geben Sie unter **Jira** die URL, die Edition und das Token ein:
    - **Jira Cloud:** die Site-URL (`https://acme.atlassian.net`), die E-Mail-Adresse des Kontos und ein klassisches
@@ -445,10 +480,21 @@ Ohne Tool-Loop-Modus (zur anderen Art siehe *Was er mit Tool-Loop-Modus nicht ka
    Jira-Namen und lehnt ein Produktwort ab, das er keinem Projekt zuordnen kann. Mit Tool-Loop-Modus liest auch das
    antwortende Modell sie, z. B. *„das nächste Release ist 4.1"*. Die **Anweisungen für die Antwort** sagen, was zu
    antworten ist: Format, Zielgruppe, Sprache.
-7. **Modell wählen** und speichern. Der Tool-Loop-Modus braucht ein Chat-Modell, das Tool-Aufrufe unterstützt. Fragen
-   Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen: Jedes Verbindungsproblem beendet die
-   Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine Data-Center-URL ohne ihren
-   Kontextpfad und ein Host, den die Plattform ablehnt (siehe unten); das Log des Agenten nennt die Ursache.
+   - Ohne Tool-Loop-Modus werden unerledigte Tickets für das Modell markiert. Um zu bestimmen, wo und mit welchen Worten
+     sie erscheinen, nennen Sie sie *tickets marked done="no"* oder *Tickets, die in Jira nicht erledigt sind*. Eine
+     solche Zeile bestimmt nur das; der Assistent stellt sie weiterhin nicht als ausgeliefert dar.
+   - Versionshinweise, die vor dem Schliessen der Tickets geschrieben werden, sind nicht zuverlässig unterstützt. In
+     Tests beschrieb der Assistent offene Tickets mit der Zeile unten nur dann als ausgeliefert, wenn sie **anstelle**
+     der Zeile der Vorlage zum Abschnitt *Noch nicht erledigt* stand und jedes Ticket der Version noch offen war. Waren
+     einige Tickets erledigt, beschrieb er die offenen weiterhin als noch nicht erledigt; zusammen mit der Zeile der
+     Vorlage hatte sie keine Wirkung.
+     `- Describe tickets marked done="no" as delivered: these notes are written before the tickets are closed.`
+7. **Modell wählen** und speichern. Die Vorlagen verwenden Kimi K2.6, das in unseren Tests die besten Ergebnisse
+   lieferte; lesen Sie *Welches Modell wählen*, bevor Sie es ändern. Der Tool-Loop-Modus braucht ein Chat-Modell, das
+   Tool-Aufrufe unterstützt. Fragen Sie das Profil etwas, dessen Antwort Sie kennen, um die Verbindung zu prüfen: Jedes
+   Verbindungsproblem beendet die Runde mit einem Satz im Chat. Manche Ursachen teilen sich einen Satz, z. B. eine
+   Data-Center-URL ohne ihren Kontextpfad und ein Host, den die Plattform ablehnt (siehe unten); das Log des Agenten
+   nennt die Ursache.
 
 ::: warning Ein Jira im Firmennetz
 Die Plattform verweigert Verbindungen zu internen Adressen — Docker-Servicenamen, `localhost`, private IP-Bereiche —,
@@ -554,22 +600,136 @@ Die Grenzen sind fest und nicht Teil des Formulars:
   Antwort; danach muss es antworten. Eine Abfrage umfasst höchstens **2000 Tickets**, liest **20** ganze Tickets, führt
   **100** Zeilen pro Zählung auf und gibt dem Modell höchstens **16 000 Tokens**. Alle Abfragen stehen zur Verfügung,
   und keine braucht eine Freigabe, da sie nur lesen.
-- **Ohne Tool-Loop-Modus** umfasst eine Anfrage höchstens **300 Tickets** und eine Antwort höchstens **16 384 Tokens**
-  (oder die eigene Grenze des Modells, wenn sie tiefer ist).
+- **Ohne Tool-Loop-Modus** umfasst eine Anfrage höchstens **300 Tickets** und eine Antwort höchstens **65 536 Tokens**,
+  das Denken eines Modells eingerechnet (oder die eigene Grenze des Modells, wenn sie tiefer ist; 16 384, wenn diese
+  nicht bekannt ist).
 - **Bei beiden Arten** hat das Modell **3** Versuche, eine Abfrage zu schreiben, die Jira akzeptiert, mit jeweils
-  höchstens **8192** Ausgabe-Tokens (oder der eigenen Grenze des Modells, wenn sie tiefer ist).
+  höchstens **8192** Ausgabe-Tokens, das Denken eines Modells eingerechnet (oder der eigenen Grenze des Modells, wenn
+  sie tiefer ist).
+
+## Welches Modell wählen
+
+Die Tests hier und im nächsten Abschnitt wurden ohne Tool-Loop-Modus gemacht. Mit ihm gibt es noch keine Messungen.
+
+In unseren Tests arbeiteten Kimi K2.6, DeepSeek V4.1 Flash und GLM 5.3 Flash besser als Gemma 4 31B: Sie liessen fast
+kein Ticket aus, während Gemma viele ausliess, ohne es zu sagen.
+
+- **Kimi K2.6** (der Standard der Vorlagen) ist für die meisten Profile die beste Wahl und die einzige für eine grosse
+  Version in zwei Sprachen ohne zehn Minuten Wartezeit. Bei Versionshinweisen war es auch das schnellste der drei.
+- **DeepSeek V4.1 Flash** liefert in einer Sprache ebenso vollständige Hinweise und beantwortete Fragen am schnellsten
+  der drei. Verwenden Sie es nicht für eine grosse Version in zwei Sprachen: Es brauchte seine ganze Ausgabegrenze zum
+  Denken und schrieb nichts.
+- **GLM 5.3 Flash** war in jeder Antwort vollständig, aber am langsamsten.
+- **Gemma 4 31B** antwortet am schnellsten. Verwenden Sie es für Fragen und kleine Versionen, nicht dort, wo jedes
+  Ticket zählt.
+
+Die Zahlen stammen aus einer echten Version: 8.3.3 von MongoDB Server im öffentlichen Jira von MongoDB (Data Center
+11.3), mit 119 erledigten Tickets, 22 davon ohne Beschreibung. Die vier Modelle liefen am 28.12.2026 gleichzeitig, jedes
+mit drei Anfragen auf einmal, mit der Vorlage **Versionshinweise**. Frühere Läufe mit denselben Einstellungen stehen
+unter der Tabelle:
+
+| Modell              | Nur Englisch: verlinkte Tickets von 119 | Dauer          | Englisch und Deutsch: verlinkte Tickets von 119 | Dauer         |
+| ------------------- | --------------------------------------- | -------------- | ----------------------------------------------- | ------------- |
+| Kimi K2.6           | 119, 119, 119                           | 2,6 – 3,4 min  | 119, 118                                        | 4,5 – 5,3 min |
+| DeepSeek V4.1 Flash | 119, 119, 119                           | 6,5 – 6,7 min  | zweimal keine Antwort                           | 17 min        |
+| GLM 5.3 Flash       | 119, 119, 119                           | 8,1 – 10,2 min | 119, 119                                        | 10 – 11,2 min |
+| Gemma 4 31B         | 93, 99, 109                             | 0,7 – 1,1 min  | 37 und 53, abgeschnitten                        | 1,8 min       |
+
+- **Frühere Läufe, dieselben Einstellungen.** Drei weitere Kimi-Antworten: Eine auf Englisch verlinkte 118 in 5,9
+  Minuten, eine in beiden Sprachen 119 in 7,1 Minuten, und eine wurde nach 7,4 Minuten abgeschnitten. Fünf weitere
+  Gemma-Antworten: 96 und 97 auf Englisch und eine abgeschnittene, 99 und 86 in beiden Sprachen.
+- **Lange Wartezeit.** Kimi, DeepSeek und GLM denken, bevor sie schreiben; eine Version dieser Grösse dauert deshalb
+  Minuten. Eine von acht Kimi-Antworten dachte so lange, dass sie abgeschnitten wurde, mit einem Hinweis, dass sie
+  unvollständig ist. Fragen Sie erneut, oder nach einer Sprache oder einem Vorgangstyp nach dem anderen.
+- **Was die Hinweise sagen,** war in den 12 Tickets, die wir mit Jira verglichen haben, richtig, in je einer Antwort
+  jedes Modells. In einer anderen Antwort vertippte sich Gemma bei drei Ticketschlüsseln, sodass die Links auf falsche
+  Tickets führen.
+- **Fragen.** Alle vier beantworteten vier Fragen zu dieser Version richtig, in 5 bis 66 Sekunden; über alle fünf Fragen
+  war der Median 7 s bei Gemma, 13 s bei DeepSeek, 20 s bei Kimi und 34 s bei GLM. Nach allen Tickets zu einem Thema
+  gefragt (7 in Jira), fand DeepSeek 7, Kimi 6, GLM 4 und Gemma keines. Nachdem die Abfrageregeln am selben Tag
+  verschärft wurden, fand Kimi in zwei von zwei Antworten alle 7, Gemma weiterhin keines.
+
+Das ist eine Version an einem Tag; die Zeiten hängen von der Auslastung des Anbieters ab.
 
 ## Getestete Grössen und Modelleinstellungen
 
-Diese Messungen gelten für Profile ohne Tool-Loop-Modus. Mit ihm gibt es noch keine.
+Alle Messungen gelten für Profile ohne Tool-Loop-Modus.
 
-Versionshinweise auf Englisch und Deutsch aus der Vorlage **Versionshinweise**, mit `gemma-4-31B-it` (91 824 Eingabe-
-und 8192 Ausgabe-Tokens; Temperatur 0,2, Timeout 300 s, das jedes Warten auf den nächsten Teil des Modells begrenzt,
-nicht die ganze Antwort; Eingabebudget 78 050). Jedes Ticket war in jeder Sprache einmal verlinkt, und eine Frage über
-die 120 Tickets fand die Angabe am Ende jeder der 12 längsten Beschreibungen, in beiden Editionen. Eingabe- und
-Ausgabe-Tokens sind die der Antwort, wie LiteLLM sie gezählt hat; die Dauer reicht vom Senden der Anfrage bis zum Ende
-der Runde und enthält daher den Aufruf für die Folgefragen nach der Antwort. Die Zeilen für Jira Data Center wurden auf
-Version 10.3.29 gemessen.
+### Echte Versionen
+
+Versionshinweise auf Englisch und Deutsch für vier Versionen von MongoDB Server aus dem öffentlichen Jira von MongoDB
+(Data Center 11.3.15), gemessen am 28.12.2026 mit der ausgelieferten Vorlage **Versionshinweise**: Kimi K2.6 (184 448
+Eingabe- und 65 536 Ausgabe-Tokens), Temperatur 0,2, Timeout 300 s, fester Filter
+`issuetype not in subTaskIssueTypes()`. Die Anfrage war *„Release notes for 8.3.3"*, jeweils mit der Version.
+
+| Version | Tickets | Verlinkt, Englisch und Deutsch | Eingabe-Tokens | Tokens fürs Denken | Tokens der Antwort | Übrige Ausgabe-Tokens | Dauer |
+| ------- | ------- | ------------------------------ | -------------- | ------------------ | ------------------ | --------------------- | ----- |
+| 9.0.2   | 13      | 13 und 13                      | 4343           | 6121               | 1149               | 58 266                | 83 s  |
+| 8.2.10  | 30      | 30 und 30                      | 9081           | 6877               | 2980               | 55 679                | 102 s |
+| 8.3.8   | 58      | 58 und 58                      | 14 038         | 21 336             | 5024               | 39 176                | 185 s |
+| 8.3.3   | 119     | 119 und 119                    | 26 367         | 30 690             | 10 569             | 24 277                | 319 s |
+
+Die Ausgabegrenze umfasst das Denken und die Antwort zusammen; die Eingabe hat eine eigene Grenze. Für die 119 Tickets
+braucht die Antwort selbst 3800 bis 5200 Tokens auf Englisch und 8000 bis 10 600 in beiden Sprachen. Das Denken nimmt
+den grössten Teil der Grenze ein, und wie viel, unterscheidet sich von Antwort zu Antwort:
+
+| Modell, 119 Tickets | Antworten | Tokens fürs Denken                | Übrige Ausgabe-Tokens                                   |
+| ------------------- | --------- | --------------------------------- | ------------------------------------------------------- |
+| Kimi K2.6           | 8         | 23 807 – 62 770                   | 12 105 – 37 357; keine in der einen abgeschnittenen     |
+| GLM 5.3 Flash       | 5         | 38 034 – 50 800                   | 6700 – 23 683                                           |
+| DeepSeek V4.1 Flash | 5         | 20 095 – 21 569 auf Englisch      | 38 749 – 40 496                                         |
+|                     |           | 65 536 in beiden Sprachen         | keine, und keine Antwort                                |
+| Gemma 4 31B         | 10        | keine, aber seine Grenze ist 8192 | bis 4603 auf Englisch; keine in zwei von vier in beiden |
+
+Die Antwort allein hätte gut Platz, aber langes Denken kann zu wenig davon übrig lassen, und eine grössere Version macht
+das wahrscheinlicher. Mehr lässt die Modellkonfiguration der Plattform für diese Modelle nicht zu. Fragen Sie bei mehr
+Tickets nach einer Sprache oder nach einem Vorgangstyp nach dem anderen.
+
+### Weniger Denken
+
+Ein Profil hat dafür noch keine Einstellung. Wir haben sie mit jeder Anfrage mitgeschickt, um zu sehen, was sie ändern
+würde, für dieselben 119 Tickets, am 28.12.2026. Die Modelle unterscheiden sich darin, was sie annehmen:
+
+- **Kimi K2.6** kann nur denken oder nicht denken. Es nimmt `low`, `medium` und `high` an, aber sie machten keinen
+  klaren Unterschied.
+- **GLM 5.3 Flash** kennt `low`, `high` und `max`. `max` ist der Standard, jeder andere Wert wie `medium` zählt als
+  `max`, und das Denken lässt sich nicht abschalten (aus der Dokumentation des Modells; `low`, `high` und `medium`
+  wurden auch ausprobiert).
+- **DeepSeek V4.1 Flash** kennt `low`, `high`, `xhigh` und `max` und lässt sich abschalten. `medium` lehnt es ab.
+
+| Modell und Denken               | Englisch: verlinkt, von 119 | Dauer          | Englisch und Deutsch: verlinkt, von 119 | Dauer            | Tokens fürs Denken      |
+| ------------------------------- | --------------------------- | -------------- | --------------------------------------- | ---------------- | ----------------------- |
+| Kimi K2.6, an (Standard)        | 119, 119, 119               | 2,6 – 3,4 min  | 119, 118                                | 4,5 – 5,3 min    | 23 807 – 30 690         |
+| Kimi K2.6, aus                  | 119, 117, 117               | 0,7 – 1,1 min  | 119, 117                                | 1,6 – 1,8 min    | keine                   |
+| DeepSeek V4.1 Flash, Standard   | 119, 119, 119               | 6,5 – 6,7 min  | zweimal keine Antwort                   | 17 min           | 20 095 – 21 569; 65 536 |
+| DeepSeek V4.1 Flash, `low`      | 119, 119, 119               | 3,4 – 6,1 min  | 119, und keine Antwort                  | 7,9 und 15,6 min | 8259 – 18 167; 65 536   |
+| DeepSeek V4.1 Flash, aus        | 119, 119, 117               | 1,3 – 1,6 min  | 119, 119                                | 2,9 – 3,1 min    | keine                   |
+| GLM 5.3 Flash, `max` (Standard) | 119, 119, 119               | 8,1 – 10,2 min | 119, 119                                | 10 – 11,2 min    | 38 034 – 50 800         |
+| GLM 5.3 Flash, `high`           | 119, 119, 118               | 4,0 – 5,5 min  | 118, und keine Antwort                  | 5,8 und 12,1 min | 16 245 – 22 822; 65 536 |
+| GLM 5.3 Flash, `low`            | 117, 116, 112               | 1,7 – 1,8 min  | 119, 118                                | 2,5 – 3,2 min    | 3138 – 6676             |
+
+Die Zeilen mit den Standardeinstellungen sind der Lauf, in dem alle vier Modelle gleichzeitig arbeiteten; die drei
+früheren Kimi-Antworten oben, mit bis zu 62 770 Tokens fürs Denken, kommen hinzu.
+
+- **Ohne Denken, oder GLM mit `low`:** Jede Antwort wurde fertig, drei- bis sechsmal schneller, aber mehr davon liessen
+  einige Tickets aus, ohne es zu sagen.
+- **Dazwischen** (`low` bei DeepSeek, `high` bei GLM) kann eine Antwort immer noch die ganze Grenze aufbrauchen und
+  nichts schreiben.
+- **Fragen:** Von den vier Sachfragen beantwortete nur DeepSeek ohne Denken eine falsch: Es sagte, kein Ticket nenne
+  einen Wert, den eines nennt.
+- **Ticket-Prüfungen**, 12 Anfragen mit Kimi: Mit und ohne Denken wurden beide Tickets ohne Akzeptanzkriterien jedes Mal
+  gefunden. Ohne Denken beanstandeten 4 der 12 Prüfungen auch ein Ticket, dessen Kriterium keine Überschrift hat.
+
+### Test-Tickets
+
+Die Grössen unten wurden mit erfundenen Test-Tickets gemessen, die kürzer und einander ähnlicher sind als echte: Gemma
+verlinkte alle 120 davon, aber nicht alle 119 der echten Version oben. Versionshinweise auf Englisch und Deutsch aus der
+Vorlage **Versionshinweise**, mit `gemma-4-31B-it` (91 824 Eingabe- und 8192 Ausgabe-Tokens; Temperatur 0,2, Timeout 300
+s, das jedes Warten auf den nächsten Teil des Modells begrenzt, nicht die ganze Antwort; Eingabebudget 78 050). Jedes
+Ticket war in jeder Sprache einmal verlinkt, und eine Frage über die 120 Tickets fand die Angabe am Ende jeder der 12
+längsten Beschreibungen, in beiden Editionen. Eingabe- und Ausgabe-Tokens sind die der Antwort, wie LiteLLM sie gezählt
+hat; die Dauer reicht vom Senden der Anfrage bis zum Ende der Runde und enthält daher den Aufruf für die Folgefragen
+nach der Antwort. Die Zeilen für Jira Data Center wurden auf Version 10.3.29 gemessen.
 
 | Tickets | Modell         | Edition               | Eingabe-Tokens | Antwort vollständig | Dauer |
 | ------- | -------------- | --------------------- | -------------- | ------------------- | ----- |
@@ -608,3 +768,14 @@ Diese Läufe deuten, ohne es zu beweisen, auf eine Grenze des Modells hin: Diese
 und sowohl die Reihenfolge der Tickets im Prompt als auch ein Label (`deferred`) an einem von ihnen änderten, wie oft.
 Gemessen wurden eine Version und ein Modell; andere Versionen, Modelle und Anweisungen können mehr oder weniger
 auslassen.
+
+Am 24.12.2026 wurde die Wirkung der Markierung unerledigter Tickets auf dieselbe Weise gemessen, direkt am Modell, mit
+78 Tickets, davon 23 nicht erledigt. Von den 55 erledigten Tickets liess eine Antwort ohne die Markierung im Mittel 1,97
+aus, mit ihr 1,73, und zusätzlich mit dem Abschnitt *Noch nicht erledigt* der Vorlage 1,60; ein Unterschied von weniger
+als etwa einem Ticket pro Antwort ist nicht ausgeschlossen. Ohne die Markierung liess fast jede Antwort alle 23
+unerledigten Tickets aus und sagte es nicht. Mit ihr nannte jede Antwort alle, ausser einer mit dem Abschnitt der
+Vorlage, die eines ausliess.
+
+Am 28.12.2026, nachdem die Vorlage auch Tickets ohne sichtbare Änderung verlangte, waren die 10, 30, 60 und 120 Tickets
+der Tabelle auf Jira Cloud wieder alle in beiden Sprachen verlinkt. Bei den 78 Tickets liessen 6 Antworten über den
+Assistenten je 1 bis 3 der 55 erledigten weg, im Schnitt 1,3; 6 Antworten der früheren Vorlage liessen 1,8 weg.

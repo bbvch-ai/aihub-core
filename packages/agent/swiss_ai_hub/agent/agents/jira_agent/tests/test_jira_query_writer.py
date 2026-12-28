@@ -68,11 +68,13 @@ def _pasted(condition: str) -> JqlReading:
 
 
 class _Run:
-    def __init__(self, session: FakeJiraSession, model: ScriptedQueryModel, **config: Any):
+    def __init__(
+        self, session: FakeJiraSession, model: ScriptedQueryModel, t: LocaleHandler | None = None, **config: Any
+    ):
         self.session = session
         self.model = model
         self.displayer = AsyncMock()
-        self.writer = JiraQueryWriter(session, _config(**config), model, self.displayer, T)
+        self.writer = JiraQueryWriter(session, _config(**config), model, self.displayer, t or T)
 
     async def write(self, request: str, earlier: list[str] | None = None) -> JiraQueryWrittenEvent | JiraErrorReply:
         return await self.writer.write(request, earlier or [], TODAY)
@@ -113,6 +115,46 @@ async def test_the_model_reads_the_scope_and_the_versions_but_never_the_filter()
     assert [told.index(line) for line in lines] == sorted(told.index(line) for line in lines), "newest first"
     assert told.count('- "2.0" in ALPHA') == 1
     assert run.thoughts == ["Query: every ticket in ALPHA"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("locale", "within_a_version", "without_a_version"),
+    [
+        ("en", "If it does, never write text ~", "- Only when the request names no version, search"),
+        ("de", "Wenn ja, schreibe nie text ~", "- Nur wenn die Anfrage keine Version nennt, suche"),
+        ("fr", "Si oui, n'écris jamais text ~", "- Seulement quand la demande ne nomme aucune version, cherche"),
+        ("it", "Se sì, non scrivere mai text ~", "- Solo quando la richiesta non nomina alcuna versione, cerca"),
+    ],
+)
+async def test_the_model_is_told_to_search_words_in_english_and_german_but_not_within_a_version(
+    locale: str, within_a_version: str, without_a_version: str
+):
+    """Jira finds a word only as the ticket spells it, and a word that a ticket of the named version spells otherwise
+    must not hide that ticket from the answer model."""
+    run = _Run(FakeJiraSession(versions=VERSIONS), ScriptedQueryModel(_generated("")), LocaleHandler(locale))
+
+    await run.write("How many invoices fit into one ZIP archive?")
+
+    told = run.told(1)
+    assert '(text ~ "invoice*" OR text ~ "Rechnung*")' in told
+    assert 'fixVersion = "2.0"' in told
+    assert told.index(within_a_version) < told.index(without_a_version)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
+async def test_a_tool_call_is_not_told_how_to_search_words(locale: str):
+    """Code refuses a condition with a text search there and compares the words itself."""
+    t = LocaleHandler(locale)
+    run = _Run(FakeJiraSession(versions=VERSIONS), ScriptedQueryModel(*[_generated("")] * 2), t)
+    rules = t("agent.jira_agent.prompt.query_word_search")
+
+    await run.write("tickets about invoices")
+    await run.writer.write("tickets about invoices", [], TODAY, user_words=["How many invoices?"])
+
+    assert rules in run.told(1)
+    assert not any(rule in run.told(2) for rule in rules.splitlines())
 
 
 @pytest.mark.asyncio

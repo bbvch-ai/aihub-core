@@ -3,13 +3,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from swiss_ai_hub.core.settings.deployment_settings import DeploymentSettings
     from swiss_ai_hub.core.settings.environment_settings import EnvironmentSettings
 
 __all__ = [
+    "DeploymentSettings",
     "EnvironmentSettings",
 ]
 
 _LAZY_IMPORTS: dict[str, str] = {
+    "DeploymentSettings": "swiss_ai_hub.core.settings.deployment_settings",
     "EnvironmentSettings": "swiss_ai_hub.core.settings.environment_settings",
 }
 

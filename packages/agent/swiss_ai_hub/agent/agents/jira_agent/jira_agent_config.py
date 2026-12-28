@@ -77,10 +77,10 @@ class JiraAgentConfig(ConversationFields, ToolLoopFields, AgentConfig):
         Field(
             ge=512,
             le=65536,
-            description="Deployment-fixed: the most tokens an answer may take, held to the model's own output limit. "
-            "An answer that reaches it says it is incomplete.",
+            description="Deployment-fixed: the most tokens an answer may take, a model's thinking included, held to "
+            "the model's own output limit. An answer that reaches it says it is incomplete.",
         ),
-    ] = 16384
+    ] = 65536
     max_query_attempts: Annotated[
         int,
         Field(ge=1, le=5, description="Deployment-fixed: how often a condition Jira rejects is written again."),

@@ -15,6 +15,7 @@ _FIELD_MISSING = re.compile(r"Field '(?P<field>[^']+)' does not exist", re.IGNOR
 _VERSION_FIELDS = {"fixversion", "fixversions", "fix version", "affectedversion", "affectsversion", "affects version"}
 _SCOPE_FIELDS = {*_VERSION_FIELDS, "project", "key", "issuekey", "issue", "id"}
 _ISSUE_TYPE_FIELDS = {"issuetype", "type"}
+_TEXT_FIELDS = {"text", "summary", "description"}
 _MOVED_LENGTH = 40
 _DOUBLE = r'"(?:[^"\\]|\\.)*+"'
 _SINGLE = r"'(?:[^'\\]|\\.)*+'"
@@ -37,6 +38,7 @@ _PROJECT_CLAUSE = re.compile(_PROJECT_FIELD + r"\s*(?:=|\bin\b)\s*" + _VALUES, r
 _NEGATED_PROJECT_CLAUSE = re.compile(_PROJECT_FIELD + r"\s*(?:!=|\bnot\s+in\b)\s*" + _VALUES, re.IGNORECASE)
 _RESTRICTION = re.compile(r"\s*" + _PROJECT_FIELD + r"\s*(?:=|\bin\b)\s*" + _VALUES + r"\s*", re.IGNORECASE)
 _TOP_LEVEL_JOIN = re.compile(r"\b(?P<word>AND|OR)\b|(?P<symbol>&&|\|\|)", re.IGNORECASE)
+_JOINS = re.compile(r"\b(?:AND|OR|NOT)\b|[\s()!&|]", re.IGNORECASE)
 _NEGATION = re.compile(r"\s*(?:NOT\b|!)", re.IGNORECASE)
 _TOKEN = re.compile(r"[a-z0-9]+")
 _KEY_CLAUSE = re.compile(
@@ -120,6 +122,34 @@ class JiraUnknownValue(BaseModel):
                 if value.casefold() not in _NO_VALUE
             )
         )
+
+    @classmethod
+    def searched_words(cls, condition: Annotated[str, "A JQL condition"]) -> list[str]:
+        """The words `~` clauses look for in the tickets' text, in order and without their wildcards; words a clause
+        excludes with `!~` or a NOT are left out, since finding none of them is no reason for an empty result."""
+        inside = cls._inside_strings(condition)
+        words = [
+            value.replace('"', "").strip("*? ")
+            for clause in _ANY_CLAUSE.finditer(condition)
+            if clause["operator"] == "~"
+            and cls._field(clause) in _TEXT_FIELDS
+            and not inside[clause.start()]
+            and not cls._in_negated_group(condition, clause.start(), inside)
+            for value in cls._values(clause["values"])
+        ]
+        first_spellings: dict[str, str] = {}
+        for word in filter(None, words):
+            first_spellings.setdefault(word.casefold(), word)
+        return list(first_spellings.values())
+
+    @classmethod
+    def restricts_beyond_text(cls, condition: Annotated[str, "A JQL condition"]) -> bool:
+        """Whether anything but words and projects narrows the condition: an empty result may then be due to that, and
+        blaming the words alone would mislead. Projects do not count, since the reply names them already."""
+        rest = _ANY_CLAUSE.sub(
+            lambda clause: "" if cls._field(clause) in {*_TEXT_FIELDS, "project"} else clause[0], condition
+        )
+        return bool(_JOINS.sub("", rest))
 
     @classmethod
     def in_problems(cls, problems: Annotated[Sequence[str], "Jira's validation problems, in English"]) -> Self | None:
@@ -563,6 +593,23 @@ class JiraUnknownValue(BaseModel):
             and condition[word_start : index + 1].upper() == "NOT"
             and (word_start == 0 or not (condition[word_start - 1].isalnum() or condition[word_start - 1] == "_"))
         )
+
+    @classmethod
+    def _in_negated_group(cls, condition: str, start: int, inside: list[bool]) -> bool:
+        """`_under_negation` for a clause anywhere in a negated group, not only for the first one."""
+        groups: list[int] = []
+        for index in range(start):
+            if inside[index]:
+                continue
+            if condition[index] == "(":
+                groups.append(index)
+            elif condition[index] == ")" and groups:
+                groups.pop()
+        return any(cls._under_negation(condition, position, inside) for position in (start, *groups))
+
+    @staticmethod
+    def _field(clause: re.Match[str]) -> str:
+        return clause["field"].strip("\"'").casefold()
 
     @classmethod
     def _clause_values(cls, clause_pattern: re.Pattern[str], condition: str) -> list[str]:

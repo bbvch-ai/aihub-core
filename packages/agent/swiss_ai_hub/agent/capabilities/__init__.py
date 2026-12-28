@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from swiss_ai_hub.agent.capabilities.catalog import CapabilityCatalog
     from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
     from swiss_ai_hub.agent.capabilities.conversation.conversation_fields import ConversationFields
+    from swiss_ai_hub.agent.capabilities.conversation.here_and_now import HereAndNow
     from swiss_ai_hub.agent.capabilities.knowledge.knowledge import SEARCH_KNOWLEDGE_TOOL, Knowledge
     from swiss_ai_hub.agent.capabilities.knowledge.knowledge_fields import KnowledgeFields
     from swiss_ai_hub.agent.capabilities.knowledge.knowledge_tool_config import KnowledgeToolConfig
@@ -100,6 +101,7 @@ __all__ = [
     "ExtractionCallFormRequestEvent",
     "ExtractionCallFormResponseEvent",
     "ExtractionHistory",
+    "HereAndNow",
     "Knowledge",
     "KnowledgeDocumentCollection",
     "KnowledgeDocumentConfig",
@@ -174,6 +176,7 @@ _LAZY_IMPORTS: dict[str, str] = {
         "swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_response_event"
     ),
     "ExtractionHistory": "swiss_ai_hub.agent.capabilities.record_extraction.extraction_history",
+    "HereAndNow": "swiss_ai_hub.agent.capabilities.conversation.here_and_now",
     "Knowledge": _KNOWLEDGE_MODULE,
     "KnowledgeDocumentCollection": (
         "swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_collection"

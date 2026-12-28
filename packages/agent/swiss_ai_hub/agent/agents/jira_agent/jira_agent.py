@@ -35,6 +35,7 @@ from swiss_ai_hub.agent.agents.jira_agent.jira_short_answer import JiraShortAnsw
 from swiss_ai_hub.agent.agents.jira_agent.jira_sprint_reports import JiraSprintReports
 from swiss_ai_hub.agent.agents.jira_agent.jira_tool_outcomes import JiraToolOutcomes
 from swiss_ai_hub.agent.agents.jira_agent.jira_tools import JiraTools
+from swiss_ai_hub.agent.agents.jira_agent.jira_unknown_value import JiraUnknownValue
 from swiss_ai_hub.agent.capabilities.conversation.conversation import Conversation
 from swiss_ai_hub.agent.capabilities.conversation.structured_answer import StructuredAnswer
 from swiss_ai_hub.agent.capabilities.requested_response_schema import RequestedResponseSchema
@@ -151,7 +152,9 @@ class JiraAgent(Agent):
             refusal = JiraErrorReply.from_error(failure, t).with_notes(query.notes)
             return await JiraAgentReply.refuse(refusal, ctx.history, displayer, speaker, t)
         if not tickets:
-            no_matches = JiraErrorReply.no_matches(config.mandatory_filter, config.projects(), t)
+            searched = JiraUnknownValue.searched_words(query.condition)
+            restricted = JiraUnknownValue.restricts_beyond_text(query.condition)
+            no_matches = JiraErrorReply.no_matches(config.mandatory_filter, config.projects(), t, searched, restricted)
             return await JiraAgentReply.refuse(no_matches.with_notes(query.notes), ctx.history, displayer, speaker, t)
         await displayer.display_thought(t(f"{_KEY}.thoughts.tickets_found", count=len(tickets)))
         writer = JiraAnswerWriter(config, displayer, t)

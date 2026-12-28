@@ -82,6 +82,9 @@ class JiraQueryPrompt:
         earlier: Annotated[Sequence[str], "The user's earlier requests, newest first"],
         request: Annotated[str, "The user's message"],
         t: Annotated[LocaleHandler, "Translations in the run's language"],
+        for_tool_call: Annotated[
+            bool, "Whether a tool call is turned into a condition; its words are searched in code"
+        ],
     ) -> list[ChatMessage]:
         listed = versions[: cls.MAX_LISTED_VERSIONS]
         version_lines = "\n".join(cls._version_line(version) for version in listed) or t(f"{_KEY}.no_versions")
@@ -95,6 +98,7 @@ class JiraQueryPrompt:
                 projects=cls.named_projects(projects),
                 today=today.isoformat(),
                 fields=cls.ANSWER_FIELDS,
+                word_search="" if for_tool_call else "\n" + t(f"{_KEY}.query_word_search"),
             ),
             t(f"{_KEY}.query_issue_types", types=cls._issue_type_lines(projects, t)),
             t(f"{_KEY}.query_versions", versions=version_lines),

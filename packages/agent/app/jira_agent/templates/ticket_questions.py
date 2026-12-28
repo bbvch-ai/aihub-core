@@ -55,7 +55,7 @@ def build() -> JiraAgentConfig:
         ),
         icon="mdi:jira",
         llm=LLMConfig(
-            model_name="text-generation/gemma-4-31B-it",
+            model_name="text-generation/Kimi-K2.6",
             default_parameter=LLMParameter(temperature=0.2, timeout=300.0),
         ),
         jira=JiraConnectionConfig(),

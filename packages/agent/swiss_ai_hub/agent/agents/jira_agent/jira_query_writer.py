@@ -106,6 +106,7 @@ class JiraQueryWriter:
             earlier,
             request,
             self._t,
+            for_tool_call=self._user_words is not None,
         )
         attempts = self._config.max_query_attempts
         last_condition: str | None = None

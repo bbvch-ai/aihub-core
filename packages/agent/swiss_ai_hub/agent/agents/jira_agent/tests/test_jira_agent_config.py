@@ -95,7 +95,7 @@ def test_a_saved_tool_loop_never_changes_its_limits(saved: dict[str, Any] | None
 def test_the_limits_default_to_the_decided_values():
     config = _stored()
 
-    assert (config.max_tickets, config.max_answer_tokens, config.max_query_attempts) == (300, 16384, 3)
+    assert (config.max_tickets, config.max_answer_tokens, config.max_query_attempts) == (300, 65536, 3)
     assert config.number_of_input_tokens is None
     assert config.capped_jira().max_tickets == 300
     assert config.jira.max_tickets == 1000
