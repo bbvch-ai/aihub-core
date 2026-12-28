@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import (
@@ -585,7 +587,7 @@ def test_groups_left_out_come_with_the_conditions_that_list_every_one_of_them():
     group_by = ["Supplier", "Notice period"]
     report = TableAggregation.report(REGISTER_COLUMNS, REGISTER, [COUNT], group_by, [])
 
-    named = report.split("the condition Notice period equals, once for each of: ")[1].split(", side by side.")[0]
+    named = report.split("Notice period equals, once for each of: ")[1].split(", side by side.")[0]
     listed = report.split("together:")[1]
     for value in named.replace('"', "").split(", "):
         listed += TableAggregation.report(
@@ -603,6 +605,41 @@ def test_groups_left_out_that_no_few_conditions_list_ask_for_conditions_only(per
     report = TableAggregation.report(REGISTER_COLUMNS, rows, [COUNT], ["Supplier", "Notice period"], [])
 
     assert report.splitlines()[-1].endswith("To list them, call again with conditions.")
+
+
+def test_groups_left_out_under_a_condition_are_listed_by_another_column_than_the_one_it_fixed():
+    columns = ["Status", "Supplier", "Notice period"]
+    rows = [[status, *row[1:3]] for row in REGISTER for status in ("active", "ended")]
+    where = [_when("Status", "equals", "active")]
+
+    report = TableAggregation.report(columns, rows, [COUNT], columns, where)
+
+    assert "make the same call again with this condition added: Notice period equals" in report
+    assert "condition added: Status" not in report
+
+
+def test_a_cut_list_of_one_column_names_the_call_that_lists_more_of_it():
+    rows = [
+        ["a.xlsx", f"Vendor {number}", "10", currency]
+        for number in range(MAX_GROUPS - 10)
+        for currency in ("CHF", "EUR")
+    ]
+
+    report = TableAggregation.report(INVOICE_COLUMNS, rows, [AMOUNT], ["Vendor", "File"], [])
+
+    alone = report.split("Per File alone")[0]
+    assert "To list more of them, make the same call again grouped by Vendor only." in alone
+    assert "condition added" not in alone
+
+
+def test_a_left_out_value_with_quotes_is_named_so_that_it_can_be_read_back():
+    period = '3 "full" months'
+    rows = [[f"C-{n}", f"Supplier {n}", "1 month", "10"] for n in range(MAX_GROUPS) for _ in range(2)]
+    rows.extend([f"D-{n}", f"Supplier {n}", period, "10"] for n in range(3))
+
+    report = TableAggregation.report(REGISTER_COLUMNS, rows, [COUNT], ["Supplier", "Notice period"], [])
+
+    assert json.loads(report.split("once for each of: ")[1].split(", side by side.")[0]) == period
 
 
 def test_grouped_by_the_same_column_twice_no_column_comes_on_its_own():

@@ -1,3 +1,4 @@
+import json
 import time
 import unicodedata
 from typing import Annotated
@@ -113,7 +114,9 @@ class TableAggregation:
             lines.extend(["", f"{TableAggregation._different_values(columns, rows, key, spelled)}{elsewhere}"])
             for number, (units, figures) in enumerate(parts.items()):
                 lines.extend([""] if number else [])
-                lines.extend(TableAggregation._table(columns, rows, [key], figures, list(units), spelled, limit))
+                lines.extend(
+                    TableAggregation._table(columns, rows, [key], figures, list(units), spelled, alone_limit=limit)
+                )
         return [*lines, "", f"Per {' and '.join(columns[key] for key in keys)} together:"]
 
     @staticmethod
@@ -319,8 +322,9 @@ class TableAggregation:
         figures: list[Figure],
         units: Annotated[list[int], "Currency or unit columns the rows hold several values of: grouped by too"],
         spelled: Annotated[set[int], "Those of the asked columns that hold currencies or units"],
-        limit: int = MAX_GROUPS,
+        alone_limit: Annotated[int | None, "Lines given to a column on its own, beside the groups by several"] = None,
     ) -> list[str]:
+        limit = MAX_GROUPS if alone_limit is None else alone_limit
         keys = [*asked, *(index for index in units if index not in asked)]
         header = [*(columns[index] for index in keys), *(TableAggregation._label(columns, f) for f in figures)]
         lines = [TableAggregation._line(header), TableAggregation._line(["---"] * len(header))]
@@ -333,28 +337,38 @@ class TableAggregation:
         totals = TableAggregation._totals(rows, keys, figures, units) if len(keys) > len(units) else []
         lines.extend(totals)
         if len(groups) > limit:
-            unlisted = [names for names, _ in groups[limit:]]
+            header = [columns[index] for index in keys]
+            hint = (
+                TableAggregation._listed_by(header, [names for names, _ in groups], limit)
+                if alone_limit is None or limit >= MAX_GROUPS
+                else f"To list more of them, make the same call again grouped by {columns[asked[0]]} only."
+            )
             lines.append(
-                f"{len(unlisted)} more groups are not listed; {TableAggregation._counted(totals)} They hold rows: "
-                "never give one as 0, as missing or as a guess. "
-                f"{TableAggregation._listed_by([columns[index] for index in keys], unlisted)}"
+                f"{len(groups) - limit} more groups are not listed; {TableAggregation._counted(totals)} They hold "
+                f"rows: never give one as 0, as missing or as a guess. {hint}"
             )
         return lines
 
     @staticmethod
     def _listed_by(
-        header: list[str], unlisted: Annotated[list[list[str]], "The groups left out, by their values in `header`"]
+        header: list[str],
+        groups: Annotated[list[list[str]], "Every group, by its values in `header`"],
+        limit: Annotated[int, "How many of them are listed"],
     ) -> str:
         """The calls that list the groups left out. Told only that ten more groups exist, a model filled their cells
-        of a supplier by period table with figures of its own."""
-        by_column = [list(dict.fromkeys(names)) for names in zip(*unlisted, strict=True)]
-        column = min(range(len(header)), key=lambda index: len(by_column[index]))
-        values = by_column[column]
+        of a supplier by period table with figures of its own. A column with one value in every group is never named:
+        a condition on it, often one the call already has, would return the same groups."""
+        candidates = [
+            (name, list(dict.fromkeys(values[limit:])))
+            for name, values in zip(header, zip(*groups, strict=True), strict=True)
+            if len(set(values)) > 1
+        ]
+        column, values = min(candidates, key=lambda candidate: len(candidate[1]))
         if len(header) < 2 or len(values) > MAX_CALLS_NAMED or EMPTY in values:
             return "To list them, call again with conditions."
-        named = ", ".join(f'"{value}"' for value in values)
+        named = ", ".join(json.dumps(value, ensure_ascii=False) for value in values)
         return (
-            f"To list them, make the same call again with the condition {header[column]} equals, once for each of: "
+            f"To list them, make the same call again with this condition added: {column} equals, once for each of: "
             f"{named}, side by side."
         )
 
