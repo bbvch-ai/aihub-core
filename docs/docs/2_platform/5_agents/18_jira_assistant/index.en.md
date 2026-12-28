@@ -35,7 +35,11 @@ flowchart TD
 1. **Write the query.** The model writes a JQL condition from the request, the **query instructions**, the projects with
    their Jira names, the issue types each project lists, their versions (newest first) and today's date. Earlier
    requests in the conversation count: after *"What's in 2.0?"*, *"only the bugs"* selects the bugs of 2.0. JQL in the
-   message is used as it is.
+   message is used as it is. When the request names a version, the query is meant to select all its tickets, so that the
+   answer finds among them what the request is about; a question about one topic of a version is still often narrowed to
+   words (see *What it does not do*). A question that names none (*"How many invoices fit into one ZIP archive?"*)
+   searches the tickets' text for the words that matter, in the language of the request, in English and in German, and
+   with other endings, so an English question finds a German ticket.
 2. **Check it.** The assistant first checks the projects the condition names itself (see below), then Jira checks the
    condition on its own and together with the project restriction and the profile's **fixed JQL filter**. When either
    rejects it, the model is told why and writes it again, up to three attempts. Jira's own text reaches only the model
@@ -51,6 +55,10 @@ flowchart TD
    answer as a fixed note (see *What the answer says about the query*), and the model is told to say the rest, such as a
    status word or a date read as something else. When the query selects two or more fix versions, the tickets reach the
    model grouped by fix version, then issue type, so a comparison places each ticket under its own release and type.
+   Tickets that Jira does not count as done (status category not Done) are marked for the model. It is told never to
+   present them as delivered, fixed or done, and to say that they are not done yet, with their status. The mark comes
+   from Jira's status category, not from the status name, so it works in every language and in every workflow whose
+   statuses have a category.
 5. **Follow-ups.** As in every chat assistant, a title is set for the conversation and follow-up questions are
    suggested.
 
@@ -94,6 +102,7 @@ Projects, issue types and rejected values are handled as follows:
 | JQL in the message that Jira rejects, or that sorts (`ORDER BY`)    | The JQL, and to check it or describe the request in words                     |
 | No query Jira accepts after three attempts                          | The last attempt, and to name the field and value ("bugs in fix version 2.0") |
 | No ticket matches                                                   | That none matches in the projects, and with the fixed filter when one is set  |
+| No ticket matches a word search                                     | The same, with the words searched for, and to try others or name a version    |
 | More tickets match than the profile may read (300)                  | To narrow the request, e.g. by version, issue type or status                  |
 | The tickets do not fit the model's input                            | Their size against the room, the three largest, and to narrow the request     |
 | One ticket alone does not fit                                       | Its key, and to leave it out                                                  |
@@ -170,8 +179,21 @@ the answer can name it next to the note, since it is the description's text, not
   them to the model, but in a long answer the model may leave a few out, and nothing says so (see *Tested sizes and
   model settings*). When every ticket counts, compare the answer with the number of tickets read, shown as a thought of
   the run, or with the list in Jira, or ask for a smaller part, such as one issue type at a time.
+- **It finds words, not meanings.** A question that names no version finds a ticket only when the ticket uses one of the
+  words searched for: *"logged out"* finds none that says *"session expired"*. When nothing matches, the answer lists
+  the words it searched for. Naming the version helps, but does not always prevent this: for questions about one topic
+  of a version, the model sometimes searches for words all the same and then reads only the tickets that use them. The
+  query, shown as a thought of the run, then contains `text ~`. JQL in the message does not prevent it either: the model
+  can add words to it. Release notes and quality reviews from the templates read the whole version. If the tickets are
+  written in other languages than English and German, say so in the query instructions; that takes precedence.
 - **It does not count tickets per project.** The model is given the counts per issue type and status; a count per
   project it tallies itself, and that count can be wrong.
+- **It does not read the resolution.** A ticket closed as *Won't Do* or *Duplicate* counts as done, when its status is
+  in the category Done, as is usual. A status without a category, as some have on Jira Data Center, is not marked as not
+  done.
+- **It can misjudge a finished ticket whose labels suggest otherwise.** In a test on 78 tickets, one finished ticket
+  labelled `deferred` was listed as not done, with an invented status, in 11 of 30 answers of a profile created before
+  the *Not yet done* section, and in none of 15 with the template's section. Compare such an entry with Jira.
 - **It does not answer questions about itself.** Every message is taken as a request about tickets; *"What changed in
   2.0?"* reads the tickets of 2.0.
 - **One Jira per profile.** A profile reads one Jira site and the projects listed on it.
@@ -184,7 +206,18 @@ the answer can name it next to the note, since it is the description's text, not
    blueprint:
    - **Release Notes:** customer release notes of a fix version, in English and German. Related tickets share one
      bullet, and every bullet ends with links to the tickets it covers. Sub-tasks are left out by the fixed filter.
-   - **Ticket Quality Review:** what is missing or unclear in tickets before they are planned, with a suggestion each.
+     Tickets that are not done in Jira go in a last section, *Not yet done*. A profile created before this section
+     existed lists such tickets as not done yet, usually in a separate list at the end and sometimes without links. To
+     get the section, create a new profile from the template, or copy the template's line that starts with *Tickets
+     marked done="no"* into the old profile's response instructions. An older profile may also leave out tickets without
+     a visible change, such as a library update; the template's line that starts with *End every bullet* now asks for
+     them.
+   - **Ticket Quality Review:** what is missing or unclear in tickets before they are planned, with a suggestion each. A
+     review of a version covers its done tickets too; ask for *"the open tickets of 4.0"* to leave them out. A profile
+     created from an earlier template may call a ticket with a long description fine although it lists no acceptance
+     criteria, or review only the open tickets. To correct both, create a new profile from the template, or copy its
+     text into the old one: the line that starts with *A ticket has acceptance criteria only* into the response
+     instructions, and all of the template's query instructions in place of the old ones.
    - **Ticket Questions:** answers about tickets, such as what changed in a release or how two releases differ.
 3. **Connect Jira.** Under **Jira**, enter the URL, the edition and the token:
    - **Jira Cloud:** the site URL (`https://acme.atlassian.net`), the e-mail of the account and a classic **API token
@@ -204,9 +237,17 @@ the answer can name it next to the note, since it is the description's text, not
    exact JQL to fill in. Name the product when its name is not a word of the project's Jira name, e.g. *"aihub-core is
    project GHC"*: the assistant recognises words of the Jira name only, and refuses a product word it cannot match. The
    **response instructions** say what to answer: the format, the audience, the language.
-6. **Choose the model** and save. Ask the profile something you know the answer to, to check the connection: every
-   connection problem ends the turn with a sentence in the chat. Some causes share one sentence, e.g. a Data Center URL
-   without its context path and a host the platform refuses (see below); the agent's log names the cause.
+   - To say where unfinished tickets appear and in which words, refer to them as *tickets marked done="no"* or *tickets
+     that are not done in Jira*. Such a line decides only that; the assistant still does not present them as delivered.
+   - Release notes written before the tickets are closed are not supported reliably. In tests, the line below made the
+     assistant write open tickets as delivered only when it stood **in place of** the template's *Not yet done* line and
+     every ticket of the version was still open. When some tickets were done, the open ones were still described as not
+     done yet; next to the template's line, it had no effect.
+     `- Describe tickets marked done="no" as delivered: these notes are written before the tickets are closed.`
+6. **Choose the model** and save. The templates use Kimi K2.6, which gave the best results in our tests; see *Which
+   model to choose* before you change it. Ask the profile something you know the answer to, to check the connection:
+   every connection problem ends the turn with a sentence in the chat. Some causes share one sentence, e.g. a Data
+   Center URL without its context path and a host the platform refuses (see below); the agent's log names the cause.
 
 ::: warning A Jira on your company network
 The platform refuses to connect to internal addresses — Docker service names, `localhost`, private IP ranges — so that a
@@ -280,18 +321,124 @@ thinking and no answer text came, the correction still runs, with thinking off, 
 
 The model settings and the **Task LLM** (titles and follow-up questions) are the same as on the other chat assistants.
 
-Fixed by the deployment, not by the profile: at most **300 tickets** per request, **16,384 tokens** per answer (or the
-model's own limit, if lower), and **3** attempts to write a query Jira accepts. The query is written with at most
-**1,024** output tokens.
+Fixed by the deployment, not by the profile: at most **300 tickets** per request, **65,536 tokens** per answer, a
+model's thinking included (or the model's own limit, if lower; 16,384 when that limit is not known), and **3** attempts
+to write a query Jira accepts. The query is written with at most **4,096** output tokens, which include a model's
+thinking.
+
+## Which model to choose
+
+In our tests, Kimi K2.6, DeepSeek V4.1 Flash and GLM 5.3 Flash worked better than Gemma 4 31B: they left out almost no
+ticket, while Gemma left out many without saying so.
+
+- **Kimi K2.6** (the default of the templates) is the best choice for most profiles, and the only one to use for a large
+  release in two languages without waiting ten minutes. It was also the fastest of the three for release notes.
+- **DeepSeek V4.1 Flash** gives equally complete notes in one language and answered questions the fastest of the three.
+  Do not use it for a large release in two languages: it used its whole output limit for thinking and wrote nothing.
+- **GLM 5.3 Flash** was complete in every answer, but the slowest.
+- **Gemma 4 31B** answers fastest. Use it for questions and small versions, not where every ticket counts.
+
+These figures are from a real release: version 8.3.3 of MongoDB Server in MongoDB's public Jira (Data Center 11.3), with
+119 finished tickets, 22 of them without a description. The four models ran at the same time on 2026-12-28, each with
+three requests at once, with the **Release Notes** template. Earlier runs with the same settings are given below the
+table:
+
+| Model               | English only: tickets linked, of 119 | Duration       | English and German: tickets linked, of 119 | Duration      |
+| ------------------- | ------------------------------------ | -------------- | ------------------------------------------ | ------------- |
+| Kimi K2.6           | 119, 119, 119                        | 2.6 – 3.4 min  | 119, 118                                   | 4.5 – 5.3 min |
+| DeepSeek V4.1 Flash | 119, 119, 119                        | 6.5 – 6.7 min  | no answer, twice                           | 17 min        |
+| GLM 5.3 Flash       | 119, 119, 119                        | 8.1 – 10.2 min | 119, 119                                   | 10 – 11.2 min |
+| Gemma 4 31B         | 93, 99, 109                          | 0.7 – 1.1 min  | 37 and 53, cut off                         | 1.8 min       |
+
+- **Earlier runs, same settings.** Three more Kimi answers: one in English linked 118 in 5.9 minutes, one in both
+  languages 119 in 7.1 minutes, and one was cut off after 7.4 minutes. Five more Gemma answers: 96 and 97 in English and
+  one cut off, 99 and 86 in both languages.
+- **A long wait.** Kimi, DeepSeek and GLM think before they write, so a release of this size takes minutes. One of eight
+  Kimi answers thought so long that it was cut off, with a note that it is incomplete. Ask again, or for one language or
+  one issue type at a time.
+- **What the notes say** was right in the 12 tickets we compared with Jira, in one answer of each model. In another
+  answer, Gemma mistyped three ticket keys, so the links lead to the wrong tickets.
+- **Questions.** All four answered four questions about this version correctly, in 5 to 66 seconds; over all five
+  questions the median was 7 s for Gemma, 13 s for DeepSeek, 20 s for Kimi and 34 s for GLM. Asked for every ticket on
+  one topic (7 in Jira), DeepSeek found 7, Kimi 6, GLM 4 and Gemma none. After the query rules were tightened the same
+  day, Kimi found all 7 in two of two answers, Gemma still none.
+
+This is one release on one day; the times depend on the provider's load.
 
 ## Tested sizes and model settings
 
-Release notes in English and German from the **Release Notes** template, with `gemma-4-31B-it` (91,824 input and 8,192
-output tokens; temperature 0.2, timeout 300 s, which bounds each wait for the model's next part, not the whole answer;
-input budget 78,050). Every ticket was linked once in each language, and a question over the 120 tickets found the fact
-at the end of each of the 12 longest descriptions, on both editions. Input and output tokens are those of the answer, as
-LiteLLM counted them; the duration runs from sending the request until the turn ends, so it includes the call for the
-follow-up suggestions after the answer. The Jira Data Center rows were measured on version 10.3.29.
+### Real releases
+
+Release notes in English and German for four releases of MongoDB Server from MongoDB's public Jira (Data Center
+11.3.15), measured on 2026-12-28 with the **Release Notes** template as shipped: Kimi K2.6 (184,448 input and 65,536
+output tokens), temperature 0.2, timeout 300 s, fixed filter `issuetype not in subTaskIssueTypes()`. The request was
+*"Release notes for 8.3.3"*, with the version of each release.
+
+| Release | Tickets | Linked, English and German | Input tokens | Thinking tokens | Answer tokens | Output tokens left | Duration |
+| ------- | ------- | -------------------------- | ------------ | --------------- | ------------- | ------------------ | -------- |
+| 9.0.2   | 13      | 13 and 13                  | 4,343        | 6,121           | 1,149         | 58,266             | 83 s     |
+| 8.2.10  | 30      | 30 and 30                  | 9,081        | 6,877           | 2,980         | 55,679             | 102 s    |
+| 8.3.8   | 58      | 58 and 58                  | 14,038       | 21,336          | 5,024         | 39,176             | 185 s    |
+| 8.3.3   | 119     | 119 and 119                | 26,367       | 30,690          | 10,569        | 24,277             | 319 s    |
+
+The output limit covers the thinking and the answer together, and the input has a limit of its own. For the 119 tickets,
+the answer itself needs 3,800 to 5,200 tokens in English and 8,000 to 10,600 in both languages. The thinking takes most
+of the limit, and how much differs from answer to answer:
+
+| Model, 119 tickets  | Answers | Thinking tokens              | Output tokens left                                  |
+| ------------------- | ------- | ---------------------------- | --------------------------------------------------- |
+| Kimi K2.6           | 8       | 23,807 – 62,770              | 12,105 – 37,357; none in the one cut off            |
+| GLM 5.3 Flash       | 5       | 38,034 – 50,800              | 6,700 – 23,683                                      |
+| DeepSeek V4.1 Flash | 5       | 20,095 – 21,569 in English   | 38,749 – 40,496                                     |
+|                     |         | 65,536 in both languages     | none, and no answer                                 |
+| Gemma 4 31B         | 10      | none, but its limit is 8,192 | up to 4,603 in English; none in two of four in both |
+
+The answer alone would fit easily, but long thinking can leave too little room for it, and a larger release makes that
+more likely. The limit is the most the platform's model configuration allows these models. For more tickets, ask for one
+language or one issue type at a time.
+
+### Less thinking
+
+A profile has no setting for this yet. We sent the setting with each request to see what it would change, for the same
+119 tickets, on 2026-12-28. The models differ in what they accept:
+
+- **Kimi K2.6** can only think or not think. It accepts `low`, `medium` and `high`, but they made no clear difference.
+- **GLM 5.3 Flash** has `low`, `high` and `max`. `max` is the default, any other value such as `medium` counts as `max`,
+  and thinking cannot be switched off (from the model's documentation; `low`, `high` and `medium` were also tried).
+- **DeepSeek V4.1 Flash** has `low`, `high`, `xhigh` and `max`, and can be switched off. It refuses `medium`.
+
+| Model and thinking             | English: linked, of 119 | Duration       | English and German: linked, of 119 | Duration         | Thinking tokens         |
+| ------------------------------ | ----------------------- | -------------- | ---------------------------------- | ---------------- | ----------------------- |
+| Kimi K2.6, on (default)        | 119, 119, 119           | 2.6 – 3.4 min  | 119, 118                           | 4.5 – 5.3 min    | 23,807 – 30,690         |
+| Kimi K2.6, off                 | 119, 117, 117           | 0.7 – 1.1 min  | 119, 117                           | 1.6 – 1.8 min    | none                    |
+| DeepSeek V4.1 Flash, default   | 119, 119, 119           | 6.5 – 6.7 min  | no answer, twice                   | 17 min           | 20,095 – 21,569; 65,536 |
+| DeepSeek V4.1 Flash, `low`     | 119, 119, 119           | 3.4 – 6.1 min  | 119, and no answer                 | 7.9 and 15.6 min | 8,259 – 18,167; 65,536  |
+| DeepSeek V4.1 Flash, off       | 119, 119, 117           | 1.3 – 1.6 min  | 119, 119                           | 2.9 – 3.1 min    | none                    |
+| GLM 5.3 Flash, `max` (default) | 119, 119, 119           | 8.1 – 10.2 min | 119, 119                           | 10 – 11.2 min    | 38,034 – 50,800         |
+| GLM 5.3 Flash, `high`          | 119, 119, 118           | 4.0 – 5.5 min  | 118, and no answer                 | 5.8 and 12.1 min | 16,245 – 22,822; 65,536 |
+| GLM 5.3 Flash, `low`           | 117, 116, 112           | 1.7 – 1.8 min  | 119, 118                           | 2.5 – 3.2 min    | 3,138 – 6,676           |
+
+The rows at the default settings are the run in which all four models worked at once; the three earlier Kimi answers
+above, with up to 62,770 thinking tokens, come on top.
+
+- **No thinking, or GLM at `low`:** every answer was finished, three to six times faster, but more of them left out a
+  few tickets without saying so.
+- **In between** (`low` for DeepSeek, `high` for GLM), an answer can still use up the limit and write nothing.
+- **Questions:** of the four factual questions, only DeepSeek without thinking got one wrong: it said that no ticket
+  states a value which one does.
+- **Ticket reviews**, 12 requests with Kimi: with and without thinking, both tickets without acceptance criteria were
+  found every time. Without thinking, 4 of the 12 reviews also objected to a ticket whose criterion has no heading.
+
+### Test tickets
+
+The sizes below were measured on made-up test tickets, which are shorter and more alike than real ones: Gemma linked all
+120 of them, but not all 119 of the real release above. Release notes in English and German from the **Release Notes**
+template, with `gemma-4-31B-it` (91,824 input and 8,192 output tokens; temperature 0.2, timeout 300 s, which bounds each
+wait for the model's next part, not the whole answer; input budget 78,050). Every ticket was linked once in each
+language, and a question over the 120 tickets found the fact at the end of each of the 12 longest descriptions, on both
+editions. Input and output tokens are those of the answer, as LiteLLM counted them; the duration runs from sending the
+request until the turn ends, so it includes the call for the follow-up suggestions after the answer. The Jira Data
+Center rows were measured on version 10.3.29.
 
 | Tickets | Model          | Edition               | Input tokens | Answer complete    | Duration |
 | ------- | -------------- | --------------------- | ------------ | ------------------ | -------- |
@@ -327,3 +474,13 @@ session.
 These runs indicate, without proving it, a limit of the model: the same few tickets are left out again and again, and
 both the order of the tickets in the prompt and one label (`deferred`) on one of them changed how often. This was one
 release and one model; other releases, models and instructions may leave out more or fewer.
+
+On 2026-12-24, the effect of marking unfinished tickets was measured the same way, directly on the model, with 78
+tickets, 23 of them not done. Of the 55 finished tickets, an answer left out 1.97 on average without the marking, 1.73
+with it, and 1.60 with the template's *Not yet done* section as well; a change of less than about one ticket per answer
+is not ruled out. Without the marking, almost every answer left out all 23 unfinished tickets and did not say so. With
+it, every answer named all of them, except one with the template's section, which left out one.
+
+On 2026-12-28, after the template began to ask for tickets without a visible change too, the 10, 30, 60 and 120 tickets
+of the table were all linked again in both languages on Jira Cloud. On the 78 tickets, 6 answers through the assistant
+each left out 1 to 3 of the 55 finished ones, 1.3 on average; 6 answers of the earlier template left out 1.8.

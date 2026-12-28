@@ -6,15 +6,19 @@ from swiss_ai_hub.agent.agents.jira_agent import JiraAgentConfig
 
 QUERY_INSTRUCTIONS = """Select the tickets the user wants reviewed: by key (key in (ENG-1, ENG-2)), by fix version, \
 status, label or component.
-- "Open" means statusCategory != Done.
-- When the request names no restriction, select the open tickets.
+- When the request names a version, select all its tickets: write only fixVersion = "<version>", also when it asks \
+for tickets without acceptance criteria. Add no condition on the status unless the request says "open" or "not done": \
+the review covers the done tickets too.
+- When the request names no restriction, select the open tickets. "Open" means statusCategory != Done.
 - The query only selects the tickets to review: never filter on what the review judges, such as a missing description \
-or acceptance criteria."""
+or acceptance criteria, and never search the tickets' text for it."""
 
 RESPONSE_INSTRUCTIONS = """Review the quality of each ticket, in the language of the user's message, as a team lead \
 preparing a sprint would.
 - A ticket is good when its summary says what it is about, its description says why it is needed, and it has \
 acceptance criteria that can be checked.
+- A ticket has acceptance criteria only when its description lists them as such; a reproduction log, an analysis or \
+a proposed fix does not count, however long or detailed it is.
 - Also point out what contradicts itself, numbers or limits that disagree with each other, and anything a developer \
 would have to ask about before starting.
 - List only the tickets with problems, in a table: the ticket key as a markdown link to its URL, what is missing or \
@@ -49,7 +53,7 @@ def build() -> JiraAgentConfig:
         ),
         icon="mdi:clipboard-check-outline",
         llm=LLMConfig(
-            model_name="text-generation/gemma-4-31B-it",
+            model_name="text-generation/Kimi-K2.6",
             default_parameter=LLMParameter(temperature=0.2, timeout=300.0),
         ),
         jira=JiraConnectionConfig(),

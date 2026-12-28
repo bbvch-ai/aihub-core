@@ -140,3 +140,53 @@ def test_anything_but_two_named_versions_keeps_the_block_as_it_was(condition: st
 )
 def test_two_named_versions_are_read_however_the_condition_writes_them(condition: str):
     assert _block(condition).grouped
+
+
+def _with_status(ticket: JiraTicket, status: str, category: str | None) -> JiraTicket:
+    return ticket.model_copy(update={"status": status, "status_category": category})
+
+
+IN_PROGRESS = _with_status(_ticket(231, "Bug", ["4.0"]), "In Progress", "indeterminate")
+TO_DO = _with_status(_ticket(233, "Task", ["4.0"]), "To Do", "new")
+DONE = _with_status(_ticket(230, "Bug", ["4.0"]), "Done", "done")
+WITHOUT_CATEGORY = _with_status(_ticket(229, "Bug", ["4.0"]), "Done", None)
+
+
+@pytest.mark.parametrize("ticket", [IN_PROGRESS, TO_DO])
+def test_a_ticket_jira_does_not_count_as_done_is_marked(ticket: JiraTicket):
+    opening = JiraTicketBlock.render(ticket).splitlines()[0]
+
+    assert opening.endswith(f'status="{ticket.status}" done="no">')
+
+
+@pytest.mark.parametrize("ticket", [DONE, WITHOUT_CATEGORY])
+def test_a_done_ticket_and_one_without_a_category_are_not_marked(ticket: JiraTicket):
+    assert "done=" not in JiraTicketBlock.render(ticket)
+
+
+def test_the_tickets_not_done_are_counted_by_type():
+    block = _block("", [DONE, TO_DO, IN_PROGRESS, WITHOUT_CATEGORY, _ticket(228, None, [])])
+
+    assert block.not_done == [TO_DO, IN_PROGRESS]
+    assert block.not_done_by_type == "Bug 1, Task 1"
+
+
+def test_a_grouped_block_marks_the_tickets_not_done_too():
+    block = _block('fixVersion in ("4.0", "4.1")', [DONE, IN_PROGRESS, _ticket(240, "Bug", ["4.1"])])
+
+    assert block.grouped
+    assert re.findall(r'<TICKET key="([^"]+)"[^>]* done="no">', block.text) == ["GHC-231"]
+
+
+def test_a_block_of_done_tickets_reads_exactly_as_before_the_marking():
+    """The release-notes measurement was made on this text; a changed prompt would need a new one."""
+    assert _block("", [DONE, _with_status(_ticket(228, "Story", ["4.0"]), "Done", "done")]).text == (
+        '<TICKET key="GHC-230" url="https://jira.example.com/browse/GHC-230" type="Bug" status="Done">\n'
+        "Summary: Summary of GHC-230\n"
+        "Fix versions: 4.0\n"
+        "</TICKET>\n\n"
+        '<TICKET key="GHC-228" url="https://jira.example.com/browse/GHC-228" type="Story" status="Done">\n'
+        "Summary: Summary of GHC-228\n"
+        "Fix versions: 4.0\n"
+        "</TICKET>"
+    )

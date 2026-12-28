@@ -123,7 +123,7 @@ Anweisungen des Agenten es verbieten. Die Freigabe ist die Schutzmassnahme, nich
    werden nach den eingebauten Anweisungen zum Werkzeugeinsatz hinzugefügt, Sie müssen die Werkzeuge also nicht
    erklären.
 4. **Wissen wählen.** Listen Sie unter **Wissenswerkzeug** entweder die Datenbanken und Sammlungen auf, die durchsucht
-   werden dürfen, oder aktivieren Sie **Jede Sammlung, die der Benutzer lesen kann**.
+   werden dürfen, oder aktivieren Sie **Alle Sammlungen durchsuchen, auf die der Benutzer Zugriff hat**.
 5. **Modell wählen.** Wählen Sie ein Chat-Modell, das Werkzeugaufrufe unterstützt. Das **Task-LLM** verdichtet lange
    Unterhaltungen und schreibt Titel und Folgefragen, dafür genügt ein kleineres Modell.
 6. **Grenzen und Freigaben prüfen** unter **Werkzeuge**, dann speichern.
@@ -139,10 +139,10 @@ Anweisungen des Agenten es verbieten. Die Freigabe ist die Schutzmassnahme, nich
 
 ### Wissenswerkzeug
 
-| Feld                                           | Standard | Beschreibung                                                                                               |
-| ---------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
-| **Jede Sammlung, die der Benutzer lesen kann** | Aus      | Jede Wissenssammlung anbieten, die der fragende Benutzer lesen darf, statt der aufgelisteten.              |
-| **Sammlungen**                                 | —        | Datenbanken, die das Modell durchsuchen darf, jeweils ganz oder auf einige ihrer Sammlungen eingeschränkt. |
+| Feld                                                              | Standard | Beschreibung                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Alle Sammlungen durchsuchen, auf die der Benutzer Zugriff hat** | Aus      | Ein: jede Sammlung durchsuchen, auf die der Benutzer Zugriff hat, und die Liste ignorieren. Aus: nur die aufgeführten Sammlungen durchsuchen, auf die der Benutzer Zugriff hat. Sammlungen, die der Benutzer im Chat mit `#` auswählt, kommen immer hinzu, sofern er Zugriff darauf hat. Läufe ohne Benutzer verwenden immer die Liste. |
+| **Sammlungen**                                                    | —        | Datenbanken, die das Modell durchsuchen darf, jeweils ganz oder auf einige ihrer Sammlungen eingeschränkt.                                                                                                                                                                                                                              |
 
 Unter **Wissenssuche** legen **Dokumente pro Datenbank** und das **Reranking-Modell** fest, wie die Suche ihre Funde
 ordnet. Jedes Dokument liefert höchstens so viele Abschnitte, wie das Reranking behält, damit ein langes Dokument die

@@ -1,3 +1,4 @@
+import asyncio
 from typing import Annotated
 
 import httpx
@@ -35,18 +36,25 @@ class StaanClient:
         return self._results(response)[:max_results]
 
     async def _get(self, params: dict[str, str]) -> httpx.Response:
+        """httpx applies its timeout to each phase of a request, so a slowly arriving answer could outlast it many
+        times over; the outer limit covers the request as a whole."""
         api_key = self._settings.API_KEY
         if api_key is None or not self._settings.is_configured:
             raise StaanUnavailableError("no API key configured")
         try:
-            async with httpx.AsyncClient(
-                base_url=self._settings.BASE_URL,
-                timeout=self._settings.TIMEOUT,
-                proxy=self._settings.PROXY_URL,
-                headers={"Authorization": f"Bearer {api_key.get_secret_value()}"},
-            ) as http:
+            async with (
+                asyncio.timeout(self._settings.TIMEOUT),
+                httpx.AsyncClient(
+                    base_url=self._settings.BASE_URL,
+                    timeout=self._settings.TIMEOUT,
+                    proxy=self._settings.PROXY_URL,
+                    headers={"Authorization": f"Bearer {api_key.get_secret_value()}"},
+                ) as http,
+            ):
                 return await http.get(SEARCH_PATH, params=params)
-        except httpx.TransportError as error:
+        except TimeoutError as error:
+            raise StaanUnavailableError(f"no answer within {self._settings.TIMEOUT:g} s") from error
+        except httpx.RequestError as error:
             raise StaanUnavailableError(f"unreachable ({type(error).__name__})") from error
 
     @staticmethod
@@ -55,9 +63,14 @@ class StaanClient:
         falls back instead of losing the search."""
         try:
             hits = (response.json().get("web") or {}).get("results") or []
-            return [StaanResult.from_staan(hit) for hit in hits if hit.get("url")]
+            return [StaanResult.from_staan(hit) for hit in hits if StaanClient._opens(hit.get("url"))]
         except (ValueError, TypeError, AttributeError) as error:
             raise StaanUnavailableError(f"unreadable answer ({type(error).__name__})") from error
+
+    @staticmethod
+    def _opens(url: str | None) -> bool:
+        """The address becomes a link in the chat, so only a web page's counts, as for SearXNG's hits."""
+        return (url or "").lower().startswith(("https://", "http://"))
 
     @staticmethod
     def _refusal(response: httpx.Response) -> str:
