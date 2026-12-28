@@ -1,7 +1,7 @@
 ---
 title: Universal Agent
 description: Ein Assistent, der selbst entscheidet, ob er Ihr Wissen durchsucht, angehängte Dateien liest oder sich an Gespeichertes erinnert, und so lange weitermacht, bis er antworten kann.
-source_sha: 84b0d2237a857f62076835a72218e7034dc4030a61d7f702d8268702af17a32a
+source_sha: 3ad383eeeede9c8abafbcff63e6912613d81e0733f95aee11bde0a43b283b945
 ---
 
 # Universal Agent
@@ -224,8 +224,9 @@ Chat-Nachricht, die die nächste Nachricht beantwortet. Ein *ja* startet die Ext
 mit, dass der Benutzer abgelehnt hat. Wer als Dokumentbedingung *Jedes Dokument* wählt oder *Dokumentbedingung: Jedes
 Dokument* schreibt, entfernt damit auch den Zeitraum. Alles andere, was der Benutzer schreibt, etwa *Dokumentbedingung:
 datiert 2024*, wird noch einmal gelesen und ohne zweites Formular extrahiert; eine Antwort, die die Tabellenanfrage
-nicht ändert, geht an das Modell zurück. Von da an beantwortet der Assistent die korrigierte Anfrage. Das Bestätigen
-einer Stichprobe wird nicht erneut gefragt.
+nicht ändert, geht an das Modell zurück. Eine Korrektur ändert nur diese Tabelle: Der Assistent arbeitet mit der
+korrigierten Tabelle weiter, beantwortet auch den Rest der Nachricht und berücksichtigt jeden weiteren Wunsch aus dem
+Formular, etwa ein Total pro Lieferant. Das Bestätigen einer Stichprobe wird nicht erneut gefragt.
 
 Ein Ordner, den der Benutzer unter Ablageort schreibt, wird wie geschrieben gelesen. Nennt die Dokumentbedingung noch
 einen anderen Zeitraum, etwa den Ordner `invoices/2024` neben dem Zeitraum 2025, schliessen sich beide aus, und es wird

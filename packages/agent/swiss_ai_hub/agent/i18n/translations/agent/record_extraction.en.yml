@@ -211,9 +211,13 @@ form:
     none: none
     line: '**Semantic keyword(s):** %{value}'
   changed: |-
-    (I changed this in the request form. My request is now:
+    (I changed one table in the request form. Instead of "%{table}" I now want this table:
     %{request}
-    It replaces the above where they differ.)
+    I wrote in the form: "%{typed}". I no longer want the table as it was before. Everything else I asked for stays as it is.)
+  changed_by_option: |-
+    (I changed one table in the request form. Instead of "%{table}" I now want this table:
+    %{request}
+    I no longer want the table as it was before. Everything else I asked for stays as it is.)
   declined: The user declined this extraction in the request form. Do not extract;
     ask what they would like instead.
   rewritten: 'The user answered the request form for this extraction with:

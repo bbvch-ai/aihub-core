@@ -39,10 +39,18 @@ class UnderstoodRequest:
         return "\n".join(f"- {line}" if index else line for index, line in enumerate(lines))
 
     @staticmethod
-    def changed(reading: ExtractionRequestAnswer, t: LocaleHandler) -> str:
-        """The request as the user changed it in the form, in the user's own voice, for the end of their message."""
-        lines = [f"- {line}" for line in ExtractionRequestParts.of(reading, t).lines(t)]
-        return t(f"{FORM}.changed", request="\n".join(lines))
+    def changed(
+        reading: ExtractionRequestAnswer,
+        table: Annotated[str, "The call's own request, which tells the changed table from others of the same message"],
+        typed: Annotated[str, "What the user typed; it may ask for more than the parts hold, such as a total"],
+        t: LocaleHandler,
+    ) -> str:
+        """The one table the user changed in the form, in the user's own voice, for the end of their message. Told of a
+        changed request, models dropped a second table; not told that the old version is unwanted, they extracted it."""
+        request = "\n".join(f"- {line}" for line in ExtractionRequestParts.of(reading, t).lines(t))
+        if not typed:
+            return t(f"{FORM}.changed_by_option", table=table, request=request)
+        return t(f"{FORM}.changed", table=table, typed=typed, request=request)
 
     @staticmethod
     def _types(scope: KnowledgeDocumentRunScope, t: LocaleHandler) -> list[str]:

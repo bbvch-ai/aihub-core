@@ -220,9 +220,13 @@ form:
     none: keine
     line: '**Semantische Stichwörter:** %{value}'
   changed: |-
-    (Ich habe das im Anfrageformular geändert. Meine Anfrage lautet jetzt:
+    (Ich habe eine Tabelle im Anfrageformular geändert. Statt "%{table}" möchte ich jetzt diese Tabelle:
     %{request}
-    Sie ersetzt das Obige, wo beides voneinander abweicht.)
+    Im Formular habe ich geschrieben: "%{typed}". Die Tabelle, wie sie vorher war, möchte ich nicht mehr. Alles andere, worum ich gebeten habe, bleibt unverändert.)
+  changed_by_option: |-
+    (Ich habe eine Tabelle im Anfrageformular geändert. Statt "%{table}" möchte ich jetzt diese Tabelle:
+    %{request}
+    Die Tabelle, wie sie vorher war, möchte ich nicht mehr. Alles andere, worum ich gebeten habe, bleibt unverändert.)
   declined: Der Benutzer hat diese Extraktion im Anfrageformular abgelehnt. Extrahiere
     nicht; frag, was er stattdessen möchte.
   rewritten: 'Der Benutzer hat das Anfrageformular dieser Extraktion so

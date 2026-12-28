@@ -28,13 +28,14 @@ class RequestChanges:
 
     @staticmethod
     def into(messages: list[Message], changes: list[str]) -> list[Message]:
-        """The conversation with the changes at the end of the user's last message, each once."""
+        """The conversation with the changes at the end of the user's last message, each once. A change made again
+        moves to the end, since the last one is what the user wants now."""
         asked_at = max((index for index, message in enumerate(messages) if message.role == "user"), default=None)
         if asked_at is None:
             return messages
         asked = messages[asked_at]
         for change in changes:
-            if change not in asked.content:
-                contents = [*(asked.contents or []), TextContent(text=f"\n\n{change}")]
-                asked = asked.model_copy(update={"contents": contents})
+            added = TextContent(text=f"\n\n{change}")
+            contents = [*(part for part in asked.contents or [] if part != added), added]
+            asked = asked.model_copy(update={"contents": contents})
         return [*messages[:asked_at], asked, *messages[asked_at + 1 :]]

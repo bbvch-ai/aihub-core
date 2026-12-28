@@ -1120,6 +1120,24 @@ class TestRequestChanges:
         assert again.messages[0].content == asked
         assert later.messages[0].content == asked
 
+    def test_a_change_made_again_ends_the_message_as_the_last_word(self):
+        """2024, then 2023, then 2024 once more: skipped as known, the message would end with 2023."""
+        messages = [Message.from_string(role="user", content="invoice totals 2025")]
+
+        for change in ("(now 2024)", "(now 2023)", "(now 2024)"):
+            messages = RequestChanges.into(messages, [change])
+
+        assert messages[0].content == "invoice totals 2025\n\n(now 2023)\n\n(now 2024)"
+
+    @pytest.mark.asyncio
+    async def test_words_that_changed_no_request_are_not_added_to_the_message(self):
+        run_context = _Context()
+        await RequestChanges.note("c1", RequestChange(user_words="who wrote these?"), run_context)
+
+        joined = await self._joined(_state(), run_context, "c1")
+
+        assert joined.messages[0].content == HISTORY[0].content
+
     @pytest.mark.asyncio
     async def test_a_call_that_changed_nothing_leaves_the_message_as_written(self):
         run_context = _Context()

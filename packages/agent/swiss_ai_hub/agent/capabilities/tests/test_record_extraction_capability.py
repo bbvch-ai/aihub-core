@@ -20,6 +20,7 @@ from swiss_ai_hub.core.events.agent import (
     ChatFeature,
     ExtractRecordsEvent,
     LLMEvent,
+    Message,
     RecordsExtractedEvent,
     RunToolLoopEvent,
     StopEvent,
@@ -114,6 +115,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.understood_request import
 from swiss_ai_hub.agent.capabilities.requested_features import RequestedFeatures
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_tools import RUN_COMMAND_TOOL, SandboxTools
 from swiss_ai_hub.agent.capabilities.sandbox.sandbox_workspace import SandboxWorkspace
+from swiss_ai_hub.agent.capabilities.tool_loop.request_change import RequestChange
 from swiss_ai_hub.agent.capabilities.tool_loop.request_changes import RequestChanges
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_approval_policy import ToolApprovalPolicy
 from swiss_ai_hub.agent.capabilities.tool_loop.tool_context import ToolContext
@@ -1887,16 +1889,27 @@ class TestAsATool:
         assert CHANGED_IN_FORM not in await _table_result(run_context)
 
     @pytest.mark.parametrize(
-        ("answer", "documents"),
+        ("answer", "typed", "documents"),
         [
-            ("Document Condition: dated 2024", "dated between 2024-01-01 and 2024-12-31"),
-            (_dialog(where=0, documents="dated 2024"), "dated between 2024-01-01 and 2024-12-31"),
-            (_dialog(where=0, documents=1, rows=0, columns=0), "every document at the location"),
+            (
+                "dated 2024, and give me the total per supplier",
+                'I wrote in the form: "dated 2024, and give me the total per supplier". ',
+                "dated between 2024-01-01 and 2024-12-31",
+            ),
+            (
+                _dialog(where=0, documents="dated 2024"),
+                'I wrote in the form: "dated 2024". ',
+                "dated between 2024-01-01 and 2024-12-31",
+            ),
+            (_dialog(where=0, documents=1, rows=0, columns=0), "", "every document at the location"),
         ],
         ids=["typed", "written-in-the-dialog", "dropped"],
     )
     @pytest.mark.asyncio
-    async def test_the_changed_request_is_noted_as_the_users_own_words(self, answer: str, documents: str):
+    async def test_a_changed_table_is_noted_with_all_the_user_typed_and_nothing_about_the_rest(
+        self, answer: str, typed: str, documents: str
+    ):
+        """The four parts hold no wish such as a total, so what was typed is quoted whole."""
         run_context = _Thread()
 
         await _tool_call(
@@ -1905,13 +1918,29 @@ class TestAsATool:
 
         noted = await RequestChanges.noted(run_context)
         assert {call_id: change.text for call_id, change in noted.items()} == {
-            "c1": "(I changed this in the request form. My request is now:\n"
+            "c1": f'(I changed one table in the request form. Instead of "{REQUEST}" I now want this table:\n'
             "- **Location:** invoices/**\n"
             f"- **Document Condition:** {documents}\n"
             "- **Filter Condition:** every row\n"
             "- **Values to extract:** item, amount\n"
-            "It replaces the above where they differ.)"
+            f"{typed}I no longer want the table as it was before. Everything else I asked for stays as it is.)"
         }
+
+    @pytest.mark.asyncio
+    async def test_two_tables_changed_in_one_message_are_told_apart(self):
+        run_context = _Thread()
+        period = {"answer": "dated 2024", "reread": _read(INVOICES, **PERIOD_2024)}
+        totals, lines = "Invoices 2025; columns: total", "Invoices from Beta 2025, all lines; columns: item"
+
+        await _tool_call(_read(INVOICES, **PERIOD_2025), run_context, "c1", request=totals, **period)
+        await _tool_call(_read(INVOICES, **PERIOD_2025), run_context, "c2", request=lines, **period)
+
+        noted = await RequestChanges.noted(run_context)
+        assert f'Instead of "{totals}"' in noted["c1"].text
+        assert f'Instead of "{lines}"' in noted["c2"].text
+        asked = Message.from_string(role="user", content="Totals of 2025, then the lines from Beta")
+        [joined] = RequestChanges.into([asked], [noted["c1"].text, noted["c2"].text])
+        assert joined.content.count("Everything else I asked for stays as it is.") == 2
 
     @pytest.mark.parametrize(
         ("answer", "reread"),
@@ -1919,10 +1948,8 @@ class TestAsATool:
             ("yes", None),
             (AS_UNDERSTOOD, None),
             ("no", None),
-            ("Values to extract: none", _read(INVOICES, fields="")),
-            ("who wrote these?", None),
         ],
-        ids=["yes", "as-understood", "no", "no-columns", "no-table-request"],
+        ids=["yes", "as-understood", "no"],
     )
     @pytest.mark.asyncio
     async def test_an_answer_that_changes_no_request_is_not_noted(
@@ -1934,18 +1961,71 @@ class TestAsATool:
 
         assert await RequestChanges.noted(run_context) == {}
 
+    @pytest.mark.parametrize(
+        ("reread", "reason"),
+        [
+            (_read(INVOICES_2025, fields=""), "With this answer the request names no columns"),
+            (
+                _read(INVOICES_2025).model_copy(update={"is_table_request": False}),
+                "could not be read as a change to the table request",
+            ),
+        ],
+        ids=["no-columns", "no-table-request"],
+    )
+    @pytest.mark.asyncio
+    async def test_a_reply_that_goes_back_to_the_model_changes_no_table_but_its_words_are_the_users(
+        self, reread: ExtractionRequestAnswer, reason: str
+    ):
+        """The model reads the reply and calls again, so the result quotes it, and a folder named there does not count
+        as the model's."""
+        run_context, answer = _Thread(), "just tell me what is in invoices/2025"
+        folder = {"path_glob": "invoices/2025/**"}
+
+        result = await _tool_call(_read(INVOICES), run_context, answer=answer, reread=reread, said=("invoice totals",))
+        listed = await _document_tool("list_knowledge_documents", {**folder, **PERIOD_2025}, run_context)
+        extracted = await _tool_call(
+            _read(INVOICES_2025, **PERIOD_2025), run_context, "c2", asks=False, said=("invoice totals",)
+        )
+
+        assert isinstance(result, ToolResultEvent)
+        assert await RequestChanges.noted(run_context) == {"c1": RequestChange(text=None, user_words=answer)}
+        assert "invoices/undated.pdf" not in listed
+        assert extracted.selection.any_of == [KnowledgeDocumentCriteria(**folder)]
+        assert f'"{answer}"' in result.content
+        assert reason in result.content
+        assert "call extract_records again with the whole request" in result.content
+        assert CHANGED_IN_FORM not in result.content
+        assert CHANGED_IN_FORM not in await _table_result(run_context)
+
+    @pytest.mark.asyncio
+    async def test_a_dialog_that_leaves_no_columns_shows_the_model_the_corrected_parts(self):
+        answer = _dialog(where=0, documents="dated 2024", rows=0, columns="only the number of invoices")
+
+        result = await _tool_call(
+            _read(INVOICES, **PERIOD_2025), _Thread(), answer=answer, reread=_read(INVOICES, fields="", **PERIOD_2024)
+        )
+
+        assert isinstance(result, ToolResultEvent)
+        assert "dated 2024" in result.content
+        assert "only the number of invoices" in result.content
+        assert "the values each row should hold" in result.content
+
+    @pytest.mark.parametrize("typed", ["", "dated 2024"])
     @pytest.mark.parametrize("locale", ["en", "de", "fr", "it"])
-    def test_the_changed_request_is_worded_in_the_users_language(self, locale: str):
+    def test_the_changed_table_is_worded_in_the_users_language(self, locale: str, typed: str):
         """The model answers in the language of the user's last message, which this becomes part of."""
-        changed = UnderstoodRequest.changed(_read(INVOICES), AgentLocaleHandler(locale))
+        changed = UnderstoodRequest.changed(_read(INVOICES), "Invoices 2025", typed, AgentLocaleHandler(locale))
 
         opening = {
-            "en": "(I changed this",
-            "de": "(Ich habe das",
-            "fr": "(J'ai modifié cela",
-            "it": "(L'ho modificato",
+            "en": "(I changed one table",
+            "de": "(Ich habe eine Tabelle",
+            "fr": "(J'ai modifié un tableau",
+            "it": "(Ho modificato una tabella",
         }
         assert changed.startswith(opening[locale])
+        assert (f'"{typed}"' in changed) is bool(typed)
+        assert '""' not in changed
+        assert '"Invoices 2025"' in changed
         assert "invoices/**" in changed
         assert "%{" not in changed
 
@@ -2046,6 +2126,7 @@ class TestAsATool:
 
         assert isinstance(result, ToolResultEvent)
         assert "names no columns" in result.content
+        assert "could not be read as a change" not in result.content
         assert CHANGED_IN_FORM not in result.content
         assert isinstance(next_one, ExtractRecordsEvent)
 
@@ -2573,8 +2654,10 @@ class TestSelectingWithAPeriod:
 
     @pytest.mark.asyncio
     async def test_an_unreadable_period_fails_the_call(self):
+        everything = [KnowledgeDocumentCriteria()]
+
         with pytest.raises(ValueError, match="names no date"):
-            await _selected([KnowledgeDocumentCriteria()], period_start="last year")
+            await _selected(everything, period_start="last year")
 
     @pytest.mark.parametrize("regex", [None, ""])
     @pytest.mark.asyncio

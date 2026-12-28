@@ -207,8 +207,9 @@ and **Values to extract**. In OpenWebUI it is a dialog; every other client shows
 message answers. A *yes* runs the extraction and a *no* tells the model the user declined. Choosing *Every document* as
 the Document Condition, or typing *Document Condition: Every document*, drops the period with it. Anything else the user
 writes, such as *Document Condition: dated 2024*, is read once more and extracted without a second form; a reply that
-does not change the table request goes back to the model. From then on the assistant answers the corrected request.
-Confirming a sample is not asked again.
+does not change the table request goes back to the model. A correction changes only this table: the assistant goes on
+with the corrected table, still answers the rest of the message, and follows any other wish written into the form, such
+as a total per supplier. Confirming a sample is not asked again.
 
 A folder the user writes under Location is read as written. When the Document Condition still names another period, such
 as the folder `invoices/2024` next to a period of 2025, the two exclude each other and nothing is read; change the

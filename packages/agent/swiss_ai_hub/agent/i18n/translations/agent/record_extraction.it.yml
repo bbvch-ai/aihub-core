@@ -220,9 +220,13 @@ form:
     none: nessuna
     line: '**Parole chiave semantiche:** %{value}'
   changed: |-
-    (L'ho modificato nel modulo della richiesta. La mia richiesta ora è:
+    (Ho modificato una tabella nel modulo della richiesta. Invece di "%{table}" ora voglio questa tabella:
     %{request}
-    Sostituisce quanto sopra dove le due differiscono.)
+    Nel modulo ho scritto: "%{typed}". Non voglio più la tabella com'era prima. Tutto il resto che ho chiesto rimane invariato.)
+  changed_by_option: |-
+    (Ho modificato una tabella nel modulo della richiesta. Invece di "%{table}" ora voglio questa tabella:
+    %{request}
+    Non voglio più la tabella com'era prima. Tutto il resto che ho chiesto rimane invariato.)
   declined: L'utente ha rifiutato questa estrazione nel modulo della richiesta. Non
     estrarre; chiedi che cosa desidera invece.
   rewritten: 'L''utente ha risposto al modulo di questa estrazione con:

@@ -305,19 +305,26 @@ class RecordExtraction(Capability):
     ) -> ExtractRecordsEvent | ToolResultEvent:
         """Run the extraction the user confirmed or corrected, with no second form; a decline, or a reply that is no
         table request, goes back to the model as the call's result. A changed request is noted for the loop, which
-        adds it to the user's message: the model otherwise goes on with the request as first written."""
+        adds it to the user's message: the model otherwise goes on with the request as first written. What the user
+        typed is noted on every path, so a folder named there counts as theirs in a later call."""
         form = await ExtractionCallForm.pending(response, run_context)
         if ExtractionForm.is_no(response.response):
             return ExtractionCallReading.result(form.call, t(f"{FORM}.declined"))
         listing = await WholeScopeRequest.listing(form.scope)
         reading = await ExtractionCallReading.answered(form, response, listing, config, displayer, user, t)
+        answers = ExtractionRequestAnswers.of(response.response, form.reading, t)
         if isinstance(reading, ToolResultEvent):
+            if answers.typed:
+                words = RequestChange(user_words=answers.typed)
+                await RequestChanges.note(form.call.tool_call_id, words, run_context)
             return reading
         extraction = ExtractionCallReading.extraction(form.call, reading, form.scope, listing, t)
-        answers = ExtractionRequestAnswers.of(response.response, form.reading, t)
         if not answers.changes_the_request:
             return extraction
-        change = RequestChange(text=UnderstoodRequest.changed(reading, t), user_words=answers.typed)
+        table = ExtractRecordsRequest.model_validate(form.call.arguments).request
+        change = RequestChange(
+            text=UnderstoodRequest.changed(reading, table, answers.typed, t), user_words=answers.typed
+        )
         await RequestChanges.note(form.call.tool_call_id, change, run_context)
         if isinstance(extraction, ToolResultEvent):
             reason = RecordsToolResult.without_table_after_a_change(extraction.content)
@@ -347,7 +354,8 @@ class RecordExtraction(Capability):
         if extracted.awaiting_confirmation:
             await run_context.set(_ANSWER_USED_KEY, extracted.tool_call_id)
         table_tools = await AggregatableTables.keep(extracted, agent, agent_config, run_context, thread, t.locale)
-        changed = extracted.tool_call_id in await RequestChanges.noted(run_context)
+        noted = (await RequestChanges.noted(run_context)).get(extracted.tool_call_id)
+        changed = noted is not None and noted.text is not None
         return ToolResultEvent(
             tool_call_id=extracted.tool_call_id or "",
             name=EXTRACT_RECORDS_TOOL,

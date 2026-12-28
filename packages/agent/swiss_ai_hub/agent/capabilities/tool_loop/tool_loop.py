@@ -538,7 +538,8 @@ class ToolLoop(Capability):
             for result in answered
         ]
         noted = await RequestChanges.noted(run_context)
-        changes = [noted[call_id].text for call_id in decided.tool_call_ids if call_id in noted]
+        answers = [noted[call_id] for call_id in decided.tool_call_ids if call_id in noted]
+        changes = [answer.text for answer in answers if answer.text]
         messages = [*RequestChanges.into(state.messages, changes), *tool_messages]
         joined = state.model_copy(
             update={

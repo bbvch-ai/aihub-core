@@ -223,9 +223,13 @@ form:
     none: aucun
     line: '**Mots-clés sémantiques :** %{value}'
   changed: |-
-    (J'ai modifié cela dans le formulaire de la demande. Ma demande est maintenant :
+    (J'ai modifié un tableau dans le formulaire de la demande. Au lieu de "%{table}", je veux maintenant ce tableau :
     %{request}
-    Elle remplace ce qui précède là où les deux diffèrent.)
+    J'ai écrit dans le formulaire : "%{typed}". Je ne veux plus le tableau tel qu'il était avant. Tout le reste de ma demande reste inchangé.)
+  changed_by_option: |-
+    (J'ai modifié un tableau dans le formulaire de la demande. Au lieu de "%{table}", je veux maintenant ce tableau :
+    %{request}
+    Je ne veux plus le tableau tel qu'il était avant. Tout le reste de ma demande reste inchangé.)
   declined: L'utilisateur a refusé cette extraction dans le formulaire de la demande.
     N'extrais pas ; demande-lui ce qu'il souhaite à la place.
   rewritten: 'L''utilisateur a répondu au formulaire de cette extraction par :

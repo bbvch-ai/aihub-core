@@ -627,7 +627,8 @@ the model:
     period or the one understood before the form, when the dialog kept the Location and for every typed reply, since the
     conversation before the form is the model's request; a Location written into the dialog is read as written. A no
     returns `form.declined` as the tool result, a reply that is no table request `form.rewritten`, and a new call is
-    asked again. When the user corrected or dropped a part, the changed request (`UnderstoodRequest.changed`) is noted
+    asked again. When the user corrected or dropped a part, the changed table (`UnderstoodRequest.changed`: the call's
+    request as its name, what the user typed, the parts as understood, and that the rest of the message stays) is noted
     with `RequestChanges` and the loop adds it to the user's own message, since a model told only in the result
     (`CHANGED_IN_FORM`, still there for later turns) went on with the message as first written. `confirm_sample=true`
     skips the form. Then the same steps run; the user sees the preview from the result event itself (the pipe pins it as

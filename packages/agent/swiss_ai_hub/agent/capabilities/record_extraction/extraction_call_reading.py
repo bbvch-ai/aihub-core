@@ -32,6 +32,12 @@ _NO_COLUMNS = (
     "The request names no columns, so nothing was extracted. Call extract_records again with the request and the "
     "values each row should hold, e.g. 'columns: invoice number, date, amount'."
 )
+_NO_COLUMNS_AFTER_A_REPLY = (
+    'The user answered the request form for this extraction with: "{reply}". With this answer the request names no '
+    "columns, so nothing was extracted. Act on what the user wrote; when they still want the table, call "
+    "extract_records again with the whole request as they changed it and the values each row should hold, e.g. "
+    "'columns: invoice number, date, amount'."
+)
 
 
 class ExtractionCallReading:
@@ -88,7 +94,7 @@ class ExtractionCallReading:
     ) -> ExtractionRequestAnswer | ToolResultEvent:
         """The request as the user confirmed or corrected it. What the user wrote is read once more after the form,
         with no second form. A result instead asks the model for a new call: the reply is no table request, or it
-        leaves no columns.
+        leaves no columns. Both quote the reply, or the new call would repeat the request as it was before.
 
         A typed reply loses the date folders that repeat the period like the first reading: the conversation before
         the form is the calling model's request, so the second reading may bring back a folder only the model wrote.
@@ -126,7 +132,11 @@ class ExtractionCallReading:
         if reading is None or not reading.is_table_request:
             return ExtractionCallReading.result(form.call, t(f"{FORM}.rewritten", reply=answers.correction))
         reading = answers.applied(reading).with_profile_columns(profile_columns)
-        return reading if reading.fields.strip() else ExtractionCallReading.result(form.call, _NO_COLUMNS)
+        if reading.fields.strip():
+            return reading
+        if answers.correction is None:
+            return ExtractionCallReading.result(form.call, _NO_COLUMNS)
+        return ExtractionCallReading.result(form.call, _NO_COLUMNS_AFTER_A_REPLY.format(reply=answers.correction))
 
     @staticmethod
     def _without_folders_of(

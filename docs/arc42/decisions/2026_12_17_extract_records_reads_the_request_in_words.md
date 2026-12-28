@@ -27,8 +27,10 @@ missing criteria as tool arguments one by one.
   period in words, Filter Condition and Values to extract. What the user writes, in the dialog or as a typed reply, is
   read once more and extracted without a second form (`ExtractionRequestAnswers`, moved into the capability). Dropping
   the Document Condition drops the period, types and attributes with it. A reply that is no table request goes back to
-  the model. A corrected request is added to the user's own message in the tool loop: told only in the tool result, the
-  model went on with the request as first written.
+  the model. A corrected table is added to the user's own message in the tool loop, with what they typed: told only in
+  the tool result, the model went on with the request as first written. The addition names the one table it changes,
+  says that its earlier version is no longer wanted and that the rest stays: told of a changed request, the model
+  dropped the second table of a message, and told only what the table is now, it extracted the earlier version as well.
 - The summary starts with the request as understood.
 
 ## Consequences
