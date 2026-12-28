@@ -697,9 +697,9 @@ per thread (`EarlierToolTurns` in `ThreadContext`, keyed by the question and how
 answer without tools drops its entry) and put back in front of that answer when the loop starts on a later turn; without
 them a model asked again about an attached file answers from its earlier wording instead of reading it. Within a run,
 the thinking behind a tool call goes back to the model as `Message.reasoning_content`, only with tool calls and never
-blank, since Kimi K2.6 now and then answers nothing without it; `RequestChanges.into` drops it when the user corrects
-the request in a form, and `EarlierToolTurns` does not keep it. Approval policies: never, every call, once per run, once
-per conversation (remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a
+blank, since Kimi K2.6 now and then answers nothing without it; `join_step` drops it when the user corrects the request
+in a form, and `EarlierToolTurns` does not keep it. Approval policies: never, every call, once per run, once per
+conversation (remembered per tool and, in the thread context, per user, so a shared thread's members each approve; a
 call let through by a remembered approval records that user as `approved_by`); `approve_every_call` never lets one carry
 over. `gate_step` keeps each request in the run context (`PendingToolApprovals`, by request id) and `approval_step`
 takes it back out, so only the stored request runs, once, never the copy the client returns. A run asks one approval at

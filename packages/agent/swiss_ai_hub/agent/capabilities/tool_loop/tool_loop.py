@@ -563,7 +563,11 @@ class ToolLoop(Capability):
         noted = await RequestChanges.noted(run_context)
         answers = [noted[call_id] for call_id in decided.tool_call_ids if call_id in noted]
         changes = [answer.text for answer in answers if answer.text]
-        messages = [*RequestChanges.into(state.messages, changes), *tool_messages]
+        messages = state.messages
+        if answers:
+            # The thinking so far is about the request before the user's reply, and Kimi trusted it over the reply.
+            messages = [message.model_copy(update={"reasoning_content": None}) for message in messages]
+        messages = [*RequestChanges.into(messages, changes), *tool_messages]
         joined = state.model_copy(
             update={
                 "messages": messages,
