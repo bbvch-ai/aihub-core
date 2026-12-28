@@ -1,7 +1,7 @@
 ---
 title: Jira-Assistent
 description: Ein Chat-Assistent, der eine Anfrage aus den aktuellen Tickets seiner Jira-Projekte beantwortet — Versionshinweise, eine Ticketprüfung oder eine Frage zu Tickets, wie es seine Anweisungen sagen.
-source_sha: 5a24563af910f039a9daeb466ec5b9214e2491cb95b6b53606d8ad528e36ee60
+source_sha: 0a91c4361cfe657dfcf7d5ceefbe8416442bd74842d729642c36fb48c3073928
 ---
 
 # Jira-Assistent
@@ -210,6 +210,11 @@ funktioniert, erhalten Sie deren Antwort mit einem Hinweis.
   des Laufs.
 - **Jeder Grund in einer langen Diskussion.** Gefragt, warum etwas entschieden wurde, kann das Modell einen Grund nennen
   und einen anderen weglassen.
+- **Mit Kimi K2.6 immer eine Antwort geben.** Ab und zu landet die ganze Antwort im Denken des Modells, und die Antwort
+  selbst bleibt leer, obwohl die Abfragen davor richtig waren. Der Chat zeigt dann einen Fehler auf Englisch, laut dem
+  das Modell *„stopped … without text"*. Bisher haben wir das nur bei einer Frage nach dem nächsten Release gesehen,
+  dort aber mehrmals, und nicht mit Gemma, DeepSeek oder GLM. Fragen Sie erneut; kommt es bei einem Profil immer wieder
+  vor, wählen Sie ein anderes Modell.
 - **Mehr als 2000 Tickets in einer Abfrage.** Dann bittet er, die Frage einzugrenzen. Ganze Tickets liest er 20 auf
   einmal.
 - **Bilder** nur mit einem Modell, das Bilder annimmt: PNG, JPEG, GIF und WebP bis 5 MB, vier pro Abfrage und acht pro
@@ -615,7 +620,8 @@ In unseren Tests arbeiteten Kimi K2.6, DeepSeek V4.1 Flash und GLM 5.3 Flash bes
 kein Ticket aus, während Gemma viele ausliess, ohne es zu sagen.
 
 - **Kimi K2.6** (der Standard der Vorlagen) ist für die meisten Profile die beste Wahl und die einzige für eine grosse
-  Version in zwei Sprachen ohne zehn Minuten Wartezeit. Bei Versionshinweisen war es auch das schnellste der drei.
+  Version in zwei Sprachen ohne zehn Minuten Wartezeit. Bei Versionshinweisen war es auch das schnellste der drei. Mit
+  Tool-Loop-Modus kann es ab und zu keine Antwort geben (siehe *Was er mit Tool-Loop-Modus nicht kann*).
 - **DeepSeek V4.1 Flash** liefert in einer Sprache ebenso vollständige Hinweise und beantwortete Fragen am schnellsten
   der drei. Verwenden Sie es nicht für eine grosse Version in zwei Sprachen: Es brauchte seine ganze Ausgabegrenze zum
   Denken und schrieb nichts.

@@ -192,6 +192,11 @@ to do, as described under *When it does not answer*. If other look-ups worked, y
   sprint fell behind. The steps of the run show what the look-ups said.
 - **Every reason in a long discussion.** Asked why something was decided, the model can name one reason and leave out
   another.
+- **Always give an answer with Kimi K2.6.** Now and then, the whole answer ends up in the model's thinking and the
+  answer itself stays empty, although the look-ups before it were right. The chat then shows an error in English, saying
+  that the model *"stopped … without text"*. So far we have seen this only with a question about the next release, but
+  there several times, and not with Gemma, DeepSeek or GLM. Ask again; if it keeps happening on a profile, choose
+  another model.
 - **More than 2,000 tickets in one look-up.** It then asks to narrow the question. Whole tickets are read 20 at a time.
 - **Pictures** only with a model that accepts images: PNG, JPEG, GIF and WebP up to 5 MB, four per look-up and eight per
   answer. None can be read when the address in the profile differs from the base URL set in Jira.
@@ -565,7 +570,8 @@ In our tests, Kimi K2.6, DeepSeek V4.1 Flash and GLM 5.3 Flash worked better tha
 ticket, while Gemma left out many without saying so.
 
 - **Kimi K2.6** (the default of the templates) is the best choice for most profiles, and the only one to use for a large
-  release in two languages without waiting ten minutes. It was also the fastest of the three for release notes.
+  release in two languages without waiting ten minutes. It was also the fastest of the three for release notes. With
+  tool loop mode, it can now and then give no answer (see *What it cannot do with tool loop mode*).
 - **DeepSeek V4.1 Flash** gives equally complete notes in one language and answered questions the fastest of the three.
   Do not use it for a large release in two languages: it used its whole output limit for thinking and wrote nothing.
 - **GLM 5.3 Flash** was complete in every answer, but the slowest.
