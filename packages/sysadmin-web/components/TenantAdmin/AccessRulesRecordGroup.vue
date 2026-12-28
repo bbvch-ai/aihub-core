@@ -1,0 +1,216 @@
+<template>
+  <section>
+    <div class="access-rules-grid border-b border-surface-200 bg-surface-50 px-4 py-2 dark:border-surface-700 dark:bg-surface-800/50">
+      <div class="col-span-2 flex min-w-0 items-center gap-1 md:col-span-1">
+        <button
+          type="button"
+          class="flex min-h-10 min-w-0 items-center gap-2 text-left"
+          :aria-expanded="isOpen"
+          :disabled="!canOpen"
+          @click="open = !open"
+        >
+          <i
+            class="pi pi-chevron-right shrink-0 text-xs transition-transform"
+            :class="[isOpen ? 'rotate-90' : '', canOpen ? '' : 'invisible']"
+            aria-hidden="true"
+          />
+          <span
+            class="min-w-0 truncate font-semibold"
+            :class="isSkipped ? 'text-surface-500 dark:text-surface-400' : ''"
+            :title="title"
+          >{{ title }}</span>
+          <Tag
+            v-if="record.name !== null"
+            :value="t('tenant_admin.access_rules_transfer.role')"
+            severity="secondary"
+            class="shrink-0"
+          />
+          <Tag
+            v-if="record.status === 'new'"
+            :value="t('tenant_admin.access_rules_transfer.new')"
+            severity="success"
+            class="shrink-0"
+          />
+        </button>
+        <button
+          v-if="hint"
+          v-tooltip.top="hint"
+          type="button"
+          class="flex size-10 shrink-0 items-center justify-center text-surface-500 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-0"
+          :aria-label="hint"
+        >
+          <i
+            class="pi pi-info-circle"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+      <template v-if="presence">
+        <div class="pl-6 md:pl-0">
+          <span class="text-xs text-surface-500 md:hidden">{{ t('tenant_admin.access_rules_transfer.source') }}</span>
+          <TenantAdminAccessRulesPresence :state="presence.source" />
+        </div>
+        <div>
+          <span class="text-xs text-surface-500 md:hidden">{{ t('tenant_admin.access_rules_transfer.destination') }}</span>
+          <TenantAdminAccessRulesPresence :state="presence.destination" />
+        </div>
+      </template>
+      <template v-else>
+        <div class="hidden md:block" />
+        <div class="hidden md:block" />
+      </template>
+      <div class="col-span-2 pl-6 text-sm text-surface-500 md:col-span-1 md:pl-0 dark:text-surface-400">
+        <TenantAdminAccessRulesChoice
+          v-if="record.status === 'new'"
+          :model-value="draft.createsRole(record)"
+          action="add"
+          :subject="title"
+          class="text-surface-900 dark:text-surface-0"
+          @update:model-value="picked => emit('pick', '', picked)"
+        />
+        <template v-else>
+          {{ summary }}
+        </template>
+      </div>
+    </div>
+
+    <template v-if="isOpen">
+      <p
+        v-if="record.description"
+        class="border-b border-surface-200 py-2 pl-10 pr-4 text-sm text-surface-500 dark:border-surface-700 dark:text-surface-400"
+      >
+        {{ record.description }}
+      </p>
+      <p
+        v-if="record.name === null && draft.clearsTenantRules"
+        class="border-b border-surface-200 py-2 pl-10 pr-4 text-sm text-orange-700 dark:border-surface-700 dark:text-orange-300"
+      >
+        {{ t('tenant_admin.access_rules_transfer.clears_tenant_rules') }}
+      </p>
+      <p
+        v-if="!hasRules"
+        class="border-b border-surface-200 py-3 pl-10 pr-4 text-sm text-surface-500 dark:border-surface-700 dark:text-surface-400"
+      >
+        {{ t('tenant_admin.access_rules_transfer.no_rules') }}
+      </p>
+      <TenantAdminAccessRulesRuleRow
+        v-for="rule in record.rules_to_add"
+        :key="rule"
+        :model-value="draft.isPicked(record, rule)"
+        :rule="rule"
+        :label="labels[rule]"
+        :note="draft.hasNoEffect(record, rule) ? t('tenant_admin.access_rules_transfer.no_effect') : undefined"
+        source="present"
+        destination="missing"
+        action="add"
+        @update:model-value="picked => emit('pick', rule, picked)"
+      />
+      <TenantAdminAccessRulesRuleRow
+        v-for="rule in record.rules_to_remove"
+        :key="rule"
+        :model-value="draft.isPicked(record, rule)"
+        :rule="rule"
+        :label="labels[rule]"
+        :note="lossNote(rule)"
+        source="missing"
+        destination="present"
+        action="remove"
+        @update:model-value="picked => emit('pick', rule, picked)"
+      />
+      <template v-if="record.status === 'differs' && record.unchanged_rules?.length">
+        <button
+          type="button"
+          class="flex min-h-11 w-full items-center gap-2 border-b border-surface-200 pl-10 pr-4 text-left text-sm text-surface-500 hover:bg-surface-50 dark:border-surface-700 dark:text-surface-400 dark:hover:bg-surface-800"
+          :aria-expanded="showsUnchanged"
+          @click="showsUnchanged = !showsUnchanged"
+        >
+          <i
+            class="pi pi-chevron-right text-xs transition-transform"
+            :class="showsUnchanged ? 'rotate-90' : ''"
+            aria-hidden="true"
+          />
+          {{ t('tenant_admin.access_rules_transfer.same_rules', record.unchanged_rules.length) }}
+        </button>
+        <template v-if="showsUnchanged">
+          <TenantAdminAccessRulesRuleRow
+            v-for="rule in record.unchanged_rules"
+            :key="rule"
+            :rule="rule"
+            :label="labels[rule]"
+            source="present"
+            destination="present"
+          />
+        </template>
+      </template>
+      <TenantAdminAccessRulesRuleRow
+        v-for="rule in storedRules"
+        :key="rule"
+        :rule="rule"
+        :label="labels[rule]"
+        destination="present"
+      />
+    </template>
+  </section>
+</template>
+
+<script setup lang="ts">
+import type { AccessRulesPresenceState } from './AccessRulesPresence.vue'
+import type { AccessRulesRecord } from '~/sdk/client'
+import type { AccessRulesImportDraft } from '~/utils/accessRulesImportDraft'
+
+const props = defineProps<{
+  record: AccessRulesRecord
+  draft: AccessRulesImportDraft
+  labels: Record<string, string>
+  destinationName: string
+  initiallyOpen: boolean
+}>()
+const emit = defineEmits<{ pick: [rule: string, picked: boolean] }>()
+
+const PRESENCE: Partial<Record<AccessRulesRecord['status'], { source: AccessRulesPresenceState, destination: AccessRulesPresenceState }>> = {
+  new: { source: 'present', destination: 'missing' },
+  same: { source: 'present', destination: 'present' },
+  not_in_file: { source: 'not_in_file', destination: 'present' },
+}
+
+const { t } = useI18n()
+const open = ref(props.initiallyOpen)
+const showsUnchanged = ref(false)
+
+const title = computed(() => props.record.name ?? t('tenant_admin.access_rules_transfer.tenant_rules'))
+const isSkipped = computed(() => props.record.status === 'new' && !props.draft.createsRole(props.record))
+const presence = computed(() => PRESENCE[props.record.status])
+
+const storedRules = computed(() => ['same', 'not_in_file'].includes(props.record.status) ? props.record.unchanged_rules ?? [] : [])
+const hasRules = computed(() => props.record.status === 'differs' || storedRules.value.length > 0 || !!props.record.rules_to_add?.length)
+
+// The tenant's own default-assistant rules are never listed, so a role with nothing else has nothing to show.
+const canOpen = computed(() => !isSkipped.value && (hasRules.value || !props.record.own_assistant_rules?.length))
+const isOpen = computed(() => open.value && canOpen.value)
+
+const hint = computed(() => {
+  const isTenant = props.record.name === null
+  if (props.record.status === 'not_in_file') {
+    return isTenant
+      ? t('tenant_admin.access_rules_transfer.hints.tenant_not_in_file')
+      : t('tenant_admin.access_rules_transfer.hints.role_not_in_file', { tenant: props.destinationName })
+  }
+  if (isTenant) return t('tenant_admin.access_rules_transfer.hints.tenant_rules')
+  return props.record.status === 'same' ? t('tenant_admin.access_rules_transfer.hints.role_same') : undefined
+})
+
+const summary = computed(() => {
+  if (props.record.status === 'not_in_file') return t('tenant_admin.access_rules_transfer.kept')
+  if (props.record.status === 'same') return t('tenant_admin.access_rules_transfer.no_change')
+  if (isOpen.value) return ''
+  const count = props.draft.changeCountOf(props.record)
+  return count
+    ? t('tenant_admin.access_rules_transfer.changes', count)
+    : t('tenant_admin.access_rules_transfer.no_change')
+})
+
+const lossNote = (rule: string): string | undefined => {
+  const roles = props.draft.rolesLosingAccess(props.record, rule)
+  return roles.length ? t('tenant_admin.access_rules_transfer.ends_access', { roles: roles.join(', ') }) : undefined
+}
+</script>

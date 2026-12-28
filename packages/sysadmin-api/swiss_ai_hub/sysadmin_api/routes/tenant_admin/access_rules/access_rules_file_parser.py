@@ -11,7 +11,7 @@ from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_fil
 _MAX_ROLE_NAME_LENGTH = 120
 _MAX_ROLE_DESCRIPTION_LENGTH = 500
 _YAML_NULL_TAG = "tag:yaml.org,2002:null"
-_TOP_LEVEL_KEYS = {"tenant_rules", "roles"}
+_TOP_LEVEL_KEYS = {"tenant_name", "tenant_rules", "roles"}
 _ROLE_KEYS = {"name", "description", "rules"}
 
 
@@ -26,9 +26,11 @@ class AccessRulesFileParser:
             return AccessRulesFile()
         mapping = cls._mapping(root, "the file")
         cls._reject_unknown_keys(mapping, _TOP_LEVEL_KEYS)
+        tenant_name_node = cls._value(mapping, "tenant_name")
         tenant_rules_node = cls._value(mapping, "tenant_rules")
         roles_node = cls._value(mapping, "roles")
         return AccessRulesFile(
+            tenant_name=cls._text(tenant_name_node, "The tenant name").strip() or None if tenant_name_node else None,
             tenant_rules=cls._rules(tenant_rules_node) if tenant_rules_node else None,
             roles=cls._roles(roles_node) if roles_node else [],
         )

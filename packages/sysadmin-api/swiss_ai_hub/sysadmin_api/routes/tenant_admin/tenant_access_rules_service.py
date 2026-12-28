@@ -9,10 +9,6 @@ from swiss_ai_hub.core.persistence import DefaultTenantAgentGrant, RoleEntity, T
 
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file import AccessRulesFile
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file_parser import AccessRulesFileParser
-from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_file_role import AccessRulesFileRole
-from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_import_action import (
-    AccessRulesImportAction,
-)
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.access_rules.access_rules_record_status import (
     AccessRulesRecordStatus,
 )
@@ -20,23 +16,22 @@ from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_export_respo
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_import_preview import AccessRulesImportPreview
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_import_request import AccessRulesImportRequest
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_record import AccessRulesRecord
-from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_record_outcome import AccessRulesRecordOutcome
+from swiss_ai_hub.sysadmin_api.routes.tenant_admin.dto.access_rules_record_changes import AccessRulesRecordChanges
 from swiss_ai_hub.sysadmin_api.routes.tenant_admin.tenant_admin_service import TenantAdminService
 
 _TENANT_NOT_FOUND = "Tenant not found."
-_STATUS_ORDER = [AccessRulesRecordStatus.NEW, AccessRulesRecordStatus.EXISTS, AccessRulesRecordStatus.SAME]
+_STATUS_ORDER = list(AccessRulesRecordStatus)
 
 
 class TenantAccessRulesService:
     """Moves a tenant's access rules and roles in and out of a text file.
 
-    The preview lists each record of the file with its outcome for every action the admin may pick, and the import
-    writes the outcomes of the picked actions, computed the same way. Only the import writes, so a cancelled preview
-    leaves the tenant untouched. No action deletes a role, and a file without a ``tenant_rules`` section has no
-    tenant-level record at all.
+    The preview compares the file with the tenant rule by rule, and the import writes only the rules the admin picked
+    from it. A role the file does not name, or tenant-level rules it has no ``tenant_rules`` section for, are listed
+    but cannot be changed. An import never deletes a role and never changes an existing role's description.
 
     The rules for a tenant's own default assistant name an agent id chosen at random for that tenant, so they mean
-    nothing elsewhere: export leaves them out, and every outcome keeps the target tenant's own.
+    nothing elsewhere: export leaves them out, and an import always keeps the target tenant's own.
     """
 
     @classmethod
@@ -50,7 +45,7 @@ class TenantAccessRulesService:
         file.tenant_rules = [rule for rule in file.tenant_rules or [] if rule not in own_assistant]
         for role in file.roles:
             role.rules = [rule for rule in role.rules if rule not in own_assistant]
-        return AccessRulesExportResponse(file_name=f"{tenant_id}-access-rules.yaml", content=file.to_yaml(tenant.name))
+        return AccessRulesExportResponse(file_name=f"{tenant_id}-access-rules.yaml", content=file.to_yaml())
 
     @classmethod
     @trace_fn
@@ -59,13 +54,15 @@ class TenantAccessRulesService:
         file = AccessRulesFileParser.parse(content)
         roles = RoleEntity.get_roles_for_tenant(tenant_id)
         return AccessRulesImportPreview(
-            records=cls._records(tenant, roles, file), fingerprint=cls._fingerprint(tenant, roles)
+            source_tenant_name=file.tenant_name,
+            records=cls._records(tenant, roles, file),
+            fingerprint=cls._fingerprint(tenant, roles),
         )
 
     @classmethod
     @trace_fn
     async def import_file(cls, tenant_id: str, request: AccessRulesImportRequest) -> AccessRulesImportPreview:
-        """Validates the whole file and every picked action before writing, then writes their outcomes.
+        """Validates the whole file and every picked rule before writing anything.
 
         The writes are not one transaction. Roles go first and the tenant-level rules last, so a failure part way
         leaves the tenant no wider than before: role rules only take effect within the tenant-level rules.
@@ -81,45 +78,44 @@ class TenantAccessRulesService:
                 "Preview the file again and import it again.",
             )
         records = cls._records(tenant, roles, file)
-        picked = cls._picked_actions(records, request)
-        descriptions = {role.name: role.description for role in file.roles}
+        cls._reject_misfits(records, request)
 
         applied: list[str] = []
+        current_rules = {role.name: list(role.access_rules) for role in roles}
         for record in records:
-            action = picked.get(record.name)
-            if record.name is None or action is None or action is AccessRulesImportAction.SKIP:
+            changes = request.roles.get(record.name) if record.name is not None else None
+            if changes is None:
                 continue
-            cls._write_role(tenant_id, record, action, descriptions[record.name], applied)
+            if record.status is AccessRulesRecordStatus.NEW:
+                cls._create_role(tenant_id, record, changes, applied)
+            elif not changes.is_empty:
+                cls._update_role(tenant_id, record.name, changes.apply_to(current_rules[record.name]), applied)
+            else:
+                continue
             applied.append(record.name)
-        tenant_record = next((record for record in records if record.name is None), None)
-        tenant_action = picked.get(None)
-        if tenant_record and tenant_action and tenant_record.outcomes[tenant_action].changes_anything:
+        if request.tenant_rules and not request.tenant_rules.is_empty:
             TenantMetadataEntity.update_tenant_metadata(
-                tenant_id=tenant_id, access_rules=tenant_record.outcomes[tenant_action].rules
+                tenant_id=tenant_id, access_rules=request.tenant_rules.apply_to(list(tenant.access_rules))
             )
-        return AccessRulesImportPreview(records=records, fingerprint=fingerprint)
+        return AccessRulesImportPreview(source_tenant_name=file.tenant_name, records=records, fingerprint=fingerprint)
 
     @staticmethod
-    def _picked_actions(
-        records: list[AccessRulesRecord], request: AccessRulesImportRequest
-    ) -> dict[str | None, AccessRulesImportAction]:
-        """Each record's action, its default where the admin picked none; 422 when one does not fit its status."""
-        names = {record.name for record in records if record.name is not None}
-        unknown = sorted(set(request.role_actions) - names)
+    def _reject_misfits(records: list[AccessRulesRecord], request: AccessRulesImportRequest) -> None:
+        """422 when a pick names a role or a rule the preview does not offer."""
+        by_name = {record.name: record for record in records}
+        unknown = sorted(set(request.roles) - set(by_name))
         if unknown:
-            raise HTTPException(status_code=422, detail=f"The file has no role named {', '.join(unknown)}.")
-        picked: dict[str | None, AccessRulesImportAction] = {}
-        for record in records:
-            action = request.tenant_rules_action if record.name is None else request.role_actions.get(record.name)
-            if action is not None and action not in record.allowed_actions:
-                label = "the tenant-level rules" if record.name is None else f"role '{record.name}'"
-                raise HTTPException(
-                    status_code=422, detail=f"'{action}' is not possible for {label} ({record.status})."
-                )
-            chosen = action or record.default_action
-            if chosen is not None:
-                picked[record.name] = chosen
-        return picked
+            raise HTTPException(
+                status_code=422, detail=f"Neither the file nor the tenant has a role named {', '.join(unknown)}."
+            )
+        picked: dict[str | None, AccessRulesRecordChanges] = {**request.roles}
+        if request.tenant_rules:
+            picked[None] = request.tenant_rules
+        for name, changes in picked.items():
+            misfits = changes.not_offered_by(by_name[name])
+            if misfits:
+                label = "the tenant-level rules" if name is None else f"role '{name}'"
+                raise HTTPException(status_code=422, detail=f"This import cannot change '{misfits[0]}' in {label}.")
 
     @staticmethod
     def _stopped(reason: str, applied: list[str]) -> HTTPException:
@@ -127,29 +123,23 @@ class TenantAccessRulesService:
         return HTTPException(status_code=409, detail=f"{reason}{done} Preview the file again and import it again.")
 
     @classmethod
-    def _write_role(
-        cls,
-        tenant_id: str,
-        record: AccessRulesRecord,
-        action: AccessRulesImportAction,
-        description: str,
-        applied: list[str],
+    def _create_role(
+        cls, tenant_id: str, record: AccessRulesRecord, changes: AccessRulesRecordChanges, applied: list[str]
     ) -> None:
-        outcome = record.outcomes[action]
-        if action is AccessRulesImportAction.CREATE:
-            try:
-                RoleEntity.create_tenant_role(
-                    name=record.name, description=description, access_rules=outcome.rules, tenant_id=tenant_id
-                )
-            except NotUniqueError:
-                raise cls._stopped(
-                    f"Role '{record.name}' was created while importing, and the import stopped.", applied
-                )
-            return
-        if outcome.changes_anything and not RoleEntity.update_role(
-            role_name=record.name, tenant_id=tenant_id, description=outcome.description, access_rules=outcome.rules
-        ):
-            raise cls._stopped(f"Role '{record.name}' was deleted while importing, and the import stopped.", applied)
+        try:
+            RoleEntity.create_tenant_role(
+                name=record.name,
+                description=record.description,
+                access_rules=changes.apply_to([]),
+                tenant_id=tenant_id,
+            )
+        except NotUniqueError:
+            raise cls._stopped(f"Role '{record.name}' was created while importing, and the import stopped.", applied)
+
+    @classmethod
+    def _update_role(cls, tenant_id: str, name: str, rules: list[str], applied: list[str]) -> None:
+        if not RoleEntity.update_role(role_name=name, tenant_id=tenant_id, access_rules=rules):
+            raise cls._stopped(f"Role '{name}' was deleted while importing, and the import stopped.", applied)
 
     @staticmethod
     def _fingerprint(tenant: TenantMetadataEntity, roles: list[RoleEntity]) -> str:
@@ -170,74 +160,47 @@ class TenantAccessRulesService:
         }
 
     @staticmethod
-    def _existing_outcomes(
-        current: list[str],
-        incoming: list[str],
-        kept: set[str],
-        current_description: str | None = None,
-        file_description: str | None = None,
-    ) -> dict[AccessRulesImportAction, AccessRulesRecordOutcome]:
-        """Add keeps the record's own rules and description; Replace takes the file's but keeps the tenant's own
-        default-assistant rules."""
-        added = current + [rule for rule in incoming if rule not in current]
-        replaced = incoming + [rule for rule in current if rule in kept and rule not in incoming]
-        stored_description = (current_description or "").strip()
-        new_description = file_description if file_description != stored_description else None
-        return {
-            AccessRulesImportAction.ADD: AccessRulesRecordOutcome.from_rules(current, added),
-            AccessRulesImportAction.REPLACE: AccessRulesRecordOutcome.from_rules(current, replaced, new_description),
-            AccessRulesImportAction.SKIP: AccessRulesRecordOutcome.from_rules(current, current),
-        }
-
-    @classmethod
-    def _record(
-        cls,
-        name: str | None,
-        current: list[str],
-        outcomes: dict[AccessRulesImportAction, AccessRulesRecordOutcome],
-    ) -> AccessRulesRecord:
-        if AccessRulesImportAction.CREATE in outcomes:
-            status = AccessRulesRecordStatus.NEW
-        elif any(outcome.changes_anything for outcome in outcomes.values()):
-            status = AccessRulesRecordStatus.EXISTS
-        else:
-            status = AccessRulesRecordStatus.SAME
-        allowed = status.allowed_actions
+    def _compared(name: str | None, current: list[str], incoming: list[str] | None, own: set[str]) -> AccessRulesRecord:
+        """One stored record next to the file's; ``incoming`` is None when the file does not mention it."""
+        own_rules = [rule for rule in current if rule in own]
+        comparable = [rule for rule in current if rule not in own]
+        if incoming is None:
+            return AccessRulesRecord(
+                name=name,
+                status=AccessRulesRecordStatus.NOT_IN_FILE,
+                unchanged_rules=comparable,
+                own_assistant_rules=own_rules,
+            )
+        to_add = [rule for rule in incoming if rule not in current]
+        to_remove = [rule for rule in comparable if rule not in incoming]
         return AccessRulesRecord(
             name=name,
-            status=status,
-            current_rules=current,
-            allowed_actions=allowed,
-            default_action=status.default_action,
-            outcomes={action: outcome for action, outcome in outcomes.items() if action in allowed},
+            status=AccessRulesRecordStatus.DIFFERS if to_add or to_remove else AccessRulesRecordStatus.SAME,
+            rules_to_add=to_add,
+            rules_to_remove=to_remove,
+            unchanged_rules=[rule for rule in comparable if rule in incoming],
+            own_assistant_rules=own_rules,
         )
-
-    @classmethod
-    def _role_record(
-        cls, file_role: AccessRulesFileRole, existing: RoleEntity | None, kept: set[str]
-    ) -> AccessRulesRecord:
-        if existing is None:
-            outcomes = {
-                AccessRulesImportAction.CREATE: AccessRulesRecordOutcome.from_rules(
-                    [], file_role.rules, file_role.description
-                ),
-                AccessRulesImportAction.SKIP: AccessRulesRecordOutcome(rules=[]),
-            }
-            return cls._record(file_role.name, [], outcomes)
-        current = list(existing.access_rules)
-        outcomes = cls._existing_outcomes(current, file_role.rules, kept, existing.description, file_role.description)
-        return cls._record(file_role.name, current, outcomes)
 
     @classmethod
     def _records(
         cls, tenant: TenantMetadataEntity, roles: list[RoleEntity], file: AccessRulesFile
     ) -> list[AccessRulesRecord]:
-        kept = cls._own_assistant_rules(tenant)
-        existing_by_name = {role.name: role for role in roles}
-        role_records = [cls._role_record(role, existing_by_name.get(role.name), kept) for role in file.roles]
+        own = cls._own_assistant_rules(tenant)
+        existing = {role.name for role in roles}
+        incoming = {role.name: role.rules for role in file.roles}
+        role_records = [
+            AccessRulesRecord(
+                name=role.name,
+                status=AccessRulesRecordStatus.NEW,
+                description=role.description,
+                rules_to_add=role.rules,
+            )
+            for role in file.roles
+            if role.name not in existing
+        ]
+        role_records += [
+            cls._compared(role.name, list(role.access_rules), incoming.get(role.name), own) for role in roles
+        ]
         role_records.sort(key=lambda record: _STATUS_ORDER.index(record.status))
-        if file.tenant_rules is None:
-            return role_records
-        current = list(tenant.access_rules)
-        tenant_record = cls._record(None, current, cls._existing_outcomes(current, file.tenant_rules, kept))
-        return [tenant_record, *role_records]
+        return [cls._compared(None, list(tenant.access_rules), file.tenant_rules, own), *role_records]

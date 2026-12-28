@@ -414,23 +414,28 @@ export const AccessRulesExportResponseSchema = {
     "A tenant's access rules file, returned as data so the browser saves it under the suggested name.",
 } as const;
 
-export const AccessRulesImportActionSchema = {
-  type: "string",
-  enum: ["create", "add", "replace", "skip"],
-  title: "AccessRulesImportAction",
-  description:
-    "What an import does with one record of the file. No action deletes a role.",
-} as const;
-
 export const AccessRulesImportPreviewSchema = {
   properties: {
+    source_tenant_name: {
+      anyOf: [
+        {
+          type: "string",
+        },
+        {
+          type: "null",
+        },
+      ],
+      title: "Source Tenant Name",
+      description:
+        "The tenant the file was exported from; None when the file does not say.",
+    },
     records: {
       items: {
         $ref: "#/components/schemas/AccessRulesRecord",
       },
       type: "array",
       title: "Records",
-      description: "The records of the file.",
+      description: "The tenant-level rules and every role.",
       default: [],
     },
     fingerprint: {
@@ -444,7 +449,7 @@ export const AccessRulesImportPreviewSchema = {
   type: "object",
   title: "AccessRulesImportPreview",
   description:
-    "Every record of an import with its outcome for each allowed action, computed without writing anything.\n\nOrdered for the dialog: the tenant-level rules first, then new roles, roles that differ, and roles that already\nmatch the file.",
+    "An access rules file compared with a tenant, computed without writing anything.\n\nOrdered for the dialog: the tenant-level rules first, then new roles, roles that differ, roles that match the\nfile, and the tenant's roles the file does not name.",
 } as const;
 
 export const AccessRulesImportRequestSchema = {
@@ -455,24 +460,25 @@ export const AccessRulesImportRequestSchema = {
       title: "Content",
       description: "The text of an exported access rules file.",
     },
-    tenant_rules_action: {
+    tenant_rules: {
       anyOf: [
         {
-          $ref: "#/components/schemas/AccessRulesImportAction",
+          $ref: "#/components/schemas/AccessRulesRecordChanges",
         },
         {
           type: "null",
         },
       ],
-      description: "The action for the tenant-level rules.",
+      description: "The picked changes to the tenant-level rules.",
     },
-    role_actions: {
+    roles: {
       additionalProperties: {
-        $ref: "#/components/schemas/AccessRulesImportAction",
+        $ref: "#/components/schemas/AccessRulesRecordChanges",
       },
       type: "object",
-      title: "Role Actions",
-      description: "The action for each role, by role name.",
+      title: "Roles",
+      description:
+        "The picked changes by role name. Naming a new role creates it with the picked rules.",
       default: {},
     },
     preview_fingerprint: {
@@ -493,7 +499,7 @@ export const AccessRulesImportRequestSchema = {
   required: ["content"],
   title: "AccessRulesImportRequest",
   description:
-    "An access rules file to import, with the action the admin picked for each record.\n\nA record left out gets its default action, which never removes a rule.",
+    "An access rules file to import, with the rules the admin picked from its preview.\n\nOnly what is picked is written: a record left out stays as it is, and a new role left out is not created.",
 } as const;
 
 export const AccessRulesPreviewRequestSchema = {
@@ -529,83 +535,6 @@ export const AccessRulesRecordSchema = {
       $ref: "#/components/schemas/AccessRulesRecordStatus",
       description: "How the file's record compares with the tenant.",
     },
-    current_rules: {
-      items: {
-        type: "string",
-      },
-      type: "array",
-      title: "Current Rules",
-      description: "The record's rules in the tenant now.",
-      default: [],
-    },
-    allowed_actions: {
-      items: {
-        $ref: "#/components/schemas/AccessRulesImportAction",
-      },
-      type: "array",
-      title: "Allowed Actions",
-      description: "Actions the admin may pick.",
-      default: [],
-    },
-    default_action: {
-      anyOf: [
-        {
-          $ref: "#/components/schemas/AccessRulesImportAction",
-        },
-        {
-          type: "null",
-        },
-      ],
-      description: "The action used when the admin picks none.",
-    },
-    outcomes: {
-      additionalProperties: {
-        $ref: "#/components/schemas/AccessRulesRecordOutcome",
-      },
-      propertyNames: {
-        $ref: "#/components/schemas/AccessRulesImportAction",
-      },
-      type: "object",
-      title: "Outcomes",
-      description: "The record after each allowed action.",
-      default: {},
-    },
-  },
-  type: "object",
-  required: ["name", "status"],
-  title: "AccessRulesRecord",
-  description:
-    "One record of an import: the tenant-level rules or one role named in the file.",
-} as const;
-
-export const AccessRulesRecordOutcomeSchema = {
-  properties: {
-    rules: {
-      items: {
-        type: "string",
-      },
-      type: "array",
-      title: "Rules",
-      description: "The record's rules after the action.",
-    },
-    rules_added: {
-      items: {
-        type: "string",
-      },
-      type: "array",
-      title: "Rules Added",
-      description: "Rules the action adds.",
-      default: [],
-    },
-    rules_removed: {
-      items: {
-        type: "string",
-      },
-      type: "array",
-      title: "Rules Removed",
-      description: "Rules the action removes.",
-      default: [],
-    },
     description: {
       anyOf: [
         {
@@ -617,22 +546,86 @@ export const AccessRulesRecordOutcomeSchema = {
       ],
       title: "Description",
       description:
-        "The role's description after the action, when the action sets or changes it.",
+        "The description a new role is created with; None for every other record.",
+    },
+    rules_to_add: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Rules To Add",
+      description: "Rules only the file has; an import may add them.",
+      default: [],
+    },
+    rules_to_remove: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Rules To Remove",
+      description: "Rules only the tenant has; an import may remove them.",
+      default: [],
+    },
+    unchanged_rules: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Unchanged Rules",
+      description: "The tenant's rules no import of this file changes.",
+      default: [],
+    },
+    own_assistant_rules: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Own Assistant Rules",
+      description:
+        "Rules for the tenant's own default assistant, which an import always keeps.",
+      default: [],
     },
   },
   type: "object",
-  required: ["rules"],
-  title: "AccessRulesRecordOutcome",
+  required: ["name", "status"],
+  title: "AccessRulesRecord",
   description:
-    "A record's rules after one action, so the dialog can switch actions without recomputing anything itself.",
+    "The tenant-level rules or one role, compared rule by rule between the file and the tenant.",
+} as const;
+
+export const AccessRulesRecordChangesSchema = {
+  properties: {
+    add: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Add",
+      description: "Rules to add, out of the record's rules_to_add.",
+      default: [],
+    },
+    remove: {
+      items: {
+        type: "string",
+      },
+      type: "array",
+      title: "Remove",
+      description: "Rules to remove, out of the record's rules_to_remove.",
+      default: [],
+    },
+  },
+  type: "object",
+  title: "AccessRulesRecordChanges",
+  description:
+    "The rules an admin picked to add to and remove from the tenant-level rules or one role.",
 } as const;
 
 export const AccessRulesRecordStatusSchema = {
   type: "string",
-  enum: ["new", "exists", "same"],
+  enum: ["new", "differs", "same", "not_in_file"],
   title: "AccessRulesRecordStatus",
   description:
-    "How a record of the file compares with the tenant, which decides the actions an admin may pick for it.",
+    "How the tenant-level rules or a role compare between the file and the tenant.",
 } as const;
 
 export const AgentHealthChecksSchema = {
