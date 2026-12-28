@@ -93,7 +93,7 @@ const {
   dateRange,
 } = useThreads()
 
-const { agentInstances } = useAgentInstances()
+const { allAgentInstances } = useAllAgentInstances()
 
 const onSort = ({ field, order }: { field: string, order: 1 | -1 }) =>
   setSort(field as ThreadSortField, order)
@@ -112,9 +112,9 @@ const onPageChange = (event) => {
 }
 
 const agentInstanceOptions = computed(() => {
-  if (!agentInstances.value) return []
+  if (!allAgentInstances.value) return []
 
-  return agentInstances.value.map(agentInstance => ({
+  return allAgentInstances.value.map(agentInstance => ({
     label: agentInstance.agent_config.name,
     value: agentInstance.agent_config.agent_id,
   }))

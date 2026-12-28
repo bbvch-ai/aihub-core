@@ -77,8 +77,9 @@ class FullAgentInstanceDTO(MinimalAgentInstanceDTO):
         Creates a FullAgentInstanceDTO from a class entity and a config entity.
         Class entity provides class-level data (events, graph, form), config entity provides instance data.
 
-        The single place secrets are masked: get, list, list-by-class, create, update, `/mcp` and export all
-        answer through here, so none of them can return a stored secret or its ciphertext.
+        The single place secrets are masked: get, create, update, `/mcp`, export and the discovery sync all
+        answer through here, so none of them can return a stored secret or its ciphertext. The lists carry no
+        configuration at all.
         """
         agent_config_dto = AgentConfigDTO.from_class_and_config(class_entity, config_entity, t)
 

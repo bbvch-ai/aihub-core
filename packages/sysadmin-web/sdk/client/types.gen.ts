@@ -1381,7 +1381,7 @@ export type PaginatedUsersResponse = {
   /**
    * Page Size
    *
-   * Number of threads per page
+   * Number of items per page
    */
   page_size: number;
   /**

@@ -64,7 +64,7 @@ class AccessCatalogService:
         from swiss_ai_hub.api.routes.agent.agent_service import AgentService
 
         entries: list[UserAccess] = []
-        for agent_instance in await AgentService.get_all_agent_instances(t):
+        for agent_instance in await AgentService.get_agent_instance_summaries(t):
             level = access_checker.access_level_for_agent(
                 agent_class=agent_instance.agent_class, agent_id=agent_instance.agent_id
             )

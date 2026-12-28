@@ -82,10 +82,10 @@
 </template>
 
 <script setup lang="ts">
-import type { FullAgentInstanceDto } from '@core/sdk/client'
+import type { AgentInstanceListItemDto } from '@core/sdk/client'
 
 const props = withDefaults(defineProps<{
-  agent: FullAgentInstanceDto
+  agent: AgentInstanceListItemDto
   showDelete?: boolean
 }>(), {
   showDelete: true,
@@ -93,8 +93,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   deleted: [agentClass: string, agentId: string]
-  click: [agent: FullAgentInstanceDto]
-  clone: [agent: FullAgentInstanceDto]
+  click: [agent: AgentInstanceListItemDto]
+  clone: [agent: AgentInstanceListItemDto]
 }>()
 
 const route = useRoute()

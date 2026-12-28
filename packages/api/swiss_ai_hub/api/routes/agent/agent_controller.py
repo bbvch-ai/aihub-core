@@ -25,8 +25,10 @@ from swiss_ai_hub.api.routes.agent.dto.agent_file_batch_validation_request impor
 from swiss_ai_hub.api.routes.agent.dto.agent_file_batch_validation_response import AgentFileBatchValidationResponse
 from swiss_ai_hub.api.routes.agent.dto.agent_file_upload_request import AgentFileUploadRequest
 from swiss_ai_hub.api.routes.agent.dto.agent_file_upload_response import AgentFileUploadResponse
+from swiss_ai_hub.api.routes.agent.dto.agent_instance_list_item_dto import AgentInstanceListItemDTO
 from swiss_ai_hub.api.routes.agent.dto.create_agent_instance_request import CreateAgentInstanceRequest
 from swiss_ai_hub.api.routes.agent.dto.full_agent_instance_dto import FullAgentInstanceDTO
+from swiss_ai_hub.api.routes.agent.dto.paginated_agent_instances_response import PaginatedAgentInstancesResponse
 from swiss_ai_hub.api.routes.agent.dto.update_agent_instance_dto import UpdateAgentInstanceDTO
 from swiss_ai_hub.api.routes.thread.dto.paginated_threads_response import PaginatedThreadsResponse
 from swiss_ai_hub.api.routes.user_knowledge.user_knowledge_service import UserKnowledgeService
@@ -107,16 +109,12 @@ class AgentController(TenantScopedController):
             agent_class: str,
             user: Annotated[UserIdentity, Security(self.user_with_permission("aihub.user.agent.{agent_class}.?>"))],
             t: Annotated[LocaleHandler, Depends(use_locale)],
-        ) -> list[FullAgentInstanceDTO]:
+        ) -> list[AgentInstanceListItemDTO]:
             """
-            Retrieve all instances of a specific agent class.
+            Retrieve the instances of a specific agent class the caller may see, ordered by name and ID.
+            Items carry what a list shows; the single-instance endpoint returns the full instance.
             """
-            instances = await AgentService.get_agent_class_instances(agent_class, t)
-            return [
-                instance
-                for instance in instances
-                if AccessChecker.from_user(user).has_access_to_agent(instance.agent_class, instance.agent_id)
-            ]
+            return await AgentService.get_agent_class_instances(agent_class, t, AccessChecker.from_user(user))
 
         return self
 
@@ -244,20 +242,33 @@ class AgentController(TenantScopedController):
             online: Annotated[bool | None, Query(description="Filter by online status")] = None,
             agent_class: Annotated[str | None, Query(description="Filter by agent class")] = None,
             search: Annotated[str | None, Query(description="Search by agent name")] = None,
-        ) -> list[FullAgentInstanceDTO]:
+            page: PageNumber = 1,
+            page_size: PageSize = 20,
+        ) -> PaginatedAgentInstancesResponse:
             """
-            Retrieve a list of all agent instances across all classes.
+            Retrieve one page of the agent instances the caller may see, across all classes, ordered by class,
+            name and ID. Items carry what a list shows; the single-instance endpoint returns the full instance.
             Use `?online=true` for online instances only, `?online=false` for offline only.
             Use `?search={agentName}` to search an agent with its name.
             """
-            agents = await AgentService.get_all_agent_instances(
-                t, online=online, search=search, agent_class=agent_class
+            instance_counts, instances = await AgentService.get_agent_instance_page(
+                t,
+                AccessChecker.from_user(user),
+                page=page,
+                page_size=page_size,
+                online=online,
+                agent_class=agent_class,
+                search=search,
             )
-            return [
-                agent
-                for agent in agents
-                if AccessChecker.from_user(user).has_access_to_agent(agent.agent_class, agent.agent_id)
-            ]
+            total = sum(instance_counts.values())
+            return PaginatedAgentInstancesResponse(
+                instances=instances,
+                instance_counts=instance_counts,
+                total=total,
+                page=page,
+                page_size=page_size,
+                total_pages=(total + page_size - 1) // page_size,
+            )
 
         return self
 

@@ -50,7 +50,7 @@ from swiss_ai_hub.api.i18n.dependencies.use_locale import use_locale
 from swiss_ai_hub.api.routes.agent.agent_controller import AgentController
 from swiss_ai_hub.api.routes.agent.agent_service import AgentService
 from swiss_ai_hub.api.routes.agent.dto.agent_class_dto import AgentClassDTO
-from swiss_ai_hub.api.routes.agent.dto.full_agent_instance_dto import FullAgentInstanceDTO
+from swiss_ai_hub.api.routes.agent.dto.agent_instance_features_dto import AgentInstanceFeaturesDTO
 from swiss_ai_hub.api.routes.thread.thread_service import ThreadService
 from swiss_ai_hub.api.services.default_tenant_agent_service import DefaultTenantAgentService
 from swiss_ai_hub.api.services.endpoints_discovery_service import EndpointsDiscoveryService
@@ -209,12 +209,10 @@ class AgentEndpointsDiscoveryService(EndpointsDiscoveryService[AgentClassDTO]):
     async def _sync_agent_instances_to_provisioners(self) -> None:
         """Each target carries its own hash so a permanently failing one does not re-drive the healthy one."""
         name_locale_handler = ApiLocaleHandler(locale=self._openwebui_provisioner.model_name_locale)
-        instances = await AgentService.get_all_agent_instances(t=name_locale_handler, online=True)
+        instances = await AgentService.get_online_agent_instance_features(t=name_locale_handler)
 
-        features = await self._offered_features(instances)
         current_set = {
-            (inst.agent_class, inst.agent_id, inst.name, ",".join(features[inst.agent_class, inst.agent_id]))
-            for inst in instances
+            (inst.agent_class, inst.agent_id, inst.name, ",".join(inst.supported_features)) for inst in instances
         }
         current_hash = self._compute_agents_hash(current_set)
 
@@ -224,8 +222,8 @@ class AgentEndpointsDiscoveryService(EndpointsDiscoveryService[AgentClassDTO]):
     async def _sync_target(
         self,
         target: SyncTarget,
-        sync: Callable[[list[FullAgentInstanceDTO]], Awaitable[bool]],
-        instances: list[FullAgentInstanceDTO],
+        sync: Callable[[list[AgentInstanceFeaturesDTO]], Awaitable[bool]],
+        instances: list[AgentInstanceFeaturesDTO],
         current_hash: str,
     ) -> None:
         """Startup provisioning re-registers the connections with an empty model list, so a hash left behind by a
@@ -244,17 +242,6 @@ class AgentEndpointsDiscoveryService(EndpointsDiscoveryService[AgentClassDTO]):
         normalized = sorted(f"{ac}:{ai}:{name}:{features}" for ac, ai, name, features in agent_set)
         return hashlib.sha256(",".join(normalized).encode()).hexdigest()
 
-    @staticmethod
-    async def _offered_features(instances: list[FullAgentInstanceDTO]) -> dict[tuple[str, str], list[str]]:
-        """Each profile's toggles: its blueprint's features, less those the profile has switched off."""
-        class_by_name = {entity.agent_class: entity for entity in await AgentClassEntity.get_all()}
-        return {
-            (inst.agent_class, inst.agent_id): class_by_name[inst.agent_class].features_offered_by(inst.configuration)
-            if inst.agent_class in class_by_name
-            else []
-            for inst in instances
-        }
-
     @classmethod
     def _agents_hash_key(cls, target: SyncTarget) -> str:
         return f"{cls._AGENTS_HASH_KEY_PREFIX}:{target}"
@@ -266,7 +253,7 @@ class AgentEndpointsDiscoveryService(EndpointsDiscoveryService[AgentClassDTO]):
     async def _store_agents_hash(self, target: SyncTarget, agents_hash: str) -> None:
         await self._redis.set(self._agents_hash_key(target), agents_hash, ex=self._AGENTS_HASH_TTL)
 
-    async def _sync_agent_instances_to_langfuse(self, instances: list[FullAgentInstanceDTO]) -> bool:
+    async def _sync_agent_instances_to_langfuse(self, instances: list[AgentInstanceFeaturesDTO]) -> bool:
         """Sync agent instances to Langfuse so they appear in the experiment model dropdown."""
         try:
             agent_models = sorted(f"{inst.agent_class}/{inst.agent_id}" for inst in instances)
@@ -276,16 +263,15 @@ class AgentEndpointsDiscoveryService(EndpointsDiscoveryService[AgentClassDTO]):
             logger.warning(f"Langfuse agent sync failed (non-fatal): {e}")
             return False
 
-    async def _sync_agent_instances_to_openwebui(self, instances: list[FullAgentInstanceDTO]) -> bool:
+    async def _sync_agent_instances_to_openwebui(self, instances: list[AgentInstanceFeaturesDTO]) -> bool:
         """Sync agent instances to OpenWebUI as workspace models with access grants."""
         try:
-            features = await self._offered_features(instances)
             online_agents = [
                 OnlineAgent(
                     agent_class=inst.agent_class,
                     agent_id=inst.agent_id,
                     display_name=inst.name,
-                    supported_features=features[inst.agent_class, inst.agent_id],
+                    supported_features=inst.supported_features,
                 )
                 for inst in instances
                 if inst.is_conversational

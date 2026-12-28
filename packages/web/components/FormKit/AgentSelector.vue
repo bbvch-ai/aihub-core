@@ -97,7 +97,7 @@
 import { getAgentClasses, getAgentClassInstances } from '@core/sdk/client'
 import { capitalCase } from 'change-case'
 
-import type { AgentClassDto, FullAgentInstanceDto, LocaleString } from '@core/sdk/client'
+import type { AgentClassDto, AgentInstanceListItemDto, LocaleString } from '@core/sdk/client'
 
 /**
  * Extracts the localized string from a LocaleString object.
@@ -161,7 +161,7 @@ const filter = computed(() => props.context.filter ?? true)
 
 // State
 const agentClasses = ref<AgentClassDto[]>([])
-const agentInstances = ref<FullAgentInstanceDto[]>([])
+const agentInstances = ref<AgentInstanceListItemDto[]>([])
 const isLoading = ref(false)
 const isLoadingInstances = ref(false)
 

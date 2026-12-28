@@ -1,8 +1,8 @@
-import type { FullAgentInstanceDto } from '@core/sdk/client'
+import type { AgentInstanceListItemDto } from '@core/sdk/client'
 import type { DashboardWidget } from '@core/types/DashboardWidget'
 
 export const useAgentNameFromDashboardWidget = (widgetData: DashboardWidget) => {
-  const { agentInstances } = useAgentInstances()
+  const { allAgentInstances } = useAllAgentInstances()
   const { t } = useI18n()
   const agentName = computed<string>(() => {
     const agentId = widgetData.agent?.agentId
@@ -13,7 +13,7 @@ export const useAgentNameFromDashboardWidget = (widgetData: DashboardWidget) => 
     if (agentClass === 'UserAgent') {
       return t('dashboard.users')
     }
-    const agent = agentInstances.value?.find((instance: FullAgentInstanceDto) => {
+    const agent = allAgentInstances.value?.find((instance: AgentInstanceListItemDto) => {
       return instance.agent_id === agentId && instance.agent_class === agentClass
     })
     if (!agent) {
