@@ -21,7 +21,8 @@ def test_a_cell_holding_only_a_date_or_period_is_read(cell: str, days: tuple[dat
     read = TableDate.parse(cell)
 
     assert read is not None
-    assert (read.start, read.end) == days
+    assert read.start == days[0]
+    assert read.end == days[1]
 
 
 @pytest.mark.parametrize(

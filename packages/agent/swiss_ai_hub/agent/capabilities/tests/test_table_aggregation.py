@@ -90,8 +90,10 @@ def test_number_conditions_compare_numbers_and_skip_text():
 
 @pytest.mark.parametrize("value", ["many", "03/04/2025", "31.02.2025"])
 def test_a_comparison_with_neither_a_number_nor_a_certain_date_is_refused(value: str):
+    conditions = [_when("Quantity", "above", value)]
+
     with pytest.raises(ValueError, match="no number or date .* YYYY-MM-DD"):
-        TableAggregation.matching(COLUMNS, ROWS, [_when("Quantity", "above", value)])
+        TableAggregation.matching(COLUMNS, ROWS, conditions)
 
 
 DATED = [
