@@ -142,7 +142,9 @@ class TableAggregation:
         different = len(TableAggregation._groups(filled, [key], spelled))
         without = len(rows) - len(filled)
         said = f"Per {columns[key]} alone: {different} different value{'' if different == 1 else 's'}"
-        return f"{said}, and {without} row{'' if without == 1 else 's'} without one." if without else f"{said}."
+        if not without:
+            return f"{said}."
+        return f"{said}, and {without} row{'' if without == 1 else 's'} without one."
 
     @staticmethod
     def _per_unit(columns: list[str], splits: list[tuple[int, ...]]) -> list[str]:
