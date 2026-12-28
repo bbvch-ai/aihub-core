@@ -369,9 +369,10 @@ have it, and what the import may do:
 A new role has its own **Add** or **Skip**; skipping it leaves out its rules too. Left as they start, the choices never
 remove a rule. Nothing is written until **Import**, and **Cancel** leaves the tenant as it was.
 
-An import never deletes a role and never changes a description; a role it creates starts without one. Roles that only
-the destination has are listed as **Kept as is**, and so are the tenant rules when the file has no `tenant_rules`
-section.
+An import never deletes a role and never changes a description; a role it creates starts without one. A file exported
+before descriptions were left out is rejected at its first `description` line: export it again, or delete those lines.
+Roles that only the destination has are listed as **Kept as is**, and so are the tenant rules when the file has no
+`tenant_rules` section.
 
 The dialog warns when a role rule it adds would have no effect because the tenant rules do not allow it, and when
 removing a tenant rule also ends access for roles.

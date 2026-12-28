@@ -1,5 +1,5 @@
 <template>
-  <section class="flex flex-col gap-3">
+  <section class="flex flex-col gap-3 lg:min-h-0">
     <div>
       <h2 class="text-lg font-semibold">
         {{ t('tenant_admin.access_rules_transfer.review_title') }}
@@ -11,12 +11,12 @@
     <InputText
       v-if="hasManyRecords"
       v-model="search"
-      class="w-full md:w-64"
+      class="w-full shrink-0 md:w-64"
       :placeholder="t('tenant_admin.access_rules_transfer.search')"
       :aria-label="t('tenant_admin.access_rules_transfer.search')"
     />
-    <div class="rounded-lg border md:max-h-[max(16rem,calc(90vh-23rem))] md:overflow-y-auto border-surface-200 dark:border-surface-700">
-      <div class="access-rules-grid sticky top-0 z-10 !hidden border-b border-surface-200 bg-surface-0 px-4 py-2 md:!grid dark:border-surface-700 dark:bg-surface-900">
+    <div class="access-rules-table overflow-hidden rounded-lg border border-surface-200 lg:min-h-64 lg:overflow-y-auto dark:border-surface-700">
+      <div class="access-rules-grid sticky top-0 z-10 !hidden border-b border-surface-200 bg-surface-0 px-4 py-2 lg:!grid dark:border-surface-700 dark:bg-surface-900">
         <span class="text-xs text-surface-500 dark:text-surface-400">{{ t('tenant_admin.access_rules_transfer.columns.name') }}</span>
         <div
           v-for="column in columns"
@@ -41,7 +41,8 @@
         :draft="draft"
         :labels="labels"
         :destination-name="destinationName"
-        :initially-open="opensAtStart(record)"
+        :initially-open="toggled[AccessRulesImportDraft.keyOf(record)] ?? opensAtStart(record)"
+        @toggle="isOpen => toggled[AccessRulesImportDraft.keyOf(record)] = isOpen"
         @pick="(rule, picked) => emit('pick', AccessRulesImportDraft.pickKey(record, rule), picked)"
       />
       <p
@@ -73,6 +74,8 @@ const emit = defineEmits<{ pick: [key: string, picked: boolean] }>()
 const { t } = useI18n()
 const { presets } = useAccessPresets()
 const search = ref('')
+// Searching unmounts the records it hides, so what the admin opened or closed is remembered here.
+const toggled = ref<Record<string, boolean>>({})
 
 const labels = computed(() => Object.fromEntries((presets.value ?? []).map(preset => [preset.rule, preset.name])))
 const columns = computed(() => [
@@ -99,9 +102,14 @@ const visibleRecords = computed(() => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 0.5rem 0.75rem;
+  min-height: calc(3.5rem + 1px);
 }
 
-@media (min-width: 768px) {
+.access-rules-table > section:last-child > :last-child {
+  border-bottom-width: 0;
+}
+
+@media (min-width: 1024px) {
   .access-rules-grid {
     grid-template-columns: minmax(0, 1fr) 9rem 10rem 13rem;
   }

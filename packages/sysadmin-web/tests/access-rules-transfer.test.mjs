@@ -150,6 +150,30 @@ test('a user rule that stays does not hide the loss of admin access', () => {
   assert.deepEqual(draft.rolesLosingAccess(tenant, 'aihub.admin.agent.>'), ['Admins'])
 })
 
+test('a role with a broad rule is named although another tenant rule still reaches part of it', () => {
+  const lost = (roleRule, removed, kept) => {
+    const tenant = { name: null, status: 'differs', rules_to_remove: [removed], unchanged_rules: kept }
+    const role = { name: 'Broad', status: 'same', unchanged_rules: [roleRule] }
+    return draftOf({ [pickKey(tenant, removed)]: true }, [tenant, role]).rolesLosingAccess(tenant, removed)
+  }
+  assert.deepEqual(lost('aihub.user.>', 'aihub.user.agent.>', ['aihub.user.knowledge.>']), ['Broad'])
+  assert.deepEqual(lost('aihub.admin.>', 'aihub.admin.agent.>', ['aihub.admin.knowledge.>']), ['Broad'])
+  assert.deepEqual(lost('aihub.user.agent.>', 'aihub.user.agent.>', ['aihub.user.agent.RAGAgent.hr']), ['Broad'])
+  assert.deepEqual(lost('aihub.user.>', 'aihub.user.agent.>', ['aihub.user.>']), [])
+  assert.deepEqual(lost('aihub.user.agent.RAGAgent.hr', 'aihub.user.agent.>', ['aihub.user.agent.RAGAgent.*']), [])
+})
+
+test('losing the default assistant is named, unless the tenant allows it on its own', () => {
+  const own = ['aihub.user.agent.UniversalAgent.general-assistant-1']
+  const role = { name: 'Members', status: 'same', unchanged_rules: [], own_assistant_rules: own }
+  const lost = (tenantOwn) => {
+    const tenant = { name: null, status: 'differs', rules_to_remove: ['aihub.user.agent.>'], unchanged_rules: ['aihub.user.model.>'], own_assistant_rules: tenantOwn }
+    return draftOf({ [pickKey(tenant, 'aihub.user.agent.>')]: true }, [tenant, role]).rolesLosingAccess(tenant, 'aihub.user.agent.>')
+  }
+  assert.deepEqual(lost([]), ['Members'])
+  assert.deepEqual(lost(own), [])
+})
+
 test('taking away the last tenant rule is flagged', () => {
   const tenant = { name: null, status: 'differs', rules_to_remove: ['aihub.user.agent.>'], unchanged_rules: [] }
   assert.equal(draftOf({}, [tenant]).clearsTenantRules, false)

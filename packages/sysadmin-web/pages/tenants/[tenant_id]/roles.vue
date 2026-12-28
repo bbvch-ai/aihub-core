@@ -74,7 +74,7 @@
           <Button
             type="button"
             :label="t('tenant_admin.save')"
-            :disabled="!editDraft.name || !editDraft.description || !editDraft.access_rules?.length"
+            :disabled="!editDraft.name || !editDraft.access_rules?.length"
             @click="saveEdit"
           />
         </div>

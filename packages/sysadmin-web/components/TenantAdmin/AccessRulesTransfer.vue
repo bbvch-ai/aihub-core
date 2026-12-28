@@ -34,10 +34,13 @@
       modal
       :header="t('tenant_admin.access_rules_transfer.import')"
       class="w-full max-w-5xl"
+      content-class="flex flex-col"
+      :closable="!isImporting"
+      :close-on-escape="!isImporting"
       @hide="reset"
     >
-      <div class="flex flex-col gap-5">
-        <div class="grid items-center gap-2 md:grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)]">
+      <div class="flex flex-col gap-5 lg:min-h-0">
+        <div class="grid shrink-0 gap-2 md:grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)]">
           <div class="flex min-w-0 items-center gap-3 rounded-lg border border-surface-200 px-4 py-3 dark:border-surface-700">
             <i
               class="pi pi-file"
@@ -53,11 +56,11 @@
             </div>
           </div>
           <i
-            class="pi pi-arrow-down justify-self-center md:!hidden"
+            class="pi pi-arrow-down place-self-center md:!hidden"
             aria-hidden="true"
           />
           <i
-            class="pi pi-arrow-right !hidden justify-self-center md:!block"
+            class="pi pi-arrow-right !hidden place-self-center md:!block"
             aria-hidden="true"
           />
           <div class="flex min-w-0 items-center gap-3 rounded-lg border border-surface-300 bg-surface-100 px-4 py-3 dark:border-surface-600 dark:bg-surface-800">
@@ -122,6 +125,7 @@
           :label="importedTotals ? t('tenant_admin.access_rules_transfer.close') : t('tenant_admin.access_rules_transfer.cancel')"
           severity="secondary"
           text
+          :disabled="isImporting"
           data-testid="access-rules-cancel"
           @click="dialogOpen = false"
         />

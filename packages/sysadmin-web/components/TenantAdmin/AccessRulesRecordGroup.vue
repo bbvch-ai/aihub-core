@@ -1,13 +1,13 @@
 <template>
   <section>
     <div class="access-rules-grid border-b border-surface-200 bg-surface-50 px-4 py-2 dark:border-surface-700 dark:bg-surface-800/50">
-      <div class="col-span-2 flex min-w-0 items-center gap-1 md:col-span-1">
+      <div class="col-span-2 flex min-w-0 items-center gap-1 lg:col-span-1">
         <button
           type="button"
           class="flex min-h-10 min-w-0 items-center gap-2 text-left"
           :aria-expanded="isOpen"
           :disabled="!canOpen"
-          @click="open = !open"
+          @click="toggle"
         >
           <i
             class="pi pi-chevron-right shrink-0 text-xs transition-transform"
@@ -16,13 +16,13 @@
           />
           <i
             v-if="record.name === null"
-            class="pi pi-building shrink-0 text-surface-500 dark:text-surface-400"
+            class="pi pi-building w-5 shrink-0 text-center text-surface-500 dark:text-surface-400"
             aria-hidden="true"
           />
           <template v-else>
             <Icon
               name="mage:book"
-              class="size-4 shrink-0 text-surface-500 dark:text-surface-400"
+              class="size-5 shrink-0 text-surface-500 dark:text-surface-400"
               aria-hidden="true"
             />
             <span class="sr-only">{{ t('tenant_admin.access_rules_transfer.role') }}</span>
@@ -38,34 +38,40 @@
             class="shrink-0"
           />
         </button>
-        <button
+        <!-- PrimeVue shows a tooltip on hover or on focus, never both, so the wrapper takes the hover. -->
+        <span
           v-if="hint"
           v-tooltip.top="hint"
-          type="button"
-          class="flex size-10 shrink-0 items-center justify-center text-surface-500 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-0"
-          :aria-label="hint"
+          class="flex shrink-0"
         >
-          <i
-            class="pi pi-info-circle"
-            aria-hidden="true"
-          />
-        </button>
+          <button
+            v-tooltip.focus.top="hint"
+            type="button"
+            class="flex size-10 items-center justify-center text-surface-500 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-0"
+            :aria-label="hint"
+          >
+            <i
+              class="pi pi-info-circle"
+              aria-hidden="true"
+            />
+          </button>
+        </span>
       </div>
       <template v-if="presence">
-        <div class="pl-6 md:pl-0">
-          <span class="text-xs text-surface-500 md:hidden">{{ t('tenant_admin.access_rules_transfer.source') }}</span>
+        <div class="pl-12 lg:pl-0">
+          <span class="text-xs text-surface-500 lg:hidden">{{ t('tenant_admin.access_rules_transfer.source') }}</span>
           <TenantAdminAccessRulesPresence :state="presence.source" />
         </div>
         <div>
-          <span class="text-xs text-surface-500 md:hidden">{{ t('tenant_admin.access_rules_transfer.destination') }}</span>
+          <span class="text-xs text-surface-500 lg:hidden">{{ t('tenant_admin.access_rules_transfer.destination') }}</span>
           <TenantAdminAccessRulesPresence :state="presence.destination" />
         </div>
       </template>
       <template v-else>
-        <div class="hidden md:block" />
-        <div class="hidden md:block" />
+        <div class="hidden lg:block" />
+        <div class="hidden lg:block" />
       </template>
-      <div class="col-span-2 pl-6 text-sm text-surface-500 md:col-span-1 md:pl-0 dark:text-surface-400">
+      <div class="col-span-2 pl-12 text-sm text-surface-500 lg:col-span-1 lg:pl-0 dark:text-surface-400">
         <TenantAdminAccessRulesChoice
           v-if="record.status === 'new'"
           :model-value="draft.createsRole(record)"
@@ -83,13 +89,13 @@
     <template v-if="isOpen">
       <p
         v-if="record.name === null && draft.clearsTenantRules"
-        class="border-b border-surface-200 py-2 pl-10 pr-4 text-sm text-orange-700 dark:border-surface-700 dark:text-orange-300"
+        class="border-b border-surface-200 py-2 pl-16 pr-4 text-sm text-orange-700 dark:border-surface-700 dark:text-orange-300"
       >
         {{ t('tenant_admin.access_rules_transfer.clears_tenant_rules') }}
       </p>
       <p
         v-if="!hasRules"
-        class="border-b border-surface-200 py-3 pl-10 pr-4 text-sm text-surface-500 dark:border-surface-700 dark:text-surface-400"
+        class="border-b border-surface-200 py-3 pl-16 pr-4 text-sm text-surface-500 dark:border-surface-700 dark:text-surface-400"
       >
         {{ t('tenant_admin.access_rules_transfer.no_rules') }}
       </p>
@@ -103,6 +109,7 @@
         source="present"
         destination="missing"
         :action="isSkipped ? undefined : 'add'"
+        :record-title="title"
         @update:model-value="picked => emit('pick', rule, picked)"
       />
       <TenantAdminAccessRulesRuleRow
@@ -115,12 +122,13 @@
         source="missing"
         destination="present"
         action="remove"
+        :record-title="title"
         @update:model-value="picked => emit('pick', rule, picked)"
       />
       <template v-if="record.status === 'differs' && record.unchanged_rules?.length">
         <button
           type="button"
-          class="flex min-h-11 w-full items-center gap-2 border-b border-surface-200 pl-10 pr-4 text-left text-sm text-surface-500 hover:bg-surface-50 dark:border-surface-700 dark:text-surface-400 dark:hover:bg-surface-800"
+          class="flex min-h-11 w-full items-center gap-3 border-b border-surface-200 pl-16 pr-4 text-left text-sm text-surface-500 hover:bg-surface-50 dark:border-surface-700 dark:text-surface-400 dark:hover:bg-surface-800"
           :aria-expanded="showsUnchanged"
           @click="showsUnchanged = !showsUnchanged"
         >
@@ -165,7 +173,7 @@ const props = defineProps<{
   destinationName: string
   initiallyOpen: boolean
 }>()
-const emit = defineEmits<{ pick: [rule: string, picked: boolean] }>()
+const emit = defineEmits<{ pick: [rule: string, picked: boolean], toggle: [isOpen: boolean] }>()
 
 const PRESENCE: Partial<Record<AccessRulesRecord['status'], { source: AccessRulesPresenceState, destination: AccessRulesPresenceState }>> = {
   new: { source: 'present', destination: 'missing' },
@@ -187,6 +195,11 @@ const hasRules = computed(() => props.record.status === 'differs' || storedRules
 // The tenant's own default-assistant rules are never listed, so a role with nothing else has nothing to show.
 const canOpen = computed(() => hasRules.value || !props.record.own_assistant_rules?.length)
 const isOpen = computed(() => open.value && canOpen.value)
+
+const toggle = () => {
+  open.value = !open.value
+  emit('toggle', open.value)
+}
 
 const hint = computed(() => {
   const isTenant = props.record.name === null

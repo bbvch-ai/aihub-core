@@ -25,12 +25,23 @@ const overlap = (first: string, second: string): boolean => {
   }
 }
 
+// Whether the first rule reaches everything the second one does, whatever their level.
+const covers = (broad: string, narrow: string): boolean => {
+  const outer = resourceOf(broad)
+  const inner = resourceOf(narrow)
+  for (let index = 0; ; index++) {
+    if (outer[index] === '>') return index < inner.length
+    if (index === outer.length || index === inner.length) return outer.length === inner.length
+    if (inner[index] === '>' || (outer[index] !== '*' && outer[index] !== inner[index])) return false
+  }
+}
+
 const isAdmin = (rule: string): boolean => rule.startsWith(ADMIN_PREFIX)
 
 const losesAccess = (rule: string, removed: string, remaining: string[]): boolean => {
   if (!overlap(rule, removed)) return false
   const losesAdmin = isAdmin(rule) && isAdmin(removed)
-  return !remaining.some(kept => overlap(kept, rule) && (!losesAdmin || isAdmin(kept)))
+  return !remaining.some(kept => (covers(kept, rule) || covers(kept, removed)) && (!losesAdmin || isAdmin(kept)))
 }
 
 /** What an import would do with the admin's picks, so the dialog can show each choice's effect before anything is sent. */
@@ -109,9 +120,10 @@ export class AccessRulesImportDraft {
   /** The roles that lose access when this tenant-level rule goes, although their own rules stay. */
   rolesLosingAccess(record: AccessRulesRecord, rule: string): string[] {
     if (record.name !== null || !this.changesOf(record).remove.includes(rule)) return []
-    const remaining = this.rulesAfter(record)
-    return this.records.flatMap(role =>
-      role.name !== null && this.keptRules(role).some(roleRule => losesAccess(roleRule, rule, remaining)) ? [role.name] : [])
+    const remaining = [...this.rulesAfter(record), ...(record.own_assistant_rules ?? [])]
+    const isCutOff = (role: AccessRulesRecord): boolean =>
+      [...this.keptRules(role), ...(role.own_assistant_rules ?? [])].some(roleRule => losesAccess(roleRule, rule, remaining))
+    return this.records.flatMap(role => role.name !== null && isCutOff(role) ? [role.name] : [])
   }
 
   private get tenantRecord(): AccessRulesRecord | undefined {
