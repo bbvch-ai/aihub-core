@@ -97,8 +97,9 @@ be used, or a field list that cannot be read, stops only the calls that need it.
 **13. The model's thinking goes back to it within one answer.** Kimi K2.6 now and then put its whole answer into its
 thinking when its earlier thinking was missing. The shared tool loop therefore keeps the thinking with the tool calls
 (`Message.reasoning_content`) and sends back what the same model returned in the same run, never a blank value and never
-for a later question. It is stored in the loop's events and traces, and is not shown in the chat. If an answer still
-comes back empty after a look-up, the Jira agent asks once more, without tools and with thinking off.
+for a later question; when the user corrects the request in a form, the thinking up to there is dropped. It is stored in
+the loop's events and traces, and is not shown in the chat. If an answer still comes back empty after a look-up, the
+Jira agent asks once more, without tools and with thinking off.
 
 Rejected:
 

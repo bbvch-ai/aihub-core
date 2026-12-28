@@ -1209,8 +1209,11 @@ def _change(text: str, user_words: str = "") -> RequestChange:
 class TestRequestChanges:
     """Told in the tool result only, models went on with the user's message as first written."""
 
-    async def _joined(self, state: ToolLoopState, run_context: _Context, *call_ids: str) -> ToolLoopState:
+    async def _joined(
+        self, state: ToolLoopState, run_context: _Context, *call_ids: str, thinking: str | None = None
+    ) -> ToolLoopState:
         calling = _calling(*(_tool_call(call_id, "echo", "{}") for call_id in call_ids))
+        calling = calling.model_copy(update={"reasoning_content": thinking})
         decided = ToolCallsDecidedEvent(
             state=state.model_copy(update={"messages": [*state.messages, calling]}), tool_call_ids=list(call_ids)
         )
@@ -1280,6 +1283,24 @@ class TestRequestChanges:
         assert image in changed[0].contents
         assert changed[1:] == [ANSWER]
         assert messages == before
+
+    @pytest.mark.asyncio
+    async def test_a_change_drops_the_thinking_about_the_old_request_and_only_that(self):
+        """Sent back after the change, it made Kimi ask for the old request again."""
+        run_context = _Context()
+        await RequestChanges.note("c2", _change("(now 2024)"), run_context)
+
+        looked_up = await self._joined(_state(), run_context, "c1", thinking="They want 2025.")
+        changed = await self._joined(looked_up, run_context, "c2", thinking="Now the table of 2025.")
+        later = await self._joined(changed, run_context, "c3", thinking="It is 2024 now.")
+
+        assert self._thinking(looked_up) == ["They want 2025."]
+        assert self._thinking(changed) == []
+        assert self._thinking(later) == ["It is 2024 now."]
+
+    @staticmethod
+    def _thinking(state: ToolLoopState) -> list[str]:
+        return [message.reasoning_content for message in state.messages if message.reasoning_content]
 
     @pytest.mark.asyncio
     async def test_every_call_of_the_answer_is_still_kept_for_the_next_turn(self):

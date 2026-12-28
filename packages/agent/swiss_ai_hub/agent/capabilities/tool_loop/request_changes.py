@@ -29,10 +29,13 @@ class RequestChanges:
     @staticmethod
     def into(messages: list[Message], changes: list[str]) -> list[Message]:
         """The conversation with the changes at the end of the user's last message, each once. A change made again
-        moves to the end, since the last one is what the user wants now."""
+        moves to the end, since the last one is what the user wants now. The thinking so far is dropped: it is about the
+        old request, and Kimi trusted it over the change."""
         asked_at = max((index for index, message in enumerate(messages) if message.role == "user"), default=None)
         if asked_at is None:
             return messages
+        if changes:
+            messages = [message.model_copy(update={"reasoning_content": None}) for message in messages]
         asked = messages[asked_at]
         for change in changes:
             added = TextContent(text=f"\n\n{change}")
