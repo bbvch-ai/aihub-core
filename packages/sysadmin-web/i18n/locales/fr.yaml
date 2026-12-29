@@ -94,6 +94,8 @@ tenant_admin:
     kept: 'Reste tel quel'
     action_for: 'Action d''importation pour {name}'
     no_effect: 'Sans effet : les règles du locataire ne le permettent pas.'
+    user_access_only: 'Accès utilisateur uniquement : les règles du locataire ne permettent pas l''accès administrateur.'
+    warnings: '1 avertissement | {n} avertissements'
     ends_access: 'Met aussi fin à cet accès pour {roles}.'
     clears_tenant_rules: 'Sans règles du locataire, aucun rôle ne donne d''accès.'
     already_matches: '{tenant} correspond déjà à ce fichier. Il n''y a rien à importer.'

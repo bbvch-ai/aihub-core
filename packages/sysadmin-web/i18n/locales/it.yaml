@@ -94,6 +94,8 @@ tenant_admin:
     kept: 'Resta invariato'
     action_for: 'Azione di importazione per {name}'
     no_effect: 'Nessun effetto: le regole del tenant non lo consentono.'
+    user_access_only: 'Solo accesso utente: le regole del tenant non consentono l''accesso amministratore.'
+    warnings: '1 avviso | {n} avvisi'
     ends_access: 'Termina questo accesso anche per {roles}.'
     clears_tenant_rules: 'Senza regole del tenant, nessun ruolo dà accesso.'
     already_matches: '{tenant} corrisponde già a questo file. Non c''è nulla da importare.'

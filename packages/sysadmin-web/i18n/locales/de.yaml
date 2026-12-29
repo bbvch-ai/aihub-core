@@ -94,6 +94,8 @@ tenant_admin:
     kept: 'Bleibt unverändert'
     action_for: 'Importaktion für {name}'
     no_effect: 'Ohne Wirkung: Die Mandantenregeln erlauben dies nicht.'
+    user_access_only: 'Nur Benutzerzugriff: Die Mandantenregeln erlauben keinen Adminzugriff.'
+    warnings: '1 Warnung | {n} Warnungen'
     ends_access: 'Beendet diesen Zugriff auch für {roles}.'
     clears_tenant_rules: 'Ohne Mandantenregeln gibt keine Rolle Zugriff.'
     already_matches: '{tenant} entspricht dieser Datei bereits. Es gibt nichts zu importieren.'

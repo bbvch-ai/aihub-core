@@ -6,6 +6,8 @@ const TENANT_RULES_KEY = ''
 // Only what the admin touched; everything else has its default, which adds and never removes.
 export type AccessRulesPicks = Record<string, boolean>
 
+export type AccessRulesLimit = 'no_effect' | 'user_access_only'
+
 const resourceOf = (rule: string): string[] => rule.split('.').slice(2)
 
 // Whether some resource is matched by both rules, whatever their level. A subtree counts as touching its own root.
@@ -94,12 +96,22 @@ export class AccessRulesImportDraft {
       && !this.rulesAfter(record).length && !record.own_assistant_rules?.length
   }
 
-  /** Whether a rule this import adds to a role would do nothing, because no tenant-level rule allows it. */
-  hasNoEffect(record: AccessRulesRecord, rule: string): boolean {
+  /** How the tenant-level rules hold back a rule this import adds to a role: they cap the resource and the level. */
+  limitOf(record: AccessRulesRecord, rule: string): AccessRulesLimit | undefined {
     const tenantRecord = this.tenantRecord
-    if (!tenantRecord || record.name === null || !this.changesOf(record).add.includes(rule)) return false
-    const allowed = [...this.rulesAfter(tenantRecord), ...(tenantRecord.own_assistant_rules ?? [])]
-    return !allowed.some(tenantRule => overlap(tenantRule, rule))
+    if (!tenantRecord || record.name === null || !this.changesOf(record).add.includes(rule)) return undefined
+    const allowing = [...this.rulesAfter(tenantRecord), ...(tenantRecord.own_assistant_rules ?? [])]
+      .filter(tenantRule => overlap(tenantRule, rule))
+    if (!allowing.length) return 'no_effect'
+    return isAdmin(rule) && !allowing.some(isAdmin) ? 'user_access_only' : undefined
+  }
+
+  /** How many warnings the record's rules carry, so a closed record can still show that it has some. */
+  warningCountOf(record: AccessRulesRecord): number {
+    const { add, remove } = this.changesOf(record)
+    return add.filter(rule => this.limitOf(record, rule)).length
+      + remove.filter(rule => this.rolesLosingAccess(record, rule).length).length
+      + (record.name === null && this.clearsTenantRules ? 1 : 0)
   }
 
   /** The roles that lose access when this tenant-level rule goes, although their own rules stay. */

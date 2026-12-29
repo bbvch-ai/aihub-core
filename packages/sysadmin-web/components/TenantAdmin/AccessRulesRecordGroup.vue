@@ -37,6 +37,18 @@
             severity="success"
             class="shrink-0"
           />
+          <span
+            v-if="hiddenWarnings"
+            class="flex shrink-0 items-center gap-1 text-sm text-orange-700 dark:text-orange-300"
+            :title="t('tenant_admin.access_rules_transfer.warnings', hiddenWarnings)"
+          >
+            <i
+              class="pi pi-exclamation-triangle"
+              aria-hidden="true"
+            />
+            <span aria-hidden="true">{{ hiddenWarnings }}</span>
+            <span class="sr-only">{{ t('tenant_admin.access_rules_transfer.warnings', hiddenWarnings) }}</span>
+          </span>
         </button>
         <!-- PrimeVue shows a tooltip on hover or on focus, never both, so the wrapper takes the hover. -->
         <span
@@ -105,7 +117,7 @@
         :model-value="draft.isPicked(record, rule)"
         :rule="rule"
         :label="labels[rule]"
-        :note="draft.hasNoEffect(record, rule) ? t('tenant_admin.access_rules_transfer.no_effect') : undefined"
+        :note="limitNote(rule)"
         source="present"
         destination="missing"
         :action="isSkipped ? undefined : 'add'"
@@ -221,6 +233,14 @@ const summary = computed(() => {
     ? t('tenant_admin.access_rules_transfer.changes', count)
     : t('tenant_admin.access_rules_transfer.no_change')
 })
+
+// An open record shows each warning on its rule, so the header only counts them while they are out of sight.
+const hiddenWarnings = computed(() => isOpen.value ? 0 : props.draft.warningCountOf(props.record))
+
+const limitNote = (rule: string): string | undefined => {
+  const limit = props.draft.limitOf(props.record, rule)
+  return limit && t(`tenant_admin.access_rules_transfer.${limit}`)
+}
 
 const lossNote = (rule: string): string | undefined => {
   const roles = props.draft.rolesLosingAccess(props.record, rule)

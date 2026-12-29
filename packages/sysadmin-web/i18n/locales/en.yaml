@@ -91,6 +91,8 @@ tenant_admin:
     kept: 'Kept as is'
     action_for: 'Import action for {name}'
     no_effect: 'No effect: the tenant rules do not allow this.'
+    user_access_only: 'User access only: the tenant rules do not allow admin access.'
+    warnings: '1 warning | {n} warnings'
     ends_access: 'Also ends this access for {roles}.'
     clears_tenant_rules: 'Without tenant rules, no role gives access to anything.'
     already_matches: '{tenant} already matches this file. There is nothing to import.'

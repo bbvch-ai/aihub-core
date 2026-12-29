@@ -374,8 +374,9 @@ before descriptions were left out is rejected at its first `description` line: e
 Roles that only the destination has are listed as **Kept as is**, and so are the tenant rules when the file has no
 `tenant_rules` section.
 
-The dialog warns when a role rule it adds would have no effect because the tenant rules do not allow it, and when
-removing a tenant rule also ends access for roles.
+The dialog warns when a role rule it adds would have no effect because the tenant rules do not allow it, when an admin
+rule would give only user access because the tenant rules allow no more, and when removing a tenant rule also ends
+access for roles. A collapsed record shows how many warnings it holds.
 
 The rules that grant a tenant its own default assistant name an agent profile created for that tenant only. Export
 leaves them out, and import always keeps the target tenant's own.

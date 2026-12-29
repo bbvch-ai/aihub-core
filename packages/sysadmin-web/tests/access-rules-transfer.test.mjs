@@ -121,9 +121,20 @@ test('a file that only matches or misses the tenant changes nothing', () => {
 })
 
 test('an added role rule is flagged while no tenant rule allows it', () => {
-  assert.equal(draftOf().hasNoEffect(READERS, 'aihub.user.model.large'), true)
-  assert.equal(draftOf().hasNoEffect(FINANCE, 'aihub.user.agent.controlling.*'), false)
-  assert.equal(draftOf({ [pickKey(READERS)]: false }).hasNoEffect(READERS, 'aihub.user.model.large'), false)
+  assert.equal(draftOf().limitOf(READERS, 'aihub.user.model.large'), 'no_effect')
+  assert.equal(draftOf().limitOf(FINANCE, 'aihub.user.agent.controlling.*'), undefined)
+  assert.equal(draftOf({ [pickKey(READERS)]: false }).limitOf(READERS, 'aihub.user.model.large'), undefined)
+})
+
+test('an added admin rule is flagged when the tenant rules allow only user access', () => {
+  const limitUnder = (tenantRules, rule) => {
+    const role = { name: 'Admins', status: 'new', rules_to_add: [rule] }
+    return draftOf({}, [{ name: null, status: 'same', unchanged_rules: tenantRules }, role]).limitOf(role, rule)
+  }
+  assert.equal(limitUnder(['aihub.user.service.>'], 'aihub.admin.service.roles'), 'user_access_only')
+  assert.equal(limitUnder(['aihub.user.service.>', 'aihub.admin.service.roles'], 'aihub.admin.service.roles'), undefined)
+  assert.equal(limitUnder(['aihub.admin.service.>'], 'aihub.user.service.roles'), undefined)
+  assert.equal(limitUnder(['aihub.admin.agent.>'], 'aihub.admin.service.roles'), 'no_effect')
 })
 
 test('removing a tenant rule names the roles that lose access through it', () => {
@@ -136,7 +147,7 @@ test('a rule this import only adds is not reported as lost access', () => {
   const auditors = { name: 'Auditors', status: 'new', rules_to_add: ['aihub.user.knowledge.audit.>'] }
   const draft = draftOf({ [pickKey(TENANT, 'aihub.user.knowledge.>')]: true }, [TENANT, auditors])
   assert.deepEqual(draft.rolesLosingAccess(TENANT, 'aihub.user.knowledge.>'), [])
-  assert.equal(draft.hasNoEffect(auditors, 'aihub.user.knowledge.audit.>'), true)
+  assert.equal(draft.limitOf(auditors, 'aihub.user.knowledge.audit.>'), 'no_effect')
 })
 
 test('a user rule that stays does not hide the loss of admin access', () => {
@@ -261,6 +272,18 @@ test('each kind of record explains itself in one hint', (t) => {
   assert.match(hintOf(LEGAL), /role_not_in_file.*Zurich Operations/)
   assert.equal(hintOf(READERS), undefined)
   assert.equal(hintOf(FINANCE), undefined)
+})
+
+test('a closed record counts its warnings, and an open one shows them on its rules', (t) => {
+  const readers = group(t, READERS)
+  assert.equal(readers.hiddenWarnings.value, 0)
+  readers.toggle()
+  assert.equal(readers.hiddenWarnings.value, 1)
+  const removal = { [pickKey(TENANT, 'aihub.user.knowledge.>')]: true }
+  assert.equal(draftOf().warningCountOf(TENANT), 0)
+  assert.equal(draftOf(removal).warningCountOf(TENANT), 1)
+  const bare = { name: null, status: 'differs', rules_to_remove: ['aihub.user.agent.>'] }
+  assert.equal(draftOf({ [pickKey(bare, 'aihub.user.agent.>')]: true }, [bare]).warningCountOf(bare), 1)
 })
 
 test('a skipped role still opens, so its rules can be read before adding it', (t) => {
