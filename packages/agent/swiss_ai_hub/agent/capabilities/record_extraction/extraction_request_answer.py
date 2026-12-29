@@ -31,6 +31,13 @@ class ExtractionRequestAnswer(ExtractionRequestPlainAnswer):
             "the schema, so the model reading the request cannot write it."
         ),
     ] = None
+    refused_collections: Annotated[
+        SkipJsonSchema[list[str]],
+        Field(
+            description="The outside collections the message clearly calls a collection. Set by code "
+            "(`CollectionBoundary`), left out of the schema."
+        ),
+    ] = []
 
     @classmethod
     def without_terms(cls, plain: ExtractionRequestPlainAnswer) -> Self:

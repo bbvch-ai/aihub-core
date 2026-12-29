@@ -122,6 +122,13 @@ class ExtractionRequestPlainAnswer(BaseModel):
             "also for a request for all documents."
         ),
     ] = None
+    outside_collections: Annotated[
+        list[str],
+        Field(
+            description="Collections the user asks to read from that the scope does not list, each name as the message "
+            "writes it, e.g. 'archive' for 'from the collection archive'; never a type of document or a topic."
+        ),
+    ] = []
 
     @field_validator("document_types", mode="before")
     @classmethod

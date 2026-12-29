@@ -182,9 +182,9 @@ und kann in seiner Anfrage eine Sammlung oder einen Ordner nennen, den der Leses
 Profils nimmt.
 
 Ein Profil pro Zweck, etwa eines für Rechnungen und eines für Verträge, jedes mit einer Beschreibung wie der obigen,
-erlaubt es einem Universal Agent, jedes in derselben Unterhaltung nach seiner Tabelle zu fragen. Ein Ort, den die
-Anfrage ausserhalb der Sammlungen des Profils nennt, liest nichts, und die Antwort sagt es, sodass eine Beschreibung,
-die die falsche Sammlung nennt, schnell auffällt.
+erlaubt es einem Universal Agent, jedes in derselben Unterhaltung nach seiner Tabelle zu fragen. Nennt die Anfrage eine
+Sammlung, die das Profil nicht liest, wird nichts gelesen, und die Antwort sagt es, sodass eine Beschreibung, die die
+falsche Sammlung nennt, schnell auffällt.
 
 ### Das Anfrageformular
 
@@ -391,10 +391,13 @@ entscheidet, und seine anderen Teile werden gar nicht gelesen. Siehe ADR
 - **Er bewahrt die Datei nicht für immer auf.** Die CSV-Datei wird sieben Tage aufbewahrt; die an einen Chat angehängte
   Kopie bleibt beim Chat.
 - **Er liest nie ausserhalb seines Bereichs.** Es werden nur die Sammlungen des Profils verwendet, eingegrenzt auf
-  diejenigen, die der anfragende Benutzer lesen darf, und auf den Pfadfilter des Profils. Eine Anfrage nach anderen
-  Dokumenten oder eine `#`-Referenz auf eine Sammlung, die das Profil nicht enthält, wird weggelassen, und die Antwort
-  sagt es; eine Datei, die der Benutzer ausserhalb des Bereichs nennt, wird als nicht gefunden gemeldet und nie durch
-  eine ähnliche ersetzt.
+  diejenigen, die der anfragende Benutzer lesen darf, und auf den Pfadfilter des Profils. Eine Anfrage, die klar eine
+  andere Sammlung nennt (*«aus der Sammlung contracts»*, *«tangdrive/invoices»*) oder mit `#` nur solche Sammlungen
+  auswählt, liest nichts, und die Antwort sagt, welche Sammlungen der Agent liest. Steht sie neben einer Sammlung, die
+  er liest, wird die andere weggelassen, und die Antwort sagt es. Kann die Formulierung ebenso eine Dokumentart meinen
+  (*«die Beträge aus contracts»*), wird die Anfrage ausgeführt, und eine Zeile zuoberst sagt, woher die Tabelle stammt;
+  eine Datei, die der Benutzer ausserhalb des Bereichs nennt, wird als nicht gefunden gemeldet und nie durch eine
+  ähnliche ersetzt.
 
 ## Grenzen
 

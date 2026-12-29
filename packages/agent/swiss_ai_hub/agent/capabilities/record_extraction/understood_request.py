@@ -5,6 +5,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.collection_boundary import CollectionBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_form import FORM
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_parts import ExtractionRequestParts
@@ -32,6 +33,7 @@ class UnderstoodRequest:
         collections = ", ".join(collection.label for collection in scope.collections)
         lines = [
             t(f"{_MESSAGES}.understood"),
+            *CollectionBoundary.lines(reading, scope, t),
             t(f"{_MESSAGES}.understood_collections", collections=collections),
             *UnderstoodRequest._types(scope, t),
             *([t(f"{_MESSAGES}.understood_profile_columns", columns=profile_columns)] if profile_columns else []),
