@@ -88,6 +88,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_requ
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_response_event import (
     ExtractionCallFormResponseEvent,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_reading import ExtractionCallReading
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_planner import ExtractionPlanner
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_answer import ExtractionRequestAnswer
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_run import ExtractionRun
@@ -99,6 +100,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import (
     ExtractionTable,
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
+from swiss_ai_hub.agent.capabilities.record_extraction.profile_condition import ProfileCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.reading_heartbeat import ReadingHeartbeat
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction import (
     RecordExtraction,
@@ -1558,6 +1560,21 @@ class TestAsATool:
         assert isinstance(request, ExtractRecordsEvent)
         assert (request.tool_call_id, request.collections, request.instructions) == ("c1", [FINANCE], "hardware")
         assert (request.row_terms, request.document_terms, request.confirmed) == ("Laptop|Rack", "Hooli", False)
+
+    def test_an_answered_form_stays_within_the_profiles_condition_and_keeps_the_users_rows(self):
+        profile = ProfileCondition(document_condition="from Hooli", rows="only hardware")
+        understood = _read(INVOICES, instructions="as read").model_copy(update={"profile_condition": profile})
+        answered = understood.model_copy(update={"instructions": "above CHF 100"})
+        call = ToolCallApprovedEvent(tool_call_id="c1", name="extract_records", arguments={}, kind="function")
+        listing = KnowledgeDocumentListing.from_summaries([_summary("invoices/2025/a.pdf")])
+
+        request = ExtractionCallReading.extraction(call, answered, _scope(), listing, T)
+
+        assert isinstance(request, ExtractRecordsEvent)
+        assert request.document_condition == "from Hooli"
+        assert "above CHF 100" in (request.instructions or "")
+        assert "only hardware" in (request.instructions or "")
+        assert "as read" not in (request.instructions or "")
 
     @pytest.mark.asyncio
     async def test_the_request_is_read_alone_by_the_shared_reading_step(self):

@@ -465,27 +465,33 @@ the model:
   dates them outside the period, run in `asyncio.to_thread`; the result says how many it left out and how many listed
   have no date in their path. With a period, a glob's date folders that only repeat it are widened first
   (`RequestedLocation.without_period_folders`, an empty `path_regex` counting as none) unless the user wrote them as a
-  path (`ToolContext.user_text`), and the result names the glob searched (private#520). The list, search and rank tools
-  take an optional `collection` (`database/collection` as their results list it; a path starts inside it, so never in
-  `path_glob`), which narrows the collections before anything is listed, searched or ranked, so pages and offsets count
-  that collection only; a name outside the scope fails the call with the scope's collections
-  (`KnowledgeDocumentTools._named`). `select_knowledge_documents` refuses an `any_of` collection outside the scope the
-  same way, before anything is resolved. The scope is `KnowledgeDocumentScope`: the knowledge tool's collections
-  (`KnowledgeDocumentFields` extends `KnowledgeToolFields`), narrowed to what the asking user may read and, with
-  `narrow_references`, letting `#` references only pick among them (`KnowledgeToolScope.narrowed_collections`); the
-  profile's `path_glob` is applied before anything reaches the model, so a model can only narrow it. Results are compact
-  pages with the position first, so a cut result never loses where to continue, and errors raise so the loop marks the
-  call failed. A search shows the first two matching lines of each document (`SEARCH_PAGE_LIMITS`); when a document has
-  more, the result says so and that the shown lines and a part read must never be counted or added up, since a model
-  added up one part of a 74-sheet workbook and gave it as the total. A disabled profile gets no functions at all
-  (`spec_functions = []` in `__init__`), which is what keeps existing profiles unchanged. `read_knowledge_document`
-  displays each part it reads as core's `KnowledgeDocumentReadEvent`, which the OpenWebUI pipe lists as a source under
-  `CitationId.of(document_id)`, the id a knowledge search gives the same document; the result tells the model to cite
-  that id (when `ToolContext.cite_sources`), never the hex id the tools take, which no chat client links. The ranking
-  stays within the same scope and glob; the KEA's discovery prompt and the Universal Agent's `prompt.document_search`
-  (added while the document tools are on) say when to search by keyword and when to rank by meaning; the latter also
-  sends counts and totals to `extract_records`. `knowledge_documents.discovery` (off by default) belongs to the KEA
-  only: `KnowledgeDocumentConfig.as_form()` leaves it out and the KEA adds `discovery_input()`; it replaced the KEA's
+  path (`ToolContext.user_text`), and the result names the glob searched (private#520). It also takes `document_types`
+  and `attribute_conditions` (private#572), applied after the period by `NarrowedListing` with core's
+  `DocumentMetadataFilter`: each listed document is marked `yes` or `unknown`, the matches first, a filter that leaves
+  out every document lists nothing (an extraction sets it aside instead, since a judge follows there), and a condition
+  code cannot compare fails the call. Where a document in scope has a recorded type, the first page names the types with
+  their counts and attributes (`RecordedTypes`, which the extraction's reading uses too); where none has, a filtered
+  listing points at the search and ranking tools instead. The list, search and rank tools take an optional `collection`
+  (`database/collection` as their results list it; a path starts inside it, so never in `path_glob`), which narrows the
+  collections before anything is listed, searched or ranked, so pages and offsets count that collection only; a name
+  outside the scope fails the call with the scope's collections (`KnowledgeDocumentTools._named`).
+  `select_knowledge_documents` refuses an `any_of` collection outside the scope the same way, before anything is
+  resolved. The scope is `KnowledgeDocumentScope`: the knowledge tool's collections (`KnowledgeDocumentFields` extends
+  `KnowledgeToolFields`), narrowed to what the asking user may read and, with `narrow_references`, letting `#`
+  references only pick among them (`KnowledgeToolScope.narrowed_collections`); the profile's `path_glob` is applied
+  before anything reaches the model, so a model can only narrow it. Results are compact pages with the position first,
+  so a cut result never loses where to continue, and errors raise so the loop marks the call failed. A search shows the
+  first two matching lines of each document (`SEARCH_PAGE_LIMITS`); when a document has more, the result says so and
+  that the shown lines and a part read must never be counted or added up, since a model added up one part of a 74-sheet
+  workbook and gave it as the total. A disabled profile gets no functions at all (`spec_functions = []` in `__init__`),
+  which is what keeps existing profiles unchanged. `read_knowledge_document` displays each part it reads as core's
+  `KnowledgeDocumentReadEvent`, which the OpenWebUI pipe lists as a source under `CitationId.of(document_id)`, the id a
+  knowledge search gives the same document; the result tells the model to cite that id (when
+  `ToolContext.cite_sources`), never the hex id the tools take, which no chat client links. The ranking stays within the
+  same scope and glob; the KEA's discovery prompt and the Universal Agent's `prompt.document_search` (added while the
+  document tools are on) say when to search by keyword and when to rank by meaning; the latter also sends counts and
+  totals to `extract_records`. `knowledge_documents.discovery` (off by default) belongs to the KEA only:
+  `KnowledgeDocumentConfig.as_form()` leaves it out and the KEA adds `discovery_input()`; it replaced the KEA's
   top-level `discovery` and the removed `semantic_search` checkbox, whose stored values are ignored. Tools have no
   per-run store, so each page ranks the whole scope again (one listing, one embedding per model, one grouped search per
   database) under a 20 s `KnowledgeSearchBudget` and slices it; each page says how many documents were ranked, whether
@@ -508,8 +514,17 @@ the model:
     `KnowledgeDocumentListing.of_types` keeps related and unclassified documents and, unlike a request's metadata
     filter, is never set aside. The reading is shown the types outside the boundary (`TypeBoundary.outside_lines`) so it
     can name them, and `TypeBoundary.refusal` answers a reading that names only such types before anything is read (KEA
-    discover step, `ExtractionStart`, `ExtractionCallReading`). `with_metadata_the_user_named` also reads the profile's
-    instructions, so a type they name counts like one the user names. `UnderstoodRequest` names the profile's types.
+    discover step, `ExtractionStart`, `ExtractionCallReading`). `UnderstoodRequest` names the profile's types.
+  - **The profile's condition is read apart** (aihub-core-private#609). `ProfileInstructionReading` reads the
+    instruction prompt into a `ProfileCondition` (document condition, types, values, rows) in a call of its own, next to
+    `ExtractionRequestReading` in `WholeScopeRequest.read`: read together, Kimi drops the profile's supplier when the
+    message names another. It is kept on `ExtractionRequestAnswer.profile_condition`, outside the schema the model
+    fills, and joined by code through `bounded_filter`, `bounded_document_condition` and `bounded_rows`: use these, not
+    the request's own fields, wherever documents are selected or judged. `ProfileBoundary.refusal` answers a request
+    that contradicts it (`profile_conflict`, kept only when the name stands in the user's words) before anything is
+    read; `ProfileBoundary.lines` names it in the answer, the form and the discovery loop. Instructions that cannot be
+    read stop the request (`UnreadableProfileInstructionsError`, answered with a message of its own). ADR
+    `2026_12_28_profile_condition_read_apart_from_the_request`.
   - **Profile columns lead every table** (#573 follow-up). `RecordExtractionConfig.columns` (set by the Instruction
     section below; `profile_columns` trims it) is passed to the reading (`profile_columns` in `read_request`, so the
     model lists only further columns) and merged in code by `ExtractionRequestPlainAnswer.with_profile_columns`: in
@@ -527,9 +542,9 @@ the model:
     `KnowledgeDocumentSelector.resolve(strict_types=)`, `ExtractionCallForm` and `TypeBoundary` into core's
     `DocumentMetadataFilter.strict` (no related or untyped document). `WholeScopeRequest._profile_kind` sets
     `document_kind` from the type's description. What the type leaves out is not counted in the answer; unclassified
-    documents wait for the classification backfill. The request reading presents the profile prompt as instructions for
-    every request whose conditions count like the user's (`extraction_request_reading` prompt, `profile_instructions`).
-    ADR `2026_12_18_profile_instruction_section_reads_one_type`.
+    documents wait for the classification backfill. The request reading sees the profile prompt for its guidance only
+    (`read_request` prompt, `profile_instructions`); its condition is read apart, see above. ADR
+    `2026_12_18_profile_instruction_section_reads_one_type`.
   - **Asking is a profile switch** (#573). `RecordExtractionConfig.confirm_request` (off by default) turns on the
     request forms and the sample below; `ExtractionConfirmation.asks(config, run_context)` is false without it and
     always in a run called as a tool (`ToolApprovals.nobody_to_ask`), since the dispatcher fails such a run when it

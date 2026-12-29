@@ -71,4 +71,9 @@ by what ingestion stored.
 - A document classified wrongly is left out without a model ever seeing it. The summary names up to ten left-out paths
   and the count of all of them, so this stays visible. Accuracy beyond invoices has not been measured against the #2346
   targets yet.
-- The Universal Agent's `extract_records` tool takes no filter. It still selects by path and text.
+- *Amended 2026-12-28 (private#572):* the Universal Agent uses the filter too. `extract_records` reads it from the
+  request's words (ADR `2026_12_17_extract_records_reads_the_request_in_words`), and `list_knowledge_documents` takes
+  `document_types` and `attribute_conditions`. No judge follows a listing, so it differs from an extraction in three
+  ways: a kept document that is only unknown is marked as such, a filter that leaves out every document lists nothing
+  instead of being set aside, and a condition no code can read fails the call instead of being dropped.
+  `select_knowledge_documents` takes no filter, since `extract_records` does not read its selection.

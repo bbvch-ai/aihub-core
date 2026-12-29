@@ -1,10 +1,15 @@
-from typing import Annotated, Self
+from typing import Annotated, Self, override
 
 from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
+from swiss_ai_hub.core.generative_ai import DocumentMetadataFilter, KnowledgeDocumentSelection
+from swiss_ai_hub.core.i18n import LocaleHandler
 
+from swiss_ai_hub.agent.capabilities.record_extraction.document_condition_text import DocumentConditionText
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_request_plain_answer import (
     ExtractionRequestPlainAnswer,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.profile_condition import ProfileCondition
 
 
 class ExtractionRequestAnswer(ExtractionRequestPlainAnswer):
@@ -19,7 +24,54 @@ class ExtractionRequestAnswer(ExtractionRequestPlainAnswer):
         str | None,
         Field(description="Words or a regular expression the documents holding wanted rows contain, e.g. a supplier."),
     ]
+    profile_condition: Annotated[
+        SkipJsonSchema[ProfileCondition | None],
+        Field(
+            description="The condition the profile's instructions set, joined to the request's by code. Left out of "
+            "the schema, so the model reading the request cannot write it."
+        ),
+    ] = None
 
     @classmethod
     def without_terms(cls, plain: ExtractionRequestPlainAnswer) -> Self:
         return cls(**plain.model_dump(), row_terms=None, document_terms=None)
+
+    @property
+    @override
+    def selection(self) -> KnowledgeDocumentSelection:
+        """The request's selection, narrowed by the profile's types and values."""
+        return super().selection.model_copy(update={"metadata_filter": self.bounded_filter})
+
+    @property
+    def bounded_filter(self) -> DocumentMetadataFilter | None:
+        """The request's types and values and the profile's, all of which must hold."""
+        profile = self.profile_condition
+        if profile is None:
+            return self.metadata_filter
+        return DocumentMetadataFilter.of(
+            profile.allowed_types(self.document_types) or profile.document_types,
+            [*profile.attribute_conditions, *self.attribute_conditions],
+        )
+
+    def bounded_document_condition(self, t: LocaleHandler) -> str | None:
+        """Both document conditions in words, as the judge reads them. A side stated only as recorded values is put
+        into words too: the judge reads those values itself only while no condition is written."""
+        profile = self.profile_condition
+        if profile is None or not (profile.document_condition or profile.attribute_conditions):
+            return self.document_condition
+        requested, fixed = (
+            side.document_condition
+            or DocumentConditionText.of(None, None, t, DocumentMetadataFilter.of([], side.attribute_conditions))
+            for side in (self, profile)
+        )
+        return self._joined(requested, fixed, t)
+
+    def bounded_rows(self, t: LocaleHandler) -> str | None:
+        return self._joined(self.instructions, self.profile_condition.rows if self.profile_condition else None, t)
+
+    @staticmethod
+    def _joined(requested: str | None, fixed: str | None, t: LocaleHandler) -> str | None:
+        """One sentence saying that both must hold: two conditions merely listed read as alternatives."""
+        if requested and fixed:
+            return t("agent.record_extraction.request.both_conditions", requested=requested, profile=fixed)
+        return requested or fixed

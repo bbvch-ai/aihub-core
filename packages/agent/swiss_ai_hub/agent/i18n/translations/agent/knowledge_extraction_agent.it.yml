@@ -26,7 +26,7 @@ config:
   instruction:
     prompt:
       label: 'Prompt di istruzione'
-      help: 'Aggiunto dopo le istruzioni proprie dell''agente a ogni richiesta di questo profilo: come sono nominati i documenti, quali cartelle contengono cosa, come leggere un valore. Il periodo, la condizione sul documento e la condizione di filtro vengono da ogni richiesta.'
+      help: 'Aggiunto dopo le istruzioni proprie dell''agente a ogni richiesta di questo profilo: come sono nominati i documenti, quali cartelle contengono cosa, come leggere un valore. Una condizione scritta qui, come un solo fornitore, vale per ogni richiesta: una richiesta può restringerla, mai sostituirla. Il periodo viene da ogni richiesta.'
       default: 'Riporta ogni valore esattamente come lo scrive il documento: gli importi con la loro valuta, le date come stampate. Lascia vuoto un valore quando il documento non lo indica; non indovinarlo né calcolarlo mai.'
     document_type:
       label: 'Tipo di documento'
@@ -106,6 +106,7 @@ messages:
     "ogni posizione hardware sulle fatture 2025: numero di fattura, articolo, importo".'
   declined: Poiché ha rifiutato la richiesta, non ho letto alcun documento. Invii
     una nuova richiesta quando desidera una tabella.
+  unreadable_instructions: 'Non ho potuto leggere le istruzioni di questo agente, quindi non ho letto alcun documento: possono limitare ciò che legge. Riprovi. Se succede di nuovo, chieda a un amministratore di controllare il Prompt di istruzione nel profilo dell''agente.'
   no_request: Non ho capito quale tabella desidera. Indichi i record che le servono
     e le colonne della tabella.
 form:
