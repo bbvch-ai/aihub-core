@@ -14,8 +14,9 @@ _TIME = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?")
 _PART = re.compile(r"\d+|[^\W\d_]+")
 _NUMBER_OF_NAME = {**DateTextParser.MONTHS, **DateTextParser.ITALIAN_QUARTERS}
 # "31.12.2025¹" and "31.12.2025 2)": the mark belongs to a note below the table.
-_FOOTNOTE = re.compile(r"[¹²³⁰⁴-⁹]+$|(?:\s*\(|\s+)\d\)$")
-_RESTATED = re.compile(r"\s+/\s+|[()\n;]")
+_RAISED_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+_FOOTNOTE = re.compile(r"[\s(]\d\)$")
+_RESTATED = re.compile(r"\s/\s|[()\n;]")
 _BARE_YEAR = re.compile(r"\d{4}")
 _PADDED_MONTH = re.compile(r"0\d\.\d{4}")
 # A month such as "3.2025", which a rate or a price with four decimals is written like too.
@@ -25,7 +26,7 @@ _CENTURIES_OF_DOCUMENTS = ("19", "20")
 _ROUND_DECIMALS = 50
 # Longer than any single date is written, so prose in a cell is never searched for one.
 _DATE_CHARACTERS = 40
-# Checked before the mark is taken off: the pattern takes seconds on a cell of many thousand spaces.
+# Checked before the mark is taken off, so no pattern runs over a cell of many thousand characters.
 _FOOTNOTE_CHARACTERS = 5
 _CELLS_SHOWN = 5
 
@@ -41,7 +42,7 @@ class TableDate:
         text = cell.strip()
         if len(text) > _DATE_CHARACTERS + _FOOTNOTE_CHARACTERS:
             return None
-        text = _FOOTNOTE.sub("", text)
+        text = _FOOTNOTE.sub("", text.rstrip(_RAISED_DIGITS)).rstrip()
         if len(text) > _DATE_CHARACTERS:
             return None
         held = TableDate._read_whole(text)
