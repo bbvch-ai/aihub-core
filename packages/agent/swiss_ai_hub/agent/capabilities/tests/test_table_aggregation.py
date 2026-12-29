@@ -3,11 +3,13 @@ import re
 
 import pytest
 from llama_index.core.utils import get_tokenizer
+from swiss_ai_hub.core.generative_ai import NormalizedDate, PeriodTextParser
 
 from swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation import TableAggregation
 from swiss_ai_hub.agent.capabilities.record_extraction.table_condition import TableCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.table_measure import TableMeasure
 from swiss_ai_hub.agent.capabilities.record_extraction.table_number import TableNumber
+from swiss_ai_hub.agent.capabilities.record_extraction.table_reading_budget import FALLBACK_PAGE_TOKENS
 
 COLUMNS = ["File", "Item name", "Size", "Quantity"]
 ROWS = [
@@ -136,11 +138,154 @@ def test_number_conditions_compare_numbers_and_skip_text():
     assert [row[3] for row in matching] == ["15", "9"]
 
 
-def test_a_number_condition_without_a_number_is_refused():
-    condition = _when("Quantity", "above", "many")
+@pytest.mark.parametrize("value", ["many", "03/04/2025", "31.02.2025"])
+def test_a_comparison_with_neither_a_number_nor_a_certain_date_is_refused(value: str):
+    conditions = [_when("Quantity", "above", value)]
 
-    with pytest.raises(ValueError, match="no number"):
-        TableAggregation.matching(COLUMNS, ROWS, [condition])
+    with pytest.raises(ValueError, match="no number or date .* YYYY-MM-DD"):
+        TableAggregation.matching(COLUMNS, ROWS, conditions)
+
+
+DATED = [
+    ["Invoice", "Date"],
+    ["1", "2025-06-30"],
+    ["2", "01.07.2025"],
+    ["3", "30. September 2025"],
+    ["4", "2025-10-01"],
+]
+
+
+@pytest.mark.parametrize(
+    ("conditions", "invoices"),
+    [
+        ([("at_least", "2025-07-01"), ("at_most", "2025-09-30")], ["2", "3"]),
+        ([("above", "2025-07-01"), ("below", "2025-10-01")], ["3"]),
+        ([("at_least", "Q3 2025"), ("at_most", "Q3 2025")], ["2", "3"]),
+        ([("above", "Q3 2025")], ["4"]),
+        ([("below", "01.07.2025")], ["1"]),
+    ],
+)
+def test_dates_compare_by_day_however_the_table_writes_them(conditions: list[tuple[str, str]], invoices: list[str]):
+    columns, *rows = DATED
+
+    matching = TableAggregation.matching(columns, rows, [_when("Date", *condition) for condition in conditions])
+
+    assert [row[0] for row in matching] == invoices
+
+
+@pytest.mark.parametrize(
+    ("column", "met"),
+    [
+        (["2024", "2025", "2026"], ["2025", "2026"]),
+        (["2024-12-31", "2025-01-01", "open"], ["2025-01-01"]),
+        (["2024", "2025-03-01", "2025-08-01"], ["2025-03-01", "2025-08-01"]),
+        (["150", "2024", "3000.5"], ["3000.5"]),
+        (["3.2024", "11.2025"], ["11.2025"]),
+        (["1.2500", "2500", "3.1000"], ["2500"]),
+    ],
+)
+def test_a_bare_year_is_a_date_unless_the_column_holds_other_numbers(column: list[str], met: list[str]):
+    matching = TableAggregation.matching(["Year"], [[cell] for cell in column], [_when("Year", "at_least", "2025")])
+
+    assert [row[0] for row in matching] == met
+
+
+@pytest.mark.parametrize(
+    ("column", "bound", "met"),
+    [
+        (["1.9812", "2.1345"], "1.9512", ["1.9812", "2.1345"]),
+        (["1.1950", "1.2010"], "1.1987", ["1.2010"]),
+        (["12.2024", "01.2025", "02.2025"], "12.2024", ["01.2025", "02.2025"]),
+        (["11.2024", "12.2025"], "03.2025", ["12.2025"]),
+        (["1.2025", "Februar 2025"], "12.2024", ["1.2025", "Februar 2025"]),
+        (["5.2024", "10.2026", "12.2024", "4.2025"], "3.2025", ["10.2026", "4.2025"]),
+        (["5.2024", "10.2026", "4.1875"], "3.2025", ["5.2024", "10.2026", "4.1875"]),
+        (["9.1987", "10.1995", "5.2001"], "1.1990", ["10.1995", "5.2001"]),
+        (["1.2000", "3.1900"], "2.1950", ["3.1900"]),
+        (["1.2025", "1.2035"], "1.2030", ["1.2035"]),
+        (["1.2500", "2.7500", "12.5000"], "1000", []),
+        (["1.2000", "3.1950"], "1000", []),
+        (["1.9812", "1.2034", "31.01.2026"], "1.5000", ["1.9812"]),
+    ],
+)
+def test_a_rate_with_four_decimals_is_no_month_unless_the_column_is_certain_to_hold_dates(
+    column: list[str], bound: str, met: list[str]
+):
+    matching, undated = TableAggregation.filtered(
+        ["Value"], [[cell] for cell in column], [_when("Value", "above", bound)]
+    )
+
+    assert [row[0] for _, row in matching] == met
+    assert undated == []
+
+
+@pytest.mark.parametrize(
+    ("column", "bound", "met", "left_out"),
+    [
+        (["31.01.2026", "15.12.2025", "30"], "2026", ["31.01.2026"], ["30"]),
+        (["31.12.2025", "31.12.2026", "12"], "2026", ["31.12.2026"], ["12"]),
+        (["03.2026", "12.2025", "30"], "01.2026", ["03.2026"], ["30"]),
+    ],
+)
+def test_a_stray_number_among_dates_is_left_out_and_named_rather_than_every_date(
+    column: list[str], bound: str, met: list[str], left_out: list[str]
+):
+    matching, undated = TableAggregation.filtered(
+        ["Due"], [[cell] for cell in column], [_when("Due", "at_least", bound)]
+    )
+
+    assert [row[0] for _, row in matching] == met
+    assert [cell for _, cell in undated] == left_out
+
+
+def test_reading_dates_takes_no_time_from_the_patterns(monkeypatch: pytest.MonkeyPatch):
+    seconds = 0.0
+
+    def slow_parse(cell: str) -> NormalizedDate | None:
+        nonlocal seconds
+        seconds += 10
+        return PeriodTextParser.parse(cell)
+
+    module = "swiss_ai_hub.agent.capabilities.record_extraction.table_aggregation"
+    monkeypatch.setattr(f"{module}.time.monotonic", lambda: seconds)
+    monkeypatch.setattr(f"{module}.TableDate.parse", slow_parse)
+    where = [_when("Date", "at_least", "2025-07-01"), _when("Invoice", "matches", "^[23]")]
+    columns, *rows = DATED
+
+    assert [row[0] for row in TableAggregation.matching(columns, rows, where)] == ["2", "3"]
+
+
+def test_rows_left_out_for_their_date_are_kept_apart_only_when_they_meet_the_other_conditions():
+    rows = [
+        ["Alpina", ""],
+        ["Alpina", "03/04/2025"],
+        ["Alpina", "2025-08-01"],
+        ["Alpina", "2025-01-01"],
+        ["Jura", "open"],
+    ]
+    where = [_when("Date", "at_least", "2025-07-01"), _when("Supplier", "equals", "alpina")]
+
+    met, undated = TableAggregation.filtered(["Supplier", "Date"], rows, where)
+
+    assert [number for number, _ in met] == [3]
+    assert undated == [(1, ""), (1, "03/04/2025")]
+
+
+@pytest.mark.parametrize(
+    ("operator", "value", "met"), [("at_least", "1300", ["1500"]), ("at_most", "2025-12-31", ["1200", "1500"])]
+)
+def test_a_cell_with_a_year_that_does_not_exist_fails_no_comparison(operator: str, value: str, met: list[str]):
+    rows = [["1200"], ["0000"], ["1500"]]
+
+    matching = TableAggregation.matching(["Cost center"], rows, [_when("Cost center", operator, value)])
+
+    assert [row[0] for row in matching] == met
+
+
+def test_a_number_that_cannot_be_read_is_still_left_out_without_a_word():
+    met, undated = TableAggregation.filtered(COLUMNS, ROWS, [_when("Quantity", "at_least", "15")])
+
+    assert ([number for number, _ in met], undated) == ([1, 2], [])
 
 
 def test_min_max_and_average():
@@ -837,3 +982,66 @@ def test_groups_whose_names_come_out_identical_are_still_listed():
 
     assert "of 400 groups are listed here" in report
     assert "To list them, call again with conditions." in report
+
+
+def test_many_remarks_in_a_currency_column_share_one_line_that_adds_nothing_up():
+    columns = ["Vendor", "File", "Amount", "Currency"]
+    paid = [[f"V{i % 8}", f"f{i % 30}", "100", "CHF" if i % 5 else "EUR"] for i in range(200)]
+    remarks = [[f"V{i % 8}", f"f{i % 30}", "50", f"see the remark on page {i}"] for i in range(150)]
+    total = TableMeasure(function="sum", column="Amount")
+
+    report = TableAggregation.report(columns, [*paid, *remarks], [COUNT, total], ["Vendor", "File"], [])
+
+    assert len(get_tokenizer()(report)) <= FALLBACK_PAGE_TOKENS
+    assert "| All 160 CHF rows |  | 160 | 16000 |" in report
+    assert "| All 150 rows with a remark in place of the currency or unit |  | 150 | not added up |" in report
+    assert "| All 1 (see the remark" not in report
+    assert all(f"| V{vendor} | CHF | 20 | 2000 |" in report for vendor in range(8))
+
+
+def test_a_few_remarks_in_a_currency_column_keep_a_line_each():
+    rows = [["CHF", "10"], ["EUR", "20"], *([f"page {number}", "1"] for number in range(5))] + [["CHF", "10"]] * 9
+
+    report = TableAggregation.report(
+        ["Vendor", "Currency", "Amount"],
+        [["Toner AG", *row] for row in rows],
+        [TableMeasure(function="sum", column="Amount")],
+        ["Vendor"],
+        [],
+    )
+
+    assert all(f"| All 1 (page {number}) rows |  | 1 |" in report for number in range(5))
+    assert "in place of" not in report
+
+
+def test_the_totals_of_many_units_are_written_once_and_every_one_of_them():
+    units = ["pcs", "kg", "m", "box", "l", "h"]
+    currencies = ["CHF", "EUR", "USD"]
+    rows = [[f"S{i % 8}", f"f{i % 30}", "10", units[i % 6], currencies[i // 6 % 3]] for i in range(720)]
+    average = TableMeasure(function="average", column="Price")
+
+    report = TableAggregation.report(
+        ["Supplier", "File", "Price", "Unit", "Currency"], rows, [COUNT, average], ["Supplier", "File"], []
+    )
+
+    lines = [line for line in report.splitlines() if line.startswith("| All 40 ")]
+    assert lines == [
+        f"| All 40 {unit} · {currency} rows |  |  |  | 40 | 10 |" for currency in currencies for unit in units
+    ]
+    assert "the lines for all rows, written once under the groups by all columns, count them too." in report
+
+
+def test_the_totals_of_many_units_take_no_room_from_the_groups():
+    rows = [
+        [f"S{i % 2}", f"f{i % 90}", "10", ["pcs", "kg", "m", "box", "l", "h"][i % 6], ["CHF", "EUR", "USD"][i // 6 % 3]]
+        for i in range(720)
+    ]
+    total = TableMeasure(function="sum", column="Price")
+
+    report = TableAggregation.report(
+        ["Supplier", "File", "Price", "Unit", "Currency"], rows, [total], ["Supplier", "File"], []
+    )
+
+    listed = re.search(r"Only (\d+) of 90 groups are listed", report)
+    assert listed is not None
+    assert int(listed[1]) >= 40

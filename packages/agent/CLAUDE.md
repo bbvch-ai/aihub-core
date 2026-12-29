@@ -680,7 +680,8 @@ the model:
     `TableReadingBudget.page_tokens`, which follows the profile's `max_result_tokens`, never a fixed number: a model
     added up the 50 groups listed as if they were all. Where they do not fit, the totals per single column get their
     room first and the groups a quarter of the whole at most (`SHARE_OF_A_CUT_LIST`), announced before the list: a model
-    took a list that missed only a few groups for complete. Groups without such totals are listed up to
+    took a list that missed only a few groups for complete. Lines for all rows cannot be left out as groups can, so more
+    than `MAX_TOTALS_REPEATED` are written once, under the groups. Groups without such totals are listed up to
     `GROUPS_WITHOUT_TOTALS` where they fit, and a column with almost a value per group gives way to them. The tables it
     reads are the ones `extract_tool_result_step` kept in the thread (`ExtractedTables`, per profile, the newest five,
     added in one step with core's `BaseContext.update`, since several extractions of one turn finish side by side), and
@@ -695,21 +696,30 @@ the model:
     numbers as in the stored table) for questions about what the rows say, and every page names the rows it covers and
     where the next one starts, plus the starts of up to five following pages that fit the answer's budget, to be read
     side by side in one round. An aggregation result names the conditions it counted (values cut), so counts made one
-    call per condition keep their labels. A page stays under `PAGE_SHARE_OF_RESULT` of the loop's `max_result_tokens`,
-    and one answer reads at most `TURN_SHARE_OF_INPUT` of `ConversationFields.input_budget` (`TableReadingBudget`,
-    counted in the run context in one step, since pages of one round are read side by side); past it the tool names the
-    rows left, because more rows would make the loop condense earlier pages and the answer would no longer know what it
-    covered. `AggregatableTables.keep` returns the tools the run may call on the table, each disabled on its own: the
-    two table tools and the sandbox's `run_command` (Code Interpreter on), and `RecordsToolResult` points the model at
-    exactly those. `SandboxWorkspace.prepare` places every kept table of the conversation in its sandbox folder as the
-    stored CSV, beside the attached files, once each (recorded as `extracted-table:{id}` in `ConversationAttachments`'
-    record); a table that expired is left out. ADR `2026_12_17_table_content_read_in_pages_within_one_answers_budget`.
-    `RecordSelectionTools` (`select_knowledge_documents`) previews a selection with its estimate; with
-    `period_start`/`period_end` it counts after the period, names the left-out paths and widens repeated date folders
-    like the listing, except with `knowledge_documents.discovery`, whose entries are extracted as passed.
-    `KnowledgeExtractionAgent` re-resolves its last valid call and applies the confirmed period, never the call's.
-    Tables are wrapped in core's `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the pipe and the API on
-    the way in) replaces earlier ones with a line.
+    call per condition keep their labels. `above`, `at_least`, `below` and `at_most` compare numbers, or dates by day
+    when the value is a date (`TableDate`). A value that reads as both (`2025`, `3.2025`) is what most of its column's
+    cells are (`TableDate.is_meant`), so one stray number hides no date and a rate is never a month. Both table tools
+    name the rows left out only because their cell holds no certain date (`TableAggregation.filtered`). A page stays
+    under `PAGE_SHARE_OF_RESULT` of the loop's `max_result_tokens`, and one answer reads at most `TURN_SHARE_OF_INPUT`
+    of `ConversationFields.input_budget` (`TableReadingBudget`, counted in the run context in one step, since pages of
+    one round are read side by side); past it the tool names the rows left, because more rows would make the loop
+    condense earlier pages and the answer would no longer know what it covered. `AggregatableTables.keep` returns the
+    tools the run may call on the table, each disabled on its own: the two table tools and the sandbox's `run_command`
+    (Code Interpreter on), and `RecordsToolResult` points the model at exactly those. `SandboxWorkspace.prepare` places
+    every kept table of the conversation in its sandbox folder as the stored CSV, beside the attached files, once each
+    (recorded as `extracted-table:{id}` in `ConversationAttachments`' record); a table that expired is left out. A table
+    the run wanted and found gone (expired) goes into `LostTables` in the run context, as does one whose sandbox file
+    alone was missing, worded apart and with the table tools the profile leaves on (`ExtractedTableTools.enabled_for`),
+    and every later table, extraction and `run_command` result repeats that the answer must say so: told only by the
+    failing call, models extracted again and answered from the new table without a word. A new tool that hands out a
+    table's rows or figures passes its result through `LostTables.noted`. ADR
+    `2026_12_17_table_content_read_in_pages_within_one_answers_budget`. `RecordSelectionTools`
+    (`select_knowledge_documents`) previews a selection with its estimate; with `period_start`/`period_end` it counts
+    after the period, names the left-out paths and widens repeated date folders like the listing, except with
+    `knowledge_documents.discovery`, whose entries are extracted as passed. `KnowledgeExtractionAgent` re-resolves its
+    last valid call and applies the confirmed period, never the call's. Tables are wrapped in core's
+    `ExtractedTableMarkup`, and `ExtractionHistory.condensed` (plus the pipe and the API on the way in) replaces earlier
+    ones with a line.
 
 Every stage is an event: `ToolEvent` per call (with the localized `label`) and `ToolCallsDecidedEvent` (decide),
 `ToolApprovalRequestEvent` / `ToolApprovalResponseEvent` (a yes/no confirmation in the chat), `ToolCallApprovedEvent`,

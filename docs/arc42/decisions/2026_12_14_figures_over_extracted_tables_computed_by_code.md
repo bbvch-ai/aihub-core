@@ -43,7 +43,14 @@ filter and one sum.
      also counts the groups not listed. Grouped by several columns, the result starts with the figures and the number of
      different values per single column (amendment 2026-12-28).
    - **Conditions:** `where` conditions that all must hold. Text conditions are `contains`, `equals`, `matches` (a
-     regular expression) and their `not_` forms; number conditions are `above`, `at_least`, `below` and `at_most`.
+     regular expression) and their `not_` forms; `above`, `at_least`, `below` and `at_most` compare numbers, or dates
+     when the value is one.
+   - **Dates:** a cell holding only a date or period (`2025-07-01`, `28.01.2025`, `Juli 2025`) is read with core's
+     `PeriodTextParser` and compared by day (`TableDate`). A cell without a date, one that can be read two ways
+     (`03/04/2025`), or a period only partly past the bound is not decided: a row left out only for that is named in the
+     result with what its cell holds, so the answer can say so. A bare year or `3.2025`, which read as a number too, is
+     compared as most cells of the column read, so one stray number among dates hides no date and an exchange rate is
+     never a month.
    - **Matching:** text compares ignoring case, accents and repeated spaces, so the spellings of one product in a
      document land in one group. `equals` compares two numbers by value, since a number field is stored as a float and a
      quantity of 2 reads `2.0`. Computation is `TableAggregation`, plain Python with no model involved.
@@ -133,7 +140,10 @@ filter and one sum.
   names and five figures, a quarter held 19 of 400 vendors. And a column with almost a value per group, such as the
   file, gives way to the groups, since its list mostly repeats them: it had left room for 1 of 200 pairs of file and
   vendor. The conditions named are the values the cells hold, never the shortened name a group is shown by, each once
-  whatever its spellings, and only while they are short.
+  whatever its spellings, and only while they are short. The lines for all rows cannot be left out as groups can, so
+  their number is kept down: more than eight are written once, under the groups, instead of under every table, and rows
+  with a remark in place of the currency share one line, which adds nothing up, once there are more than five different
+  remarks. Three currencies by six units had taken 56 lines, and 150 remarks 10,900 tokens.
 
 **Negative**
 
@@ -146,8 +156,7 @@ filter and one sum.
   year or an id column reads as a figure to a person. Telling additive columns apart would need the schema to mark them.
   That marking is left out until a wrong answer shows it is needed. Until then the extraction result tells the model a
   sum of a year or a number means nothing.
-- Dates are compared as text. "From 2025" works with `contains` or `matches`, and a date range needs a pattern. Date
-  conditions are left out until questions need them.
+- Dates are compared by conditions only. `min` and `max` over a date column still find no number.
 
 **Not done**
 

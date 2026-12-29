@@ -44,6 +44,9 @@ class AggregationLists(BaseModel):
         returned even where it does not fit, for the loop to cut."""
         most = AggregationLists.most_lines(tokens)
         every_value = sum(len(table.groups) for _, tables in self.per_column for table in tables)
+        # Many lines for all rows would alone fill the share of the groups.
+        totals = "\n".join(line for table in self.together if table.has_many_totals for line in table.totals)
+        short = tokens * SHARE_OF_A_CUT_LIST + len(counter(totals))
 
         def written(values: int, groups: int) -> str:
             return "\n".join([*before, *self._lines(values, groups)])
@@ -57,7 +60,7 @@ class AggregationLists(BaseModel):
         def is_short(groups: int) -> bool:
             if not every_value and groups <= GROUPS_WITHOUT_TOTALS:
                 return True
-            return fits("\n".join(self._together(groups)), tokens * SHARE_OF_A_CUT_LIST)
+            return fits("\n".join(self._together(groups)), short)
 
         kept = (AggregationLists._largest(most, is_short) or 1) if self._repeated_by_a_column() else 1
         values = every_value

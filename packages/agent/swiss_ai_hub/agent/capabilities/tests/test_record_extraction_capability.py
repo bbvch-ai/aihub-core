@@ -75,6 +75,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.document_extraction_reque
 )
 from swiss_ai_hub.agent.capabilities.record_extraction.document_record_extraction import DocumentRecordExtraction
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_request import ExtractRecordsRequest
+from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_entry import ExtractedTableEntry
 from swiss_ai_hub.agent.capabilities.record_extraction.extracted_table_tools import (
     AGGREGATE_EXTRACTED_TABLE_TOOL,
     READ_EXTRACTED_TABLE_ROWS_TOOL,
@@ -98,6 +99,7 @@ from swiss_ai_hub.agent.capabilities.record_extraction.extraction_table import (
     PREVIEW_ROWS,
     ExtractionTable,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.lost_tables import LostTables
 from swiss_ai_hub.agent.capabilities.record_extraction.profile_condition import ProfileCondition
 from swiss_ai_hub.agent.capabilities.record_extraction.reading_heartbeat import ReadingHeartbeat
 from swiss_ai_hub.agent.capabilities.record_extraction.record_extraction import (
@@ -2353,6 +2355,20 @@ class TestAsATool:
         assert "Do not write a table" in result.content
         assert f"the first 1 of its 1 rows, and can download all of them as {UNDATED_TABLE}" in result.content
         assert "| a.pdf | a.pdf | x | 1 |" in result.content
+
+    @pytest.mark.asyncio
+    async def test_a_table_extracted_in_place_of_a_lost_one_is_said_to_be_new(self):
+        run_context = _Thread()
+        lost = ExtractedTableFile(bucket="b", key="k", filename="invoices.csv", size=1, row_count=402)
+        await LostTables.add(run_context, ExtractedTableEntry(extraction_id="old", file=lost, locale="en"))
+        again = RecordsExtractedEvent(extraction_id="x", summary="s", table="| a |", row_count=1, tool_call_id="c1")
+
+        result = await RecordExtraction.extract_tool_result_step(
+            MagicMock(), extracted=again, decided=_decided("c1"), run_context=run_context, **_kept_in()
+        )
+
+        assert "the earlier table invoices.csv (402 rows) is gone" in result.content
+        assert "how many rows each of the two has when the numbers differ" in result.content
 
     @pytest.mark.asyncio
     async def test_a_table_is_kept_for_aggregation_only_where_the_blueprint_offers_it(self, store: _Store):

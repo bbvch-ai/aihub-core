@@ -397,7 +397,8 @@ entscheidet, und seine anderen Teile werden gar nicht gelesen. Siehe ADR
 - **Er vergleicht oder gleicht keine Dokumente ab.** Eine Rechnungsposition ihrer Vertragsposition zuzuordnen oder
   Abweichungen zu markieren ist eine andere Aufgabe.
 - **Er bewahrt die Datei nicht für immer auf.** Die CSV-Datei wird sieben Tage aufbewahrt; die an einen Chat angehängte
-  Kopie bleibt beim Chat.
+  Kopie bleibt beim Chat. Braucht eine spätere Frage eine Tabelle, die es nicht mehr gibt, sagt der Assistent, der damit
+  arbeitet, das, und auch, wenn er die Zeilen neu extrahiert hat, denn die neue Tabelle kann andere Zeilen haben.
 - **Er liest nie ausserhalb seines Bereichs.** Es werden nur die Sammlungen des Profils verwendet, eingegrenzt auf
   diejenigen, die der anfragende Benutzer lesen darf, und auf den Pfadfilter des Profils. Eine Anfrage nach anderen
   Dokumenten oder eine `#`-Referenz auf eine Sammlung, die das Profil nicht enthält, wird weggelassen, und die Antwort

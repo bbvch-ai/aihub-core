@@ -362,7 +362,8 @@ are not read at all. See the ADR `2026_11_18_document_condition_judged_in_the_fi
 - **It does not compare or reconcile documents.** Matching an invoice line to its contract line, or flagging deviations,
   is a different task.
 - **It does not keep the file forever.** The CSV file is kept for seven days; the copy attached to a chat stays with the
-  chat.
+  chat. When a later question needs a table that is gone, an assistant working on it says so, and says when it extracted
+  the rows again, since the new table can have other rows.
 - **It never reads outside its scope.** Only the profile's collections are used, narrowed to those the asking user may
   read and to the profile's path filter. A request for other documents, or a `#` reference to a collection the profile
   does not list, is left out and the answer says so; a file the user names outside the scope is reported as not found,
