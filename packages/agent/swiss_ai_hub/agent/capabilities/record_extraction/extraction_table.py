@@ -80,6 +80,7 @@ class ExtractionTable:
             for row in document_rows
         ]
         misread = ExtractionTable._without_contradictions(run, columns, found, t)
+        unread = ExtractionTable._without_amount(run, columns, found, t)
         amounts = DiscountedAmounts.among(columns)
         incomplete = columns[amounts.before] if amounts is not None and misread else None
         empty = ExtractionTable._empty_columns(found)
@@ -111,6 +112,7 @@ class ExtractionTable:
                 unsure,
                 [columns[index] for index in sorted(empty) if columns[index] != incomplete],
                 misread,
+                unread,
                 t,
             ),
             sums=ExtractionTable._sums_line(sums, units, len(found), unsure, t),
@@ -155,6 +157,20 @@ class ExtractionTable:
                 named.append(f"{row[path]} ({contradiction})")
                 row[amounts.before] = None
         return named
+
+    @staticmethod
+    def _without_amount(
+        run: ExtractionRun, columns: list[str], rows: list[list[RecordValue]], t: LocaleHandler
+    ) -> list[str]:
+        """The file of each row without an amount after discount: a page read without its largest amount left an
+        invoice with a tenth of its total, and its discount was then reported as wrong for a turnover that small. None
+        when no row has one, since the summary names such a column itself."""
+        amounts = DiscountedAmounts.among(columns)
+        if amounts is None:
+            return []
+        path = ExtractionTable._source_columns(run, t).index(t("agent.record_extraction.table.path"))
+        unread = [str(row[path]) for row in rows if row[amounts.after] in (None, "")]
+        return unread if len(unread) < len(rows) else []
 
     @staticmethod
     def _empty_columns(rows: list[list[RecordValue]]) -> set[int]:
@@ -303,6 +319,7 @@ class ExtractionTable:
         unsure: int,
         empty: list[str],
         misread: list[str],
+        unread: list[str],
         t: LocaleHandler,
     ) -> str:
         """Counts first and notices last, the failed files before the notices: `capped` cuts from the end, and only
@@ -326,6 +343,9 @@ class ExtractionTable:
         if misread:
             listed = ExtractionTable._listed(misread, t, limit_bytes=MISREAD_LIST_BYTES)
             lines.append(t(f"{key}.contradictory_discounts", count=len(misread), rows=listed))
+        if unread:
+            listed = ExtractionTable._listed(list(dict.fromkeys(unread)), t, limit_bytes=MISREAD_LIST_BYTES)
+            lines.append(t(f"{key}.unread_amounts", count=len(unread), files=listed))
         partly_read = [result.document.path for result in results if result.partly_read]
         if partly_read:
             lines.append(t(f"{key}.partly_read", files=ExtractionTable._listed(partly_read, t)))

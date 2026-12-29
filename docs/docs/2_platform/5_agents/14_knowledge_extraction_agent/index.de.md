@@ -75,7 +75,8 @@ flowchart LR
    den das Dokument nicht druckt, bleibt leer und wird nicht ausgerechnet. Enthält eine Tabelle einen Betrag vor und
    nach Rabatt und passen die beiden nicht zum Rabatt in Prozent, wird der Betrag vor Rabatt weggelassen, und die
    Zusammenfassung nennt das Dokument mit den gelesenen Zahlen: Sie wurden falsch gelesen, es gibt einen weiteren Abzug,
-   oder das Dokument ist falsch.
+   oder das Dokument ist falsch. Auch Dokumente mit einer Zeile ohne Betrag nach Rabatt werden genannt, weil eine Summe
+   über sie zu tief sein kann.
 6. **Antworten.** Die Antwort zeigt die ersten Zeilen der Tabelle (bis zu 100), gefolgt von der Zusammenfassung, und die
    ganze Tabelle als CSV-Datei: im Chat an die Antwort angehängt, über die API als Download-Link. Ein Dokument, das
    nicht gelesen werden konnte, wird mit dem Grund unter der Tabelle aufgeführt; die Zeilen der anderen Dokumente sind

@@ -67,7 +67,8 @@ flowchart LR
    period is not checked against it. An amount the document does not print is left empty rather than worked out. Where a
    table holds an amount before and after a discount and the two do not fit the discount in percent, the amount before
    it is left out, and the summary names the document with the figures read: they were misread, there is a further
-   deduction, or the document is wrong.
+   deduction, or the document is wrong. Documents with a row that has no amount after the discount are named too, since
+   a total over them may be too low.
 6. **Answer.** The answer shows the first rows of the table (up to 100), followed by the summary, and the whole table as
    a CSV file: attached to the answer in the chat, a download link through the API. A document that could not be read is
    listed under the table with the reason; the other documents' rows are unaffected. Documents that were read but gave

@@ -594,12 +594,12 @@ the model:
     and `RecordsExtractedEvent.skipped_count`; a skip is never a failure. An "unsure" document is read whole, every row
     is marked `record_match="unsure"` (`document_unsure`), so the Match column shows. The summary reads counts → sums →
     preview → empty columns → criteria → document condition with its period → period by path → left-out paths → skipped
-    block → no rows → unsure documents → unsure rows → contradictory discounts → partly read → failed block → notices;
-    `capped()` cuts from the end, and the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`, `MISREAD_LIST_BYTES`,
-    `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst case without notices well under `SUMMARY_BYTES`. Failure and
-    skip reasons pass through `DocumentRecordExtraction._one_line`, so model output cannot break the summary's list. The
-    Universal Agent's `extract_records` gets its document condition from the request's words, through the same reading
-    step.
+    block → no rows → unsure documents → unsure rows → contradictory discounts → unread amounts → partly read → failed
+    block → notices; `capped()` cuts from the end, and the list budgets (`SKIPPED_LIST_BYTES`, `FAILED_LIST_BYTES`,
+    `MISREAD_LIST_BYTES`, `LISTED_BYTES`, `PATH_DATE_LIST_BYTES`) keep the worst case without notices well under
+    `SUMMARY_BYTES`. Failure and skip reasons pass through `DocumentRecordExtraction._one_line`, so model output cannot
+    break the summary's list. The Universal Agent's `extract_records` gets its document condition from the request's
+    words, through the same reading step.
   - **Period by path** (#2349, ADR `2026_11_21_document_periods_matched_against_path_dates_by_code`). The selection's
     `path_date_range` is applied by core's `KnowledgeDocumentSelector` and never written into `document_condition`.
     `ExtractionRun` carries it as `period` with the selector's `PathDateCounts` as `path_dates`. `ExtractionPlanner`

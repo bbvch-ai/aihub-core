@@ -719,6 +719,34 @@ class TestTable:
         assert "stands in this table twice" not in RecordsToolResult.content(table)
 
     @pytest.mark.asyncio
+    async def test_files_with_a_row_without_its_amount_are_named(self, store: _Store):
+        """A page read without its amounts: the invoice's sum was far too low and nothing said so."""
+        run = ExtractionRun(extraction_id="x1", file_count=2, field_names=_DISCOUNT_FIELDS)
+        lost = [dict(zip(_DISCOUNT_FIELDS, (item, None, None, None), strict=True)) for item in ("Cluster", "Tokens")]
+        read = [
+            dict(zip(_DISCOUNT_FIELDS, row, strict=True))
+            for row in (("Domain", 5.6, 0, 5.6), ("Standby", None, 13, 0.0))
+        ]
+
+        table = await ExtractionTable.assemble(
+            run, [_result(run, "a.pdf", lost, store), _result(run, "b.pdf", read, store)], T
+        )
+
+        assert "**No amount after discount in 2 rows:**" in table.summary
+        assert table.summary.count("a.pdf") == 1
+        assert "b.pdf" not in table.summary
+
+    @pytest.mark.asyncio
+    async def test_a_table_without_any_amount_only_names_the_empty_columns(self, store: _Store):
+        run = ExtractionRun(extraction_id="x1", file_count=1, field_names=_DISCOUNT_FIELDS)
+        rows = [dict(zip(_DISCOUNT_FIELDS, ("Work", None, 20, None), strict=True))]
+
+        table = await ExtractionTable.assemble(run, [_result(run, "a.pdf", rows, store)], T)
+
+        assert "No amount after discount in" not in table.summary
+        assert "No values found for" in table.summary
+
+    @pytest.mark.asyncio
     async def test_many_contradictions_are_cut_and_counted(self, store: _Store):
         run = ExtractionRun(extraction_id="x1", file_count=1, field_names=_DISCOUNT_FIELDS)
         rows = [dict(zip(_DISCOUNT_FIELDS, (f"Work {i}", 100 + i, 20, 100 + i), strict=True)) for i in range(400)]

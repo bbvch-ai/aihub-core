@@ -24,14 +24,21 @@ steps:
 config:
   confirm_request:
     label: Anfrage vor dem Lesen bestätigen
-    help: 'Der Benutzer bestätigt oder korrigiert die Anfrage in einem Formular, bei einer grossen Auswahl auch eine Stichprobe, bevor ein Dokument gelesen wird. Aus: Die Anfrage wird so extrahiert, wie sie gelesen wurde, innerhalb der Sammlungen, des Pfadfilters und der Obergrenze dieses Profils, und die Antwort nennt, wie sie gelesen wurde. Eine Anfrage eines anderen Agenten wird nie zurückgefragt.'
+    help: 'Der Benutzer bestätigt oder korrigiert die Anfrage in einem Formular, bei
+      einer grossen Auswahl auch eine Stichprobe, bevor ein Dokument gelesen wird.
+      Aus: Die Anfrage wird so extrahiert, wie sie gelesen wurde, innerhalb der Sammlungen,
+      des Pfadfilters und der Obergrenze dieses Profils, und die Antwort nennt, wie
+      sie gelesen wurde. Eine Anfrage eines anderen Agenten wird nie zurückgefragt.'
   extraction_model_name:
     label: Extraktionsmodell
     help: Das Modell, das jedes Dokument liest und seine Zeilen extrahiert. Leer verwendet
       das Hauptmodell.
   max_documents_total:
     label: Höchstens Dokumente pro Tabelle
-    help: 'Höchstens so viele Dokumente liest eine Tabelle. Passen mehr, wird nichts gelesen: Die Antwort nennt die Zahl der passenden Dokumente und wie die Anfrage einzugrenzen ist (mit «Anfrage vor dem Lesen bestätigen» wird stattdessen eine Stichprobe gezeigt).'
+    help: 'Höchstens so viele Dokumente liest eine Tabelle. Passen mehr, wird nichts
+      gelesen: Die Antwort nennt die Zahl der passenden Dokumente und wie die Anfrage
+      einzugrenzen ist (mit «Anfrage vor dem Lesen bestätigen» wird stattdessen eine
+      Stichprobe gezeigt).'
   max_document_chars:
     label: Längstes vollständig gelesenes Dokument (Zeichen)
     help: Längere Dokumente werden nur in ihren relevanten Teilen gelesen, und ihre
@@ -45,7 +52,19 @@ tools:
     label: Tabelle extrahieren
     approval: 'Eine Tabelle mit diesen Spalten aus Wissensdokumenten extrahieren:
       {fields}'
-    description: 'Extrahiert eine Tabelle aus vielen Wissensdokumenten, eine Zeile pro gefundenem Eintrag, jede Zeile mit ihrer Datei. Verwende es, wenn der Benutzer Einträge aus mehreren Dokumenten gesammelt haben möchte, etwa jede Hardware-Position auf Rechnungen eines Lieferanten, ihre Anzahl oder Summe, auch wenn eine Suche schon einige zeigt; nicht für eine Frage zu einem Dokument. Gib die ganze Anfrage in Worten: Es liest jedes Dokument im Bereich, das zu den genannten Orten, Arten, Zeiträumen und Bedingungen passt; suche oder wähle die Dokumente also nicht vorher. Der Benutzer sieht die Tabelle direkt und kann sie ganz herunterladen; du erhältst ihre Zusammenfassung. Über der Obergrenze des Profils wird nichts extrahiert; das Ergebnis sagt, wie einzugrenzen ist. Wo das Profil den Benutzer zuerst fragt, bestätigt oder korrigiert er eine neue Extraktion in einem Formular, und eine grosse Auswahl ergibt eine Stichprobe: Extrahiere alles nur, wenn er zustimmt, mit confirm_sample auf true. Folge dem, was das Ergebnis sagt.'
+    description: 'Extrahiert eine Tabelle aus vielen Wissensdokumenten, eine Zeile
+      pro gefundenem Eintrag, jede Zeile mit ihrer Datei. Verwende es, wenn der Benutzer
+      Einträge aus mehreren Dokumenten gesammelt haben möchte, etwa jede Hardware-Position
+      auf Rechnungen eines Lieferanten, ihre Anzahl oder Summe, auch wenn eine Suche
+      schon einige zeigt; nicht für eine Frage zu einem Dokument. Gib die ganze Anfrage
+      in Worten: Es liest jedes Dokument im Bereich, das zu den genannten Orten, Arten,
+      Zeiträumen und Bedingungen passt; suche oder wähle die Dokumente also nicht
+      vorher. Der Benutzer sieht die Tabelle direkt und kann sie ganz herunterladen;
+      du erhältst ihre Zusammenfassung. Über der Obergrenze des Profils wird nichts
+      extrahiert; das Ergebnis sagt, wie einzugrenzen ist. Wo das Profil den Benutzer
+      zuerst fragt, bestätigt oder korrigiert er eine neue Extraktion in einem Formular,
+      und eine grosse Auswahl ergibt eine Stichprobe: Extrahiere alles nur, wenn er
+      zustimmt, mit confirm_sample auf true. Folge dem, was das Ergebnis sagt.'
   aggregate:
     label: Über eine Tabelle rechnen
     approval: Kennzahlen über die extrahierte Tabelle berechnen
@@ -64,7 +83,8 @@ table:
   path: Pfad
   filename: Datei
 summary:
-  above_ceiling: '**%{total} Dokumente passen, mehr als dieser Agent für eine Tabelle liest (%{ceiling}).** Es wurde nichts gelesen.'
+  above_ceiling: '**%{total} Dokumente passen, mehr als dieser Agent für eine Tabelle
+    liest (%{ceiling}).** Es wurde nichts gelesen.'
   document_condition: '**Dokumentbedingung:** %{condition}'
   skipped: '**Übersprungen, Dokumentbedingung nicht erfüllt:** %{count} Dokumente'
   skipped_more: …und %{count} weitere übersprungene Dokumente, jedes mit Grund im
@@ -77,7 +97,13 @@ summary:
   unsure: '**Unsicher:** %{count} Zeilen erfüllen die Bedingung vielleicht nicht;
     sie bleiben erhalten und sind in der Spalte Treffer markiert, damit Sie sie prüfen
     können.'
-  contradictory_discounts: "**Weggelassen, weil sich die Zahlen widersprechen:** der Betrag vor Rabatt in %{count} Zeilen. Er wurde falsch gelesen, es gibt einen weiteren Abzug, oder das Dokument ist falsch; vor einer Beanstandung bitte im Dokument prüfen: %{rows}"
+  contradictory_discounts: '**Weggelassen, weil sich die Zahlen widersprechen:** der
+    Betrag vor Rabatt in %{count} Zeilen. Er wurde falsch gelesen, es gibt einen weiteren
+    Abzug, oder das Dokument ist falsch; vor einer Beanstandung bitte im Dokument
+    prüfen: %{rows}'
+  unread_amounts: '**Kein Betrag nach Rabatt in %{count} Zeilen:** Das Dokument druckt
+    dort keinen, oder er war nicht lesbar. Eine Summe über diese Dokumente kann zu
+    tief sein; vor einem Urteil bitte im Dokument prüfen: %{files}'
   partly_read: '**Teilweise gelesen (Zeilen können fehlen):** %{files}'
   counts: '**Dateien:** %{files} · **Gefundene Zeilen:** %{rows} · **Fehlgeschlagene
     Dateien:** %{failed}'
@@ -163,8 +189,8 @@ form:
   where:
     header: Ablageort
     question: 'Welche Dokumente soll ich lesen? Verstanden habe ich: %{value}.'
-    hint: Um nur einen Teil zu lesen, nenne eine Sammlung, einen Ordner
-      oder eine Datei; ein Zeitraum gehört unter Dokumentbedingung.
+    hint: Um nur einen Teil zu lesen, nenne eine Sammlung, einen Ordner oder eine
+      Datei; ein Zeitraum gehört unter Dokumentbedingung.
     collections: 'Sammlungen: %{collections}'
     folders: 'Ordner: %{folders}'
     anything: Alle Dokumente
@@ -185,9 +211,9 @@ form:
   rows:
     header: Filterbedingung
     question: 'Welche Datensätze soll die Tabelle behalten? Verstanden habe ich: %{value}.'
-    hint: Eine Bedingung an jeden Datensatz, nicht an das ganze Dokument
-      und keine Berechnung, z. B. nur Hardware-Positionen · Beträge über CHF 1'000
-      · Zeilen von Lieferant GmbH auf einem Kontoauszug.
+    hint: Eine Bedingung an jeden Datensatz, nicht an das ganze Dokument und keine
+      Berechnung, z. B. nur Hardware-Positionen · Beträge über CHF 1'000 · Zeilen
+      von Lieferant GmbH auf einem Kontoauszug.
     anything: Jede Zeile
     anything_description: Jede Zeile der Dokumente behalten
     everything: jede Zeile
@@ -230,11 +256,11 @@ form:
     Die Tabelle, wie sie vorher war, möchte ich nicht mehr. Alles andere, worum ich gebeten habe, bleibt unverändert.)
   declined: Der Benutzer hat diese Extraktion im Anfrageformular abgelehnt. Extrahiere
     nicht; frag, was er stattdessen möchte.
-  rewritten: 'Der Benutzer hat das Anfrageformular dieser Extraktion so
-    beantwortet: "%{reply}". Das liess sich nicht als Änderung der Tabellenanfrage
-    lesen, daher wurde nichts extrahiert. Richte dich nach dem, was der Benutzer
-    geschrieben hat; will er die Tabelle noch, rufe extract_records erneut mit der
-    ganzen Anfrage in Worten auf.'
+  rewritten: 'Der Benutzer hat das Anfrageformular dieser Extraktion so beantwortet:
+    "%{reply}". Das liess sich nicht als Änderung der Tabellenanfrage lesen, daher
+    wurde nichts extrahiert. Richte dich nach dem, was der Benutzer geschrieben hat;
+    will er die Tabelle noch, rufe extract_records erneut mit der ganzen Anfrage in
+    Worten auf.'
 prompt:
   read_request: |
     {% chat role="system" %}
@@ -293,21 +319,38 @@ prompt:
     </instructions>
     {% endchat %}
 request:
-  outside_collections: 'Dieser Agent liest die Sammlung %{requested} nicht, deshalb wurde nichts gelesen. Er liest: %{allowed}. Das heisst nicht, dass %{requested} leer ist oder nicht existiert. Fragen Sie nach einer Sammlung, die dieser Agent liest, oder nutzen Sie einen Agenten, der %{requested} liest.'
-  outside_references: 'Dieser Agent liest %{requested} nicht, oder Sie dürfen es nicht lesen, deshalb wurde nichts gelesen. Er liest: %{allowed}. Wählen Sie eine Sammlung, die dieser Agent liest, oder fragen Sie ohne `#`-Referenz.'
-  outside_collections_left_out: '**Nicht gelesen:** %{requested}, eine Sammlung, die dieser Agent nicht liest. Diese Tabelle stammt nur aus: %{places}'
-  outside_collections_unclear: '**Bitte prüfen:** %{requested} ist keine Sammlung, die dieser Agent liest. Diese Tabelle stammt aus: %{places}'
-  outside_types: 'Dieser Agent liest nur Dokumente vom Typ %{allowed}, also nicht %{requested}. Es wurde nichts gelesen. Fragen Sie nach %{allowed}, oder nutzen Sie einen Agenten, der %{requested} liest.'
-  understood_types: '**Dokumenttypen:** %{types}, sowie Dokumente eines verwandten oder keines erfassten Typs'
+  outside_collections: 'Dieser Agent liest die Sammlung %{requested} nicht, deshalb
+    wurde nichts gelesen. Er liest: %{allowed}. Das heisst nicht, dass %{requested}
+    leer ist oder nicht existiert. Fragen Sie nach einer Sammlung, die dieser Agent
+    liest, oder nutzen Sie einen Agenten, der %{requested} liest.'
+  outside_references: 'Dieser Agent liest %{requested} nicht, oder Sie dürfen es nicht
+    lesen, deshalb wurde nichts gelesen. Er liest: %{allowed}. Wählen Sie eine Sammlung,
+    die dieser Agent liest, oder fragen Sie ohne `#`-Referenz.'
+  outside_collections_left_out: '**Nicht gelesen:** %{requested}, eine Sammlung, die
+    dieser Agent nicht liest. Diese Tabelle stammt nur aus: %{places}'
+  outside_collections_unclear: '**Bitte prüfen:** %{requested} ist keine Sammlung,
+    die dieser Agent liest. Diese Tabelle stammt aus: %{places}'
+  outside_types: Dieser Agent liest nur Dokumente vom Typ %{allowed}, also nicht %{requested}.
+    Es wurde nichts gelesen. Fragen Sie nach %{allowed}, oder nutzen Sie einen Agenten,
+    der %{requested} liest.
+  understood_types: '**Dokumenttypen:** %{types}, sowie Dokumente eines verwandten
+    oder keines erfassten Typs'
   understood_types_strict: '**Dokumenttyp:** nur %{types}'
   understood: '**Anfrage, wie verstanden:**'
   understood_collections: '**Sammlungen:** %{collections}'
   understood_record_kind: '**Eine Zeile pro:** %{kind}'
   understood_profile_columns: '**Spalten aus dem Profil:** %{columns}'
-  profile_conflict: 'Das Profil dieses Agenten setzt für jede Anfrage eine Bedingung: %{profile}. Ihre Anfrage verlangt stattdessen %{requested}. Es wurde nichts gelesen. Fragen Sie innerhalb dieser Bedingung, oder nutzen Sie einen Agenten, dessen Profil diese Anfrage zulässt.'
+  profile_conflict: 'Das Profil dieses Agenten setzt für jede Anfrage eine Bedingung:
+    %{profile}. Ihre Anfrage verlangt stattdessen %{requested}. Es wurde nichts gelesen.
+    Fragen Sie innerhalb dieser Bedingung, oder nutzen Sie einen Agenten, dessen Profil
+    diese Anfrage zulässt.'
   understood_profile_condition: '**Bedingung aus dem Profil:** %{condition}'
   both_conditions: '%{requested}, und zugleich (vom Profil vorgegeben): %{profile}'
-  searched: 'Die Dokumente wurden mit den Stichwörtern oben gesucht, daher können einige fehlen. Nennen Sie einen Ordner oder einen Dokumenttyp, um stattdessen jedes Dokument dort zu lesen.'
+  searched: Die Dokumente wurden mit den Stichwörtern oben gesucht, daher können einige
+    fehlen. Nennen Sie einen Ordner oder einen Dokumenttyp, um stattdessen jedes Dokument
+    dort zu lesen.
   nothing_at_location: 'Im Umfang dieses Agenten liegt kein Dokument unter %{locations},
     daher wurde nichts extrahiert. Diese Ordner und Jahre enthält er:'
-  nothing_at_understood_location: "Im Umfang dieses Agenten liegt kein Dokument unter %{locations}. Nennen Sie eine andere Sammlung, einen anderen Ordner oder eine andere Datei, oder wählen Sie alle Dokumente."
+  nothing_at_understood_location: Im Umfang dieses Agenten liegt kein Dokument unter
+    %{locations}. Nennen Sie eine andere Sammlung, einen anderen Ordner oder eine
+    andere Datei, oder wählen Sie alle Dokumente.
