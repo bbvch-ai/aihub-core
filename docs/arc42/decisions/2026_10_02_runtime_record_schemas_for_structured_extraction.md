@@ -82,7 +82,8 @@ discount into the VAT rate and computed a VAT amount from it. A prompt rule stop
 discount under a heading such as "%" (13 of 18 runs with gemma-4-31B-it and Kimi-K2.6, with and without the rule,
 2026-12-29). `VatRateCheck` therefore empties a rate that no line, cell or column of the document names as tax. An empty
 cell is visible, a made-up rate is not. The column is recognised by its name (`vat_rate`): a flag set by the schema
-model made gemma-4-31B-it stall on every call.
+model made gemma-4-31B-it stall on every call. Each answer is checked before windows are merged, since a wrong rate in
+one window would contradict the right one in the next and keep the line twice.
 
 ### Considered and rejected
 
@@ -112,6 +113,7 @@ model made gemma-4-31B-it stall on every call.
   one's header to later records whose excerpt does not restate theirs.
 - **Compatible-record matching can merge two distinct lines** that sit in adjacent windows and share every known value.
 - **A VAT rate labelled in words `VatRateCheck` does not know is emptied**, such as one in a language other than German,
-  English, French or Italian.
+  English, French or Italian. A discount in words it does not know can still pass as a rate when a tax is named in the
+  same sentence.
 - **Page provenance is not available yet.** Parsed text carries no page boundaries, so `RecordProvenance.page` stays
   `None` until ingestion records them.

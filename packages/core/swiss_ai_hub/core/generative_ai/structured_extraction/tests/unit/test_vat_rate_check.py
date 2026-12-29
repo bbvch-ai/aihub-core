@@ -20,7 +20,7 @@ _LINES = "| Pos | Text | {discount} | CHF |\n|---|---|---|---|\n| 1 | Hosting | 
 
 
 def _rate(text: str, rate: RecordValue) -> RecordValue:
-    [record] = VatRateCheck.apply(_SCHEMA, [{"net": 4.87, "vat_rate": rate}], text)
+    [record] = VatRateCheck.for_document(_SCHEMA, text).checked([{"net": 4.87, "vat_rate": rate}])
     assert record["net"] == 4.87
     return record["vat_rate"]
 
@@ -47,6 +47,25 @@ def _rate(text: str, rate: RecordValue) -> RecordValue:
         "MWST-Übersicht\n\n| Satz | Basis |\n|---|---|\n| 8.1 % | 100.00 |",
         "invoice;vat_rate;amount\nA-1;8.1;100.00\nA-2;2.6;50.00",
         "invoice,vat_rate,amount\nA-1,8.1,100.00\nA-2,2.6,50.00",
+        "pos,discount,vat\n1,13 %,8.1 %",
+        "Total 100,00\nMWST 8,1 % 8,10",
+        "MWST 8,1 % von CHF 100,00: 8,10",
+        "zzgl. 8,1 % USt. auf 100,00 EUR",
+        "Netto 100,00, MWST 8,1 %, Total 108,10",
+        "TVA 8,1 %; total 108,10; net 100,00",
+        "Hosting, Domain, Support\nMWST 8,1 % 8,10",
+        "Steuern 8.1 %",
+        "Taxes 8.1 %",
+        "M.W.St. 8.1 %",
+        "Mw.-St. 8.1 %",
+        "MwSt.-Satz 8.1 %",
+        "T.V.A. 8.1 %",
+        "MWST8.1%",
+        "MwSt.8.1%",
+        "Rabatt 5 %, 8.1 % exkl. MWST",
+        "Unter Abzug von 8.1 % MWST",
+        "Preise inkl. gesetzl. MwSt. Satz 8.1 %",
+        "| Position | % | CHF |\n|---|---|---|\n| zzgl. MWST | 8.1 | 8.10 |",
     ],
 )
 def test_a_rate_the_document_labels_as_tax_is_kept(text: str) -> None:
@@ -66,6 +85,14 @@ def test_a_rate_the_document_labels_as_tax_is_kept(text: str) -> None:
         "| Pos | Text | Rabatt | CHF |\n|---|---|---|---|\n| 1 | VAT consulting | 13 % | 4.87 |",
         "| Pos | Text | Menge | % |\n|---|---|---|---|\n| 1 | Steuerberatung | 1.00 | 13 % |",
         "Bei Zahlung innert 10 Tagen 13 % Skonto.",
+        "Alle Preise exkl. MWST. Bei Zahlung innert 10 Tagen 13 % Abzug.",
+        "Alle Preise exkl. MWST in Franken. Bei Zahlung innert 10 Tagen 13 % weniger",
+        "Preise exkl. MWST, 13 % Reduktion",
+        "Kundenrabatte 13 %, exkl. MWST",
+        "TVA non comprise, 13 % de réduction",
+        "Total excl. VAT, 13% off",
+        "| Pos | Text | % | CHF |\n|---|---|---|---|\n| 1 | Hosting exkl. MWST | 13.0 | 4.87 |",
+        "pos,text,percent,amount\n1,Hosting exkl. MWST,13,4.87",
         "invoice;discount;amount\nA-1;13;100.00\nA-2;13;50.00",
         "",
     ],
@@ -83,19 +110,21 @@ def test_other_ways_to_write_a_stated_rate_are_kept(rate: RecordValue) -> None:
     assert _rate("MWST 8.1 %", rate) == rate
 
 
-def test_without_a_vat_rate_field_the_records_are_untouched() -> None:
+def test_without_a_vat_rate_field_no_value_is_emptied() -> None:
     schema = RecordSchema(fields=[RecordField(name="discount", type="number", description="Discount in percent")])
     records: list[dict[str, RecordValue]] = [{"discount": 13.0}]
 
-    assert VatRateCheck.apply(schema, records, "Rabatt 13 %") is records
+    assert VatRateCheck.for_document(schema, "Rabatt 13 %").checked(records) == records
 
 
 def test_the_given_records_are_not_changed() -> None:
     record: dict[str, RecordValue] = {"net": 4.87, "vat_rate": 13.0}
 
-    VatRateCheck.apply(_SCHEMA, [record], "Rabatt 13 %")
+    check = VatRateCheck.for_document(_SCHEMA, "Rabatt 13 %")
+    check.checked([record])
 
     assert record["vat_rate"] == 13.0
+    assert check.emptied == 1
 
 
 @pytest.mark.parametrize(
@@ -105,6 +134,9 @@ def test_the_given_records_are_not_changed() -> None:
         ("vat_rate_percent", True),
         ("tax_percentage", True),
         ("mwst_satz", True),
+        ("vatRate", True),
+        ("Steuersatz", True),
+        ("corporate_name", False),
         ("vat_amount", False),
         ("discount_rate", False),
         ("private_rate", False),
@@ -124,8 +156,19 @@ def test_the_vat_rate_column_is_recognised_by_its_name(name: str, is_rate: bool)
         "| Hosting |\n" * 10_000 + "| 13.0 |\n" * 10_000,
         "| x |" + " |" * 50_000 + " 1 |" * 25_000,
         "MWST 8.1 % " * 20_000,
+        "MWST" + " 8.1 %" * 30_000,
+        "MWST 8,1 %, " * 20_000,
     ],
-    ids=["underscores", "short words", "one long word", "text above numbers", "wide row", "many rates in a line"],
+    ids=[
+        "underscores",
+        "short words",
+        "one long word",
+        "text above numbers",
+        "wide row",
+        "many rates in a line",
+        "one label",
+        "commas",
+    ],
 )
 def test_the_time_stays_in_proportion_to_the_document(text: str) -> None:
     started = time.perf_counter()

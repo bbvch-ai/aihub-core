@@ -17,6 +17,7 @@ from swiss_ai_hub.core.generative_ai.structured_extraction.text_windows import (
     WINDOW_OVERLAP_RATIO,
     TextWindows,
 )
+from swiss_ai_hub.core.generative_ai.structured_extraction.vat_rate_check import VatRateCheck
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ class ExtractionWindowCall:
         opening: str,
         limiter: asyncio.Semaphore | None,
         token_counter: Callable[[str], list[int]],
+        vat_rate_check: VatRateCheck,
     ) -> None:
         self.llm = llm
         self.records_model = records_model
@@ -55,6 +57,7 @@ class ExtractionWindowCall:
         self.opening = opening
         self.limiter = limiter
         self.token_counter = token_counter
+        self.vat_rate_check = vat_rate_check
         self.cut_off_tokens: int | None = None
 
     async def records(self, position: int) -> Records | ValueError:
@@ -170,9 +173,8 @@ class ExtractionWindowCall:
             "opening": self.opening if shows_opening else "",
         }
 
-    @staticmethod
-    def _kept(records: list[BaseModel]) -> Records:
-        dumped = [record.model_dump() for record in records]
+    def _kept(self, records: list[BaseModel]) -> Records:
+        dumped = self.vat_rate_check.checked([record.model_dump() for record in records])
         return [
             record
             for record in dumped

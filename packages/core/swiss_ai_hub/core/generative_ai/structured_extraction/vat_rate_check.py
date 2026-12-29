@@ -1,34 +1,45 @@
 import bisect
 import csv
-import logging
 import re
 from collections.abc import Iterator
-from typing import Annotated
+from typing import Annotated, Self
 
 from swiss_ai_hub.core.generative_ai.structured_extraction.extracted_record import RecordValue
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_field import RecordField
 from swiss_ai_hub.core.generative_ai.structured_extraction.record_schema import RecordSchema
 
-logger = logging.getLogger(__name__)
-
-# Lookarounds rather than \b, so the column names of an export (`vat_rate`) match while "Steuerberatung" does not.
+# Lookarounds rather than \b, so the column names of an export (`vat_rate`) match while "Steuerberatung" does not. A
+# digit may follow directly, because OCR drops spaces ("MWST8.1%").
 _VAT = (
-    r"(?<![^\W_])(?:mwst|mwst\.?-?satz|[^\W\d_]{0,40}steuer|ust|vat|gst|tax|tva|taxe|iva|imposta)"
-    r"(?:satz|satzes|betrag)?(?![^\W_])"
+    r"(?<![^\W_])(?:m\.?w\.?[-\s]?st|mwst\.?-?satz|[^\W\d_]{0,40}steuern?|u\.?st|v\.?a\.?t|gst|tax(?:es?)?|t\.?v\.?a|i\.?v\.?a"
+    r"|imposta)(?:satz|satzes|betrag)?(?![^\W\d_])"
 )
 _DISCOUNT = (
-    r"(?<![^\W_])(?:[^\W\d_]{0,40}rabatt|skonto|nachlass|discount|rebate|remise|rabais|escompte|sconto)(?![^\W_])"
+    r"(?<![^\W_])(?:[^\W\d_]{0,40}rabatte?n?|rab|skont[oi]|nachlass|nachlässe|abzug|[^\W\d_]{0,40}reduktion|discounts?"
+    r"|rebates?|reduction|off|remises?|rabais|réductions?|escomptes?|scont[oi]|riduzion[ei])(?![^\W\d_])"
 )
 _LABEL = re.compile(rf"(?P<vat>{_VAT})|(?P<discount>{_DISCOUNT})", re.IGNORECASE)
 _RATE_WORD = re.compile(r"(?<![^\W_])(?:satz|ansatz|rate|taux|aliquota)(?![^\W_])", re.IGNORECASE)
-_NUMBER = re.compile(r"(?<![\d.,'’])\d+(?:[.,]\d+)?(?![\d'’]|[.,]\d)")
+_NUMBER = re.compile(r"(?<![\d'’])(?<!\d[.,])\d+(?:[.,]\d+)?(?![\d'’]|[.,]\d)")
 _PERCENTAGE = re.compile(_NUMBER.pattern + r"(?=\s*(?:%|prozent|percent|pour cent|per cento))", re.IGNORECASE)
 _ONLY_PUNCTUATION = re.compile(r"[^\w,;|]*")
+_SEPARATED = re.compile(r"[\d,;|]")
+# Four letters before the full stop, so an abbreviation ("gesetzl. MWST") does not end a sentence.
+_SENTENCE_END = re.compile(r"[^\W\d_]{4}[.!?]\s+(?=[^\W\d_])")
+# "Hosting excl. VAT" says how a price is meant, not that the number in the next cell is a tax.
+_WITHOUT_TAX = re.compile(
+    r"(?<![^\W_])(?:exkl|excl|exklusive|excluding|exclusive|ohne|without|hors|esclus[ao]|senza)(?![^\W_])",
+    re.IGNORECASE,
+)
+_LETTER = re.compile(r"[^\W\d_]")
+_DIGIT = re.compile(r"\d")
 # The schema prompt asks for English names, but a model may keep the word of the request.
 _TAX_NAME = re.compile(r"(?:^|_)(?:vat|gst|tax|mwst|ust|mehrwertsteuer|tva|iva)(?:_|$)")
 _RATE_NAME = re.compile(r"(?:^|_)(?:rate|percent|percentage|pct|satz|taux|aliquota)(?:_|$)")
+_COMPOUND_NAME = re.compile(r"(?:^|_)(?:vat|gst|tax|mwst|ust|mehrwertsteuer|steuer)(?:rate|satz)(?:_|$)")
 _DELIMITERS = (";", "\t", ",")
 _MIN_DELIMITED_COLUMNS = 3
+_MAX_LABEL_DISTANCE = 200
 
 
 class VatRateCheck:
@@ -43,25 +54,37 @@ class VatRateCheck:
     property there makes gemma-4-31B-it stall under strict structured output.
     """
 
-    @staticmethod
-    def apply(
-        schema: RecordSchema, records: Annotated[list[dict[str, RecordValue]], "Changed copies are returned"], text: str
-    ) -> list[dict[str, RecordValue]]:
-        names = [field.name for field in schema.fields if VatRateCheck.is_vat_rate(field)]
-        if not names or not records:
-            return records
-        labelled = VatRateCheck._labelled_numbers(text)
-        return [VatRateCheck._checked(record, names, labelled) for record in records]
+    def __init__(
+        self,
+        names: Annotated[list[str], "Fields that hold a VAT rate"],
+        labelled: Annotated[set[float], "Numbers the document labels as a tax rate"],
+    ) -> None:
+        self.names = names
+        self.labelled = labelled
+        self.emptied = 0
+
+    @classmethod
+    def for_document(cls, schema: RecordSchema, text: Annotated[str, "The whole document"]) -> Self:
+        names = [field.name for field in schema.fields if cls.is_vat_rate(field)]
+        return cls(names, cls._labelled_numbers(text) if names else set())
+
+    def checked(self, records: list[dict[str, RecordValue]]) -> list[dict[str, RecordValue]]:
+        """Copies of the records without the rates the document does not label.
+
+        Every answer is checked before records of overlapping windows are merged: a discount read as the rate in one
+        window contradicts the correct rate in the next, and the merger would keep the line twice.
+        """
+        return [self._without_unlabelled(record) for record in records]
 
     @staticmethod
     def is_vat_rate(field: RecordField) -> bool:
-        return bool(_TAX_NAME.search(field.name) and _RATE_NAME.search(field.name))
+        return bool(
+            (_TAX_NAME.search(field.name) and _RATE_NAME.search(field.name)) or _COMPOUND_NAME.search(field.name)
+        )
 
-    @staticmethod
-    def _checked(record: dict[str, RecordValue], names: list[str], labelled: set[float]) -> dict[str, RecordValue]:
-        unlabelled = {name: None for name in names if not VatRateCheck._is_labelled(record.get(name), labelled)}
-        if unlabelled:
-            logger.info("[extract] emptied %s: the document labels no such VAT rate", ", ".join(unlabelled))
+    def _without_unlabelled(self, record: dict[str, RecordValue]) -> dict[str, RecordValue]:
+        unlabelled = {name: None for name in self.names if not self._is_labelled(record.get(name), self.labelled)}
+        self.emptied += len(unlabelled)
         return record | unlabelled
 
     @staticmethod
@@ -80,6 +103,17 @@ class VatRateCheck:
                 labelled |= VatRateCheck._labelled_in_table(heading, rows)
             else:
                 labelled |= VatRateCheck._labelled_in_line(heading)
+        return labelled | VatRateCheck._labelled_with_decimal_comma(text)
+
+    @staticmethod
+    def _labelled_with_decimal_comma(text: str) -> set[float]:
+        """Read from the whole line, because "MWST 8,1 % 8,10" looks like three comma-separated values. Only numbers
+        written with a comma count, so the values of a real comma-separated row stay in their columns."""
+        labelled: set[float] = set()
+        for line in text.splitlines():
+            if "," in line and not line.lstrip().removeprefix("<table>").startswith("|"):
+                numbers = VatRateCheck._labelled_matches(line)
+                labelled.update(VatRateCheck._as_float(number) for number in numbers if "," in number)
         return labelled
 
     @staticmethod
@@ -97,7 +131,7 @@ class VatRateCheck:
                 above, rows = "", []
             if stripped:
                 # A label alone on its line belongs to the value on the next one.
-                yield (f"{above} {stripped}" if not re.search(r"[^\W\d_]", stripped) else stripped), []
+                yield (f"{above} {stripped}" if not _LETTER.search(stripped) else stripped), []
                 above = stripped
         if rows:
             yield above, rows
@@ -125,39 +159,56 @@ class VatRateCheck:
             beside = ""
             for column, cell in enumerate(row):
                 labelled |= VatRateCheck._labelled_in_line(cell)
-                if not re.search(r"\d", cell):
+                if not _DIGIT.search(cell):
                     if VatRateCheck._names_vat(cell) or (about_vat and _RATE_WORD.search(cell)):
                         vat_columns.add(column)
                     if VatRateCheck._names_discount(cell):
                         discount_columns.add(column)
-                elif column in vat_columns or (column not in discount_columns and VatRateCheck._names_vat(beside)):
+                elif column in vat_columns or (
+                    column not in discount_columns and VatRateCheck._labels_next_cell(beside)
+                ):
                     labelled.update(VatRateCheck._numbers(cell))
                 beside = cell or beside
         return labelled
 
     @staticmethod
     def _labelled_in_line(line: str) -> set[float]:
+        return {VatRateCheck._as_float(number) for number in VatRateCheck._labelled_matches(line)}
+
+    @staticmethod
+    def _labelled_matches(line: str) -> list[str]:
         """The percentages whose closest label is a tax: "less 13 % discount, plus 8.1 % VAT" labels only 8.1."""
         labels = list(_LABEL.finditer(line))
         if not any(label["vat"] for label in labels):
-            return set()
+            return []
         numbers = list(_PERCENTAGE.finditer(line)) or list(_NUMBER.finditer(line))
-        return {
-            VatRateCheck._as_float(number.group())
-            for number in numbers
-            if VatRateCheck._closest_label(line, number, labels)["vat"]
-        }
+        closest = ((number, VatRateCheck._closest_label(line, number, labels)) for number in numbers)
+        return [number.group() for number, label in closest if label and label["vat"]]
 
     @staticmethod
-    def _closest_label(line: str, number: re.Match[str], labels: list[re.Match[str]]) -> re.Match[str]:
+    def _closest_label(line: str, number: re.Match[str], labels: list[re.Match[str]]) -> re.Match[str] | None:
+        """A label right beside the number, else one in the same part of the sentence, else the one before it. None
+        when the sentence of the number has no label nearby."""
         following = bisect.bisect_left(labels, number.end(), key=lambda label: label.start())
         before = labels[following - 1] if following else None
         after = labels[following] if following < len(labels) else None
-        if before and _ONLY_PUNCTUATION.fullmatch(line, before.end(), number.start()):
-            return before
-        if after and _ONLY_PUNCTUATION.fullmatch(line, number.end(), after.start()):
-            return after
-        return before or labels[0]
+        sides = [
+            (label, line[start:end])
+            for label, start, end in (
+                (before, before.end() if before else 0, number.start()),
+                (after, number.end(), after.start() if after else 0),
+            )
+            if label and end - start <= _MAX_LABEL_DISTANCE and not _SENTENCE_END.search(line, start, end)
+        ]
+        for is_close in (_ONLY_PUNCTUATION.fullmatch, lambda gap: not _SEPARATED.search(gap)):
+            for label, gap in sides:
+                if is_close(gap):
+                    return label
+        return sides[0][0] if sides else None
+
+    @staticmethod
+    def _labels_next_cell(cell: str) -> bool:
+        return VatRateCheck._names_vat(cell) and not _WITHOUT_TAX.search(cell)
 
     @staticmethod
     def _names_vat(text: str) -> bool:
