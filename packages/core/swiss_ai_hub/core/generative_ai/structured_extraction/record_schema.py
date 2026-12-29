@@ -62,6 +62,10 @@ class RecordSchema(BaseModel):
     def field_names(self) -> list[str]:
         return [field.name for field in self.fields]
 
+    @property
+    def printed_only_names(self) -> frozenset[str]:
+        return frozenset(field.name for field in self.fields if field.printed_only)
+
     def to_json_schema(self) -> dict[str, Any]:
         """Every property nullable *and* required, the only shape strict structured output accepts for "unknown".
 

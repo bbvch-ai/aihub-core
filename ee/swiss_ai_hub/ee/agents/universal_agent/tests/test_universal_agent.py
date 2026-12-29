@@ -179,6 +179,31 @@ async def test_every_profile_gets_the_partial_search_result_line(locale: str):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("locale", "definition", "same_kind", "reason"),
+    [
+        ("en", "passages that define its terms", "both before or both after discount", "the reason is not known"),
+        ("de", "die ihre Begriffe definieren", "beide vor oder beide nach Rabatt", "der Grund nicht bekannt ist"),
+        ("fr", "qui définissent ses termes", "tous deux avant ou tous deux après remise", "la raison n'est pas connue"),
+        ("it", "che ne definiscono i termini", "entrambi prima o entrambi dopo lo sconto", "il motivo non è noto"),
+    ],
+)
+async def test_every_profile_is_told_to_compare_only_amounts_of_the_same_kind(
+    locale: str, definition: str, same_kind: str, reason: str
+):
+    """Overviews before discount were compared with invoice amounts after it, and the constant 13 % between them was
+    explained with services nobody had billed; subscriptions were taken for orders without reading the definition."""
+    event = _message(ChatMessage(role=MessageRole.USER, content="Hi"))
+
+    request = await UniversalAgent().contextualize_step(
+        event, agent_config=_config(), t=EnterpriseLocaleHandler(locale)
+    )
+
+    head = request.history[0].content
+    assert all(text in head for text in (definition, same_kind, reason))
+
+
+@pytest.mark.asyncio
 async def test_the_pages_referenced_with_hash_are_named_in_the_instructions():
     """A `#` link is not in the message text, only in the tool's description; without this a model asked to
     summarise "this page" answered that it saw no link."""

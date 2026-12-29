@@ -99,6 +99,7 @@ class RecordExtractor:
             opening,
             limiter or asyncio.Semaphore(1),
             llm_config.token_counter,
+            schema.printed_only_names,
         )
         if document_condition and positions:
             return await RecordExtractor._judged_first(

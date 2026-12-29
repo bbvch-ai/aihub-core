@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, field_validator
 
 RecordFieldType = Literal["string", "number", "integer", "boolean"]
+RecordFieldMeaning = Literal["plain", "defined", "evident", "undefined"]
 
 _NON_IDENTIFIER_CHARACTERS = re.compile(r"[^a-z0-9]+")
 
@@ -20,6 +21,18 @@ class RecordField(BaseModel):
     name: Annotated[str, Field(description="Short snake_case identifier of the field, e.g. 'invoice_number'")]
     type: Annotated[RecordFieldType, Field(description="JSON type of the value: string, number, integer or boolean")]
     description: Annotated[str, Field(description="What the field holds and in which format, in one sentence")]
+    meaning: Annotated[
+        RecordFieldMeaning,
+        Field(
+            description="For a field with listed kinds: 'defined' when the request explains them, 'evident' when "
+            "anyone can tell them apart, 'undefined' when only a contract or a rule could; otherwise 'plain'"
+        ),
+    ] = "plain"
+
+    @property
+    def printed_only(self) -> bool:
+        """What the document does not print would be the model's guess: nothing it was given tells the kinds apart."""
+        return self.meaning == "undefined"
 
     @field_validator("name")
     @classmethod

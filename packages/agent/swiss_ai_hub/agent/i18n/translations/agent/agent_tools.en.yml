@@ -3,8 +3,14 @@ tool:
   label: Ask an Agent
   approval_summary: 'Ask {agent}: {message}'
   approval_summary_structured: Start {agent} with {event}
-  message: 'The request to the agent, complete and self-contained: the agent does not see
-    this conversation, so include every detail it needs.'
+  message: 'The request to the agent, complete and self-contained: the agent does not see this
+    conversation, so include every detail it needs. To collect values from documents, name each
+    value as its own column with its exact meaning. Never ask for just "the amount" of a line: ask
+    for the amount before discount, the discount in percent and the amount after discount as three
+    columns. A category that a rule defines is seldom printed, and the agent would guess it for each
+    document on its own: ask for the printed facts that decide it, such as unit, period and kind of
+    work, and sort the rows yourself by the rule''s definition. When you ask for the category all
+    the same, put the definition of each of its values into the request.'
   description: Ask the agent %{agent}. %{purpose}
   structured: 'Starts it with its own inputs, filled in exactly as the parameters describe:
     %{purpose}'

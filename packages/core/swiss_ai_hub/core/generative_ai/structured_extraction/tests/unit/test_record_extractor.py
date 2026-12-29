@@ -193,6 +193,34 @@ async def test_all_null_records_are_dropped() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("meaning", "text", "expected"),
+    [
+        ("undefined", "Position 1: Hosting", None),
+        ("undefined", "Position 1: Hosting, type SUBSCRIPTION\nplan", "Subscription plan"),
+        ("defined", "Position 1: Hosting", "Subscription plan"),
+        ("evident", "Position 1: Hosting", "Subscription plan"),
+        ("plain", "Position 1: Hosting", "Subscription plan"),
+    ],
+)
+async def test_a_value_nobody_defined_is_kept_only_where_the_document_prints_it(
+    meaning: str, text: str, expected: str | None
+) -> None:
+    kind = RecordField(name="kind", type="string", description="Kind of item", meaning=meaning)
+    schema = RecordSchema(fields=[*_SCHEMA.fields, kind])
+    llm = Mock()
+    llm.astructured_predict = AsyncMock(
+        side_effect=lambda model, _prompt, **_kwargs: model(
+            records=[{"position": 1, "amount": 10.0, "kind": "Subscription plan"}]
+        )
+    )
+
+    result = await RecordExtractor.extract(schema, _document(text), llm, _llm_config(), LocaleHandler("en"))
+
+    assert [record.values for record in result.records] == [{"position": 1, "amount": 10.0, "kind": expected}]
+
+
+@pytest.mark.asyncio
 async def test_empty_document_makes_no_model_call() -> None:
     llm = _reading_llm()
 

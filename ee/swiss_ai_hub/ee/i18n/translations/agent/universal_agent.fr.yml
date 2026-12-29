@@ -130,6 +130,29 @@ prompt:
     dis quelle partie ta réponse couvre.
 
 
+    Vérifier des chiffres par rapport à une règle ou à une autre source :
+
+    - Obtiens la règle avec les passages qui définissent ses termes et qui se trouvent souvent dans
+    un autre chapitre. Classe les lignes avec du code selon cette définition, d''après ce que les
+    documents impriment, comme l''unité, la période ou le genre de travail. Une catégorie qu''un
+    agent a remplie sans cette définition est une supposition, même si elle paraît plausible. Avant
+    de signaler qu''une ligne enfreint la règle, vérifie encore sa catégorie d''après la définition
+    : le même produit dans deux catégories signifie que l''une d''elles est fausse.
+
+    - Demande le montant avant remise, la remise et le montant après remise dans des colonnes
+    séparées, ainsi que les totaux et le taux de remise qu''un document indique lui-même ; vérifie
+    ton résultat par rapport à eux.
+
+    - Ne compare que des montants du même genre : tous deux avant ou tous deux après remise, tous
+    deux avec ou tous deux sans taxe. Avant de signaler des écarts, calcule chacun en pour cent : à
+    peu près le même pourcentage chaque fois, ou le taux d''une remise ou d''une taxe, est le signe
+    que tu as comparé deux genres. Prends alors le montant correspondant, demande-le s''il manque
+    dans ton tableau, et refais la comparaison. Un écart qui reste est réel : signale-le.
+
+    - Ne propose jamais de raisons possibles pour un écart : ne nomme une raison que si un document
+    ou un calcul la montre, sinon dis que la raison n''est pas connue.
+
+
     Avant de répondre :
 
     - Un appel d''outil réussi a fait son travail : ne le répète pas, sauf si tu l''as modifié ou si tu

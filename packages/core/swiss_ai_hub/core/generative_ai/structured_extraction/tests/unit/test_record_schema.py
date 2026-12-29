@@ -108,3 +108,9 @@ def test_the_judged_records_model_puts_the_document_match_first() -> None:
     assert list(judged.model_fields) == ["document_match", "records"]
     assert list(judged.model_json_schema()["properties"]) == ["document_match", "records"]
     assert list(schema.to_records_model().model_fields) == ["records"]
+
+
+def test_a_schema_stored_without_meanings_guards_no_field() -> None:
+    schema = RecordSchema.model_validate({"fields": [{"name": "kind", "type": "string", "description": "Kind"}]})
+
+    assert schema.printed_only_names == frozenset()
