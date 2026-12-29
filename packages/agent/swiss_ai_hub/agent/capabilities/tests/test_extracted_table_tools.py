@@ -154,7 +154,7 @@ async def test_what_the_answer_must_pass_on_stands_before_the_figures_a_long_res
 
 
 @pytest.mark.parametrize(
-    ("cap", "least", "most"), [(1_000, 10, 30), (4_000, 50, 100), (16_000, 400, 400)], ids=["low", "default", "high"]
+    ("cap", "least", "most"), [(1_000, 50, 60), (4_000, 61, 100), (16_000, 400, 400)], ids=["low", "default", "high"]
 )
 @pytest.mark.asyncio
 async def test_a_profile_with_a_higher_cap_on_results_lists_more_groups(cap: int, least: int, most: int):

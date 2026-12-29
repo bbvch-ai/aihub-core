@@ -10,6 +10,9 @@ LEAST_TOKENS_PER_LINE = 6
 # Groups that do not all fit take at most this share of a result. Listing 198 of 225, a model took the list for all of
 # them; from a short list it asked for the others with the conditions the result names.
 SHARE_OF_A_CUT_LIST = 0.25
+# With no totals per single column beside them the groups are all a result gives, so this many are listed where they
+# fit, however long their lines.
+GROUPS_WITHOUT_TOTALS = 50
 
 
 class AggregationLists(BaseModel):
@@ -36,8 +39,9 @@ class AggregationLists(BaseModel):
         counter: Annotated[Callable[[str], list[int]], "The tokenizer the loop caps a result with"],
     ) -> str:
         """Every group; else first the values of the single columns, whose totals a model otherwise adds up itself, then
-        a short list of the groups in the room they leave. One line of each is returned even where it does not fit, for
-        the loop to cut."""
+        a short list of the groups in the room they leave. A column with almost a value per group leaves the groups
+        that room: beside 200 files, 1 of the 200 pairs of file and vendor asked for was listed. One line of each is
+        returned even where it does not fit, for the loop to cut."""
         most = AggregationLists.most_lines(tokens)
         every_value = sum(len(table.groups) for _, tables in self.per_column for table in tables)
 
@@ -49,15 +53,24 @@ class AggregationLists(BaseModel):
 
         if all(table.complete for table in self.together) and fits(whole := written(every_value, most)):
             return whole
+
+        def is_short(groups: int) -> bool:
+            if not every_value and groups <= GROUPS_WITHOUT_TOTALS:
+                return True
+            return fits("\n".join(self._together(groups)), tokens * SHARE_OF_A_CUT_LIST)
+
+        kept = (AggregationLists._largest(most, is_short) or 1) if self._repeated_by_a_column() else 1
         values = every_value
-        if not fits(written(every_value, 1)):
-            values = AggregationLists._largest(most, lambda number: fits(written(number, 1))) or 1
+        if not fits(written(every_value, kept)):
+            values = AggregationLists._largest(most, lambda number: fits(written(number, kept))) or 1
+        groups = AggregationLists._largest(most, lambda number: is_short(number) and fits(written(values, number)))
+        return written(values, groups or 1)
 
-        def fits_as_a_cut_list(groups: int) -> bool:
-            short = fits("\n".join(self._together(groups)), tokens * SHARE_OF_A_CUT_LIST)
-            return short and fits(written(values, groups))
-
-        return written(values, AggregationLists._largest(most, fits_as_a_cut_list) or 1)
+    def _repeated_by_a_column(self) -> bool:
+        """Whether the list of a single column holds more than half as many lines as the groups, so that it mostly
+        repeats them."""
+        groups = max(len(table.groups) for table in self.together)
+        return any(2 * len(table.groups) > groups for _, tables in self.per_column for table in tables)
 
     @staticmethod
     def _largest(most: int, fits: Callable[[int], bool]) -> int:

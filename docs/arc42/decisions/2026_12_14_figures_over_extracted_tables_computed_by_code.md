@@ -128,7 +128,12 @@ filter and one sum.
   default limit. Where they do not, the totals per single column come first, the groups take a quarter of the limit at
   most, and the result says so before the list. Filling the limit instead was tried and dropped: from 198 of 225 groups,
   a model took the list for all of them and gave 37 of 45 suppliers a wrong total, while a short list made it ask for
-  the others with the conditions the result names. The cost is five more calls for such a question.
+  the others with the conditions the result names. The cost is five more calls for such a question. Two cases differ.
+  Grouped by one column there are no totals to put first, so at least 50 groups are listed where they fit: with long
+  names and five figures, a quarter held 19 of 400 vendors. And a column with almost a value per group, such as the
+  file, gives way to the groups, since its list mostly repeats them: it had left room for 1 of 200 pairs of file and
+  vendor. The conditions named are the values the cells hold, never the shortened name a group is shown by, each once
+  whatever its spellings, and only while they are short.
 
 **Negative**
 

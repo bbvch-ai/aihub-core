@@ -7,6 +7,8 @@ from swiss_ai_hub.agent.capabilities.record_extraction.table_unit_columns import
 
 # Groups left out are asked for by the values of one column; more values than this would take too many calls.
 MAX_CALLS_NAMED = 6
+# Values longer than this together are not named: three clauses of 3,400 characters took the room of the groups.
+MAX_CHARACTERS_NAMED = 400
 
 
 class GroupTable(BaseModel):
@@ -15,7 +17,10 @@ class GroupTable(BaseModel):
 
     header: Annotated[list[str], Field(description="The grouped columns and the figures.")]
     grouped_by: Annotated[list[str], Field(description="The grouped columns, currencies and units included.")]
-    groups: Annotated[list[list[str]], Field(description="Every group, by its values in `grouped_by`.")]
+    groups: Annotated[
+        list[list[str]],
+        Field(description="Every group, by the values an `equals` condition finds it with in `grouped_by`."),
+    ]
     written: Annotated[list[str], Field(description="The groups' lines, as many as any result could hold.")]
     totals: Annotated[list[str], Field(description="The lines over all rows.")]
     alone: Annotated[
@@ -65,11 +70,21 @@ class GroupTable(BaseModel):
             for name, values in zip(self.grouped_by, zip(*self.groups, strict=True), strict=True)
             if len(set(values)) > 1
         ]
-        column, values = min(candidates, key=lambda candidate: len(candidate[1]))
-        if len(self.grouped_by) < 2 or len(values) > MAX_CALLS_NAMED or EMPTY in values:
+        few = [(column, values) for column, values in candidates if GroupTable._can_be_named(values)]
+        if len(self.grouped_by) < 2 or not few:
             return "To list them, call again with conditions."
-        named = ", ".join(json.dumps(value, ensure_ascii=False) for value in values)
+        column, values = min(few, key=lambda candidate: len(candidate[1]))
         return (
             f"To list them, make the same call again with this condition added: {column} equals, once for each of: "
-            f"{named}, side by side."
+            f"{GroupTable._quoted(values)}, side by side."
         )
+
+    @staticmethod
+    def _can_be_named(values: list[str]) -> bool:
+        if len(values) > MAX_CALLS_NAMED or EMPTY in values:
+            return False
+        return len(GroupTable._quoted(values)) <= MAX_CHARACTERS_NAMED
+
+    @staticmethod
+    def _quoted(values: list[str]) -> str:
+        return ", ".join(json.dumps(value, ensure_ascii=False) for value in values)

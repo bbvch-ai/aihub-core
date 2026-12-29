@@ -296,10 +296,7 @@ class TableAggregation:
         """Numbers by value: a number field is stored as a float, so a quantity of 2 reads "2.0" and `equals 2` meant
         it; a currency or unit in any of its spellings, so `equals CHF` also meets the rows written "Fr."; other text
         as written, so the department H is not HR."""
-        number, wanted = TableNumber.parse(text), TableNumber.parse(value)
-        if number is not None and wanted is not None:
-            return number == wanted
-        return TableUnitColumns.canonical(text) == TableUnitColumns.canonical(value) if unit else text == value
+        return TableAggregation._compared(text, unit) == TableAggregation._compared(value, unit)
 
     @staticmethod
     def _compares(cell: str, condition: TableCondition) -> bool:
@@ -333,12 +330,13 @@ class TableAggregation:
         keys = [*asked, *(index for index in units if index not in asked)]
         grouped_by = [columns[index] for index in keys]
         header = [*grouped_by, *(TableAggregation._label(columns, figure) for figure in figures)]
-        groups = TableAggregation._groups(rows, keys, spelled.union(units)) if keys else [([], rows)]
+        unit_keys = spelled.union(units)
+        groups = TableAggregation._groups(rows, keys, unit_keys) if keys else [([], rows)]
         groups.sort(key=lambda group: TableAggregation._first_value(group[1], figures), reverse=True)
         return GroupTable(
             header=header,
             grouped_by=grouped_by,
-            groups=[names for names, _ in groups],
+            groups=TableAggregation._found_by([members[0] for _, members in groups], keys, unit_keys),
             written=[
                 GroupTable.line([*names, *TableAggregation._written(members, figures)])
                 for names, members in groups[:most]
@@ -376,6 +374,30 @@ class TableAggregation:
             ]
             groups.setdefault(key, (names, []))[1].append(row)
         return list(groups.values())
+
+    @staticmethod
+    def _found_by(rows: Annotated[list[Row], "A row of each group"], keys: list[int], units: set[int]) -> list[Row]:
+        """The values an `equals` condition finds each group with. The name shown for a cell that is no currency,
+        "(CHF 5.00)", is in brackets and cut, and no row holds it. Values that one condition finds together are spelled
+        alike in every group: named as "1 month" and as "1  Month", the same groups would come back twice."""
+        spellings: dict[tuple[int, str | float], str] = {}
+        return [
+            [
+                spellings.setdefault((index, TableAggregation._compared(row[index], index in units)), value or EMPTY)
+                for index in keys
+                for value in [TableUnitColumns.shown(row[index]) if index in units else row[index].strip()]
+            ]
+            for row in rows
+        ]
+
+    @staticmethod
+    def _compared(cell: str, unit: Annotated[bool, "Whether the cell is of a currency or unit column"]) -> str | float:
+        """What `equals` compares of a cell."""
+        text = TableAggregation.folded(cell)
+        number = TableNumber.parse(text)
+        if number is not None:
+            return number
+        return TableUnitColumns.canonical(text) if unit else text
 
     @staticmethod
     def _first_value(rows: list[Row], figures: list[Figure]) -> float:
