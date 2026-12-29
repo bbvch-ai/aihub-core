@@ -10,6 +10,7 @@ from swiss_ai_hub.core.i18n import LocaleHandler
 from swiss_ai_hub.agent.capabilities.knowledge_documents.knowledge_document_run_scope import (
     KnowledgeDocumentRunScope,
 )
+from swiss_ai_hub.agent.capabilities.record_extraction.collection_boundary import CollectionBoundary
 from swiss_ai_hub.agent.capabilities.record_extraction.extract_records_request import ExtractRecordsRequest
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form import ExtractionCallForm
 from swiss_ai_hub.agent.capabilities.record_extraction.extraction_call_form_response_event import (
@@ -78,6 +79,8 @@ class ExtractionCallReading:
             return ExtractionCallReading.result(call, _UNREADABLE)
         if not reading.fields.strip():
             return ExtractionCallReading.result(call, _NO_COLUMNS)
+        if (outside := CollectionBoundary.refusal(reading, scope, t)) is not None:
+            return ExtractionCallReading.result(call, outside)
         if (refusal := TypeBoundary.refusal(reading, scope, t)) is not None:
             return ExtractionCallReading.result(call, refusal)
         return reading
@@ -126,6 +129,7 @@ class ExtractionCallReading:
                 widens_period_folders=widens,
                 profile_columns=profile_columns,
                 user_text=user_text,
+                written_location=answers.written_location,
             )
             if reading is not None and widens:
                 reading = ExtractionCallReading._without_folders_of(form.reading, reading, user_text)
@@ -156,8 +160,10 @@ class ExtractionCallReading:
         t: LocaleHandler,
     ) -> ExtractRecordsEvent | ToolResultEvent:
         """The extraction of the request as read, its reading stated in the summary the model and the user read, or
-        the result saying why there is none: only types the profile does not read, which a correction in the form may
-        name too, or places that hold nothing."""
+        the result saying why there is none: only collections or types the profile does not read, which a correction in
+        the form may name too, or places that hold nothing."""
+        if (outside := CollectionBoundary.refusal(reading, scope, t)) is not None:
+            return ExtractionCallReading.result(call, outside)
         if (refusal := TypeBoundary.refusal(reading, scope, t)) is not None:
             return ExtractionCallReading.result(call, refusal)
         understood = UnderstoodRequest.text(reading, scope, False, t)

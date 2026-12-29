@@ -166,8 +166,8 @@ then picks the right profile, and can name a collection or folder in its request
 place within the profile's boundary.
 
 One profile per purpose, such as one for invoices and one for contracts, each with a description like the one above,
-lets a Universal Agent ask each for its table in one conversation. A place the request names outside the profile's
-collections reads nothing, and the answer says so, so a description that names the wrong collection shows quickly.
+lets a Universal Agent ask each for its table in one conversation. A collection the request names that the profile does
+not read reads nothing, and the answer says so, so a description that names the wrong collection shows quickly.
 
 ### The request form
 
@@ -365,9 +365,13 @@ are not read at all. See the ADR `2026_11_18_document_condition_judged_in_the_fi
   chat. When a later question needs a table that is gone, an assistant working on it says so, and says when it extracted
   the rows again, since the new table can have other rows.
 - **It never reads outside its scope.** Only the profile's collections are used, narrowed to those the asking user may
-  read and to the profile's path filter. A request for other documents, or a `#` reference to a collection the profile
-  does not list, is left out and the answer says so; a file the user names outside the scope is reported as not found,
-  never replaced by a similar one.
+  read and to the profile's path filter. A request that clearly names another collection (*"from the collection
+  contracts"*, *"tangdrive/invoices"*), or that picks only such collections with `#`, reads nothing, and the answer says
+  which collections the agent reads. Named next to a collection or folder it does read (*"from the collections invoices
+  and contracts"*, *"from the folder hooli and the collection contracts"*), the other one is left out and the answer
+  says so. When the wording could as well mean a type of document (*"the amounts from contracts"*), the request goes
+  ahead and a line at the top says where the table comes from; a file the user names outside the scope is reported as
+  not found, never replaced by a similar one.
 
 ## Limits
 

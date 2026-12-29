@@ -31,6 +31,13 @@ class ExtractionRequestAnswer(ExtractionRequestPlainAnswer):
             "the schema, so the model reading the request cannot write it."
         ),
     ] = None
+    refused_collections: Annotated[
+        SkipJsonSchema[list[str]],
+        Field(
+            description="The outside collections the message clearly calls a collection. Set by code "
+            "(`CollectionBoundary`), left out of the schema."
+        ),
+    ] = []
 
     @classmethod
     def without_terms(cls, plain: ExtractionRequestPlainAnswer) -> Self:
@@ -41,6 +48,13 @@ class ExtractionRequestAnswer(ExtractionRequestPlainAnswer):
     def selection(self) -> KnowledgeDocumentSelection:
         """The request's selection, narrowed by the profile's types and values."""
         return super().selection.model_copy(update={"metadata_filter": self.bounded_filter})
+
+    @override
+    def without_period_folders(self, message: Annotated[str, "What the user wrote, every turn of it"]) -> Self:
+        """Next to a refused collection, a place that would widen to every document stays: the user named it, and
+        without a place the whole request is refused."""
+        widened = super().without_period_folders(message)
+        return self if self.refused_collections and not widened.locations else widened
 
     @property
     def bounded_filter(self) -> DocumentMetadataFilter | None:

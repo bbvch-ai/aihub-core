@@ -41,6 +41,10 @@ class ExtractionRequestAnswers(BaseModel):
         bool,
         Field(description="Whether the dialog kept the Location as shown: it wrote nothing there, dropped nothing."),
     ] = False
+    written_location: Annotated[
+        str | None,
+        Field(description="The Location the user wrote into the dialog, in place of any collection named before."),
+    ] = None
     keywords: Annotated[
         dict[str, str | None], Field(description="The keyword answers by reading field, applied last.")
     ] = {}
@@ -85,6 +89,7 @@ class ExtractionRequestAnswers(BaseModel):
             typed="\n".join(written.values()),
             dropped=dropped,
             keeps_location=keeps_location,
+            written_location=written.get("where"),
             keywords=chosen,
             period=period,
         )
@@ -124,7 +129,7 @@ class ExtractionRequestAnswers(BaseModel):
         """The reading fields the dropped parts clear; every document drops the period and the types and values too."""
         cleared: dict[str, Any] = {}
         if "where" in keys:
-            cleared["locations"] = []
+            cleared.update(locations=[], outside_collections=[], refused_collections=[])
         if "documents" in keys:
             cleared.update(
                 document_condition=None, period_start=None, period_end=None, document_types=[], attribute_conditions=[]
